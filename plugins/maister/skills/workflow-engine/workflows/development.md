@@ -951,45 +951,25 @@ than retried.
    from the project root: the duplicates close as merged into the oldest, which
    counts their sightings as its own. The run applies none of them and asks nothing about
    them: a person adds the ones worth keeping afterwards, with standards-update.
-5. **Refresh the grounding pack when the change touched it.** Mockups are drawn
-   from the project's grounding pack, which records the theme, shell and string
-   files it was harvested from; a change to one of them leaves it in the old look.
-   This step asks nothing, under any driver. Run
-   `node <plugin root>/skills/mockup-studio/scripts/turn.mjs ground-status --pack=<project root>/.maister/docs/design-context --root=<project root> --state=<task path>/orchestrator-state.yml`:
-   its `touched` lists the recorded sources this run changed since the commit it
-   started from — the run's diff decides, not whether the pack was already stale.
-   - **No pack** (`missing`), or **`touched` empty**: the step ends here, and
-     nothing about the pack goes into the summary, the commit message or the
-     close. The run is exactly what it would be without this step.
-   - **A refusal**: no re-ground; record one `open` risk naming the code and its
-     message, and the pack stays as it is.
-   - **Sources touched**: copy the pack folder into the fresh directory
-     `node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs scratch-dir --for=grounding-pack-backup --state=<task path>/orchestrator-state.yml`
-     makes and prints, inside the run and ignored by git, then invoke `maister:mockup-studio` with the Skill tool and `--ground --yes` — it
-     draws again only the pages whose sources changed, or the whole pack when
-     its tokens or shell did and the frame drawn again differs, seals it in place, asks nothing, draws no mockup
-     and touches no task folder. The drawing runs in fresh agents that never saw
-     the old pages: this session neither reads nor writes the pack's files itself,
-     and passes on nothing it saw of them. Its commit note does not apply here: this step
-     handles the commit. When it succeeds, this node's summary records
-     "Refreshed the grounding pack (digest `<first 8>`): `<touched paths>`
-     changed", the close's **Done** carries that same line copied as it is —
-     the same words, the digest and the paths, never retold or renamed — and
-     names the pack folder under **Files**, and step 7's commit message names
-     the refresh. When it
-     fails — the build, or a `ground-seal` refusal its own recovery did not
-     settle — put the copy back so the pack is as it was: replace the pack
-     folder with the copy (remove the folder, then copy the backup in its
-     place), so no file the build wrote, its start marker included, stays.
-     Record an `open`
-     risk naming what failed and that the pack stays stale until
-     `/maister:mockup-studio --ground` is run. A failed re-ground never fails
-     the run.
-   - **The refreshed pack belongs to the change**: the run makes no commit, so
-     say it plainly where the close names the commit: the
-     grounding pack was refreshed and `.maister/docs/design-context/` is to be
-     committed with the change. Under a dispatch driver the close-out summary
-     says the same.
+5. **Name the mockup references the change left out of date, and draw none.**
+   Mockups start from the project's grounding pack, which holds a page per
+   existing screen and the files it was drawn from. This step only reads: the run
+   never refreshes the pack, since a mockup that changes one of those screens draws
+   its page again first, and no other page is worth drawing before one needs it.
+   Run
+   `node <plugin root>/skills/mockup-studio/scripts/turn.mjs ground-status --pack=<project root>/.maister/docs/design-context --root=<project root> --state=<task path>/orchestrator-state.yml`.
+   Take the files in `touched`, the recorded ones this run changed, that are also
+   in `changed` or `gone`; a touched file in neither has had its pages drawn again
+   since. Leave out a file whose change alters nothing a screen shows, its markup,
+   copy or style: a change to logic alone puts no page out of date. The pages out
+   of date are the `references` whose `sources` name a file that is left, or
+   "every page" when one is the app's frame or theme, which every page shows.
+   - **Pages out of date**: this node's summary records one line, "Mockup
+     references out of date: `<pages>` (`<changed files>`). The next mockup that
+     changes one of these screens draws its page again."
+   - **Otherwise** — no pack (`missing`), nothing in `touched`, no page left, or a
+     refusal: nothing about the pack goes into the summary, the commit message or
+     the close, and no risk is recorded.
 6. **Set the task status to completed**.
 7. **Guide the next steps**, which for this workflow are its own four: a commit
    message covering the change; a review of the diff; a pull request; and
@@ -1004,11 +984,9 @@ than retried.
 **Close for whoever reads the end** (the engine skill's run-end rule).
 **Next** holds every one of step 7's next steps, a line each: commit first, with
 the message file's path, then the rest of this workflow's own four, then the
-fresh-session suggestion, none dropped or merged. When step 5 refreshed the
-grounding pack, **Done** holds the summary's "Refreshed the grounding pack
-(digest …)" line copied word for word from the summary, not a retelling of it;
-and when the run made no commit, the commit line says the pack folder goes into
-that commit.
+fresh-session suggestion, none dropped or merged. When step 5 recorded its
+"Mockup references out of date" line, **Done** holds that line word for word;
+**Next** gets no step for it.
 
 **Standard candidates in the close**: when step 4 filed candidates,
 `run-complete` prints the run's candidate lines on stderr, right below its

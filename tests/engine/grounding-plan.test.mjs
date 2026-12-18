@@ -548,3 +548,39 @@ test('ground-frame refuses when no build under way checks the frame, and writes 
   assert.equal(fs.existsSync(path.join(where.pack, '.build-started')), false);
   assert.equal(ground(where, 'ground-clear', ['--narrow']).code, 2, '--narrow goes with --plan only');
 });
+
+// ------------------------------------------------- logic is no page's source
+
+test('logic: a page that stops listing a logic module stays fresh through later changes to it', async t => {
+  const where = built(t);
+  // src/shared.tsx stands for the logic module an earlier build recorded for two pages.
+  fs.writeFileSync(path.join(where.root, 'src/shared.tsx'), 'logic, changed\n');
+  const cleared = ground(where, 'ground-clear', ['--plan']);
+  assert.deepEqual(cleared.json.plan.redraw.map(each => each.slug), ['a', 'b']);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  for (const slug of ['a', 'b']) page(where, `reference/${slug}.html`, `<p>${slug}, again</p>\n`);
+  part(where, 'pages-1', { references: [{ slug: 'a', title: 'A', sources: ['src/a.tsx'] }, { slug: 'b', title: 'B', sources: ['src/b.tsx'] }] });
+  const sealed = ground(where, 'ground-seal');
+  assert.equal(sealed.code, 0, sealed.stdout + sealed.stderr);
+  assert.equal(grounding(where).sources.some(each => each.path === 'src/shared.tsx'), false, 'a source no page lists is no longer recorded');
+
+  fs.writeFileSync(path.join(where.root, 'src/shared.tsx'), 'logic, changed again\n');
+  const status = ground(where, 'ground-status', ['--existing=A']).json;
+  assert.deepEqual([status.status, status.existing.stale, status.plan.kind], ['fresh', false, 'none']);
+});
+
+test('a mockup turn draws again only the stale page of the screen it changes, with one agent', t => {
+  const where = built(t);
+  for (const file of ['src/a.tsx', 'src/c.tsx']) fs.writeFileSync(path.join(where.root, file), 'changed\n');
+  const { plan } = ground(where, 'ground-clear', ['--plan', '--narrow', '--existing=A']).json;
+  assert.deepEqual([plan.kind, plan.redraw.map(each => each.slug), plan.agents, plan.kept], ['refresh', ['a'], 1, 2]);
+});
+
+test('logic: the build rules and the drawing agent leave a logic module out of a page\'s sources', () => {
+  const read = file => fs.readFileSync(path.join(ROOT, 'plugins/maister', file), 'utf8').replace(/\s+/g, ' ');
+  const rules = read('skills/mockup-studio/references/grounding-pack.md');
+  assert.match(rules, /\*\*A page's sources are the files whose markup, copy or style it shows\*\*/);
+  assert.match(rules, /A module that only computes, stores or fetches values — [^.]+ — is read when the page needs it and left out of the page's `sources`/);
+  assert.match(rules, /A file that does both is a source/);
+  assert.match(read('agents/grounding-pack-builder.md'), /a module that only computes, stores or fetches values is read when you need it and never listed, even when the old pack recorded it for that page/);
+});

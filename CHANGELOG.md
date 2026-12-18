@@ -17,6 +17,12 @@ in flight.
   A heredoc's body, a search pattern or a commit message that names `git reset --hard` or `rm -rf`
   passes; the command itself is still blocked however it is run, through `bash -c`, a chain, a
   pipe into `xargs`, `find -exec` or a command substitution.
+- **A development run no longer redraws your mockup reference pages at its end.** When the change
+  leaves some out of date, the closing message names them in one line, and the next mockup that
+  changes one of those screens draws its page again.
+- **A change to logic alone no longer makes a mockup reference page out of date.** A page records
+  only the files whose markup, copy or style it shows; a pack you already have picks this up page
+  by page, as each is next drawn.
 - **Finding ids have a stated length limit.** The spec auditor and the verifier keep each finding's
   id within the characters its question id leaves, and a list with an id too long is refused naming
   the id, its length and the limit.

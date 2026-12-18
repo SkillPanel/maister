@@ -240,7 +240,7 @@ test('run-context: a project with a grounding pack gets one line after the docs,
   assert.equal(result.stdout, block({ taskPath: run.dir, html: 'off', docs: [path.join(docs, 'INDEX.md')], pack, contract: false }));
   const line = result.stdout.split('\n').find(each => each.startsWith('grounding pack'));
   assert.match(line, /^grounding pack \(not this change's to edit\): \S+design-context — /);
-  assert.match(line, /rebuilt only from the sources it records by the studio's --ground, which a development run runs once, at finalization, when its change touched one of them/);
+  assert.match(line, /drawn only from the sources it records, by a mockup turn that needs a page or by the studio's --ground, so a change that leaves it out of date is finished without it/);
   assert.match(line, /No gap, scope question, requirement, task group or edit names a file under it, and no step runs --ground: the change edits the product's own sources/);
   assert.match(line, /The task folder's analysis\/design-context\/ \(mockups and design intent\) is a different folder and is read as before/);
 });
