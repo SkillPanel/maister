@@ -145,11 +145,9 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   decision per answered question:
   `{decision, by: operator, question_id, question, answer, recommended, as_recommended}`.
   `recommended` is the text of the recommended answer, and `as_recommended` says whether the
-  user took it. `question_id` names the question, never its page or tab group. Use these keys as spelled and
-  send each answer once: one sent under `id`, `recommendation` or `matched_recommendation` is
-  refused (`state-summary-item-invalid`), since it would stand beside the same answer sent again.
-  Never write
-  `answered_by`, `via` or `at`: the writer stamps who answered, how and when, and fills an absent `as_recommended` from
+  user took it. `question_id` names the question, never its page or tab group. Send each answer
+  once, with these keys; the writer adds `answered_by`, `via` and `at`, and an absent
+  `as_recommended` from
   whether `answer` and `recommended` read the same, ignoring case and a trailing
   "(Recommended)" on either. A driver's answers are folded into the same
   shape by the writer; a question nobody could ask is recorded `by: default`
