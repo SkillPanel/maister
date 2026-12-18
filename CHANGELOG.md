@@ -31,6 +31,9 @@ in flight.
 - **Every answer you give is recorded with its time.** A checkpoint's final answer and the answers
   inside a step now carry when they were given, as an answer that sent the run back already did. An
   answer written again keeps its first time, and an answer a driver brings keeps the driver's.
+- **A run starts without reading its workflow's files first.** Starting a run told the session to
+  look in the workflow's text for values to record up front, which no run needs; that step is
+  gone, and a research run records its question and type in its first step.
 - **Closing a run with nothing held for approval is no longer an error.** The closing checkpoint's
   brief prints one line saying nothing is held and the run closes as usual, and the step carries on.
 - **The safety guard on subagents no longer blocks text that only mentions a guarded command.**

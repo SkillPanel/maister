@@ -173,3 +173,13 @@ test('work reference: product design\'s guide says how a non-text file is read a
     assert.match(guideSection(node), /nothing in it is changed/, node);
   }
 });
+
+test('work reference: a research run frozen with its inputs alone records its question and type in its first step', t => {
+  const run = scratch(t, { type: 'research', name: '2026-01-05-question' });
+  freeze(run, { definition: RESEARCH, inputs: { question: 'Which cache fits?' } });
+  const frozen = readState(run);
+  assert.equal(frozen.research_context, undefined, 'the freeze writes no context of its own');
+  assert.equal(frozen.orchestrator.options.inputs.question, 'Which cache fits?');
+  write(run, { context: { research_question: 'Which cache fits?', research_type: 'technical' } });
+  assert.deepEqual(readState(run).research_context, { research_question: 'Which cache fits?', research_type: 'technical' });
+});

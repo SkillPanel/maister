@@ -42,9 +42,9 @@ The input defaults to false, and a run started by command never sets it.
 
 **Does.** Five steps in order. On resume, skip each step whose artifacts are on
 disk: the brief (1), the plan and `planning/sources.md` (2), any findings file
-(3), the synthesis and the report (4), the explainer (5). The freeze has
-already written the question, and any supplied type, to `research_context`; step 1 writes a
-classified type over an absent one.
+(3), the synthesis and the report (4), the explainer (5). The question and any
+supplied type arrive as this node's inputs; step 1 records both in
+`research_context`, the type classified when none was supplied.
 
 **Steps 1–3 each end with one milestone write**: this node's `node_summaries`
 entry, listing every artifact written so far, and the context fields the step
