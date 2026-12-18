@@ -8,6 +8,23 @@ in flight.
 
 ### What's new
 
+- **After a clickable round, the question and the gallery agree on what changed.** A screen that only
+  took the clickable page's styling is no longer marked "Changed", and the question names each
+  screen that does differ from the version it was made from.
+- **Every drawn direction says how many screens it has.** The recommended row of the direction
+  question now has its count, and a long description no longer pushes the count out of a row.
+- **Questions no longer count the pictures taken and copied.** Nothing is said when every mockup
+  screen has its picture; when some have none, a risk says how many, why and how to take them.
+- **A direction's gallery card describes the direction.** The card shows the direction's own line, on
+  a clickable version too, never a note on what the drawing assumed, and its title is shown whole.
+- **The recommended answer to a design rule shows its pro and con.** It reads like the other answers,
+  then says why it is recommended.
+- **The brief and the design decisions have real page titles.** A page whose document opens on its
+  summary is titled by its name, such as "Product brief", instead of "TL;DR".
+- **The product explainer links the clickable page.** When the chosen direction can be clicked
+  through, the explainer names that page and links it.
+- **For drivers: interface 3.7.** An option of a mockup version's `areas` may carry `line`, the one
+  line saying what it is.
 - **A driven gate says how to end the turn.** Once a run suspends at a gate, the engine's last two
   lines are an instruction to end the turn now and the exact line to end it on,
   `GATE-PENDING: <node>`, so there is nothing to look up.
