@@ -136,7 +136,7 @@ test('rich, three drawn directions: the directions recommended first with its re
   const { picker, checkpoint } = pickerOf(directionRun(t));
   assert.deepEqual(labels(picker), ['Calm list (Recommended)', 'Bold board', 'Split view', 'Show me other directions']);
   assert.deepEqual(picker.options.map(option => option.id), ['choose-direction/calm', 'choose-direction/bold', 'choose-direction/split', 'more-directions']);
-  assert.equal(picker.options[0].description, 'Calm list as the whole screen. Why recommended: Fewest steps for a first visit.');
+  assert.equal(picker.options[0].description, 'Calm list as the whole screen. 1 screen. Why recommended: Fewest steps for a first visit.');
   assert.equal(picker.options[1].description, 'Bold board as the whole screen. 1 screen.');
   assert.equal(picker.details, 'typed');
   const last = closing(picker);
@@ -373,7 +373,7 @@ test('asked again after a clickable round: the question says the page was made a
   const page = `${MOCKUPS}/versions/v003/prototype.html`;
   for (const picker of ['rich', 'plain']) {
     const { picker: asked, checkpoint } = pickerOf(run, { picker });
-    assert.equal(done(asked), `Done: Bold board is now a page you can click through: open ${page}.`, picker);
+    assert.equal(done(asked), `Done: Bold board is now a page you can click through: open ${page}. Screen that differs from v002: Bold board screen.`, picker);
     assert.ok(asked.question.includes('Found: The board can be clicked through.'), 'what the drawing step found, never the brainstorm\'s words');
     assert.ok(asked.options.every(option => !option.id.startsWith('make-clickable/')), `${picker}: no second clickable page of the same direction`);
     assert.ok(asked.question.includes(CLICKABLE_OTHER_LINE) && !asked.question.includes(CLICKABLE_LINE));
@@ -383,6 +383,27 @@ test('asked again after a clickable round: the question says the page was made a
   assert.ok(request.context.checkpoint.headline.includes(page));
   assert.ok(request.context.summary.includes(page), 'the one-line form says it too');
   assert.deepEqual(request.options.find(option => option.id === 'make-clickable').suggestions.map(each => each.label), ['Make Calm list clickable', 'Make Split view clickable']);
+});
+
+test('asked again after a clickable round that changed no screen: the question names none, as the gallery marks none', t => {
+  const run = directionRun(t);
+  round(run, 'make-clickable', { draw: { version: 'v003', ids: ['calm', 'bold', 'split'], changed: [], clickable: 'bold' } });
+  assert.equal(done(pickerOf(run).picker), `Done: Bold board is now a page you can click through: open ${MOCKUPS}/versions/v003/prototype.html.`);
+});
+
+test('every drawn direction says how many screens it has, however long its line runs', t => {
+  const run = directionRun(t);
+  const file = path.join(run.dir, AREAS);
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  doc.areas[0].recommendation.reason = `Fewest steps${' and nothing to learn'.repeat(20)}`;
+  for (const each of doc.areas[0].alternatives) each.description = 'It folds every other detail away under the row it belongs to. '.repeat(8).trim();
+  fs.writeFileSync(file, JSON.stringify(doc));
+  const rows = pickerOf(run).picker.options.filter(option => option.mark);
+  assert.equal(rows.length, 3);
+  for (const row of rows) {
+    assert.match(row.description, / 1 screen\.( Why recommended: |$)/, row.id);
+    assert.ok(row.description.length <= 300, `${row.id}: ${row.description.length}`);
+  }
 });
 
 test('every direction clickable: the round is no option, row, role or line any more', t => {
@@ -444,7 +465,7 @@ test('the recommended direction says what it is and why on every picker, the rea
   fs.writeFileSync(file, JSON.stringify(doc));
   const rich = pickerOf(run).picker.options[0].description;
   assert.ok(rich.startsWith('One list, read top to bottom. It folds'), rich);
-  assert.ok(rich.endsWith('under the row it belongs to. Why recommended: Fewest steps for a first visit.'), rich);
+  assert.ok(rich.endsWith('under the row it belongs to. 1 screen. Why recommended: Fewest steps for a first visit.'), rich);
   assert.ok(rich.length <= 300);
   const plain = pickerOf(run, { picker: 'plain' }).picker.options[0];
   assert.ok(plain.label.endsWith('Why recommended: Fewest steps for a first visit. (Recommended)'), plain.label);
