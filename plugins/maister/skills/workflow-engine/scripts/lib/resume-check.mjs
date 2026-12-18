@@ -42,8 +42,19 @@
  * accepts: the session's pointer (`display-files.mjs`), so a screen beside a
  * session that resumes a run draws it from here on. A pointer that cannot be
  * written, and a page or file the redraw could not write, is a warning.
- * Finding runs writes nothing at all, that pointer included. Zero
- * dependencies, `node:` builtins only, Node >= 20.
+ * Finding runs writes nothing at all, that pointer included.
+ *
+ * While a gate is pending the verb prints the section a resume of it reads
+ * after the JSON. That section is most of the output, and a session that
+ * answers several gates, or is given several lines at one, would hold a copy
+ * per call. So on Claude Code the print is recorded beside the session's
+ * pointer (`resumeSectionShown`, `markResumeSectionShown`), and a later check
+ * of the same session prints `resumeSectionPointer`'s one line in its place.
+ * The record outlives a resume, unlike the conventions marker this check
+ * removes: a session resumed under its own id is given back what it was
+ * printed, and a cleared one has a new id. Only a compaction clears it. The
+ * line names the call that prints the section, for a context that lost it
+ * some other way. Zero dependencies, `node:` builtins only, Node >= 20.
  */
 
 import fs from 'node:fs';
@@ -54,7 +65,7 @@ import { drawRunPages } from './pages.mjs';
 import { stamp } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { isSetAside, runFolders } from '../../../../lib/run-dirs.mjs';
-import { forgetConventionsShown, publishPointer } from './display-files.mjs';
+import { forgetConventionsShown, markSectionShown, publishPointer, sectionShown } from './display-files.mjs';
 import { openRevision, unfoldedAnswer } from './revise.mjs';
 import { dueNext, reread } from './gate-brief.mjs';
 import { titleOf } from './display.mjs';
@@ -76,6 +87,26 @@ export const DRIVEN_SECTION_CALL = "reference --at='references/gates.md § Drive
 /** A path as a shell reads it: bare, or in single quotes when it holds whitespace. */
 function quoted(file) {
   return /\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file;
+}
+
+/** The section a resume of a waiting gate reads, as `reference --at` takes it. */
+export const RESUME_SECTION = 'references/gates.md § Driver-suspended mode — resume';
+
+/** Whether this session was already printed the resuming section whole (`sectionShown`); false where no marker is kept. */
+export function resumeSectionShown({ root }) {
+  return sectionShown({ root, at: RESUME_SECTION }) === true;
+}
+
+/** Record the resuming section as printed whole in this session. Returns the warnings, one line each. */
+export function markResumeSectionShown({ root }) {
+  return markSectionShown({ root, at: RESUME_SECTION })
+    .map(({ file, code, message }) => `${file} was not written (${code}: ${message}); the resume check is unaffected`);
+}
+
+/** The line that stands in for the resuming section once this session was printed it whole. */
+export function resumeSectionPointer() {
+  return 'resuming section: printed whole by an earlier resume-check of this session; follow it as printed there, '
+    + `or when it is no longer in this context print it with node ${quoted(ENGINE)} reference --at='references/gates.md § Driver-suspended mode — resume'`;
 }
 
 /**

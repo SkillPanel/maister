@@ -880,7 +880,7 @@ never another host's. The session's host is the stamp of the plugin tree it runs
 `copilot`, `codex`, `agy` or `opencode`): each host loads the tree built for it, so nothing declares a host at run
 time. A `MAISTER_SESSION_ID` that cannot name a file is no id, and the host's variable is not
 tried after it. A reader that names the asking session follows the same order.
-The display files — the run pointer and, on Claude Code only, the conventions marker — are not named by this order: they
+The display files — the run pointer and, on Claude Code only, the session's markers — are not named by this order: they
 are named by the host's own session id alone, whatever `MAISTER_SESSION_ID` holds. It is optional — written only on a `cockpit` or `dispatch` run whose session has an id by that order, and left out, never written null or empty, on any other host or with no id — and
 it is cleared with the marker when the answer is folded. It never writes, and is never read as,
 `orchestrator.driver.session`. Readers of the marker ignore keys they do not know. Its own refusals —
