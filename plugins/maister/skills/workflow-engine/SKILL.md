@@ -299,8 +299,9 @@ type's own: you name the folder, the freeze creates it and refuses an undated on
 - `task.title` and `task.description`, the description copied whole from the person's own words,
   each line break a `\n` in the JSON;
 - `orchestrator.options.inputs`, the run's inputs; with none, no key;
-- `orchestrator.options.ceiling`, when a dispatched run's seed names one;
-- `context`, the fields known before the first node runs, when the definition's prose names a seed.
+- `orchestrator.options.ceiling`, when a dispatched run's seed names one.
+
+No workflow adds to this list, so open neither its `.yml` nor its `.md` before the freeze.
 
 The writer adds the rest (`references/writing-state.md` § *What the freeze write adds*) and drops
 a key it owns with a `note:`; relay any `warning:`; a refusal names its recovery under `rules:`.

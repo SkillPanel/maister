@@ -145,6 +145,7 @@ test('a mark in the terminal is recorded with the direction and version as its t
   assert.equal(answer.decision, 'Calm list, v002');
   assert.equal(answer.by, 'operator');
   assert.equal(answer.answered_by, OPERATOR);
+  assert.equal(answer.at, readState(run).orchestrator.updated, 'the mark carries the time it was recorded');
   assert.equal(answer.via, 'terminal');
   assert.deepEqual(answer.actor, { kind: 'person', id: OPERATOR });
   assert.deepEqual(answer.mark, { version: 'v002', direction: 'calm', pins, remarks: ['Keep it quiet'] });

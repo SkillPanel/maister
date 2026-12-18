@@ -11,6 +11,29 @@ in flight.
 - **A driven gate says how to end the turn.** Once a run suspends at a gate, the engine's last two
   lines are an instruction to end the turn now and the exact line to end it on,
   `GATE-PENDING: <node>`, so there is nothing to look up.
+- **A requirement the browser checks find unmet no longer reads as met.** The browser checks now
+  record what they found for each requirement they exercised, and the run's one list of requirement
+  results follows: the requirement turns open, names the step that found it, and is met again once
+  that step passes it. For drivers: interface 3.7 adds `step` on an entry of `requirement_results`
+  and `requirements_checked` on a later step's summary. `met` and `open` mean what they did, but the
+  list now holds the latest result, so it can change after the verification has closed, and an open
+  entry may name a `step` with no `finding`.
+- **Every recorded requirement says which part of the specification it belongs to.** A requirement
+  or story the reviewer lists without its heading now takes it from the specification, so the
+  results can always be shown grouped.
+- **What an open note on a met requirement means is written down.** A finding names the
+  requirements it bears on, not those it leaves open, so a note may stand on a requirement that is
+  met. Only the requirement's own entry says what leaves it open. For drivers: the interface file
+  says so in `refs_note`, beside the requirement results.
+- **An answer you give inside a step is recorded once.** A run could write the same answer twice,
+  the first time under names nothing reads. Such a write is now refused with the names to use, and a
+  run that already holds both copies keeps the right one the next time its answers are written.
+- **Every answer you give is recorded with its time.** A checkpoint's final answer and the answers
+  inside a step now carry when they were given, as an answer that sent the run back already did. An
+  answer written again keeps its first time, and an answer a driver brings keeps the driver's.
+- **A run starts without reading its workflow's files first.** Starting a run told the session to
+  look in the workflow's text for values to record up front, which no run needs; that step is
+  gone, and a research run records its question and type in its first step.
 - **Closing a run with nothing held for approval is no longer an error.** The closing checkpoint's
   brief prints one line saying nothing is held and the run closes as usual, and the step carries on.
 - **The safety guard on subagents no longer blocks text that only mentions a guarded command.**
