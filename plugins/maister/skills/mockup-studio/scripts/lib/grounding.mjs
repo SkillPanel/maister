@@ -32,10 +32,11 @@
  * (`frame_stale`) is stale too, with no source of its own behind it.
  *
  * A change to a frame source does not by itself redraw every page. The plan
- * draws the frame again first (`frame_check`), and `frameHash` gives the
- * hash of the facts its agent records — the resolved token values and the
- * shell's regions and labels — which `ground-frame` compares with the hash
- * the seal kept. Only a difference makes the rebuild full.
+ * draws the frame again first (`frame_check`), and `compareFrame` compares
+ * the facts its agent records — the resolved token values and the shell's
+ * regions and labels, each with a hash of its own — with the hashes the seal
+ * kept, for the part whose sources changed and no other. Only a difference
+ * makes the rebuild full.
  *
  * Refusals owned: `source-missing` (a source or image is not a file, or the
  * lockfile does not hold the package), `grounding-malformed` (`grounding.json`
@@ -226,16 +227,49 @@ export function touchedSince(root, document, sha) {
  * lower case, the values sorted by name then value with exact repeats
  * folded, the shell entries kept in their order.
  */
-export function frameHash(facts) {
+export const frameHash = facts => frameHashes(facts).hash;
+
+/** `frameHash`, with the hash of each part alone: a part is compared by its own. */
+function frameHashes(facts) {
   const tidy = value => String(value).trim().replace(/\s+/g, ' ');
   const hex = value => tidy(value).replace(/#[0-9a-fA-F]{3,8}\b/g, match => match.toLowerCase());
   const values = [...new Set(facts.values.map(each => JSON.stringify([tidy(each.name), hex(each.value)])))].sort();
   const shell = facts.shell.map(tidy).filter(each => each !== '');
-  return sha1(Buffer.from(JSON.stringify({ values: values.map(each => JSON.parse(each)), shell }), 'utf8'));
+  const parts = { values: values.map(each => JSON.parse(each)), shell };
+  const hashOf = value => sha1(Buffer.from(JSON.stringify(value), 'utf8'));
+  return { hash: hashOf(parts), values_hash: hashOf(parts.values), shell_hash: hashOf(parts.shell) };
 }
 
-/** What `grounding.json` keeps of a frame's facts: their hash and their counts. */
-export const frameRecord = facts => ({ hash: frameHash(facts), values: facts.values.length, shell: facts.shell.length });
+/** What `grounding.json` keeps of a frame's facts: the hash of both parts, of each alone, and their counts. */
+export const frameRecord = facts => ({ ...frameHashes(facts), values: facts.values.length, shell: facts.shell.length });
+
+/** The part of the frame's facts each reason for a full rebuild speaks of. */
+const FRAME_PARTS = { 'tokens-changed': 'values', 'shell-changed': 'shell' };
+
+/**
+ * Whether a frame drawn again differs from the sealed one: `{frame, compared,
+ * reasons}`, `frame` same or changed, `compared` the parts that were
+ * compared and `reasons` the full rebuild's reason for each that differs.
+ *
+ * A part is compared only when a source of its own changed or went: an agent
+ * words the shell anew on every drawing, so a part whose sources stand as
+ * sealed differs in wording alone. With no source changed any more, the frame
+ * is the sealed one. A pack sealed with one hash over both parts matches when
+ * that hash does; otherwise, as in a pack sealed with none, nothing tells
+ * which part differs or whether only its words do, so there is nothing to
+ * compare (`compared` empty), the frame counts as the same and this seal
+ * records the hashes the next check compares.
+ */
+export function compareFrame(document, { changed, gone }, facts) {
+  const sealed = document?.frame;
+  const now = frameHashes(facts);
+  const moved = frameReasons(document, [...changed, ...gone]);
+  const same = reasons => ({ frame: 'same', compared: reasons.map(reason => FRAME_PARTS[reason]), reasons: [] });
+  if (!moved.length) return same(Object.keys(FRAME_PARTS));
+  if (sealed?.values_hash === undefined || sealed.shell_hash === undefined) return same(sealed?.hash === now.hash ? moved : []);
+  const differs = moved.filter(reason => sealed[`${FRAME_PARTS[reason]}_hash`] !== now[`${FRAME_PARTS[reason]}_hash`]);
+  return { ...same(moved), frame: differs.length ? 'changed' : 'same', reasons: differs };
+}
 
 /** The source kinds that back every screen: the app's frame and its look. */
 export const PACK_WIDE_KINDS = ['shell', 'theme', 'tokens', 'lockfile'];
@@ -292,6 +326,13 @@ export function staleFor(document, { changed, gone }, slugs) {
  */
 const FRAME_REASONS = { shell: 'shell-changed', theme: 'tokens-changed', tokens: 'tokens-changed', lockfile: 'tokens-changed' };
 
+/** The reasons the sources in `moved` give, the tokens' before the shell's; none when no pack-wide source is among them. */
+function frameReasons(document, moved) {
+  const kinds = new Map((document?.sources ?? []).map(each => [each.path, each.kind]));
+  const found = new Set(moved.map(source => FRAME_REASONS[kinds.get(source)]));
+  return Object.keys(FRAME_PARTS).filter(reason => found.has(reason));
+}
+
 /** The most drawing agents a plan sends at once, and the pages one agent is given before another is added. */
 export const MAX_DRAWERS = 4;
 export const PAGES_PER_DRAWER = 3;
@@ -305,7 +346,7 @@ export const PAGES_PER_DRAWER = 3;
  * shell are gone, as after a full build cleared and never sealed
  * (`build-unfinished`), when `all` is given with no names (`asked`), when
  * the pack's schema is older than the plugin's (`schema-older`), or — with
- * `frameChanged`, which only `ground-frame` passes — when the frame drawn
+ * `frameChanged`, the reasons only `ground-frame` passes — when the frame drawn
  * again differs from the sealed one (`tokens-changed`, `shell-changed`):
  * every recorded reference is redrawn after the frame. Otherwise it is a
  * `refresh` of the references whose own sources changed or went, or that
@@ -335,25 +376,22 @@ export const PAGES_PER_DRAWER = 3;
  */
 export function groundPlan(document, { changed = [], gone = [] } = {}, {
   names = null, all = false, schemaOlder = false, malformed = false, unfinished = false,
-  narrow = false, frameChanged = false, frameDrawn = false,
+  narrow = false, frameChanged = [], frameDrawn = false,
 } = {}) {
   const moved = new Set([...changed, ...gone]);
   const kinds = new Map((document?.sources ?? []).map(each => [each.path, each.kind]));
-  const frameMoved = new Set([...moved].map(source => FRAME_REASONS[kinds.get(source)]).filter(Boolean));
+  const frameMoved = frameReasons(document, [...moved]);
   const why = [];
   if (malformed) why.push('pack-malformed');
   else if (document === null) why.push('pack-missing');
   else {
     if (unfinished) why.push('build-unfinished');
     if (all && names === null) why.push('asked');
-    if (frameChanged) {
-      const reasons = frameMoved.size ? frameMoved : new Set(['tokens-changed']);
-      for (const reason of ['tokens-changed', 'shell-changed']) if (reasons.has(reason)) why.push(reason);
-    }
+    why.push(...frameChanged);
     if (schemaOlder) why.push('schema-older');
   }
   const full = why.length > 0;
-  const frameCheck = !full && frameMoved.size > 0;
+  const frameCheck = !full && frameMoved.length > 0;
   const references = referencesOf(document);
   const own = reference => reference.sources.filter(source => moved.has(source));
   const isStale = reference => own(reference).length > 0 || reference.frame_stale === true;
@@ -411,7 +449,7 @@ export function groundPlan(document, { changed = [], gone = [] } = {}, {
   // What the check would turn into when the frame differs: the frame is then
   // already drawn, so only the pages groups are sent after it.
   const widened = frameCheck && !narrow
-    ? groundPlan(document, { changed, gone }, { names, all, schemaOlder, malformed, unfinished, frameChanged: true, frameDrawn: true })
+    ? groundPlan(document, { changed, gone }, { names, all, schemaOlder, malformed, unfinished, frameChanged: frameMoved, frameDrawn: true })
     : null;
   return {
     kind,

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { ROOT, agyRoot, codexRoot, opencodeRoot, run, variantRoot } from '../helpers.mjs';
-import { MAX_DRAWERS, frameHash, groundPlan } from '../../plugins/maister/skills/mockup-studio/scripts/lib/grounding.mjs';
+import { MAX_DRAWERS, compareFrame, frameHash, frameRecord, groundPlan } from '../../plugins/maister/skills/mockup-studio/scripts/lib/grounding.mjs';
 import { FRAME_FACTS, FRAME_SHAPE, GROUND_PLAN, departures } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
 
 // `--ground` draws only what changed. `ground-status` prints the plan as data,
@@ -44,8 +44,8 @@ test('plan: a full rebuild for a missing pack, a frame that differs, --all or an
     [groundPlan(null, {}, { malformed: true }), ['pack-malformed'], true],
     [groundPlan(doc, {}, { unfinished: true }), ['build-unfinished'], false],
     [groundPlan(doc, {}, { all: true }), ['asked'], true],
-    [groundPlan(doc, { changed: ['src/theme.css'] }, { frameChanged: true }), ['tokens-changed'], true],
-    [groundPlan(doc, { gone: ['src/layout.tsx'] }, { frameChanged: true }), ['shell-changed'], true],
+    [groundPlan(doc, { changed: ['src/theme.css'] }, { frameChanged: ['tokens-changed'] }), ['tokens-changed'], true],
+    [groundPlan(doc, { gone: ['src/layout.tsx'] }, { frameChanged: ['shell-changed'] }), ['shell-changed'], true],
     [groundPlan(doc, {}, { schemaOlder: true }), ['schema-older'], true],
   ];
   for (const [plan, why, asks] of cases) {
@@ -404,7 +404,7 @@ test('plan: a component change refreshes its pages; a token change checks the fr
   assert.deepEqual([narrow.frame_check, narrow.narrow, narrow.if_frame_differs, narrow.asks, narrow.agents], [true, true, null, false, 2]);
   assert.deepEqual(narrow.redraw.map(each => each.slug), ['b']);
 
-  const widened = groundPlan(doc, { changed: ['src/theme.css'] }, { frameChanged: true, frameDrawn: true });
+  const widened = groundPlan(doc, { changed: ['src/theme.css'] }, { frameChanged: ['tokens-changed'], frameDrawn: true });
   assert.deepEqual([widened.kind, widened.why, widened.frame, widened.asks], ['full', ['tokens-changed'], false, false]);
   assert.equal(widened.agents, widened.groups.length, 'the frame is already drawn: no frame agent');
   assert.ok(widened.groups.some(group => group.strings), 'a pages group draws the strings');
@@ -480,13 +480,73 @@ test('frame check: facts that differ widen the plan to a full rebuild, counted b
   assert.equal(ground(where, 'ground-status').json.status, 'fresh');
 });
 
+test('frame check: keyframes added to the theme leave the values alone, so a shell worded anew redraws only the stale page', async t => {
+  const where = built(t);
+  fs.writeFileSync(path.join(where.root, 'src/theme.css'), ':root { --accent: #336; }\n@keyframes turn-in { from { opacity: 0 } to { opacity: 1 } }\n');
+  fs.writeFileSync(path.join(where.root, 'src/c.tsx'), 'c changed\n');
+  const drift = { values: FACTS.values, shell: ['Global row', 'Open the menu', 'Home', 'Billing', 'Main'] };
+  const { decided } = await checkFrame(where, [], drift);
+  assert.deepEqual([decided.frame, decided.compared, decided.plan.kind, decided.plan.redraw.map(each => each.slug)], ['same', ['values'], 'refresh', ['c']]);
+  page(where, 'reference/c.html', '<p>c again</p>\n');
+  part(where, 'pages-1', { references: [{ slug: 'c', title: 'C', sources: ['src/c.tsx'] }] });
+  const sealed = ground(where, 'ground-seal');
+  assert.equal(sealed.code, 0, sealed.stdout + sealed.stderr);
+  assert.deepEqual([sealed.json.build.frame, sealed.json.build.frame_compared, sealed.json.build.redrawn.length, sealed.json.build.kept], ['same', ['values'], 1, 2]);
+  assert.deepEqual(grounding(where).frame, frameRecord(drift), 'the seal keeps the facts of the frame on disk');
+  assert.equal(ground(where, 'ground-status').json.status, 'fresh');
+});
+
+test('frame check: each part is compared only when its own sources changed, and the reasons name the parts that differ', () => {
+  const doc = { ...sealedDocument([]), frame: frameRecord(FACTS) };
+  const values = { ...FACTS, values: [{ name: '--accent', value: '#933' }] };
+  const shell = { ...FACTS, shell: ['header', 'nav: Home'] };
+  const both = { values: values.values, shell: shell.shell };
+  const [theme, layout] = ['src/theme.css', 'src/layout.tsx'];
+  const cases = [
+    [[theme], shell, 'same', ['values'], []],
+    [[theme], values, 'changed', ['values'], ['tokens-changed']],
+    [[layout], values, 'same', ['shell'], []],
+    [[layout], shell, 'changed', ['shell'], ['shell-changed']],
+    [[theme, layout], shell, 'changed', ['values', 'shell'], ['shell-changed']],
+    [[layout, theme], both, 'changed', ['values', 'shell'], ['tokens-changed', 'shell-changed']],
+    [[], both, 'same', ['values', 'shell'], []],
+  ];
+  for (const [changed, facts, frame, compared, reasons] of cases) {
+    assert.deepEqual(compareFrame(doc, { changed, gone: [] }, facts), { frame, compared, reasons }, `${changed} ${frame}`);
+    assert.deepEqual(compareFrame(doc, { changed: [], gone: changed }, facts), { frame, compared, reasons }, 'a source that went counts as changed');
+  }
+});
+
+test('frame check: a pack sealed with one hash over both parts is the same when it matches, and has nothing to compare when it does not', async t => {
+  const where = built(t);
+  const old = grounding(where);
+  const { values_hash: _values, shell_hash: _shell, ...single } = old.frame;
+  fs.writeFileSync(path.join(where.pack, 'grounding.json'), JSON.stringify({ ...old, frame: single }));
+  assert.equal(ground(where, 'ground-status').json.status, 'fresh', 'the old record still reads');
+  const doc = { ...sealedDocument([]), frame: single };
+  assert.deepEqual(compareFrame(doc, { changed: ['src/theme.css'], gone: [] }, FACTS), { frame: 'same', compared: ['values'], reasons: [] });
+
+  fs.writeFileSync(path.join(where.root, 'src/theme.css'), ':root { --accent: #933; }\n');
+  const now = { values: [{ name: '--accent', value: '#933' }], shell: ['Global row'] };
+  const { decided } = await checkFrame(where, [], now);
+  assert.deepEqual([decided.frame, decided.compared, decided.plan.kind, decided.plan.redraw], ['same', [], 'refresh', []], 'no page is redrawn for the new record');
+  const sealed = ground(where, 'ground-seal');
+  assert.equal(sealed.code, 0, sealed.stdout + sealed.stderr);
+  assert.deepEqual([sealed.json.build.frame, sealed.json.build.frame_compared], ['same', []], 'the build says nothing was compared');
+  assert.deepEqual(grounding(where).frame, frameRecord(now), 'the next check has both hashes to compare');
+
+  fs.writeFileSync(path.join(where.root, 'src/theme.css'), ':root { --accent: #363; }\n');
+  const next = await checkFrame(where, [], { ...now, values: [{ name: '--accent', value: '#363' }] });
+  assert.deepEqual([next.decided.frame, next.decided.plan.why], ['changed', ['tokens-changed']], 'and finds a real change');
+});
+
 test('frame check, narrow: a turn draws the frame and its own page; the others stay marked stale for a later --ground', async t => {
   const where = built(t);
   fs.writeFileSync(path.join(where.root, 'src/theme.css'), ':root { --accent: #933; }\n');
   fs.writeFileSync(path.join(where.root, 'src/c.tsx'), 'c changed\n');
   const status = ground(where, 'ground-status', ['--existing=C']).json;
   assert.equal(status.existing.stale, true, 'the turn refreshes: a frame source backs its screen');
-  const differs = { ...FACTS, shell: ['header', 'nav: Home'] };
+  const differs = { ...FACTS, values: [{ name: '--accent', value: '#933' }, FACTS.values[1]] };
   const { cleared, decided } = await checkFrame(where, ['--narrow', '--existing=C'], differs);
   assert.deepEqual([cleared.plan.narrow, cleared.plan.if_frame_differs, cleared.plan.agents], [true, null, 2]);
   assert.deepEqual([decided.frame, decided.plan.kind, decided.left_stale], ['changed', 'refresh', ['a', 'b']]);

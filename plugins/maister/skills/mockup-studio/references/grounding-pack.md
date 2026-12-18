@@ -96,7 +96,7 @@ resolves to (the default theme; a dark value as `<name>@dark`), one `{name, valu
 string each: `region: <its name in the code>` or `nav: <the label as the product shows it>`, with
 no description. A keyframe or an animation rule is not a token and is in neither. They are the frame's content, not its wording: a frame
 drawn again from sources whose values did not change records the same facts, however `tokens.md`
-is written, and the seal keeps their hash to compare with.
+is written, and the seal keeps a hash of each list to compare with.
 
 **Responsive layout** — written in `tokens.md` under a `## Responsive` heading, from the theme and
 shell sources: the breakpoints by name and width, and what the shell does under the narrowest one
@@ -192,7 +192,10 @@ every three more, never more than four at once, the pages with the most sources 
    draws `tokens.md` and `shell.html` and records the frame's sources and facts, nothing else. Once it
    returns, run `turn.mjs ground-frame --pack=<pack> --root=<project root>` and go on with the plan
    it prints. It refuses a frame file that is missing or not in its shape and decides nothing: the
-   message gives the shape, so put the same facts in it and run the verb again. `same`: the refresh goes on as planned. `changed`, a plan that is not `narrow`: the
+   message gives the shape, so put the same facts in it and run the verb again. It compares only the
+   part whose sources changed, the token values or the shell, and names it in `compared`. A pack
+   sealed before each part had a hash of its own may hold nothing to compare with: `compared` is
+   then empty, the answer is `same`, no page is redrawn for it, and the seal records both hashes. `same`: the refresh goes on as planned. `changed`, a plan that is not `narrow`: the
    plan is now a full rebuild — every page and the strings cleared, the frame just drawn kept — and
    before its agents are sent the caller says so in one line: "The tokens or shell changed
    (<the changed frame sources>): redrawing all <pages> reference pages with <agents> drawing

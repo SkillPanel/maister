@@ -342,7 +342,7 @@ import { askText, printedAsk } from '../../workflow-engine/scripts/lib/ask-recor
 import { agyGateForm, callOf, codexGateForm, formOf, markedLabel, opencodeGateForm } from '../../workflow-engine/scripts/lib/checkpoint.mjs';
 import { parse as parseState } from '../../workflow-engine/scripts/lib/state-read.mjs';
 import {
-  GROUNDING_FILE, MAX_DRAWERS, PACK_WIDE_KINDS, compare, digestOf, frameHash, frameRecord, frameStaleOf, groundPlan, hashSource, hashesPackage, inside, blobHash, matchReferences, packFiles, readGrounding,
+  GROUNDING_FILE, MAX_DRAWERS, PACK_WIDE_KINDS, compare, compareFrame, digestOf, frameRecord, frameStaleOf, groundPlan, hashSource, hashesPackage, inside, blobHash, matchReferences, packFiles, readGrounding,
   referenceStates, referencesOf, staleFor, touchedSince,
 } from './lib/grounding.mjs';
 import { rewriteIndex } from './lib/index-rows.mjs';
@@ -1921,9 +1921,10 @@ function frameFacts(pack) {
 
 /**
  * Decide a frame check once its frame agent has returned. The facts it
- * recorded are hashed and compared with the hash the seal kept; facts that are
- * missing or malformed are refused and decide nothing, and a pack sealed with
- * no hash has nothing to differ from, so it counts as the same. The same frame
+ * recorded are compared with what the seal kept, the part whose sources
+ * changed and no other (`compareFrame`); facts that are missing or malformed
+ * are refused and decide nothing. `compared` names the parts compared, empty
+ * when the pack holds nothing to compare them with. The same frame
  * leaves the plan as it was: the refresh goes on. A changed frame widens it
  * to a full rebuild — every page and the strings cleared, the frame just
  * drawn and its input kept, the marker's start kept — unless the plan is
@@ -1943,12 +1944,12 @@ function groundFrame(flags) {
   const leftStale = (document, plan) => referencesOf(document).map(each => each.slug).filter(slug => !keep(plan).includes(slug));
   if (marker.frame !== undefined) {
     const document = readGrounding(pack);
-    return { ok: true, pack, frame: marker.frame, plan, ...(marker.frame === 'changed' && plan.narrow ? { left_stale: leftStale(document, plan) } : {}) };
+    return { ok: true, pack, frame: marker.frame, compared: marker.frame_compared ?? [], plan, ...(marker.frame === 'changed' && plan.narrow ? { left_stale: leftStale(document, plan) } : {}) };
   }
   const before = readGrounding(pack);
   const facts = frameFacts(pack);
-  const sealed = before?.frame?.hash;
-  const frame = sealed === undefined || sealed === frameHash(facts) ? 'same' : 'changed';
+  const moved = compare(root, before);
+  const { frame, compared, reasons } = compareFrame(before, moved, facts);
   // The marker's time is the build's start, which the seal holds every file
   // drawn to: the decision is written into it with that time kept.
   const markerFile = path.join(pack, BUILD_MARKER);
@@ -1965,19 +1966,19 @@ function groundFrame(flags) {
     }
   };
   if (frame === 'same' || plan.narrow) {
-    write({ ...marker, frame });
-    return { ok: true, pack, frame, plan, ...(frame === 'changed' ? { left_stale: leftStale(before, plan) } : {}) };
+    write({ ...marker, frame, frame_compared: compared });
+    return { ok: true, pack, frame, compared, plan, ...(frame === 'changed' ? { left_stale: leftStale(before, plan) } : {}) };
   }
-  const widened = groundPlan(before, compare(root, before), {
-    names: plan.add.length ? plan.add.map(each => each.name) : null, frameChanged: true, frameDrawn: true,
+  const widened = groundPlan(before, moved, {
+    names: plan.add.length ? plan.add.map(each => each.name) : null, frameChanged: reasons, frameDrawn: true,
   });
   try {
     for (const rel of ['reference', 'strings']) fs.rmSync(path.join(pack, rel), { recursive: true, force: true });
   } catch (err) {
     throw new Refusal('folder-unwritable', `${pack} could not be cleared (${err.message}). Some pages may be gone; make the pack folder writable and run ground-frame again.`);
   }
-  write({ ...marker, plan: widened, frame });
-  return { ok: true, pack, frame, plan: widened };
+  write({ ...marker, plan: widened, frame, frame_compared: compared });
+  return { ok: true, pack, frame, compared, plan: widened };
 }
 
 /** One input file of a build, held to the input-file rule and its declared shape; what is wrong with it is thrown as `Usage`. */
@@ -2056,7 +2057,7 @@ function groundSeal(flags) {
   } catch {
     before = null;
   }
-  const check = marker?.frame;
+  const check = marker?.frame === undefined ? null : { frame: marker.frame, frame_compared: marker.frame_compared ?? [] };
   const sealed = marker?.plan?.kind === 'refresh'
     ? sealRefresh({ pack, root, merged, plan: marker.plan, before, check })
     : sealFull({ pack, root, merged, plan: marker?.plan ?? null, before, check });
@@ -2195,7 +2196,7 @@ function sealFull({ pack, root, merged, plan, before, check }) {
     dropped: had.filter(slug => !now.includes(slug)),
     strings: true,
     kept: 0,
-    ...(check === undefined ? {} : { frame: check }),
+    ...check,
   };
   return {
     grounding: {
@@ -2310,7 +2311,7 @@ function sealRefresh({ pack, root, merged, plan, before, check }) {
   }
   const replaced = new Map(fresh.map(each => [each.slug, each]));
   // Under a changed frame, a page this narrow build keeps was drawn under the old one.
-  const underOld = check === 'changed';
+  const underOld = check?.frame === 'changed';
   const references = [
     ...recorded.filter(each => !dropped.includes(each.slug)).map(each => replaced.get(each.slug) ?? (underOld ? { ...each, frame_stale: true } : each)),
     ...fresh.filter(each => !recorded.some(reference => reference.slug === each.slug)),
@@ -2330,7 +2331,7 @@ function sealRefresh({ pack, root, merged, plan, before, check }) {
     dropped,
     strings: Boolean(plan.strings),
     kept: plan.kept,
-    ...(plan.frame_check ? { frame: check ?? 'changed', left_stale: underOld ? references.filter(each => each.frame_stale === true).map(each => each.slug) : [] } : {}),
+    ...(plan.frame_check ? { ...(check ?? { frame: 'changed' }), left_stale: underOld ? references.filter(each => each.frame_stale === true).map(each => each.slug) : [] } : {}),
   };
   const { digest: _old, last_build: _last, references: _references, sources: _sources, images: _images, frame: _frame, ...kept } = before;
   // A frame drawn again records its facts, or none when it recorded none; a refresh that left the frame keeps its record.
