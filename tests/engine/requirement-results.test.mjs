@@ -235,3 +235,61 @@ test('requirement-results: a reviewer that names a step is refused', t => {
   assert.notEqual(code, 0);
   assert.match(`${stdout}${stderr}`, /\[0\] carries step, which is not one of id, text, group, result, finding/);
 });
+
+// `group` is the heading a requirement sits under in the specification. An
+// entry the reviewer sent without one takes it from there.
+
+const SPEC = `# Specification: Export
+
+## User Stories
+
+### user-story-export (drafted, not confirmed)
+They press the button.
+
+## Core Requirements
+| Id | Requirement | Serves | Settled in |
+|---|---|---|---|
+| R1 | List the reports. | all | Listing |
+| \`R3\` | Export as CSV. | export | Export |
+
+### Requirement R1
+More about the list.
+
+## Later Requirements
+
+### Requirement FR-9
+Only a heading.
+
+## Success Criteria
+| Measure | Target |
+|---|---|
+| R7 | not a requirement |
+`;
+
+function withSpec(run) {
+  fs.mkdirSync(path.join(run.dir, 'implementation'), { recursive: true });
+  fs.writeFileSync(path.join(run.dir, 'implementation/spec.md'), SPEC);
+}
+
+test('requirement-results: an entry sent with no group takes the heading it sits under in the specification', t => {
+  const run = project(t);
+  withSpec(run);
+  const ids = ['R1', 'R3', 'user-story-export', 'FR-9', 'R7', 'done-when-1'];
+  const { code, stderr } = cycleOne(run, [...ids.map(id => ({ id, text: `Text of ${id}`, result: 'met' })), { id: 'R2', text: 'Own group', group: 'Listing', result: 'met' }], []);
+  assert.equal(code, 0, stderr);
+  assert.deepEqual(recorded(run).map(each => [each.id, each.group]), [
+    ['R1', 'Core Requirements'], ['R3', 'Core Requirements'], ['user-story-export', 'User Stories'], ['FR-9', 'Later Requirements'],
+    ['R7', undefined], ['done-when-1', undefined], ['R2', 'Listing'],
+  ]);
+});
+
+test('requirement-results: the group the reviewer gives stands, and a list carried forward gains one it lacks', t => {
+  const run = project(t);
+  cycleOne(run, [{ id: 'R1', text: 'List the reports', group: 'Browsing', result: 'met' }, { id: 'R3', text: 'Export as CSV', result: 'met' }], []);
+  assert.deepEqual(recorded(run).map(each => each.group), ['Browsing', undefined], 'with no specification on disk nothing is filled in');
+  withSpec(run);
+  put(run, 'review-brief-2.json', { cycle: 2, mode: 'recheck', fix: null, recheck: { kind: 'tests-only', issues: [] } });
+  const { code, stderr } = merge(run);
+  assert.equal(code, 0, stderr);
+  assert.deepEqual(recorded(run).map(each => each.group), ['Browsing', 'Core Requirements']);
+});

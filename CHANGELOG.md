@@ -18,6 +18,9 @@ in flight.
   and `requirements_checked` on a later step's summary. `met` and `open` mean what they did, but the
   list now holds the latest result, so it can change after the verification has closed, and an open
   entry may name a `step` with no `finding`.
+- **Every recorded requirement says which part of the specification it belongs to.** A requirement
+  or story the reviewer lists without its heading now takes it from the specification, so the
+  results can always be shown grouped.
 - **Closing a run with nothing held for approval is no longer an error.** The closing checkpoint's
   brief prints one line saying nothing is held and the run closes as usual, and the step carries on.
 - **The safety guard on subagents no longer blocks text that only mentions a guarded command.**

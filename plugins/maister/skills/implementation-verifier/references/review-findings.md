@@ -171,8 +171,9 @@ one verdict per requirement and story the spec states, and per done-when line th
 
 - **`id`** is the spec's own id, the same in every cycle; a done-when line of the task (its
   description in the state) is `done-when-1`, `done-when-2`… in the task's order.
-- **`text`** is short, as the spec states it; **`group`** the story or section heading it sits
-  under, left out when there is none.
+- **`text`** is short, as the spec states it; **`group`** the heading it sits under in
+  the spec, however general ("Core Requirements", "User Stories"). Only a done-when line has none;
+  the merge fills in one you leave out when the spec shows it.
 - **`result`** is `met` (built as its text says) or `open`. An open one names in **`finding`**
   your own label of the finding that leaves it open, from the same file; a met one names none.
 - A re-check leaves `requirements` out: the merge carries the list forward.
