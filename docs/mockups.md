@@ -321,12 +321,11 @@ drawing agents work at once, each on several pages. `--ground` touches no task f
 `grounding.json` records the last build under `last_build`: which pages were drawn again, why and
 which changed files were behind it, which were added or dropped, and how many were kept.
 
-**After a development run.** When a development run changes one of the files the pack was built
-from (a theme, the app shell, the strings, a screen), its last step refreshes the pack the same way
-and asks nothing, so later mockups do not show the old look. The refreshed pack belongs to the
-change: the closing message tells you to commit `.maister/docs/design-context/` with it. If the
-refresh fails, the old pack is put back and the run still finishes, noting that the pack stays stale
-until `--ground` is run.
+**After a development run.** A development run never draws the pack again for its own change. When
+the change leaves a reference page out of date, the closing message says so in one line, naming the
+pages and the files that changed; a change to logic alone is not mentioned. You need do nothing: the
+next mockup that changes one of those screens draws its page again first. To have every page current
+sooner, run `/maister:mockup-studio --ground`.
 
 ## Mockups inside workflows
 

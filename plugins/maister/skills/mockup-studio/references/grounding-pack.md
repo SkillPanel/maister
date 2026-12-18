@@ -16,8 +16,8 @@ pages, and leaves the others marked stale.
 A turn builds the pack when `ground-status` says `missing`. It refreshes an existing pack in one case
 only: the pack is stale for an existing screen the turn changes (*Staleness*), so the screen it would
 start from is no longer the product's. A pack stale in any other way is used as it is. A development
-run whose change touched a recorded source runs `--ground --yes` once at its end, at finalization,
-and commits the refreshed pack with the change.
+run never refreshes the pack for its own change: its close names in one line the pages that change
+left out of date, and the next turn that changes one of those screens draws its page again.
 
 ---
 
@@ -374,6 +374,4 @@ The manifest records the digest and the staleness either way.
 **The pack is never committed by a turn.** It is written in place and the note asks the person to
 commit it. A later close repeats that note only while `git status --porcelain -- <grounding>` still
 lists a path under the pack. In a dispatched run's worktree, a pack nobody commits is lost when the worktree goes; the
-note is the only mitigation, and the next turn elsewhere builds it again. A pack a development run
-refreshed at its end goes into the run's own commit with the change, or, when the run makes none,
-its close says the pack is to be committed with it.
+note is the only mitigation, and the next turn elsewhere builds it again.

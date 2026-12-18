@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE_DIR, ROOT, freeze, git, gitScratch, readState, run, scratch, verb } from '../helpers.mjs';
+import { ENGINE_DIR, ROOT, agyRoot, codexRoot, freeze, git, gitScratch, opencodeRoot, readState, run, scratch, variantRoot, verb } from '../helpers.mjs';
 
-// A development run refreshes the grounding pack at finalization when its
-// change touched a source the pack records. The guard is code:
-// `turn.mjs ground-status --state=<run state>` compares each recorded source as
-// the run's base commit holds it with the working tree and prints `touched`.
-// The rebuild, the commit and the close are the finalization node's prose,
-// which no test can run; the last tests pin what that prose tells the session.
+// A development run never draws the grounding pack again for its own change: at
+// finalization it reads which reference pages the change left out of date and
+// names them in one line. What it reads is code: `turn.mjs ground-status
+// --state=<run state>` compares each recorded source as the run's base commit
+// holds it with the working tree and prints `touched`. The line itself is the
+// finalization node's prose, which no test can run; the tests pin what that
+// prose tells the session, in the source and in each host's build.
 
 const TURN = path.join(ROOT, 'plugins/maister/skills/mockup-studio/scripts/turn.mjs');
 const DEVELOPMENT = path.join(ENGINE_DIR, 'workflows/development.yml');
@@ -196,45 +197,60 @@ function finalizationBrief(t) {
   const brief = verb(['node-brief', `--state=${project.state}`, '--node=finalization']);
   assert.equal(brief.code, 0, brief.stderr);
   const text = brief.stdout.replace(/\s+/g, ' ');
-  const start = text.indexOf('5. **Refresh the grounding pack when the change touched it.**');
-  assert.ok(start >= 0, 'finalization carries the refresh step');
-  return { all: text, step: text.slice(start, text.indexOf('6. **Set the task status to completed**')) };
+  return { all: text, step: packStep(text, 'the brief') };
 }
 
-test('finalization: the step runs the guard on the run\'s state and asks nothing', t => {
-  const { step } = finalizationBrief(t);
-  assert.match(step, /turn\.mjs ground-status --pack=<project root>\/\.maister\/docs\/design-context --root=<project root> --state=<task path>\/orchestrator-state\.yml/);
-  assert.match(step, /asks nothing, under any driver/);
-});
+/** The finalization step about the pack, out of whitespace-collapsed prose. */
+function packStep(text, where) {
+  const start = text.indexOf('5. **Name the mockup references the change left out of date, and draw none.**');
+  assert.ok(start >= 0, `${where} carries the step`);
+  return text.slice(start, text.indexOf('6. **Set the task status to completed**', start));
+}
 
-test('finalization: with no pack or nothing touched the run is unchanged', t => {
-  const { step } = finalizationBrief(t);
-  assert.match(step, /\*\*No pack\*\* \(`missing`\), or \*\*`touched` empty\*\*: the step ends here, and nothing about the pack goes into the summary, the commit message or the close/);
-});
+const LINE = '"Mockup references out of date: `<pages>` (`<changed files>`). The next mockup that changes one of these screens draws its page again."';
 
-test('finalization: the re-ground reuses --ground and draws no mockup', t => {
-  const { step } = finalizationBrief(t);
-  assert.match(step, /invoke `maister:mockup-studio` with the Skill tool and `--ground --yes`/, 'the step has decided, so the entry asks nothing');
-  assert.match(step, /draws again only the pages whose sources changed, or the whole pack when its tokens or shell did and the frame drawn again differs/);
-  assert.match(step, /draws no mockup and touches no task folder/);
-  assert.match(step, /Refreshed the grounding pack \(digest `<first 8>`\): `<touched paths>` changed/);
-});
+/** Nothing in the prose rebuilds the pack, saves a copy of it or has it committed with the change. */
+function drawsNothing(text, where) {
+  for (const gone of [/--ground\b/, /maister:mockup-studio|skills\/mockup-studio\/SKILL\.md/, /grounding-pack-backup/, /Refreshed the grounding pack/, /grounding[- ]pack[- ]builder/]) {
+    assert.doesNotMatch(text, gone, `${where} does not say ${gone}`);
+  }
+}
 
-test('finalization: the run makes no commit, so the close says to commit the refreshed pack with the change', t => {
+test('finalization: the step only reads, through the guard on the run\'s state', t => {
   const { step, all } = finalizationBrief(t);
-  assert.match(step, /the run makes no commit, so say it plainly where the close names the commit/);
-  assert.match(step, /the grounding pack was refreshed and `\.maister\/docs\/design-context\/` is to be committed with the change/);
-  assert.doesNotMatch(all, /8\. \*\*Publish when the plan gate granted it\./);
+  assert.match(step, /turn\.mjs ground-status --pack=<project root>\/\.maister\/docs\/design-context --root=<project root> --state=<task path>\/orchestrator-state\.yml/);
+  assert.match(step, /This step only reads: the run never refreshes the pack/);
+  drawsNothing(all, 'finalization');
 });
 
-test('finalization: a failed re-ground puts the pack back and is an open risk, never a failed run', t => {
+test('finalization: a page this run left out of date is named in one line, and a logic-only change names none', t => {
   const { step } = finalizationBrief(t);
-  assert.match(step, /copy the pack folder into the fresh directory `node \S+\/workflow\.mjs scratch-dir --for=grounding-pack-backup --state=<task path>\/orchestrator-state\.yml` makes and prints, inside the run and ignored by git/);
-  assert.doesNotMatch(step, /mktemp/);
-  assert.match(step, /put the copy back so the pack is as it was: replace the pack folder with the copy \(remove the folder, then copy the backup in its place\), so no file the build wrote, its start marker included, stays\. Record an `open` risk naming what failed/);
-  assert.match(step, /A failed re-ground never fails the run/);
-  assert.match(step, /\*\*A refusal\*\*: no re-ground; record one `open` risk/);
+  assert.ok(step.includes(LINE));
+  assert.match(step, /the files in `touched`, the recorded ones this run changed, that are also in `changed` or `gone`/);
+  assert.match(step, /a change to logic alone puts no page out of date/);
+  assert.match(step, /or "every page" when one is the app's frame or theme/);
 });
+
+test('finalization: no pack, nothing touched, no page left or a refusal says nothing and records no risk', t => {
+  const { step } = finalizationBrief(t);
+  assert.match(step, /no pack \(`missing`\), nothing in `touched`, no page left, or a refusal: nothing about the pack goes into the summary, the commit message or the close, and no risk is recorded/);
+});
+
+test('close: Done carries the line word for word, and Next gets no step for it', t => {
+  const { all } = finalizationBrief(t);
+  assert.match(all, /When step 5 recorded its "Mockup references out of date" line, \*\*Done\*\* holds that line word for word; \*\*Next\*\* gets no step for it/);
+});
+
+for (const [host, root] of [['Copilot CLI', variantRoot], ['Codex', codexRoot], ['Antigravity CLI', agyRoot], ['opencode', opencodeRoot]]) {
+  test(`finalization: the ${host} build names the stale pages and draws none`, () => {
+    const file = path.join(root(), 'skills/workflow-engine/workflows/development.md');
+    const text = fs.readFileSync(file, 'utf8').replace(/\s+/g, ' ');
+    const step = packStep(text, `the ${host} build`);
+    assert.ok(step.includes(LINE));
+    drawsNothing(step, `the ${host} build`);
+    assert.doesNotMatch(text, /grounding-pack-backup|Refreshed the grounding pack/);
+  });
+}
 
 // Before finalization the pack is outside the change. Every delegate's prompt
 // carries the run context, which names the pack when the project has one; the
@@ -252,10 +268,10 @@ function delegateContext(t, node, { withPack = true } = {}) {
 }
 
 for (const node of ['gap-analysis', 'specification', 'planning', 'verification']) {
-  test(`scope: the ${node} delegate is told the pack is rebuilt at finalization, never edited by the change`, t => {
+  test(`scope: the ${node} delegate is told the pack is the studio's to draw, never edited by the change`, t => {
     const text = delegateContext(t, node);
     assert.match(text, /grounding pack \(not this change's to edit\): \S+\.maister[\\/]docs[\\/]design-context — /);
-    assert.match(text, /rebuilt only from the sources it records by the studio's --ground, which a development run runs once, at finalization, when its change touched one of them/);
+    assert.match(text, /drawn only from the sources it records, by a mockup turn that needs a page or by the studio's --ground, so a change that leaves it out of date is finished without it/);
     assert.match(text, /No gap, scope question, requirement, task group or edit names a file under it, and no step runs --ground: the change edits the product's own sources/);
     assert.match(text, /The task folder's analysis\/design-context\/ \(mockups and design intent\) is a different folder and is read as before/);
   });
@@ -268,15 +284,7 @@ test('scope: a project without a pack hears nothing about one', t => {
 test('scope: the task-group implementer never edits the pack or runs --ground', () => {
   const file = path.join(ROOT, 'plugins/maister/agents/task-group-implementer.md');
   const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
-  assert.match(text, /- ❌ Edit anything under `\.maister\/docs\/design-context\/` or run `--ground`, even when a step names it — the grounding pack is refreshed from its sources at the run's finalization, so change the product's own sources only and say under Notes that the step was left to finalization/);
-});
-
-// The close repeats the refresh line rather than retelling it.
-
-test('close: Done carries the summary\'s refresh line word for word, digest and paths included', t => {
-  const { step, all } = finalizationBrief(t);
-  assert.match(step, /the close's \*\*Done\*\* carries that same line copied as it is — the same words, the digest and the paths, never retold or renamed/);
-  assert.match(all, /When step 5 refreshed the grounding pack, \*\*Done\*\* holds the summary's "Refreshed the grounding pack \(digest …\)" line copied word for word from the summary, not a retelling of it/);
+  assert.match(text, /- ❌ Edit anything under `\.maister\/docs\/design-context\/` or run `--ground`, even when a step names it — the mockup studio draws the grounding pack from the product's sources when a mockup next needs it, so change the product's own sources only and say under Notes that the step was left to the studio/);
 });
 
 // --ground draws only what changed; what it draws, it draws afresh, and the seal
@@ -285,15 +293,13 @@ test('close: Done carries the summary\'s refresh line word for word, digest and 
 const STUDIO = path.join(ROOT, 'plugins/maister/skills/mockup-studio');
 const prose = file => fs.readFileSync(path.join(STUDIO, file), 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
 
-test('rebuild: a full build writes every file afresh, never patching the old pack', t => {
+test('rebuild: a full build writes every file afresh, never patching the old pack', () => {
   const pack = prose('references/grounding-pack.md');
   assert.match(pack, /A full build, a first one included, starts from an empty pack and writes every file new/);
   assert.match(pack, /`turn\.mjs ground-clear --pack=<pack>` deletes everything in the folder but `grounding\.json` — `tokens\.md`, `shell\.html`, `strings\/`, `reference\/`, a stale `\.sources\.json` — and records the build's start in the marker `<pack>\/\.build-started`/);
   assert.match(pack, /Never read the old pack, by any route — a backup copy, its git history, an earlier mockup — to diff or patch it/);
   assert.match(pack, /`ground-seal` refuses a pack sealed before that was not cleared for this build \(`pack-not-cleared`\)/);
   assert.match(pack, /one that holds a file older than the clear \(`pack-not-rebuilt`\)\. On success it removes the marker, which is therefore never committed/);
-  const { step } = finalizationBrief(t);
-  assert.match(step, /The drawing runs in fresh agents that never saw the old pages: this session neither reads nor writes the pack's files itself, and passes on nothing it saw of them/);
 });
 
 test('refresh: --ground draws only what changed, and callers are told to keep references current, never to rebuild the pack', () => {
@@ -310,7 +316,7 @@ test('refresh: --ground draws only what changed, and callers are told to keep re
 test('refresh: the one question is the --ground entry\'s, before a full rebuild only, and --yes skips it', () => {
   const skill = prose('SKILL.md');
   assert.match(skill, /The one question in this skill belongs to a person's own `--ground` command, before a full rebuild .*, never to a turn\./);
-  assert.match(skill, /A workflow step that runs it \(development's finalization\) passes `--yes`/);
+  assert.match(skill, /A workflow step or a driver that runs it passes `--yes`/);
   const pack = prose('references/grounding-pack.md');
   assert.match(pack, /\*\*Ask once, before a full rebuild only\.\*\* When the plan's `asks` is true and the call carries no `--yes`, run `turn\.mjs ground-ask`/);
   assert.match(pack, /A refresh never asks, nor does a first build/);

@@ -88,20 +88,19 @@ const INDEX_IMPORT = /(?:^|\s)@\.maister\/docs\/INDEX\.md(?=\s|$)/m;
  * The mockup studio's grounding pack, relative to the project root. It sits
  * under the docs directory but outside the index, so the docs list never names
  * it, and a delegate that meets its files while searching the code reads them
- * as project docs a change has to keep true. They are not: the studio's
- * `--ground` rebuilds the pack from the sources it records, and a development
- * run does that once, at finalization, when its change touched one. So when a
- * project has a pack, and the run's workflow declares that it changes code, the
- * block says so in one line: a run that changes no code makes no edit the line
- * could keep off the pack.
+ * as project docs a change has to keep true. They are not: the studio draws the
+ * pack from the sources it records, in a mockup turn that needs a page or with
+ * `--ground`, and no other step of a run does. So when a project has a pack, and
+ * the run's workflow declares that it changes code, the block says so in one
+ * line: a run that changes no code makes no edit the line could keep off the pack.
  */
 const GROUNDING_PACK = path.join('.maister', 'docs', 'design-context');
 
 /** The one line the block carries for a project's grounding pack, at its absolute path. */
 export function groundingPackLine(pack) {
   return `grounding pack (not this change's to edit): ${pack} — the mockup studio's picture of the product's look, `
-    + 'rebuilt only from the sources it records by the studio\'s --ground, which a development run runs once, at finalization, '
-    + 'when its change touched one of them. No gap, scope question, requirement, task group or edit names a file under it, '
+    + 'drawn only from the sources it records, by a mockup turn that needs a page or by the studio\'s --ground, '
+    + 'so a change that leaves it out of date is finished without it. No gap, scope question, requirement, task group or edit names a file under it, '
     + 'and no step runs --ground: the change edits the product\'s own sources. The task folder\'s analysis/design-context/ '
     + '(mockups and design intent) is a different folder and is read as before';
 }
