@@ -247,18 +247,21 @@ Combine relevant elements from above frameworks based on research objectives.
 
 **Structure**: `outputs/research-report.md`
 
+The TL;DR opens like this: The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out.
+
 **Artifact Summary Contract** — the report MUST open with (right after the header, before the TOC):
 
 ```markdown
 ## TL;DR
-[3-5 lines max — what the research concluded and recommends. Conclusions, not process.]
+[what the person gets, in one plain sentence; then, in up to 4 lines, what the research concluded and recommends]
+Left out: [what is not covered; leave the line out when nothing is]
 
 ## Key Decisions
 - [what the synthesis settled, e.g. a conflict between sources resolved or a source set aside] — [what settles it]
 [Omit section entirely when none — a recommendation goes in the TL;DR and the report's recommendations, never here]
 
 ## Open Questions / Risks
-- [unresolved question or low-confidence area the user should know about — one that waits on a choice is written to the reader ("you have not yet chosen…"), never naming a role as the one who decides]
+- [unresolved question or low-confidence area the user should know about — one that changes what people get or who may do something and that you could not settle is written "- Your choice: [question]? → [way] — [what it brings] | [way] — [what it brings]", never naming a role as the one who decides]
 [Omit section entirely when none]
 ```
 

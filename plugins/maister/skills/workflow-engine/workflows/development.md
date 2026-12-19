@@ -153,7 +153,7 @@ answers stand, and what it could not settle is named in the file as unsettled.
 
 **Writes.** `analysis/clarifications.md` is this step's own: save the answers
 there, then set `task_context.clarifications_resolved` to true — also when no
-question was asked: the file is still written.
+question was asked: the file is still written. When no question was asked, its first sentence says so in the reader's words: "You were asked nothing: the task and the code answer every question."
 
 **Summary.** The entry carries the key files and the primary language as
 `key_files` and `primary_language`. Every decision and risk of the analysis
@@ -215,7 +215,7 @@ reaches an operator at `gap-approval`.
 **Writes.** `scope` (`analysis/scope-clarifications.md`) is written by this
 step after the scope decisions, never by the analyzer: the outcome, with
 `task_context.scope_expanded` recorded — true when a decision widened the work
-beyond what the invocation described.
+beyond what the invocation described. When no scope question was asked, its first sentence says so in the reader's words: "You were asked nothing: the task and the code answer every question."
 
 **Summary.** The `headline` says what the analysis found: the gap between the
 code and the task, and the largest part of it ("Tags need a field on every note

@@ -233,18 +233,21 @@ Only after the markdown is final:
 
 ### Output Document Structure
 
+The TL;DR opens like this: The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out.
+
 ```markdown
 # Solution Exploration: [Research Topic]
 
 ## TL;DR
-[3-5 lines max — the decision areas, and each area's recommendation or that it is left open. Conclusions, not process.]
+[what the person gets, in one plain sentence; then, in up to 4 lines, the decision areas, and each area's recommendation or that it is left open]
+Left out: [what is not covered; leave the line out when nothing is]
 
 ## Key Decisions
 - [a would-be area the research, the code or a project standard already settles] — [what settles it]
 [Omit section entirely when none — an area's recommendation goes in the TL;DR and in its own section, never here]
 
 ## Open Questions / Risks
-- [open trade-off, area left open, detail assumed by analogy with an existing screen or command, or risk the user should weigh — an area left open is written to the reader ("you have not yet chosen between…") and so is an assumed detail ("you have not been asked whether…; the design assumes…, as … does today"), never naming a role as the one who decides]
+- [open trade-off, area left open, detail assumed by analogy with an existing screen or command, or risk the user should weigh — an area left open and an assumed detail are asked or settled by the step that comes after this one, so each is written as settled by that step, saying after the arrow which step does it and what it assumes until then (→ the convergence step asks it; the design assumes…, as … does today), never as a "Your choice:" line and never naming a role as the one who decides]
 [Omit section entirely when none]
 
 ## Problem Reframing
