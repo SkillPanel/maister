@@ -134,7 +134,7 @@ reached through `..`. An html sketch also writes its stylesheet and its drawing 
 | `against` | no | the version `begin` printed, copied as is (null on a first turn). Absent, `finish` builds on the index's `latest`, which is never a clickable version and which a concurrent turn may have moved |
 | `scope` | no | the slugs the note set out to change or add (ignored for a written turn) |
 | `grounding` | yes | `{digest, stale}`: the pack's digest (null without a pack) and whether it was stale |
-| `areas` | no | the decision areas the screens answer, in order: `[{id, title, options: [{id, title, screens: [<slug>, …]}]}]`, the slugs those of desktop screens of this version; never carried from the version built on, so a turn that sends none writes none, but for a clickable version, which then takes the ones of `against` |
+| `areas` | no | the decision areas the screens answer, in order: `[{id, title, options: [{id, title, line?, screens: [<slug>, …]}]}]`, `line` the one line saying what the option is, which its gallery card shows, taken from the version built on when the turn sends none for that option; the slugs those of desktop screens of this version; never carried from the version built on, so a turn that sends none writes none, but for a clickable version, which then takes the ones of `against` |
 | `reuse` | no | the version's component-reuse hints, a line each; absent, the list of the version built on is kept |
 | `groups` | html sketch | the drawing groups' ids in drawing order, each a slug and none repeated; `[]` when the turn only drops screens. An html sketch with no `groups` is refused, and so is `groups` on any other turn |
 | `screens` | ascii | the changed and new screens; refused on an html sketch, whose screens are its group files, absent for prototype, whose screens come from `.frames.json`, and ignored for a written turn |
@@ -331,7 +331,7 @@ written by `finish` alone.
 | `areas` | list | no | the decision areas, as the turn file sends them, with each option's screens; never carried, but for a clickable version whose turn sent none, which holds those of the version it links to |
 | `reuse` | list of strings | no | the version's reuse hints; carried from the version built on when the turn sends none |
 | `clickable` | object | no | `{version, area, option}`: on a clickable version, the version, area and option it makes clickable; never on any other |
-| `screens` | list | yes | `{slug, title, changed, restyled?, live?, behaviour?, existing?, base?, phone?, page?, notes?, captures?}`; `restyled` is `true` on a carried screen the version stylesheet restyled, its picture taken again, and absent otherwise; `page` is `<slug>.html`, present when the page is bare; `notes` the screen's notes line; `captures` a list of `{width, file}`, one entry, 390 when another screen names this one as `phone` and else 1280, the file `captures/<slug>-<width>.png`; `live` is `prototype.html#<slug>`; `existing` the product's screen the screen changes and `base` the reference it was built from, kept at `base/<base>.html`; `phone` the slug of the screen's phone version, another screen of this list; empty for a written version |
+| `screens` | list | yes | `{slug, title, changed, restyled?, live?, behaviour?, existing?, base?, phone?, page?, notes?, captures?}`; `restyled` is `true` on a carried screen the version stylesheet restyled, and on a clickable version's screen whose styles alone differ, its picture taken again, and absent otherwise; `page` is `<slug>.html`, present when the page is bare; `notes` the screen's notes line; `captures` a list of `{width, file}`, one entry, 390 when another screen names this one as `phone` and else 1280, the file `captures/<slug>-<width>.png`; `live` is `prototype.html#<slug>`; `existing` the product's screen the screen changes and `base` the reference it was built from, kept at `base/<base>.html`; `phone` the slug of the screen's phone version, another screen of this list; empty for a written version |
 | `sections` | list | no | a written version's sections, `{slug, title, items, added, removed, changed}`, the last four a count each, in the order of the scope |
 | `grounding_digest` | string or null | yes | null when there was no pack, and for a written version |
 | `grounding_stale` | boolean | yes | |
@@ -340,8 +340,8 @@ written by `finish` alone.
 **`versions/index.json`** — `{latest, versions, bookmarked?}`. `latest` is the version published
 last (null before the first). Each entry of `versions`, oldest first, is
 `{version, created, note, parent, changed, restyled?, format, clickable?}`, `changed` the changed slugs (the slugs of the
-sections holding a mark, for a written version), `restyled` the carried screens the version
-stylesheet restyled, written only when there are any, `format` the version's format, and `clickable` the
+sections holding a mark, for a written version), `restyled` the screens the version
+restyled without changing them, written only when there are any, `format` the version's format, and `clickable` the
 link of a clickable version, as its manifest holds it: a clickable version leaves `latest` where it
 was, writes no flat view and no INDEX rows, and is never the version a turn builds on by default. Entries from
 before `format` existed carry none, and a reader then takes the manifest's. `bookmarked` is edited by

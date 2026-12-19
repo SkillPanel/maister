@@ -514,11 +514,13 @@ export const SUMMARY_STANDARDS_WRITER_KEYS = ['standards_applied', 'standards_ke
 export const REQUIREMENT_RESULTS = ['met', 'open'];
 
 /**
- * One requirement's result, on the summary of the step that runs the
+ * One requirement's latest result, on the summary of the step that runs the
  * verification: the specification's own id (a done-when line of the task is
  * `done-when-<n>`, in the task's order), its text as the specification states
  * it, the story or section heading it sits under when there is one, the
- * result, and on an open one the run's issue number that leaves it open.
+ * result, and on an open one what leaves it open: `finding`, the run's issue
+ * number, `step`, the id of a later step whose own check found it unmet, or
+ * both.
  */
 export const REQUIREMENT_RESULT = {
   id: text,
@@ -526,11 +528,32 @@ export const REQUIREMENT_RESULT = {
   group: optionalText,
   result: { type: 'string', required: true, values: REQUIREMENT_RESULTS },
   finding: { type: 'integer', required: false },
+  step: optionalText,
+};
+
+/** How a finding's `refs` and a requirement's result are read together. */
+export const REQUIREMENT_REFS_NOTE = 'A finding\'s refs name the requirements it bears on, not those it leaves open: an open finding may name one that is met. '
+  + 'Only a requirement\'s own finding or step says what leaves it open.';
+
+/** One requirement a step after the verification checked itself, by the specification's id. */
+export const REQUIREMENT_CHECK = {
+  id: text,
+  result: { type: 'string', required: true, values: REQUIREMENT_RESULTS },
 };
 
 /**
- * The keys of the verification step's summary only `findings-merge` records,
- * from the spec conformance reviewer's findings file, each cycle.
+ * The key a step after the verification sends the requirements it checked
+ * under. It stays on that step's summary, and the writer brings the
+ * verification step's `requirement_results` up to date from it.
+ */
+export const SUMMARY_CHECK_KEYS = {
+  requirements_checked: { type: 'array|null', required: false, items: { type: 'object', keys: REQUIREMENT_CHECK } },
+};
+
+/**
+ * The keys of the verification step's summary only the writer records: from
+ * the spec conformance reviewer's findings file through `findings-merge`, each
+ * cycle, and from what a later step sends as `requirements_checked`.
  */
 export const SUMMARY_VERIFICATION_KEYS = {
   requirement_results: { type: 'array', required: false, items: { type: 'object', keys: REQUIREMENT_RESULT } },

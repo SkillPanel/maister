@@ -144,15 +144,15 @@ Every verb's flags, output and refusals are a row each in `references/verbs.md` 
 
 ## Operator visibility
 
-**How a run ends depends on who reads its end.**
+**How a run ends depends on who reads its end.** No commit is made or offered before the closing patch. A driver may bar run files from it.
 
 - **Under an absent or `terminal` driver a person reads it.** Write the closing patch, call
   `run-complete` and settle any refusal (`references/writing-state.md` § *When `run-complete`
-  refuses*); on success it prints the wrap-up's six sections on a `wrap-up sections:` line —
-  write exactly those, with any standard candidate lines printed below it under **Done**, as printed. Never show the raw `missing-artifact:`, `missing-companion:`, `run stopped:`
+  refuses*); on success write exactly the six its `wrap-up sections:` line
+  names, with any standard candidate lines printed below it under **Done**, as printed. Never show the raw `missing-artifact:`, `missing-companion:`, `run stopped:`
   or `RUN-` lines.
-- **Under a `cockpit` or `dispatch` driver tooling reads it.** Print everything the operator
-  should read — the executive summary, the next steps, the dashboard link — before
+- **Under a `cockpit` or `dispatch` driver tooling reads it.** After the closing patch, print all the
+  operator should read — the executive summary, next steps, dashboard link — before
   `run-complete`, and echo its lines, its marker last; never type a marker it did not print. A
   turn that ends at a sub-run ends on the typed `WAITING-SUBRUN` line (`references/sub-runs.md` § *Walk two*).
 
@@ -269,8 +269,9 @@ type's own: you name the folder, the freeze creates it and refuses an undated on
 - `task.title` and `task.description`, the description copied whole from the person's own words,
   each line break a `\n` in the JSON;
 - `orchestrator.options.inputs`, the run's inputs; with none, no key;
-- `orchestrator.options.ceiling`, when a dispatched run's seed names one;
-- `context`, the fields known before the first node runs, when the definition's prose names a seed.
+- `orchestrator.options.ceiling`, when a dispatched run's seed names one.
+
+No workflow adds to this list, so open neither its `.yml` nor its `.md` before the freeze.
 
 The writer adds the rest (`references/writing-state.md` § *What the freeze write adds*) and drops
 a key it owns with a `note:`; relay any `warning:`; a refusal names its recovery under `rules:`.

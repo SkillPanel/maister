@@ -109,7 +109,7 @@ import { frozenSubagents } from './subagents.mjs';
 import { alwaysAskOf, autoContinued, continuedByDefault, frozenWorkflowConfig } from './workflow-config.mjs';
 import { projectProfile } from './project-profile.mjs';
 import { baseAtFreeze } from './git-tree.mjs';
-import { GATE_MARK, MARK_PIN, REQUIREMENT_RESULT, REQUIREMENT_RESULTS, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_VERIFICATION_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
+import { GATE_MARK, MARK_PIN, REQUIREMENT_CHECK, REQUIREMENT_RESULT, REQUIREMENT_RESULTS, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_CHECK_KEYS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_VERIFICATION_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
 import { directionsOf } from './directions.mjs';
 import { groupKey, groupSlug, groupValue } from './group-id.mjs';
 import { readApplied } from './standards-applied.mjs';
@@ -1799,8 +1799,12 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
     intended.add(block);
     applyContext(doc, block, patch.context, changed);
   }
+  // What each summary this write sends held before it, for the times of its answers.
+  const answeredAt = patch.node_summaries ? heldSummaries(doc) : {};
   if (patch.node_summaries) {
+    const checked = requirementChecksOf(doc, patch.node_summaries, runDir, writeWarnings);
     applySummaries(doc, withStandards(patch.node_summaries, runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
+    if (checked.length) applyRequirementChecks(doc, checked, runDir, changed);
     intended.add('node_summaries');
   }
   // After the patch's own summaries, so a group return lands on the entry as
@@ -1835,6 +1839,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (runDir !== null && copyDrivenMarks(doc, typedNow(), closing, runDir, graphOf, changed)) typed = null;
   if (runDir !== null && settleMarks(doc, typedNow(), marksJudged(patch, judged, fresh), runDir, graphOf, changed)) typed = null;
   if (runDir !== null && copyDrivenProvenance(doc, typedNow(), runDir, changed, judged, writeWarnings)) typed = null;
+  if (patch.node_summaries && stampAnswerTimes(doc, typedNow(), patch.node_summaries, answeredAt, out.before, now, changed)) typed = null;
   if (stampGateValues(doc, typedNow(), patch, changed)) typed = null;
   if (patch.nodes) warnAnswerMissing(typedNow(), patch.nodes, out.before, writeWarnings);
   if (runDir !== null && stampAnsweredIn(doc, typedNow(), out.before, graphOf, runDir, changed)) typed = null;
@@ -3519,7 +3524,7 @@ const STANDARDS_SOURCE = {
   standards_applied: `the file ${STANDARDS_FROM} names`,
   standards_kept: `the file ${STANDARDS_FROM} names`,
   task_groups: 'each group return',
-  requirement_results: "the spec conformance reviewer's findings file, through findings-merge",
+  requirement_results: "the spec conformance reviewer's findings file, through findings-merge, and from a later step's requirements_checked",
 };
 
 /**
@@ -3595,7 +3600,8 @@ export function assertRequirementResults(list, { findingIds = [], hadFindings = 
   if (!Array.isArray(list)) refuse(`is ${oneLine(JSON.stringify(list ?? null))}, which is not a list`);
   const known = new Set(findingIds);
   const seen = new Set();
-  const allowed = keysOf(REQUIREMENT_RESULT);
+  // `step` is the writer's, from a later step's own check; no reviewer names one.
+  const allowed = keysOf(REQUIREMENT_RESULT).filter(key => key !== 'step');
   list.forEach((item, index) => {
     const at = `[${index}]`;
     if (!isPlainObject(item)) refuse(`${at} is not an object`);
@@ -3621,7 +3627,9 @@ export function assertRequirementResults(list, { findingIds = [], hadFindings = 
  * `requirementResults` is `{list, findingIds, hadFindings}`, held to its shape
  * (`assertRequirementResults`) before anything is recorded. Each entry is
  * written in the shape's key order, `group` and `finding` only when present.
- * A run with no such step records nothing, with a warning.
+ * An entry the held list says a later step left open stays open by that step:
+ * only its own next check says the requirement is met, never a review that
+ * reads the code. A run with no such step records nothing, with a warning.
  */
 function requirementResultsOf(doc, requirementResults, runDir, writeWarnings) {
   const { list, findingIds = [], hadFindings = false } = requirementResults;
@@ -3632,10 +3640,107 @@ function requirementResultsOf(doc, requirementResults, runDir, writeWarnings) {
     writeWarnings.push('requirement-results-unrecorded: the run names no step that runs the verification, so its requirement results are not recorded');
     return null;
   }
-  const entries = list.map(item => Object.fromEntries(keysOf(REQUIREMENT_RESULT)
-    .filter(key => Object.hasOwn(item, key) && item[key] !== null && item[key] !== undefined)
-    .map(key => [key, item[key]])));
+  const openBy = new Map((requirementResultsIn(typed, node) ?? []).filter(item => typeof item.step === 'string').map(item => [item.id, item.step]));
+  const entries = list.map(item => resultEntry(openBy.has(item.id) ? { ...item, result: 'open', step: openBy.get(item.id) } : item));
   return { [node]: { requirement_results: entries } };
+}
+
+/** One requirement result in the shape's key order, its optional keys only when they hold something. */
+function resultEntry(item) {
+  return Object.fromEntries(keysOf(REQUIREMENT_RESULT)
+    .filter(key => Object.hasOwn(item, key) && item[key] !== null && item[key] !== undefined)
+    .map(key => [key, item[key]]));
+}
+
+/** The `requirement_results` a state holds on `node`'s summary, or null. */
+function requirementResultsIn(typed, node) {
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  const held = Object.hasOwn(summaries, node) && isPlainObject(summaries[node]) ? summaries[node].requirement_results : null;
+  return Array.isArray(held) ? held.filter(isPlainObject) : null;
+}
+
+/** The key a step after the verification sends the requirements it checked under. */
+const REQUIREMENTS_CHECKED = keysOf(SUMMARY_CHECK_KEYS)[0];
+
+/**
+ * The requirement checks a patch's summaries send, as `[{node, checks}]`, each
+ * held to its shape before anything is applied: a list of `{id, result}`, the
+ * result one of `REQUIREMENT_RESULTS`, no id twice, every id one the recorded
+ * `requirement_results` hold. Null withdraws a step's list and updates nothing.
+ * A gate checks nothing and the verification step's results come from its
+ * reviews, so either is refused. With no recorded results the step keeps its
+ * own list, and a warning says nothing was brought up to date.
+ */
+function requirementChecksOf(doc, summaries, runDir, writeWarnings) {
+  if (!isPlainObject(summaries)) return [];
+  const sent = Object.entries(summaries).filter(([, value]) => isPlainObject(value) && Object.hasOwn(value, REQUIREMENTS_CHECKED) && value[REQUIREMENTS_CHECKED] !== null);
+  if (sent.length === 0) return [];
+  const typed = typedOf(doc);
+  const recorded = recordedNodes(doc);
+  const verifier = dashboard.verifierNodeOf(definitionOf(typed, runDir));
+  const held = verifier === null ? null : requirementResultsIn(typed, verifier);
+  const found = [];
+  for (const [node, value] of sent) {
+    const refuse = why => {
+      throw new Refusal('state-summary-item-invalid', `node_summaries.${node}.${REQUIREMENTS_CHECKED}${why}. Nothing was written. `
+        + 'Correct that value and send the write again; every other field may stay as it was');
+    };
+    if (isGateSummary(recorded, node)) refuse(` is sent on a checkpoint, which checks no requirement: send it on the step that ran the check`);
+    if (node === verifier) refuse(' is sent on the verification step, whose results come from its reviews through findings-merge: leave it out');
+    const checks = value[REQUIREMENTS_CHECKED];
+    if (!Array.isArray(checks)) refuse(` is ${oneLine(JSON.stringify(checks))}, which is not a list of {id, result}`);
+    const seen = new Set();
+    checks.forEach((check, index) => {
+      const allowed = keysOf(REQUIREMENT_CHECK);
+      if (!isPlainObject(check) || Object.keys(check).some(key => !allowed.includes(key)) || typeof check.id !== 'string' || check.id.trim() === ''
+        || !REQUIREMENT_RESULTS.includes(check.result)) {
+        refuse(`[${index}] is ${oneLine(JSON.stringify(check))}, which is not {id, result} with the specification's id as text and a result of ${REQUIREMENT_RESULTS.join(' or ')}`);
+      }
+      if (seen.has(check.id)) refuse(`[${index}] repeats the id ${JSON.stringify(check.id)}`);
+      seen.add(check.id);
+      if (held !== null && !held.some(item => item.id === check.id)) {
+        refuse(`[${index}] names the requirement ${JSON.stringify(check.id)}, which the verification did not record; it recorded ${held.map(item => item.id).join(', ')}`);
+      }
+    });
+    if (held === null) {
+      writeWarnings.push(`requirement-results-absent:${node} — the run has no recorded requirement results, so what ${node} checked stays on its own summary and brings nothing up to date`);
+    } else found.push({ node, checks });
+  }
+  return found;
+}
+
+/**
+ * The verification step's `requirement_results` brought up to date from what
+ * later steps checked, so a reader of that one list never sees `met` for a
+ * requirement a later step found unmet. A requirement a step found open turns
+ * open and names it as `step`, beside the `finding` it may already have. One
+ * it found met loses that step's own `step`, and is met unless a finding or
+ * another step still leaves it open: the entry names one step, so the others
+ * are read from their own lists. One the step does not name is untouched.
+ */
+function applyRequirementChecks(doc, checked, runDir, changed) {
+  const typed = typedOf(doc);
+  const node = dashboard.verifierNodeOf(definitionOf(typed, runDir));
+  let results = requirementResultsIn(typed, node);
+  const before = results;
+  const otherOpen = (id, step) => Object.keys(typed.node_summaries).find(each => each !== step
+    && Array.isArray(typed.node_summaries[each]?.[REQUIREMENTS_CHECKED])
+    && typed.node_summaries[each][REQUIREMENTS_CHECKED].some(check => check?.id === id && check.result === 'open'));
+  for (const { node: step, checks } of checked) {
+    const resultOf = new Map(checks.map(check => [check.id, check.result]));
+    results = results.map(item => {
+      const result = resultOf.get(item.id);
+      if (result === 'open') return resultEntry({ ...item, result, step });
+      if (result !== 'met' || item.step !== step) return item;
+      const { step: _step, ...rest } = item;
+      const other = otherOpen(item.id, step);
+      if (other !== undefined) return resultEntry({ ...rest, step: other });
+      return Object.hasOwn(rest, 'finding') ? rest : { ...rest, result };
+    });
+  }
+  if (sameValue(results, before)) return;
+  doc.set(['node_summaries', node], block(node, { ...typed.node_summaries[node], requirement_results: results }, 2));
+  if (!changed.includes(`node_summaries.${node}`)) changed.push(`node_summaries.${node}`);
 }
 
 /**
@@ -4697,6 +4802,8 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     if (classing !== null) {
       recorded ??= recordedNodes(doc);
       const isGate = isGateSummary(recorded, key);
+      // On the patch as sent, before an answer fold adds what the node already holds.
+      if (!isGate && Array.isArray(entry.decisions)) assertAnswerKeys(key, entry.decisions);
       for (const own of WRITER_SUMMARY_KEYS) {
         if (!Object.hasOwn(entry, own)) continue;
         delete entry[own];
@@ -5077,6 +5184,30 @@ function assertItems(at, entry) {
       }
     });
   }
+}
+
+/** The key an answer inside a step is recorded under, by the wrong one a session has sent in its place. */
+const ANSWER_KEYS = { id: 'question_id', recommendation: 'recommended', matched_recommendation: 'as_recommended' };
+
+/**
+ * The answers a patch sends on a task step, held to the keys every reader
+ * knows them by. An answer sent under other names landed beside the same
+ * answer sent again correctly, and the state held it twice: nothing said the
+ * two were one. So an item that records a question or an answer under a key of
+ * `ANSWER_KEYS` is refused, naming the right one for each. An `id` beside a
+ * `question_id` is the item's own, and so is one on a decision that answers no
+ * question.
+ */
+function assertAnswerKeys(node, decisions) {
+  decisions.forEach((item, index) => {
+    if (!isPlainObject(item) || (!Object.hasOwn(item, 'question') && !Object.hasOwn(item, 'answer'))) return;
+    const wrong = Object.keys(ANSWER_KEYS).filter(key => Object.hasOwn(item, key) && (key !== 'id' || !Object.hasOwn(item, 'question_id')));
+    if (wrong.length === 0) return;
+    throw new Refusal('state-summary-item-invalid',
+      `node_summaries.${node}.decisions[${index}] records an answer under ${wrong.join(', ')}, which no reader knows. Nothing was written. `
+      + `Send ${wrong.map(key => `${ANSWER_KEYS[key]} in place of ${key}`).join(' and ')}, and send each answer once: `
+      + '{decision, by: operator, question_id, question, answer, recommended, as_recommended}');
+  });
 }
 
 /**
@@ -5548,6 +5679,51 @@ function stampAnswers(decisions, runDir, via) {
 }
 
 /**
+ * When each answer this write records was given: the `at` of every answer of a
+ * person, or of the host standing in for one, that came with none, on the
+ * summaries the patch sent, gates and steps alike. Runs after a driver's answer
+ * has been folded, so a driver's own time is already on it. Returns whether it
+ * wrote.
+ *
+ * - An answer already held, sent again, keeps the time it was recorded with;
+ *   one held with no time is left without, since nobody knows when it was
+ *   given. A gate's is the same answer only while the gate was already
+ *   completed: asked again, the same option is a new answer.
+ * - Any other takes the write's own stamp, which is when the session recorded
+ *   what the person had just said.
+ * - An answer a driver brought never takes this clock: the driver knows when
+ *   it was given, and a time of the engine's would pass for the driver's.
+ * - What the run, an audit or a default settled, a held choice's approval and
+ *   the values an answer set are no answers, and gain none.
+ */
+function stampAnswerTimes(doc, typed, sent, held, before, now, changed) {
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  const route = answerVia(typed);
+  const recorded = recordedNodes(doc);
+  let wrote = false;
+  for (const id of Object.keys(sent)) {
+    if (!Object.hasOwn(summaries, id) || !isPlainObject(summaries[id]) || !Array.isArray(summaries[id].decisions)) continue;
+    const gate = isGateSummary(recorded, id);
+    const prior = Object.hasOwn(held, id) && isPlainObject(held[id]) && Array.isArray(held[id].decisions) ? held[id].decisions.filter(isPlainObject) : [];
+    const sameGiven = (other, item) => (attemptNumber(other) ?? 1) === (attemptNumber(item) ?? 1) && sameAnswer(other, item)
+      && (gate ? Object.hasOwn(other, 'attempt') === Object.hasOwn(item, 'attempt') && (Object.hasOwn(item, 'attempt') || before[id] === 'completed')
+        : (roundOf(other) ?? 1) === (roundOf(item) ?? 1) && other.question_id === item.question_id && other.question === item.question);
+    const decisions = summaries[id].decisions.map(item => {
+      if (!isPlainObject(item) || (typeof item.at === 'string' && item.at !== '')) return item;
+      if (!(isHostAnswer(item) || decisionOf(item)?.by === 'operator') || isApproval(item) || isSettlement(item, id)) return item;
+      const again = prior.find(other => sameGiven(other, item));
+      if (again !== undefined) return typeof again.at === 'string' && again.at !== '' ? { ...item, at: again.at } : item;
+      return (item.via ?? route) === 'terminal' ? { ...item, at: now } : item;
+    });
+    if (sameValue(decisions, summaries[id].decisions)) continue;
+    doc.set(['node_summaries', id], block(id, { ...summaries[id], decisions }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+    wrote = true;
+  }
+  return wrote;
+}
+
+/**
  * An in-node answer with `as_recommended` filled from its own `answer` and
  * `recommended`: true when the two read the same once each is trimmed, rid of
  * a trailing "(Recommended)" and compared without regard to case — a picker
@@ -5994,6 +6170,8 @@ export function operatorName(runDir = null) {
  * as history, while the same answer carried along, or a current one sent
  * again, replaces itself. A host's pick (`isHostAnswer`) is history the same
  * way: it stood in for the user's answer, so a write that leaves it out keeps it.
+ * An answer held under `id` with no `question_id`, as a write could once leave
+ * it, gives way to the same question's answer sent under that `question_id`.
  * A change record (`isChangeRecord`) is matched by its `round` too: every
  * change of an attempt shares its id and question, and a write re-sending one
  * never stands for another.
@@ -6012,7 +6190,10 @@ function earlierAnswers(prior, decisions) {
     return question === '' ? `answer:${read.decision}` : `text:${question}`;
   };
   const sent = new Set(decisions.map(keyOf).filter(Boolean));
-  return prior.filter(item => isPlainObject(item) && (decisionOf(item)?.by === 'operator' || isHostAnswer(item)) && !sent.has(keyOf(item)));
+  const questionOf = item => (typeof item.question === 'string' ? oneLine(item.question) : '');
+  const resent = item => !Object.hasOwn(item, 'question_id') && typeof item.id === 'string'
+    && decisions.some(other => isPlainObject(other) && other.question_id === item.id && questionOf(other) === questionOf(item));
+  return prior.filter(item => isPlainObject(item) && (decisionOf(item)?.by === 'operator' || isHostAnswer(item)) && !sent.has(keyOf(item)) && !resent(item));
 }
 
 /**
@@ -7689,7 +7870,7 @@ function assertHeldAskable(typed, runDir) {
     `this write records a continue at ${HELD_APPROVAL}, and this run's ${kind} driver asks a checkpoint through its request, `
     + `which ${which}: nobody approved the held choices. Nothing was written. `
     + 'Suspend on the checkpoint with gate-request and fold the answer it brings; where the driver cannot carry it, '
-    + 'publish the close-out graded failed, naming each held choice, and let run-complete refuse');
+    + 'write the closing patch with task.status completed, publish the close-out graded failed, naming each held choice, and let run-complete refuse');
 }
 
 /**

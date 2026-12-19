@@ -16,8 +16,8 @@ pages, and leaves the others marked stale.
 A turn builds the pack when `ground-status` says `missing`. It refreshes an existing pack in one case
 only: the pack is stale for an existing screen the turn changes (*Staleness*), so the screen it would
 start from is no longer the product's. A pack stale in any other way is used as it is. A development
-run whose change touched a recorded source runs `--ground --yes` once at its end, at finalization,
-and commits the refreshed pack with the change.
+run never refreshes the pack for its own change: its close names in one line the pages that change
+left out of date, and the next turn that changes one of those screens draws its page again.
 
 ---
 
@@ -112,7 +112,13 @@ every section in the order the screen shows them, the copy from the strings, and
 files render — a fold open or closed as it starts, an error, an empty list. Nothing is left out to
 keep the page short: a section missing here is missing from every mockup that starts from it. A
 build draws two or three screens worth matching and every screen it is asked to cover, and records
-each page with the files it was drawn from (*Sealing*).
+each page with the files it shows (*Sealing*).
+
+**A page's sources are the files whose markup, copy or style it shows**: the screen's own file, the
+components it uses, a module that holds its labels. A module that only computes, stores or fetches
+values — a data store, an API client, a validation or export helper — is read when the page needs it
+and left out of the page's `sources`: a change to it changes nothing the page pictures, and listed
+it would put the page out of date after every change to logic. A file that does both is a source.
 
 **Start from what a run already found.** When the task folder holds an
 `analysis/codebase-analysis.md`, take its design-system findings first and search only for the
@@ -246,7 +252,8 @@ screen the project no longer has.
    the frame's facts (*What to harvest*): without them the seal keeps no frame hash, and the next
    frame check counts the frame as changed. Each image is
    `{path}`. Each reference is `{slug, title, sources}`: the page `reference/<slug>.html`, the name
-   the product shows for the screen, and the paths of the files that produce it. A reference's
+   the product shows for the screen, and the paths of the files whose markup, copy or style it shows
+   (*What to harvest*), never a module of logic alone. A reference's
    source that `sources` does not list is recorded with the kind `screen`, so those files need no
    entry of their own.
 3. Run `turn.mjs ground-seal --pack=<pack> --root=<project root>`. It hashes every source and image,
@@ -367,6 +374,4 @@ The manifest records the digest and the staleness either way.
 **The pack is never committed by a turn.** It is written in place and the note asks the person to
 commit it. A later close repeats that note only while `git status --porcelain -- <grounding>` still
 lists a path under the pack. In a dispatched run's worktree, a pack nobody commits is lost when the worktree goes; the
-note is the only mitigation, and the next turn elsewhere builds it again. A pack a development run
-refreshed at its end goes into the run's own commit with the change, or, when the run makes none,
-its close says the pack is to be committed with it.
+note is the only mitigation, and the next turn elsewhere builds it again.

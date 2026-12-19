@@ -124,7 +124,7 @@ When the sources compare options, set them side by side as columns, with the sam
 
 ### Decision cards
 
-The closing block follows `stage`. Each card holds a badge (Recommended, Decided, Deferred, Open, Not confirmed, or the design's own), the decision in one line, a worked case and its own evidence link. At `convergence` and `design` the decisions come from `decisions`; a card's evidence link points at the suite page section that discussed that area or records that decision, and its figures trace through the decisions file among the sources. A card for a chosen direction names who chose it, by the name `decisions` gives and without an `@` before the name — the page is passed on, and an `@` would notify that account — and quotes each remark given with it, as `decisions` words them.
+The closing block follows `stage`. Each card holds a badge (Recommended, Decided, Deferred, Open, Not confirmed, or the design's own), the decision in one line, a worked case and its own evidence link. At `convergence` and `design` the decisions come from `decisions`; a card's evidence link points at the suite page section that discussed that area or records that decision, and its figures trace through the decisions file among the sources. A card for a chosen direction names who chose it, by the name `decisions` gives and without an `@` before the name — the page is passed on, and an `@` would notify that account — and quotes each remark given with it, as `decisions` words them. When `report_suite` lists a clickable page, the same card links it, by its relative path, in words that say what it is ("Click through the chosen direction"): a plain link, never an `a.evidence`, since that page has no heading to point at.
 
 ### Style
 

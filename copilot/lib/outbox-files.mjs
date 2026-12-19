@@ -1,5 +1,6 @@
 /**
- * The shape of a dispatch outbox on disk, and its one reader.
+ * The shape of a dispatch outbox on disk: its one reader, and how a message's
+ * fields are spelled.
  *
  * Zero dependencies, `node:` builtins only, Node >= 20. A dispatch's messages
  * live at `outbox/<dispatch_id>/<seq>-<type>.yml`; the umbrella runtime's
@@ -22,7 +23,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { Refusal } from './canonical.mjs';
+import { Refusal, flow } from './canonical.mjs';
 
 /** The short id: what may be a dispatch id, and therefore a path segment. */
 export const DISPATCH_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -77,4 +78,24 @@ export function published({ outbox: outboxDir, dispatch_id: dispatchId }) {
     messages.push({ seq, type: entry.name.slice(match[1].length + 1, -'.yml'.length), file: path.join(dir, entry.name) });
   }
   return messages.sort((a, b) => a.seq - b.seq);
+}
+
+/** The message fields whose value is a sentence someone wrote, not an identifier. */
+const TEXT_FIELDS = new Set(['summary', 'reason', 'detail', 'note']);
+
+/**
+ * One field of a message as a document spells it, on one line.
+ *
+ * A text field takes the emitter's person-text spelling: one holding a quote,
+ * a line break or an opening bracket is written as a quoted scalar the reader
+ * decodes to the same text, so nobody has to reword a summary to publish it.
+ * Every other field — a path, a grade, a list of commits — keeps the strict
+ * form and its `value-not-flow-safe` refusal.
+ *
+ * `where` is the field's dotted location, and its last part names the field: a
+ * copy of a close-out kept under another key, `closeout.summary`, is spelled as
+ * the message itself was.
+ */
+export function messageField(value, where) {
+  return flow(value, where, { text: TEXT_FIELDS.has(where.split('.').at(-1)) });
 }

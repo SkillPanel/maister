@@ -74,7 +74,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { MORE_DETAILS_ID, QUESTION_MAX, RECOMMENDED_MARK, SENTENCE_CUT, markedLabel, restLine, sentencesWithin, unmarked, unrecommended } from './checkpoint.mjs';
+import { MORE_DETAILS_ID, QUESTION_MAX, RECOMMENDED_MARK, SENTENCE_CUT, markedLabel, restLine, sentencesWithin, unmarked, unrecommended, WHY_RECOMMENDED, sentenceOf } from './checkpoint.mjs';
 import { QUESTION_ADDRESSEES } from './interface-shapes.mjs';
 import { QUESTION_ID, TECHNICAL_NOTE, subjectFault, subjectOf } from './question-set.mjs';
 import { distinctHeaders } from './display.mjs';
@@ -183,7 +183,7 @@ const DIRECTIONS_MAX = 10;
  * here and not documented there fails.
  */
 export const FIXED_LABELS = [
-  WHY_LABEL, DEPENDS_LABEL, PRO_LABEL, CON_LABEL, RECOMMENDED_LABEL, RECOMMENDED_MARK.trim(),
+  WHY_LABEL, DEPENDS_LABEL, PRO_LABEL, CON_LABEL, RECOMMENDED_LABEL, RECOMMENDED_MARK.trim(), WHY_RECOMMENDED.trim(),
   MORE_DETAILS_LABEL, MORE_DETAILS_DESCRIPTION, NOT_LISTED, NOT_LISTED_END, CONTEXT_TYPED,
   PROS_LABEL, CONS_LABEL, AREA_SEPARATOR, DASH, DOT,
   SKETCHES_LABEL, GALLERY_LABEL, INVESTIGATE_FIRST_LABEL, INVESTIGATE_DESCRIPTION,
@@ -584,6 +584,11 @@ function proCon(alternative) {
   return `${PRO_LABEL} ${alternative.key_pro}${DOT}${CON_LABEL} ${alternative.key_con}`;
 }
 
+/** What an option of the area says: its short line, the recommended one's reason after it. */
+function optionText(alternative, area, recommended) {
+  return alternative === recommended ? `${closed(proCon(alternative))} ${WHY_RECOMMENDED}${sentenceOf(area.recommendation.reason)}` : proCon(alternative);
+}
+
 /** A sketch as a person opens it: its page, or its anchor in the flat ASCII document. */
 function shownSketch(page) {
   return page.section ? `${page.path}#${page.section}` : page.path;
@@ -710,15 +715,12 @@ export function areaPicker(area, areas, profile = 'rich', added = null, chosen =
     if (added) tail.push(CONTEXT_TYPED);
     question = fittedAreaQuestion(area, areas, tail, chosen);
     header = areaHeader(area, areas);
-    options = shown.map(alternative => {
-      const reason = isRecommended(alternative) ? area.recommendation.reason : null;
-      return {
-        id: alternative.id,
-        label: markedLabel(alternative.title, reason !== null),
-        description: reason ?? proCon(alternative),
-        recommended: reason !== null,
-      };
-    });
+    options = shown.map(alternative => ({
+      id: alternative.id,
+      label: markedLabel(alternative.title, isRecommended(alternative)),
+      description: optionText(alternative, area, recommended),
+      recommended: isRecommended(alternative),
+    }));
     options.push(added
       ? {
         id: INVESTIGATE_FIRST_ID,
@@ -879,9 +881,12 @@ export function areaEntry(area, areas, added = null, chosen = null) {
     ...(has(area, 'addressee') ? { addressee: area.addressee } : {}),
     ...(has(area, 'subject') ? { subject: subjectOf(area.subject) } : {}),
     options: [
-      ...ordered(area).map(alternative => (alternative === recommended
-        ? { id: alternative.id, label: alternative.title, description: area.recommendation.reason, recommended: true }
-        : { id: alternative.id, label: alternative.title, description: proCon(alternative) })),
+      ...ordered(area).map(alternative => ({
+        id: alternative.id,
+        label: alternative.title,
+        description: optionText(alternative, area, recommended),
+        ...(alternative === recommended ? { recommended: true } : {}),
+      })),
       ...(added ? [{ id: INVESTIGATE_FIRST_ID, label: INVESTIGATE_FIRST_LABEL, description: INVESTIGATE_DESCRIPTION }] : []),
     ],
     ...sketchKeys(added),

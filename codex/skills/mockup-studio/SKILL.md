@@ -228,7 +228,8 @@ does next. A caller's step closes after it, never between the two.
      every file are in `references/turn-contract.md` § *The input file*.
      - **`areas`** is the list the file's areas make, in the file's order: each area as its `id`
        and its `area` as `title`, and under it each alternative that has at least one screen in
-       this version, as its `id` and `title` with the slugs of the screens that draw it, in order.
+       this version, as its `id` and `title`, its `description` as `line`, word for word,
+       with the slugs of the screens that draw it, in order.
        **One matching rule settles every slug:** match the longest area id, then the longest
        alternative id of that area. A screen whose slug starts with an area's id and matches no
        alternative is an option asked for midway: list it under that area, its option `id` the
@@ -241,8 +242,8 @@ does next. A caller's step closes after it, never between the two.
        screens**: the area that carries `directions: true`, each of its alternatives a direction.
        A direction is drawn whole, a screen for each part the brief names, its slugs
        `<direction id>-<screen>`, so the matching rule above reads a direction's slugs by its
-       direction id alone. Its option takes the alternative's `title`; its one line stays in the
-       file, where the reader of the directions takes it from. A next version's `areas` are made
+       direction id alone. Its option takes the alternative's `title` and its `description`,
+       as any option does: the gallery's card shows that line. A next version's `areas` are made
        from the areas file the turn is handed, the carried directions with the new ones, so a
        version drawn for more directions lists every direction of the file handed in.
      - **A file that is not there** writes no `areas` and no note: a caller may pass the path of
@@ -284,7 +285,8 @@ does next. A caller's step closes after it, never between the two.
      `{version, area, option}` in its manifest and its index entry, and refuses
      `turn-file-malformed` a link with no prototype, no `against` or no such option. The exported
      screens keep their slugs from `against`, and with them their phone screens; a turn that sends
-     no `areas` keeps `against`'s groups. A clickable
+     no `areas` keeps `against`'s groups. A screen the working page restyled without changing its
+     title or its markup is marked restyled, never changed, and each keeps its notes line. A clickable
      version never moves the index's `latest` and refreshes no flat view: the shell shows it only
      beside its option, and the next turn builds on `latest` unless it names another. A
      clickable turn that falls back to a sketch leaves `clickable` out of `.turn.json`, and its
@@ -495,8 +497,9 @@ puts these facts in its own summary.
 
 **For an HTML version the turn also returns the pictures line: the `summary` that
 `capture --check` printed**, the pictures as the check counted them and its reasons for any that
-are missing. A caller's summary carries that line as printed and gives no other reason for a missing
-picture; a turn handed back without it has not ended. In node mode with `record` set, the `values` block goes to the
+are missing. It is the caller's to read, not a person's: a caller's summary leaves the counts out, says in plain
+words how many screens have no picture and the check's reason, and gives no other reason for a missing
+picture; a turn handed back without the line has not ended. In node mode with `record` set, the `values` block goes to the
 node unchanged for its completing write.
 
 ### Degradation
@@ -549,7 +552,7 @@ unavailable, so the folder's shell was not refreshed and does not list `<version
 | `--turn "<note>" --task=<dir>`, `<dir>` any other workflow's task directory (development, product-design, quick-design's `design/`) | An inline turn on `<dir>/<--subdir, or analysis/mockups>/`, whether or not a version exists there (none means `v001`), with `fidelity` passed only when `--fidelity` is given. No run state, no dashboard, no `turn-result.json`, no INDEX rows: the turn belongs to that workflow's own record |
 | `--turn "<note>"` from inside a task directory whose `<subdir>/versions/index.json` exists | The same as `--task=<that directory>`: a recorded turn N+1 for a `mockup-studio` record folder, an inline turn for any other |
 | `$maister:mockup-studio "<text>"` | Read as `--turn "<text>"` |
-| `$maister:mockup-studio --ground` | Makes sure the grounding pack has current references: it draws again only the pages whose sources changed, adds the ones that are missing, and leaves every fresh page as it was sealed; nothing to draw is its whole close. It redraws the whole pack only with `--all`, or when the tokens or the shell changed and the frame drawn again differs from the sealed one, and names the pages and agents before it starts. Flags: `--screens=<names>`, these references only; `--all`, everything, or with `--screens` those pages even when fresh; `--yes`, never ask. Follow `references/grounding-pack.md` § *The ground entry*, which holds the one question. The drawing runs in fresh agents, at most four at once: dispatch the `maister:grounding-pack-builder` agent through `spawn_agent`, with the model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:grounding-pack-builder --host=codex` prints, in the foreground as step 4 dispatches a drawer, and a prompt that carries only the inputs that agent names — nothing this session saw of the old pack. This session neither reads nor writes the pack's files itself, and touches no task folder. A workflow step that runs it (development's finalization) passes `--yes`, takes the close as its result and handles the commit itself |
+| `$maister:mockup-studio --ground` | Makes sure the grounding pack has current references: it draws again only the pages whose sources changed, adds the ones that are missing, and leaves every fresh page as it was sealed; nothing to draw is its whole close. It redraws the whole pack only with `--all`, or when the tokens or the shell changed and the frame drawn again differs from the sealed one, and names the pages and agents before it starts. Flags: `--screens=<names>`, these references only; `--all`, everything, or with `--screens` those pages even when fresh; `--yes`, never ask. Follow `references/grounding-pack.md` § *The ground entry*, which holds the one question. The drawing runs in fresh agents, at most four at once: dispatch the `maister:grounding-pack-builder` agent through `spawn_agent`, with the model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:grounding-pack-builder --host=codex` prints, in the foreground as step 4 dispatches a drawer, and a prompt that carries only the inputs that agent names — nothing this session saw of the old pack. This session neither reads nor writes the pack's files itself, and touches no task folder. A workflow step or a driver that runs it passes `--yes`, takes the close as its result and handles the commit itself |
 | `$maister:mockup-studio --capture` | Runs the pictures step (step 7) for one published HTML version, with flags `--task=<dir>`, `--subdir=<rel>`, `--version=<vNNN>` (default: the latest), `--screens=<slug>,<slug>` and `--retake` (with `--screens`, to take the named pictures again whether or not their files are there): the plan call, each picture taken with the session's browser tool, the check call, then the pictures lines of the closing words as its close. It changes no page and no manifest |
 | `$maister:mockup-studio --shell` | Runs the `shell` verb, `turn.mjs shell --task-path=<dir> --subdir=<rel>`, on a folder a turn has published into, with flags `--task=<dir>` and `--subdir=<rel>`: it writes the folder's `viewer-data.js` and `index.html` and no other file, which gives a folder of older versions its shell. The close is "Wrote the shell for `<folder>`: open `<folder>/<subdir>/index.html`." |
 | `$maister:mockup-studio --view` | Starts the local server for the folder, or reuses the one running for it (`references/visual-companion.md`), with flags `--task=<dir>`, `--subdir=<rel>` and `--stop`, and closes with its address; with `--stop`, ends it. The close is "The mockups of `<folder>` are served at `<url>`. The server ends by itself when idle; stop it with `$maister:mockup-studio --view --stop --task=<folder>`." When the folder holds no `index.html` it adds "This folder has no shell yet, so the address opens its latest version; run `$maister:mockup-studio --shell --task=<folder>` to add it." The close of `--view --stop` is "Stopped the local server for `<folder>`." or "No local server was running for `<folder>`." `--view` writes nothing but the server's own pid file |

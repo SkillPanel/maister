@@ -896,8 +896,8 @@ const HELD_RICH_REVISES = 2;
 const NOTHING_SINCE = 'Nothing recorded since the last checkpoint.';
 
 /** The plain brief of `held-approval` when no choice waits for approval: the run closes as usual. */
-export const NOTHING_HELD = 'Nothing is held for approval, so the run closes as usual: publish the close-out when the run is dispatched, '
-  + 'write the closing patch and run run-complete.';
+export const NOTHING_HELD = 'Nothing is held for approval, so the run closes as usual: write the closing patch, '
+  + 'publish the close-out when the run is dispatched, and run run-complete.';
 
 /**
  * The brief for `HELD_APPROVAL`, the checkpoint a run raises before it closes
@@ -933,8 +933,8 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
     // render or request, and refuse.
     if (form === 'plain') return { ok: true, text: NOTHING_HELD, more_details: NOTHING_HELD, closes: true, panel: null, errors: [], warnings: [] };
     return refuse('gate-brief-nothing-held',
-      'Nothing is held for approval. Nothing was written. Publish the close-out when the run is dispatched, '
-      + 'write the closing patch and run run-complete');
+      'Nothing is held for approval. Nothing was written. Write the closing patch, '
+      + 'publish the close-out when the run is dispatched, and run run-complete');
   }
   const runDir = path.dirname(path.resolve(state));
   const { owed } = atClose({ doc, runDir });
@@ -947,7 +947,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
       `--node=${HELD_APPROVAL} is asked once nothing but the running closing node is left — or, while a held question has no choice yet, `
       + `before a checkpoint that cannot revise its step — and ${andList(blockers)} `
       + `${blockers.length === 1 ? 'is' : 'are'} still owed. Nothing was written. Finish ${blockers.length === 1 ? 'it' : 'them'} first, `
-      + 'then ask it from the closing node, before its close-out');
+      + 'then ask it from the closing node, before its closing patch');
   }
 
   const current = reread(doc, workflow, runDir);
@@ -1186,16 +1186,21 @@ function withDirections(checkpoint, found, gateNode) {
 /** The most redrawn screens a *Done* sentence names before it counts the rest. */
 const REDRAWN_NAMED = 2;
 
+/** The first names of a list as one phrase, the rest counted. */
+function fewNamed(names) {
+  const rest = names.length - REDRAWN_NAMED;
+  return andList(rest > 0 ? [...names.slice(0, REDRAWN_NAMED), `${rest} more`] : names);
+}
+
 /** What the gate's last drawing round produced (`lastRoundOf`), as the *Done* sentence of the question asked again. */
 function roundHeadline({ clickable, added, redrawn }) {
   const said = [];
   if (clickable !== null) said.push(`${clickable.title} is now a page you can click through: open ${clickable.page}`);
-  if (added.length) said.push(`${added.length === 1 ? 'A new direction joins' : `${added.length} new directions join`} the list: ${andList(added)}`);
-  if (redrawn.length) {
-    const named = redrawn.slice(0, REDRAWN_NAMED).map(each => `${each.screen} in ${each.direction}`);
-    const rest = redrawn.length - named.length;
-    said.push(`Drawn again for your comment: ${andList(rest > 0 ? [...named, `${rest} more`] : named)}`);
+  if (clickable !== null && clickable.differs.length) {
+    said.push(`${clickable.differs.length === 1 ? 'Screen that differs' : 'Screens that differ'} from ${clickable.from}: ${fewNamed(clickable.differs)}`);
   }
+  if (added.length) said.push(`${added.length === 1 ? 'A new direction joins' : `${added.length} new directions join`} the list: ${andList(added)}`);
+  if (redrawn.length) said.push(`Drawn again for your comment: ${fewNamed(redrawn.map(each => `${each.screen} in ${each.direction}`))}`);
   return said.map(each => `${each}.`).join(' ');
 }
 

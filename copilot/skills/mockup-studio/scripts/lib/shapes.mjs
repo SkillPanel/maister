@@ -319,7 +319,8 @@ export const VERSIONS_INDEX_KEYS = {
  * line, carried with an unchanged screen. `restyled: true` marks a carried
  * screen of an html version whose styles the version stylesheet changed, its
  * markup as the version built on holds it; such a screen is not `changed`, and
- * its picture is taken again rather than copied.
+ * its picture is taken again rather than copied. A clickable version marks a
+ * screen it exported the same way when only its styles differ.
  */
 const MANIFEST_SCREEN = {
   slug: text,
@@ -338,14 +339,15 @@ const MANIFEST_SCREEN = {
 
 /**
  * One decision area of a version: its id and title, and its options, each
- * with its id, its title and the slugs of its desktop screens in order. The
+ * with its id, its title, the one line that says what it is (`line`, which its
+ * gallery card shows) and the slugs of its desktop screens in order. The
  * ids are the decision areas' own; nothing marks an option as recommended or
  * chosen.
  */
 const AREA = {
   id: text,
   title: text,
-  options: { type: 'array', required: true, items: { type: 'object', keys: { id: text, title: text, screens: strings(true) } } },
+  options: { type: 'array', required: true, items: { type: 'object', keys: { id: text, title: text, line: optionalText, screens: strings(true) } } },
 };
 const areas = { type: 'array', required: false, items: { type: 'object', keys: AREA } };
 

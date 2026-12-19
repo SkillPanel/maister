@@ -3172,7 +3172,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.6",
+  "interface_version": "2.7",
   "mcp": {
     "servers": [],
     "tools": [
@@ -3590,6 +3590,10 @@
                 "keys": {
                   "id": {
                     "required": true,
+                    "type": "string"
+                  },
+                  "line": {
+                    "required": false,
                     "type": "string"
                   },
                   "screens": {
@@ -5048,6 +5052,29 @@
       ]
     },
     "summary_verification": {
+      "check_keys": {
+        "requirements_checked": {
+          "items": {
+            "keys": {
+              "id": {
+                "required": true,
+                "type": "string"
+              },
+              "result": {
+                "required": true,
+                "type": "string",
+                "values": [
+                  "met",
+                  "open"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "required": false,
+          "type": "array|null"
+        }
+      },
       "keys": {
         "requirement_results": {
           "items": {
@@ -5072,6 +5099,10 @@
                   "open"
                 ]
               },
+              "step": {
+                "required": false,
+                "type": "string"
+              },
               "text": {
                 "required": true,
                 "type": "string"
@@ -5083,6 +5114,7 @@
           "type": "array"
         }
       },
+      "refs_note": "A finding's refs name the requirements it bears on, not those it leaves open: an open finding may name one that is met. Only a requirement's own finding or step says what leaves it open.",
       "results": [
         "met",
         "open"

@@ -47,12 +47,17 @@ closing patch and before any close-out, as the engine's `references/gates.md` §
 closes as that section's outcomes direct.
 
 **Under a dispatch driver, publish the close-out through the outbox close-out
-verb before this node ends** — the summary the seed's close-out contract asks
-for, carrying the version, the changed slugs and the gallery path, published
-before the node records its outcome. The engine refuses a dispatched run that
-reaches its end with no close-out in the outbox
-(`RUN-FAILED: closeout-unpublished`). Under a terminal driver there is no
-outbox, and the skill's closing message is what the user gets instead.
+verb once the closing patch has recorded the run finished** — the summary the
+seed's close-out contract asks for, carrying the version, the changed slugs
+and the gallery path. The engine refuses a dispatched run that reaches its end
+with no close-out in the outbox (`RUN-FAILED: closeout-unpublished`). A commit
+the task or the seed asks for goes between the closing patch and the close-out
+and never ends the turn: the close-out and `run-complete` follow in the same
+turn, even when the commit's hooks or tests take a while. The driver's rule
+on committing the run's files wins
+(`references/gates.md` § *Ending a dispatched run*). Under a terminal
+driver there is no outbox, and the skill's closing message is what the user
+gets instead.
 
 **Writes.** The sanctioned writes outside the run folder: the target
 `<task_path>/<output_subdir>/`, and the grounding pack when the turn built it,
@@ -70,16 +75,16 @@ the project root. It comes last, as what the reader opens, and the folder is
 never what the headline is about: the engine's `references/node-summaries.md`
 § *In the words of the reader* holds the rule. Each `degraded` reason goes in `risks` as `open`.
 A `reference-missing` risk names each screen drawn without its current screen.
-The summary's text carries the pictures lines of the skill's closing words
-(taken, copied, not pictured and why, the last look), the check's `summary`
-line standing for the first two, and a fault the last look saw goes in `risks`
-as a follow-up. Neither goes into the node's values or `turn-result.json`.
-When the turn published an HTML version, the step closes only after the
-turn's `capture --check` has printed for that version: `summary` carries the
-check's `summary` line as printed, and when that line counts a screen as not
-pictured, one `followup` risk repeats it and names
-`$maister:mockup-studio --capture` as the way to take the pictures. No other
-reason is given for a missing picture.
+A fault the last look saw goes in `risks` as a follow-up, never into the node's
+values or `turn-result.json`.
+When the turn published an HTML version, the step closes only after the turn's
+`capture --check` has printed for that version. With every screen pictured,
+`summary` says nothing of the pictures. When the check counts a screen as not
+pictured, one `followup` risk says in plain words how many screens have no
+picture in the gallery and the check's reason, and names
+`$maister:mockup-studio --capture` as the way to take them. The count of
+pictures taken and copied never goes into `summary`, and no other reason is
+given for a missing picture.
 The note to commit the grounding pack, and the note to run `--ground`, go in
 as `followup` — the commit note only when `git status --porcelain -- <grounding>`
 lists a path under the pack now, never carried over from an earlier turn.

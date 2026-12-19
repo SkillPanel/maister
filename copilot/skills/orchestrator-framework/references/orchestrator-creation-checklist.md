@@ -27,7 +27,7 @@ Before considering a workflow complete, verify ALL items:
 - [ ] **Sanctioned absences** — a declared artifact a node may legitimately not write is listed under its `brief:` `absent` with the reason, and recorded under `absent`
 - [ ] **Delegation** — each delegated node names its skill or agent in its scheme, and the scheme's row of the engine's node conventions says how it is called; its section adds only what that row does not
 - [ ] **Standards discovery** — `.maister/docs/INDEX.md` referenced in the nodes that specify, plan, implement and verify
-- [ ] **Closing node** — calls `run-complete`, relays its `missing-artifact:` and `missing-companion:` lines and checks any undeclared path a summary lists (§ 10), ends a terminal run with a readable wrap-up, and publishes the close-out under a dispatch driver
+- [ ] **Closing node** — calls `run-complete`, relays its `missing-artifact:` and `missing-companion:` lines and checks any undeclared path a summary lists (§ 10), ends a terminal run with a readable wrap-up, publishes the close-out under a dispatch driver after the closing patch, and makes or offers no commit before that patch
 - [ ] **Diagram** — `make diagram` regenerates `<name>.mmd`; `make validate` fails on a stale one
 - [ ] **Hand-off skill** — names `builtin:<name>`, passes the description, the resume target and the flags, and keeps the Step-0 gate block byte-identical
 - [ ] **Suite** — the generic built-in tests pass for the new file, and a run fixture replays the workflow's particular gates

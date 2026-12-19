@@ -177,8 +177,9 @@ These labels and separators are the only text the verb adds. Everything else com
 **The options.**
 
 - The recommended alternative comes first, its label the title followed by `(Recommended)`.
-- In the `rich` profile its description is the recommendation's reason; every other alternative's
-  description is `Pro: <key_pro> · Con: <key_con>`. At most three alternatives are offered, the
+- In the `rich` profile every alternative's description is `Pro: <key_pro> · Con: <key_con>`; the
+  recommended one's goes on with a stop, then `Why recommended:` and the recommendation's reason as a
+  sentence. At most three alternatives are offered, the
   recommended one and then the rank order. When more exist, the question ends with
   `Also offered, not listed:`, the titles left out, comma-separated, and `; name one to choose it.`
 - In the plain profile every alternative is offered, labels only, and the question ends with

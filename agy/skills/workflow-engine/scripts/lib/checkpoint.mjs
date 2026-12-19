@@ -89,7 +89,7 @@ const FIXED_HEADING = 'Fixed by the run';
 const LATER_HEADING = 'Handled by a later step';
 
 /** How the recommended option's description closes: the reason the closing step gave for it. */
-const WHY_RECOMMENDED = 'Why recommended: ';
+export const WHY_RECOMMENDED = 'Why recommended: ';
 
 /** How a risk that recommends stopping opens, wherever risks are listed. */
 const STOP_MARK = 'Recommends stopping: ';
@@ -240,7 +240,7 @@ function reasonText(text) {
 }
 
 /** `text` as a sentence of its own: a capital first letter and a closing stop. */
-function sentenceOf(text) {
+export function sentenceOf(text) {
   const opened = text.trim().charAt(0).toUpperCase() + text.trim().slice(1);
   return /[.!?]$/.test(opened) ? opened : `${opened}.`;
 }
@@ -1978,22 +1978,25 @@ function plainLine(direction) {
 const DIRECTION_WORDS = 100;
 
 /**
- * A direction's description on the picker with descriptions: its line, then
- * the recommended one's reason, which the line gives way to, whole sentences
- * first; any other's line and how many screens it was drawn as.
+ * A direction's description on the picker with descriptions: its line, how
+ * many screens it was drawn as, then the recommended one's reason. The line
+ * gives way to the other two, whole sentences first, so every drawn
+ * direction's row has its count.
  */
 function directionText(direction) {
   const reason = whyRecommended(direction);
-  if (reason !== '') {
-    const why = clip(reason, DESCRIPTION_MAX - DIRECTION_WORDS - 1);
-    const room = DESCRIPTION_MAX - why.length - 1;
-    const line = sentenceOf(direction.line);
-    const ends = [...line.matchAll(/[.!?](?=\s|$)/g)].filter(end => end.index < room && !ABBREVIATION.test(line.slice(0, end.index)));
-    return `${ends.length ? line.slice(0, ends.at(-1).index + 1) : clip(line, room)} ${why}`;
-  }
   const count = direction.screens?.length ?? 0;
   const drawn = count ? `${count} ${count === 1 ? 'screen' : 'screens'}.` : '';
-  return sentencesFitted([sentenceOf(direction.line), drawn].filter(Boolean), DESCRIPTION_MAX);
+  if (reason !== '') {
+    const kept = drawn ? drawn.length + 1 : 0;
+    const why = clip(reason, DESCRIPTION_MAX - DIRECTION_WORDS - 1 - kept);
+    const room = DESCRIPTION_MAX - why.length - 1 - kept;
+    const line = sentenceOf(direction.line);
+    const ends = [...line.matchAll(/[.!?](?=\s|$)/g)].filter(end => end.index < room && !ABBREVIATION.test(line.slice(0, end.index)));
+    return [ends.length ? line.slice(0, ends.at(-1).index + 1) : clip(line, room), drawn, why].filter(Boolean).join(' ');
+  }
+  const line = sentencesFitted([sentenceOf(direction.line)], DESCRIPTION_MAX - (drawn ? drawn.length + 1 : 0));
+  return [line, drawn].filter(Boolean).join(' ');
 }
 
 /** What a drawing round does, with no note asked: what it re-runs, then that the gate is asked again. */

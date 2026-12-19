@@ -362,15 +362,20 @@ manifest.
 open, the gallery or the ASCII document ("v001, three directions drawn whole;
 open analysis/mockups/versions/v001/index.html"). `summary` says what this turn drew
 and what changed on it, since the question asked again shows it: each screen drawn
-again for the person's words and what they changed, by its title and direction. Each
+again for the person's words and what they changed, by its title and direction. After
+a clickable turn it says what can be clicked through, and never that the drawn
+directions are unchanged: the question itself names the screens that differ. Each
 `degraded` reason the turn returned is an `open` risk; that no direction is chosen
 yet is none. The node entry adds `mockup_references`, the flat pages
 of the version's screens.
 When the turn published an HTML version, the step closes only after the turn's
-`capture --check` has printed for that version: `summary` carries the check's
-`summary` line as printed, and when that line counts a screen as not pictured, one
-`followup` risk repeats it and names `/maister:mockup-studio --capture` as the way
-to take the pictures. No other reason is given for a missing picture.
+`capture --check` has printed for that version. With every screen pictured,
+`summary` says nothing of the pictures. When the check counts a screen as not
+pictured, one `followup` risk says in plain words how many screens have no
+picture in the gallery and the check's reason, and names
+`/maister:mockup-studio --capture` as the way to take them. The count of
+pictures taken and copied never goes into `summary`, and no other reason is
+given for a missing picture.
 
 **Re-run.** The revise that sent the run back is prior context's `Option:` line, and
 `against` is always the directions version: `latest` in
@@ -540,7 +545,8 @@ this step. This node does every part of the convergence except the choice:
   ("<area>: you have not yet chosen between <A> and <B>"), never naming a role
   as the one who decides (the engine's *Speaking to the user*).
 
-**Writes.** `analysis/design-decisions.md`: the chosen direction, then the key
+**Writes.** `analysis/design-decisions.md`, under a first-level title naming the design
+(`# <what is designed>: design decisions`), the summary block after it: the chosen direction, then the key
 decision per rule area, the trade-offs accepted, and the alternatives considered in
 brief, pointing at `analysis/alternatives.md` for the detail. A rule area drawn on
 request is named by its version page, `analysis/mockups/versions/<version>/<slug>.html`,
@@ -567,10 +573,13 @@ completing. Where `summary` speaks of the sketches it names them by the options 
 
 A midway draw is a turn like any other, and this step is the one that closes after it.
 When the turn published an HTML version, the step closes only after the turn's
-`capture --check` has printed for that version: `summary` carries the check's
-`summary` line as printed, and when that line counts a screen as not pictured, one
-`followup` risk repeats it and names `/maister:mockup-studio --capture` as the way
-to take the pictures. No other reason is given for a missing picture.
+`capture --check` has printed for that version. With every screen pictured,
+`summary` says nothing of the pictures. When the check counts a screen as not
+pictured, one `followup` risk says in plain words how many screens have no
+picture in the gallery and the check's reason, and names
+`/maister:mockup-studio --capture` as the way to take them. The count of
+pictures taken and copied never goes into `summary`, and no other reason is
+given for a missing picture.
 
 **Re-run.** After `brief-approval`'s "Change the screens and brief": the mark stays
 as recorded. With choices made, re-ask only the rule areas the note reopens and keep
@@ -671,10 +680,13 @@ path. Each `degraded` reason the turn returned is an `open` risk, and so is each
 name, its `change` to confirm the field or drop it. The node entry adds
 `mockup_references`, the flat pages of the version's screens.
 When the turn published an HTML version, the step closes only after the turn's
-`capture --check` has printed for that version: `summary` carries the check's
-`summary` line as printed, and when that line counts a screen as not pictured, one
-`followup` risk repeats it and names `/maister:mockup-studio --capture` as the way
-to take the pictures. No other reason is given for a missing picture.
+`capture --check` has printed for that version. With every screen pictured,
+`summary` says nothing of the pictures. When the check counts a screen as not
+pictured, one `followup` risk says in plain words how many screens have no
+picture in the gallery and the check's reason, and names
+`/maister:mockup-studio --capture` as the way to take them. The count of
+pictures taken and copied never goes into `summary`, and no other reason is
+given for a missing picture.
 
 **Re-run.** One more turn on the version the last attempt drew, with the note and
 the same `drop`. The earlier versions stay in the folder.
@@ -691,7 +703,8 @@ lines. A decision sheet with rule areas left open is written from its
 recommendations, which approving the brief adopts.
 
 1. **Assemble the layered `outputs/product-brief.md`** from the documents on disk,
-   pointing at them rather than repeating them:
+   pointing at them rather than repeating them. It opens on a first-level title naming
+   the design (`# <what is designed>: product brief`), the summary block after it:
    - **Core**, always: the problem, the users, the constraints, the success and
      acceptance criteria, condensed; and the user stories, each by its id and whole —
      never condensed;
@@ -765,13 +778,16 @@ recommendations, which approving the brief adopts.
    we decide, and why?", `stage: convergence`, `decisions` the chosen direction with
    who chose it, named as the brief names them, without an `@` before the name, and
    each remark in the person's words, the chosen approach per rule
-   area and the ideas deferred, as `analysis/design-decisions.md` records them.
+   area and the ideas deferred, as `analysis/design-decisions.md` records them, and,
+   when the brief prints a `clickable:` line, that its page shows the chosen direction to
+   click through.
    Sources: `analysis/scope.md`, `analysis/design-decisions.md`, the final screens
    — the latest version folder under `analysis/mockups/versions/`, or
    `analysis/mockups/ascii-mockups.md` — when `screens` completed, and
    `outputs/product-brief.md`. The suite is the run's pages: the scope, the problem,
    the personas, the alternatives, the design decisions, the feature specification
-   when written and the brief, by their `.html` pages where written.
+   when written and the brief, by their `.html` pages where written, and the page the
+   `clickable:` line names, labelled "Clickable page".
 
 **Writes.** `outputs/delivery-scope.yml` carries its fixed shape and no artifact summary
 block.
@@ -826,6 +842,10 @@ No close-out while a choice is held: when the freeze recorded
 close-out, as the engine's `references/gates.md` § *Ending a dispatched run* says.
 
 **Under a dispatch driver, publish the close-out through the outbox close-out
-verb before this node ends** — the grade and the summary the seed's close-out
-contract asks for, drawn from the wrap-up above; otherwise the run ends
-`RUN-FAILED: closeout-unpublished`.
+verb once the closing patch has recorded the run finished** — the grade and
+the summary the seed's close-out contract asks for, drawn from the wrap-up
+above; otherwise the run ends `RUN-FAILED: closeout-unpublished`. A commit the
+task or the seed asks for goes between the closing patch and the close-out and
+never ends the turn: the close-out and `run-complete` follow in the same turn,
+even when the commit's hooks or tests take a while. The driver's rule on
+committing the run's files wins (`references/gates.md` § *Ending a dispatched run*).
