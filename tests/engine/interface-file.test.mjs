@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -628,8 +628,8 @@ test('the file declares an html sketch\'s version stylesheet and its transient d
   assert.deepEqual(studio.layout.versions.transient, LAYOUT.versions.transient, 'published from the layout the scripts use');
 });
 
-test('the file is at interface version 3.7, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold, and the requirement results of a verification with their refusal, and a workflow\'s stages with the freeze\'s stage refusals, and the requirements a later step checked, and the line an option\'s gallery card shows', () => {
-  assert.equal(INTERFACE.interface_version, '3.7');
+test('the file is at interface version 3.8, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold, and the requirement results of a verification with their refusal, and a workflow\'s stages with the freeze\'s stage refusals, and the requirements a later step checked, and the line an option\'s gallery card shows', () => {
+  assert.equal(INTERFACE.interface_version, '3.8');
   assert.deepEqual(INTERFACE.mockup_studio.manifest.areas.items.keys.options.items.keys.line, { type: 'string', required: false }, 'an option of a version may carry the line its gallery card shows');
   assert.deepEqual(INTERFACE.grammar.stage_keys, ['nodes', 'decided_by', 'values', 'default', 'provides', 'exclusive', 'preset'], 'a stage declares its nodes, its decider and what a run may send');
   assert.deepEqual(INTERFACE.grammar.stage_values, ['auto', 'required', 'skip', 'provided']);
@@ -914,7 +914,7 @@ test('a risk item is declared: the checkpoint\'s groups with the later one, and 
   assert.deepEqual([risks.later.items.keys.step, risks.later.items.keys.step_title], [{ type: 'string', required: true }, { type: 'string', required: true }]);
   assert.deepEqual(INTERFACE.state.summary_risk.tags, ['open', 'tradeoff', 'followup', 'stop', 'resolved', 'later']);
   assert.deepEqual(INTERFACE.state.summary_risk.keys.step, { type: 'string', required: false });
-  assert.deepEqual(Object.keys(risks.open.items.keys).sort(), ['change', 'node', 'note', 'option', 'risk'], 'an open item may name the option that settles it and its note');
+  assert.deepEqual(Object.keys(risks.open.items.keys).sort(), ['change', 'choice', 'node', 'note', 'option', 'risk', 'ways'], 'an open item may name the option that settles it and its note, and the choice and ways it asks');
   assert.deepEqual([INTERFACE.state.summary_risk.keys.option, INTERFACE.state.summary_risk.keys.note], [{ type: 'string', required: false }, { type: 'string', required: false }]);
 });
 
@@ -1209,4 +1209,94 @@ test('the file publishes the rework request key, the question answer block and t
   // whether or not the committed file still holds it.
   const removed = ['.checkpoint.keys.gate.grants'];
   assert.deepEqual(lost.filter(where => !removed.includes(where)), [], 'nothing else the committed file held is removed or changed');
+});
+
+// ---------------------------------------------------------------------------
+// open product choices and the opening check
+// ---------------------------------------------------------------------------
+
+const optional = (type, extra = {}) => ({ type, required: false, ...extra });
+const WAY_ITEM = { type: 'object', keys: { id: { type: 'string', required: true }, way: { type: 'string', required: true }, brings: optional('string') } };
+
+test('every row of the choices and opening interface is in the file, as additions to what 3.7 held', () => {
+  const risk = INTERFACE.state.summary_risk.keys;
+  for (const key of ['ways', 'choice', 'answer', 'left_open']) assert.ok(Object.hasOwn(risk, key), `a summary risk may carry ${key}`);
+  assert.deepEqual(risk.ways, { type: 'array', required: false, items: WAY_ITEM });
+  assert.deepEqual(risk.left_open, optional('boolean'));
+  assert.equal(risk.risk.required, true, 'the 3.7 keys keep their shape');
+  const gate = INTERFACE.checkpoint.keys.gate;
+  assert.deepEqual(gate.risks.keys.open.items.keys.ways, { type: 'array', required: false, items: WAY_ITEM });
+  assert.deepEqual(gate.risks.keys.open.items.keys.choice, optional('string'));
+  assert.deepEqual(Object.keys(gate.picks.items.keys).sort(), ['answer', 'choice', 'question', 'redo']);
+  assert.deepEqual(Object.keys(gate.picks.items.keys.redo.keys).sort(), ['because', 'option']);
+  assert.equal(gate.picks.required, false);
+  for (const key of ['opening', 'first_risk', 'left_out', 'choices']) assert.equal(INTERFACE.gate_request.keys[key].required, false, `a request may carry ${key}`);
+  assert.deepEqual(Object.keys(INTERFACE.gate_request.keys.choices.items.keys).sort(), ['choice', 'explanation', 'node', 'question', 'ways']);
+  assert.deepEqual(INTERFACE.gate_answer.keys.picks, optional('object'));
+  assert.deepEqual(INTERFACE.gate_answer.keys.ask_first, optional('array', { items: { type: 'string' } }));
+  assert.equal(INTERFACE.choices.answer_option, 'choices', 'the reserved word an answer block gives as its option');
+  assert.deepEqual(INTERFACE.choices.decision_keys, ['answer', 'choice', 'left_open', 'node', 'question', 'redo', 'way']);
+  assert.deepEqual(INTERFACE.choices.owed, { verb: 'resume-check', key: 'choices_owed', keys: ['answer', 'choice', 'documents', 'node', 'question'] });
+  assert.ok(INTERFACE.state.node_keys.includes('asked_again'), 'a gate\'s entry counts the times it was asked again with nothing revised');
+  assert.ok(INTERFACE.state.writer_fields.includes('asked_again'));
+  const kinds = INTERFACE.checkpoint.subject_kinds;
+  assert.ok(kinds.includes('report') && kinds.indexOf('report') < kinds.indexOf('brief'), 'a report is read ahead of a brief');
+  assert.deepEqual(INTERFACE.documents, {
+    kinds: ['document', 'note'],
+    declared_in: ['definition', 'overlay', 'profile'],
+    key: 'document_kinds',
+    warnings: ['document-kind-not-markdown', 'document-kind-unknown-artifact', 'document-kind-unknown-node'],
+    opening_warning: 'document-opening',
+  });
+  assert.ok(INTERFACE.engine.verbs['gate-brief'].flags.includes('choices'));
+  assert.ok(INTERFACE.engine.verbs['gate-request'].flags.includes('choices'));
+  assert.ok(INTERFACE.engine.verbs['write-state'].refusals.includes('state-choice-unknown'));
+});
+
+test('nothing the file held before this change is gone, and the step is minor', () => {
+  assert.equal(INTERFACE.interface_version.split('.')[0], '3', 'no removal or changed type');
+  const old = spawnSync('git', ['show', '3bcebc64:plugins/maister/interface.json'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 });
+  if (old.status !== 0) return; // the object is not in this clone
+  const before = JSON.parse(old.stdout);
+  assert.equal(before.interface_version, '3.7');
+  const gone = [];
+  (function walk(was, now, at) {
+    if (Array.isArray(was)) {
+      if (!Array.isArray(now)) gone.push(at);
+      else for (const each of was) if (!now.some(one => JSON.stringify(one) === JSON.stringify(each)) && typeof each !== 'object') gone.push(`${at}[${each}]`);
+      if (Array.isArray(now)) was.forEach((each, i) => { if (isMap(each) && isMap(now[i])) walk(each, now[i], `${at}[${i}]`); });
+    } else if (isMap(was)) {
+      if (!isMap(now)) gone.push(at);
+      else for (const key of Object.keys(was)) {
+        if (!Object.hasOwn(now, key)) gone.push(`${at}.${key}`);
+        else if (key !== 'interface_version') walk(was[key], now[key], `${at}.${key}`);
+      }
+    }
+  }(before, INTERFACE, '$'));
+  assert.deepEqual(gone, []);
+});
+
+test('the request and the checkpoint of a real run with an open choice carry only declared keys', t => {
+  const runDir = scratch(t);
+  const dir = path.join(runDir.root, 'definitions');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'asking.yml'), fs.readFileSync(path.join(FIXTURES, 'definitions/revise.yml'), 'utf8'));
+  fs.copyFileSync(path.join(FIXTURES, 'definitions/revise.md'), path.join(dir, 'asking.md'));
+  freeze(runDir, { definition: path.join(dir, 'asking.yml') });
+  write(runDir, {
+    nodes: { draft: { status: 'completed', values: { needs_figures: false } }, figures: { status: 'skipped' }, 'side-note': { status: 'completed' }, review: { status: 'completed' } },
+    node_summaries: {
+      draft: { summary: 'Drafted.', risks: ['Your choice: Can a lent book join the queue? → Yes, it waits | No'] },
+      review: { summary: 'Reviewed the guide. It reads well.' },
+    },
+  });
+  const request = requestAt([`--state=${runDir.state}`, '--node=review-approval']);
+  assert.equal(request.choices.length, 1, 'the choice is in the request');
+  assert.ok(request.context.checkpoint.risks.open.some(each => each.choice && each.ways.length === 2), 'and in the checkpoint\'s open risks');
+  assert.deepEqual(departures(request, REQUEST), []);
+});
+
+test('gate-brief and gate-request list --choices, and write-state the refusal state-choice-unknown', () => {
+  for (const verbName of ['gate-brief', 'gate-request']) assert.ok(INTERFACE.engine.verbs[verbName].flags.includes('choices'), `${verbName} takes --choices`);
+  assert.ok(INTERFACE.engine.verbs['write-state'].refusals.includes('state-choice-unknown'));
 });

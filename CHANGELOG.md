@@ -8,6 +8,24 @@ in flight.
 
 ### What's new
 
+- **An open product choice is asked before anything recommends approval.** A checkpoint offers each
+  way, "Ask me first" and "Go on without choosing"; your answer goes into the document, then the
+  checkpoint asks for approval.
+- **A choice you leave open stays visible.** It is recorded as left open, is not asked again at later
+  checkpoints, and a later step that needs it asks you.
+- **Design rules nobody asked you about are no longer adopted by approving the brief.** Each one is
+  asked.
+- **An answer that changes finished work suggests redoing it.** The checkpoint recommends its revise
+  with your answer ready as the note.
+- **Documents open with what you get.** The first sentence is plain and makes sense alone, and a
+  "Left out:" line says what is not covered.
+- **A document that opens with code names is mended once.** The run prints one warning, asks for one
+  correction and goes on. Your own workflow can ask for the same check with `document_kinds`.
+- **An explainer shows the question it answers**, and each of its figures can be read alone.
+- **The research and brief checkpoints say which document you approve.**
+- **Suggested notes are never cut.**
+- **For drivers: interface 3.8.** A gate request may carry `opening`, `first_risk`, `left_out` and
+  `choices`, and is answered with `option: choices` and `picks` or `ask_first`.
 - **After a clickable round, the question and the gallery agree on what changed.** A screen that only
   took the clickable page's styling is no longer marked "Changed", and the question names each
   screen that does differ from the version it was made from.

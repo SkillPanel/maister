@@ -340,6 +340,30 @@ to a built-in may write `changes_code: true`, and none may write `false`: to say
 longer changes code, eject it. The built-ins that carry it are `development`, `migration` and
 `performance`.
 
+**Marking a choice, and checking a document.** A step's document leaves a product choice open with
+one line among its open questions: `Your choice: <question>? → <way> | <way>`, where a way may
+carry what it brings after a dash, as `<way> — <what it brings>`. It needs a question and at least
+two ways; a line that is marked but malformed is named in a note and kept as an ordinary
+open risk. Every checkpoint of your workflow asks the choices of the steps it closes, so a gate of
+yours needs nothing declared for this. A gate with no way on, or no stop, still offers the ways.
+
+A document opens with one plain sentence saying what the person gets. To have that checked for the
+documents of a step of yours, name them with `document_kinds`:
+
+```yaml
+document_kinds:
+  draft: {guide: document}
+  notes: {log: note}
+```
+
+Each key is a step id and each value maps that step's artifact keys, the names under
+`outputs.artifacts`, to a kind. A `document` has its opening and its open questions checked, a
+`note` its opening only. Only a path ending in `.md` is checked. When the step closes, a document
+that opens with code names or no sentence gets one warning and one request to mend it; the run goes
+on either way, and the document is not checked again until it is written again. An overlay or a
+profile may carry the block too, and a later entry replaces the earlier one for its step; `{}`
+clears it. A workflow with no block checks nothing. The grammar's section 3.5 has the rules.
+
 **Keys this page does not cover.** The grammar also defines `dir:` and `provider` on a node, which
 hand the node's work to another repository. `/maister:run` does not start a definition whose
 nodes carry `dir:`, whether the definition declares them or an overlay or profile adds them: it

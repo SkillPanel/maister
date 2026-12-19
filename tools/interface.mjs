@@ -28,6 +28,9 @@
  *   one reference a part ask takes (`lib/display.mjs`); `grammar.gate_kinds_read`,
  *   the verb and flag a reader takes a definition's and a run's resolved gate
  *   kinds from (`lib/interface-shapes.mjs`);
+ * - `documents` and `choices`: the kinds and warning names of the opening
+ *   check, the reserved answer word, the keys of a recorded answer to an open
+ *   choice and of `choices_owed` (`lib/companions.mjs`, `lib/document-opening.mjs`);
  * - `engine.verbs`: the verb table in `workflow.mjs`, each verb's flags as it
  *   declares them, and its refusals found by following the verb's handler
  *   through every function it can reach (`refusalsByVerb`);
@@ -145,6 +148,8 @@ export async function describe(root) {
   const display = await load('lib/display.mjs');
   const stages = await load('lib/stages.mjs');
   const { SUBJECT_KINDS } = await load('lib/gate-subject.mjs');
+  const companions = await load('lib/companions.mjs');
+  const opening = await load('lib/document-opening.mjs');
   const studio = await load('../../mockup-studio/scripts/lib/shapes.mjs');
   const standards = await import(pathToFileURL(path.join(root, 'lib/standards-shapes.mjs')).href);
   const { verbs, runners } = verbTable(fs.readFileSync(path.join(root, ENGINE, 'workflow.mjs'), 'utf8'));
@@ -209,6 +214,12 @@ export async function describe(root) {
       stage_entry_keys: stages.STAGE_ENTRY_KEYS,
       stage_sources: stages.STAGE_SOURCES,
       stage_reference: stages.STAGE_REFERENCE,
+    },
+    documents: documentsOf(root, companions.DOCUMENT_KINDS, opening.warningLine),
+    choices: {
+      answer_option: shapes.CHOICES_OPTION,
+      decision_keys: DECISION_KEYS,
+      owed: { verb: 'resume-check', key: 'choices_owed', keys: OWED_KEYS },
     },
     engine: {
       verbs: Object.fromEntries(Object.entries(verbs).map(([verb, { flags }]) => [verb, { flags, refusals: refusals[verb] }])),
@@ -297,6 +308,33 @@ export async function describe(root) {
       builtins: Object.fromEntries(builtins.map(name => [name, declarationsOf(path.join(workflows, `${name}.yml`), shapes.WORKFLOW_DECLARATIONS, readDefinition)])),
     },
   });
+}
+
+/**
+ * The keys of a recorded answer to an open product choice on a gate's
+ * decisions, beside the ones every decision has, and the keys of an entry of
+ * `resume-check`'s `choices_owed`. Written by `state.mjs` and `resume-check.mjs`.
+ */
+const DECISION_KEYS = ['answer', 'choice', 'left_open', 'node', 'question', 'redo', 'way'];
+const OWED_KEYS = ['answer', 'choice', 'documents', 'node', 'question'];
+
+/**
+ * The opening check's surface: the kinds a definition, an overlay or a profile
+ * may declare a document as under `document_kinds`, the warnings the freeze
+ * gives for an entry that checks nothing (the names `graph.mjs` registers) and
+ * the warning a closing write prints for an opening that fails, as the
+ * check's own line spells it.
+ */
+function documentsOf(root, kinds, warningLine) {
+  const graph = fs.readFileSync(path.join(root, ENGINE, 'lib/graph.mjs'), 'utf8');
+  const warnings = [...new Set(graph.match(/document-kind-[a-z-]+(?=:\$\{)/g) ?? [])].sort();
+  return {
+    kinds,
+    declared_in: ['definition', 'overlay', 'profile'],
+    key: 'document_kinds',
+    warnings,
+    opening_warning: /^warning: ([a-z-]+):/.exec(warningLine('x', []))[1],
+  };
 }
 
 /**

@@ -143,6 +143,23 @@ the pages again. To have the pages drawn at once, tell the session to draw the r
 Check the two settings above when a page never appears. A run that has ended is never drawn again,
 so its pages stay as they were.
 
+## A warning says a document opens badly
+
+**Symptom.** When a step closes, the session prints `warning: document-opening: <file>: …` and one
+line asking for a correction, and the run goes on.
+
+**Cause.** A step that writes a document the workflow checks, by default the main documents of the
+built-in workflows and any your workflow names under `document_kinds`, wrote one whose first
+sentence under TL;DR names code instead of saying what you get, or that has nothing under TL;DR, or
+whose open questions hold a choice nobody has made written in a form the run cannot ask. The
+warning names each fault.
+
+**Fix.** Correct the document once, or send it once to the step that wrote it. Nothing waits on the
+fix and the run does not stop: the document is not checked again until it is written again, after a
+revise for example. A choice written as `Your choice: <question>? → <way> | <way>` is asked at the
+next checkpoint. To stop a workflow of your own from being checked, remove its `document_kinds`
+entry for that step.
+
 ## A resumed run looks different
 
 **Symptom.** After you resume a run started on an earlier 3.x version, its dashboard and pages look
