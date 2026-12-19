@@ -154,7 +154,7 @@ import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, companionsOfRun, de
 import { STORIES_HEADING, agyGateForm, approvesHeld, codexGateForm, directionPicker, formOf, lowered, moreDetails, opencodeGateForm, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
-import { BY_CONFIG, BY_WORKFLOW, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, fixOf, fixText, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
+import { BY_CONFIG, BY_WORKFLOW, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
 import { configContinueLine, defaultContinueLine } from './workflow-config.mjs';
 import { CHECKBOX } from './dashboard.mjs';
 import { questionSets } from './driver.mjs';
@@ -270,9 +270,6 @@ const CEILING_REACHED = ' (no revises are left at this checkpoint)';
  * is no fewest: a stretch with nothing open offers none, and the note is typed.
  */
 const SUGGESTIONS_MAX = SHIPPED_HOST === 'codex' ? CODEX_ASK.options : 4;
-
-/** How long a suggested note may run: a risk and the change it needs, whole. */
-const NOTE_MAX = 400;
 
 /** The least of a summary kept while list items can still be dropped instead. */
 const SUMMARY_FLOOR = 400;
@@ -1825,9 +1822,9 @@ function heldQuestions(entries) {
 function choiceSuggestion(entry) {
   const question = entry.question ?? entry.question_id;
   return {
-    label: clip(`Choose: ${question}`, 60),
+    label: `Choose: ${question}`,
     description: 'Name your choice; the re-run step sends it as the recommended option',
-    note: sliced(`My choice for "${question}" (${entry.question_id}), to send as its recommended option when the step asks it again:`, NOTE_MAX),
+    note: `My choice for "${question}" (${entry.question_id}), to send as its recommended option when the step asks it again:`,
     recommended: false,
   };
 }
@@ -2191,14 +2188,14 @@ function answeredRefusal({ doc, recorded, node, runDir, titles }) {
  * more specific") names no change at all, so either one is a choice that tells
  * the re-run nothing. Fewer than two, or none, is a typed note instead.
  *
- * Each is `{label, description, note, recommended}`: the label the lead
- * sentence of what it answers, uncut but for a headline's own cap — a label cut
- * to a few words had to be spelled out again in its description — the
- * description what the label leaves out, never the same words twice, and the
- * note the whole of it — what the re-run is told, and what
- * the revise's note question lists. A suggestion drawn from a risk leads with the risk,
- * then the change: risks are not in the glance, so a change alone did not say
- * what it was for. None is recommended — a suggestion is offered, and the
+ * Each is `{label, description, note, recommended}`: the label the whole first
+ * sentence of what it answers — a label cut to a few words had to be spelled
+ * out again in its description — the description what the label leaves out,
+ * never the same words twice, and the note the whole of it — what the re-run is
+ * told, and what the revise's note question lists. Nothing is cut short. A
+ * suggestion drawn from a risk leads with the risk, then the change: risks are
+ * not in the glance, so a change alone did not say what it was for. None is
+ * recommended — a suggestion is offered, and the
  * user's own words are as good an answer — and the key stays, false, for the
  * readers that take it.
  */
@@ -2206,10 +2203,9 @@ function suggestionsFor(sources, stretch, recorded, others = []) {
   const found = [];
   const add = (label, description, note) => {
     if (!note || found.some(each => each.note === note)) return;
-    found.push({ label, description, note: sliced(note, NOTE_MAX).trimEnd(), recommended: false });
+    found.push({ label, description, note: note.trimEnd(), recommended: false });
   };
-  // A sentence's own stop goes before the dash; a cut's ellipsis stays, so the
-  // reader still sees the risk was shortened.
+  // A sentence's own stop goes before the dash.
   const bare = text => text.replace(/\.$/, '');
   const key = text => text.replace(/\s+/g, ' ').replace(/\.$/, '').trim().toLowerCase();
   const seen = new Set();
@@ -2226,7 +2222,8 @@ function suggestionsFor(sources, stretch, recorded, others = []) {
     const keys = [`risk:${key(risk.risk)}`, ...(risk.change ? [`change:${key(risk.change)}`] : [])];
     if (keys.some(each => seen.has(each))) continue;
     for (const each of keys) seen.add(each);
-    const short = headline(risk.risk);
+    // The label is the whole first sentence: nothing here is cut to fit.
+    const short = firstSentence(risk.risk);
     // A risk written with the change it needs carries its own fix; without
     // one, the note says what the rerun does with it rather than a bare
     // "Resolve:" the user cannot act on.

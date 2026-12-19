@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { ENGINE, ENGINE_DIR, FIXTURES, briefOf, freeze, freezePatch, lastLine, legacyMirror, readState, run as runScript, scratch, scratchPlugin, sibling, verb, delegating, write as writeState } from '../helpers.mjs';
+import { ENGINE, ENGINE_DIR, FIXTURES, briefOf, freeze, freezePatch, lastLine, legacyMirror, readState, run as runScript, scratch, scratchPlugin, sharedPlugin, sibling, verb, delegating, write as writeState } from '../helpers.mjs';
 import { flow, scalar } from '../../plugins/maister/lib/canonical.mjs';
 import { DESCRIPTION_MAX, QUESTION_MAX } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 
@@ -1190,6 +1190,61 @@ test('picker: at most four suggestions, a long one whole in its label, its note 
   // The note question lists each suggestion whole, its label the lead and its description the rest.
   const { note_question: asked } = picker(run, 'review-approval').options.find(option => option.id === 'send-back');
   assert.ok(asked.options.some(option => option.label === long), JSON.stringify(asked));
+});
+
+test('picker: a risk of over 600 characters is labelled and noted whole: the label its first sentence, the note that with its change', t => {
+  const sentence = Array.from({ length: 30 }, (_, index) => `clause ${index} explains the dashboard`).join(' and ');
+  assert.ok(sentence.length > 600, `${sentence.length} characters`);
+  const run = atReview(t, { draft: { risks: [] }, review: { risks: [`open: ${sentence}. → shorten it`] } });
+  const { suggestions } = picker(run, 'review-approval').options.find(option => option.id === 'send-back');
+  assert.deepEqual(suggestions, [{
+    label: `${sentence}.`,
+    description: 'shorten it',
+    note: `${sentence} — shorten it`,
+    recommended: false,
+  }]);
+  for (const each of suggestions) assert.doesNotMatch(each.label + each.note, /…/, 'nothing is cut');
+});
+
+// A held question with no choice yet, asked by a checkpoint whose revise
+// re-runs its step: the choice it asks for is a suggestion, whole.
+const QUESTIONS = sharedPlugin({ policy: JSON.parse(fs.readFileSync(path.join(FIXTURES, 'policy/questions.json'), 'utf8')) });
+const DISPATCH = { kind: 'dispatch', cwd: '/work' };
+const APPROVE = { version: 1, class: 'approve', family: 'area-family' };
+
+test('picker: a held question of over 400 characters is suggested as a choice, its label and note whole', t => {
+  const question = `Which layout should the notes use for ${Array.from({ length: 18 }, (_, index) => `shelf ${index} and its readers`).join(', ')}?`;
+  assert.ok(question.length > 400, `${question.length} characters`);
+  const run = scratch(t);
+  const send = patch => runScript(QUESTIONS.engine, ['write-state', `--state=${run.state}`], patch);
+  const must = result => {
+    assert.equal(result.code, 0, result.stderr);
+    return result;
+  };
+  must(send(freezePatch({ definition: REVISE, orchestrator: { options: { ceiling: 'advice' }, driver: DISPATCH } }).patch));
+  must(send({ nodes: { draft: { status: 'running' } } }));
+  must(send({
+    nodes: { draft: { status: 'completed', values: { needs_figures: false } }, figures: { status: 'skipped' }, review: { status: 'running' } },
+    node_summaries: { draft: { summary: 'Drafted the guide.' } },
+  }));
+  must(send({ node_summaries: { review: { question_set: { questions: [{
+    id: 'review-choice',
+    question,
+    options: [{ id: 'a', label: 'Layout A', description: 'A is the first layout.' }, { id: 'b', label: 'Layout B' }],
+    triage: APPROVE,
+  }] } } } }));
+  must(send({ nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed the draft.' } } }));
+  const result = must(runScript(QUESTIONS.engine, ['gate-brief', `--state=${run.state}`, '--node=review-approval', '--checkpoint'], undefined));
+  const checkpoint = JSON.parse(result.stdout);
+  assert.deepEqual(checkpoint.held.filter(each => each.no_choice).map(each => each.question_id), ['review-choice']);
+  const sendBack = checkpoint.options.find(option => option.id === 'send-back');
+  const asking = sendBack.suggestions.filter(each => each.note.startsWith('My choice for'));
+  assert.deepEqual(asking, [{
+    label: `Choose: ${question}`,
+    description: 'Name your choice; the re-run step sends it as the recommended option',
+    note: `My choice for "${question}" (review-choice), to send as its recommended option when the step asks it again:`,
+    recommended: false,
+  }]);
 });
 
 test('picker: a risk two nodes recorded is one suggestion and one Open line, and so is a change asked twice', t => {
