@@ -338,3 +338,140 @@ test('an answer inside a later step under the choice\'s name closes it, and one 
   // The count of revisions leaves out the times a checkpoint was only asked again.
   assert.deepEqual([{}, { attempt: '3' }, { attempt: 4, asked_again: '2' }, { attempt: 1, asked_again: 5 }, null].map(revisionAttempt), [1, 3, 2, 1, 1]);
 });
+
+// ---------------------------------------------------------------------------
+// the correction an answer owes, and what a write, a brief and a resume say of it
+// ---------------------------------------------------------------------------
+
+const CORRECT = 'correct: outputs/draft.md — say the answer where the choice stood: take the "Your choice:" line out of Open Questions / Risks, '
+  + `add "${QUESTION} Yes — your answer" to Key Decisions, and change every other line the answer changes`;
+const CHECK = 'check: when the answer contradicts screens already drawn or work already built, record it through write-state: '
+  + `{"node_summaries": {"${GATE}": {"decisions": [{"choice": "${NAME}", "redo": {"option": "<revise id>", "because": "<what no longer matches, one line>"}}]}}}`;
+
+/** The review run with the draft marked, as `frozen`, but with a project config and an explainer page declared when asked. */
+function configured(t, { config = null, explainer = false } = {}) {
+  const run = scratch(t);
+  const dir = path.join(run.dir, '..', '..', 'definitions');
+  fs.mkdirSync(dir, { recursive: true });
+  const source = fs.readFileSync(REVISE, 'utf8').replace('artifacts: {doc: outputs/draft.md}',
+    `artifacts: {doc: outputs/draft.md${explainer ? ', page: outputs/draft-explainer.html' : ''}}`);
+  fs.writeFileSync(path.join(dir, 'recording.yml'), `${source}document_kinds:\n  draft: {doc: document}\n`);
+  fs.copyFileSync(path.join(FIXTURES, 'definitions/revise.md'), path.join(dir, 'recording.md'));
+  if (config !== null) {
+    fs.mkdirSync(path.join(run.root, '.maister'), { recursive: true });
+    fs.writeFileSync(path.join(run.root, '.maister', 'config.yml'), config);
+  }
+  const { patch } = freezePatch({ definition: path.join(dir, 'recording.yml') });
+  const frozenResult = runScript(ENGINE, ['write-state', `--state=${run.state}`], patch, { CLAUDE_PROJECT_DIR: run.root });
+  assert.equal(frozenResult.code, 0, frozenResult.stderr);
+  fs.mkdirSync(path.join(run.dir, 'outputs'), { recursive: true });
+  draftDocument(run, MARKED);
+  if (explainer) fs.writeFileSync(path.join(run.dir, 'outputs/draft-explainer.html'), '<p>page</p>');
+  drafted(run);
+  lands(run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
+  reviewed(run);
+  return run;
+}
+
+const briefOf = (run, node = GATE) => {
+  const result = runScript(ENGINE, ['node-brief', `--state=${run.state}`, `--node=${node}`], undefined, { CLAUDE_PROJECT_DIR: run.root });
+  assert.equal(result.code, 0, result.stderr);
+  return result.stdout;
+};
+
+test('a pick prints chosen, correct, check and then, and the correction is owed until the document says it', t => {
+  const run = atCheckpoint(t);
+  const result = lands(run, pick({ way: 'way-1' }));
+  const lines = result.stdout.split('\n');
+  const at = lines.indexOf(`chosen: ${QUESTION} Yes`);
+  assert.ok(at > 0, result.stdout);
+  assert.deepEqual(lines.slice(at, at + 4), [`chosen: ${QUESTION} Yes`, CORRECT, CHECK, `then: node-brief --state=${run.state} --node=${GATE}`]);
+  assert.ok(!lines.some(line => line.startsWith('rebuild:')), 'no explainer is declared');
+  // Sending the held pick again is no new answer: nothing is printed.
+  assert.ok(!lands(run, pick({ way: 'way-1' })).stdout.includes('chosen:'));
+  // The run's own answer settles nothing, and says nothing.
+  assert.ok(!lands(run, { node_summaries: { draft: { summary: 'Drafted again.' } } }).stdout.includes('chosen:'));
+});
+
+test('a choice raised by a step whose documents do not mark it, or that has none, gets no correct line', t => {
+  const run = atCheckpoint(t, { text: '# Draft\n\n## TL;DR\nYou get a queue.\n', risks: [FORM] });
+  const result = lands(run, pick({ way: 'way-2' }));
+  assert.match(result.stdout, new RegExp(`^chosen: ${QUESTION.replace('?', '\\?')} No$`, 'm'));
+  assert.match(result.stdout, /^correct: outputs\/draft\.md — say the answer/m, 'the raising step\'s own document is named');
+
+  // A step that declares no document has nothing to correct.
+  const plain = scratch(t);
+  freeze(plain, { definition: REVISE });
+  lands(plain, { nodes: { draft: { status: 'completed', values: { needs_figures: false } } }, node_summaries: { draft: { summary: 'Drafted.', risks: [FORM] } } });
+  lands(plain, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
+  reviewed(plain);
+  const bare = lands(plain, pick({ way: 'way-1' }));
+  assert.match(bare.stdout, /^chosen: /m);
+  assert.doesNotMatch(bare.stdout, /^correct:/m);
+});
+
+test('rebuild is printed only once no choice is left unanswered and an explainer is on disk', t => {
+  const run = configured(t, { explainer: true });
+  lands(run, { node_summaries: { draft: { risks: [FORM, SECOND_FORM] } } });
+  const first = lands(run, pick({ way: 'way-1' }));
+  assert.doesNotMatch(first.stdout, /^rebuild:/m, 'one choice is still unanswered');
+  const second = lands(run, { node_summaries: { [GATE]: { decisions: [{ choice: choicesAt(readState(run), GATE)[0].choice, way: 'way-1' }] } } });
+  assert.match(second.stdout, /^rebuild: outputs\/draft-explainer\.html — built from the corrected documents: have its writer write it again, as its step says$/m);
+
+  const without = configured(t, { explainer: true });
+  fs.rmSync(path.join(without.dir, 'outputs/draft-explainer.html'));
+  assert.doesNotMatch(lands(without, pick({ way: 'way-1' })).stdout, /^rebuild:/m, 'the page is not on disk');
+});
+
+test('an answer inside a later step prints its chosen and correct lines', t => {
+  const run = atCheckpoint(t);
+  lands(run, answer('publish-draft'));
+  const result = lands(run, { node_summaries: { publish: { decisions: [{ question_id: NAME, question: QUESTION, answer: 'Yes', by: 'operator' }] } } });
+  const lines = result.stdout.split('\n');
+  const at = lines.indexOf(`chosen: ${QUESTION} Yes`);
+  assert.ok(at >= 0, result.stdout);
+  assert.equal(lines[at + 1], CORRECT);
+  assert.ok(!lines.some(line => line.startsWith('check:') || line.startsWith('then:')), 'a step has no checkpoint to go on at');
+});
+
+test('a brief names the owed correction first and stops once it is made', t => {
+  const run = atCheckpoint(t);
+  assert.doesNotMatch(briefOf(run), /^correct:/m);
+  lands(run, pick({ way: 'way-1' }));
+  const owed = briefOf(run);
+  assert.ok(owed.includes(`${CORRECT}\n`), owed);
+  assert.ok(owed.indexOf(CORRECT) < owed.indexOf('question:'), 'before the question');
+  draftDocument(run, MENDED);
+  assert.doesNotMatch(briefOf(run), /^correct:/m);
+});
+
+test('a checkpoint that passes by itself asks while a choice is open, does not pass while a correction is owed, then passes', t => {
+  const run = configured(t, { config: 'workflows:\n  review-loop:\n    auto_continue: [review-approval]\n' });
+  const open = briefOf(run);
+  assert.doesNotMatch(open, /^decided:/m);
+  assert.match(open, /a product choice is still open; the gate is asked as usual/);
+
+  lands(run, pick({ way: 'way-1' }));
+  const owed = briefOf(run);
+  assert.doesNotMatch(owed, /^decided:/m);
+  assert.match(owed, /outputs\/draft\.md still calls a choice open that you answered; the gate is asked as usual/);
+  assert.equal(statusOf(run, GATE), 'pending');
+
+  draftDocument(run, MENDED);
+  assert.match(briefOf(run), /^decided: review-approval — publish-draft, by the project's config/m);
+  assert.equal(statusOf(run, GATE), 'completed');
+});
+
+test('a resumed run lists choices_owed and puts the correction first in next', t => {
+  const run = atCheckpoint(t);
+  const check = () => JSON.parse(verb(['resume-check', `--state=${run.state}`]).stdout);
+  assert.ok(!Object.hasOwn(check(), 'choices_owed'));
+  lands(run, pick({ way: 'way-1' }));
+  const owed = check();
+  assert.deepEqual(owed.choices_owed, [{ choice: NAME, question: QUESTION, answer: 'Yes', documents: ['outputs/draft.md'] }]);
+  assert.ok(owed.next.startsWith(`${CORRECT}; `), owed.next);
+  draftDocument(run, MENDED);
+  const done = check();
+  assert.ok(!Object.hasOwn(done, 'choices_owed'));
+  assert.ok(!done.next.includes('correct:'));
+});

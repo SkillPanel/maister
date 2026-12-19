@@ -182,9 +182,10 @@ import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, listableGate,
 import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, readinessOf, reread } from './gate-brief.mjs';
 import { gateKindOf, headerOf, labelOf, titleOf } from './display.mjs';
 import { preparedKinds } from './gate-preparation.mjs';
-import { attemptOf, companionsOfRun, explainerState, frozenAlwaysAsk, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
+import { attemptOf, companionsOfRun, documentsOfRun, explainerState, frozenAlwaysAsk, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
 import { autoContinued, configContinueLine, continuedByDefault, defaultContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
+import { closedSteps, correctLine, documentsToCorrect, owedCorrections, stillOpenWords } from './open-choices.mjs';
 import { withStageGuards } from './stages.mjs';
 import { explainerLine } from './run-context.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -419,6 +420,8 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
     if (typeof auto.refused === 'string') warnings.push(`node-brief-config-continue-refused: ${auto.refused}; the gate is asked as usual`);
     if (auto.lines) lines.push(...auto.lines, ...(auto.next ?? []));
     else {
+      // An answered choice a finished document still calls open: the correction first, the checkpoint asked all the same.
+      lines.push(...owedLines(doc, runDir, node, byId));
       if (auto.say) lines.push(...auto.say);
       // An edition that prepares this kind of gate has its step run first, on every driver,
       // while the gate waits to be asked: one answered or already requested is not prepared again.
@@ -637,10 +640,13 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title, d
   const brief = gateBrief({ state, node, form: 'verdict', doc });
   if (!brief.ok || brief.verdict.drift) return {};
   const { verdict } = brief;
+  const owed = owedDocuments(doc, context.runDir, node, byIdOf(nodes));
   const closing = lowered(titleOf(verdict.titles, verdict.closing));
   const against = verdict.stop ? `${closing} recorded a risk that recommends stopping`
     : verdict.effect === 'revise' ? `${closing} recommends revising`
       : verdict.effect === 'stop' ? `${closing} recommends stopping`
+        : verdict.choices > 0 ? `${verdict.choices === 1 ? 'a product choice is' : `${verdict.choices} product choices are`} still open`
+          : owed.length > 0 ? stillOpenWords(owed)
         : verdict.withheld ? `${closing} left the choice to you`
           : verdict.held > 0 ? `${verdict.held === 1 ? 'a choice is' : `${verdict.held} choices are`} held for your approval`
             : verdict.open > 0 ? `${closing} left ${verdict.open === 1 ? 'a risk' : `${verdict.open} risks`} open`
@@ -678,6 +684,49 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title, d
     ],
     next,
   };
+}
+
+const byIdOf = nodes => new Map(nodes.map(entry => [entry.id, entry]));
+
+/** The documents of the steps `node` closes that still call an answered choice open, each once. */
+function owedDocuments(doc, runDir, node, byId) {
+  try {
+    const owed = owedCorrections(doc, documentsOfRun(doc, runDir), closedSteps(doc, node, byId));
+    return [...new Set(owed.flatMap(each => each.documents.map(found => found.path)))];
+  } catch {
+    return [];
+  }
+}
+
+/** The `correct:` line of each answered choice the steps `node` closes still owe a correction for. */
+function owedLines(doc, runDir, node, byId) {
+  try {
+    const documentsOf = documentsOfRun(doc, runDir);
+    return owedCorrections(doc, documentsOf, closedSteps(doc, node, byId))
+      .map(each => correctLine(each.question, each.answer, [...new Set(each.documents.map(found => found.path))]))
+      .filter(line => line !== null);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The `then:` line a write that records a pick prints for the checkpoint
+ * `gate`: the brief of the checkpoint, which asks the next open choice or the
+ * checkpoint itself, or for the closing checkpoint, which no brief covers,
+ * its question's call (a request under a driver that suspends).
+ */
+export function thenLine({ state, gate }) {
+  const target = gateTarget(state, gate);
+  if (gate !== HELD_APPROVAL) return `then: node-brief ${target}`;
+  let driver = null;
+  try {
+    driver = parse(fs.readFileSync(state, 'utf8'));
+  } catch {
+    driver = null;
+  }
+  return !isTerminalDriver(driver ?? {}) ? `then: gate-request ${target}`
+    : `then: gate-brief ${target} ${ASK_FORM[shippedHost()] ?? ASK_FORM.claude}`;
 }
 
 /** Why the implementation plan keeps a gate from continuing by itself, or null when it is done. */

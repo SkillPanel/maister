@@ -49,7 +49,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse, isPlainObject } from './state-read.mjs';
-import { TIMESTAMP, dashboardUrl, htmlOutput, legacyMirrorWarning, projectRootOf, projectRun, refreshViewer } from './state.mjs';
+import { TIMESTAMP, dashboardUrl, documentsOfRun, htmlOutput, legacyMirrorWarning, projectRootOf, projectRun, refreshViewer } from './state.mjs';
 import { drawRunPages } from './pages.mjs';
 import { stamp } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
@@ -60,6 +60,7 @@ import { dueNext, reread } from './gate-brief.mjs';
 import { titleOf } from './display.mjs';
 import { isTerminalDriver } from './driver.mjs';
 import { frozenIds } from './question-triage.mjs';
+import { correctLine, owedCorrections } from './open-choices.mjs';
 import { fileURLToPath } from 'node:url';
 
 /** The engine's entry script, which the step and section calls name by its absolute path. */
@@ -254,7 +255,9 @@ export function resumeCheck({ state }) {
   const dashboard = dashboardUrl(doc, dir);
   // A revise of the gate whose answer sits unfolded is run once that answer is written flat.
   const reviseUnfolded = unfolded !== null && revision?.applied === false && revision.gate === unfolded.gate && revision.option === unfolded.option;
+  const owed = RUN_ENDED.has(task.status) ? [] : correctionsOwed(doc, dir);
   const next = [
+    ...owed.map(each => each.line),
     ...(unfolded === null ? [] : [`the answer at ${unfolded.gate} is not recorded: write node_summaries.${unfolded.gate} flat through write-state — `
       + `{"answer": "${unfolded.option}", "answered_by": ..., "at": ..., "via": ...} from its answer block — `
       + (reviseUnfolded ? `then run gate-revise --node=${unfolded.gate} --option=${unfolded.option} with the note, ` : '')
@@ -285,11 +288,30 @@ export function resumeCheck({ state }) {
     ...(revision ? { revision: { gate: revision.gate, option: revision.option, reruns: revision.reruns, revision: revision.revision, applied: revision.applied } } : {}),
     // Additive, and only while a gate's answer sits unfolded on its summary.
     ...(unfolded ? { unfolded_answer: unfolded } : {}),
+    // Additive, and only while an answered choice is still called open by a finished document.
+    ...(owed.length ? { choices_owed: owed.map(({ line: _line, ...each }) => each) } : {}),
     ...(gate ? { gate } : {}),
     ...stepOf({ doc, dir, state, gate, revision }),
     next,
     ...(warnings.length ? { warnings } : {}),
   };
+}
+
+/**
+ * The answered choices a finished document still calls open: `[{choice, question,
+ * answer, documents, line}]`, `documents` the task-relative paths to correct and
+ * `line` the `correct:` line that says how. Empty when none, or when the documents
+ * or the definition cannot be read.
+ */
+function correctionsOwed(doc, dir) {
+  try {
+    return owedCorrections(doc, documentsOfRun(doc, dir)).map(each => {
+      const documents = [...new Set(each.documents.map(found => found.path))];
+      return { choice: each.choice, question: each.question, answer: each.answer, documents, line: correctLine(each.question, each.answer, documents) };
+    });
+  } catch {
+    return [];
+  }
 }
 
 /**

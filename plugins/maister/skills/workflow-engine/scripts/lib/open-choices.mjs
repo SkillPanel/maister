@@ -20,7 +20,7 @@
  * `[{path, kind, text}]` (`documentsOfRun` in `state.mjs`).
  */
 
-import { choiceKey, choiceName, decisionOf, isChangeRecord, isEarlierAnswer, oneLine, riskOf } from './items.mjs';
+import { choiceKey, choiceName, decisionOf, isChangeRecord, isEarlierAnswer, oneLine, questionShown, riskOf } from './items.mjs';
 import { readDocument } from './document-opening.mjs';
 import { areasProducer } from './decision-areas.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
@@ -245,4 +245,52 @@ export function owedCorrections(doc, documentsOf, steps = null) {
     ...choice,
     documents: marking.filter(each => choice.names.some(name => each.marked.has(name))).map(({ node, path }) => ({ node, path })),
   })).filter(each => each.documents.length > 0);
+}
+
+/**
+ * The line a write prints for an answer it records:
+ * `chosen: <question> <way>`, the words the checkpoint's own item holds as its `decision`.
+ */
+export function chosenLine(question, answer) {
+  return `chosen: ${questionShown(question)} ${answer}`;
+}
+
+/**
+ * The line that asks for the document to say the answer where the choice
+ * stood, or null when there is no document to correct.
+ */
+export function correctLine(question, answer, paths) {
+  if (paths.length === 0) return null;
+  return `correct: ${paths.join(', ')} — say the answer where the choice stood: take the "Your choice:" line out of Open Questions / Risks, `
+    + `add "${questionShown(question)} ${answer} — your answer" to Key Decisions, and change every other line the answer changes`;
+}
+
+/** The line that tells a session how to say an answer contradicts finished work. */
+export function checkLine(gate, name) {
+  return 'check: when the answer contradicts screens already drawn or work already built, record it through write-state: '
+    + `{"node_summaries": {"${gate}": {"decisions": [{"choice": "${name}", "redo": {"option": "<revise id>", "because": "<what no longer matches, one line>"}}]}}}`;
+}
+
+/** The line that asks for an explainer to be written again from the corrected documents. */
+export function rebuildLine(file) {
+  return `rebuild: ${file} — built from the corrected documents: have its writer write it again, as its step says`;
+}
+
+/** The words a checkpoint that would pass by itself gives for a document that still calls an answered choice open. */
+export function stillOpenWords(paths) {
+  return paths.length === 1 ? `${paths[0]} still calls a choice open that you answered`
+    : `${paths.join(' and ')} still call a choice open that you answered`;
+}
+
+/**
+ * The documents to correct for the answered choice `choice`: the declared
+ * documents of the completed steps that still mark it, else the documents
+ * the step that raised it declares; `documentsOf` is a step's declared documents
+ * on disk. Task-relative paths, each once, in step order.
+ */
+export function documentsToCorrect(doc, documentsOf, choice) {
+  const owed = owedCorrections(doc, documentsOf).find(each => each.choice === choice.choice);
+  const found = owed ? owed.documents.map(each => each.path)
+    : list(documentsOf(choice.node)).filter(each => each.kind === 'document').map(each => each.path);
+  return [...new Set(found)];
 }

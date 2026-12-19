@@ -1037,6 +1037,7 @@ async function runWriteState(flags) {
   // dashboard opens once per run start and never on a later write. It opens
   // before the banner prints, so the relay line tells what the opener did.
   if (result.ok && result.banner) result.banner = module.bannerAfterOpen(result.banner, await openAfter(flags));
+  if (result.ok && result.picked) await addThen(result, flags.state);
   const code = reportWrite(result, input, 'writeRefused');
   if (!result.ok || !flags.next || Object.hasOwn(input.document, 'workflow')) {
     if (result.ok && result.next) printNext(result.next);
@@ -1044,6 +1045,20 @@ async function runWriteState(flags) {
   }
   await walkAndPrint(flags.state, result.next ?? null);
   return code;
+}
+
+/**
+ * The `then:` line of each checkpoint a write recorded a pick at (`thenLine`
+ * in `lib/node-brief.mjs`), set on that pick's entry. A line that cannot be
+ * built is left out: the write has landed.
+ */
+async function addThen(result, state) {
+  try {
+    const thenLine = entryOf(await loadModule('node-brief.mjs'), 'thenLine', 'node-brief.mjs');
+    for (const each of result.picked) if (each.gate !== null) each.then = thenLine({ state, gate: each.gate });
+  } catch {
+    // The pick's own lines still print.
+  }
 }
 
 /**
@@ -1261,6 +1276,16 @@ function reportWrite(result, input, rules) {
   if (result.ok && result.documentOpening?.lines?.length) {
     process.stdout.write('\n');
     for (const line of result.documentOpening.lines) process.stdout.write(`${line}\n`);
+  }
+  // The answers to open choices this write recorded: what each says to correct,
+  // and for a checkpoint's pick the call that goes on, once per checkpoint, after its last pick.
+  if (result.ok && Array.isArray(result.picked) && result.picked.length) {
+    process.stdout.write('\n');
+    result.picked.forEach((each, index) => {
+      for (const line of each.lines) process.stdout.write(`${line}\n`);
+      const last = !result.picked.slice(index + 1).some(other => other.gate === each.gate);
+      if (last && each.then) process.stdout.write(`${each.then}\n`);
+    });
   }
   // A warning is not a refusal and must not read like one: the refusal contract
   // puts the code as the first stderr token, so these lines open with `warning:`

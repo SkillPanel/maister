@@ -100,7 +100,7 @@ import { foldStages, resolveStages, stageLayers } from './stages.mjs';
 import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, listableGate, locateWorkflow, markingContinueOf, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
-import { choicesAt, isChoiceItem, isLeftOpen, isPick, knownChoices, runChoices, settlements } from './open-choices.mjs';
+import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, isChoiceItem, isLeftOpen, isPick, knownChoices, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
@@ -632,6 +632,7 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     // judged; `noteUse`: what of a person's note this write relied on (`assertPersonAnswered`);
     // `picks`: the answers to open choices this write newly records (`sentPicks`).
     const out = { changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [] };
+    const answeredBefore = answeredChoices(doc.text());
     for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped, requirementResults)) allowed.add(key);
     const text = doc.text();
     selfCheck(text, state, allowed);
@@ -673,6 +674,8 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     if (companionMissing.length) result.companionMissing = companionMissing;
     const opening = documentCheck(text, path.dirname(path.resolve(state)), before);
     if (opening.length) result.documentOpening = { lines: [...opening, `${MEND_LINE}`] };
+    const picked = pickedLines(text, path.dirname(path.resolve(state)), answeredBefore);
+    if (picked.length) result.picked = picked;
     const next = nextCheck(text, path.dirname(path.resolve(state)), before);
     if (next !== null) result.next = next;
     return result;
@@ -1697,6 +1700,76 @@ export function documentsOfRun(doc, runDir) {
     if (!read.has(nodeId)) read.set(nodeId, documentsOnDisk(doc, kinds, runDir, nodeId));
     return read.get(nodeId);
   };
+}
+
+/**
+ * The answers to open choices a text holds, by the choice's name: what each
+ * was answered with and where. Empty when the text names no choice at all.
+ */
+function answeredChoices(text) {
+  const found = new Map();
+  if (!text.includes('choice-')) return found;
+  try {
+    for (const each of runChoices(parseState(text))) {
+      if (each.state === 'answered') found.set(each.choice, `${each.at}|${each.way ?? ''}|${each.answer}`);
+    }
+  } catch {
+    // A state that cannot be read has no answers to report.
+  }
+  return found;
+}
+
+/**
+ * What a write prints for each answer to an open choice it newly records, as
+ * data: `[{gate, name, lines}]`, `gate` the checkpoint that holds a pick or
+ * null for an answer given inside a step. `lines` are `chosen:`, `correct:`
+ * (left out with no document to correct), and for a pick `check:` and, once no
+ * choice of the checkpoint is left unanswered and a step it closes declares an
+ * explainer that is on disk, `rebuild:`. Never throws: documents or a
+ * definition that cannot be read give fewer lines.
+ */
+function pickedLines(text, runDir, answeredBefore) {
+  if (!text.includes('choice-')) return [];
+  try {
+    const typed = parseState(text);
+    const fresh = runChoices(typed).filter(each => each.state === 'answered'
+      && answeredBefore.get(each.choice) !== `${each.at}|${each.way ?? ''}|${each.answer}`);
+    if (fresh.length === 0) return [];
+    const documentsOf = documentsOfRun(typed, runDir);
+    const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
+    let byId = null;
+    const graphNodes = () => {
+      if (byId === null) {
+        let graph = null;
+        try {
+          graph = isPlainObject(typed.workflow) ? provenGraph(typed.workflow, runDir).graph ?? null : null;
+        } catch {
+          graph = null;
+        }
+        byId = new Map((graph?.nodes ?? []).map(node => [node.id, node]));
+      }
+      return byId;
+    };
+    return fresh.map(each => {
+      const gate = each.at === HELD_APPROVAL || nodes[each.at]?.kind === 'gate' ? each.at : null;
+      const lines = [chosenLine(each.question, each.answer)];
+      const corrected = correctLine(each.question, each.answer, documentsToCorrect(typed, documentsOf, each));
+      if (corrected !== null) lines.push(corrected);
+      if (gate !== null) {
+        lines.push(checkLine(gate, each.choice));
+        const closed = closedSteps(typed, gate, graphNodes());
+        if (choicesAt(typed, gate, graphNodes()).length === 0) {
+          for (const id of closed) {
+            const page = explainerState(typed, runDir, id);
+            if (page !== null && page.off === undefined && fs.existsSync(path.resolve(runDir, page.path))) lines.push(rebuildLine(page.path));
+          }
+        }
+      }
+      return { gate, name: each.choice, lines };
+    });
+  } catch {
+    return [];
+  }
 }
 
 /** The first frozen executor id the run's own node map declares, or null. */
