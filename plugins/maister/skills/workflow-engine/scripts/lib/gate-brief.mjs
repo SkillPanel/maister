@@ -131,7 +131,9 @@
  * Open choices. While a product choice of the steps a gate closes is
  * unanswered (`choicesAt`), no continue and no revise is recommended, only a
  * stop a risk asks for; a pick that contradicts finished work then recommends
- * the revise it names (`leaningOf`). A choice left open is in no form.
+ * the revise it names (`leaningOf`). A choice left open is in no form. Both
+ * pickers ask the first such choice in place of the gate (`choicePicker`),
+ * except beside a recommended stop; `--choices` says otherwise (`askedOf`).
  *
  * The closing checkpoint. `held-approval` (`HELD_APPROVAL`) is raised before
  * a run closes while choices are held, and is never a node of the frozen
@@ -155,12 +157,12 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, areasNeedOf, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, markingContinueOf, nodeKindIn, resolve, reviseStretch, skipGuardAsks, turnOptionsOf } from './graph.mjs';
 import { displayOf, gateKindOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './display.mjs';
-import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, companionsOfRun, definitionPathOf, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
-import { STORIES_HEADING, agyGateForm, approvesHeld, codexGateForm, directionPicker, formOf, lowered, moreDetails, opencodeGateForm, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
+import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, companionsOfRun, definitionPathOf, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
+import { CHOICE_HEADER, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, opencodeGateForm, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, BY_WORKFLOW, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, questionShown, riskOf, riskTagText, riskText } from './items.mjs';
-import { configContinueLine, defaultContinueLine } from './workflow-config.mjs';
+import { autoContinued, configContinueLine, defaultContinueLine } from './workflow-config.mjs';
 import { CHECKBOX } from './dashboard.mjs';
 import { questionSets } from './driver.mjs';
 import { CEILING_LINE, CLICKABLE_LINE, CLICKABLE_OTHER_LINE, COMMENT_LINE, MORE_NOTE, areasProducer, clickableRow, loadAreas, relativePath, sketchFolder } from './decision-areas.mjs';
@@ -286,9 +288,11 @@ const SUMMARY_FLOOR = 400;
  * `oneline` folds it onto one flow-safe line for a driven gate request; `json`
  * returns the picker — `{picker, question, header, options, details}`, shaped
  * by the `picker` profile — beside the plain text. `doc` is the state already
- * parsed, read in place of the file.
+ * parsed, read in place of the file. `choices` is the `--choices` flag, how the
+ * product choices still open are asked (`askedOf`), and `explanation` the
+ * words "Ask me first" asked for.
  */
-export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask = null, questions = undefined, doc: given = null, briefAnswered = false }) {
+export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask = null, questions = undefined, doc: given = null, briefAnswered = false, choices: asking = null, explanation = null }) {
   let doc = given;
   if (doc === null) {
     try {
@@ -305,7 +309,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
       return refuse('gate-brief-not-askable',
         `--node=${node} is the run's closing checkpoint, and a checkpoint is asked from its own brief: run the verb again without --patch-file. Nothing was written`);
     }
-    return heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask });
+    return heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask, asking, explanation });
   }
   if (!Object.hasOwn(recorded, node)) {
     return refuse('gate-brief-unknown-node',
@@ -479,7 +483,8 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const withheld = withheldContinue(doc, recorded, byId, closing);
   const owed = owedSuite(doc, recorded, byId, closing);
   const leaning = leaningOf({ choices, picks, revisions, settling, advised, withheld });
-  const recommended = leaning.settling?.option ?? recommend(options, closing.risks, preferred, leaning.advised, leaning.withheld);
+  const recommended = asking === 'past' && choices.length ? null
+    : leaning.settling?.option ?? recommend(options, closing.risks, preferred, leaning.advised, leaning.withheld);
   const ids = candidates.length ? [...candidates, ...stretch] : [closing.id];
   // What a gate the run would continue by itself reads before it is
   // continued (node-brief): the option recommended and its effect, whether the
@@ -626,8 +631,8 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
     }
     return { ok: true, request, panel, errors: [], warnings };
   }
-  const shaped = checkpoint.directions ? directionPicker(checkpoint, picker === 'plain' ? 'plain' : 'rich', directionTexts(revisions.spent, remarksOf(doc, node)))
-    : picker === 'plain' ? plainPicker(checkpoint) : richHeldPicker(checkpoint, options);
+  const shape = each => (each.directions ? directionPicker(each, picker === 'plain' ? 'plain' : 'rich', directionTexts(revisions.spent, remarksOf(doc, node)))
+    : picker === 'plain' ? plainPicker(each) : richHeldPicker(each, options));
   // The plain profile's header titles a form property, which has no length
   // limit and shows a cut word as written: it takes the gate's own title, what
   // the question decides, never a step before it (the closing step's where the
@@ -635,12 +640,13 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   // rich profile's chip is, takes the short header.
   const short = picker !== 'plain' || SHIPPED_HOST === 'codex' || SHIPPED_HOST === 'opencode';
   const header = short ? checkpoint.header : titleOf(titles, Object.hasOwn(titles ?? {}, node) ? node : closing.id);
+  const asked = askedOf({ checkpoint, choices, asking, explanation, picker, state, advised, withheld, passes: autoContinued(workflowConfigOf(doc)).includes(node), shape, header });
   return {
     ok: true,
-    picker: pickerWith(picker, shaped, header),
+    picker: asked,
     more_details: moreDetails(checkpoint),
     checkpoint,
-    panel,
+    panel: panelOver(panel, asked, choices),
     errors: [],
     warnings,
   };
@@ -941,7 +947,7 @@ export const NOTHING_HELD = 'Nothing is held for approval, so the run closes as 
  * than two nodes holding choices it lists continue, the revises nearest the
  * end and stop, and its question names the rest.
  */
-function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask }) {
+function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask, asking, explanation }) {
   if (!outstandingHeld(doc).length) {
     // The plain form is what every closing step runs, and nothing held is its
     // usual answer: one line, no refusal. The other forms have nothing to
@@ -1029,7 +1035,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
   } : null;
   const leaning = leaningOf({ choices, picks, revisions, settling, advised: null, withheld: null });
   const led = leaning.settling === null && (leaning.advised !== null || leaning.withheld !== null);
-  const recommended = led ? recommend(options, closing.risks, null, leaning.advised, leaning.withheld) : derived.recommended;
+  const recommended = asking === 'past' && choices.length ? null : led ? recommend(options, closing.risks, null, leaning.advised, leaning.withheld) : derived.recommended;
 
   // Raised before a checkpoint, it leads there; at the close, to the end of the run.
   const walked = { ok: true, next: before, skipped: [], waiting: [] };
@@ -1092,28 +1098,73 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
     if (ceiling !== null) request.ceiling = ceiling;
     return { ok: true, request, panel, errors: [], warnings };
   }
-  let shaped;
-  if (picker === 'plain') shaped = plainPicker(checkpoint);
-  else {
+  const shape = each => {
+    if (picker === 'plain') return plainPicker(each);
     // Four slots: continue when offered, the revises nearest the end, stop; the question names the rest.
-    const revises = checkpoint.options.filter(option => option.effect === 'revise');
-    const room = HELD_RICH_REVISES + (checkpoint.options.some(option => option.effect === 'continue') ? 0 : 1);
+    const revises = each.options.filter(option => option.effect === 'revise');
+    const room = HELD_RICH_REVISES + (each.options.some(option => option.effect === 'continue') ? 0 : 1);
     // The recommended revise is always among them.
     const chosen = revises.find(option => option.recommended);
     let listed = revises.slice(-room);
     if (chosen && !listed.includes(chosen)) listed = [chosen, ...listed.slice(1)];
     const rest = revises.filter(option => !listed.includes(option));
-    shaped = richPicker({ ...checkpoint, options: checkpoint.options.filter(option => option.effect !== 'revise' || listed.includes(option)) }, { also: alsoOffered(rest) });
-  }
+    return richPicker({ ...each, options: each.options.filter(option => option.effect !== 'revise' || listed.includes(option)) }, { also: alsoOffered(rest) });
+  };
+  // The closing checkpoint reads no step's advice and never passes by itself.
+  const asked = askedOf({ checkpoint, choices, asking, explanation, picker, state, shape, header: picker === 'plain' ? HELD_HEADER : HELD_CHIP });
   return {
     ok: true,
-    picker: pickerWith(picker, shaped, picker === 'plain' ? HELD_HEADER : HELD_CHIP),
+    picker: asked,
     more_details: moreDetails(checkpoint),
     checkpoint,
-    panel,
+    panel: panelOver(panel, asked, choices),
     errors: [],
     warnings,
   };
+}
+
+/**
+ * The picker a checkpoint is asked with, as `pickerWith` returns it: the first
+ * unanswered choice's question, or the checkpoint's own, which `shape` draws
+ * under `header`. With no choice open it is the checkpoint's, whatever the
+ * flag. While one is, the choice is asked unless a stop is recommended, where
+ * the checkpoint is asked and each way on leads to the choice. `asking` is the
+ * `--choices` flag: `ask` and `explained` ask the choice even there, and `past`
+ * asks the checkpoint with every choice staying open, its ways on recorded.
+ */
+function askedOf({ checkpoint, choices, asking, explanation, picker, state, advised = null, withheld = null, passes = false, shape, header }) {
+  if (!choices.length) return pickerWith(picker, shape(checkpoint), header);
+  const ask = `gate-brief ${gateTarget(state, checkpoint.node)} --ask${picker === 'rich' ? ' --picker=rich' : ''}`;
+  if (asking === 'past') {
+    // Asked again with the full brief, the question still goes past the choices.
+    const shaped = shape({ ...checkpoint, past_choices: true });
+    const call = `${ask} --details --choices=past`;
+    return pickerWith(picker, { ...shaped, options: shaped.options.map(option => (option.details ? { ...option, call } : option)), details_call: call }, header);
+  }
+  if (asking === null && checkpoint.options.some(option => option.recommended && option.effect === 'stop')) {
+    const on = new Set(checkpoint.options.filter(option => option.effect === 'continue').map(option => option.id));
+    const held = row => (on.has(row.option ?? row.id) ? { ...row, asks_first: `${ask} --choices=ask` } : row);
+    const shaped = shape(checkpoint);
+    return pickerWith(picker, {
+      ...shaped, options: shaped.options.map(held), ...(shaped.directions ? { directions: { ...shaped.directions, named: shaped.directions.named.map(held) } } : {}),
+    }, header);
+  }
+  const patch = patchFileIn(state);
+  return pickerWith(picker, choicePicker(checkpoint, picker, {
+    choices, codex: picker === 'plain' && SHIPPED_HOST === 'codex', advised, withheld, explanation, passes,
+    past: `${ask} --choices=past`, explained: `${ask} --choices=explained --patch-file=${patch}`,
+  }), CHOICE_HEADER);
+}
+
+/** The run's one patch file, beside its state, as a shell reads its path. */
+function patchFileIn(state) {
+  const file = path.join(path.dirname(path.resolve(state)), '.state-patch.json');
+  return /\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file;
+}
+
+/** The panel over the question that is asked: an extension finds it by that question, which an open choice changes. */
+function panelOver(panel, asked, choices) {
+  return panel !== null && choices.length && asked.picker === 'rich' ? { ...panel, question: asked.question } : panel;
 }
 
 /**
@@ -3831,7 +3882,7 @@ function recommend(options, risks, preferred, advised = null, withheld = null) {
 
 /** Why a continue is not the one marked, as a sentence after its consequence; '' when one option is recommended. */
 function notRecommended(recommended, withheld) {
-  return withheld !== null && recommended === null ? ` Not recommended: ${sentenceOf(withheld.reason)}` : '';
+  return withheld !== null && recommended === null ? notRecommendedFor(withheld.reason) : '';
 }
 
 /**

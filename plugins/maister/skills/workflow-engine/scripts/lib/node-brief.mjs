@@ -197,7 +197,7 @@ import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './suba
 import { BY_CONFIG, BY_WORKFLOW, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine, personShown } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
 import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
-import { agyAnswerLines, answerLines, callOf, codexAnswerLines, opencodeAnswerLines } from './checkpoint.mjs';
+import { agyAnswerLines, answerLines, callOf, codexAnswerLines, needsAnswerLines, opencodeAnswerLines } from './checkpoint.mjs';
 import { runRoot } from './resume-check.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
@@ -777,7 +777,8 @@ export function foldedAsk({ host, state, node, askIt, question, answers = [], fo
  * profile on Claude Code, where `answers` are the lines saying what each
  * answer means, since that tool's arguments carry no ids — and on Codex too,
  * whose tool returns the labels a person chose, and on the Antigravity CLI
- * and opencode, likewise. On Copilot, Codex, the Antigravity CLI and opencode
+ * and opencode, likewise; on Copilot, whose call carries the ids, only where
+ * an id is no answer of the checkpoint (`needsAnswerLines`). On Copilot, Codex, the Antigravity CLI and opencode
  * the call's record is written beside the state, on Codex, the Antigravity CLI
  * and opencode its label map first,
  * and the previous answer's note retired; Claude Code has no hook to hand a
@@ -806,7 +807,11 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
       warnings.push(`dashboard-unwritable: dashboard-data.js: ${err.message}`);
     }
   }
-  if (copilot) return { text: recordAsk({ runDir, call: ask ?? picker.form }), answers: [] };
+  if (copilot) {
+    const noteCall = id => `gate-brief ${gateTarget(state, node)} ${ASK_FORM.copilot} --note=${id}`;
+    const answers = needsAnswerLines(picker) ? answerLines(picker, { gate: node, noteCall }) : [];
+    return { text: recordAsk({ runDir, call: ask ?? picker.form }), answers };
+  }
   if (codex) {
     // A gate the changed workflow no longer holds has no option to list: it keeps its `ask it:` line.
     if (picker.options.length === 0) return null;
