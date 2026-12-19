@@ -102,7 +102,7 @@ import { companionsOf, explainerOf, explainerOff, owedCompanions } from './compa
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, answerPatch, attemptNumber, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, oneLine, provenanceOf, withPersonActor, withProvenance } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, attemptNumber, choiceName, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, markedChoice, oneLine, provenanceOf, riskOf, withPersonActor, withProvenance } from './items.mjs';
 import { asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -4877,6 +4877,9 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       });
     }
     assertItems(`node_summaries.${key}`, entry);
+    if (Array.isArray(entry.risks) && entry.risks.length) {
+      entry.risks = sentChoices(entry.risks, key, heldOf(key)?.risks, () => heldChoiceNames(held), classing?.notes);
+    }
     if (Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && risk.tag === 'later')) {
       // The typed document: the scan's node entries carry no `needs`.
       const frozen = isPlainObject(typedNow().workflow?.nodes) ? typedNow().workflow.nodes : {};
@@ -4884,6 +4887,10 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     }
     if (graphOf !== null && Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && typeof risk.option === 'string')) {
       entry.risks = entry.risks.map((risk, index) => offeredOption(risk, index, key, graphOf(), classing?.notes));
+    }
+    if (Object.hasOwn(entry, 'risks')) {
+      const kept = leftOutChoices(entry.risks, key, heldOf(key)?.risks, classing?.notes);
+      if (kept.length) entry.risks = [...(Array.isArray(entry.risks) ? entry.risks : []), ...kept];
     }
     if (Array.isArray(entry.decisions) && entry.decisions.some(isConfigDecision)) {
       recorded ??= recordedNodes(doc);
@@ -5079,6 +5086,106 @@ function offeredOption(risk, index, node, graph, notes) {
   const { option, ...rest } = risk;
   notes?.push(`dropped the option ${JSON.stringify(option)} of node_summaries.${node}.risks[${index}]: no checkpoint after ${node} offers it; the item stays open`);
   return rest;
+}
+
+/** The keys of a choice only the writer sets, from a person's recorded answer. */
+const CHOICE_WRITER_KEYS = ['answer', 'left_open'];
+
+/** The well-formed choices a recorded `risks` list holds, each as `{item, read}`. */
+function choicesIn(risks) {
+  return (Array.isArray(risks) ? risks : []).map(item => ({ item, read: riskOf(item) })).filter(({ read }) => read?.ways);
+}
+
+/** The name of every choice the recorded summaries hold, whichever step raised it. */
+function heldChoiceNames(summaries) {
+  return new Set(Object.values(summaries).flatMap(entry => choicesIn(entry?.risks)).map(({ read }) => read.choice));
+}
+
+/** A well-formed choice in the one typed shape the record stores, whatever else the item carried kept beside it. */
+function storedChoice(item, { risk, ways, choice }, tag) {
+  const { risk: _risk, tag: _tag, ways: _ways, choice: _choice, ...rest } = isPlainObject(item) ? item : {};
+  return { risk, tag, ways, choice, ...rest };
+}
+
+/**
+ * The name a sent risk goes by: a well-formed choice's own, and for any other
+ * item the one it names or its words give. A malformed choice has none: it is
+ * no copy that could stand for the recorded one.
+ */
+function choiceNameOf(item) {
+  const read = riskOf(item);
+  if (read === null || markedChoice(item)?.malformed) return null;
+  return read.choice ?? ((isPlainObject(item) && oneLine(item.choice)) || choiceName(read.risk));
+}
+
+/**
+ * The sent `risks` with every open product choice in the shape the record
+ * stores. Nothing about a choice's form refuses a write: a malformed one stays
+ * as sent, with a note that says how to write it.
+ *
+ * A sent `choice` stands only when the run already recorded that name
+ * (`names`), so a reworded copy is the same choice and a made-up name never
+ * hides a new one. `answer` and `left_open` are the writer's and dropped. A
+ * choice this step holds in `held`, sent back without its ways, keeps them:
+ * the ways are what makes it one to ask.
+ */
+function sentChoices(risks, node, held, names, notes) {
+  return risks.map((sent, index) => {
+    const at = `node_summaries.${node}.risks[${index}]`;
+    const item = withHeldWays(sent, at, held, notes);
+    const marked = markedChoice(item);
+    if (marked?.malformed) {
+      notes?.push(`${at} is marked as your choice but ${marked.malformed}; it is kept as an open risk. Write it as "${CHOICE_FORM}"`);
+      return item;
+    }
+    if (marked === null) {
+      if (!isPlainObject(item) || !Array.isArray(item.ways)) return item;
+      const { ways: _ways, ...rest } = item;
+      notes?.push(`dropped the ways of ${at}: it is tagged ${item.tag}, and only an open, later or resolved item is a choice`);
+      return rest;
+    }
+    const read = riskOf(item);
+    const own = choiceName(read.risk);
+    if (read.choice !== own && !names().has(read.choice)) {
+      notes?.push(`${at} names the choice ${JSON.stringify(read.choice)}, which this run has not recorded; it is recorded as ${own}`);
+      read.choice = own;
+    }
+    const stored = storedChoice(item, read, marked.tag);
+    const claimed = CHOICE_WRITER_KEYS.filter(key => Object.hasOwn(stored, key));
+    if (claimed.length) {
+      for (const key of claimed) delete stored[key];
+      const them = claimed.length > 1 ? 'them' : 'it';
+      notes?.push(`dropped the ${claimed.join(' and ')} of ${at}; the writer records ${them} from a person's answer, so no patch sets ${them}`);
+    }
+    return stored;
+  });
+}
+
+/** An item that is a choice this step holds, sent back without its ways, with them put back; any other item as sent. */
+function withHeldWays(item, at, held, notes) {
+  const read = riskOf(item);
+  if (read === null || read.ways || !CHOICE_TAGS.includes(read.tag)) return item;
+  const name = choiceNameOf(item);
+  const same = choicesIn(held).find(each => each.read.choice === name);
+  if (!same) return item;
+  notes?.push(`kept the ways of the choice "${same.read.risk}" at ${at}, which this write left out`);
+  return { ...(isPlainObject(item) ? item : { risk: read.risk, tag: read.tag }), ways: same.read.ways, choice: name };
+}
+
+/**
+ * The choices this step holds that the sent `risks` leave out, to stand after
+ * the items sent: a choice is the person's to settle, and a list rewritten
+ * without it settles nothing. An item of the same name under any tag counts as
+ * the choice sent.
+ */
+function leftOutChoices(risks, node, held, notes) {
+  const kept = choicesIn(held);
+  if (kept.length === 0) return [];
+  const sent = new Set((Array.isArray(risks) ? risks : []).map(choiceNameOf));
+  return kept.filter(({ read }) => !sent.has(read.choice)).map(({ item, read }) => {
+    notes?.push(`kept the choice "${read.risk}" in node_summaries.${node}.risks, which this write left out`);
+    return storedChoice(item, read, read.tag);
+  });
 }
 
 /**

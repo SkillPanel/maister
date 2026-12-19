@@ -340,10 +340,16 @@ export const CHECKPOINT_RISKS = {
   later: risksOf(CHECKPOINT_LATER_RISK),
 };
 
+/** One way to answer an open product choice: its id (`way-1`, in the order written), its words, and what it brings. */
+export const CHOICE_WAY = { id: text, way: text, brings: optionalText };
+
 /**
  * One typed risk of a node summary, as a step writes it. `tag` is one of
  * `RISK_TAGS` (`items.mjs`); `step` goes with the `later` tag alone, `option`
- * and `note` with `open`.
+ * and `note` with `open`. An open product choice is a risk whose `risk` is its
+ * question: `ways` holds the two or more ways to answer it and `choice` its
+ * name across the run. `answer` (the way taken, or the person's own words) and
+ * `left_open` (gone past unanswered) are the writer's, dropped from a patch.
  */
 export const SUMMARY_RISK = {
   risk: text,
@@ -352,6 +358,10 @@ export const SUMMARY_RISK = {
   step: optionalText,
   option: optionalText,
   note: optionalText,
+  ways: { type: 'array', required: false, items: { type: 'object', keys: CHOICE_WAY } },
+  choice: optionalText,
+  answer: optionalText,
+  left_open: optionalFlag,
 };
 
 /** The keys every checkpoint carries, whatever its kind. */
