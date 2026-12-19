@@ -211,12 +211,40 @@ export const REQUEST_DIRECTIONS = {
 
 const directions = { type: 'object', required: false, keys: REQUEST_DIRECTIONS };
 
-/** The driven gate request, as `gate-brief --request` returns it. */
+/** One way to answer an open product choice: its id (`way-1`, in the order written), its words, and what it brings. */
+export const CHOICE_WAY = { id: text, way: text, brings: optionalText };
+
+const ways = required => ({ type: 'array', required, items: { type: 'object', keys: CHOICE_WAY } });
+
+/**
+ * One open product choice a gate's request asks beside its options: its name
+ * across the run, the question, the ways to answer it, the step that raised
+ * it, and the explanation a person asked for before choosing.
+ */
+export const REQUEST_CHOICE = {
+  choice: text,
+  question: text,
+  ways: ways(true),
+  node: text,
+  explanation: optionalText,
+};
+
+/**
+ * The driven gate request, as `gate-brief --request` returns it. On a gate,
+ * `opening` is the first sentence of the document it is about, else the
+ * step's headline; `first_risk` the first sentence of the first risk that is
+ * no choice; `left_out` what that document says it leaves out; and `choices`
+ * the product choices still open, never among `options`.
+ */
 export const GATE_REQUEST = {
   node: text,
   kind: { type: 'string', required: true, values: Object.values(CHECKPOINT_KIND) },
   gate_kind: gateKind,
   question: text,
+  opening: optionalText,
+  first_risk: optionalText,
+  left_out: optionalText,
+  choices: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_CHOICE } },
   context: { type: 'object', required: true, keys: REQUEST_CONTEXT },
   options,
   multi_select: flag,
@@ -314,11 +342,17 @@ export const CHECKPOINT_RISK = {
   node: text,
 };
 
-/** A risk still open: beside those keys, the gate option that settles it and the note it would send, when the step named them. */
+/**
+ * A risk still open: beside those keys, the gate option that settles it and the
+ * note it would send, when the step named them. An unanswered product choice is
+ * one whose `risk` is its question, with its `ways` and its name in `choice`.
+ */
 export const CHECKPOINT_OPEN_RISK = {
   ...CHECKPOINT_RISK,
   option: optionalText,
   note: optionalText,
+  ways: ways(false),
+  choice: optionalText,
 };
 
 /** A risk a later step of the run settles: beside those keys, that step by id and by title. */
@@ -340,9 +374,6 @@ export const CHECKPOINT_RISKS = {
   later: risksOf(CHECKPOINT_LATER_RISK),
 };
 
-/** One way to answer an open product choice: its id (`way-1`, in the order written), its words, and what it brings. */
-export const CHOICE_WAY = { id: text, way: text, brings: optionalText };
-
 /**
  * One typed risk of a node summary, as a step writes it. `tag` is one of
  * `RISK_TAGS` (`items.mjs`); `step` goes with the `later` tag alone, `option`
@@ -358,10 +389,21 @@ export const SUMMARY_RISK = {
   step: optionalText,
   option: optionalText,
   note: optionalText,
-  ways: { type: 'array', required: false, items: { type: 'object', keys: CHOICE_WAY } },
+  ways: ways(false),
   choice: optionalText,
   answer: optionalText,
   left_open: optionalFlag,
+};
+
+/** What an answer to a choice contradicts in finished work: why, and the gate's revise that runs it again when it offers one. */
+export const CHECKPOINT_REDO = { option: optionalText, because: text };
+
+/** One product choice a person answered at this checkpoint: its name, its question, the way taken or their own words. */
+export const CHECKPOINT_PICK = {
+  choice: text,
+  question: text,
+  answer: text,
+  redo: { type: 'object', required: false, keys: CHECKPOINT_REDO },
 };
 
 /** The keys every checkpoint carries, whatever its kind. */
@@ -390,6 +432,7 @@ export const CHECKPOINT_KEYS = {
     held: { type: 'array', required: false },
     decisions: { type: 'object', required: true },
     risks: { type: 'object', required: true, keys: CHECKPOINT_RISKS },
+    picks: { type: 'array', required: false, items: { type: 'object', keys: CHECKPOINT_PICK } },
     recommended: { type: 'object', required: true },
     owed_suite: { type: 'string', required: false },
     evidence: paths(false),

@@ -45,7 +45,7 @@
 import path from 'node:path';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 import { CODEX_ASK, OPENCODE_ASK, REQUEST_SUGGESTION, keysOf } from './interface-shapes.mjs';
-import { answerPatch, classWords, hostLabel } from './items.mjs';
+import { answerPatch, classWords, hostLabel, riskText } from './items.mjs';
 import { fittedHeader } from './display.mjs';
 
 /**
@@ -434,6 +434,20 @@ function openRisks(checkpoint) {
   return [...(risks.stop ?? []).map(risk => ({ ...risk, risk: `${STOP_MARK}${risk.risk}` })), ...(risks.open ?? [])];
 }
 
+/** The open risks a glance and the panel list: a product choice is asked as a question of its own, never listed as a risk. */
+function listedRisks(checkpoint) {
+  return openRisks(checkpoint).filter(risk => !risk.ways);
+}
+
+/**
+ * The open product choices named beside a recommended stop, one line each:
+ * they are asked only once the person goes on. None beside any other question.
+ */
+function choicesAfterStop(checkpoint) {
+  if (recommendedOption(checkpoint)?.effect !== 'stop') return [];
+  return openRisks(checkpoint).filter(risk => risk.ways).map(risk => `Open choice, asked if you go on: "${risk.risk}"`);
+}
+
 /**
  * What a later step of the run settles, in one line a glance carries: how
  * many, and where they are listed. '' when there is none. A count and never a
@@ -454,7 +468,8 @@ function laterLine(checkpoint) {
  * what the user weighs before going on, so it comes ahead of the fixes and the
  * decisions and outlasts them; a fix changed the work without the user
  * choosing it, so it outlasts what was decided. A trade-off, a follow-up and a
- * settled risk are one focus away, in More details.
+ * settled risk are one focus away, in More details. An open product choice is
+ * no risk here; beside a recommended stop each is named on a line of its own.
  *
  * Every item is drawn whole: a risk or a decision cut mid-word reads as a
  * different one. Within `lines` and `budget`, whole items give way from the
@@ -481,7 +496,8 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   const nexts = ways.length > 1
     ? ways.map(option => `Next (${lowered(option.label)}): ${nextText(option.next)}`)
     : [`Next: ${nextText(ways.length === 1 ? ways[0].next : checkpoint.next)}`];
-  const risks = openRisks(checkpoint);
+  const risks = listedRisks(checkpoint);
+  const waiting = choicesAfterStop(checkpoint);
   const review = reviewText(checkpoint.review, companion);
   const choices = choicesLine(checkpoint);
   const hosted = hostLine(checkpoint);
@@ -515,6 +531,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     } else if (risks.length) {
       out.push(`Open risks: ${risks.length}, under More details.`);
     }
+    out.push(...waiting);
     if (handled) out.push(handled);
     if (view.fixes > 0) {
       const rest = fixes.length - view.fixes;
@@ -931,7 +948,7 @@ export function detailBlocks(checkpoint) {
   const risks = checkpoint.risks ?? {};
   // An open item that names the option settling it says so by the option's label.
   const settledBy = risk => (checkpoint.options ?? []).find(option => option.id === risk.option)?.label ?? null;
-  const riskLine = risk => `- ${risk.risk}${risk.change ? ` → ${risk.change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}`;
+  const riskLine = risk => `- ${risk.ways ? riskText(risk) : risk.risk}${risk.change ? ` → ${risk.change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}`;
   const open = openRisks(checkpoint);
   if (open.length) push('open', ['**Open**', ...open.map(riskLine)].join('\n'));
   // Nothing to answer here: each names the step of this run that settles it.
@@ -982,8 +999,7 @@ export function panelOf(checkpoint, gateTitle = null) {
   // nothing a person reads.
   const closed = checkpoint.closed ?? [];
   const closing = gateTitle ?? (closed.find(each => !each.skipped) ?? closed[0])?.title ?? checkpoint.header;
-  const risks = checkpoint.risks ?? {};
-  const open = (risks.stop?.length ?? 0) + (risks.open?.length ?? 0);
+  const open = listedRisks(checkpoint).length;
   const fixed = (checkpoint.fixes ?? []).length;
   const held = (checkpoint.held ?? []).length;
   const review = (checkpoint.review ?? []).map(each => each.path).join(', ');
@@ -2150,14 +2166,20 @@ function typedReading(directions, gate) {
  * `reask` is the revise option an earlier request was answered with but no
  * note: the same gate is asked again, every option still offered, and the
  * question opens with a sentence saying that revise needs one.
+ *
+ * `said` holds what a gate's brief read for a driver, each key absent when
+ * there is nothing to say: `opening`, `first_risk` and `left_out`, which fold
+ * as the question does, and `choices`, the product choices still open.
  */
-export function requestOf(checkpoint, summary, reask = null) {
+export function requestOf(checkpoint, summary, reask = null, said = {}) {
   return {
     node: checkpoint.node,
     kind: checkpoint.kind,
     ...(checkpoint.gate_kind ? { gate_kind: checkpoint.gate_kind } : {}),
     // The full suite owed to the project's CI opens the question, which no cut reaches.
     question: flowLine([reask === null ? '' : reaskLine(reask), checkpoint.owed_suite ?? '', checkpoint.ask].filter(Boolean).join(' ')),
+    ...Object.fromEntries(['opening', 'first_risk', 'left_out'].filter(key => said[key]).map(key => [key, flowLine(said[key])])),
+    ...(said.choices?.length ? { choices: said.choices } : {}),
     context: {
       summary,
       artifacts: (checkpoint.review ?? []).map(each => each.path),
