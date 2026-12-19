@@ -98,11 +98,12 @@ import * as dashboard from './dashboard.mjs';
 import { KNOWN_VERSION, parseDefinition, readDefinition } from './definition.mjs';
 import { foldStages, resolveStages, stageLayers } from './stages.mjs';
 import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, listableGate, locateWorkflow, markingContinueOf, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
-import { companionsOf, explainerOf, explainerOff, owedCompanions } from './companions.mjs';
+import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
+import { readDocument } from './document-opening.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, attemptNumber, choiceName, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, markedChoice, oneLine, provenanceOf, riskOf, withPersonActor, withProvenance } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, attemptNumber, choiceKey, choiceName, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, markedChoice, oneLine, provenanceOf, riskOf, withPersonActor, withProvenance } from './items.mjs';
 import { asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -1396,6 +1397,26 @@ export function companionsOfRun(doc, runDir, read = undefined, { withConfig = tr
 }
 
 /**
+ * The document kinds a run declares: `{merged, definition}`, where `merged` is
+ * the `document_kinds:` block of the definition the run froze, merged with its
+ * overlays' and the selected profile's (`documentKindsOf`), and `definition` the
+ * folded document `ownedDocuments` reads the declared paths from. Read as
+ * `companionsOfRun` reads, from the files the run froze; null when no definition
+ * is found or it cannot be read.
+ */
+export function documentKindsOfRun(doc, runDir, read = undefined) {
+  try {
+    const sources = read !== undefined ? read : sourcesOf(isPlainObject(doc.workflow) ? doc.workflow : {}, runDir);
+    if (sources === null || !isPlainObject(sources.definition.doc)) return null;
+    const definition = definitionOf(doc, runDir);
+    if (definition === null) return null;
+    return { merged: documentKindsOf({ ...sources, overlays: sources.overlays.filter(overlay => overlay.doc) }), definition };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The markdown artifacts whose HTML page the project's config turned off for
  * this run: owed by the definition, its overlays and the profile, and no
  * longer once the recorded `workflow_config.html_companions` is laid over
@@ -1634,6 +1655,30 @@ function declaredOf(doc, definition, runDir) {
   return declared;
 }
 
+/**
+ * The documents a step declares a kind for that are on disk and readable, as
+ * `{key, path, kind, text}`, `path` spelled the way the step's summary registers
+ * it. A document that is missing or cannot be read is left out: nothing here
+ * refuses a write.
+ */
+function documentsOnDisk(doc, kinds, runDir, nodeId) {
+  const node = isPlainObject(kinds.definition?.nodes) ? kinds.definition.nodes[nodeId] : null;
+  if (!isPlainObject(node)) return [];
+  const workflow = isPlainObject(doc.workflow) ? doc.workflow : {};
+  const registered = registeredPath(node, nodeId, { runDir, root: projectRootOf(runDir), nodes: isPlainObject(workflow.nodes) ? workflow.nodes : {} });
+  const found = [];
+  for (const owned of ownedDocuments(kinds, nodeId)) {
+    const spelled = registered(owned.path);
+    if (spelled === null) continue;
+    try {
+      found.push({ ...owned, path: spelled, text: fs.readFileSync(path.resolve(runDir, spelled), 'utf8') });
+    } catch {
+      continue;
+    }
+  }
+  return found;
+}
+
 /** The first frozen executor id the run's own node map declares, or null. */
 function fallbackExecutor(doc) {
   const workflow = isPlainObject(doc.workflow) ? doc.workflow : {};
@@ -1824,6 +1869,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (patch.nodes && runDir !== null) settleNeeds(doc, patch.nodes, out.before, runDir, now, out, graphOf);
   if (patch.nodes && runDir !== null) assertDelegates(doc, out.before, runDir, graphOf);
   if (patch.nodes && runDir !== null) assertDeliveryScope(doc, out.before, runDir, graphOf, notes);
+  if (patch.nodes && runDir !== null) liftChoices(doc, out.before, runDir, changed, notes);
   // The document as it now stands, parsed once for the passes below and again
   // only after a pass that changed it.
   let typed = null;
@@ -4889,7 +4935,12 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       entry.risks = entry.risks.map((risk, index) => offeredOption(risk, index, key, graphOf(), classing?.notes));
     }
     if (Object.hasOwn(entry, 'risks')) {
-      const kept = leftOutChoices(entry.risks, key, heldOf(key)?.risks, classing?.notes);
+      // A step that runs again and closes in this write keeps a held choice only
+      // while its documents or its list still carry it.
+      const closing = classing !== null && runDir !== null && nodePatch?.[key]?.status === 'completed'
+        && classing.out?.before?.[key] !== 'completed' && attemptOf((recorded ??= recordedNodes(doc))[key]) >= 2;
+      const kept = leftOutChoices(entry.risks, key, heldOf(key)?.risks, classing?.notes,
+        closing ? () => documentChoiceNames(doc, runDir, key) : null);
       if (kept.length) entry.risks = [...(Array.isArray(entry.risks) ? entry.risks : []), ...kept];
     }
     if (Array.isArray(entry.decisions) && entry.decisions.some(isConfigDecision)) {
@@ -5178,14 +5229,80 @@ function withHeldWays(item, at, held, notes) {
  * without it settles nothing. An item of the same name under any tag counts as
  * the choice sent.
  */
-function leftOutChoices(risks, node, held, notes) {
+function leftOutChoices(risks, node, held, notes, inDocuments = null) {
   const kept = choicesIn(held);
   if (kept.length === 0) return [];
   const sent = new Set((Array.isArray(risks) ? risks : []).map(choiceNameOf));
-  return kept.filter(({ read }) => !sent.has(read.choice)).map(({ item, read }) => {
+  const marked = inDocuments === null ? null : inDocuments();
+  return kept.filter(({ read }) => !sent.has(read.choice) && (marked === null || marked.has(read.choice))).map(({ item, read }) => {
     notes?.push(`kept the choice "${read.risk}" in node_summaries.${node}.risks, which this write left out`);
     return storedChoice(item, read, read.tag);
   });
+}
+
+/** The names of the choices the step's documents of kind `document` mark; empty when none can be read. */
+function documentChoiceNames(doc, runDir, nodeId) {
+  const names = new Set();
+  try {
+    const typed = typedOf(doc);
+    const kinds = documentKindsOfRun(typed, runDir);
+    if (kinds === null) return names;
+    for (const each of documentsOnDisk(typed, kinds, runDir, nodeId)) {
+      if (each.kind !== 'document') continue;
+      for (const choice of readDocument(each.text).choices) names.add(choice.choice);
+    }
+  } catch {
+    return names;
+  }
+  return names;
+}
+
+/**
+ * The lift: for each step this write completes, a choice marked in one of its
+ * documents of kind `document` that its summary does not hold is added to the
+ * step's `risks`, as an open, well-formed choice with a note. It is not added
+ * when the step holds that name under any tag, by its own words or its `choice`,
+ * or holds a person's answer to the same question (its words, or `question_id`
+ * equal to the name). A step with no summary, a missing or unreadable document
+ * and a definition that cannot be read add nothing, and the write lands.
+ */
+function liftChoices(doc, before, runDir, changed, notes) {
+  try {
+    const typed = typedOf(doc);
+    const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
+    const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+    const ids = Object.keys(nodes).filter(id => isPlainObject(nodes[id]) && nodes[id].status === 'completed'
+      && before[id] !== 'completed' && isPlainObject(summaries[id]));
+    if (!ids.length) return;
+    const kinds = documentKindsOfRun(typed, runDir);
+    if (kinds === null) return;
+    for (const id of ids) {
+      const summary = summaries[id];
+      const risks = Array.isArray(summary.risks) ? [...summary.risks] : [];
+      const names = new Set(risks.map(choiceNameOf));
+      const answered = (Array.isArray(summary.decisions) ? summary.decisions : []).filter(isPlainObject);
+      let added = false;
+      for (const each of documentsOnDisk(typed, kinds, runDir, id)) {
+        if (each.kind !== 'document') continue;
+        for (const choice of readDocument(each.text).choices) {
+          if (choice.tag !== 'open' || names.has(choice.choice)) continue;
+          const key = choiceKey(choice.question);
+          const person = answered.some(item => item.question_id === choice.choice
+            || (typeof item.question === 'string' && choiceKey(item.question) === key));
+          if (person) continue;
+          names.add(choice.choice);
+          risks.push({ risk: choice.question, tag: 'open', ways: choice.ways, choice: choice.choice });
+          notes.push(`added to ${id}'s open items the choice "${choice.question}", marked in ${each.path}`);
+          added = true;
+        }
+      }
+      if (!added) continue;
+      doc.set(['node_summaries', id], block(id, { ...structuredClone(summary), risks }, 2));
+      if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+    }
+  } catch {
+    // A document or definition that cannot be read adds nothing.
+  }
 }
 
 /**

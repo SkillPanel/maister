@@ -172,3 +172,84 @@ test('an ordinary risk with an arrow reads and is stored as before', t => {
   const run = started(t);
   assert.deepEqual(recorded(run, risks), { notes: [], risks });
 });
+
+// The lift: a choice a step's document marks and its record lacks is added when
+// the step closes. The run freezes a copy of the review loop that declares its
+// draft a document.
+
+const MARKED = `# Draft\n\n## TL;DR\nYou get a queue.\n\n## Open Questions / Risks\n- ${FORM}\n`;
+const LIFTED = `note: added to draft's open items the choice "${QUESTION}", marked in outputs/draft.md`;
+
+/** A run of the review loop whose draft is declared a document; `text` is written as its draft. */
+function lifting(t, text = MARKED) {
+  const run = scratch(t);
+  const dir = path.join(run.dir, '..', '..', 'definitions');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'lifting.yml'), `${fs.readFileSync(REVISE, 'utf8')}document_kinds:\n  draft: {doc: document}\n`);
+  fs.copyFileSync(path.join(FIXTURES, 'definitions/revise.md'), path.join(dir, 'lifting.md'));
+  freeze(run, { definition: path.join(dir, 'lifting.yml') });
+  if (text !== null) {
+    fs.mkdirSync(path.join(run.dir, 'outputs'), { recursive: true });
+    fs.writeFileSync(path.join(run.dir, 'outputs/draft.md'), text);
+  }
+  return run;
+}
+
+const complete = (run, summary = { summary: 'S.' }) => write(run, {
+  nodes: { draft: { status: 'completed', values: { needs_figures: false } } },
+  node_summaries: { draft: summary },
+});
+
+test('a marked choice missing from the record is added with its note when the step closes', t => {
+  const run = lifting(t);
+  const result = complete(run, { summary: 'S.', risks: ['open: thin corpus'] });
+  assert.deepEqual(notesOf(result), [LIFTED]);
+  assert.deepEqual(readState(run).node_summaries.draft.risks, ['open: thin corpus', STORED]);
+});
+
+test('nothing is added when the step holds the name under any tag, or a person has answered the question', t => {
+  for (const risks of [[FORM], [{ ...STORED, tag: 'later', step: 'publish' }], [{ risk: QUESTION, tag: 'followup' }]]) {
+    const run = lifting(t);
+    const result = complete(run, { summary: 'S.', risks });
+    assert.deepEqual(notesOf(result), []);
+    assert.equal(readState(run).node_summaries.draft.risks.length, 1);
+  }
+  for (const answer of [{ question: QUESTION, answer: 'Yes', by: 'operator' }, { question_id: NAME, answer: 'Yes', by: 'operator' }]) {
+    const run = lifting(t);
+    const result = complete(run, { summary: 'S.', decisions: [answer] });
+    assert.deepEqual(notesOf(result), []);
+    assert.equal(readState(run).node_summaries.draft.risks, undefined);
+  }
+});
+
+test('a later write keeps a lifted choice, and a mend write that leaves it out still ends with it in the record', t => {
+  const run = lifting(t);
+  complete(run);
+  assert.deepEqual(readState(run).node_summaries.draft.risks, [STORED]);
+  const mend = recorded(run, ['open: thin corpus']);
+  assert.deepEqual(mend.risks, ['open: thin corpus', STORED]);
+  assert.equal(mend.notes.length, 1);
+});
+
+test('a step that runs again and closes without the choice in its document or list drops it', t => {
+  const run = lifting(t);
+  complete(run);
+  write(run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
+  write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.' } } });
+  const revised = verb(['gate-revise', `--state=${run.state}`, '--node=review-approval', '--option=send-back'], { note: 'Tighten the intro' });
+  assert.equal(revised.code, 0, revised.stderr);
+  fs.writeFileSync(path.join(run.dir, 'outputs/draft.md'), '# Draft\n\n## TL;DR\nYou get a queue.\n');
+  const result = write(run, { nodes: { draft: { status: 'completed', values: { needs_figures: false } } }, node_summaries: { draft: { summary: 'Again.', risks: ['open: x'] } } });
+  assert.deepEqual(notesOf(result), []);
+  assert.deepEqual(readState(run).node_summaries.draft.risks, ['open: x']);
+});
+
+test('a missing or unreadable document adds nothing and the write lands', t => {
+  const missing = lifting(t, null);
+  assert.deepEqual(notesOf(complete(missing)), []);
+  assert.equal(readState(missing).node_summaries.draft.risks, undefined);
+  const unreadable = lifting(t, null);
+  fs.mkdirSync(path.join(unreadable.dir, 'outputs/draft.md'), { recursive: true });
+  assert.deepEqual(notesOf(complete(unreadable)), []);
+  assert.equal(readState(unreadable).nodes?.draft?.status ?? readState(unreadable).workflow.nodes.draft.status, 'completed');
+});
