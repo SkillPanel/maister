@@ -21,6 +21,9 @@
  *   reading it — a summary's risk item with its tags, and the values of
  *   `verification_context.suite_run` with the keys of `suite_rule`
  *   (`lib/interface-shapes.mjs`, `lib/items.mjs`);
+ * - `state.context_keys`: the context keys the engine knows, each as a
+ *   definition declares it (`lib/context-shapes.mjs`), and `grammar.brief_keys`,
+ *   what a node's `brief:` entry may hold (`lib/graph.mjs`);
  * - `grammar.guard_operators`: the operators a `when` guard joins its
  *   references with (`lib/graph.mjs`); `grammar.display_keys`, what a
  *   definition's `display:` block may carry, `grammar.gate_kinds`, the kinds
@@ -144,6 +147,7 @@ export async function describe(root) {
   const items = await load('lib/items.mjs');
   const display = await load('lib/display.mjs');
   const stages = await load('lib/stages.mjs');
+  const { CONTEXT_SHAPES } = await load('lib/context-shapes.mjs');
   const { SUBJECT_KINDS } = await load('lib/gate-subject.mjs');
   const studio = await load('../../mockup-studio/scripts/lib/shapes.mjs');
   const standards = await import(pathToFileURL(path.join(root, 'lib/standards-shapes.mjs')).href);
@@ -168,6 +172,7 @@ export async function describe(root) {
       patch_keys: state.PATCH_KEYS,
       top_level_blocks: state.TOP_LEVEL_BLOCKS,
       context_blocks: state.CONTEXT_BLOCKS,
+      context_keys: Object.keys(CONTEXT_SHAPES),
       workflow_keys: state.WORKFLOW_KEYS,
       node_keys: state.NODE_KEYS,
       node_statuses: state.NODE_STATUSES,
@@ -200,6 +205,7 @@ export async function describe(root) {
     grammar: {
       guard_operators: graph.GUARD_OPERATORS,
       display_keys: graph.DISPLAY_KEYS,
+      brief_keys: graph.BRIEF_KEYS,
       gate_kinds: display.GATE_KINDS,
       gate_kinds_read: shapes.GATE_KINDS_READ,
       part_reference: display.PART_REFERENCE,

@@ -60,7 +60,7 @@ test('check lists the three prose findings and words the orphan rule as sectionN
 test('overlay writes its companion whenever it adds a direct: step, and routes brief data to brief:', () => {
   const body = part(skill, '`overlay <builtin>`');
   assert.match(body, /`<builtin>\.overlay\.md` whenever the overlay adds a `direct:` step/);
-  assert.match(body, /\| A step's budget, absences or recommendation changed \| `brief:`/);
+  assert.match(body, /\| A step's budget, absences, recommendation or recorded context keys changed \| `brief:`/);
 });
 
 test('a gate\'s kind is asked in new, routed in overlay, advised in check and shown by nodes and preview from locate', () => {
