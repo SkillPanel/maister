@@ -208,9 +208,9 @@ decision its own question, critical ones included.
 
 **Without question sets** (`scope-decisions`): each decision takes the option
 the analyzer recommended. A decision left without a recommendation is not
-guessed at: it is written to `analysis/scope-clarifications.md` as open and
-recorded as an `open` risk, its `change` naming the choice still to make, so it
-reaches an operator at `gap-approval`.
+guessed at: it is written to `analysis/scope-clarifications.md` and recorded as
+a marked choice (`Your choice: <question>? → <way> | <way>`), so it is asked at
+`gap-approval` before anything recommends approval.
 
 **Writes.** `scope` (`analysis/scope-clarifications.md`) is written by this
 step after the scope decisions, never by the analyzer: the outcome, with
@@ -408,7 +408,8 @@ each architecture area its own question beside the technical ones.
 **Without question sets** (`technical-questions`): the recommended answer to
 each technical question and the recommended approach for each architecture area.
 A choice with no recommendation is not invented: it is written to
-`analysis/technical-clarifications.md` as open and recorded as an `open` risk.
+`analysis/technical-clarifications.md` and recorded as a marked choice
+(`Your choice: <question>? → <way> | <way>`), asked at the next checkpoint.
 
 **With question sets** (rework, `user-story`): each story Part B asks is its own
 question in the same request as the technical questions. Each draft, its corrections and its

@@ -386,7 +386,7 @@ also its `sets` and `next`, a revise its `reruns`, `revision` and `suggestions`,
 
 `subject` is `{path, kind}`: the one output the gate asks to approve, read off the declared
 output keys of the nodes it closes, never off a file name. The kinds are a closed list, in
-precedence order — `delivery-scope` (key `delivery_scope`), `brief` (`brief`),
+precedence order — `delivery-scope` (key `delivery_scope`), `report` (`report`), `brief` (`brief`),
 `specification` (`spec`), `plan` (`plan`), `mockups` (`mockups`) — and the first a closing
 node declares with a literal path on disk is the subject. `path` is run-relative, in the form
 `review` uses, a folder ending in `/`. A reader leads with it, and meets an unknown kind with a
@@ -525,6 +525,22 @@ its `proposed` the one a closing step's `gate_family` named), each revise sugges
 saying that option needs a note, every option still offered — the request a driven revise that
 came without its note is asked again with (*Revising at a gate*), never beside `--patch-file`.
 `--oneline` is that request's one-line summary, within the same budget.
+
+**Open product choices.** A choice a step marked in its document and nobody has answered
+(`references/node-summaries.md` § *Open product choices*) is read from the steps the checkpoint
+closes, never from a document. The checkpoint lists it first under `risks.open` with its `ways` and
+`choice`, and the picks given there under `picks`; the request adds, each only when it has
+something to say, `opening` (the first sentence of the checkpoint's document, else the step's
+headline), `first_risk` (the first risk that is no choice), `left_out` (the document's left-out
+line) and `choices`, `{choice, question, ways, node, explanation?}` in the order raised. Ways are
+never among `options`, which stay the checkpoint's own, none recommended while a choice is open.
+`--choices` says how the choice is asked, with `--ask`, `--json`, `--checkpoint` or `--request`
+(`gate-request` takes it too): `ask` asks it even beside a recommended stop, `past` asks the
+checkpoint itself with every choice unanswered and nothing recommended, and `explained` is `ask`
+with the explanation the patch file holds, which is deleted once printed — `explanation` for
+the choice asked first in session, `explanations`, a map from a choice's name to its text, under
+a driver. With no unanswered choice the flag does nothing, and without it the rule decides:
+nothing is recommended while a choice is open, unless a `stop` risk recommends the stop.
 
 With a question set (`references/in-node-questions.md` § *In-node questions*), `--checkpoint`
 prints a `kind: question` checkpoint and `--request` a `kind: question` request whose question
@@ -690,6 +706,8 @@ questions.
    brief did not fit, the question closes on a line naming the file that holds the rest, and a
    `left out:` line above the call says so: that line is part of the question, passed as printed,
    and what it names stays in the file. A typed "details" is the same request.
+   A product choice still open is asked first: the brief prints that question in place of the
+   checkpoint's, and each answer line says what to record.
 <!-- /claude-code -->
 <!-- copilot
    **The brief prints the question.** A due gate's brief ends with the question, the `--ask`
@@ -702,6 +720,8 @@ questions.
    `ask it:` line instead of the question. More details is the `details:` call: write its output
    out as your message, as given, then run `ask again:` and ask what it prints, in the same
    turn. A typed "details" is the same request.
+   A product choice still open is asked first: the brief prints that question in place of the
+   checkpoint's, and each answer line says what to record.
 -->
 <!-- codex
    **The brief prints the question.** A due gate's brief ends with the question, the `--ask`
@@ -714,6 +734,8 @@ questions.
    More details is the `details:` call: write its output out as your message, as given, then
    run `ask again:` and ask what it prints, in the same turn. A typed "details" is the same
    request.
+   A product choice still open is asked first: the brief prints that question in place of the
+   checkpoint's, and each answer line says what to record.
 -->
 <!-- agy
    **The brief prints the question.** A due gate's brief ends with the question, the `--ask`
@@ -725,6 +747,8 @@ questions.
    an `ask it:` line instead of the question. More details is the `details:` call: write its
    output out as your message, as given, then run `ask again:` and ask what it prints, in the
    same turn. A typed "details" is the same request.
+   A product choice still open is asked first: the brief prints that question in place of the
+   checkpoint's, and each answer line says what to record.
 -->
 <!-- opencode
    **The brief prints the question.** A due gate's brief ends with the question, the `--ask`
@@ -736,7 +760,24 @@ questions.
    brief printed an `ask it:` line instead of the question. More details is the `details:`
    call: write its output out as your message, as given, then run `ask again:` and ask what it
    prints, in the same turn. A typed "details" is the same request.
+   A product choice still open is asked first: the brief prints that question in place of the
+   checkpoint's, and each answer line says what to record.
 -->
+   **A choice asked first.** The question asks the choice under the header `Choice`: its ways, then
+   Ask me first and Go on without choosing, none recommended; the checkpoint itself is asked once
+   every choice is answered or gone past. Each answer line says what to record. A way is
+   recorded through `write-state --next` as `{"choice": "<name>", "way": "<way id>"}` under the
+   checkpoint's `decisions` with no status, or with `words` in place of `way` for a person's own
+   words. Ask me first is never recorded: write `{"explanation": "<what each way changes and for
+   whom>"}` to the patch file, run the ask call with `--choices=explained --patch-file=<patch file>`
+   and ask what it prints. Go on without choosing is the checkpoint's own continue when it takes
+   no mark and the choice has two ways; otherwise its line says to run the ask call with
+   `--choices=past` and ask what that prints. Going past records each unanswered choice as left
+   open: a later step that needs it asks you, under its name. Whatever is not listed is named in
+   the question, and a typed answer that is none of the options answers the choice in the
+   person's words. After a pick the write prints `chosen:`, `correct:`, `check:`, `rebuild:` and
+   `then:` lines: do what each says, as printed, before the next question.
+
    When the question comes with no options — the definition changed and no longer holds the
    gate — ask with the gate's own option ids, and More details after them.
 2. **Records the answer** as one item of `node_summaries.<gate>.decisions`, `{option: <the chosen id>}`,
@@ -863,28 +904,7 @@ suspended the moment step 2's marker publishes. **The commit point is `gate_pend
 link (W3) both complete **before** the write that projects the dashboard and before
 `WAITING-SUBRUN` is printed (`references/sub-runs.md` § *Walk one* and § *Walk two* carry both).
 
-**The `gate-request` verb** derives everything from `--state` — the run directory, the `gates/`
-directory and the frozen graph the node id is checked against. A document sent in place of
-`--node` is `{node, kind, question, context?, options[], the multi-choice flag, run_id?}` — the
-flag read under the question tool's own spelling too, on the request and on each question, with a
-`note:` line, and written under the request's — and the
-verb supplies `version`, `asked_at` and `answer: null` itself and **refuses a caller that sends any of the three**. It also
-sets each option's `effect` — `continue`, `revise` or `stop` — from the frozen definition, for a
-gate, the closing checkpoint and a node's question set alike, so a reader of the request finds
-what every option does without the definition: a document need not state it, and one that states
-another is corrected. An option the definition does not give the gate is left as sent. `since` is the
-request's own `asked_at`. The marker may carry one more key, `asked_by_session`: the id of the
-session that suspended on the gate, in that session's own word, taken by one order:
-`MAISTER_SESSION_ID` when whoever launched the session set it, else the variable of the session's
-own host — `CLAUDE_CODE_SESSION_ID` on Claude Code, `COPILOT_AGENT_SESSION_ID` on Copilot, `CODEX_SESSION_ID` on Codex, `ANTIGRAVITY_CONVERSATION_ID` on the Antigravity CLI, `OPENCODE_SESSION_ID` on opencode — and
-never another host's. The session's host is the stamp of the plugin tree it runs (`claude`,
-`copilot`, `codex`, `agy` or `opencode`): each host loads the tree built for it, so nothing declares a host at run
-time. A `MAISTER_SESSION_ID` that cannot name a file is no id, and the host's variable is not
-tried after it. A reader that names the asking session follows the same order.
-The display files — the run pointer and, on Claude Code only, the conventions marker — are not named by this order: they
-are named by the host's own session id alone, whatever `MAISTER_SESSION_ID` holds. It is optional — written only on a `cockpit` or `dispatch` run whose session has an id by that order, and left out, never written null or empty, on any other host or with no id — and
-it is cleared with the marker when the answer is folded. It never writes, and is never read as,
-`orchestrator.driver.session`. Readers of the marker ignore keys they do not know. Its own refusals —
+**The `gate-request` verb** derives everything from `--state` and builds the request (*The request and the session that asked*). The marker may carry one more key, `asked_by_session` (*The request and the session that asked*), which readers that do not know it ignore. Its own refusals —
 `gate-request-unavailable`, `gate-request-invalid`, `gate-request-exists`, `gate-request-pending`,
 `gate-unwritable` and `gate-temp-exists` — each have a row in `references/writing-state.md`
 § *When a write is refused*, which says what it means and what to do; print one with
@@ -1013,6 +1033,33 @@ its work:
 
 A refusal at step 3 is `state-question-answer-invalid` or `state-rework-not-offered` (`references/writing-state.md` § *When a write is refused*).
 
+**A checkpoint answered with picks.** A `GATE-ANSWER` for a request that carries `choices` may
+answer with `option: choices` and, beside it, `picks` (a choice's name to a way id, or
+`{other: "<words>"}`) and `ask_first` (names to explain before they are answered); one of the two
+is required, and a checkpoint with a real option named `choices` is answered by it when neither is
+there. Fold it, with editor tools, in this order:
+
+1. **Check:** every name is one of the request's `choices`, every way one it has, `picks` or
+   `ask_first` is not empty, no name is in both, and neither stands beside another option. Else
+   `GATE-INVALID: <reason>`, nothing written.
+2. The answer block in the request file, in place of its `answer: null`.
+3. The same block, whole, as `node_summaries.<gate>.answer`, every text value quoted.
+4. The gate's line under `workflow.nodes` in one edit: `status: pending`, `attempt` one higher,
+   `asked_again` one higher (absent is 0). Skipped when the status is already `pending`, so a
+   second pass counts nothing twice.
+5. `gate_pending: null` last, then the empty re-validation write with `--next`.
+
+That write turns the block into picks with the driver's name, time and provenance and removes it;
+any later write does the same, so a session that ends in between loses nothing. It prints the
+lines of *Terminal mode* after a pick, and for `ask_first` one `explain: <question>` line per name
+and one explained `gate-request` call for them all (`explanations` in the patch file). Correct the
+documents only now: a host may refuse other writes while the marker is set. A choice in neither list
+stays unanswered and is in the next request. A second identical line finds the marker null
+and answers `GATE-ALREADY-ANSWERED`; a re-drive reads `choices_owed`, corrects, then briefs the
+gate. The revision number and the ceiling of ten revises read `attempt` less `asked_again`, which is
+the writer's and a patch's is dropped. An older driver shows the options with nothing recommended,
+and its plain continue leaves every unanswered choice open.
+
 **`held-approval` answered.** A `GATE-ANSWER` at the closing checkpoint is folded as a gate's
 answer, its status written `completed`. The suspend left the closing node `running`, and a
 running node is never in the ready set, so do not take the ready set first:
@@ -1075,6 +1122,33 @@ question no longer being asked.
 
 Use these words as they stand. They are all the session can truthfully say about what to do next:
 add no other step, and no line of your own to send, except what a denial names.
+
+## The request and the session that asked
+
+**The `gate-request` verb** derives everything from `--state` — the run directory, the `gates/`
+directory and the frozen graph the node id is checked against. A document sent in place of
+`--node` is `{node, kind, question, context?, options[], the multi-choice flag, run_id?}` — the
+flag read under the question tool's own spelling too, on the request and on each question, with a
+`note:` line, and written under the request's — and the
+verb supplies `version`, `asked_at` and `answer: null` itself and **refuses a caller that sends any of the three**. It also
+sets each option's `effect` — `continue`, `revise` or `stop` — from the frozen definition, for a
+gate, the closing checkpoint and a node's question set alike, so a reader of the request finds
+what every option does without the definition: a document need not state it, and one that states
+another is corrected. An option the definition does not give the gate is left as sent. `since` is the
+request's own `asked_at`.
+
+The marker may carry one more key, `asked_by_session`: the id of the
+session that suspended on the gate, in that session's own word, taken by one order:
+`MAISTER_SESSION_ID` when whoever launched the session set it, else the variable of the session's
+own host — `CLAUDE_CODE_SESSION_ID` on Claude Code, `COPILOT_AGENT_SESSION_ID` on Copilot, `CODEX_SESSION_ID` on Codex, `ANTIGRAVITY_CONVERSATION_ID` on the Antigravity CLI, `OPENCODE_SESSION_ID` on opencode — and
+never another host's. The session's host is the stamp of the plugin tree it runs (`claude`,
+`copilot`, `codex`, `agy` or `opencode`): each host loads the tree built for it, so nothing declares a host at run
+time. A `MAISTER_SESSION_ID` that cannot name a file is no id, and the host's variable is not
+tried after it. A reader that names the asking session follows the same order.
+The display files — the run pointer and, on Claude Code only, the conventions marker — are not named by this order: they
+are named by the host's own session id alone, whatever `MAISTER_SESSION_ID` holds. It is optional — written only on a `cockpit` or `dispatch` run whose session has an id by that order, and left out, never written null or empty, on any other host or with no id — and
+it is cleared with the marker when the answer is folded. It never writes, and is never read as,
+`orchestrator.driver.session`. Readers of the marker ignore keys they do not know.
 
 ## Choosing a stop option
 

@@ -623,7 +623,8 @@ sections, in this order, and nothing else.
   option taken, or failed at a named phase — then, when the run filed standard candidates, the
   lines `run-complete` prints below its pointer, every one as printed;
 - **Needs you:** each `open` risk still open, one line each — what is open and where to take
-  it — or "nothing". Every `missing-artifact:` and `missing-companion:` line goes here too,
+  it — or "nothing". Each choice still unanswered or left open goes here too, with its ways, and
+  where no checkpoint follows it stays recorded and is named here. Every `missing-artifact:` and `missing-companion:` line goes here too,
   restated as a file a named phase should have written and did not, and so does the warning that the
   last commit holds an unfinished copy of the run's state, with the file to commit again. Never ask a question
   here: the run has ended;
