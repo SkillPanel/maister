@@ -3182,7 +3182,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.7",
+  "interface_version": "3.8",
   "mcp": {
     "servers": [],
     "tools": [
@@ -3257,9 +3257,17 @@
               "required": true,
               "type": "integer"
             },
+            "shell_hash": {
+              "required": false,
+              "type": "string"
+            },
             "values": {
               "required": true,
               "type": "integer"
+            },
+            "values_hash": {
+              "required": false,
+              "type": "string"
             }
           },
           "required": false,
@@ -3309,6 +3317,17 @@
                 "same",
                 "changed"
               ]
+            },
+            "frame_compared": {
+              "items": {
+                "type": "string",
+                "values": [
+                  "values",
+                  "shell"
+                ]
+              },
+              "required": false,
+              "type": "array"
             },
             "kept": {
               "required": true,
@@ -3399,6 +3418,13 @@
                   "type": "string"
                 },
                 "required": true,
+                "type": "array"
+              },
+              "stale_sources": {
+                "items": {
+                  "type": "string"
+                },
+                "required": false,
                 "type": "array"
               },
               "title": {
@@ -4524,7 +4550,8 @@
                 "source-gone",
                 "schema-older",
                 "schema-newer",
-                "frame-stale"
+                "frame-stale",
+                "page-stale"
               ]
             },
             "required": true,
@@ -4547,6 +4574,13 @@
                 "stale": {
                   "required": true,
                   "type": "boolean"
+                },
+                "stale_sources": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "required": false,
+                  "type": "array"
                 },
                 "title": {
                   "required": true,

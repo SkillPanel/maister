@@ -63,6 +63,25 @@ in flight.
 - **A change to logic alone no longer makes a mockup reference page out of date.** A page records
   only the files whose markup, copy or style it shows; a pack you already have picks this up page
   by page, as each is next drawn.
+- **A wrongly written tokens file no longer redraws all your mockup reference pages.** When the tokens
+  and app shell are drawn again to see whether they changed, a record of them that cannot be read
+  is now sent back for correction instead of counting as a change, and a pack that holds no earlier
+  record takes the new one and goes on.
+- **A change to your theme file redraws the reference pages only when a value really changed.** The
+  token values and the app shell are now compared apart, each only when its own files changed, so
+  adding an animation to a Tailwind config no longer redraws every page. A pack you already have is
+  not redrawn for this: its next check records both, and says so when it had nothing to compare.
+- **A mockup turn redraws the reference pages of the screens it changes, and no others.** Pages that
+  only share a changed component with one of them are marked out of date instead, and drawn when a
+  mockup changes them or when you run `/maister:mockup-studio --ground`.
+- **`/maister:mockup-studio --ground --yes` no longer redraws every page when your tokens or app shell
+  changed.** It draws the pages whose own files changed, marks the others out of date and says how
+  many. Every page is redrawn only when you choose it, or with `--all`.
+- **For drivers: interface 3.8.** The grounding pack's `frame` gains `values_hash` and `shell_hash`,
+  a reference may carry `stale_sources`, and `last_build` may carry `frame_compared`, the parts of
+  the frame that were compared; `frame: same` with that list empty means there was nothing to
+  compare with. `ground-status` adds the reason `page-stale` and prints `stale_sources`. Packs
+  sealed before still read.
 - **Finding ids have a stated length limit.** The spec auditor and the verifier keep each finding's
   id within the characters its question id leaves, and a list with an id too long is refused naming
   the id, its length and the limit.
