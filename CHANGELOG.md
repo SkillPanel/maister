@@ -57,6 +57,10 @@ in flight.
   A heredoc's body, a search pattern or a commit message that names `git reset --hard` or `rm -rf`
   passes; the command itself is still blocked however it is run, through `bash -c`, a chain, a
   pipe into `xargs`, `find -exec` or a command substitution.
+- **A step shows which context it records, and in what form.** The write a step closes with now lists
+  each context key it records, in its place and with its shape, so a session no longer looks them
+  up; your own workflow can list its keys under a step's `context` in `brief:`. For drivers:
+  interface 3.8 adds `grammar.brief_keys` and `state.context_keys`, and no key changes its shape.
 - **A development run no longer redraws your mockup reference pages at its end.** When the change
   leaves some out of date, the closing message names them in one line, and the next mockup that
   changes one of those screens draws its page again.

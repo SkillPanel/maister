@@ -628,7 +628,7 @@ test('the file declares an html sketch\'s version stylesheet and its transient d
   assert.deepEqual(studio.layout.versions.transient, LAYOUT.versions.transient, 'published from the layout the scripts use');
 });
 
-test('the file is at interface version 3.8, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold, and the requirement results of a verification with their refusal, and a workflow\'s stages with the freeze\'s stage refusals, and the requirements a later step checked, and the line an option\'s gallery card shows', () => {
+test('the file is at interface version 3.8, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold, and the requirement results of a verification with their refusal, and a workflow\'s stages with the freeze\'s stage refusals, and the requirements a later step checked, and the line an option\'s gallery card shows, and the context keys with the brief entry keys', () => {
   assert.equal(INTERFACE.interface_version, '3.8');
   assert.deepEqual(INTERFACE.mockup_studio.manifest.areas.items.keys.options.items.keys.line, { type: 'string', required: false }, 'an option of a version may carry the line its gallery card shows');
   assert.deepEqual(INTERFACE.grammar.stage_keys, ['nodes', 'decided_by', 'values', 'default', 'provides', 'exclusive', 'preset'], 'a stage declares its nodes, its decider and what a run may send');
@@ -1218,4 +1218,11 @@ test('the file publishes the rework request key, the question answer block and t
   // whether or not the committed file still holds it.
   const removed = ['.checkpoint.keys.gate.grants'];
   assert.deepEqual(lost.filter(where => !removed.includes(where)), [], 'nothing else the committed file held is removed or changed');
+});
+
+test('the context keys the engine knows and what a node\'s brief entry may hold are in the interface', () => {
+  assert.deepEqual([...INTERFACE.grammar.brief_keys].sort(), ['absent', 'budget', 'context', 'delegates', 'recommends', 'summary_keys']);
+  for (const key of ['work_reference', 'design_resources', 'project_context.project_doc_paths', 'verification_context.suite_run']) {
+    assert.ok(INTERFACE.state.context_keys.includes(key), key);
+  }
 });
