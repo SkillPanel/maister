@@ -316,3 +316,46 @@ test('the check flags a figure on the change explainer no source states', t => {
   assert.equal(result.code, 1, result.stdout);
   assert.deepEqual(result.report.findings.filter(each => each.code === 'untraced-number').map(each => each.figure), ['6']);
 });
+
+// ---------------------------------------------------------------------------
+// The explainer shows its question: the style guide and the writer say the same.
+
+const GUIDE_FILE = path.join(ROOT, 'plugins/maister/skills/orchestrator-framework/references/html-report-style.md');
+const WRITER_FILE = path.join(ROOT, 'plugins/maister/agents/explainer-writer.md');
+const readLines = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+
+/** The text of a heading's section: from its line to the next heading of its level or higher. */
+function headed(text, heading) {
+  const level = heading.match(/^#+/)[0].length;
+  const start = text.indexOf(`\n${heading}\n`);
+  assert.ok(start >= 0, `"${heading}" exists`);
+  const rest = text.slice(start + 1);
+  const next = rest.slice(heading.length).search(new RegExp(`^#{1,${level}} `, 'm'));
+  return next < 0 ? rest : rest.slice(0, heading.length + next);
+}
+
+test('both files give the header\'s order: question line, headline, biggest number, tiles, evidence link', () => {
+  const markers = ['<p class="question">', '<h1>', 'biggest stated number', 'tiles', '`a.evidence`'];
+  for (const [file, heading] of [[GUIDE_FILE, '## Explainer page'], [WRITER_FILE, '### Answer header']]) {
+    const text = headed(readLines(file), heading);
+    let at = -1;
+    for (const marker of markers) {
+      const next = text.indexOf(marker, at + 1);
+      assert.ok(next > at, `${path.basename(file)}: ${marker} is present and follows the marker before it`);
+      at = next;
+    }
+  }
+});
+
+test('both files say the headline names no file, function or path', () => {
+  assert.match(headed(readLines(GUIDE_FILE), '## Explainer page'), /no file, function or path name/);
+  assert.match(headed(readLines(WRITER_FILE), '### Answer header'), /no file, function or path name/);
+});
+
+test('both files say what a figure\'s label holds, with the "Tests that pass, of 214" example', () => {
+  for (const [file, heading] of [[GUIDE_FILE, '## Explainer page'], [WRITER_FILE, '### Answer header']]) {
+    const text = headed(readLines(file), heading);
+    assert.ok(text.includes('"Tests that pass, of 214", not "Passing"'), `${path.basename(file)} gives the example`);
+    assert.match(text, /its label says what is counted, of what, and for whom or when/, `${path.basename(file)} says what a label holds`);
+  }
+});
