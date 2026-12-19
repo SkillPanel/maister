@@ -46,6 +46,7 @@
 
 import { ICON_HINTS, delegationOf, labelOf as optionLabelOf, titleOf } from './display.mjs';
 import * as items from './items.mjs';
+import { runChoices } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { approvalKey, approvalsOf, frozenIds } from './question-triage.mjs';
 import { GROUP_HEADING, duplicateGroups, groupAlternation, groupIdsIn, groupKey, groupValue } from './group-id.mjs';
@@ -335,6 +336,7 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
   const nodeSummaries = isPlainObject(state.node_summaries) ? state.node_summaries : {};
   const named = namesPeople(state);
   const approvers = approversOf(state, named);
+  const choices = new Map(runChoices(state).map(each => [each.choice, each]));
 
   return frozenIds(nodes).map(id => {
     const node = isPlainObject(nodes[id]) ? nodes[id] : {};
@@ -357,8 +359,10 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
     // Additive, and only on a node a revise has reset: the attempt this one is
     // on. An absent key is a node on its first attempt, which is every node of
     // a run nobody sent back.
-    const attempt = Number(node.attempt);
-    if (Number.isInteger(attempt) && attempt > 1) phase.attempt = attempt;
+    // The count leaves out the times a checkpoint was only asked again for an
+    // open choice a driver answered: nothing was revised then.
+    const attempt = items.revisionAttempt(node);
+    if (attempt > 1) phase.attempt = attempt;
     phase.started = scalar(node.started);
     phase.completed = scalar(node.completed);
     // State has no dedicated key: a skipped node's reason is written into its
@@ -384,7 +388,18 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
     }).filter((d) => d !== null);
     // A later item names the step that settles it by its title too, and reads
     // resolved once that step took the person's choice.
+    // A choice reads in the keys the page draws: its question with the ways as
+    // the risk, and the record's state as its tag and change.
     phase.risks = list(summary.risks).map(items.riskOf).filter((r) => r !== null)
+      .map((r) => {
+        if (!r.ways) return r;
+        const risk = items.riskText(r);
+        const recorded = choices.get(r.choice);
+        if (recorded?.state === 'answered') return { risk, tag: 'resolved', change: `answered: ${recorded.answer}` };
+        if (recorded?.state === 'left-open') return { risk, tag: 'open', change: 'left open' };
+        const { ways, choice, answer, left_open: leftOpen, ...plain } = r;
+        return { ...plain, risk };
+      })
       .map((r) => (r.tag !== 'later' ? r
         : choiceTaken(nodes, nodeSummaries, r.step) ? { risk: r.risk, tag: 'resolved', change: r.change }
           : { ...r, step_title: titleOf(titles, r.step) }));
