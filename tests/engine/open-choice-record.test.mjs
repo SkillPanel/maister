@@ -1,0 +1,340 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { ENGINE, FIXTURES, OPERATOR, freeze, freezePatch, readState, run as runScript, scratch, scratchPlugin, variantRoot, verb } from '../helpers.mjs';
+import { currentAnswer, revisionAttempt } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
+import { choicesAt, owedCorrections, picksAt, runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
+import { documentsOfRun } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
+
+// The answer a person gives to an open product choice is recorded on the
+// checkpoint that asked it and outlives the approval, every revise and every
+// later write; a choice gone past is recorded there as left open. The writer
+// gives each copy of the choice in the run its recorded state on every write.
+
+const REVISE = path.join(FIXTURES, 'definitions/revise.yml');
+const GATE = 'review-approval';
+const QUESTION = 'Can a book that is lent out join the reading queue?';
+const NAME = 'choice-can-a-book-that-is-lent-a9f51352';
+const FORM = `Your choice: ${QUESTION} → Yes — it waits for its return | No`;
+const WAYS = [{ id: 'way-1', way: 'Yes', brings: 'it waits for its return' }, { id: 'way-2', way: 'No' }];
+const STORED = { risk: QUESTION, tag: 'open', ways: WAYS, choice: NAME };
+const ANSWERED = { ...STORED, tag: 'resolved', answer: 'Yes' };
+const LEFT_OPEN = { ...STORED, left_open: true };
+const SECOND = 'Who may remove a book?';
+const SECOND_FORM = `Your choice: ${SECOND} → Its owner | Anyone`;
+const MARKED = `# Draft\n\n## TL;DR\nYou get a queue.\n\n## Open Questions / Risks\n- ${FORM}\n`;
+const MENDED = '# Draft\n\n## TL;DR\nYou get a queue.\n\n## Key Decisions\n- A lent book joins the queue — your answer.\n';
+
+const notesOf = result => `${result.stdout}\n${result.stderr}`.split('\n').filter(line => line.startsWith('note: '));
+const risksOf = (run, node = 'draft') => readState(run).node_summaries[node].risks;
+const decisionsAt = (run, gate = GATE) => readState(run).node_summaries[gate]?.decisions ?? [];
+const statusOf = (run, node) => readState(run).workflow.nodes[node].status;
+const draftDocument = (run, text) => fs.writeFileSync(path.join(run.dir, 'outputs/draft.md'), text);
+
+/** Lands `patch`, or the test fails with the writer's own words. */
+function lands(run, patch, engine = ENGINE) {
+  const result = runScript(engine, ['write-state', `--state=${run.state}`], patch);
+  assert.equal(result.code, 0, result.stderr);
+  return result;
+}
+
+/** Refuses `patch` with `code`, the state file byte for byte as it was; returns what the writer said. */
+function refuses(run, patch, code, engine = ENGINE) {
+  const before = fs.readFileSync(run.state, 'utf8');
+  const result = runScript(engine, ['write-state', `--state=${run.state}`], patch);
+  assert.equal(result.code, 1, `expected ${code}, got exit ${result.code}: ${result.stdout}${result.stderr}`);
+  assert.match(result.stderr, new RegExp(`^${code}: `, 'm'));
+  assert.equal(fs.readFileSync(run.state, 'utf8'), before, 'nothing is written');
+  return result.stderr;
+}
+
+/** A run of the review loop whose draft is declared a document, on disk as `text`. */
+function frozen(t, text = MARKED) {
+  const run = scratch(t);
+  const dir = path.join(run.dir, '..', '..', 'definitions');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'recording.yml'), `${fs.readFileSync(REVISE, 'utf8')}document_kinds:\n  draft: {doc: document}\n`);
+  fs.copyFileSync(path.join(FIXTURES, 'definitions/revise.md'), path.join(dir, 'recording.md'));
+  freeze(run, { definition: path.join(dir, 'recording.yml') });
+  fs.mkdirSync(path.join(run.dir, 'outputs'), { recursive: true });
+  draftDocument(run, text);
+  return run;
+}
+
+const drafted = (run, summary = {}) => lands(run, {
+  nodes: { draft: { status: 'completed', values: { needs_figures: false } } },
+  node_summaries: { draft: { summary: 'Drafted.', ...summary } },
+});
+const reviewed = (run, summary = {}) => lands(run, {
+  nodes: { review: { status: 'completed' } },
+  node_summaries: { review: { summary: 'Reviewed.', ...summary } },
+});
+
+/** The same run at its first checkpoint, `risks` recorded on the draft. */
+function atCheckpoint(t, { text = MARKED, risks = undefined } = {}) {
+  const run = frozen(t, text);
+  drafted(run, risks === undefined ? {} : { risks });
+  lands(run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
+  reviewed(run);
+  return run;
+}
+
+const pick = (item, gate = GATE) => ({ node_summaries: { [gate]: { decisions: [{ choice: NAME, ...item }] } } });
+const answer = (option, gate = GATE) => ({ nodes: { [gate]: { status: 'completed' } }, node_summaries: { [gate]: { decisions: [{ option }] } } });
+
+function revised(run, option = 'send-back', gate = GATE) {
+  const result = verb(['gate-revise', `--state=${run.state}`, `--node=${gate}`, `--option=${option}`], { note: 'Tighten the intro' });
+  assert.equal(result.code, 0, result.stderr);
+}
+
+/** A pick as recorded, without the time it was given. */
+function timeless(item) {
+  const { at, ...rest } = item;
+  assert.match(at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+  return rest;
+}
+
+const PICKED = {
+  decision: `${QUESTION} Yes`, by: 'operator', choice: NAME, question: QUESTION, way: 'way-1', answer: 'Yes', node: 'draft',
+  answered_by: OPERATOR, via: 'terminal', actor: { kind: 'person', id: OPERATOR },
+};
+
+test('a rescued choice, a mend write without it, then a pick still finds it, and the document owes the answer until it says it', t => {
+  const run = atCheckpoint(t);
+  lands(run, { node_summaries: { draft: { risks: ['open: thin corpus'] } } });
+  assert.deepEqual(risksOf(run), ['open: thin corpus', STORED]);
+  assert.deepEqual(choicesAt(readState(run), GATE).map(each => [each.choice, each.state, each.node]), [[NAME, 'unanswered', 'draft']]);
+
+  lands(run, pick({ way: 'way-1' }));
+  assert.deepEqual(decisionsAt(run).map(timeless), [PICKED]);
+  assert.deepEqual(risksOf(run), ['open: thin corpus', ANSWERED]);
+  assert.equal(statusOf(run, GATE), 'pending', 'the checkpoint stays open');
+  assert.equal(currentAnswer(decisionsAt(run)), null, 'a pick is no answer to the checkpoint');
+
+  const doc = readState(run);
+  assert.deepEqual(choicesAt(doc, GATE), []);
+  const owed = owedCorrections(doc, documentsOfRun(doc, run.dir));
+  assert.deepEqual(owed.map(each => [each.choice, each.answer, each.at, each.documents]), [[NAME, 'Yes', GATE, [{ node: 'draft', path: 'outputs/draft.md' }]]]);
+  draftDocument(run, MENDED);
+  assert.deepEqual(owedCorrections(doc, documentsOfRun(doc, run.dir)), []);
+});
+
+test('an approval keeps the pick, and so does every later write of the checkpoint', t => {
+  const run = atCheckpoint(t);
+  lands(run, pick({ words: 'Only for\n a week' }));
+  const [own] = decisionsAt(run);
+  assert.equal(own.answer, 'Only for a week');
+  assert.ok(!Object.hasOwn(own, 'way'), 'own words name no way');
+  assert.equal(risksOf(run)[0].answer, 'Only for a week');
+
+  lands(run, answer('publish-draft'));
+  const kept = decisionsAt(run);
+  assert.deepEqual(kept[0], own);
+  assert.equal(currentAnswer(kept).option, 'publish-draft');
+  assert.equal(kept.length, 2, 'an answered choice is not left open');
+  for (const decisions of [kept, [{ option: 'publish-draft' }], [], null]) {
+    lands(run, { node_summaries: { [GATE]: { decisions } } });
+    assert.deepEqual(decisionsAt(run)[0], own);
+  }
+});
+
+test('a pick outlives a revise, and a step that sends the choice open again ends answered with one note', t => {
+  const run = atCheckpoint(t);
+  lands(run, pick({ way: 'way-1' }));
+  const [held] = decisionsAt(run);
+  revised(run);
+  assert.deepEqual(decisionsAt(run).filter(item => item.choice), [held]);
+  assert.equal(statusOf(run, GATE), 'pending');
+
+  const again = notesOf(drafted(run, { risks: [FORM] }));
+  assert.deepEqual(again, [`note: node_summaries.draft.risks[0] repeats the choice "${QUESTION}", already answered at ${GATE}: "Yes"; it is recorded as answered`]);
+  assert.deepEqual(risksOf(run), [ANSWERED]);
+  // Sent back as recorded it says nothing, and another step's copy gets the same state.
+  assert.deepEqual(notesOf(lands(run, { node_summaries: { draft: { risks: risksOf(run) } } })), []);
+  assert.equal(notesOf(reviewed(run, { risks: [FORM] })).filter(line => line.includes('repeats the choice')).length, 1);
+  assert.deepEqual(risksOf(run, 'review'), [ANSWERED]);
+  assert.deepEqual(choicesAt(readState(run), GATE), []);
+
+  // A step cannot settle one: only a person's answer does.
+  const unanswered = atCheckpoint(t);
+  const closed = lands(unanswered, { node_summaries: { draft: { risks: [{ ...STORED, tag: 'resolved' }] } } });
+  assert.equal(notesOf(closed).length, 1);
+  assert.deepEqual(risksOf(unanswered), [STORED]);
+});
+
+test('a second pick at the open checkpoint replaces the first, and the same pick sent again is that pick', t => {
+  const run = atCheckpoint(t, { risks: [FORM, SECOND_FORM] });
+  lands(run, pick({ way: 'way-1' }));
+  const first = decisionsAt(run);
+  lands(run, pick({ way: 'way-1' }));
+  assert.deepEqual(decisionsAt(run), first);
+
+  lands(run, pick({ way: 'way-2' }));
+  assert.deepEqual(decisionsAt(run).map(item => [item.choice, item.way, item.answer]), [[NAME, 'way-2', 'No']]);
+  assert.equal(risksOf(run)[0].answer, 'No');
+
+  // Another choice's pick stands beside it.
+  const other = choicesAt(readState(run), GATE)[0];
+  assert.equal(other.question, SECOND);
+  lands(run, pick({ choice: other.choice, way: 'way-1' }));
+  assert.deepEqual(picksAt(readState(run), GATE).map(item => item.answer), ['No', 'Its owner']);
+  assert.deepEqual(runChoices(readState(run)).map(each => each.state), ['answered', 'answered']);
+});
+
+test('redo adds to the held pick and goes with the revise it names; an unknown name, way or closed checkpoint is refused', t => {
+  const run = atCheckpoint(t);
+  const unknown = refuses(run, pick({ choice: 'choice-nobody-asked-12345678', way: 'way-1' }), 'state-choice-unknown');
+  assert.ok(unknown.includes(NAME), 'the open ones are named');
+  assert.ok(refuses(run, pick({ way: 'way-9' }), 'state-choice-unknown').includes('way-2'));
+  for (const item of [{}, { words: '  ' }, { way: 'way-1', words: 'Maybe' }, { redo: { option: 'send-back', because: 'x' } }, { way: 'way-1', by: 'run' }]) {
+    refuses(run, pick(item), 'state-choice-unknown');
+  }
+  refuses(run, { nodes: { [GATE]: { status: 'completed' } }, ...pick({ way: 'way-1' }) }, 'state-choice-unknown');
+  refuses(run, pick({ way: 'way-1' }, 'draft'), 'state-choice-unknown');
+
+  lands(run, pick({ way: 'way-1' }));
+  const [held] = decisionsAt(run);
+  const redo = { option: 'send-back', because: 'The draft shows no queue.' };
+  lands(run, pick({ redo }));
+  assert.deepEqual(decisionsAt(run), [{ ...held, redo }]);
+  const dropped = lands(run, pick({ redo: { option: 'publish-draft', because: 'It is built.' } }));
+  assert.equal(notesOf(dropped).length, 1, 'an option that is no revise of the checkpoint is dropped with a note');
+  assert.deepEqual(decisionsAt(run)[0].redo, { because: 'It is built.' });
+  lands(run, pick({ redo }));
+  revised(run);
+  assert.deepEqual(decisionsAt(run)[0], held, 'the revise it names takes the redo, and the pick stays');
+
+  drafted(run, { risks: [] });
+  reviewed(run);
+  lands(run, answer('publish-draft'));
+  refuses(run, pick({ way: 'way-2' }), 'state-choice-unknown');
+  refuses(run, pick({ redo }), 'state-choice-unknown');
+
+  // A driver that suspends brings its picks in the checkpoint's answer.
+  const driven = atCheckpoint(t);
+  lands(driven, { orchestrator: { driver: { kind: 'cockpit' } } });
+  refuses(driven, pick({ way: 'way-1' }), 'state-choice-unknown');
+});
+
+test('with an after-question note, a pick nobody gave is refused and a person\'s is taken, its note used up', t => {
+  const engine = path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
+  const NOTE = '.ask.result.json';
+  const noted = (run, fields) => fs.writeFileSync(path.join(run.dir, NOTE), `${JSON.stringify({ outcome: 'person', at: new Date().toISOString(), questions: ['decision'], ...fields })}\n`);
+  const refusedNotes = [
+    [{ outcome: 'host' }, { way: 'way-1' }],
+    [{ answers: `${NAME}/way-2` }, { way: 'way-1' }],
+    [{ answers: `${NAME}/ask-first` }, { way: 'way-1' }],
+    [{ answers: 'publish-draft' }, { way: 'way-1' }],
+    [{ answers: `${NAME}/way-1` }, { words: 'Yes, but slowly' }],
+    [{}, { way: 'way-1' }],
+  ];
+  for (const [fields, item] of refusedNotes) {
+    const run = atCheckpoint(t);
+    noted(run, fields);
+    refuses(run, pick(item), 'state-answer-needs-person', engine);
+    assert.ok(fs.existsSync(path.join(run.dir, NOTE)), 'a refusal never uses up the note');
+  }
+  for (const [fields, item] of [[{ answers: `${NAME}/way-1` }, { way: 'way-1' }], [{ answers: 'Only for a week', typed: ['decision'] }, { words: 'Only for a week' }]]) {
+    const run = atCheckpoint(t);
+    noted(run, fields);
+    lands(run, pick(item), engine);
+    assert.equal(decisionsAt(run)[0].answered_by, OPERATOR);
+    assert.ok(!fs.existsSync(path.join(run.dir, NOTE)), 'the note is used up');
+    // With the note gone, what contradicts finished work still needs no new answer, and another pick does.
+    lands(run, pick({ redo: { option: 'send-back', because: 'The draft shows no queue.' } }), engine);
+    refuses(run, pick({ way: 'way-2' }), 'state-answer-needs-person', engine);
+  }
+
+  // One note answers one question.
+  const two = atCheckpoint(t, { risks: [FORM, SECOND_FORM] });
+  const [, other] = choicesAt(readState(two), GATE);
+  noted(two, { answers: 'Yes, and its owner', typed: ['decision'] });
+  refuses(two, { node_summaries: { [GATE]: { decisions: [{ choice: NAME, way: 'way-1' }, { choice: other.choice, way: 'way-1' }] } } }, 'state-answer-needs-person', engine);
+});
+
+test('a continue leaves each unanswered choice open with who and when, the closing checkpoint\'s too, and a revise or a stop leaves none', t => {
+  const run = atCheckpoint(t, { risks: [FORM, SECOND_FORM] });
+  const second = choicesAt(readState(run), GATE)[1].choice;
+  const leftOpen = (doc, gate) => doc.node_summaries[gate].decisions.filter(item => item.left_open);
+  revised(run);
+  assert.deepEqual(leftOpen(readState(run), GATE), []);
+  drafted(run, { risks: [FORM, SECOND_FORM] });
+  reviewed(run);
+
+  lands(run, answer('publish-draft'));
+  const decisions = decisionsAt(run);
+  const at = decisions.findIndex(item => item.option === 'publish-draft');
+  assert.deepEqual(decisions.slice(at + 1).map(item => [item.decision, item.choice, item.node, item.by, item.answered_by, item.via, item.at]),
+    [[QUESTION, NAME], [SECOND, second]].map(([question, name]) => [`Left open: ${question}`, name, 'draft', 'operator', OPERATOR, 'terminal', decisions[at].at]));
+  assert.equal(currentAnswer(decisions).option, 'publish-draft');
+  assert.deepEqual(risksOf(run)[0], LEFT_OPEN);
+
+  // The next checkpoint closes the draft again and neither asks nor repeats them.
+  lands(run, { nodes: { publish: { status: 'completed' } }, node_summaries: { publish: { summary: 'Published.', risks: [FORM] } } });
+  assert.deepEqual(risksOf(run, 'publish'), [LEFT_OPEN]);
+  assert.deepEqual(choicesAt(readState(run), 'final-approval'), []);
+  refuses(run, pick({ way: 'way-1' }, 'final-approval'), 'state-choice-unknown');
+  lands(run, answer('close', 'final-approval'));
+  assert.deepEqual(leftOpen(readState(run), 'final-approval'), []);
+  assert.equal(leftOpen(readState(run), GATE).length, 2);
+
+  const stopped = atCheckpoint(t);
+  lands(stopped, answer('abandon'));
+  assert.deepEqual(leftOpen(readState(stopped), GATE), []);
+  assert.deepEqual(risksOf(stopped), [STORED]);
+
+  // The closing checkpoint, raised for a held choice, leaves its stretch's choices open too.
+  const engine = scratchPlugin(t, { policy: JSON.parse(fs.readFileSync(path.join(FIXTURES, 'policy/questions.json'), 'utf8')) });
+  const closing = scratch(t);
+  const send = patch => lands(closing, patch, engine);
+  send(freezePatch({ definition: path.join(FIXTURES, 'definitions/held-closing.yml'), orchestrator: { options: { ceiling: 'advice' }, driver: { kind: 'dispatch', cwd: '/work' } } }).patch);
+  send({ nodes: { outline: { status: 'completed' } }, node_summaries: { outline: { summary: 'Outlined.' } } });
+  send(answer('continue-past-outline', 'outline-approval'));
+  send({ nodes: { choosing: { status: 'running' } } });
+  const options = [{ id: 'a', label: 'Choice A', recommended: true }, { id: 'b', label: 'Choice B' }];
+  send({ node_summaries: { choosing: { question_set: { questions: [{ id: 'choosing-choice', question: 'Which finish?', options, triage: { version: 1, class: 'approve', family: 'area-family' } }] } } } });
+  send({ nodes: { choosing: { status: 'completed', values: { wants_audit: false } }, audit: { status: 'skipped' } }, node_summaries: { choosing: { summary: 'Chose.', risks: [FORM] } } });
+  send({ nodes: { tidy: { status: 'completed' }, closing: { status: 'running' } }, node_summaries: { tidy: { summary: 'Tidied.', risks: [SECOND_FORM] } } });
+  send({ orchestrator: { driver: { kind: 'terminal' } } });
+  const held = 'held-approval';
+  send(pick({ way: 'way-2' }, held));
+  send(answer('continue', held));
+  const end = readState(closing);
+  assert.deepEqual(picksAt(end, held).map(item => item.answer), ['No']);
+  assert.deepEqual(leftOpen(end, held).map(item => [item.question, item.node, item.answered_by]), [[SECOND, 'tidy', OPERATOR]]);
+});
+
+test('an answer inside a later step under the choice\'s name closes it, and one the run gave itself settles nothing', t => {
+  const run = atCheckpoint(t);
+  lands(run, answer('publish-draft'));
+  const inStep = item => ({ node_summaries: { publish: { decisions: [{ question_id: NAME, question: QUESTION, ...item }] } } });
+  lands(run, inStep({ decision: 'Yes', answer: 'Yes', by: 'run', rationale: 'the code says so' }));
+  assert.deepEqual(risksOf(run), [LEFT_OPEN]);
+  lands(run, inStep({ answer: 'Yes (Recommended)', by: 'operator' }));
+  assert.deepEqual(risksOf(run), [ANSWERED]);
+  const [choice] = runChoices(readState(run));
+  assert.deepEqual([choice.state, choice.answer, choice.way, choice.at], ['answered', 'Yes', 'way-1', 'publish']);
+
+  // The rescue of a marked choice passes over a decision the run took, never over a person's answer.
+  for (const [by, risks] of [['run', [STORED]], ['operator', undefined]]) {
+    const fresh = frozen(t);
+    drafted(fresh, { decisions: [{ decision: 'Yes', question: QUESTION, answer: 'Yes', by, rationale: 'the code says so' }] });
+    assert.deepEqual(risksOf(fresh), risks, by);
+  }
+
+  // A patch's left_open is taken on a sub-run step alone.
+  const patched = atCheckpoint(t);
+  lands(patched, { node_summaries: { draft: { risks: [{ ...STORED, left_open: true }] } } });
+  assert.deepEqual(risksOf(patched), [STORED]);
+  const parent = scratch(t);
+  freeze(parent, { definition: path.join(FIXTURES, 'definitions/held-closing.yml') });
+  for (const risks of [[{ ...STORED, left_open: true }], [FORM]]) {
+    lands(parent, { node_summaries: { audit: { summary: 'Audited.', risks } } });
+    assert.deepEqual(risksOf(parent, 'audit'), [LEFT_OPEN]);
+  }
+
+  // The count of revisions leaves out the times a checkpoint was only asked again.
+  assert.deepEqual([{}, { attempt: '3' }, { attempt: 4, asked_again: '2' }, { attempt: 1, asked_again: 5 }, null].map(revisionAttempt), [1, 3, 2, 1, 1]);
+});

@@ -400,6 +400,17 @@ export function attemptNumber(item) {
   return Number.isInteger(value) && value > 0 ? value : null;
 }
 
+/**
+ * A node entry's attempt less the times it was only asked again
+ * (`asked_again`, 0 when absent): the number its revisions are counted by. A
+ * checkpoint whose open choice a driver answered is asked again under a higher
+ * attempt, and nothing was revised.
+ */
+export function revisionAttempt(entry) {
+  const asked = isMap(entry) ? Number(entry.asked_again) : 0;
+  return Math.max(1, (attemptNumber(entry) ?? 1) - (Number.isInteger(asked) && asked > 0 ? asked : 0));
+}
+
 /** The tags a choice may stand under: still to be answered, waiting on a later step, or answered. */
 export const CHOICE_TAGS = ['open', 'later', 'resolved'];
 
