@@ -124,8 +124,8 @@ display:
     completion:               done
   titles:
     research-foundation:      "Research foundation"
-    foundation-approval:      "Approve the research foundation"
-    findings-approval:        "Approve the research findings"
+    foundation-approval:      "Approve the research report and choose what comes next"
+    findings-approval:        "Approve the research report"
     solution-generation:      "Solution brainstorming"
     solution-convergence:     "Solution convergence"
     convergence-approval:     "Approve brainstorming"
@@ -180,6 +180,13 @@ html_companions:
   research-foundation: [report]
   solution-generation: [exploration]
   high-level-design: [design, decision_log]
+
+# How a closing write checks each step's documents: `document` its opening and its open items,
+# `note` its opening only. Read beside the graph, not part of it: the block moves no graph hash.
+document_kinds:
+  research-foundation: {plan: document, synthesis: document, report: document}
+  solution-generation: {exploration: document}
+  high-level-design: {design: document, decision_log: document}
 
 # What each node's brief prints beside its prose: a file it may leave
 # unwritten, its recovery budget and the continue a flag recommends. Read

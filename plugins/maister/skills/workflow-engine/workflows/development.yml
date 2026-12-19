@@ -262,6 +262,19 @@ html_companions:
   verification: [report]
   e2e-verification: [e2e, fidelity]
 
+# How a closing write checks each step's documents: `document` its opening and its open items,
+# `note` its opening only. Read beside the graph, not part of it: the block moves no graph hash.
+document_kinds:
+  codebase-analysis: {analysis: document, clarifications: document}
+  gap-analysis: {gap: document, scope: document}
+  specification: {requirements: document, spec: document, technical_clarifications: document}
+  spec-audit: {audit: document}
+  planning: {plan: document, visual_coverage: document}
+  verification: {report: document}
+  e2e-verification: {e2e: document, fidelity: document}
+  tdd-red: {red_gate: note}
+  tdd-green: {green_gate: note}
+
 # What each node's brief prints beside its prose: the declared artifacts it may
 # leave unwritten and why, its recovery budget, which continue an input
 # recommends and the agent the specification always dispatches, whose dispatch

@@ -728,6 +728,10 @@ test('brief-approval: with the screens skipped, the checkpoint marks them skippe
   // With the screens drawn, nothing is marked skipped.
   const drawn = checkpointOf(atBriefApproval(t, { draws: true }), 'brief-approval');
   assert.ok(drawn.closed.every(each => each.skipped === undefined), JSON.stringify(drawn.closed));
+
+  // The question names the brief whether or not screens were drawn.
+  assert.equal(checkpoint.ask, 'Approve the product brief?');
+  assert.equal(drawn.ask, 'Approve the product brief?');
 });
 
 // The intake records `draws` afresh, so a corrected scope decides the drawing from
