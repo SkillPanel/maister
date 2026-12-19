@@ -170,6 +170,15 @@ function scope(repo) {
   return ['--', '.', `:(top,exclude)${ownDirOf(repo)}`];
 }
 
+/**
+ * The text of a repository-relative `file` as the last commit holds it, or null
+ * when there is none to read: no commit yet, the file not in it, or no git.
+ */
+export function committedText(repo, file) {
+  const found = git(repo.top, ['cat-file', 'blob', `HEAD:${file}`]);
+  return found.ok ? found.stdout : null;
+}
+
 /** The commit `rev` names, or null when it names none. */
 export function commitOf(repo, rev) {
   const found = git(repo.top, ['rev-parse', '--verify', '--quiet', `${rev}^{commit}`]);

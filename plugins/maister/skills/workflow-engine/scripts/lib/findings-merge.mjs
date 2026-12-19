@@ -90,7 +90,9 @@
  *                 each open one's finding label to the run's issue number,
  *                 writes the list as `requirement_results` beside the
  *                 findings and records it on the verification step's summary
- *                 through the state writer. A cycle without that list carries
+ *                 through the state writer. An entry sent with no `group`
+ *                 takes the heading its requirement sits under in the
+ *                 specification (`groupsOf`). A cycle without that list carries
  *                 the previous one forward, an open entry turning met once its
  *                 finding is resolved.
  *
@@ -105,6 +107,7 @@ import path from 'node:path';
 import { isPlainObject, parse } from './state-read.mjs';
 import { assertRequirementResults, isSuiteRule, projectRootOf, writeState } from './state.mjs';
 import { findRepo, parseHunks, patch } from './git-tree.mjs';
+import { readMarkdown } from './markdown.mjs';
 import { MERGED_FILE, VERIFICATION, briefCycles, objectsOf, projectRootOfTask, readJson, writeJson } from './review-brief.mjs';
 
 /** The one severity scale, most severe first. */
@@ -149,6 +152,9 @@ const NOT_REVIEWERS = new Set(['verification', 'spec-audit', 'issue-resolution']
 const NEAR_LINES = 10;
 
 const TEST_SUITE = 'test-suite';
+
+/** The run's specification, from the task directory. */
+const SPECIFICATION = 'implementation/spec.md';
 
 /** The spec conformance reviewer's stem, whose file carries the requirement verdicts. */
 const SPEC = 'spec';
@@ -293,7 +299,7 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
   }
 
   const findings = prior.sort(rank);
-  const requirements = requirementsOf(thisCycle, findings, previous, number);
+  const requirements = requirementsOf(thisCycle, findings, previous, number, groupsOf(run.runDir));
   if (!requirements.ok) return requirements;
   const counts = countsOf(findings, outOfScope);
   const split = failures === null ? null : { introduced: failures.introduced, on_base: failures.on_base };
@@ -322,16 +328,18 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
  * written. Any other cycle — a re-check, a cycle the reviewer did not run —
  * carries the previous cycle's list forward, and an open entry whose finding
  * is now resolved becomes met, so a requirement keeps its id from open to
- * met. With neither, the list is null and nothing is recorded.
+ * met. With neither, the list is null and nothing is recorded. Either way an
+ * entry with no `group` takes the one `groupOf` finds in the specification.
  */
-function requirementsOf(thisCycle, findings, previous, number) {
+function requirementsOf(thisCycle, findings, previous, number, groupOf) {
   const findingIds = findings.map(finding => finding.id);
   const spec = thisCycle.find(file => file.stem === SPEC && file.doc.mode !== 'recheck' && Array.isArray(file.doc.requirements));
   if (spec !== undefined) {
     const issueOf = label => findings.find(finding => finding.last_cycle === number
       && listOf(finding.sources).some(source => source?.reviewer === SPEC && source.id === label))?.id;
     const labels = new Map();
-    const list = spec.doc.requirements.map(item => {
+    const list = spec.doc.requirements.map(sent => {
+      const item = grouped(sent, groupOf);
       if (!isPlainObject(item) || item.finding === null || item.finding === undefined) return item;
       labels.set(item.id, item.finding);
       return { ...item, finding: issueOf(item.finding) ?? item.finding };
@@ -347,12 +355,66 @@ function requirementsOf(thisCycle, findings, previous, number) {
   const held = isPlainObject(previous) && Array.isArray(previous.requirement_results) ? previous.requirement_results.filter(isPlainObject) : null;
   if (held === null) return { ok: true, list: null, findingIds, hadFindings: false };
   const resolved = new Set(findings.filter(finding => finding.status === 'resolved').map(finding => finding.id));
-  const list = held.map(item => {
+  const list = held.map(each => {
+    const item = grouped(each, groupOf);
     if (item.result !== 'open' || !resolved.has(item.finding)) return clone(item);
     const { finding: _finding, ...rest } = item;
     return { ...rest, result: 'met' };
   });
   return { ok: true, list, findingIds, hadFindings: false };
+}
+
+/** A requirement result with the `group` the specification gives it, when it was sent with none. */
+function grouped(item, groupOf) {
+  if (!isPlainObject(item) || (Object.hasOwn(item, 'group') && item.group !== null) || typeof item.id !== 'string') return item;
+  const { group: _group, ...rest } = item;
+  const group = groupOf(item.id.trim());
+  return group === null ? rest : { ...rest, group };
+}
+
+/**
+ * The heading each requirement and story of the run's specification sits
+ * under, as a function of its id: for a row of a table whose first column is
+ * `Id`, the nearest heading above the table; for one with a heading of its own
+ * (`### Requirement R1`, `### user-story-export`), the heading that one sits
+ * under. A table row is read first, since a requirement's own heading only
+ * holds the rest of its text. Null for an id the specification does not place,
+ * such as a done-when line, and for every id when it cannot be read.
+ */
+function groupsOf(runDir) {
+  let text;
+  try {
+    text = fs.readFileSync(path.join(runDir, SPECIFICATION), 'utf8');
+  } catch {
+    return () => null;
+  }
+  const rows = new Map();
+  const headed = [];
+  const above = [];
+  for (const block of readMarkdown(text)) {
+    if (block.type === 'heading') {
+      while (above.length && above[above.length - 1].level >= block.level) above.pop();
+      const title = unmarked(block.text);
+      if (above.length) headed.push({ title, group: above[above.length - 1].title });
+      above.push({ level: block.level, title });
+    } else if (block.type === 'table' && above.length && /^id$/i.test(unmarked(block.head[0] ?? ''))) {
+      for (const row of block.rows) {
+        const id = unmarked(row[0] ?? '');
+        if (id !== '' && !rows.has(id)) rows.set(id, above[above.length - 1].title);
+      }
+    }
+  }
+  return id => {
+    if (rows.has(id)) return rows.get(id);
+    const own = headed.find(({ title }) => title === id || title === `Requirement ${id}`
+      || [`${id} (`, `${id}:`, `Requirement ${id}:`, `Requirement ${id} `].some(start => title.startsWith(start)));
+    return own === undefined || own.group === '' ? null : own.group;
+  };
+}
+
+/** Markdown text without the marks of bold, emphasis and inline code around it. */
+function unmarked(text) {
+  return text.replace(/[`*]/g, '').trim();
 }
 
 /**

@@ -144,7 +144,7 @@ Commit the merge's index only:
 git commit --no-edit
 ```
 
-Never `-a`, so unstaged run work stays uncommitted. Never push. When the commit fails (a hook, for example), stop with the merge still in progress and the run's base not moved, and report why; running the skill again adopts the merge.
+Never `-a`, so unstaged run work stays uncommitted. An adopted merge may hold more than the merge: when its index holds an unfinished run's `orchestrator-state.yml` that matches neither HEAD nor `MERGE_HEAD` and the merge itself did not bring a change to it, take that file out first (`git restore --staged -- <file>`, which leaves it on disk) and note it for the report, so the commit carries no unfinished copy of the run's state. Never push. When the commit fails (a hook, for example), stop with the merge still in progress and the run's base not moved, and report why; running the skill again adopts the merge.
 
 ### Step 8: Move the run's base
 

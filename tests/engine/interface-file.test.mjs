@@ -628,8 +628,9 @@ test('the file declares an html sketch\'s version stylesheet and its transient d
   assert.deepEqual(studio.layout.versions.transient, LAYOUT.versions.transient, 'published from the layout the scripts use');
 });
 
-test('the file is at interface version 3.6, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold, and the requirement results of a verification with their refusal, and a workflow\'s stages with the freeze\'s stage refusals', () => {
-  assert.equal(INTERFACE.interface_version, '3.6');
+test('the file is at interface version 3.7, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold, and the requirement results of a verification with their refusal, and a workflow\'s stages with the freeze\'s stage refusals, and the requirements a later step checked, and the line an option\'s gallery card shows', () => {
+  assert.equal(INTERFACE.interface_version, '3.7');
+  assert.deepEqual(INTERFACE.mockup_studio.manifest.areas.items.keys.options.items.keys.line, { type: 'string', required: false }, 'an option of a version may carry the line its gallery card shows');
   assert.deepEqual(INTERFACE.grammar.stage_keys, ['nodes', 'decided_by', 'values', 'default', 'provides', 'exclusive', 'preset'], 'a stage declares its nodes, its decider and what a run may send');
   assert.deepEqual(INTERFACE.grammar.stage_values, ['auto', 'required', 'skip', 'provided']);
   assert.equal(INTERFACE.grammar.stage_reference, '${stages.<name>.on}', 'a guard reads an engine-decided stage');
@@ -639,8 +640,14 @@ test('the file is at interface version 3.6, the gate checkpoint\'s grants remove
     assert.ok(INTERFACE.engine.verbs['write-state'].refusals.includes(code), `the freeze refuses a stage map with ${code}`);
   }
   assert.deepEqual(INTERFACE.state.summary_verification.results, ['met', 'open'], 'a requirement is met or open');
-  assert.deepEqual(INTERFACE.state.summary_verification.writer_keys, ['requirement_results'], 'only the merge records the results');
-  assert.deepEqual(Object.keys(INTERFACE.state.summary_verification.keys.requirement_results.items.keys).sort(), ['finding', 'group', 'id', 'result', 'text']);
+  assert.deepEqual(INTERFACE.state.summary_verification.writer_keys, ['requirement_results'], 'only the writer records the results');
+  assert.deepEqual(Object.keys(INTERFACE.state.summary_verification.keys.requirement_results.items.keys).sort(), ['finding', 'group', 'id', 'result', 'step', 'text']);
+  assert.deepEqual(INTERFACE.state.summary_verification.keys.requirement_results.items.keys.step, { type: 'string', required: false }, 'an open entry may name the later step that found it unmet');
+  assert.deepEqual(Object.keys(INTERFACE.state.summary_verification.check_keys), ['requirements_checked'], 'a later step sends what it checked');
+  assert.deepEqual(INTERFACE.state.summary_verification.check_keys.requirements_checked.items.keys, {
+    id: { type: 'string', required: true }, result: { type: 'string', required: true, values: ['met', 'open'] },
+  });
+  assert.match(INTERFACE.state.summary_verification.refs_note, /an open finding may name one that is met/);
   assert.ok(INTERFACE.engine.verbs['findings-merge'].refusals.includes('findings-merge-requirements-invalid'), 'a requirement list that breaks its shape refuses the merge');
   assert.equal(Object.hasOwn(INTERFACE, 'gate_answer'), true, 'a gate answer\'s mark block is declared');
   assert.ok(INTERFACE.gate_answer.keys.mark.keys.direction, 'the mark names its direction');
@@ -785,7 +792,7 @@ test('the file declares the manifest keys a viewer reads first, the pictures\' p
           required: true,
           items: {
             type: 'object',
-            keys: { id: { type: 'string', required: true }, title: { type: 'string', required: true }, screens: { type: 'array', required: true, items: { type: 'string' } } },
+            keys: { id: { type: 'string', required: true }, title: { type: 'string', required: true }, line: optional, screens: { type: 'array', required: true, items: { type: 'string' } } },
           },
         },
       },

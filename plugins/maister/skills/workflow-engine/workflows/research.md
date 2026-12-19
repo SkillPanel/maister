@@ -42,9 +42,9 @@ The input defaults to false, and a run started by command never sets it.
 
 **Does.** Five steps in order. On resume, skip each step whose artifacts are on
 disk: the brief (1), the plan and `planning/sources.md` (2), any findings file
-(3), the synthesis and the report (4), the explainer (5). The freeze has
-already written the question, and any supplied type, to `research_context`; step 1 writes a
-classified type over an absent one.
+(3), the synthesis and the report (4), the explainer (5). The question and any
+supplied type arrive as this node's inputs; step 1 records both in
+`research_context`, the type classified when none was supplied.
 
 **Steps 1–3 each end with one milestone write**: this node's `node_summaries`
 entry, listing every artifact written so far, and the context fields the step
@@ -560,11 +560,17 @@ closing patch and before any close-out, as the engine's `references/gates.md` §
 closes as that section's outcomes direct.
 
 **Under a dispatch driver, publish the close-out through the outbox close-out
-verb before this node ends** — the grade and the summary the seed's close-out
-contract asks for, with the inventory above as what it summarizes. The engine
-refuses a dispatched run that reaches its end with no close-out in the outbox
-(`RUN-FAILED: closeout-unpublished`). Under a terminal driver there is no
-outbox, and the executive summary above is what the user gets instead.
+verb once the closing patch has recorded the run finished** — the grade and
+the summary the seed's close-out contract asks for, with the inventory above
+as what it summarizes. The engine refuses a dispatched run that reaches its
+end with no close-out in the outbox (`RUN-FAILED: closeout-unpublished`). A
+commit the task or the seed asks for goes between the closing patch and the
+close-out and never ends the turn: the close-out and `run-complete` follow in
+the same turn, even when the commit's hooks or tests take a while. The
+driver's rule on committing the run's files wins
+(`references/gates.md` § *Ending a dispatched run*). Under a
+terminal driver there is no outbox, and the executive summary above is what
+the user gets instead.
 
 In a terminal run's wrap-up, Done gives the answer and its confidence in a
 sentence, Next the command from step 3, and Files the outputs from the

@@ -89,7 +89,8 @@ however little UI the project has; `grounding-unavailable` is only for a build t
 failed. When the turn built a pack, the close repeats its note to commit it. The turn returns the
 version, its screens and its `gallery`, and for an HTML version the pictures line its
 `capture --check` printed: the turn has not ended before that check, the sketches are shown only
-after it, and the line goes into the close as printed, with no other reason for a missing picture.
+after it, and the close says nothing of the pictures unless the check counts a screen as not pictured: then it
+says in plain words how many have none and the check's reason, and gives no other reason.
 The sketches reach the person through the decision step's options, each naming its own (step 5).
 
 **The decision areas file.** The gallery groups the sketches by decision area from a file, so two

@@ -149,8 +149,9 @@ evidence:
   built, whether it is safe to merge, and what is left.
 
 The run does not commit. It
-writes the commit message to `commit-message.txt` in the task directory and names the next steps:
-commit, review the diff, open a pull request, deploy. The message carries no attribution line, such
+writes the commit message to `commit-message.txt` in the task directory and, once it is recorded
+finished, names the next steps: commit, review the diff, open a pull request, deploy. Commit then, not
+before, so no checkout carries an unfinished copy of the run. The message carries no attribution line, such
 as `Co-Authored-By`, unless your project's instructions ask for one or your task gives the line
 word for word.
 
@@ -168,9 +169,9 @@ with no argument and it offers the latest run's candidates, with the earlier one
 again, and adds the ones you choose; one seen in two runs or more is recommended. Performance and migration do the same. See
 [Standards](standards.md).
 
-**The grounding pack.** When the change touches a file the project's mockup grounding pack was
-built from, the run refreshes the pack at its end, asks nothing, and the refreshed pack belongs in
-the same commit as the change. See [Mockups](mockups.md).
+**The grounding pack.** A run never redraws the project's mockup grounding pack for its own change.
+When the change leaves a reference page out of date, the closing message names it in one line, and
+the next mockup that changes that screen draws its page again. See [Mockups](mockups.md).
 
 ---
 

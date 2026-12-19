@@ -8,20 +8,82 @@ in flight.
 
 ### What's new
 
+- **After a clickable round, the question and the gallery agree on what changed.** A screen that only
+  took the clickable page's styling is no longer marked "Changed", and the question names each
+  screen that does differ from the version it was made from.
+- **Every drawn direction says how many screens it has.** The recommended row of the direction
+  question now has its count, and a long description no longer pushes the count out of a row.
+- **Questions no longer count the pictures taken and copied.** Nothing is said when every mockup
+  screen has its picture; when some have none, a risk says how many, why and how to take them.
+- **A direction's gallery card describes the direction.** The card shows the direction's own line, on
+  a clickable version too, never a note on what the drawing assumed, and its title is shown whole.
+- **The recommended answer to a design rule shows its pro and con.** It reads like the other answers,
+  then says why it is recommended.
+- **The brief and the design decisions have real page titles.** A page whose document opens on its
+  summary is titled by its name, such as "Product brief", instead of "TL;DR".
+- **The product explainer links the clickable page.** When the chosen direction can be clicked
+  through, the explainer names that page and links it.
+- **For drivers: interface 3.7.** An option of a mockup version's `areas` may carry `line`, the one
+  line saying what it is.
 - **A driven gate says how to end the turn.** Once a run suspends at a gate, the engine's last two
   lines are an instruction to end the turn now and the exact line to end it on,
   `GATE-PENDING: <node>`, so there is nothing to look up.
+- **A requirement the browser checks find unmet no longer reads as met.** The browser checks now
+  record what they found for each requirement they exercised, and the run's one list of requirement
+  results follows: the requirement turns open, names the step that found it, and is met again once
+  that step passes it. For drivers: interface 3.7 adds `step` on an entry of `requirement_results`
+  and `requirements_checked` on a later step's summary. `met` and `open` mean what they did, but the
+  list now holds the latest result, so it can change after the verification has closed, and an open
+  entry may name a `step` with no `finding`.
+- **Every recorded requirement says which part of the specification it belongs to.** A requirement
+  or story the reviewer lists without its heading now takes it from the specification, so the
+  results can always be shown grouped.
+- **What an open note on a met requirement means is written down.** A finding names the
+  requirements it bears on, not those it leaves open, so a note may stand on a requirement that is
+  met. Only the requirement's own entry says what leaves it open. For drivers: the interface file
+  says so in `refs_note`, beside the requirement results.
+- **An answer you give inside a step is recorded once.** A run could write the same answer twice,
+  the first time under names nothing reads. Such a write is now refused with the names to use, and a
+  run that already holds both copies keeps the right one the next time its answers are written.
+- **Every answer you give is recorded with its time.** A checkpoint's final answer and the answers
+  inside a step now carry when they were given, as an answer that sent the run back already did. An
+  answer written again keeps its first time, and an answer a driver brings keeps the driver's.
+- **A run starts without reading its workflow's files first.** Starting a run told the session to
+  look in the workflow's text for values to record up front, which no run needs; that step is
+  gone, and a research run records its question and type in its first step.
 - **Closing a run with nothing held for approval is no longer an error.** The closing checkpoint's
   brief prints one line saying nothing is held and the run closes as usual, and the step carries on.
 - **The safety guard on subagents no longer blocks text that only mentions a guarded command.**
   A heredoc's body, a search pattern or a commit message that names `git reset --hard` or `rm -rf`
   passes; the command itself is still blocked however it is run, through `bash -c`, a chain, a
   pipe into `xargs`, `find -exec` or a command substitution.
+- **A development run no longer redraws your mockup reference pages at its end.** When the change
+  leaves some out of date, the closing message names them in one line, and the next mockup that
+  changes one of those screens draws its page again.
+- **A change to logic alone no longer makes a mockup reference page out of date.** A page records
+  only the files whose markup, copy or style it shows; a pack you already have picks this up page
+  by page, as each is next drawn.
 - **Finding ids have a stated length limit.** The spec auditor and the verifier keep each finding's
   id within the characters its question id leaves, and a list with an id too long is refused naming
   the id, its length and the limit.
 - **The freeze shows the exact run path.** A run frozen outside its dated folder is refused with
   the `--state` path to use, today's date filled in, and the workflow guide spells that path out.
+- **A run's commit no longer carries an unfinished copy of the run.** A run is now recorded finished
+  before any commit is made or offered, so a later checkout does not show it as still going. For
+  drivers: in a dispatched run the state reads finished before the close-out is published, and the
+  commit, the close-out and the closing marker come in one turn; a finished state alone does not
+  mean the close-out was sent.
+- **Closing a run warns about a commit made too early.** When the last commit holds the run's state
+  as unfinished, the close names the file to commit again.
+- **A driver decides whether a run's files are committed.** When a driver tells the run not to commit
+  its state file or its task folder, the run leaves them out of every commit; a run in the terminal
+  closes as before.
+- **For drivers: a close-out summary may hold quotation marks.** The shared library's new
+  `messageField` writes a message's summary, reason, detail or note with its quotes and brackets and
+  reads it back exactly as written; a driver that publishes through it no longer has to ask for a
+  reworded summary.
+- **`/maister:update-branch` keeps an unfinished run's state out of the merge commit** when it picks
+  up a merge already in progress in which that file was staged.
 
 - **Printing a section of the plugin's rules fails less.** Every call the plugin shows quotes
   `--at` in single quotes, and no heading the plugin cites holds a backtick or an apostrophe, so
