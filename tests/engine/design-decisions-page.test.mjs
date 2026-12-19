@@ -406,3 +406,24 @@ test('inside a run, a recorded mark draws the chosen direction from the record: 
   for (const text of ['Bold board', 'written as text', 'Guests are rare']) assert.ok(section.includes(text), `${text}: ${section}`);
   assert.ok(!html.includes('id="dd-area-direction"'), 'no record for the direction area');
 });
+
+// The choices the run holds: an area's pick, or "left open", found by the area's own question.
+const choiceOf = (area, over) => ({ choice: `choice-${area.id}`, question: area.question, ways: [], state: 'unanswered', ...over });
+
+test('choices: an area the step never answered shows the pick recorded for its question, as recommended or not', () => {
+  const choices = [choiceOf(AREAS[1], { state: 'answered', answer: 'Guest account', item: { by: 'operator', via: 'terminal' } })];
+  const page = body(draw({ decisions: [], decisionAreas: [{ area: 'Storage' }, { area: 'Access model' }, { area: 'Sharing screen' }], choices }));
+  assert.ok(page.includes('<b>Access model</b><span>Guest account</span>'), 'the ledger names the pick');
+  const record = /<h3 class="t-row dd-h3" id="dd-area-access">[^]*?(?=<h3 class="t-row dd-h3" id="dd-area-sharing-screen">)/.exec(page)[0];
+  assert.ok(record.includes('<b>Guest account</b> <code>guest-account</code>'));
+  assert.doesNotMatch(record, /Not chosen yet/);
+});
+
+test('choices: a question is matched by its words alone, and a choice gone past reads "left open"', () => {
+  const choices = [choiceOf(AREAS[1], { question: 'how do guests reach a shared calendar', state: 'left-open' })];
+  const page = body(draw({ decisions: [], decisionAreas: [{ area: 'Storage' }, { area: 'Access model' }, { area: 'Sharing screen' }], choices }));
+  assert.ok(page.includes('<b>Access model</b><span>left open</span>'));
+  assert.match(page, /<div class="over">Chosen<\/div>\n<div><b>Left open<\/b>/);
+  const none = body(draw({ decisions: [], decisionAreas: [{ area: 'Storage' }, { area: 'Access model' }, { area: 'Sharing screen' }], choices: [choiceOf(AREAS[1], {})] }));
+  assert.ok(none.includes('<b>Access model</b><span>not chosen yet</span>'), 'an unanswered choice is still not chosen yet');
+});

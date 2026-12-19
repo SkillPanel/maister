@@ -7,6 +7,7 @@ import path from 'node:path';
 import { delegating, ENGINE_DIR, FIXTURES, freeze, freezePatch, readDashboard, readState, run as runScript, scratch, verb, write } from '../helpers.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
 import { parseDefinition } from '../../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
+import { parseChoice } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
 import { loadAreas } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
 import { panelOf as panelOfCheckpoint } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 
@@ -1168,4 +1169,42 @@ test('parity: every flag the skill maps names a declared input, and every input 
     if (['task_description', 'embedded', 'specification'].includes(input)) continue;
     assert.ok(flagged.has(input), `the input ${input} has no flag`);
   }
+});
+
+// Rules nobody was asked about: each proposed rule is a marked choice, asked at the brief checkpoint.
+const GUIDES = path.join(ENGINE_DIR, 'workflows');
+const guideSection = (name, from, to) => {
+  const guide = fs.readFileSync(path.join(GUIDES, name), 'utf8');
+  return guide.slice(guide.indexOf(from), guide.indexOf(to, guide.indexOf(from) + 1));
+};
+
+test('rules: the convergence guide asks each proposed rule at the brief checkpoint and never says approving adopts it', () => {
+  const guide = fs.readFileSync(path.join(GUIDES, 'product-design.md'), 'utf8');
+  const section = guideSection('product-design.md', '## `convergence`', '## `specification`');
+  assert.match(section, /asked at the brief checkpoint/);
+  assert.doesNotMatch(guide, /is adopted if you approve/);
+  assert.doesNotMatch(guide, /approving (the brief|it) adopts/);
+  assert.doesNotMatch(guide, /you have not yet chosen between/i);
+  const brief = guideSection('product-design.md', '## `brief`', '1. **Assemble');
+  assert.doesNotMatch(brief, /adopts/);
+  assert.match(brief, /asked at the brief checkpoint|asks each/);
+});
+
+test('rules: the example is a well-formed choice, the recommended way first with its reason after the dash', () => {
+  const section = guideSection('product-design.md', '## `convergence`', '## `specification`');
+  const line = /Your choice: [^`\n]*→[^`\n]*/.exec(section);
+  assert.ok(line, 'the guide shows the marked form');
+  const choice = parseChoice(line[0].replace(/<[^>]*>/g, m => m.replace(/[<>]/g, '')));
+  assert.ok(choice, 'the example reads as a choice');
+  assert.ok(choice.ways.length >= 2);
+  assert.match(section, /the design leans to it: /);
+});
+
+test('rules: an area with no recommendation takes the same form, in product design and in research', () => {
+  const design = guideSection('product-design.md', '## `convergence`', '## `specification`');
+  assert.match(design, /no recommendation[^]*?(same form|in the file's order)/);
+  const research = guideSection('research.md', '## `solution-convergence`', '## `high-level-design`');
+  assert.match(research, /Your choice: /);
+  assert.doesNotMatch(research, /you have not yet chosen between/i);
+  assert.match(research, /\{decision, by:\s+default, question_id\}/, 'the recorded default of an area with a recommendation stays');
 });
