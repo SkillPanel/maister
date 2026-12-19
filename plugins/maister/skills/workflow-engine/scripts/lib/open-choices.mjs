@@ -25,6 +25,7 @@ import { readDocument } from './document-opening.mjs';
 import { areasProducer } from './decision-areas.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
 import { closingCandidates } from './gate-brief.mjs';
+import { CHOICES_OPTION } from './interface-shapes.mjs';
 
 function isMap(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -49,6 +50,26 @@ export function isLeftOpen(item) {
 /** Whether `item` is a person's recorded answer to a choice. */
 export function isPick(item) {
   return isChoiceItem(item) && item.by === 'operator' && !Object.hasOwn(item, 'left_open') && oneLine(item.answer) !== '';
+}
+
+/**
+ * Whether a checkpoint's answer block answers its open choices and not the
+ * checkpoint: the option `choices` with `picks` or `ask_first` beside it. With
+ * neither key it names an option, which a checkpoint may really offer.
+ */
+export function isChoicesAnswer(answer) {
+  return isMap(answer) && typeof answer.option === 'string' && answer.option.trim() === CHOICES_OPTION
+    && ['picks', 'ask_first'].some(key => Object.hasOwn(answer, key));
+}
+
+/**
+ * Whether the checkpoint `gate` holds an answer to its open choices that a
+ * session folded and no write has recorded yet: the block on its summary, the
+ * run waiting on no request.
+ */
+export function holdsUnrecordedPicks(doc, gate) {
+  const entry = isMap(doc?.node_summaries) && Object.hasOwn(doc.node_summaries, gate) ? doc.node_summaries[gate] : null;
+  return isMap(entry) && isChoicesAnswer(entry.answer) && !isMap(doc.orchestrator?.gate_pending);
 }
 
 /** The run's frozen nodes, by id. */
@@ -269,6 +290,20 @@ export function correctLine(question, answer, paths) {
 export function checkLine(gate, name) {
   return 'check: when the answer contradicts screens already drawn or work already built, record it through write-state: '
     + `{"node_summaries": {"${gate}": {"decisions": [{"choice": "${name}", "redo": {"option": "<revise id>", "because": "<what no longer matches, one line>"}}]}}}`;
+}
+
+/**
+ * The lines a write prints for the choices a person asked about first:
+ * `explain: <question>` for each, then the one call that asks again with every
+ * explanation in it. `target` names the run and the checkpoint as a call's
+ * flags, `patchFile` the run's patch file as a shell reads it.
+ */
+export function explainLines(choices, { target, patchFile }) {
+  const texts = choices.map(each => `"${each.choice}": "<what each way changes and for whom, and what the document says, in a few plain sentences>"`);
+  return [
+    ...choices.map(each => `explain: ${questionShown(each.question)}`),
+    `then: write {"explanations": {${texts.join(', ')}}} to ${patchFile}, then run gate-request ${target} --choices=explained --patch-file=${patchFile}`,
+  ];
 }
 
 /** The line that asks for an explainer to be written again from the corrected documents. */

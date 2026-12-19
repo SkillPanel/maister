@@ -41,8 +41,10 @@
  *                  `next:` line the state then gives, at exit 0
  *   gate-request   --state, --patch-file (or the request as JSON on stdin);
  *                  or --state, --node [--reask | --patch-file holding the
- *                  node's question set], the request built as gate-brief
- *                  --request builds it                        the files written
+ *                  node's question set] [--choices=ask|past|explained,
+ *                  explained with its explanations in --patch-file], the
+ *                  request built as gate-brief --request builds it
+ *                                                             the files written
  *                  (the request file, the gate index and the pending marker);
  *                  a gate its guard skips is refused `gate-guard-false`, as
  *                  `gate-brief` refuses it, before anything is written; each
@@ -106,7 +108,8 @@
  *                  [--note=<revise option> | --details]; any of the last
  *                  four also [--choices=ask|past|explained], how a product
  *                  choice still open at the gate is asked, `explained`
- *                  (--ask or --json) with its explanation in --patch-file;
+ *                  (--ask, --json or --request) with its words in
+ *                  --patch-file;
  *                  with --patch-file alone (--checkpoint, --request or --ask
  *                  only) the question set a running node asks
  *                  inside itself                              the gate brief:
@@ -344,7 +347,7 @@ const VERBS = {
   // `--node` (with `--reask`, or a question set in the patch file) has the
   // verb build the request itself, as `gate-brief --request` builds it, so
   // the document never passes through the caller.
-  'gate-request': { module: 'gate.mjs', flags: ['state', 'patch-file', 'node', 'reask'] },
+  'gate-request': { module: 'gate.mjs', flags: ['state', 'patch-file', 'node', 'reask', 'choices'] },
   // An edition's preparation before a gate of a kind it lists, which the gate's
   // brief names in its `prepare it:` line. Only an edition that prepares ships
   // the module; `--check` asks it to check what the preparation left.
@@ -501,7 +504,7 @@ const USAGE = {
   'wave-start': '--plan=<implementation-plan.md> --wave=<wave number> --groups=<id>[,<id>…]',
   'group-done': '--plan=<implementation-plan.md> --groups=<id>[,<id>…] --entry-file=<plan folder>/.work-log-entry.md',
   'write-state': `--state=<orchestrator-state.yml> [--patch-file=<patch file> | the patch as JSON on stdin] [--host=<${hostsText()}>, at the freeze] [--no-open] [--next]`,
-  'gate-request': '--state=<orchestrator-state.yml> (--patch-file=<request file> | the request as JSON on stdin | --node=<gate or running node> (--reask=<revise option> | --patch-file=<the node\'s question set>))',
+  'gate-request': '--state=<orchestrator-state.yml> (--patch-file=<request file> | the request as JSON on stdin | --node=<gate or running node> (--reask=<revise option> | --patch-file=<the node\'s question set> | --choices=<ask, past or explained>, explained with --patch-file=<the explanations>))',
   'gate-prepare': '--state=<orchestrator-state.yml> --node=<gate> [--check]',
   'gate-revise': '--state=<orchestrator-state.yml> --node=<gate> --option=<revise option> [--patch-file=<note file> | the note as JSON on stdin]',
   'move-base': '--state=<orchestrator-state.yml> [--to=<commit>] [--reason=<text>]',
@@ -510,7 +513,7 @@ const USAGE = {
   'prior-context': '--state=<orchestrator-state.yml> [--background] [--node=<node>]',
   'run-context': '--state=<orchestrator-state.yml> --node=<node about to delegate>',
   'node-brief': '--state=<orchestrator-state.yml> --node=<node about to run>',
-  'gate-brief': '--state=<orchestrator-state.yml> --node=<gate, held-approval or running node> [--oneline | --json [--picker=<rich or plain>] | --checkpoint | --request [--reask=<revise option>] | --ask [--picker=<rich or plain>] [--note=<revise option> | --details]] [--choices=<ask, past or explained>, with --ask, --json, --checkpoint or --request; explained with --patch-file=<the explanation>] [--patch-file=<the node\'s question set>, with --checkpoint, --request or --ask]',
+  'gate-brief': '--state=<orchestrator-state.yml> --node=<gate, held-approval or running node> [--oneline | --json [--picker=<rich or plain>] | --checkpoint | --request [--reask=<revise option>] | --ask [--picker=<rich or plain>] [--note=<revise option> | --details]] [--choices=<ask, past or explained>, with --ask, --json, --checkpoint or --request; explained, not with --checkpoint, with --patch-file=<the explanation>] [--patch-file=<the node\'s question set>, with --checkpoint, --request or --ask]',
   'area-brief': '--state=<orchestrator-state.yml> --node=<convergence node> (--area=<area id> [--json [--picker=<rich or plain>] [--details, with --picker=rich] | --ask [--details]] | --patch-file=<patch file> [--area=<area id>…] | --check)',
   'finding-brief': '--state=<orchestrator-state.yml> --node=<reviewing node> --findings-file=<findings file in the run> [--patch-file=<patch file>]',
   'resume-check': '[--state=<orchestrator-state.yml>] [--no-open]',
@@ -1039,7 +1042,9 @@ async function runWriteState(flags) {
   if (result.ok && result.banner) result.banner = module.bannerAfterOpen(result.banner, await openAfter(flags));
   if (result.ok && result.picked) await addThen(result, flags.state);
   const code = reportWrite(result, input, 'writeRefused');
-  if (!result.ok || !flags.next || Object.hasOwn(input.document, 'workflow')) {
+  // A choice to explain first: the walk would brief the gate with the plain
+  // request, and the call printed above carries the explanations.
+  if (!result.ok || !flags.next || result.explain || Object.hasOwn(input.document, 'workflow')) {
     if (result.ok && result.next) printNext(result.next);
     return code;
   }
@@ -1049,13 +1054,15 @@ async function runWriteState(flags) {
 
 /**
  * The `then:` line of each checkpoint a write recorded a pick at (`thenLine`
- * in `lib/node-brief.mjs`), set on that pick's entry. A line that cannot be
- * built is left out: the write has landed.
+ * in `lib/node-brief.mjs`), set on that pick's entry. A checkpoint with a
+ * choice to explain first has the explained request's line instead. A line that
+ * cannot be built is left out: the write has landed.
  */
 async function addThen(result, state) {
   try {
     const thenLine = entryOf(await loadModule('node-brief.mjs'), 'thenLine', 'node-brief.mjs');
-    for (const each of result.picked) if (each.gate !== null) each.then = thenLine({ state, gate: each.gate });
+    const explained = new Set((result.explain ?? []).map(each => each.gate));
+    for (const each of result.picked) if (each.gate !== null && !explained.has(each.gate)) each.then = thenLine({ state, gate: each.gate });
   } catch {
     // The pick's own lines still print.
   }
@@ -1287,6 +1294,12 @@ function reportWrite(result, input, rules) {
       if (last && each.then) process.stdout.write(`${each.then}\n`);
     });
   }
+  // The choices a driver's answer asks about first, then the one request that
+  // explains them, after what its picks say.
+  if (result.ok && Array.isArray(result.explain) && result.explain.length) {
+    if (!result.picked?.length) process.stdout.write('\n');
+    for (const line of result.explain.flatMap(each => each.lines)) process.stdout.write(`${line}\n`);
+  }
   // A warning is not a refusal and must not read like one: the refusal contract
   // puts the code as the first stderr token, so these lines open with `warning:`
   // and name what did not happen. The dashboard is a projection of a write that
@@ -1304,8 +1317,9 @@ function reportWrite(result, input, rules) {
   const policyHash = (result.ignored || []).filter(field => field === 'orchestrator.policy_hash');
   // A node's `dir` is the freeze's, copied from the definition, once recorded.
   const frozenDirs = (result.ignored || []).filter(field => /^workflow\.nodes\.[^.]+\.dir$/.test(field));
+  const askedAgain = (result.ignored || []).filter(field => /\.asked_again$/.test(field));
   const clocked = (result.ignored || []).filter(field => !owned.includes(field) && !policyHash.includes(field)
-    && !frozenDirs.includes(field));
+    && !frozenDirs.includes(field) && !askedAgain.includes(field));
   if (clocked.length) {
     process.stderr.write(`note: ignored the supplied ${clocked.join(', ')}; the writer stamps these from its own clock\n`);
   }
@@ -1316,6 +1330,10 @@ function reportWrite(result, input, rules) {
   if (frozenDirs.length) {
     process.stderr.write(`note: ignored the supplied ${frozenDirs.join(', ')}; the freeze records a node's dir from its`
       + ' definition, so no patch changes it\n');
+  }
+  if (askedAgain.length) {
+    process.stderr.write(`note: ignored the supplied ${askedAgain.join(', ')}; it counts the times a checkpoint was asked again`
+      + ' with nothing revised, so no patch sets it\n');
   }
   if (policyHash.length) {
     process.stderr.write('note: ignored the supplied orchestrator.policy_hash; the freeze records it from the policy it applied,'
@@ -1366,6 +1384,9 @@ async function runGateRequest(flags) {
   if (flags.reask !== undefined && flags.node === undefined) {
     throw new UsageError('gate-request takes --reask only with --node: it builds the request a revise without its note is asked again with');
   }
+  if (flags.choices !== undefined && flags.node === undefined) {
+    throw new UsageError('gate-request takes --choices only with --node: it says how the request built here asks the product choices open at the gate');
+  }
   const input = flags.node === undefined ? await readInput(flags, 'the request document') : await builtRequest(flags);
   if (input === null) return EXIT.REJECTED;
   // A gate its guard skips is refused before anything else, in every edition:
@@ -1415,14 +1436,17 @@ async function runGateRequest(flags) {
  * this process with the same render, warnings and panel, as `{document, file}`
  * — the document as a parse of the printed JSON yields it, so the gate module
  * writes the bytes the two-call form writes. `file` is the patch file when it
- * holds the node's question set, deleted once the request lands, as the
- * two-call form's patch file is. A refusal of the brief is reported as
+ * holds the node's question set or the explanations of `--choices=explained`,
+ * deleted once the request lands, as the two-call form's patch file is. A
+ * refusal of the brief is reported as
  * `gate-brief` reports it and returns null: nothing is written, the set kept.
  */
 async function builtRequest(flags) {
   let questions;
   let file = null;
-  if (flags['patch-file'] !== undefined) {
+  const explanations = explanationIn(flags, 'request', 'gate-request');
+  if (explanations !== null) file = patchFileOf(flags);
+  else if (flags['patch-file'] !== undefined) {
     if (flags.reask !== undefined) {
       throw new UsageError('gate-request takes --reask or --patch-file, not both: --reask asks a gate again for the note its revise lacked, and a question set asked again in a new attempt takes --patch-file alone');
     }
@@ -1431,7 +1455,7 @@ async function builtRequest(flags) {
   }
   const module = await loadModule(VERBS['gate-brief'].module);
   const render = entryOf(module, 'gateBrief', VERBS['gate-brief'].module);
-  const result = render({ state: flags.state, node: flags.node, form: 'request', picker: 'rich', reask: flags.reask, questions });
+  const result = render({ state: flags.state, node: flags.node, form: 'request', picker: 'rich', reask: flags.reask, questions, choices: flags.choices, explanations });
   if (!result.ok) for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
   for (const warning of result.warnings || []) process.stderr.write(`warning: ${warning.message ?? warning}\n`);
   if (!result.ok) return null;
@@ -1762,7 +1786,7 @@ async function runGateBrief(flags) {
     throw new UsageError('gate-brief --ask takes --note or --details, not both: --note asks a chosen revise\'s note, --details writes out the full brief');
   }
   const explanation = explanationIn(flags, form);
-  // Beside `--choices=explained` the patch file holds the explanation, never a question set.
+  // Beside `--choices=explained` the patch file holds what is explained, never a question set.
   const setGiven = flags['patch-file'] !== undefined && explanation === null;
   // The profile shapes the in-session picker and nothing else: every other
   // form is read by a driver or a cockpit, which has no picker of this kind.
@@ -1804,7 +1828,7 @@ async function runGateBrief(flags) {
   // A gate asked with --ask is the labels-only picker, rendered and cut down
   // to the one thing the session passes on; a question set renders its own.
   const asked = (form === 'ask' && questions === undefined) || detailsAlone;
-  const result = render({ state: flags.state, node: flags.node, form: asked ? 'json' : form, picker: detailsAlone ? 'plain' : picker, reask: flags.reask, questions, choices: flags.choices, explanation });
+  const result = render({ state: flags.state, node: flags.node, form: asked ? 'json' : form, picker: detailsAlone ? 'plain' : picker, reask: flags.reask, questions, choices: flags.choices, ...(form === 'request' ? { explanations: explanation } : { explanation }) });
   // A refusal's code comes first on stderr, and a drift warning is kept after
   // it: a drifted run that also lacks a summary must still say it drifted.
   if (!result.ok) for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
@@ -1847,7 +1871,10 @@ async function runGateBrief(flags) {
   // The checkpoint and the request are documents, printed whole and nothing
   // else, so a caller can write stdout to a file as it stands.
   if (form === 'checkpoint') process.stdout.write(`${JSON.stringify(result.checkpoint, null, 2)}\n`);
-  else if (form === 'request') process.stdout.write(`${JSON.stringify(result.request, null, 2)}\n`);
+  else if (form === 'request') {
+    process.stdout.write(`${JSON.stringify(result.request, null, 2)}\n`);
+    if (explanation !== null) consumeFile(patchFileOf(flags));
+  }
   else if (form === 'oneline') process.stdout.write(result.text);
   else {
     process.stdout.write(result.text.endsWith('\n') ? result.text : `${result.text}\n`);
@@ -1861,29 +1888,36 @@ async function runGateBrief(flags) {
 const GATE_BRIEF_FORMS = ['oneline', 'json', 'checkpoint', 'request', 'ask'];
 
 /**
- * What `--choices` asks for, checked: null, or the explanation the patch file
- * holds under `explained`. The flag shapes how a gate is asked, so it goes
- * with the forms that ask one, and only an in-session question has a place for
- * an explanation.
+ * What `--choices` asks for, checked: null, or what the patch file holds under
+ * `explained` — the words for the question asked in session, or for a driven
+ * request (`form` `request`) a map from a choice's name to its words. The flag
+ * shapes how a gate is asked, so it goes with the forms that ask one, and the
+ * words go with the two that have a place for them.
  */
-function explanationIn(flags, form) {
+function explanationIn(flags, form, verb = 'gate-brief') {
   if (flags.choices === undefined) return null;
-  if (!CHOICE_WAYS.includes(flags.choices)) throw new UsageError(`gate-brief --choices takes ${CHOICE_WAYS.slice(0, -1).join(', ')} or ${CHOICE_WAYS.at(-1)}, not "${flags.choices}"`);
+  if (!CHOICE_WAYS.includes(flags.choices)) throw new UsageError(`${verb} --choices takes ${CHOICE_WAYS.slice(0, -1).join(', ')} or ${CHOICE_WAYS.at(-1)}, not "${flags.choices}"`);
   if (!['ask', 'json', 'checkpoint', 'request'].includes(form) || flags.note !== undefined) {
     throw new UsageError('gate-brief takes --choices only with --ask, --json, --checkpoint or --request, and never beside --note: it says how a product choice still open at the gate is asked');
   }
   if (flags.choices !== 'explained') {
-    if (flags['patch-file'] !== undefined) throw new UsageError(`gate-brief --choices=${flags.choices} takes no --patch-file: only --choices=explained reads one, the explanation`);
+    if (flags['patch-file'] !== undefined) throw new UsageError(`${verb} --choices=${flags.choices} takes no --patch-file: only --choices=explained reads one, what to explain`);
     return null;
   }
-  if ((form !== 'ask' && form !== 'json') || flags.details === true) throw new UsageError('gate-brief takes --choices=explained only with --ask or --json, never beside --details: the explanation goes into the question asked in session');
-  if (flags['patch-file'] === undefined) throw new UsageError('gate-brief --choices=explained needs --patch-file: the file holds {"explanation": "<what each way changes and for whom>"}');
+  if (form === 'checkpoint' || flags.details === true) throw new UsageError('gate-brief takes --choices=explained only with --ask, --json or --request, never beside --details: the words go into the question asked in session or into a driven request');
+  const driven = form === 'request';
+  const [key, shape, what] = driven
+    ? ['explanations', '{"explanations": {"<a choice\'s name>": "<what each way changes and for whom>"}}', 'one text for each choice named']
+    : ['explanation', '{"explanation": "<what each way changes and for whom>"}', 'the words to show'];
+  if (flags['patch-file'] === undefined) throw new UsageError(`${verb} --choices=explained needs --patch-file: the file holds ${shape}`);
   const held = parseDocument(readFileText(patchFileOf(flags), 'the explanation', UsageError), 'the explanation in the patch file');
-  const keys = held !== null && typeof held === 'object' && !Array.isArray(held) ? Object.keys(held) : [];
-  if (keys.length !== 1 || typeof held.explanation !== 'string' || held.explanation.trim() === '') {
-    throw new UsageError('gate-brief --choices=explained reads a patch file holding "explanation" alone, the words to show: {"explanation": "<what each way changes and for whom>"}');
+  const isMap = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const given = isMap(held) && Object.keys(held).length === 1 ? held[key] : undefined;
+  const texts = !driven ? [given] : isMap(given) ? Object.values(given) : [];
+  if (texts.length === 0 || !texts.every(text => typeof text === 'string' && text.trim() !== '')) {
+    throw new UsageError(`${verb} --choices=explained reads a patch file holding "${key}" alone, ${what}: ${shape}`);
   }
-  return held.explanation;
+  return given;
 }
 
 /** The option `id` of the question a gate is asked with, one it only names included, or undefined. */

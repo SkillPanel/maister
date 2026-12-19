@@ -71,7 +71,7 @@ import fs from 'node:fs';
 
 import { CLASSES, FAMILY_REASON, RAISED_BY, VERDICT, declaredIdOf, familyChoice, gateChoice, questionOutcome, triageUnder } from './policy.mjs';
 import { closedBy, guideRows } from './graph.mjs';
-import { attemptNumber, oneLine } from './items.mjs';
+import { attemptNumber, oneLine, revisionAttempt } from './items.mjs';
 
 /** The reserved closing checkpoint's id. */
 export const HELD_APPROVAL = 'held-approval';
@@ -695,7 +695,7 @@ export function startedSubrun(entry) {
  * own revises (`reruns`) already re-runs, whose stretch holds no sub-run that
  * has started (`startedSubrun`), and whose id is none of the gate's own
  * options (`offered`, plus the frozen `reruns` and `sets` keys). None once the
- * gate's revisions are spent (`REVISION_CEILING`, counted on its attempt).
+ * gate's revisions are spent (`REVISION_CEILING`, counted by `revisionAttempt`).
  * The stretch is the gate's own revise stretch from the owning node: that node,
  * every node behind the gate whose needs reach it, and the gate.
  */
@@ -703,8 +703,7 @@ export function gateHeldRevises(doc, gate, { offered = [] } = {}) {
   const nodes = isMap(doc?.workflow?.nodes) ? doc.workflow.nodes : {};
   const entry = Object.hasOwn(nodes, gate) && isMap(nodes[gate]) ? nodes[gate] : null;
   if (entry === null || entry.kind !== 'gate') return [];
-  const attempt = Number(entry.attempt);
-  if (Number.isInteger(attempt) && attempt > REVISION_CEILING) return [];
+  if (revisionAttempt(entry) > REVISION_CEILING) return [];
   const owners = [...new Set(outstandingHeld(doc).map(each => each.node))];
   if (!owners.length) return [];
   const needsOf = id => (Object.hasOwn(nodes, id) && isMap(nodes[id]) && Array.isArray(nodes[id].needs) ? nodes[id].needs.map(String) : []);

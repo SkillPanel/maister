@@ -2,13 +2,19 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 
-import { ENGINE, FIXTURES, freeze, run as runScript, scratch } from '../helpers.mjs';
+import { ENGINE, FIXTURES, freeze, landedRequest, readState, run as runScript, scratch, suspendingEngine } from '../helpers.mjs';
+import { refreshIndex } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-index.mjs';
+import { picksAt, runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 import { CHECKPOINT_OPEN_RISK, GATE_REQUEST, REQUEST_CHOICE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/interface-shapes.mjs';
 
 // What a driver is told of an open product choice: the gate's request carries
 // the choice as data beside the options, none of them recommended, and opens
-// with the first sentence of the document the checkpoint is about.
+// with the first sentence of the document the checkpoint is about. And what a
+// driver sends back: the five folding steps of `references/gates.md`, *A
+// checkpoint answered with picks*, replayed with file edits, then the write
+// that turns the block into recorded answers.
 
 const GATE = 'review-approval';
 const QUESTION = 'Can a book that is lent out join the reading queue?';
@@ -74,4 +80,429 @@ test('the request opens with the document, names the first risk that is no choic
   // No document, or one with no opening: the checkpoint's own headline.
   assert.deepEqual(said(requestWith(t)), { opening: 'Reviewed the guide.' });
   assert.deepEqual(said(requestWith(t, { text: '# Guide\n\nJust words.\n' })), { opening: 'Reviewed the guide.' });
+});
+
+// ---------------------------------------------------------------------------
+// the answer a driver sends back
+// ---------------------------------------------------------------------------
+
+const SECOND = 'Who may remove a book?';
+const SECOND_CHOICE = `Your choice: ${SECOND} → Its owner | Anyone`;
+const THIRD = 'How long may a book be lent?';
+const THIRD_CHOICE = `Your choice: ${THIRD} → Two weeks | No limit`;
+const MARKED = `# Draft\n\n## TL;DR\nYou get a queue.\n\n## Open Questions / Risks\n- ${[CHOICE, SECOND_CHOICE, THIRD_CHOICE].join('\n- ')}\n`;
+const WHO = { answered_by: 'dana', at: '2026-01-05T09:05:00Z', via: 'cockpit' };
+
+const entryAt = (run, gate = GATE) => readState(run).workflow.nodes[gate];
+const countsAt = (run, gate = GATE) => [entryAt(run, gate).status, entryAt(run, gate).attempt, entryAt(run, gate).asked_again];
+const namesOf = run => runChoices(readState(run)).map(each => each.choice);
+const patchFile = run => path.join(run.dir, '.state-patch.json');
+
+/** One engine call that must land, under `engine`. */
+function call(engine, args, stdin) {
+  const result = runScript(engine, args, stdin);
+  assert.equal(result.code, 0, `${args[0]}: ${result.stderr}`);
+  return result;
+}
+
+const write = (engine, run, patch) => call(engine, ['write-state', `--state=${run.state}`], patch);
+
+/** The review loop under a driver that suspends, at its first checkpoint, three choices marked in its draft; `definition` edits the definition. */
+function driven(t, engine, { text = MARKED, definition = source => source } = {}) {
+  const run = scratch(t);
+  const dir = path.join(run.root, 'definitions');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'driven.yml'), `${definition(fs.readFileSync(path.join(FIXTURES, 'definitions/revise.yml'), 'utf8'))}document_kinds:\n  draft: {doc: document}\n`);
+  fs.copyFileSync(path.join(FIXTURES, 'definitions/revise.md'), path.join(dir, 'driven.md'));
+  freeze(run, { definition: path.join(dir, 'driven.yml'), orchestrator: { driver: { kind: 'cockpit', cwd: '/work' } } });
+  fs.mkdirSync(path.join(run.dir, 'outputs'), { recursive: true });
+  fs.writeFileSync(path.join(run.dir, 'outputs/draft.md'), text);
+  closeDraft(engine, run);
+  return run;
+}
+
+/** The steps before the first checkpoint, recorded. */
+function closeDraft(engine, run) {
+  write(engine, run, { nodes: { draft: { status: 'completed', values: { needs_figures: false } } }, node_summaries: { draft: { summary: 'Drafted.' } } });
+  if (entryAt(run, 'figures').status !== 'skipped') write(engine, run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
+  write(engine, run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.' } } });
+}
+
+/** Suspends the run on `gate`; returns the request as built, its file left as a driver's edition writes one. */
+function suspend(engine, run, { gate = GATE, flags = [] } = {}) {
+  call(engine, ['gate-request', `--state=${run.state}`, `--node=${gate}`, ...flags]);
+  const request = landedRequest(run, gate);
+  fs.writeFileSync(requestFile(run, gate), ['version: 1', `node: ${gate}`, 'kind: approval', `question: "${request.question}"`, 'options:',
+    ...request.options.map(option => `  - {id: ${option.id}, label: "${option.label}"}`), 'asked_at: "2026-01-05T09:00:00Z"', 'answer: null', ''].join('\n'));
+  refreshIndex(run.dir);
+  return request;
+}
+
+const requestFile = (run, gate = GATE) => path.join(run.dir, 'gates', `${gate}.request.yml`);
+
+/** The lines of an answer block, every text value quoted, `indent` deep. */
+function blockLines(block, indent) {
+  const pad = ' '.repeat(indent);
+  return Object.entries(block).flatMap(([key, value]) => {
+    if (Array.isArray(value)) return [`${pad}${key}: [${value.map(each => JSON.stringify(each)).join(', ')}]`];
+    if (value !== null && typeof value === 'object') return [`${pad}${key}:${Object.keys(value).length ? '' : ' {}'}`, ...blockLines(value, indent + 2)];
+    return [`${pad}${key}: ${JSON.stringify(value)}`];
+  });
+}
+
+const edit = (file, change) => fs.writeFileSync(file, change(fs.readFileSync(file, 'utf8')));
+
+/** Step 1 of the passage, as a session reads it: why the answer is refused, or null. */
+function refusedBefore(request, { option, picks = {}, ask_first: first = [] }) {
+  const asked = new Map(request.choices.map(each => [each.choice, each.ways.map(way => way.id)]));
+  const names = Object.keys(picks);
+  if (option !== 'choices') return names.length || first.length ? 'beside another option' : null;
+  if (!names.length && !first.length) return 'neither';
+  if (![...names, ...first].every(name => asked.has(name))) return 'unknown name';
+  if (names.some(name => typeof picks[name] === 'string' && !asked.get(name).includes(picks[name]))) return 'unknown way';
+  return names.some(name => first.includes(name)) ? 'in both' : null;
+}
+
+/** Steps 2 to 5, in the passage's order, each written as a session writes it with editor tools. */
+const STEPS = {
+  2: (run, block, gate) => edit(requestFile(run, gate), text => `${text.slice(0, text.search(/^answer:/m))}answer:\n${blockLines(block, 2).join('\n')}\n`),
+  3: (run, block, gate) => edit(run.state, text => {
+    const at = text.indexOf('\nnode_summaries:');
+    const lines = `    answer:\n${blockLines(block, 6).join('\n')}\n`;
+    const summaries = text.slice(at).replace(/^ {4}answer:\n(?: {6}.*\n)*/m, '');
+    const head = `\n  ${gate}:\n`;
+    return text.slice(0, at) + (summaries.includes(head) ? summaries.replace(head, () => head + lines) : `${summaries}  ${gate}:\n${lines}`);
+  }),
+  4: (run, block, gate) => edit(run.state, text => text.replace(new RegExp(`^    ${gate}: \\{.*$`, 'm'), line => {
+    if (line.includes('status: pending')) return line;
+    const held = key => Number(new RegExp(`\\b${key}: (\\d+)`).exec(line)?.[1] ?? (key === 'attempt' ? 1 : 0));
+    const counts = `status: pending, attempt: ${held('attempt') + 1}, asked_again: ${held('asked_again') + 1}`;
+    return line.replace(/, (?:attempt|asked_again): \d+/g, '').replace(/status: \w+/, counts);
+  })),
+  5: run => edit(run.state, text => text.replace(/^ {2}gate_pending: .*$(?:\n {4}.*$)*/m, '  gate_pending: null')),
+};
+
+/** One pass over the folding steps, up to `last`; a pass over a run whose marker is null writes nothing. */
+function fold(run, request, block, { last = 5, gate = GATE } = {}) {
+  assert.equal(refusedBefore(request, block), null);
+  if (readState(run).orchestrator.gate_pending === null) return 'GATE-ALREADY-ANSWERED';
+  for (const step of [2, 3, 4, 5].filter(each => each <= last)) STEPS[step](run, block, gate);
+  return 'folded';
+}
+
+const revalidate = (engine, run) => call(engine, ['write-state', `--state=${run.state}`, '--next'], {});
+const picksBlock = (picks, more = {}) => ({ option: 'choices', ...(picks === null ? {} : { picks }), ...more, ...WHO });
+const recorded = (run, gate = GATE) => picksAt(readState(run), gate).map(item => [item.choice, item.way, item.answer]);
+
+test('several picks, one in own words, are recorded with the driver\'s name and time, and the second request asks for approval', t => {
+  const engine = suspendingEngine(t);
+  const run = driven(t, engine);
+  const request = suspend(engine, run);
+  const [one, two, three] = namesOf(run);
+  assert.deepEqual(request.choices.map(each => each.choice), [one, two, three]);
+  assert.ok(request.options.every(option => !option.recommended));
+
+  const block = picksBlock({ [one]: 'way-1', [two]: { other: 'Its owner, or me: "the admin"' }, [three]: 'way-2' }, { actor: { kind: 'person', id: 'dana' }, grants: ['x'] });
+  fold(run, request, block);
+  const printed = revalidate(engine, run).stdout;
+  assert.deepEqual(picksAt(readState(run), GATE)[0], {
+    decision: `${QUESTION} Yes`, by: 'operator', choice: NAME, question: QUESTION, way: 'way-1', answer: 'Yes', node: 'draft', ...WHO, actor: { kind: 'person', id: 'dana' },
+  });
+  assert.deepEqual(recorded(run).slice(1), [[two, undefined, 'Its owner, or me: "the admin"'], [three, 'way-2', 'No limit']]);
+  const summary = readState(run).node_summaries[GATE];
+  assert.ok(!Object.hasOwn(summary, 'answer'), 'the block is gone');
+  assert.ok(summary.decisions.every(item => !Object.hasOwn(item, 'option')), 'the checkpoint is not answered');
+  assert.deepEqual(countsAt(run), ['pending', 2, 1]);
+  assert.match(printed, new RegExp(`^chosen: ${QUESTION.replace('?', '\\?')} Yes\\ncorrect: outputs/draft\\.md — `, 'm'));
+  assert.equal(printed.split('\n').filter(line => line.startsWith('then: node-brief ')).length, 1);
+  assert.doesNotMatch(printed, /^explain:/m);
+
+  const again = suspend(engine, run);
+  assert.ok(!Object.hasOwn(again, 'choices'));
+  assert.deepEqual(again.options.filter(option => option.recommended).map(option => option.id), ['publish-draft']);
+  assert.deepEqual(again.context.checkpoint.picks.map(each => each.answer), ['Yes', 'Its owner, or me: "the admin"', 'No limit']);
+});
+
+test('each name in ask_first is explained in the next request, nothing recorded for it, and the call goes only with its file', t => {
+  const engine = suspendingEngine(t);
+  const run = driven(t, engine);
+  const request = suspend(engine, run);
+  const [one, two, three] = namesOf(run);
+  fold(run, request, picksBlock({ [three]: 'way-1' }, { ask_first: [one, two] }));
+  const result = revalidate(engine, run);
+  const lines = result.stdout.split('\n');
+  const at = lines.indexOf(`explain: ${QUESTION}`);
+  assert.ok(at > lines.findIndex(line => line.startsWith('chosen: ')), 'after the pick\'s own lines');
+  assert.equal(lines[at + 1], `explain: ${SECOND}`);
+  const target = `gate-request --state=${run.state} --node=${GATE} --choices=explained --patch-file=${patchFile(run)}`;
+  assert.ok(lines[at + 2].startsWith(`then: write {"explanations": {"${one}": "<`) && lines[at + 2].includes(`"${two}": "<`) && lines[at + 2].endsWith(`, then run ${target}`), lines[at + 2]);
+  assert.equal(lines.filter(line => line.startsWith('then: ')).length, 1, 'one call goes on');
+  assert.doesNotMatch(result.stdout, /^## Gate/m, 'no brief prints another call');
+  assert.deepEqual(recorded(run), [[three, 'way-1', 'Two weeks']]);
+
+  const refused = (flags, file, code, pattern) => {
+    if (file !== null) fs.writeFileSync(patchFile(run), file);
+    const before = fs.readFileSync(run.state, 'utf8');
+    const answer = runScript(engine, ['gate-request', `--state=${run.state}`, ...flags]);
+    assert.equal(answer.code, code, answer.stdout + answer.stderr);
+    assert.match(answer.stderr, pattern);
+    assert.equal(fs.readFileSync(run.state, 'utf8'), before);
+  };
+  const named = [`--node=${GATE}`, '--choices=explained', `--patch-file=${patchFile(run)}`];
+  refused(['--choices=ask'], '{}', 2, /--choices only with --node/);
+  refused([`--node=${GATE}`, '--choices=later'], null, 2, /--choices takes ask, past or explained/);
+  refused([`--node=${GATE}`, '--choices=explained'], null, 2, /needs --patch-file/);
+  refused(named, '{"explanation": "Words."}', 2, /"explanations" alone/);
+  refused(named, `{"explanations": {"${one}": " "}}`, 2, /"explanations" alone/);
+  refused(named, '{"explanations": {"choice-nobody-asked-12345678": "Words."}}', 1, /^state-choice-unknown: .*choice-nobody-asked-12345678/);
+
+  fs.writeFileSync(patchFile(run), JSON.stringify({ explanations: { [one]: 'Yes keeps the\nbook "waiting".', [two]: 'Its owner alone, or anyone.' } }));
+  const next = suspend(engine, run, { flags: named.slice(1) });
+  assert.deepEqual(next.choices.map(each => [each.choice, each.explanation]), [[one, 'Yes keeps the book \'waiting\'.'], [two, 'Its owner alone, or anyone.']]);
+  assert.deepEqual(next.choices.flatMap(each => Object.keys(each)).filter(key => !Object.hasOwn(REQUEST_CHOICE, key)), []);
+  assert.ok(next.options.every(option => !option.recommended));
+  assert.ok(!fs.existsSync(patchFile(run)), 'the file is used up');
+});
+
+test('a session that ends after any folding step, then a second identical one, counts and records everything once', t => {
+  const engine = suspendingEngine(t);
+  for (const last of [1, 2, 3, 4, 5]) {
+    const run = driven(t, engine);
+    const request = suspend(engine, run);
+    const [one, two] = namesOf(run);
+    const block = picksBlock({ [one]: 'way-1', [two]: 'way-2' });
+    fold(run, request, block, { last });
+    if (last < 5) {
+      // A write that lands before the marker is null leaves the block to the pass that clears it.
+      write(engine, run, { node_summaries: { review: { summary: 'Reviewed twice.' } } });
+      assert.deepEqual(recorded(run), [], `after step ${last}`);
+      assert.equal(fold(run, request, block), 'folded');
+    }
+    assert.equal(fold(run, request, block), 'GATE-ALREADY-ANSWERED');
+    // Until a write records the block, the checkpoint is not asked again: the person has answered.
+    for (const args of [['gate-request', `--state=${run.state}`, `--node=${GATE}`], ['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--request']]) {
+      const early = runScript(engine, args);
+      assert.equal(early.code, 1);
+      assert.match(early.stderr, /^gate-brief-not-askable: .*write-state --state=\S+ --next/);
+    }
+    // Any later write records it, and one more finds nothing to do.
+    write(engine, run, { node_summaries: { review: { summary: 'Reviewed again.' } } });
+    assert.deepEqual(recorded(run), [[one, 'way-1', 'Yes'], [two, 'way-2', 'Anyone']], `after step ${last}`);
+    assert.deepEqual(countsAt(run), ['pending', 2, 1], `after step ${last}`);
+    const held = readState(run).node_summaries[GATE];
+    assert.doesNotMatch(revalidate(engine, run).stdout, /^chosen:/m);
+    assert.deepEqual(readState(run).node_summaries[GATE], held);
+    assert.equal(fold(run, request, block), 'GATE-ALREADY-ANSWERED');
+  }
+});
+
+test('a plain continue from an older driver leaves every choice open, with who and when', t => {
+  const engine = suspendingEngine(t);
+  const run = driven(t, engine);
+  suspend(engine, run);
+  STEPS[2](run, { option: 'publish-draft', ...WHO }, GATE);
+  edit(run.state, text => `${text.replace(new RegExp(`^( {4}${GATE}: \\{.*status: )\\w+`, 'm'), '$1completed')}  ${GATE}:\n    answer: "publish-draft"\n`);
+  STEPS[5](run);
+  revalidate(engine, run);
+  const items = readState(run).node_summaries[GATE].decisions;
+  assert.equal(items[0].option, 'publish-draft');
+  assert.deepEqual(items.slice(1).map(item => [item.decision, item.left_open, item.answered_by, item.at]),
+    [QUESTION, SECOND, THIRD].map(question => [`Left open: ${question}`, true, WHO.answered_by, WHO.at]));
+  assert.deepEqual(runChoices(readState(run)).map(each => each.state), ['left-open', 'left-open', 'left-open']);
+});
+
+test('after two picks the first revise is revision 1 with ten left, and no patch sets the count it rests on', t => {
+  const engine = suspendingEngine(t);
+  const run = driven(t, engine);
+  for (const name of namesOf(run).slice(0, 2)) {
+    fold(run, suspend(engine, run), picksBlock({ [name]: 'way-1' }));
+    revalidate(engine, run);
+  }
+  assert.deepEqual(countsAt(run), ['pending', 3, 2]);
+  const oneline = () => call(engine, ['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--oneline']).stdout;
+  assert.match(oneline(), /revise: send-back reruns=draft revision=1\/10/);
+
+  const sent = write(engine, run, { nodes: { [GATE]: { asked_again: 9 } } });
+  assert.match(sent.stderr, new RegExp(`^note: ignored the supplied workflow\\.nodes\\.${GATE}\\.asked_again; `, 'm'));
+  assert.deepEqual(countsAt(run), ['pending', 3, 2]);
+
+  const revise = () => runScript(engine, ['gate-revise', `--state=${run.state}`, `--node=${GATE}`, '--option=send-back'], { note: 'Tighten the intro' });
+  const first = revise();
+  assert.equal(first.code, 0, first.stderr);
+  const decision = readState(run).node_summaries[GATE].decisions.find(item => item.option === 'send-back');
+  assert.equal(decision.attempt, 1);
+  assert.deepEqual(countsAt(run), ['pending', 4, 2], 'the reset keeps the count');
+  assert.deepEqual(recorded(run).map(([, way]) => way), ['way-1', 'way-1']);
+  closeDraft(engine, run);
+  assert.match(oneline(), /revision=2\/10/);
+
+  // Ten revises, whatever the picks between them: the tenth lands, the eleventh does not.
+  edit(run.state, text => text.replace(new RegExp(`^( {4}${GATE}: \\{.*attempt: )4`, 'm'), '$112'));
+  assert.match(oneline(), /revision=10\/10/);
+  const tenth = revise();
+  assert.equal(tenth.code, 0, tenth.stderr);
+  closeDraft(engine, run);
+  assert.doesNotMatch(oneline(), /revise: send-back/);
+  const eleventh = revise();
+  assert.equal(eleventh.code, 1);
+  assert.match(eleventh.stderr, /^revise-budget-exhausted: /);
+});
+
+const DRAWN = 'direction-approval';
+const DIRECTIONS = `name: directions
+version: 1
+nodes:
+  alternatives:
+    uses: direct:alternatives
+    needs: []
+    outputs:
+      artifacts: {alternatives: analysis/alternatives.md, decision_areas: analysis/decision-areas.json}
+  sketches:
+    uses: direct:sketches
+    needs: [alternatives]
+    outputs:
+      artifacts: {mockups: analysis/mockups}
+  ${DRAWN}:
+    type: gate
+    needs: [alternatives, sketches]
+    ask: "Which direction should the brief build on?"
+    options:
+      choose-direction: {effect: continue, marks: direction}
+      comment-on-screen: {effect: revise, reruns: sketches, turn: comment}
+      stop-design: stop
+`;
+
+/** A run at a gate that chooses a direction, two of them drawn as v001, a product choice open. */
+function drawn(t, engine) {
+  const run = scratch(t, { type: 'product-design', name: '2026-01-05-directions' });
+  const file = (name, text) => {
+    fs.mkdirSync(path.dirname(path.join(run.dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(run.dir, name), text);
+  };
+  file('defs/directions.yml', DIRECTIONS);
+  file('defs/directions.md', '# Directions\n\n## `alternatives`\n\nWrite.\n\n## `sketches`\n\nDraw.\n');
+  const ids = [['calm', 'Calm list'], ['bold', 'Bold board']];
+  const version = (name, parent, changed) => {
+    file(`analysis/mockups/versions/${name}/index.html`, '<!doctype html>\n');
+    file(`analysis/mockups/versions/${name}/manifest.json`, JSON.stringify({
+      version: name, screens: ids.map(([id, title]) => ({ slug: `${id}-main`, title: `${title} screen`, changed: changed.includes(`${id}-main`) })),
+      areas: [{ id: 'direction', title: 'Direction', options: ids.map(([id, title]) => ({ id, title, screens: [`${id}-main`] })) }],
+    }));
+    return { version: name, created: '2026-01-05T08:00:00Z', note: name, parent, changed };
+  };
+  const index = versions => file('analysis/mockups/versions/index.json', JSON.stringify({ latest: versions.at(-1).version, versions }));
+  // The definition lives beside the project, not in the run it freezes.
+  fs.renameSync(path.join(run.dir, 'defs'), path.join(run.root, 'defs'));
+  fs.rmSync(run.dir, { recursive: true, force: true });
+  freeze(run, { definition: path.join(run.root, 'defs/directions.yml'), orchestrator: { driver: { kind: 'cockpit', cwd: '/work' } } });
+  const markdown = '# Directions\n\nBoth, whole.\n';
+  file('analysis/alternatives.md', markdown);
+  file('analysis/decision-areas.json', JSON.stringify({
+    version: 1, source: { path: 'analysis/alternatives.md', sha256: createHash('sha256').update(markdown).digest('hex') },
+    areas: [{
+      id: 'direction', area: 'Direction', question: 'Which whole direction should the screens take?', why: 'Every later rule follows.', directions: true,
+      recommendation: { alternative: 'calm', reason: 'Fewest steps' },
+      alternatives: ids.map(([id, title]) => ({ id, title, description: `${title} as the whole screen.`, pros: ['Plain'], cons: ['Less'], key_pro: 'Plain', key_con: 'Less' })),
+    }],
+  }));
+  const first = version('v001', null, []);
+  index([first]);
+  write(engine, run, { nodes: { alternatives: { status: 'completed' } }, node_summaries: { alternatives: { summary: 'Written.', risks: [CHOICE] } } });
+  write(engine, run, { nodes: { sketches: { status: 'completed' } }, node_summaries: { sketches: { summary: 'Drawn.' } } });
+  return { run, redraw: () => index([first, version('v002', 'v001', ['calm-main'])]) };
+}
+
+test('after a drawing round and a pick, the question still names what the round drew', t => {
+  const engine = suspendingEngine(t);
+  const { run, redraw } = drawn(t, engine);
+  call(engine, ['gate-revise', `--state=${run.state}`, `--node=${DRAWN}`, '--option=comment-on-screen'], { note: 'Bigger words.' });
+  redraw();
+  write(engine, run, { nodes: { sketches: { status: 'completed' } }, node_summaries: { sketches: { summary: 'Drawn again.' } } });
+  const headline = 'Drawn again for your comment: Calm list screen in Calm list.';
+  const request = suspend(engine, run, { gate: DRAWN });
+  assert.equal(request.context.checkpoint.headline, headline);
+
+  fold(run, request, picksBlock({ [NAME]: 'way-2' }), { gate: DRAWN });
+  revalidate(engine, run);
+  assert.deepEqual(countsAt(run, DRAWN), ['pending', 3, 1]);
+  const again = suspend(engine, run, { gate: DRAWN });
+  assert.ok(!Object.hasOwn(again, 'choices'));
+  assert.equal(again.context.checkpoint.headline, headline);
+});
+
+test('a block that breaks its shape is refused with nothing written, and a real option named choices is answered by it', t => {
+  const engine = suspendingEngine(t);
+  const refusals = run => {
+    const [one, two] = namesOf(run);
+    return [
+      [picksBlock(null), 'state-gate-answer-invalid'],
+      [picksBlock({}, { ask_first: [] }), 'state-gate-answer-invalid'],
+      [picksBlock({ [one]: 'way-1' }, { ask_first: [one] }), 'state-gate-answer-invalid'],
+      [{ ...picksBlock({ [one]: 'way-1' }), option: 'publish-draft' }, 'state-gate-answer-invalid'],
+      [picksBlock({ [one]: ['way-1'] }), 'state-gate-answer-invalid'],
+      [picksBlock({ [one]: 'way-1', [two]: 'way-9' }), 'state-choice-unknown'],
+      [picksBlock(null, { ask_first: ['choice-nobody-asked-12345678'] }), 'state-choice-unknown'],
+    ];
+  };
+  const count = 7;
+  for (let index = 0; index < count; index += 1) {
+    const run = driven(t, engine);
+    const request = suspend(engine, run);
+    const [block, code] = refusals(run)[index];
+    assert.notEqual(Array.isArray(Object.values(block.picks ?? {})[0]) ? 'a list' : refusedBefore(request, block), null, 'the session refuses it first');
+    for (const step of [2, 3, 4, 5]) STEPS[step](run, block, GATE);
+    const before = fs.readFileSync(run.state, 'utf8');
+    const result = runScript(engine, ['write-state', `--state=${run.state}`, '--next'], {});
+    assert.equal(result.code, 1, `${JSON.stringify(block)}: ${result.stdout}`);
+    assert.match(result.stderr, new RegExp(`^${code}: `));
+    assert.equal(fs.readFileSync(run.state, 'utf8'), before);
+  }
+
+  // The same block in a patch is taken only beside the request it answers.
+  const patched = driven(t, engine);
+  const [one] = namesOf(patched);
+  const send = () => runScript(engine, ['write-state', `--state=${patched.state}`], { node_summaries: { [GATE]: { answer: picksBlock({ [one]: 'way-1' }) } } });
+  assert.match(send().stderr, /^state-choice-unknown: /);
+  const request = suspend(engine, patched);
+  STEPS[2](patched, picksBlock({ [one]: 'way-1' }), GATE);
+  STEPS[5](patched);
+  assert.equal(send().code, 0);
+  assert.deepEqual(recorded(patched), [[one, 'way-1', 'Yes']]);
+  assert.ok(request.choices.length);
+
+  // A checkpoint that really offers an option named `choices`.
+  const real = { definition: source => source.replaceAll('publish-draft', 'choices') };
+  const named = driven(t, engine, real);
+  suspend(engine, named);
+  for (const step of [2, 3]) STEPS[step](named, { option: 'choices', ...WHO }, GATE);
+  edit(named.state, text => text.replace(new RegExp(`^( {4}${GATE}: \\{.*status: )\\w+`, 'm'), '$1completed'));
+  STEPS[5](named);
+  revalidate(engine, named);
+  assert.equal(readState(named).node_summaries[GATE].decisions[0].option, 'choices');
+  assert.equal(entryAt(named).status, 'completed');
+  const picked = driven(t, engine, real);
+  fold(picked, suspend(engine, picked), picksBlock({ [one]: 'way-1' }));
+  revalidate(engine, picked);
+  assert.deepEqual(recorded(picked), [[one, 'way-1', 'Yes']]);
+  assert.equal(entryAt(picked).status, 'pending');
+});
+
+test('a session started again finds the correction a pick owes, and the brief says it before the next request', t => {
+  const engine = suspendingEngine(t);
+  const run = driven(t, engine);
+  const [one] = namesOf(run);
+  fold(run, suspend(engine, run), picksBlock({ [one]: 'way-1' }));
+  revalidate(engine, run);
+  const report = JSON.parse(call(engine, ['resume-check', `--state=${run.state}`]).stdout);
+  assert.ok(!Object.hasOwn(report, 'gate') && !Object.hasOwn(report, 'unfolded_answer'));
+  assert.deepEqual(report.choices_owed.map(each => [each.choice, each.answer, each.documents]), [[one, 'Yes', ['outputs/draft.md']]]);
+  assert.ok(report.next.startsWith('correct: outputs/draft.md — '), report.next);
+  const brief = call(engine, ['node-brief', `--state=${run.state}`, `--node=${GATE}`]).stdout;
+  const [correct, ask] = ['\ncorrect: outputs/draft.md — ', '\nask it: gate-request '].map(line => brief.indexOf(line));
+  assert.ok(correct >= 0 && correct < ask, brief);
+
+  // Corrected, it is owed no longer, and the request asks the two that are left.
+  edit(path.join(run.dir, 'outputs/draft.md'), text => text.replace(`- ${CHOICE}\n`, ''));
+  assert.ok(!Object.hasOwn(JSON.parse(call(engine, ['resume-check', `--state=${run.state}`]).stdout), 'choices_owed'));
+  assert.deepEqual(suspend(engine, run).choices.map(each => each.question), [SECOND, THIRD]);
 });

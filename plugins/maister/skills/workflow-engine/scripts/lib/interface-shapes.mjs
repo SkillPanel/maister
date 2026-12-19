@@ -279,15 +279,24 @@ export const GATE_MARK = {
   remarks: { type: 'array', required: false, items: { type: 'string' } },
 };
 
+/** The word an answer block gives as its `option` when it answers open product choices rather than the gate. */
+export const CHOICES_OPTION = 'choices';
+
 /**
  * A gate's answer block, as the answer file holds it under `answer`: the
  * option picked, the note sent with it, and the mark a marking continue takes.
- * Provenance rides beside it as on every answer and is not part of this shape.
+ * With the option `choices` it answers the request's open choices instead:
+ * `picks`, a choice's name to a way's id or to `{other: <own words>}`, and
+ * `ask_first`, the names to explain before they are answered, one of the two
+ * at least. Provenance rides beside it as on every answer and is not part of
+ * this shape.
  */
 export const GATE_ANSWER = {
   option: text,
   note: optionalText,
   mark: { type: 'object', required: false, keys: GATE_MARK },
+  picks: { type: 'object', required: false },
+  ask_first: { type: 'array', required: false, items: { type: 'string' } },
 };
 
 /** A change to a whole question set, as an answer block carries it: the person's note, nothing else. */

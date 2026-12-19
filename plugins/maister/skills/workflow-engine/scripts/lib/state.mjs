@@ -81,7 +81,7 @@ import { scanState, unansweredRequests } from '../../../../lib/state-scan.mjs';
 // regenerating it only when the *next* gate is asked left every run's final
 // gate reading `pending` forever. The renderer is a separate module so the gate
 // writer can import it without a cycle.
-import { ASK_RESULT, ASK_RESULT_USED } from './ask-record.mjs';
+import { ASK_RESULT, ASK_RESULT_USED, gateTarget } from './ask-record.mjs';
 import { syncIndex, INDEX_FILE, REQUEST_SUFFIX } from './gate-index.mjs';
 // The one state reader. This module carried a private `isPlainObject` until the
 // reader was extracted; two copies of the same predicate is the drift that
@@ -100,7 +100,7 @@ import { foldStages, resolveStages, stageLayers } from './stages.mjs';
 import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, listableGate, locateWorkflow, markingContinueOf, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
-import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, isChoiceItem, isLeftOpen, isPick, knownChoices, rebuildLine, runChoices, settlements } from './open-choices.mjs';
+import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
@@ -111,7 +111,7 @@ import { frozenSubagents } from './subagents.mjs';
 import { alwaysAskOf, autoContinued, continuedByDefault, frozenWorkflowConfig } from './workflow-config.mjs';
 import { projectProfile } from './project-profile.mjs';
 import { baseAtFreeze } from './git-tree.mjs';
-import { GATE_MARK, MARK_PIN, REQUIREMENT_CHECK, REQUIREMENT_RESULT, REQUIREMENT_RESULTS, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_CHECK_KEYS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_VERIFICATION_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
+import { CHOICES_OPTION, GATE_MARK, MARK_PIN, REQUIREMENT_CHECK, REQUIREMENT_RESULT, REQUIREMENT_RESULTS, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_CHECK_KEYS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_VERIFICATION_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
 import { directionsOf } from './directions.mjs';
 import { groupKey, groupSlug, groupValue } from './group-id.mjs';
 import { readApplied } from './standards-applied.mjs';
@@ -122,7 +122,7 @@ import { heldScopePath, scopeNotes, scopeProblems, scopeRefusalText } from './de
 import { projectRootOf, runPlace } from '../../../../lib/run-dirs.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { QUESTION_SETS, canAsk, driverFeatures, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
-import { atClose, dueNext, heldApprovalBefore, renderedLabels, unmetNeeds, unreadGuard } from './gate-brief.mjs';
+import { atClose, dueNext, heldApprovalBefore, renderedLabels, shellPath, unmetNeeds, unreadGuard } from './gate-brief.mjs';
 // The display files, a projection of this write on the dashboard's terms. Like
 // `dashboard.mjs` it knows nothing of this module, which keeps the edge acyclic.
 import { DISPLAY_DIR, NEXT as NEXT_PANEL, SESSION_ID, hostSession, publishRun } from './display-files.mjs';
@@ -230,17 +230,20 @@ const PATCH_KEYS = ['orchestrator', 'task', 'workflow', 'nodes', 'context', 'pha
   ...TOP_LEVEL_BLOCKS];
 
 /**
- * Fixed key order inside a one-line node entry. `attempt`, `reruns` and `sets`
- * are written only where they mean something — a node a revise has reset, a
- * gate that offers a revise, a gate whose continue options set its values — so
- * every other line keeps the bytes it always had.
+ * Fixed key order inside a one-line node entry. `attempt`, `asked_again`,
+ * `reruns` and `sets` are written only where they mean something — a node a
+ * revise has reset, a gate asked again for its open choices, a gate that offers
+ * a revise, a gate whose continue options set its values — so every other line
+ * keeps the bytes it always had.
  */
-const NODE_KEYS = ['kind', 'status', 'attempt', 'started', 'completed', 'needs', 'reruns', 'sets', 'on', 'values', 'answered_in',
+const NODE_KEYS = ['kind', 'status', 'attempt', 'asked_again', 'started', 'completed', 'needs', 'reruns', 'sets', 'on', 'values', 'answered_in',
   'dir', 'provider', 'session'];
 
 /**
  * The node fields only this writer fills: `attempt` counts the revisions a
- * node has been reset by, `reruns` is the freeze's record of where each of a
+ * node has been reset by, `asked_again` how many of a gate's attempts only
+ * asked it again after a driver answered its open choices, so nothing was
+ * revised (`revisionAttempt`), `reruns` is the freeze's record of where each of a
  * gate's revise options sends the run, and `sets` its record of the values
  * each of a gate's continue options sets, and `answered_in` names the child
  * run's gate answer a skipped gate's guard read (`stampAnsweredIn`). A patch
@@ -249,7 +252,7 @@ const NODE_KEYS = ['kind', 'status', 'attempt', 'started', 'completed', 'needs',
  * caller could set is an answer the operator never gave, and a link a caller
  * could set is a reason the engine never traced.
  */
-const WRITER_FIELDS = ['attempt', 'reruns', 'sets', 'answered_in'];
+const WRITER_FIELDS = ['attempt', 'asked_again', 'reruns', 'sets', 'answered_in'];
 
 /**
  * The statuses a node is never sent back to `pending` from by an ordinary
@@ -630,8 +633,9 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     // `asking`: the ids a classing write left to ask, null when the write sent no question set.
     // `evidence`: who answered the run's last question (`answerEvidence`), null when nothing is
     // judged; `noteUse`: what of a person's note this write relied on (`assertPersonAnswered`);
-    // `picks`: the answers to open choices this write newly records (`sentPicks`).
-    const out = { changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [] };
+    // `picks`: the answers to open choices this write newly records (`sentPicks`), and `explain`
+    // the choices a driver's answer asks about first, `{gate, choices}` (`explainFirst`).
+    const out = { changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [] };
     const answeredBefore = answeredChoices(doc.text());
     for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped, requirementResults)) allowed.add(key);
     const text = doc.text();
@@ -676,6 +680,10 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     if (opening.length) result.documentOpening = { lines: [...opening, `${MEND_LINE}`] };
     const picked = pickedLines(text, path.dirname(path.resolve(state)), answeredBefore);
     if (picked.length) result.picked = picked;
+    if (out.explain.length) {
+      const patchFile = shellPath(path.join(path.dirname(path.resolve(state)), '.state-patch.json'));
+      result.explain = out.explain.map(({ gate, choices }) => ({ gate, lines: explainLines(choices, { target: gateTarget(state, gate), patchFile }) }));
+    }
     const next = nextCheck(text, path.dirname(path.resolve(state)), before);
     if (next !== null) result.next = next;
     return result;
@@ -1913,6 +1921,9 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   // A gate the project's config continued keeps that decision: judged on the
   // run as it stood before this write, ahead of every answer rule below.
   assertConfigContinueKept(doc, patch, regress);
+  // What a session folded of a driver's answer to open choices is recorded
+  // before the patch lands, so the patch is judged on a run that holds it.
+  recordHeldPicks(doc, patch, graphOf, runDir, changed, out);
   // Each gate answer the patch sends, as the run held it before this write:
   // what tells a newly recorded continue from one re-sent (`approveHeld`).
   const answering = answeringIds(patch);
@@ -2673,7 +2684,7 @@ function provenNodes(doc, workflow, runDir) {
   const byId = new Map(graph.nodes.map(node => [node.id, node]));
   const filled = {};
   for (const [id, entry] of Object.entries(nodes)) {
-    const { attempt: _attempt, reruns: _reruns, sets: _sets, dir: _dir, ...sent } = entry;
+    const { attempt: _attempt, asked_again: _askedAgain, reruns: _reruns, sets: _sets, dir: _dir, ...sent } = entry;
     filled[id] = { ...sent, needs: byId.get(id).needs };
     const dir = dirOf(byId.get(id));
     if (dir) filled[id].dir = dir;
@@ -3163,9 +3174,10 @@ function assertForward(id, patchEntry, existing) {
  * One node of a revise's stretch, reset: `pending`, its clocks and values gone
  * — the next attempt records its own, and a skipped gate's `answered_in` with
  * them — and its `attempt` one higher, counting
- * from the first attempt as 1. Nothing else on the line moves: the edges, the
- * gate's `reruns` and `sets` and any field a newer build wrote survive as they
- * were. A gate's values go with the rest: its next answer records its own.
+ * from the first attempt as 1. Nothing else on the line moves: the edges, a
+ * gate's `asked_again`, `reruns` and `sets` and any field a newer build wrote
+ * survive as they were. A gate's values go with the rest: its next answer
+ * records its own.
  */
 function reset(existing) {
   const { started: _started, completed: _completed, values: _values, answered_in: _answeredIn, ...kept } = existing;
@@ -3541,6 +3553,7 @@ function nodeLine(id, entry) {
     // quotes text that looks like a number: a reset node's `2`, written again,
     // came back `"2"` — the count held and the type on disk did not.
     if (key === 'attempt') value = attemptOf(entry);
+    if (key === 'asked_again') value = Number.isInteger(Number(value)) ? Number(value) : 0;
     // The field name is emitted raw inside the flow map, exactly as a nested
     // flow-map key is, so it is judged by the same rule. Unguarded, a field
     // named `x}, forged: {` closes the entry and opens another one.
@@ -4941,6 +4954,8 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     if (!isPlainObject(value)) throw new Refusal('state-patch-invalid', `the summary ${key} must be an object`);
     let entry = { ...value };
     let dropAsking = false;
+    // The answers to open choices a driver's own answer block brings.
+    let carried = null;
     if (classing !== null) {
       recorded ??= recordedNodes(doc);
       const isGate = isGateSummary(recorded, key);
@@ -4964,8 +4979,19 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     }
     if (Object.hasOwn(entry, 'answer')) {
       recorded ??= recordedNodes(doc);
-      if (isGateSummary(recorded, key)) entry = foldGateAnswer(entry, key);
-      else if (isPlainObject(entry.answer)) {
+      if (isGateSummary(recorded, key)) {
+        const graph = graphOf === null || !isPlainObject(entry.answer) ? null : graphOf();
+        const given = choicesAnswerOf(entry.answer, key, { typed: typedNow(), graph, runDir, notes: classing?.notes, writeWarnings });
+        if (given === null) entry = foldGateAnswer(entry, key);
+        else {
+          const { answer: _block, ...rest } = entry;
+          entry = { ...rest, decisions: [...(Array.isArray(rest.decisions) ? rest.decisions : []), ...given.items] };
+          // Only the answer its request holds is the driver's: anything else is a pick sent like any other.
+          const asked = runDir === null ? null : requestAnswer(runDir, key);
+          if (isChoicesAnswer(asked) && sameValue(asked.picks ?? {}, value.answer.picks ?? {})) carried = new Set(given.items);
+          if (classing?.out) explainFirst(classing.out, key, given.first, typedNow(), graph);
+        }
+      } else if (isPlainObject(entry.answer)) {
         entry = foldQuestionAnswer(entry, key, runDir, heldOf(key), attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null), writeWarnings);
       }
     }
@@ -4980,7 +5006,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       if (isGateSummary(recorded, key) || entry.decisions.some(item => isSentPick(item) && isChoiceItem(item))) {
         entry.decisions = sentPicks(key, entry.decisions, {
           typed: typedNow(), gate: isGateSummary(recorded, key), graph: graphOf === null ? null : graphOf(), held: heldOf(key)?.decisions,
-          at: classing?.now ?? null, runDir, notes: classing?.notes, picks: classing?.out?.picks,
+          at: classing?.now ?? null, runDir, notes: classing?.notes, picks: classing?.out?.picks, carried,
         });
       }
     }
@@ -5728,6 +5754,129 @@ function earlierRevisions(doc, gate, decisions) {
     : sent);
   return held.filter(decision => isPlainObject(decision) && Object.hasOwn(decision, 'attempt')
     && !decisions.some(sent => sameValue(unfolded(sent, decision), decision)));
+}
+
+/**
+ * The answers to open choices an answer block for the checkpoint `gate`
+ * carries, as `{items, first}`, or null when the block answers the checkpoint
+ * itself: `items` the picks as a patch sends them, credited and timed as the
+ * driver's answer is, `first` the names to explain before they are answered.
+ *
+ * Such a block reads `option: choices` with `picks`, a choice's name to a way's
+ * id or `{other: <own words>}`, and `ask_first`, a list of names; one of the two
+ * holds something, and no name stands in both. Anything else is refused
+ * `state-gate-answer-invalid`, the two keys beside another option and the bare
+ * word at a checkpoint that offers no such option included. A `note` or a
+ * `mark` beside the picks belongs to an option, so it is dropped with a note.
+ */
+function choicesAnswerOf(block, gate, { typed, graph, runDir, notes, writeWarnings = [] }) {
+  if (!isPlainObject(block)) return null;
+  const option = typeof block.option === 'string' ? block.option.trim() : '';
+  const refuse = reason => new Refusal('state-gate-answer-invalid',
+    `the answer recorded for ${gate} does not answer its open choices: ${reason}. Nothing was written. Such an answer is `
+    + '{"option": "choices"} with "picks", a choice\'s name to a way\'s id or to {"other": <the person\'s own words>}, or "ask_first", a list of names, or both');
+  if (!isChoicesAnswer(block)) {
+    const stray = CHOICE_KEYS.filter(key => Object.hasOwn(block, key));
+    if (stray.length) throw refuse(`it carries ${stray.join(' and ')} beside the option ${JSON.stringify(block.option ?? null)}`);
+    if (option === CHOICES_OPTION && !offersChoicesOption(typed, gate, graph, runDir)) throw refuse('it carries neither picks nor ask_first');
+    return null;
+  }
+  const unknown = Object.keys(block).filter(field => !ANSWER_BLOCK.includes(field) && !CHOICE_KEYS.includes(field));
+  if (unknown.length) throw refuse(`it carries ${unknown.join(', ')}, which such an answer does not`);
+  const picks = block.picks ?? {};
+  if (!isPlainObject(picks)) throw refuse('its picks are no map');
+  const asked = block.ask_first ?? [];
+  if (!Array.isArray(asked) || !asked.every(hasText)) throw refuse('its ask_first is no list of names');
+  const first = [...new Set(asked.map(oneLine))];
+  if (Object.keys(picks).length === 0 && first.length === 0) throw refuse('its picks and ask_first are empty');
+  const both = first.filter(name => Object.hasOwn(picks, name));
+  if (both.length) throw refuse(`it both answers and asks about ${both.join(', ')}`);
+  for (const key of ['note', 'mark']) {
+    if (hasText(block[key]) || isPlainObject(block[key])) notes?.push(`dropped the ${key} of the answer at ${gate}: it answers open choices, and a ${key} goes with an option. It read ${JSON.stringify(block[key])}`);
+  }
+  const provenance = usableProvenance(provenanceOf(block), gate, path.join('gates', `${gate}${REQUEST_SUFFIX}`), writeWarnings);
+  const stamp = {
+    ...(hasText(block.answered_by) ? { answered_by: block.answered_by.trim() } : {}),
+    ...(typeof block.at === 'string' && ANSWER_STAMP.test(block.at) ? { at: block.at } : {}),
+    ...(hasText(block.via) ? { via: block.via.trim() } : {}),
+    ...provenance,
+  };
+  const items = Object.entries(picks).map(([name, given]) => {
+    if (typeof given === 'string') return { choice: name, way: given, ...stamp };
+    if (isPlainObject(given) && Object.keys(given).length === 1 && typeof given.other === 'string') return { choice: name, words: given.other, ...stamp };
+    throw refuse(`its pick for ${name} is ${JSON.stringify(given)}, neither a way's id nor the person's own words`);
+  });
+  return { items, first };
+}
+
+/** The two keys of an answer block that answer open choices. */
+const CHOICE_KEYS = ['picks', 'ask_first'];
+
+/** Whether `value` is text that says something. */
+function hasText(value) {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+/** Whether the checkpoint `gate` really offers an option named `choices`: by the definition, else by what its request showed. */
+function offersChoicesOption(typed, gate, graph, runDir) {
+  if (gate === HELD_APPROVAL) return false;
+  const options = resolvedNode(graph, gate)?.options;
+  if (isPlainObject(options)) return Object.hasOwn(options, CHOICES_OPTION);
+  const sets = typed.workflow?.nodes?.[gate]?.sets;
+  return (isPlainObject(sets) && Object.hasOwn(sets, CHOICES_OPTION)) || (runDir !== null && requestLabels(runDir, gate).has(CHOICES_OPTION));
+}
+
+/**
+ * The choices an answer asks about first, kept on `out.explain` for the lines
+ * the write prints: `names` of the checkpoint `gate`, each a choice it still
+ * asks. One answered there meanwhile needs no words; any other name is refused
+ * `state-choice-unknown`. Only a driver that suspends carries an explanation on
+ * its next request, so under any other the choice is simply asked again.
+ */
+function explainFirst(out, gate, names, typed, graph) {
+  if (names.length === 0) return;
+  const byId = new Map((graph?.nodes ?? []).map(node => [node.id, node]));
+  const open = choicesAt(typed, gate, byId);
+  const answered = new Set(picksAt(typed, gate).map(item => item.choice));
+  const choices = names.filter(name => !answered.has(name)).map(name => {
+    const choice = open.find(each => each.choice === name);
+    if (choice === undefined) throw choiceUnknown(gate, name, `${gate} asks no such choice`, open);
+    return { choice: name, question: choice.question };
+  });
+  if (choices.length && SUSPENDING_KINDS.has(typed.orchestrator?.driver?.kind)) out.explain.push({ gate, choices });
+}
+
+/**
+ * The answers to open choices a session folded onto a checkpoint's summary with
+ * editor tools, `answer: {option: choices, picks, ask_first, …}` as the driver
+ * sent it, recorded as that driver's picks and the block removed. On every
+ * write, whatever it is about, once no request is pending: a session that ended
+ * between the last edit and its own write loses nothing. While the marker
+ * stands the fold is not done, and the block waits for the pass that ends it.
+ * The checkpoint is judged as it stands before the patch, and each answer as
+ * one sent in a patch is (`sentPicks`), so a pick it already holds stays.
+ */
+function recordHeldPicks(doc, patch, graphOf, runDir, changed, out) {
+  if (!doc.has('workflow') || !doc.text().includes(CHOICES_OPTION)) return;
+  const sent = isPlainObject(patch.orchestrator) ? patch.orchestrator.gate_pending : undefined;
+  if (!settledState(typedOf(doc)) && sent !== null) return;
+  const recorded = recordedNodes(doc);
+  for (const id of Object.keys(typedOf(doc).node_summaries ?? {}).filter(key => isGateSummary(recorded, key))) {
+    const typed = typedOf(doc);
+    const summary = typed.node_summaries[id];
+    if (!isPlainObject(summary) || !isPlainObject(summary.answer) || oneLine(summary.answer.option) !== CHOICES_OPTION) continue;
+    const graph = graphOf();
+    const given = choicesAnswerOf(summary.answer, id, { typed, graph, runDir, notes: out.notes, writeWarnings: out.writeWarnings });
+    if (given === null) continue;
+    const { answer: _block, ...rest } = summary;
+    const held = Array.isArray(summary.decisions) ? summary.decisions : [];
+    const picks = sentPicks(id, given.items, { typed, gate: true, graph, held, at: null, runDir, notes: out.notes, carried: new Set(given.items) });
+    const names = new Set(picks.map(item => item.choice));
+    const decisions = [...held.filter(item => !(isPick(item) && names.has(item.choice))), ...picks];
+    doc.set(['node_summaries', id], block(id, { ...rest, ...(decisions.length ? { decisions } : {}) }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+    explainFirst(out, id, given.first, typedOf(doc), graph);
+  }
 }
 
 /** The keys `foldAnswers` adds to a gate answer. */
@@ -7891,7 +8040,7 @@ function settleMarks(doc, typed, { judged, fresh }, runDir, graphOf, changed) {
  */
 function marksJudged(patch, judged, fresh) {
   const summaries = isPlainObject(patch.node_summaries) ? patch.node_summaries : {};
-  const blocks = Object.keys(summaries).filter(id => isPlainObject(summaries[id]) && isPlainObject(summaries[id].answer));
+  const blocks = Object.keys(summaries).filter(id => isPlainObject(summaries[id]) && isPlainObject(summaries[id].answer) && !isChoicesAnswer(summaries[id].answer));
   if (blocks.length === 0) return { judged, fresh };
   return { judged: new Set([...judged, ...blocks]), fresh: new Set([...fresh, ...blocks]) };
 }
@@ -8126,9 +8275,12 @@ function judgeGates(doc, typedNow, judgedIds, changed, writeWarnings, runDir = n
  * then, another option, or a gate whose recorded status was not `completed`,
  * so asked again. A write re-sending an answer the run already holds is
  * judged, and records nothing new.
+ *
+ * A row whose request was answered with open choices closes with no answer to
+ * its gate, which is asked again: it is none of the three.
  */
 function judgedGates(answering, typedNow, runDir, answeredBefore = new Map()) {
-  let closing = runDir === null ? [] : closingRows(runDir);
+  let closing = runDir === null ? [] : closingRows(runDir).filter(id => !isChoicesAnswer(requestAnswer(runDir, id)));
   if (answering.length === 0 && closing.length === 0) return { judged: new Set(), fresh: new Set(), closing: [] };
   if (closing.length > 0 && !settledState(typedNow())) closing = [];
   const summaries = isPlainObject(typedNow().node_summaries) ? typedNow().node_summaries : {};
@@ -8472,13 +8624,14 @@ const PICK_STAMP = ['answered_by', 'via', 'at', ...PROVENANCE_KEYS];
  * one is taken only while the checkpoint is open, for a choice it closes that
  * nobody answered, or that was answered at this same checkpoint; anything else
  * is refused `state-choice-unknown`. Under a driver that suspends, a new pick
- * arrives only in the checkpoint's own answer. The writer alone records a
- * choice as left open, so a patch's own is dropped with a note.
+ * arrives only in the checkpoint's own answer (`carried`, the items a block of
+ * one brought, stamped as the driver's and never with this clock). The writer
+ * alone records a choice as left open, so a patch's own is dropped with a note.
  *
  * Each new pick is added to `picks`, which a host's report of who answered is
  * held to (`assertPersonAnswered`).
  */
-function sentPicks(key, decisions, { typed, gate, graph, held, at, runDir, notes, picks }) {
+function sentPicks(key, decisions, { typed, gate, graph, held, at, runDir, notes, picks, carried = null }) {
   const kept = heldChoiceItems(held);
   const byId = new Map((graph?.nodes ?? []).map(node => [node.id, node]));
   const closing = gate ? choicesAt(typed, key, byId) : [];
@@ -8530,16 +8683,17 @@ function sentPicks(key, decisions, { typed, gate, graph, held, at, runDir, notes
     if (way !== '' && words !== '') refuse('it names a way and carries the person\'s own words');
     if (way === '' && words === '') refuse('it names no way and carries no words');
     if (way !== '' && offered === undefined) refuse(`the choice has no way ${JSON.stringify(way)}`);
-    if (SUSPENDING_KINDS.has(typed.orchestrator?.driver?.kind)) {
+    const brought = carried?.has(item) === true;
+    if (SUSPENDING_KINDS.has(typed.orchestrator?.driver?.kind) && !brought) {
       refuse(`this run's ${typed.orchestrator.driver.kind} driver asks it, so the answer comes in the answer to the checkpoint's request`);
     }
     const recorded = pickOf(choice, { ...(offered ? { way: offered.id } : {}), answer: offered?.way ?? words }, {
-      ...(at === null ? {} : { at }), ...Object.fromEntries(PICK_STAMP.filter(field => Object.hasOwn(item, field)).map(field => [field, item[field]])),
+      ...(at === null || brought ? {} : { at }), ...Object.fromEntries(PICK_STAMP.filter(field => Object.hasOwn(item, field)).map(field => [field, item[field]])),
     });
     const [stamped] = stampAnswers([recorded], runDir, route);
     const whole = withRedo(stamped, redo, { typed, key, where, notes });
     taken.set(name, whole);
-    picks?.push({ gate: key, item: whole });
+    if (!brought) picks?.push({ gate: key, item: whole });
   });
   return [...taken.values(), ...out];
 }
