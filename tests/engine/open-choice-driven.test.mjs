@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
-import { ENGINE, FIXTURES, freeze, landedRequest, readState, run as runScript, scratch, suspendingEngine } from '../helpers.mjs';
+import { ENGINE, FIXTURES, freeze, freezePatch, landedRequest, readState, run as runScript, scratch, suspendingEngine } from '../helpers.mjs';
 import { refreshIndex } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-index.mjs';
 import { picksAt, runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 import { CHECKPOINT_OPEN_RISK, GATE_REQUEST, REQUEST_CHOICE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/interface-shapes.mjs';
@@ -428,6 +428,40 @@ test('after a drawing round and a pick, the question still names what the round 
   const again = suspend(engine, run, { gate: DRAWN });
   assert.ok(!Object.hasOwn(again, 'choices'));
   assert.equal(again.context.checkpoint.headline, headline);
+});
+
+test('the closing checkpoint folds the same way: the pick recorded, the other choice explained, then its continue approves what is held', t => {
+  const held = 'held-approval';
+  const engine = suspendingEngine(t, { policy: JSON.parse(fs.readFileSync(path.join(FIXTURES, 'policy/questions.json'), 'utf8')) });
+  const run = scratch(t);
+  const send = patch => write(engine, run, patch);
+  send(freezePatch({ definition: path.join(FIXTURES, 'definitions/held-closing.yml'), orchestrator: { options: { ceiling: 'advice' }, driver: { kind: 'dispatch', cwd: '/work' } } }).patch);
+  send({ nodes: { outline: { status: 'completed' } }, node_summaries: { outline: { summary: 'Outlined.' } } });
+  send({ nodes: { 'outline-approval': { status: 'completed' } }, node_summaries: { 'outline-approval': { decisions: [{ option: 'continue-past-outline' }] } } });
+  send({ nodes: { choosing: { status: 'running' } } });
+  const options = [{ id: 'a', label: 'Choice A', recommended: true }, { id: 'b', label: 'Choice B' }];
+  send({ node_summaries: { choosing: { question_set: { questions: [{ id: 'choosing-choice', question: 'Which finish?', options, triage: { version: 1, class: 'approve', family: 'area-family' } }] } } } });
+  send({ nodes: { choosing: { status: 'completed', values: { wants_audit: false } }, audit: { status: 'skipped' } }, node_summaries: { choosing: { summary: 'Chose.', risks: [CHOICE] } } });
+  send({ nodes: { tidy: { status: 'completed' }, closing: { status: 'running' } }, node_summaries: { tidy: { summary: 'Tidied.', risks: [SECOND_CHOICE] } } });
+
+  const request = suspend(engine, run, { gate: held });
+  const [one, two] = request.choices.map(each => each.choice);
+  fold(run, request, picksBlock({ [one]: 'way-2' }, { ask_first: [two] }), { gate: held });
+  const { stdout } = revalidate(engine, run);
+  assert.deepEqual(recorded(run, held), [[one, 'way-2', 'No']]);
+  assert.match(stdout, /^explain: Who may remove a book\?\nthen: write \{"explanations": .*--node=held-approval --choices=explained /m);
+  assert.ok(!Object.hasOwn(readState(run).node_summaries[held], 'answer'));
+
+  // Asked again for the choice that is left, its plain continue leaves that one open and approves.
+  assert.deepEqual(suspend(engine, run, { gate: held }).choices.map(each => each.choice), [two]);
+  STEPS[2](run, { option: 'continue', ...WHO }, held);
+  edit(run.state, text => text.replace(new RegExp(`^( {4}${held}: \\{.*status: )\\w+`, 'm'), '$1completed').replace(`\n  ${held}:\n`, `\n  ${held}:\n    answer: "continue"\n`));
+  STEPS[5](run);
+  revalidate(engine, run);
+  const items = readState(run).node_summaries[held].decisions;
+  assert.ok(items.some(item => item.question_id === 'choosing-choice' && item.answered_by === WHO.answered_by), 'the held choice is approved');
+  assert.deepEqual(items.filter(item => item.left_open).map(item => item.choice), [two]);
+  assert.deepEqual(recorded(run, held).map(([name]) => name), [one]);
 });
 
 test('a block that breaks its shape is refused with nothing written, and a real option named choices is answered by it', t => {

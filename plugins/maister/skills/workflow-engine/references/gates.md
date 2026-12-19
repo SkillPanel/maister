@@ -540,7 +540,10 @@ checkpoint itself with every choice unanswered and nothing recommended, and `exp
 with the explanation the patch file holds, which is deleted once printed — `explanation` for
 the choice asked first in session, `explanations`, a map from a choice's name to its text, under
 a driver. With no unanswered choice the flag does nothing, and without it the rule decides:
-nothing is recommended while a choice is open, unless a `stop` risk recommends the stop.
+nothing is recommended while a choice is open, unless a `stop` risk recommends the stop. A
+checkpoint whose choices a driver has answered is refused `gate-brief-not-askable` until a write has
+recorded that answer: run the empty write with `--next`, as the message spells it, and do what it
+prints.
 
 With a question set (`references/in-node-questions.md` § *In-node questions*), `--checkpoint`
 prints a `kind: question` checkpoint and `--request` a `kind: question` request whose question
@@ -770,8 +773,8 @@ questions.
    checkpoint's `decisions` with no status, or with `words` in place of `way` for a person's own
    words. Ask me first is never recorded: write `{"explanation": "<what each way changes and for
    whom>"}` to the patch file, run the ask call with `--choices=explained --patch-file=<patch file>`
-   and ask what it prints. Go on without choosing is the checkpoint's own continue when it takes
-   no mark and the choice has two ways; otherwise its line says to run the ask call with
+   and ask what it prints. Go on without choosing is the checkpoint's own continue when the
+   checkpoint has one way on and it takes no mark; otherwise its line says to run the ask call with
    `--choices=past` and ask what that prints. Going past records each unanswered choice as left
    open: a later step that needs it asks you, under its name. Whatever is not listed is named in
    the question, and a typed answer that is none of the options answers the choice in the
@@ -1052,8 +1055,8 @@ there. Fold it, with editor tools, in this order:
 That write turns the block into picks with the driver's name, time and provenance and removes it;
 any later write does the same, so a session that ends in between loses nothing. It prints the
 lines of *Terminal mode* after a pick, and for `ask_first` one `explain: <question>` line per name
-and one explained `gate-request` call for them all (`explanations` in the patch file). Correct the
-documents only now: a host may refuse other writes while the marker is set. A choice in neither list
+and one explained `gate-request` call for them all (`explanations` in the patch file), in place of the
+brief. Correct the documents only now: a host may refuse other writes while the marker is set. A choice in neither list
 stays unanswered and is in the next request. A second identical line finds the marker null
 and answers `GATE-ALREADY-ANSWERED`; a re-drive reads `choices_owed`, corrects, then briefs the
 gate. The revision number and the ceiling of ten revises read `attempt` less `asked_again`, which is
@@ -1094,7 +1097,7 @@ absolute path under the plugin root, as for every engine call:
 
 The report's `gate` is there while the run waits: its `node`, `request` and `asked_at`, its verdict
 `answer_state`, and `answer_files`, each with its `file`, `path` and `usable`, the `reason` when it is not
-usable, and what it holds of `option` or `answers`, `answered_by` and `at`. It carries `part_recorded` only
+usable, and what it holds of `option` or `answers`, `picks`, `ask_first`, `answered_by` and `at`. It carries `part_recorded` only
 when the run's record is part-way through: its marker is still set, yet the list says what is already
 written, `answer-block` and `node-completed`. Go by it: never list
 `gates/`, guess an answer file's name or judge a file again. A file is **usable** when it parses, its

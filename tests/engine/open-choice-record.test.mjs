@@ -468,7 +468,7 @@ test('a resumed run lists choices_owed and puts the correction first in next', t
   assert.ok(!Object.hasOwn(check(), 'choices_owed'));
   lands(run, pick({ way: 'way-1' }));
   const owed = check();
-  assert.deepEqual(owed.choices_owed, [{ choice: NAME, question: QUESTION, answer: 'Yes', documents: ['outputs/draft.md'] }]);
+  assert.deepEqual(owed.choices_owed, [{ node: GATE, choice: NAME, question: QUESTION, answer: 'Yes', documents: ['outputs/draft.md'] }]);
   assert.ok(owed.next.startsWith(`${CORRECT}; `), owed.next);
   draftDocument(run, MENDED);
   const done = check();

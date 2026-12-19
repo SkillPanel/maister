@@ -60,7 +60,7 @@ import { dueNext, reread } from './gate-brief.mjs';
 import { titleOf } from './display.mjs';
 import { isTerminalDriver } from './driver.mjs';
 import { frozenIds } from './question-triage.mjs';
-import { correctLine, owedCorrections } from './open-choices.mjs';
+import { correctLine, isChoicesAnswer, owedCorrections } from './open-choices.mjs';
 import { fileURLToPath } from 'node:url';
 
 /** The engine's entry script, which the step and section calls name by its absolute path. */
@@ -298,8 +298,8 @@ export function resumeCheck({ state }) {
 }
 
 /**
- * The answered choices a finished document still calls open: `[{choice, question,
- * answer, documents, line}]`, `documents` the task-relative paths to correct and
+ * The answered choices a finished document still calls open: `[{node, choice, question,
+ * answer, documents, line}]`, `node` the checkpoint or step holding the answer, `documents` the task-relative paths to correct and
  * `line` the `correct:` line that says how. Empty when none, or when the documents
  * or the definition cannot be read.
  */
@@ -307,7 +307,7 @@ function correctionsOwed(doc, dir) {
   try {
     return owedCorrections(doc, documentsOfRun(doc, dir)).map(each => {
       const documents = [...new Set(each.documents.map(found => found.path))];
-      return { choice: each.choice, question: each.question, answer: each.answer, documents, line: correctLine(each.question, each.answer, documents) };
+      return { node: each.at, choice: each.choice, question: each.question, answer: each.answer, documents, line: correctLine(each.question, each.answer, documents) };
     });
   } catch {
     return [];
@@ -494,7 +494,8 @@ function judgeAnswerFile(gates, file, askedAt) {
   }
   const answer = isPlainObject(doc) && isPlainObject(doc.answer) ? doc.answer : null;
   if (answer === null) return { ...named, usable: false, reason: 'it holds no answer' };
-  const held = Object.fromEntries(['option', 'answers', 'answered_by', 'at']
+  // An answer to open choices says what it answers beside the word `choices`.
+  const held = Object.fromEntries(['option', 'answers', ...(isChoicesAnswer(answer) ? ['picks', 'ask_first'] : []), 'answered_by', 'at']
     .filter(key => answer[key] !== undefined && answer[key] !== null)
     .map(key => [key, answer[key]]));
   const reason = whyUnusable(answer, askedAt);

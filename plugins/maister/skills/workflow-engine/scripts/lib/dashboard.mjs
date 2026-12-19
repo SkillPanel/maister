@@ -46,7 +46,7 @@
 
 import { ICON_HINTS, delegationOf, labelOf as optionLabelOf, titleOf } from './display.mjs';
 import * as items from './items.mjs';
-import { runChoices } from './open-choices.mjs';
+import { isChoicesAnswer, runChoices } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { approvalKey, approvalsOf, frozenIds } from './question-triage.mjs';
 import { GROUP_HEADING, duplicateGroups, groupAlternation, groupIdsIn, groupKey, groupValue } from './group-id.mjs';
@@ -507,17 +507,37 @@ function filled(value) {
  * person and an option id is not prose. A value matching no option is carried
  * through raw rather than dropped: an answer the projection cannot explain is
  * still an answer that was given. A multi-choice request carries a sequence
- * there, which is the same code path with more than one element.
+ * there, which is the same code path with more than one element. An answer to
+ * the request's open choices, whose option is only the word `choices`, reads as
+ * what was answered (`choicesAnswered`).
  */
 export function gateCard(requestDoc) {
   if (!isPlainObject(requestDoc)) return null;
   const question = typeof requestDoc.question === 'string' ? requestDoc.question : null;
   const options = Array.isArray(requestDoc.options) ? requestDoc.options : [];
   const answer = isPlainObject(requestDoc.answer) ? requestDoc.answer : null;
+  if (isChoicesAnswer(answer)) return { question, answer: choicesAnswered(requestDoc, answer) };
   const chosen = answer === null ? null : answer.option;
   if (chosen === null || chosen === undefined) return { question, answer: null };
   const labels = (Array.isArray(chosen) ? chosen : [chosen]).map(value => labelOf(options, value));
   return { question, answer: labels.join(', ') };
+}
+
+/**
+ * An answer to a request's open choices in words: each question with the way
+ * taken or the person's own words, then the ones asked to be explained first.
+ * A choice the request does not hold is told without its question, and a way it
+ * does not hold as it was sent: a name is no word for a person.
+ */
+function choicesAnswered(requestDoc, answer) {
+  const asked = new Map(list(requestDoc.choices).filter(isPlainObject).map(each => [each.choice, each]));
+  const questionOf = name => (filled(asked.get(name)?.question) ? items.questionShown(asked.get(name).question) : null);
+  const picks = Object.entries(isPlainObject(answer.picks) ? answer.picks : {}).map(([name, given]) => {
+    const way = isPlainObject(given) ? given.other : list(asked.get(name)?.ways).find(each => each?.id === given)?.way ?? given;
+    return [questionOf(name), way].filter(filled).join(' ');
+  });
+  const first = list(answer.ask_first).map(name => `Explain first: ${questionOf(name) ?? 'a choice'}`);
+  return [...picks, ...first].filter(filled).join('; ');
 }
 
 /** One option value as its label, or as itself when no option claims it. */
