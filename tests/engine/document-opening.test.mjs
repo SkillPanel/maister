@@ -35,3 +35,147 @@ test('open items: a marked choice, a malformed one and the rest are told apart',
   assert.deepEqual(read.malformed.map(each => each.reason), ['names fewer than two ways']);
   assert.deepEqual(read.items.map(each => each.first), ['A plain risk.']);
 });
+
+// ---------------------------------------------------------------------------
+// The check on a document: the faults of an opening and of open items, and the
+// one warning and one mend a closing write prints.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { FIXTURES, freeze, readState, scratch, verb, write } from '../helpers.mjs';
+import { choiceName } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
+import { codeNames, documentFaults, itemFaults, openingFaults } from '../../plugins/maister/skills/workflow-engine/scripts/lib/document-opening.mjs';
+
+const opening = sentence => openingFaults(readDocument(`## TL;DR\n${sentence}\n`));
+const items = (lines, context) => itemFaults(readDocument(`## TL;DR\nYou get it.\n\n## Open Questions / Risks\n${lines.map(line => `- ${line}`).join('\n')}\n`), context);
+
+test('an opening that must warn: code, a path, a call, an opening word and nothing there', () => {
+  for (const sentence of [
+    'Add `returnBook(list, id)` beside the list.', 'Call returnBook(list, id) now.', 'Call save(id) now.', 'Use lendBook here.', 'The flag is_lent is set.',
+    'See src/books.mjs for it.', 'Edit package.json first.', 'Run ./run.sh now.', 'Look in /usr/local/bin for it.', 'Open node.js files.',
+    'Install phpMyAdmin and reMarkable.', 'Ask Anna(34) first.',
+  ]) assert.match(opening(sentence).join(';'), /names code/, sentence);
+  assert.deepEqual(codeNames('Add `returnBook(list, id)` beside lendBook in src/books.mjs and is_lent.'), ['returnBook(list, id)', 'lendBook', 'src/books.mjs']);
+  assert.deepEqual(opening('**No**, the list stays.'), ['the TL;DR opens with "No"; open with what the person gets']);
+  assert.match(opening('Mostly compliant: two gaps.')[0], /opens with "Mostly"/);
+  assert.match(opening('No books are lost.')[0], /opens with "No"/);
+  assert.match(opening('Yes, it can be planned.')[0], /opens with "Yes"/);
+  assert.deepEqual(openingFaults(readDocument('# Only\n')), ['there is nothing under TL;DR; open with one plain sentence saying what the person gets']);
+  assert.match(openingFaults(readDocument('## TL;DR\nLeft out: all.\n'))[0], /nothing under TL;DR/);
+});
+
+test('an opening that must not warn: plain pairs, numbers, versions, addresses, product spellings and formats', () => {
+  const plain = [
+    'You get book(s), box(es) and child(ren) to read (yours).', 'You read and/or write, his/her way, on/off, read/write, client/server and Settings/Books.',
+    'The test/staging site and Build/test times and docs/tests stay.', 'It runs 24/7, 1/2 of it, from 19/12/2026 or 2026-12-19, at 80 km/h for $5/month, A/B with TCP/IP, 3000 mAh and 5 kWh.',
+    'Version 3.2.0-beta.18 and v2.1 ship.', 'See https://example.com/docs/src/index.html, www.example.com/docs, Booking.com and me@example.com.',
+    'Link [the guide](src/guide.md) opens.', 'You get Node.js and Vue.js support.', 'iPhone, iPad, iPadOS, iOS, macOS, tvOS, eBay, jQuery, GitHub, YouTube, JavaScript, PostgreSQL, mySQL, LaTeX and TL;DR work.',
+    'A report.pdf, books.csv and a .csv file open.', 'C++, C#, .NET and ASP.NET code works, as does /maister:run, _emphasis_, __bold__ and *stars*.',
+    'A read-only, well-known list.',
+  ];
+  for (const sentence of plain) assert.deepEqual(opening(sentence), [], sentence);
+});
+
+test('an opening passes with longer words, a quoted button name, abbreviations and any layout', () => {
+  for (const word of ['No-show', 'None', 'Nothing', 'Not', 'Now', 'North', 'Yesterday', 'Mostly-offline']) assert.deepEqual(opening(`${word} is kept for you.`), [], word);
+  assert.deepEqual(opening('“No” now keeps the book.'), []);
+  assert.deepEqual(opening('You get a list, e.g. a short one, i.e. no more, etc. and 3.5 pages. Then more.'), []);
+  assert.equal(readDocument('## TL;DR\nYou get e.g. a list, 3.5 long.\n').first, 'You get e.g. a list, 3.5 long.');
+  for (const text of ['# Title\n\n## TL;DR\nYou get it.\n', '## TL;DR\nYou get it.\n', '## TL;DR\n- You get it.\n', '## TL;DR\n> You get it.\n', '## TL;DR\nYou get\nit.\n', '## TL;DR\r\nYou get it.\r\n',
+    '```\n## TL;DR\nNo.\n```\n\n## TL;DR\nYou get it.\n']) assert.deepEqual(openingFaults(readDocument(text)), [], text);
+});
+
+test('open items: each fault, and every item that passes', () => {
+  const warned = [
+    'It is not yet chosen whether lent books queue.', 'We have not been asked whether to merge.', 'Confirm at this checkpoint.', 'Your call.', 'Up to you.', 'You decide.',
+    'This needs your decision.', 'To be decided.', 'It is undecided.', 'TBD', 'Should it queue or wait?', 'A reader who has not yet chosen a book.',
+  ];
+  for (const line of warned) assert.match(items([line])[0] ?? '', /reads like a choice nobody has made/, line);
+  const record = { steps: [{ id: 'specification', title: 'Specification' }, { id: 'gap-analysis', title: 'Gap analysis' }], recorded: ['Slow reports are accepted'], choices: [
+    { choice: choiceName('Can a lent book queue?'), names: [choiceName('Can a lent book queue?')], question: 'Can a lent book queue?', state: 'answered', answer: 'Yes' },
+    { choice: choiceName('Show the old list?'), names: [choiceName('Show the old list?')], question: 'Show the old list?', state: 'left-open' },
+  ] };
+  const passes = [
+    'You can go up to your limit.', 'Undecidedness is not an issue here.', 'Ask your callers.', 'Does the list load?', 'A late or lost book stays listed.',
+    'Should it queue or wait? → the specification asks it', 'Not yet chosen whether to queue. → Gap analysis settles it', 'It is not yet chosen. → decided in gap-analysis',
+    'later: your call on tone', 'follow-up: up to you', 'trade-off: you decide', 'stop: undecided', 'resolved: your call', 'Your call is resolved.', 'The tone is answered. Up to you.',
+    'Slow reports are accepted, you decide.', 'Can a lent book queue or not?', 'Show the old list, or hide it?',
+    'Your choice: Show the old list? → Yes | No',
+  ];
+  for (const line of passes) assert.deepEqual(items([line], record), [], line);
+  // The answered marked choice and a malformed one are faults; a left-open one may stay marked.
+  const answered = readDocument('## Open Questions / Risks\n- Your choice: Can a lent book queue? → Yes | No\n- Your choice: Keep it? → Yes\n- Your choice: Show the old list? → Yes | No\n');
+  assert.deepEqual(itemFaults(answered, record), [
+    '"Your choice: Keep it? → Yes" is marked as your choice but names fewer than two ways',
+    'it still calls "Can a lent book queue?" open, and the answer is "Yes"',
+  ]);
+});
+
+// The write: a step's closing write prints one warning a document and one mend.
+
+const REVISE = path.join(FIXTURES, 'definitions/revise.yml');
+const BAD = '# Draft\n\n## TL;DR\nAdd `returnBook(list, id)` beside the list.\n';
+const GOOD = '# Draft\n\n## TL;DR\nA lent book can be marked as back.\n';
+const WARNING = 'warning: document-opening: outputs/draft.md: the TL;DR\'s first sentence names code (returnBook(list, id)); say what the person gets in plain words';
+
+function checking(t, text, kind = 'document') {
+  const run = scratch(t);
+  const dir = path.join(run.dir, '..', '..', 'definitions');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'checking.yml'), `${fs.readFileSync(REVISE, 'utf8')}${kind === null ? '' : `document_kinds:\n  draft: {doc: ${kind}}\n`}`);
+  fs.copyFileSync(path.join(FIXTURES, 'definitions/revise.md'), path.join(dir, 'checking.md'));
+  freeze(run, { definition: path.join(dir, 'checking.yml') });
+  if (text !== null) {
+    fs.mkdirSync(path.join(run.dir, 'outputs'), { recursive: true });
+    fs.writeFileSync(path.join(run.dir, 'outputs/draft.md'), text);
+  }
+  return run;
+}
+
+const closeDraft = (run, extra = {}) => write(run, { nodes: { draft: { status: 'completed', values: { needs_figures: false } } }, node_summaries: { draft: { summary: 'S.' } }, ...extra });
+const lines = result => result.stdout.split('\n').filter(line => line.startsWith('warning: document-opening:') || line.startsWith('mend: '));
+
+test('a closing write prints one warning a document and the mend once, before the next line, and exits as before', t => {
+  const run = checking(t, BAD);
+  const result = closeDraft(run);
+  assert.equal(result.code, 0, result.stderr);
+  const printed = lines(result);
+  assert.equal(printed.length, 2, result.stdout);
+  assert.equal(printed[0], WARNING);
+  assert.match(printed[1], /^mend: correct each document named above once, now, or send it once to the agent that wrote it, then go on: it is not checked again and nothing waits on it\. Record a choice you mark among that step's risks\. When a question is printed below, run its ask again: call after the mend and ask what that prints$/);
+  assert.ok(result.stdout.indexOf(printed[1]) < result.stdout.indexOf('next:'), result.stdout);
+  assert.equal(fs.readFileSync(path.join(run.dir, 'outputs/draft.md'), 'utf8'), BAD, 'the document is not touched');
+});
+
+test('faults of one document are joined, and a note is checked for its opening only', t => {
+  const text = '## TL;DR\nNo, see src/books.mjs.\n\n## Open Questions / Risks\n- Should it queue or wait?\n';
+  const run = checking(t, text);
+  const [line] = lines(closeDraft(run));
+  assert.match(line, /: the TL;DR opens with "No"; open with what the person gets; also the TL;DR's first sentence names code \(src\/books\.mjs\); say what the person gets in plain words; also "Should it queue or wait\?" reads like a choice nobody has made; write it as "Your choice: <question>\? → <way> \| <way>", or say which later step settles it$/);
+  const note = lines(closeDraft(checking(t, text, 'note')));
+  assert.equal(note.length, 2);
+  assert.doesNotMatch(note[0], /reads like a choice/);
+  assert.deepEqual(documentFaults(text, 'note').length, 2);
+});
+
+test('nothing is printed for a plain document, an undeclared one or a missing one, and nothing is refused', t => {
+  assert.deepEqual(lines(closeDraft(checking(t, GOOD))), []);
+  assert.deepEqual(lines(closeDraft(checking(t, BAD, null))), []);
+  const missing = closeDraft(checking(t, null));
+  assert.equal(missing.code, 0, missing.stderr);
+  assert.deepEqual(lines(missing), []);
+});
+
+test('a second write is silent, and a step a revise re-ran is checked again when it closes again', t => {
+  const run = checking(t, BAD);
+  assert.equal(lines(closeDraft(run)).length, 2);
+  const again = write(run, { node_summaries: { draft: { summary: 'Again.' } } });
+  assert.deepEqual(lines(again), []);
+  assert.deepEqual(lines(closeDraft(run)), [], 'a write that completes nothing prints nothing');
+  write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.' } } });
+  const revised = verb(['gate-revise', `--state=${run.state}`, '--node=review-approval', '--option=send-back'], { note: 'Tighten the intro' });
+  assert.equal(revised.code, 0, revised.stderr);
+  assert.equal(readState(run).workflow.nodes.draft.status, 'pending');
+  const second = closeDraft(run);
+  assert.equal(lines(second).length, 2, second.stdout);
+});

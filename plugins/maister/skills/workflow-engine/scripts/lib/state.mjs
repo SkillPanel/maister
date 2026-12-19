@@ -99,8 +99,8 @@ import { KNOWN_VERSION, parseDefinition, readDefinition } from './definition.mjs
 import { foldStages, resolveStages, stageLayers } from './stages.mjs';
 import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, listableGate, locateWorkflow, markingContinueOf, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
-import { readDocument } from './document-opening.mjs';
-import { choicesAt, isChoiceItem, isLeftOpen, isPick, knownChoices, settlements } from './open-choices.mjs';
+import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
+import { choicesAt, isChoiceItem, isLeftOpen, isPick, knownChoices, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
@@ -671,6 +671,8 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     if (out.asking !== null) result.asking = out.asking;
     const companionMissing = companionCheck(text, path.dirname(path.resolve(state)), before);
     if (companionMissing.length) result.companionMissing = companionMissing;
+    const opening = documentCheck(text, path.dirname(path.resolve(state)), before);
+    if (opening.length) result.documentOpening = { lines: [...opening, `${MEND_LINE}`] };
     const next = nextCheck(text, path.dirname(path.resolve(state)), before);
     if (next !== null) result.next = next;
     return result;
@@ -7302,6 +7304,52 @@ function companionCheck(text, runDir, before) {
       && before[id] !== 'completed');
     if (!ids.length) return [];
     return missingCompanions({ companions: companionsOfRun(doc, runDir), nodes, ids, runDir, absences: sanctionedAbsences(doc) });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The check on a document, after the commit and beside `companionCheck`: for each
+ * step this write completes, its documents of kind `document` (opening and open
+ * items) and `note` (opening only) read for what keeps them from reading
+ * plainly. Returns one warning line per document that has a fault
+ * (`document-opening.mjs`), in step order. Nothing is kept of it: a later write
+ * completes nothing, so it checks nothing, and a step a revise re-ran is checked
+ * again when it closes again. A document that is missing or cannot be read, an
+ * undeclared one and any failure here are passed over: never a refusal, and no
+ * document is touched.
+ */
+function documentCheck(text, runDir, before) {
+  try {
+    const doc = parseState(text);
+    const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
+    const ids = Object.keys(nodes).filter(id => isPlainObject(nodes[id]) && nodes[id].status === 'completed' && before[id] !== 'completed');
+    if (!ids.length) return [];
+    const kinds = documentKindsOfRun(doc, runDir);
+    if (kinds === null) return [];
+    const { titles } = displayOfRun(doc, runDir);
+    const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
+    let choices = null;
+    const lines = [];
+    for (const id of ids) {
+      const found = documentsOnDisk(doc, kinds, runDir, id).filter(each => each.kind === 'document' || each.kind === 'note');
+      if (!found.length) continue;
+      choices ??= (() => { try { return runChoices(doc); } catch { return []; } })();
+      const steps = Object.keys(nodes).filter(other => other !== id && isPlainObject(nodes[other])
+        && nodes[other].status !== 'completed' && nodes[other].status !== 'skipped').map(other => ({ id: other, title: titleOf(titles, other) }));
+      const recorded = (Array.isArray(summaries[id]?.risks) ? summaries[id].risks : []).map(riskOf)
+        .filter(read => read !== null && ['later', 'followup', 'tradeoff', 'stop', 'resolved'].includes(read.tag)).map(read => read.risk);
+      for (const each of found) {
+        try {
+          const faults = documentFaults(each.text, each.kind, { steps, recorded, choices });
+          if (faults.length) lines.push(warningLine(each.path, faults));
+        } catch {
+          continue;
+        }
+      }
+    }
+    return lines;
   } catch {
     return [];
   }

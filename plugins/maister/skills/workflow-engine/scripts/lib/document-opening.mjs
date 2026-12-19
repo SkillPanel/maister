@@ -86,3 +86,168 @@ export function readDocument(text) {
   const { sections } = sectionsOf(readMarkdown(text));
   return { ...openingOf(sections), ...openItemsOf(sections) };
 }
+
+// ---------------------------------------------------------------------------
+// The check on a document: what keeps its opening and its open items from
+// reading plainly. Each fault is a small named test; nothing here reads a disk.
+
+/** The extensions of source and markup files: a word ending in one names a file. */
+const CODE_EXTENSIONS = ['mjs', 'cjs', 'js', 'jsx', 'ts', 'tsx', 'py', 'java', 'sql', 'sh', 'css', 'scss', 'html', 'md', 'json', 'yml', 'yaml', 'toml', 'xml', 'rb', 'go', 'rs', 'php'];
+const CODE_EXTENSION = new RegExp(`\\.(?:${CODE_EXTENSIONS.join('|')})$`, 'i');
+
+/** A folder name that makes any two-part word a path, and those that do only in a longer one. */
+const PATH_PARTS = ['src', 'lib', 'scripts', 'packages', 'bin', 'dist'];
+const DEEP_PATH_PARTS = ['test', 'tests', 'docs'];
+
+/** What may stand in brackets straight after a word without making it a call: an ending. */
+const WORD_ENDINGS = new Set(['s', 'es', 'ies', 'ren', 'ed', 'd', 'ing', 'en', 'er', 'ers', 'r', "'s"]);
+
+/** A web address, a mail address and a domain name: never code, whatever they hold. */
+const WEB_ADDRESS = /\b(?:https?:\/\/|www\.)\S+|\S+@\S+\.\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|dev|app|co|edu|gov)\b(?:\/\S*)?/g;
+
+/** The one word the sentence opens with when it opens with yes, no or mostly, as the writer spelled it. */
+const BAD_OPENING = /^(?:\*\*|__|\*|_)*(yes|no|mostly)(?![\p{L}\p{N}_'’-])/iu;
+
+/** A word with a slash is a path when a rule of the specification says so. */
+function isPath(word) {
+  if (/^(?:\.\.?\/|~\/)/.test(word) || /^\/[^\s/]+\/\S/.test(word)) return true;
+  const parts = word.split('/').filter(Boolean);
+  if (parts.length < 2) return false;
+  if (CODE_EXTENSION.test(parts[parts.length - 1])) return true;
+  if (parts.some(part => PATH_PARTS.includes(part))) return true;
+  return parts.length >= 3 && parts.some(part => DEEP_PATH_PARTS.includes(part));
+}
+
+/** Whether one word, its edge marks off, names code. */
+function namesCode(word) {
+  if (/[A-Za-z0-9]_[A-Za-z0-9]/.test(word)) return true;
+  if (word.includes('/')) return isPath(word);
+  if (/^[A-Z][\w-]*\.js$/.test(word)) return false;
+  if (CODE_EXTENSION.test(word) && /^[\w.-]*\w\.\w+$/.test(word)) return true;
+  return /^[a-z]{2,}[A-Z][a-z]/.test(word);
+}
+
+/** The names of code in a sentence, in the order they stand, at most `max`. */
+export function codeNames(sentence, max = 3) {
+  const spans = [];
+  let text = String(sentence).replace(/`+([^`]+)`+/g, (_, inner) => {
+    spans.push(inner.trim());
+    return ` \u0000${spans.length - 1}\u0000 `;
+  });
+  text = text.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(WEB_ADDRESS, ' ');
+  const names = [];
+  const add = name => { if (!names.includes(name)) names.push(name); };
+  const token = /\S+/g;
+  let match;
+  while ((match = token.exec(text)) !== null) {
+    const raw = match[0];
+    const span = /^\W*\u0000(\d+)\u0000/.exec(raw);
+    if (span) { add(spans[Number(span[1])]); continue; }
+    const lead = raw.replace(/^["'“”‘’*_]+/, '');
+    const call = /^([\p{L}\p{N}_$.]{2,})\(/u.exec(lead);
+    if (call) {
+      const start = match.index + raw.length - lead.length;
+      let depth = 0;
+      let end = -1;
+      for (let at = start + call[1].length; at < text.length; at++) {
+        if (text[at] === '(') depth++;
+        else if (text[at] === ')' && --depth === 0) { end = at; break; }
+      }
+      const inner = end < 0 ? '' : text.slice(start + call[1].length + 1, end);
+      if (end >= 0) token.lastIndex = end + 1;
+      if (!WORD_ENDINGS.has(inner.toLowerCase())) { add(end < 0 ? lead : text.slice(start, end + 1)); continue; }
+      if (namesCode(call[1])) add(call[1]);
+      continue;
+    }
+    const core = raw.replace(/^[\s"'“”‘’*_([{]+/, '').replace(/[\s"'“”‘’.,;:!?*_)\]}]+$/, '');
+    if (core !== '' && namesCode(core)) add(core);
+  }
+  return names.slice(0, max);
+}
+
+/** The faults of a document's opening, each as the sentence the warning carries. */
+export function openingFaults(read) {
+  if (read.tldr === null || read.first === null) {
+    return ['there is nothing under TL;DR; open with one plain sentence saying what the person gets'];
+  }
+  const faults = [];
+  const bad = BAD_OPENING.exec(read.first);
+  if (bad) faults.push(`the TL;DR opens with "${bad[1]}"; open with what the person gets`);
+  const names = codeNames(read.first);
+  if (names.length) faults.push(`the TL;DR's first sentence names code (${names.join(', ')}); say what the person gets in plain words`);
+  return faults;
+}
+
+/** The phrases that make an unmarked item read as a choice nobody has made. */
+const CHOICE_PHRASES = [
+  /\bnot\s+yet\s+(?:been\s+)?chosen\b/i, /\bnot\s+been\s+asked\s+whether\b/i, /\bconfirm\s+at\s+this\s+checkpoint\b/i,
+  /\byour\s+call\b/i, /\bup\s+to\s+you\b/i, /\byou\s+decide\b/i, /\bneeds\s+your\s+decision\b/i,
+  /\bto\s+be\s+decided\b/i, /\bundecided\b/i, /\btbd\b/i,
+];
+
+/** A leading tag the record would give an item, and the words that say an item settled itself. */
+const ITEM_TAG = /^(?:\*\*|__)?(open|later|follow-?up|trade-?off|stop|resolved)(?:\*\*|__)?\s*[:—-]\s*/i;
+const SETTLED_TAGS = new Set(['later', 'followup', 'tradeoff', 'stop', 'resolved']);
+const SAYS_SETTLED = /\b(?:is|was|been|now|already)\s+(?:resolved|answered)\b|\((?:resolved|answered)\)/i;
+const CHANGE_ARROW = /\s+(?:→|->)\s+/;
+
+const escaped = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const mentions = (text, name) => name !== '' && new RegExp(`(?<![\\p{L}\\p{N}-])${escaped(name)}(?![\\p{L}\\p{N}-])`, 'iu').test(text);
+
+/** An item's risk, as `choiceKey` reads two of them alike. */
+function riskKey(text) {
+  return String(text).split(CHANGE_ARROW)[0].normalize('NFC').toLowerCase().replace(/\s+/g, ' ').replace(/[\p{P}\s]+$/u, '').trim();
+}
+
+const alike = (one, other) => one !== '' && other !== '' && (one === other
+  || (Math.min(one.length, other.length) >= 12 && (one.includes(other) || other.includes(one))));
+
+/**
+ * The faults of a document's open items, as warning sentences. `context` holds
+ * what the record knows: `steps`, the steps still to run as `{id, title}`;
+ * `recorded`, the texts of the step's risks the record holds as later, follow-up,
+ * trade-off, stop or resolved; and `choices`, the run's choices as `runChoices`
+ * gives them.
+ */
+export function itemFaults(read, context = {}) {
+  const steps = context.steps ?? [];
+  const recorded = (context.recorded ?? []).map(riskKey);
+  const choices = context.choices ?? [];
+  const faults = [];
+  for (const each of read.malformed) faults.push(`"${each.text}" is marked as your choice but ${each.reason}`);
+  for (const each of read.choices) {
+    const settled = choices.find(one => one.names?.includes(each.choice) || one.choice === each.choice);
+    if (settled?.state === 'answered') faults.push(`it still calls "${each.question}" open, and the answer is "${settled.answer}"`);
+  }
+  const closed = choices.filter(one => one.state === 'answered' || one.state === 'left-open').map(one => riskKey(one.question));
+  for (const item of read.items) {
+    const tag = ITEM_TAG.exec(item.text);
+    if (tag && (SETTLED_TAGS.has(tag[1].toLowerCase().replace('-', '')))) continue;
+    const text = tag ? item.text.slice(tag[0].length) : item.text;
+    const first = tag ? firstSentence(text) : item.first;
+    const [risk, ...rest] = text.split(CHANGE_ARROW);
+    const after = rest.join(' ');
+    const asks = /\?["'”’)\]]*$/.test(first) && /\bor\b/i.test(first);
+    if (!asks && !CHOICE_PHRASES.some(phrase => phrase.test(text))) continue;
+    if (SAYS_SETTLED.test(text)) continue;
+    if (after !== '' && steps.some(step => [step.id, step.id.replace(/-/g, ' '), step.title].some(name => name && mentions(after, name)))) continue;
+    const key = riskKey(risk);
+    if (recorded.some(one => alike(one, key) || alike(one, riskKey(first))) || closed.some(one => alike(one, key))) continue;
+    faults.push(`"${first}" reads like a choice nobody has made; write it as "Your choice: <question>? → <way> | <way>", or say which later step settles it`);
+  }
+  return faults;
+}
+
+/** The faults of one document of the given kind, `document` for opening and items, `note` for the opening only. */
+export function documentFaults(text, kind, context = {}) {
+  const read = readDocument(text);
+  return [...openingFaults(read), ...(kind === 'document' ? itemFaults(read, context) : [])];
+}
+
+/** One warning line for a document and its faults. */
+export function warningLine(file, faults) {
+  return `warning: document-opening: ${file}: ${faults.join('; also ')}`;
+}
+
+/** The line that follows the warnings, once. */
+export const MEND_LINE = 'mend: correct each document named above once, now, or send it once to the agent that wrote it, then go on: it is not checked again and nothing waits on it. Record a choice you mark among that step\'s risks. When a question is printed below, run its ask again: call after the mend and ask what that prints';

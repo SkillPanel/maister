@@ -1247,6 +1247,13 @@ function reportWrite(result, input, rules) {
     // The recovery, in the same paragraph: the lines name the pages, the section how to draw them.
     process.stdout.write(`rules: ${rulesOf('companion')}\n`);
   }
+  // The check on a closing step's documents (`documentCheck` in the state
+  // writer): one warning line each and the mend once, on stdout before
+  // anything the walk prints. The write landed, and the exit code does not move.
+  if (result.ok && result.documentOpening?.lines?.length) {
+    process.stdout.write('\n');
+    for (const line of result.documentOpening.lines) process.stdout.write(`${line}\n`);
+  }
   // A warning is not a refusal and must not read like one: the refusal contract
   // puts the code as the first stderr token, so these lines open with `warning:`
   // and name what did not happen. The dashboard is a projection of a write that
