@@ -1,8 +1,8 @@
 /**
  * The `brief:` block a definition carries, merged: per node, the data a node's
  * brief prints beside its prose — the artifacts it may leave unwritten and
- * why, its recovery budget and the `with:` values that recommend a continue
- * option. A question's default is not here: it is stated once, in the
+ * why, its recovery budget, the `with:` values that recommend a continue
+ * option, the agents it dispatches and the context keys it records. A question's default is not here: it is stated once, in the
  * Without line of the node's section.
  *
  * Why it exists: each of these was a sentence or a table row in a node's prose,

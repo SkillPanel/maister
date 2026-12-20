@@ -441,14 +441,18 @@ export const PAGE_REASONS = ['full', 'stale', 'asked', 'frame'];
  * The frame's facts, which a frame agent records beside its sources: every
  * token name the theme and token sources declare with the value it resolves
  * to, and the shell's regions and global navigation labels in screen order.
- * The seal keeps a hash of them (`frameHash`), and `ground-frame` compares
- * the facts of a frame drawn again with it: prose drawn again differs in its
- * bytes, the values it records do not.
+ * The seal keeps a hash of each part (`frameRecord`), and `ground-frame`
+ * compares a frame drawn again by the part whose sources changed: prose drawn
+ * again differs in its bytes, the values it records do not.
  */
 export const FRAME_FACTS = {
   values: { type: 'array', required: true, items: { type: 'object', keys: { name: text, value: text } } },
   shell: strings(true),
 };
+
+/** The shape of `FRAME_FACTS` in words, which every refusal of a malformed frame carries: an agent corrects the file from it. */
+export const FRAME_SHAPE = 'The frame\'s facts are two lists, never maps: '
+  + '"frame": {"values": [{"name": "--accent", "value": "#336"}], "shell": ["region: header", "nav: Home"]}';
 
 /**
  * What `--ground` would draw (`groundPlan` in `lib/grounding.mjs`), as
@@ -466,8 +470,10 @@ export const FRAME_FACTS = {
  * compares its facts with the sealed ones, widening the plan to a full
  * rebuild only when they differ; `if_frame_differs` is what that rebuild
  * would draw (null when no check runs or the plan is `narrow`). A `narrow`
- * plan, a mockup turn's, never widens: the pages it does not draw are kept and
- * marked `frame_stale`.
+ * plan, a mockup turn's, never widens and draws no page for sharing a changed
+ * source with one it draws: the pages it does not draw are kept, and marked
+ * `frame_stale` under a changed frame and with `stale_sources` for a source of
+ * theirs that was hashed again.
  */
 export const GROUND_PLAN = {
   kind: { type: 'string', required: true, values: ['none', 'refresh', 'full'] },
@@ -495,7 +501,9 @@ export const GROUND_PLAN = {
  * references drawn again with their reason and the changed or gone sources of
  * their own (absent in a pack sealed before they were kept), the ones added and dropped by
  * slug, whether the strings were drawn, and how many references were kept as
- * they were sealed. `frame` is the frame check's outcome when one ran, and
+ * they were sealed. `frame` is the frame check's outcome when one ran,
+ * `frame_compared` the parts of the frame it compared — empty when the pack
+ * held nothing to compare them with, which counts as the same — and
  * `left_stale` the references a narrow build kept under a changed frame.
  */
 const LAST_BUILD = {
@@ -508,11 +516,16 @@ const LAST_BUILD = {
   strings: flag,
   kept: count,
   frame: { type: 'string', required: false, values: ['same', 'changed'] },
+  frame_compared: { type: 'array', required: false, items: { type: 'string', values: ['values', 'shell'] } },
   left_stale: strings(false),
 };
 
-/** The frame's record in `grounding.json`: the hash of its facts and how many values and shell entries they hold. */
-const FRAME_RECORD = { hash: text, values: count, shell: count };
+/**
+ * The frame's record in `grounding.json`: the hash of its facts, the hash of
+ * the values alone and of the shell alone (absent in a pack sealed before they
+ * were kept), and how many values and shell entries they hold.
+ */
+const FRAME_RECORD = { hash: text, values_hash: optionalText, shell_hash: optionalText, values: count, shell: count };
 
 /**
  * `grounding.json`, in the grounding pack. Paths are relative to the project root; hashes are git blob sha1 hex.
@@ -520,14 +533,16 @@ const FRAME_RECORD = { hash: text, values: count, shell: count };
  * has none, which reads as no reference recorded. `last_build` is written by
  * every seal from the one that added it on (`LAST_BUILD`). `frame` is
  * written by a seal whose frame agent recorded its facts; a reference drawn
- * under an older frame than the pack's carries `frame_stale`.
+ * under an older frame than the pack's carries `frame_stale`, and one a narrow
+ * build kept while it hashed some of its sources again for another page
+ * carries those in `stale_sources`. Drawing the page again drops both.
  */
 export const GROUNDING_KEYS = {
   schema_version: { type: 'integer', required: true },
   built: text,
   sources: { type: 'array', required: true, items: { type: 'object', keys: GROUNDING_SOURCE } },
   images: { type: 'array', required: true, items: { type: 'object', keys: { path: text, hash: text } } },
-  references: { type: 'array', required: false, items: { type: 'object', keys: { ...GROUNDING_REFERENCE, frame_stale: { type: 'boolean', required: false } } } },
+  references: { type: 'array', required: false, items: { type: 'object', keys: { ...GROUNDING_REFERENCE, frame_stale: { type: 'boolean', required: false }, stale_sources: strings(false) } } },
   last_build: { type: 'object', required: false, keys: LAST_BUILD },
   frame: { type: 'object', required: false, keys: FRAME_RECORD },
   digest: text,
@@ -786,13 +801,13 @@ export const SCRIPT_VERBS = {
       digest: nullableText,
       schema_version: { type: 'integer|null', required: true },
       plugin_schema_version: count,
-      reasons: { type: 'array', required: true, items: { type: 'string', values: ['source-changed', 'source-gone', 'schema-older', 'schema-newer', 'frame-stale'] } },
+      reasons: { type: 'array', required: true, items: { type: 'string', values: ['source-changed', 'source-gone', 'schema-older', 'schema-newer', 'frame-stale', 'page-stale'] } },
       changed: strings(true),
       gone: strings(true),
       references: {
         type: 'array',
         required: true,
-        items: { type: 'object', keys: { ...GROUNDING_REFERENCE, stale: flag } },
+        items: { type: 'object', keys: { ...GROUNDING_REFERENCE, stale: flag, stale_sources: strings(false) } },
       },
       existing: {
         type: 'object',
