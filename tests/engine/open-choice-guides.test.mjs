@@ -15,6 +15,9 @@ import { PRINT_MAX } from '../../plugins/maister/skills/workflow-engine/scripts/
 const GATES = path.join(ENGINE_DIR, 'references/gates.md');
 const IN_NODE = path.join(ENGINE_DIR, 'references/in-node-questions.md');
 
+/** A guide's text with Windows line ends made plain, so a checkout with CRLF reads the same. */
+const readText = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+
 /** A text with its line breaks and runs of spaces folded to single spaces. */
 const folded = text => text.replace(/\s+/g, ' ');
 
@@ -36,12 +39,12 @@ function guides() {
 
 test('no guide tells a step to write "you have not yet chosen between"', () => {
   for (const file of guides()) {
-    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /you have not yet chosen between/i, path.relative(ENGINE_DIR, file));
+    assert.doesNotMatch(readText(file), /you have not yet chosen between/i, path.relative(ENGINE_DIR, file));
   }
 });
 
 test('the folding passage keeps the five steps of a driver\'s picks in order, the marker last', () => {
-  const text = fs.readFileSync(GATES, 'utf8');
+  const text = readText(GATES);
   const start = text.indexOf('**A checkpoint answered with picks.**');
   assert.ok(start >= 0, 'the passage has its heading');
   const end = text.indexOf('\n**', start + 10);
@@ -81,7 +84,7 @@ test('the resume section prints under 18,000 characters and the driven batch und
 });
 
 test('the sentence a checkpoint\'s question gains is the same in every host\'s passage', () => {
-  const text = fs.readFileSync(GATES, 'utf8');
+  const text = readText(GATES);
   const sentence = 'A product choice still open is asked first: the brief prints that question in place of the checkpoint\'s, and each answer line says what to record.';
   const blocks = [
     ...[...text.matchAll(/<!-- claude-code -->([\s\S]*?)<!-- \/claude-code -->/g)].map(match => ['claude-code', match[1]]),
@@ -93,7 +96,7 @@ test('the sentence a checkpoint\'s question gains is the same in every host\'s p
 });
 
 test('the in-step rule: a step that needs a choice left open asks it under its name and settles nothing by itself', () => {
-  const text = folded(fs.readFileSync(IN_NODE, 'utf8'));
+  const text = folded(readText(IN_NODE));
   const start = text.indexOf('## A product choice left open');
   assert.ok(start >= 0, 'the rule has its section');
   const next = text.indexOf(' ## ', start + 10);
@@ -108,7 +111,7 @@ test('the in-step rule: a step that needs a choice left open asks it under its n
 
 test('whoever explains a choice says where the document leans and recommends nothing: the guide and the printed line of a driver\'s request', () => {
   const rule = 'say which way the document leans to when it says so, and recommend none of your own';
-  const text = folded(fs.readFileSync(GATES, 'utf8'));
+  const text = folded(readText(GATES));
   const passage = text.slice(text.indexOf('**A choice asked first.**'), text.indexOf('When the question comes with no options'));
   assert.ok(passage.includes(rule), passage);
   const lines = explainLines([{ choice: 'choice-a', question: 'Keep it?' }], { target: '--state=s --node=n', patchFile: 'p' });
