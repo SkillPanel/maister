@@ -317,6 +317,8 @@ test('checkpoint: a kept file adopted from a sub-run is named from the project r
     // The writer spells an adopted file this way only when it adopts a child's
     // ending (custom-workflow.test.mjs): every other write naming one is refused.
     fs.writeFileSync(run.state, fs.readFileSync(run.state, 'utf8').replace('verification/spec-audit.md', kept));
+    // Gone from disk, the audit report is no declared file to name either.
+    fs.rmSync(path.join(run.dir, 'verification/spec-audit.md'));
 
     const stopOf = options => options.find(option => option.effect === 'stop' || option.id === 'stop-development');
     assert.deepEqual(stopOf(checkpointOf(run, 'specification-approval').options).keeps, [kept], 'the field stays relative to the run');

@@ -1785,6 +1785,24 @@ test('Review line: a node that registered nothing is read off its declared outpu
   assert.equal(lastLine(brief(run, 'review-approval').stdout), `Review: ${fromRoot(run, 'outputs/draft.md')}`);
 });
 
+test('Review line: a declared file the summary left out is named after the registered ones, within the cap', t => {
+  const { run } = atVerificationApproval(t, { user_docs_enabled: false });
+  write(run, { node_summaries: { verification: { ...SUMMARY, artifacts: [{ path: 'verification/implementation-verification.md', label: 'Report', role: 'primary' }] } } });
+  onDisk(run, 'verification/implementation-verification.md');
+  // Not written yet: nothing more is named.
+  assert.equal(lastLine(brief(run, 'verification-approval').stdout), `Review: ${fromRoot(run, 'verification/implementation-verification.md')}`);
+  onDisk(run, 'verification/test-suite-results.md');
+  assert.equal(lastLine(brief(run, 'verification-approval').stdout),
+    `Review: ${fromRoot(run, 'verification/implementation-verification.md')}, ${fromRoot(run, 'verification/test-suite-results.md')}`);
+  // Three registered files fill the cap: a declared one never displaces them.
+  const three = ['verification/implementation-verification.md', 'verification/code-risk-review.md', 'verification/spec-review.md'];
+  for (const file of three) onDisk(run, file);
+  write(run, { node_summaries: { verification: { ...SUMMARY, artifacts: three.map(file => ({ path: file, label: null, role: 'review' })) } } });
+  const capped = lastLine(brief(run, 'verification-approval').stdout);
+  for (const file of three) assert.ok(capped.includes(fromRoot(run, file)), file);
+  assert.doesNotMatch(capped, /test-suite-results/);
+});
+
 test('Review line: without a dashboard and with nothing on disk to review there is no line at all', t => {
   const run = scratch(t);
   freeze(run, { orchestrator: { options: { html_output: false } } });

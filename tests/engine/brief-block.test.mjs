@@ -256,10 +256,10 @@ const WORKFLOWS = path.join(ENGINE_DIR, 'workflows');
 // documentation gates gained theirs, and performance's and migration's again
 // when their later checkpoints gained a revise; the brief block itself moves none of them.
 const BASELINE_HASHES = {
-  development: 'sha256:63830fff377e72b93ae8ebbec45fbf7f7d89ecdcff0a588bc1927665cc974f80',
+  development: 'sha256:41e851aa847c0f8571004f656feed4c4dac241e918085df82b355e721fc5381f',
   research: 'sha256:6d352a1b4abd26a4b844c31bfdfb744c9f3bc7ecdd3510d545e7a34480fa9bc6',
-  performance: 'sha256:c878dcb138a33c693eb338f11d9ede9724bdfd1bfad1472d2f5e860424f18f36',
-  migration: 'sha256:ee24094a764948a1e7df4e88c7bc14e6f2b9ffa7048e01454fd429c025b2449f',
+  performance: 'sha256:deff5c0841d0d713b4a1a7df33dc69f90af187dca4d3fba4f907e5aa0df8f79f',
+  migration: 'sha256:eb1f0f107345b9013cd04802653ce866d4e9a3c372221a9b4764a767aa43e756',
   'product-design': 'sha256:8e47d179effe62d21ce8542d61f9fa08f8631ea934d505d0b68b460109ba83d5',
 };
 

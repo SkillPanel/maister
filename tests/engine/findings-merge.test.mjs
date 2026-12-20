@@ -239,6 +239,39 @@ test('findings-merge: a re-check of the reviews resolves what its reviewer answe
   assert.equal(byId[3].not_reported, undefined);
 });
 
+test('findings-merge: a re-check\'s failing test counts in the cycle it fails, wherever it sits, unless the base fails it the same way', t => {
+  const run = gitProject(t);
+  cycleOne(run, { real: true });
+  put(run, 'test-suite-findings.json', full('test-suite', 1, [
+    finding('ts-1', 'critical', 'tests', at('test/export.test.mjs', 10), 'export test fails'),
+  ], { tests: { status: 'failed', passed: 9, failed: 1, errors: 0, skipped: 0, command: 'npm test' } }));
+  merge(run);
+  const before = merged(run).findings.find(each => each.title === 'export test fails');
+  fs.writeFileSync(path.join(run.root, 'src/upload.mjs'), upload([41, 42, 43]));
+  realBrief(run, ['--recheck=reviews', '--fixed-issues=1']);
+  put(run, 'spec-findings.json', { reviewer: 'spec', cycle: 2, mode: 'recheck', results: [{ id: 1, status: 'resolved', evidence: 'fixed' }], new: [] });
+  put(run, 'test-suite-findings.json', {
+    reviewer: 'test-suite', cycle: 2, mode: 'recheck', results: [],
+    new: [
+      finding('ts-1', 'critical', 'tests', at('test/export.test.mjs', 10), 'export test fails'),
+      finding('ts-2', 'critical', 'tests', at('test/auth.test.mjs', 4), 'auth test now fails'),
+      finding('ts-3', 'warning', 'tests', at('test/legacy.test.mjs', 8), 'legacy test fails on the base too',
+        { fails_on_base: true, evidence: 'base run: FAIL test/legacy.test.mjs > legacy' }),
+    ],
+    tests: { status: 'failed', passed: 8, failed: 3, errors: 0, skipped: 0, command: 'npm test', failed_on_base: 1 },
+  });
+  const { code, stderr, report } = merge(run);
+  assert.equal(code, 0, stderr);
+  const doc = merged(run);
+  const auth = doc.findings.find(each => each.title === 'auth test now fails');
+  assert.ok(auth, 'a failing test outside the fix diff is a finding of this cycle');
+  assert.equal(auth.status, 'open');
+  assert.equal(auth.first_cycle, 2);
+  assert.equal(doc.findings.find(each => each.title === 'export test fails').id, before.id, 'the same failure keeps its id');
+  assert.deepEqual(doc.out_of_scope.map(each => [each.title, each.reason]), [['legacy test fails on the base too', 'fails on the base too']]);
+  assert.ok(report.issues_found.some(each => each.description === 'auth test now fails'));
+});
+
 test('findings-merge: where git cannot read the fix, it is matched by its files alone, with one warning', t => {
   const run = project(t);
   cycleOne(run);
@@ -279,6 +312,35 @@ test('findings-merge: a finding outside the change counts only when critical; an
   assert.deepEqual(doc.out_of_scope.map(each => [each.title, each.reason]), [['An old retry loop the change calls', 'outside the change']]);
   assert.deepEqual([report.counts.critical, report.counts.warning, report.counts.out_of_scope], [1, 1, 1]);
   assert.ok(!report.issues_found.some(each => each.description === 'An old retry loop the change calls'));
+});
+
+test('findings-merge: the reviewers\' operational concerns no issue hands the gate are carried as risks', t => {
+  const run = project(t);
+  put(run, 'review-brief-1.json', { cycle: 1, mode: 'full', fix: null, recheck: null });
+  put(run, 'code-risk-findings.json', full('code-risk', 1, [
+    finding('cr-1', 'warning', 'resilience', null, 'No CI runs the tests, and the repository has no remote', { outside_change: true, fixable: false, suggestion: 'add a CI job that runs npm test' }),
+    finding('cr-2', 'info', 'resilience', at('src/upload.mjs', 5), 'A refusal is not logged'),
+    finding('cr-3', 'warning', 'resilience', at('src/upload.mjs', 20), 'Retries never back off'),
+    finding('cr-4', 'info', 'correctness', at('src/upload.mjs', 30), 'A magic number'),
+  ]));
+  put(run, 'simplicity-findings.json', full('simplicity', 1, [
+    finding('sm-1', 'warning', 'simplicity', at('src/old.mjs', 3), 'An old helper is over-general', { outside_change: true }),
+  ]));
+  put(run, 'test-suite-findings.json', full('test-suite', 1, [
+    finding('ts-1', 'warning', 'resilience', at('test/old.test.mjs', 2), 'old test fails on the base too',
+      { fails_on_base: true, evidence: 'base run: FAIL test/old.test.mjs' }),
+  ], { tests: { status: 'passed_with_issues', passed: 9, failed: 1, errors: 0, skipped: 0, command: 'npm test', failed_on_base: 1 } }));
+  const { code, stderr, report } = merge(run);
+  assert.equal(code, 0, stderr);
+  const doc = merged(run);
+  const refusal = doc.findings.find(each => each.title === 'A refusal is not logged');
+  assert.deepEqual(report.carried_risks, [
+    { id: refusal.id, reviewer: 'code-risk', severity: 'info', category: 'resilience', title: 'A refusal is not logged',
+      location: { path: 'src/upload.mjs', line: 5 }, suggestion: 'fix A refusal is not logged', set_aside: null },
+    { id: null, reviewer: 'code-risk', severity: 'warning', category: 'resilience', title: 'No CI runs the tests, and the repository has no remote',
+      location: null, suggestion: 'add a CI job that runs npm test', set_aside: 'outside the change' },
+  ], 'an open warning is the gate\'s issue already; simplicity, correctness and on-base findings are no operational risk');
+  assert.deepEqual(doc.carried_risks, report.carried_risks);
 });
 
 /** Cycle 1 measured by `review-brief`, with the test suite's findings carried into it by `--refresh`. */
