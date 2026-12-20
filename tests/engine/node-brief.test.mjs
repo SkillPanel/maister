@@ -72,12 +72,13 @@ function conventions(skill = SKILL) {
 const row = key => `convention (${key}): ${conventions()[key]}`;
 const LATER = 'convention (named by a revise, has a budget): see rules';
 
-/** The closing patch skeleton a step's brief prints, its node entry and any summary keys beyond the four every step has. */
+/** The closing patch skeleton a step's brief prints: its node entry, any summary keys beyond the four every step has, and the context keys it declares. */
 const SUMMARY_KEYS = '"headline": "<one sentence, at most 220 characters>", "summary": "<what was found and what it means>", "decisions": [{"decision": "<…>", "by": "operator|run|audit|default"}], "risks": [{"risk": "<…>", "tag": "open|tradeoff|followup|stop|resolved|later"}]';
 /** The steps after a step, which a `later` risk of it may name. */
 const laterSteps = (...ids) => `later steps: ${ids.join(', ')} — the step a later risk names`;
-const closing = (node, entry = '"status": "completed"', extra = '') => 'closing patch (fill each <…>; never re-send workflow): '
-  + `{"nodes": {"${node}": {${entry}}}, "node_summaries": {"${node}": {${SUMMARY_KEYS}${extra}}}}`;
+const closing = (node, entry = '"status": "completed"', extra = '', context = '') => 'closing patch (fill each <…>;'
+  + `${context && ' leave out a context key with nothing to record;'} never re-send workflow): `
+  + `{"nodes": {"${node}": {${entry}}}, "node_summaries": {"${node}": {${SUMMARY_KEYS}${extra}}}${context && `, "context": {${context}}`}}`;
 
 /** Every file under `dir`, by relative path, with its text: equal before and after means nothing was written. */
 function snapshot(dir) {
@@ -126,7 +127,9 @@ test('node-brief: a step of a fresh development run — the lines that always pr
     row('asks'),
     row('feeds a checkpoint'),
     LATER,
-    closing('gap-analysis', '"status": "completed", "values": {"has_reproducible_defect": true|false, "mockups_needed": true|false, "risk_level": "high|medium|low"}'),
+    closing('gap-analysis', '"status": "completed", "values": {"has_reproducible_defect": true|false, "mockups_needed": true|false, "risk_level": "high|medium|low"}', '',
+      '"task_characteristics": {"has_reproducible_defect": true|false, "modifies_existing_code": true|false, "creates_new_entities": true|false, '
+        + '"involves_data_operations": true|false, "ui_heavy": true|false}, "risk_level": "low|medium|high", "scope_expanded": true|false'),
     laterSteps('tdd-red', 'ui-mockups', 'specification', 'spec-audit', 'planning', 'implementation', 'tdd-green', 'verification-options', 'verification', 'e2e-verification', 'user-docs', 'finalization'),
     RULES,
   ]);
@@ -715,7 +718,7 @@ test('node-brief: the closing patch skeleton names the exact keys, and no gate o
   const lines = id => nodeBrief(dev.state, id).stdout.split('\n');
   const skeleton = lines('gap-analysis').find(line => line.startsWith('closing patch'));
   const json = JSON.parse(skeleton.slice(skeleton.indexOf('{')).replace(/true\|false/g, 'true'));
-  assert.deepEqual(Object.keys(json), ['nodes', 'node_summaries'], 'nodes and summaries at the top level, never workflow');
+  assert.deepEqual(Object.keys(json), ['nodes', 'node_summaries', 'context'], 'nodes, summaries and the declared context at the top level, never workflow');
   assert.deepEqual(Object.keys(json.nodes['gap-analysis']), ['status', 'values']);
   assert.deepEqual(Object.keys(json.node_summaries['gap-analysis']), ['headline', 'summary', 'decisions', 'risks']);
   assert.ok(!lines('gap-approval').some(line => line.startsWith('closing patch')), 'a gate is closed from gate-brief');
@@ -733,16 +736,17 @@ test('node-brief: the last step\'s closing patch carries task.status completed o
     assert.equal(result.code, 0, result.stderr);
     return result.stdout.split('\n').find(line => line.startsWith('closing patch'));
   };
-  // Every other node ended, the run owes no close-out and holds no choice: the patch closes the run.
+  // Every other node ended and no choice is held: the patch closes the run.
   const last = sampleRun(t);
   reach(last, { nodes: { 'audit-approval': { status: 'completed' } } });
   assert.ok(patchOf(last, 'wrap-up').endsWith(`]}}${TASK}`), patchOf(last, 'wrap-up'));
-  // A step with a node still to run after it, and a dispatched run, close nothing.
+  // A step with a node still to run after it closes nothing.
   const early = sampleRun(t);
   assert.ok(!patchOf(early, 'scope').includes('"task"'));
   const dispatched = sampleRun(t);
   reach(dispatched, { nodes: { 'audit-approval': { status: 'completed' } }, orchestrator: { driver: { kind: 'dispatch' } } });
-  assert.ok(!patchOf(dispatched, 'wrap-up').includes('"task"'));
+  // A dispatched run is recorded finished by the same patch: its close-out follows it.
+  assert.ok(patchOf(dispatched, 'wrap-up').endsWith(`]}}${TASK}`), patchOf(dispatched, 'wrap-up'));
 });
 
 test('node-brief: a step whose page the engine draws marks the write and names no writer\'s call; with pages off it marks none', t => {
@@ -1022,9 +1026,11 @@ test('node-brief: a gate a held choice asks says how many wait, and the closing 
   const gates = path.join(dispatched.skill, 'references/gates.md');
   const closeOut = text => text.split('\n').filter(line => line.startsWith('close-out: '));
   assert.deepEqual(closeOut(brief('finish').stdout), [
-    `close-out: gate-brief --node=held-approval first, then publish through the outbox verb before recording this step's outcome — rules: ${gates} § Ending a dispatched run`,
+    `close-out: gate-brief --node=held-approval first, then write the closing patch, then publish through the outbox verb in the same turn, before run-complete — rules: ${gates} § Ending a dispatched run`,
   ]);
   assert.deepEqual(closeOut(brief('drafting').stdout), [], 'only the closing node');
+  // With a choice still held, the closing patch does not end the run.
+  assert.ok(!brief('finish').stdout.split('\n').find(line => line.startsWith('closing patch')).includes('"task"'));
   const headings = fs.readFileSync(gates, 'utf8').split(/\r?\n/).filter(line => line.startsWith('## '));
   for (const heading of ['## Ending a dispatched run', '## The closing checkpoint held-approval']) assert.ok(headings.includes(heading), heading);
 
@@ -1041,7 +1047,7 @@ test('node-brief: a gate a held choice asks says how many wait, and the closing 
   assert.ok(!nodeBrief(sample.state, 'approval').stdout.includes('\nheld: '), 'nothing held, no held line');
   write(sample, { orchestrator: { driver: { kind: 'dispatch' } } });
   assert.deepEqual(closeOut(nodeBrief(sample.state, 'wrap-up').stdout), [
-    `close-out: publish through the outbox verb before recording this step's outcome — rules: ${path.join(ENGINE_DIR, 'references/gates.md')} § Ending a dispatched run`,
+    `close-out: write the closing patch, then publish through the outbox verb in the same turn, before run-complete — rules: ${path.join(ENGINE_DIR, 'references/gates.md')} § Ending a dispatched run`,
   ]);
   assert.deepEqual(closeOut(nodeBrief(sample.state, 'draft').stdout), []);
 });

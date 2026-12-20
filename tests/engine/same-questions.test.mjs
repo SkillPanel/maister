@@ -501,6 +501,44 @@ test('every closing node, and the engine\'s dispatched ending, asks held-approva
   assert.ok(!skillText().includes('### Ending a dispatched run'), 'SKILL.md keeps no stub of its own: the brief\'s close-out line points at gates.md');
 });
 
+test('a dispatched run is recorded finished before its close-out, and the commit between the two never ends the turn', () => {
+  const flat = text => text.replace(/\s+/g, ' ');
+  for (const name of Object.keys(BUILT_INS)) {
+    const paragraph = paragraphsNaming(proseOf(name), PUBLISH).map(flat);
+    assert.equal(paragraph.length, 1, `${name}.md: one publish paragraph`);
+    assert.ok(paragraph[0].includes('verb once the closing patch has recorded the run finished**'), `${name}.md: the close-out follows the closing patch`);
+    assert.ok(paragraph[0].includes('A commit the task or the seed asks for goes between the closing patch and the close-out and never ends the turn: '
+      + "the close-out and `run-complete` follow in the same turn, even when the commit's hooks or tests take a while."), `${name}.md: the commit does not end the turn`);
+  }
+  const ending = flat(sectionOf(skillText('references/gates.md'), '## Ending a dispatched run'));
+  const order = ['1. the closing patch', '2. the commit', '3. the close-out', '4. `run-complete`'].map(step => ending.indexOf(step));
+  assert.ok(order[0] >= 0 && order.every((at, i) => i === 0 || at > order[i - 1]), `the fixed order reads ${order}`);
+  assert.ok(ending.includes("**The commit never ends the turn**: the close-out and `run-complete` come in the same turn as the commit, even when the commit's hooks or tests take a while."));
+  assert.ok(ending.indexOf('write the closing patch recording `task.status: completed`') < ending.indexOf('then publish the close-out graded `failed`'), 'the refused request path keeps the order');
+  assert.ok(skillText().includes('No commit is made or offered before the closing patch.'));
+});
+
+test('a driver\'s rule on committing the run\'s files wins: stated once, and pointed at wherever the commit is named', () => {
+  const flat = text => text.replace(/\s+/g, ' ');
+  const RULE = "**The driver's rule on committing the run's files wins**: when its brief says not to commit the state file, or the task folder, leave it out of every commit; whatever is committed must read finished.";
+  const POINTER = /driver's rule on committing the run's files wins \(`references\/gates\.md` § \*Ending a dispatched run\*\)/g;
+  assert.ok(flat(sectionOf(skillText('references/gates.md'), '## Ending a dispatched run')).includes(RULE), 'gates.md states the rule');
+  const others = { 'writing-state.md': skillText('references/writing-state.md') };
+  for (const name of Object.keys(BUILT_INS)) others[`${name}.md`] = proseOf(name);
+  for (const [file, text] of Object.entries(others)) {
+    assert.ok(!flat(text).includes('when its brief says not to commit'), `${file} restates the rule`);
+    assert.equal((flat(text).match(POINTER) ?? []).length, file === 'development.md' ? 2 : 1, `${file} points at the rule`);
+  }
+  for (const name of Object.keys(BUILT_INS)) {
+    assert.match(flat(paragraphsNaming(proseOf(name), PUBLISH)[0]), new RegExp(POINTER.source), `${name}.md: in its publish paragraph`);
+  }
+  // The engine skill is close to its print budget, so it carries a short clause and cites the section once, higher up.
+  assert.ok(skillText().includes("No commit is made or offered before the closing patch. A driver may bar run files from it."));
+  assert.ok(flat(skillText()).includes('(`references/gates.md` § *Ending a dispatched run*)'));
+  // The warning about an early commit asks for a new one, which the rule may forbid.
+  assert.ok(flat(others['writing-state.md']).includes("no driver's rule forbids committing that file (`references/gates.md` § *Ending a dispatched run*)"));
+});
+
 test('the close-out order rule adds no question-set marker, the parser counts stay, and the classing rule is stated once', () => {
   for (const [name, count] of Object.entries(IN_NODE_COUNTS)) {
     const text = proseOf(name);

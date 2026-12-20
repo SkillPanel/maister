@@ -82,7 +82,7 @@ import path from 'node:path';
 import { isPlainObject } from './state-read.mjs';
 import { areasNeedOf, markingContinueOf, turnOptionsOf } from './graph.mjs';
 import { WARNING, directionAreaOf, loadAreas, ordered, relativePath } from './decision-areas.mjs';
-import { PROVENANCE_KEYS, attemptNumber, currentAnswer } from './items.mjs';
+import { PROVENANCE_KEYS, attemptNumber, currentAnswer, revisionAttempt } from './items.mjs';
 import { reread } from './gate-brief.mjs';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 
@@ -186,8 +186,9 @@ function roundsOf(doc, gate) {
 /**
  * What the last drawing round produced, for a gate asked again after one:
  * `role` the round (`more`, `clickable` or `comment`), `drawer` the step that
- * drew it, `clickable` the page made (`{title, version, page}`, the page from
- * the run's folder) or null, `added` the titles of the directions that joined,
+ * drew it, `clickable` the page made (`{title, version, page, from, differs}`,
+ * the page from the run's folder, `differs` the titles of the direction's
+ * screens its gallery marks changed from the version `from`) or null, `added` the titles of the directions that joined,
  * `redrawn` the screens drawn again of directions already there, each
  * `{screen, direction}` by title. `found` is the gate's `directionsOf`.
  *
@@ -207,7 +208,7 @@ export function lastRoundOf({ doc, runDir, gate, found, graph = null }) {
   const rounds = roundsOf(doc, gate);
   const last = rounds.at(-1);
   const role = roles.get(last?.option);
-  const current = attemptNumber(doc?.workflow?.nodes?.[gate]) ?? 1;
+  const current = revisionAttempt(doc?.workflow?.nodes?.[gate]);
   if (role === undefined || attemptNumber(last) !== current - 1) return null;
   let drawing = role === 'clickable' ? 0 : 1;
   for (let at = rounds.length - 2; at >= 0 && roles.get(rounds[at].option) === 'comment'; at -= 1) drawing += 1;
@@ -222,7 +223,16 @@ export function lastRoundOf({ doc, runDir, gate, found, graph = null }) {
   if (role === 'clickable') {
     const newest = entries.at(-1);
     if (!isPlainObject(newest?.clickable) || newest.clickable.area !== found.area.id || !VERSION.test(newest.version)) return null;
-    clickable = { title: title(newest.clickable.option), version: newest.version, page: `${folder}/versions/${newest.version}/prototype.html` };
+    const manifest = manifestOf(dir, newest.version);
+    const changed = new Set(Array.isArray(newest.changed) ? newest.changed : []);
+    const own = optionsOf(manifest, found.area.id).find(option => option.id === newest.clickable.option)?.screens ?? [];
+    clickable = {
+      title: title(newest.clickable.option),
+      version: newest.version,
+      page: `${folder}/versions/${newest.version}/prototype.html`,
+      from: newest.clickable.version,
+      differs: own.filter(slug => changed.has(slug)).map(slug => screenTitle(manifest, slug)),
+    };
   }
 
   const added = [];

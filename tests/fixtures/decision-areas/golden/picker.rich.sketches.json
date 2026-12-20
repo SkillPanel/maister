@@ -7,7 +7,7 @@
     {
       "id": "same-db",
       "label": "Same database (Recommended)",
-      "description": "Reuses the `calendars` schema with no new service",
+      "description": "Pro: No new service · Con: Couples the schemas. Why recommended: Reuses the `calendars` schema with no new service.",
       "recommended": true
     },
     {

@@ -154,7 +154,8 @@ found nothing, with `cycle` and `mode` copied from the brief:
   wrong constant. It is `false` for a decision a person must make. **`risky`** is `true` when the
   fix would reach beyond the item into behaviour the change did not set out to alter.
 - **`refs`** names the requirement and story ids, as the spec spells them, that the finding bears
-  on.
+  on. It does not say the requirement is unmet: an `info` note on how a story is built names that
+  story, and the story stays `met`. Only a requirement's own `finding` (below) leaves it open.
 - **`outside_change`** is `true` for a defect in code the change did not touch, which the change
   exposes (§ The brief). Leave it out otherwise.
 - **One finding per defect**, the same ones your report lists as issues. Strengths, scores and
@@ -171,8 +172,9 @@ one verdict per requirement and story the spec states, and per done-when line th
 
 - **`id`** is the spec's own id, the same in every cycle; a done-when line of the task (its
   description in the state) is `done-when-1`, `done-when-2`… in the task's order.
-- **`text`** is short, as the spec states it; **`group`** the story or section heading it sits
-  under, left out when there is none.
+- **`text`** is short, as the spec states it; **`group`** the heading it sits under in
+  the spec, however general ("Core Requirements", "User Stories"). Only a done-when line has none;
+  the merge fills in one you leave out when the spec shows it.
 - **`result`** is `met` (built as its text says) or `open`. An open one names in **`finding`**
   your own label of the finding that leaves it open, from the same file; a met one names none.
 - A re-check leaves `requirements` out: the merge carries the list forward.

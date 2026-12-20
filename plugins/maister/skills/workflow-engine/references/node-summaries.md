@@ -32,7 +32,7 @@ Empty lists are fine when a step produced none.
 for what a spec audit or the verification reviews settled, `default` for a question a driven run
 did not ask (`references/in-node-questions.md` § *When nobody can be asked*), and `operator` for
 a person's answer — recorded with the question it answered, never credited to anyone else; the
-writer stamps who answered (`answered_by`, `via`). A folded answer also carries `chosen`, the ids of the options chosen as a list (one id for a single choice), beside its `answer`, and leaves it out when the answer was the person's own words; the key is never `option`, which on a decision means a checkpoint's answer. A phase's `decisions` hold only what that
+writer stamps who answered, how and when (`answered_by`, `via`, `at`), and an answer sent again keeps its `at`. An answer a driver brought carries the driver's time or none, never the engine's. A folded answer also carries `chosen`, the ids of the options chosen as a list (one id for a single choice), beside its `answer`, and leaves it out when the answer was the person's own words; the key is never `option`, which on a decision means a checkpoint's answer. A phase's `decisions` hold only what that
 phase settled: an earlier phase's decision or answer, whoever gave it and however reworded, is
 never restated as its own. Its `risks` likewise hold only what it raised: a risk an earlier phase
 recorded stays there, never restated, but for the one a later step settles (§ *What a risk is*).
@@ -126,6 +126,40 @@ by § *Who settled a decision*, the part after its dash as the item's `rationale
 recommendation or a conclusion written there goes in `summary` instead, and a choice nobody has
 made yet becomes an `open` risk.
 
+## Open product choices
+
+**A choice that changes what people get or who may do something, and that the writer could not
+settle, is marked** as one list item under *Open Questions / Risks*:
+`- Your choice: <question>? → <way A> — <what it brings> | <way B>`. The question ends at the first
+arrow, the ways are separated by ` | `, and each way may add what it brings after a dash. There are
+two ways at least, none of them "Ask me first", "Go on without choosing", "More details", "None of
+the above" or "Unanswered", and none called recommended by a mark. An item that breaks this stays an
+ordinary open risk, and the write prints one note saying why. A choice a later step of the run
+settles is no such line: the item says after the arrow which step settles it, and is a `later`
+risk.
+
+**The writer keeps one typed record.** A risk with ways carries `ways` (`{id, way, brings?}`, ids
+`way-1`, `way-2`, … in written order), its name `choice`, and, once it has gone past or been
+answered, `left_open` or `answer` — the writer's own, a patch's are dropped. The name is
+`choice-<words>-<hash>`, derived from the question, and a document never shows it; a step may send
+`choice` with the name of a choice the run already recorded so that a reworded copy is the same
+choice, and `prior-context` prints the names.
+
+**Lifting a choice.** The write that completes a step reads each document of it declared as kind
+`document` and adds a well-formed marked choice to the step's `risks` unless the step holds it, or a
+person's answer to the same question, already. A choice recorded on a step is kept when a later
+write of its `risks` leaves it out.
+
+**One life.** Unanswered: asked at the checkpoint that closes the step, before anything recommends
+approval. Left open: the person went past it, and a later step that needs the answer asks it under
+its name (`references/in-node-questions.md` § *A product choice left open*). Answered: recorded as
+a pick on the checkpoint or as an answer inside a step, and the document is corrected to say it,
+the marked line taken out and the answer put under Key Decisions. An answer inside a step settles the
+choice when it is asked under the choice's name or in its words, or, at a step that holds or marks it,
+when it names exactly one of its ways. One choice marked in several documents is one choice when its
+question reads the same in each; two questions that only offer the same ways stay two. A checkpoint lists only an
+unanswered choice as open: it leaves a left-open one out and lists an answered one as resolved.
+
 ## The standards a step applied
 
 A run's state says which standards its work applied, in the two spellings the candidate store's
@@ -180,6 +214,30 @@ a rule its file does not hold is recorded as null, each with one `warning:` line
 refusal (`references/verbs.md` § *Refusals*, the table of warnings). The record covers the
 implementation plan's task groups and the steps that name a file: verification's fix passes and
 work done outside a run record nothing.
+
+## The requirements a step checked
+
+`requirement_results`, on the verification step's summary, is the one list that says where each
+requirement stands now, and only the writer records it. `findings-merge` writes it from the spec
+conformance review. A step after the verification that checks requirements itself, as the browser
+checks do, sends what it checked on its own summary:
+
+```yaml
+node_summaries:
+  e2e-verification:
+    requirements_checked: [{id: R5, result: open}, {id: R6, result: met}]
+```
+
+The list stays there as that step's record, and the same write brings `requirement_results` up to
+date. An `open` one turns open and names the step as `step`, beside the `finding` it may already
+have. A `met` one drops that step's `step`, and is met unless a finding or another step still
+leaves it open: a passing check never closes a review's finding. A requirement the step does not
+name is left as it is, and a later review never closes what the step found; the step's own next
+check does. Send only ids the verification recorded. A run with none recorded keeps the step's list
+and warns `requirement-results-absent:<node>`.
+
+**Reading it.** The list can change after the verification has closed. An open entry names its
+`finding`, its `step`, or both; a met one names neither.
 
 ## In the words of the reader
 

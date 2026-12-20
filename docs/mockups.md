@@ -125,7 +125,8 @@ nothing: no cookie, no local storage and no file.
   "Other screens", and a version with no areas lists its screens under "Screens". A filter narrows
   the list, and the list folds away to give the stage more room.
 - **The start view.** A version opens at a card for each screen, with its picture and its notes
-  line; a screen with no picture yet shows "Not pictured yet".
+  line, or for an option of a decision area, the option's own line; a screen with no picture yet
+  shows "Not pictured yet".
 - **A screen.** The screen's page is framed at 1280 wide for a desktop drawing and 390 for a phone
   drawing, shown fitted to the room or at 100%. A screen with a phone version has a Phone side, so
   a phone version is not a row of its own.
@@ -263,7 +264,7 @@ turn draws from the same values:
 | `tokens.md` | The resolved values: colours with their token names, font families and sizes, spacing, radii, shadows, and what a primary button, a card or an input look like, by the class or component name your code uses; and how your product lays out by width (its breakpoints, and what the shell does on a phone) |
 | `shell.html` | Your app shell as one still page (header, navigation, sidebar, content frame); every screen is drawn inside it |
 | `strings/` | Copy from your i18n strings, so screens show realistic text rather than placeholder |
-| `reference/` | Existing screens drawn as still pages, one per screen, each recorded with the source files that produce it. A mockup that changes one of these screens starts from its page |
+| `reference/` | Existing screens drawn as still pages, one per screen, each recorded with the source files whose markup, copy or style it shows; a file that holds logic alone is not recorded. A mockup that changes one of these screens starts from its page |
 | `grounding.json` | What the pack was built from, and which files back which reference page, so a turn can tell when it has gone stale and for which screens |
 
 Images such as logos and screenshots stay where they are; the pack records them by path. The pack
@@ -308,25 +309,31 @@ nothing. When everything is current it says so and draws nothing.
 | `--ground --all` | The whole pack |
 
 When your design tokens or your app shell changed, the tokens and shell are drawn again first and
-compared with what the pack recorded: only when they really differ is every page drawn again, since
-every page shows them. A component your pages use (a chip, a menu, a toast) is neither: a change to
-it redraws the pages that use it. Adding a route is neither either, unless the same file also draws
+compared with what the pack recorded: only when they really differ, and you chose every page, is
+every page drawn again, since every page shows them. The token values and the shell are compared
+apart, each only when its own files changed. A pack from an earlier version may have nothing to
+compare with the first time: its pages are kept, and the closing line says so. A component your
+pages use (a chip, a menu, a toast) is neither: a change to it redraws the pages that use it. Adding a route is neither either, unless the same file also draws
 the frame around your screens. Before any full rebuild of a pack you already have, or a frame check
 that may turn into one, the command asks you once, saying why, how many pages and how many drawing
 agents; you can have only what changed drawn instead, or leave the pack as it is. Pages left out
 under a changed frame stay marked stale until a later `--ground`. A mockup turn never redraws
-every page for a frame change: it draws the frame and the pages it needs. `--yes` skips the question. At most four
+every page for a frame change: it draws the frame and the pages it needs, and a page that only
+shares a changed component with one of them is marked stale.
+
+`--yes` skips the question and takes the smaller answer: it draws the pages whose own files changed,
+and when the tokens or the shell changed it marks the others stale and says how many. Those wait for
+a mockup that changes them, a `--ground` without `--yes`, or `--ground --all`. At most four
 drawing agents work at once, each on several pages. `--ground` touches no task folder.
 
 `grounding.json` records the last build under `last_build`: which pages were drawn again, why and
 which changed files were behind it, which were added or dropped, and how many were kept.
 
-**After a development run.** When a development run changes one of the files the pack was built
-from (a theme, the app shell, the strings, a screen), its last step refreshes the pack the same way
-and asks nothing, so later mockups do not show the old look. The refreshed pack belongs to the
-change: the closing message tells you to commit `.maister/docs/design-context/` with it. If the
-refresh fails, the old pack is put back and the run still finishes, noting that the pack stays stale
-until `--ground` is run.
+**After a development run.** A development run never draws the pack again for its own change. When
+the change leaves a reference page out of date, the closing message says so in one line, naming the
+pages and the files that changed; a change to logic alone is not mentioned. You need do nothing: the
+next mockup that changes one of those screens draws its page again first. To have every page current
+sooner, run `/maister:mockup-studio --ground`.
 
 ## Mockups inside workflows
 

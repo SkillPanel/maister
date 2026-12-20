@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { render } from '../../plugins/maister/skills/workflow-engine/scripts/lib/dashboard.mjs';
+import { gateCard, render } from '../../plugins/maister/skills/workflow-engine/scripts/lib/dashboard.mjs';
 import { FIXTURES, freeze, freezePatch, readDashboard, scratch, verb, write } from '../helpers.mjs';
 
 // The dashboard's data changes by additions only: `pages` and a phase's
@@ -155,4 +155,79 @@ test('a fixture\'s data keeps every key it had before the additions, in its orde
   }
   const bare = JSON.parse(render({ state: {} }, { now: 'x' }).slice('window.MAISTER_DATA = '.length, -2));
   assert.deepEqual(Object.keys(bare), ['generated', 'task', 'characteristics', 'phases', 'verification']);
+});
+
+// An open product choice reads in the keys the page already draws, and a
+// checkpoint asked again for one a driver answered is no revision.
+
+const REVISE = path.join(FIXTURES, 'definitions/revise.yml');
+const CHOICE = 'Can a book that is lent out join the reading queue?';
+const FORM = `Your choice: ${CHOICE} → Yes — it waits for its return | No`;
+const NAME = 'choice-can-a-book-that-is-lent-a9f51352';
+
+function choiceRun(t) {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  write(run, { nodes: { draft: { status: 'completed', values: { needs_figures: false } } }, node_summaries: { draft: { summary: 'Drafted.', risks: [FORM] } } });
+  write(run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
+  write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.' } } });
+  return run;
+}
+
+const risksOf = run => readDashboard(run).phases.find(phase => phase.id === 'draft').risks;
+
+test('a choice: the question with its ways, then left open or answered as its change', t => {
+  const run = choiceRun(t);
+  assert.deepEqual(risksOf(run), [{ risk: FORM, tag: 'open', change: null }]);
+  write(run, { nodes: { 'review-approval': { status: 'completed' } }, node_summaries: { 'review-approval': { decisions: [{ option: 'publish-draft' }] } } });
+  assert.deepEqual(risksOf(run), [{ risk: FORM, tag: 'open', change: 'left open' }]);
+
+  const answered = choiceRun(t);
+  write(answered, { node_summaries: { 'review-approval': { decisions: [{ choice: NAME, way: 'way-1' }] } } });
+  assert.deepEqual(risksOf(answered), [{ risk: FORM, tag: 'resolved', change: 'answered: Yes' }]);
+});
+
+test('attempts: a node asked again is on the attempt its revisions give, less the askings that revised nothing', t => {
+  const run = choiceRun(t);
+  const attemptOf = id => readDashboard(run).phases.find(phase => phase.id === id).attempt;
+  const sent = verb(['gate-revise', `--state=${run.state}`, '--node=review-approval', '--option=send-back'], { note: 'Tighten the intro' });
+  assert.equal(sent.code, 0, sent.stderr);
+  assert.equal(attemptOf('draft'), 2);
+  const state = fs.readFileSync(run.state, 'utf8');
+  assert.match(state, /draft: \{kind: direct, status: pending, attempt: 2,/);
+  fs.writeFileSync(run.state, state.replace('draft: {kind: direct, status: pending, attempt: 2,', 'draft: {kind: direct, status: pending, attempt: 3, asked_again: 1,'));
+  assert.equal(attemptOf('draft'), 2, 'one asking more is not a revision');
+  assert.equal(attemptOf('review-approval'), 2);
+});
+
+test('a checkpoint answered with picks: its card says what was answered, and a run stopped there later names the option that stopped it', t => {
+  const request = {
+    question: 'Publish the draft?', options: [{ id: 'abandon', label: 'Abandon' }],
+    choices: [
+      { choice: 'choice-a', question: 'Can a lent book join the queue', ways: [{ id: 'way-1', way: 'Yes' }, { id: 'way-2', way: 'No' }] },
+      { choice: 'choice-b', question: 'Who may remove a book?', ways: [{ id: 'way-1', way: 'Its owner' }] },
+      { choice: 'choice-c', question: 'How long may it be lent?', ways: [{ id: 'way-1', way: 'A week' }] },
+    ],
+  };
+  const answer = { option: 'choices', picks: { 'choice-a': 'way-2', 'choice-b': { other: 'Only me' } }, ask_first: ['choice-c'] };
+  assert.deepEqual(gateCard({ ...request, answer }), {
+    question: 'Publish the draft?', answer: 'Can a lent book join the queue? No; Who may remove a book? Only me; Explain first: How long may it be lent?',
+  });
+  assert.deepEqual(gateCard({ ...request, answer: { option: 'abandon' } }), { question: 'Publish the draft?', answer: 'Abandon' });
+  // An option really named so is told by its label.
+  const real = { ...request, options: [{ id: 'choices', label: 'Take both' }], answer: { option: 'choices' } };
+  assert.equal(gateCard(real).answer, 'Take both');
+
+  const run = choiceRun(t);
+  put(run, 'gates/review-approval.request.yml', [
+    'question: "Publish the draft?"', 'options:', '  - {id: abandon, label: "Abandon"}', 'choices:',
+    `  - {choice: ${NAME}, question: "Can a lent book join the queue?", ways: [{id: way-1, way: "Yes"}]}`,
+    'answer:', '  option: choices', '  picks:', `    ${NAME}: way-1`, '',
+  ].join('\n'));
+  write(run, {});
+  assert.equal(readDashboard(run).phases.find(phase => phase.id === 'review-approval').gate.answer, 'Can a lent book join the queue? Yes');
+  write(run, { nodes: { 'review-approval': { status: 'completed' } }, node_summaries: { 'review-approval': { decisions: [{ option: 'abandon' }] } } });
+  write(run, { task: { status: 'stopped' }, nodes: { publish: { status: 'stopped' }, 'final-approval': { status: 'stopped' } } });
+  const ended = verb(['run-complete', `--state=${run.state}`]);
+  assert.match(ended.stdout, /^run stopped: review-approval - abandon$/m, ended.stderr);
 });

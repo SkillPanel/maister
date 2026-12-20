@@ -30,6 +30,20 @@ how it is built, and that no standard or existing code decides, is asked too, an
 a technical choice. A step's own recommendation is never listed as decided: it stays a
 recommendation until you choose. This holds whoever approves the run's checkpoints.
 
+**An open choice at a checkpoint.** A step that cannot settle a choice about what the product does
+or who may do it leaves it open in its document, as a line in the open questions that reads
+`Your choice: <question>? → <way> | <way>`. Before a checkpoint recommends going on, it asks each
+open choice of the steps it closes. A question offers each way, **Ask me first** and **Go on without
+choosing**, and none of them is recommended. Pick a way and the document says it, and the checkpoint
+then asks for approval as usual. **Ask me first** explains what each way changes and for whom, then
+asks again; nothing is recorded. **Go on without choosing** keeps the choice as left open: later
+checkpoints do not ask it again, the dashboard and the next steps still show it, and a later step
+that needs it asks you. In a terminal, several open choices are asked one at a time; under a driver
+they come together in one request, and your answers come back in one. While a choice is open the
+checkpoint recommends nothing, and its reason is still shown. When your answer changes work that is
+finished, the checkpoint recommends its revise, with your answer ready as the note. A document that
+still calls the choice open after you answer it is named, and corrected before the approval is asked.
+
 **Resuming.** Pass the run's task directory to its command, for example
 `/maister:development .maister/tasks/development/2026-03-24-user-auth`, or to `/maister:work`. The
 run carries on from where it stopped. There is no way to start a run part way through:
@@ -149,8 +163,9 @@ evidence:
   built, whether it is safe to merge, and what is left.
 
 The run does not commit. It
-writes the commit message to `commit-message.txt` in the task directory and names the next steps:
-commit, review the diff, open a pull request, deploy. The message carries no attribution line, such
+writes the commit message to `commit-message.txt` in the task directory and, once it is recorded
+finished, names the next steps: commit, review the diff, open a pull request, deploy. Commit then, not
+before, so no checkout carries an unfinished copy of the run. The message carries no attribution line, such
 as `Co-Authored-By`, unless your project's instructions ask for one or your task gives the line
 word for word.
 
@@ -168,9 +183,9 @@ with no argument and it offers the latest run's candidates, with the earlier one
 again, and adds the ones you choose; one seen in two runs or more is recommended. Performance and migration do the same. See
 [Standards](standards.md).
 
-**The grounding pack.** When the change touches a file the project's mockup grounding pack was
-built from, the run refreshes the pack at its end, asks nothing, and the refreshed pack belongs in
-the same commit as the change. See [Mockups](mockups.md).
+**The grounding pack.** A run never redraws the project's mockup grounding pack for its own change.
+When the change leaves a reference page out of date, the closing message names it in one line, and
+the next mockup that changes that screen draws its page again. See [Mockups](mockups.md).
 
 ---
 
@@ -279,7 +294,7 @@ Research types: `technical`, `requirements`, `literature`, `mixed`.
 
 ### Checkpoints
 
-- **Research** (always) — *Continue to brainstorming*, *Continue to the design, skip
+- **Research** (always) — it names the research report you approve, not the question. *Continue to brainstorming*, *Continue to the design, skip
   brainstorming*, or *Continue* to the final summary; revise the research; or stop. `--brainstorm`
   / `--no-brainstorm` and `--design` / `--no-design` set which continue is recommended.
 - **Brainstorming** (when it ran) — *Continue to the design* or *Continue* without one; ask the
@@ -379,7 +394,9 @@ passes by itself.
 
   The checkpoint takes ten revisions at most. After the tenth, it offers the directions and
   **Stop here** only, with one line saying that no drawing rounds are left. Remarks are still taken.
-- **Brief** — approve the brief, change the screens and the brief, change the brief only, or stop.
+- **Brief** — it names the brief you approve. Approve the brief, change the screens and the brief,
+  change the brief only, or stop. Approving it does not adopt a design rule nobody asked you about:
+  each proposed rule is asked as a card of its own, and the brief records the answer.
   The brief names the chosen direction and who chose it, the clickable page as the interaction
   reference when there is one, and the remarks as evidence.
 

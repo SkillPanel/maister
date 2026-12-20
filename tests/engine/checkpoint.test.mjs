@@ -899,7 +899,7 @@ test('request: the whole gate request, its summary the one-line form, its artifa
   const result = gateBrief(run, 'specification-approval', '--request');
   assert.equal(result.code, 0, result.stderr);
   const request = JSON.parse(result.stdout);
-  assert.deepEqual(Object.keys(request), ['node', 'kind', 'gate_kind', 'question', 'context', 'options', 'multi_select', 'evidence']);
+  assert.deepEqual(Object.keys(request), ['node', 'kind', 'gate_kind', 'question', 'opening', 'first_risk', 'context', 'options', 'multi_select', 'evidence']);
   assert.equal(request.gate_kind, request.context.checkpoint.gate_kind, 'the request repeats the checkpoint\'s gate kind');
   assert.deepEqual(request.evidence, request.context.checkpoint.evidence, 'the request repeats the checkpoint\'s evidence');
   for (const key of ['version', 'asked_at', 'answer']) assert.equal(Object.hasOwn(request, key), false, `${key} is the writer's`);

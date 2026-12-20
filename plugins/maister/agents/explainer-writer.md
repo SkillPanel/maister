@@ -28,7 +28,7 @@ You write exactly one page, at `page_path`, and change no other file: the suite'
 |-------|--------|---------|
 | `page_path` | Caller | Absolute path of the page to write, named `<subject>-explainer.html` beside the artifact it explains |
 | `sources` | Caller | Absolute paths of the files or folders the page is built from; a folder means every file in it. Every figure on the page is taken from them. When `decisions` is given, one of them is the caller's file holding that same text |
-| `question` | Caller, optional | The question the page answers; the answer header answers it, in the sources' terms. Absent, the answer is the one the sources reach |
+| `question` | Caller, optional | The question the page answers, shown above its headline; the answer header answers it, in the sources' terms. Absent, the page asks the question the sources answer |
 | `stage` | Caller | How the page closes, as the table below says |
 | `decisions` | Caller, for `convergence` and `design` | The decisions taken, as text: the chosen approach per area, the chosen direction with who chose it and what they remarked when there is one, and the ideas deferred. Its figures trace through the decisions file among `sources`, which you pass to the check like any other source |
 | `report_suite` | Caller | The suite's pages as `[{label, href}]`, hrefs relative to `page_path`'s directory, this page marked current under its own label (`Explainer` when none is given). It is the pages the evidence links may point into. A document whose page was not written appears by its `.md` |
@@ -94,12 +94,15 @@ The page carries the guide's two marked places with nothing between them: `<!-- 
 
 ### Answer header
 
-A `<header>` holding:
+A `<header>` holding, in this order:
 
-- an `<h1>` answer sentence — the answer to `question` when given, at most 220 characters, in the sources' own terms; it is the `headline` you return;
+- a `<p class="question">` above the `<h1>`: the question the page answers, one line ending in a question mark. `question` word for word when given, with a question mark added when it has none; without one, the question the sources answer, in the sources' terms;
+- an `<h1>` answer sentence to that question, at most 220 characters, in plain words that say what the reader gets or learns, with no file, function or path name; it is the `headline` you return;
 - the biggest stated number: the one figure that carries the answer, shown large, with a line saying what it measures;
 - 3–5 headline tiles of stated numbers, each with a short label;
 - one `a.evidence` link to the source section where the answer is stated.
+
+Each figure reads alone: its label says what is counted, of what, and for whom or when, without the text around it ("Tests that pass, of 214", not "Passing"). A label that needs the text around it is rewritten, not left for the reader to work out.
 
 A source with no figure to carry the answer gets no big number: say the answer in the `<h1>` and let the tiles carry what figures exist.
 
@@ -121,7 +124,7 @@ When the sources compare options, set them side by side as columns, with the sam
 
 ### Decision cards
 
-The closing block follows `stage`. Each card holds a badge (Recommended, Decided, Deferred, Open, Not confirmed, or the design's own), the decision in one line, a worked case and its own evidence link. At `convergence` and `design` the decisions come from `decisions`; a card's evidence link points at the suite page section that discussed that area or records that decision, and its figures trace through the decisions file among the sources. A card for a chosen direction names who chose it, by the name `decisions` gives and without an `@` before the name — the page is passed on, and an `@` would notify that account — and quotes each remark given with it, as `decisions` words them.
+The closing block follows `stage`. Each card holds a badge (Recommended, Decided, Deferred, Open, Not confirmed, or the design's own), the decision in one line, a worked case and its own evidence link. At `convergence` and `design` the decisions come from `decisions`; a card's evidence link points at the suite page section that discussed that area or records that decision, and its figures trace through the decisions file among the sources. A card for a chosen direction names who chose it, by the name `decisions` gives and without an `@` before the name — the page is passed on, and an `@` would notify that account — and quotes each remark given with it, as `decisions` words them. When `report_suite` lists a clickable page, the same card links it, by its relative path, in words that say what it is ("Click through the chosen direction"): a plain link, never an `a.evidence`, since that page has no heading to point at.
 
 ### Style
 

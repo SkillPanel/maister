@@ -32,7 +32,7 @@ The page carries two separate scripts with separate jobs.
 
 - `scenes`, a non-empty list of `{id, title, state, annotations?, behaviour?}`. `id` is the screen's
   slug, distinct within the page; `title` its screen title; `state` the state that scene shows;
-  `annotations` are kept in `.mockups.json` as sent and drawn nowhere, and a scene has no notes line; `behaviour` short lines saying what a control does ("Save
+  `annotations` are kept in `.mockups.json` as sent and drawn nowhere, and a scene has no notes line (a clickable version keeps the line of the screen it draws again); `behaviour` short lines saying what a control does ("Save
   disables while the request runs").
 - `render(state)`, a **pure** function that returns the markup for a state as a string — built from
   its argument alone. It touches no `document`, `window`, timer, storage or network, and it is

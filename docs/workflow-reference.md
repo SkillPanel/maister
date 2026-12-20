@@ -185,8 +185,8 @@ Started with `/maister:research`. Definition: `plugins/maister/skills/workflow-e
 | # | Id | Title | Kind | Runs | Needs | Runs when |
 |---|---|---|---|---|---|---|
 | 1 | `research-foundation` | Research foundation | step | `direct:research-foundation` |  | always |
-| 2 | `foundation-approval` | Approve the research foundation | checkpoint |  | `research-foundation` | `!${inputs.findings_only}` |
-| 3 | `findings-approval` | Approve the research findings | checkpoint |  | `foundation-approval` | `${inputs.findings_only}` |
+| 2 | `foundation-approval` | Approve the research report and choose what comes next | checkpoint |  | `research-foundation` | `!${inputs.findings_only}` |
+| 3 | `findings-approval` | Approve the research report | checkpoint |  | `foundation-approval` | `${inputs.findings_only}` |
 | 4 | `solution-generation` | Solution brainstorming | step | `agent:solution-brainstormer` | `findings-approval` | `${foundation-approval.values.brainstorming_enabled}` |
 | 5 | `solution-convergence` | Solution convergence | step | `direct:solution-convergence` | `solution-generation` | `${foundation-approval.values.brainstorming_enabled}` |
 | 6 | `convergence-approval` | Approve brainstorming | checkpoint |  | `solution-convergence` | `${foundation-approval.values.brainstorming_enabled}` |
@@ -467,7 +467,7 @@ Started with `/maister:product-design`. Definition: `plugins/maister/skills/work
 | 8 | `specification` | Feature specification | step | `direct:specification` | `convergence` | `${inputs.specification} \|\| ${problem-approval.values.with_spec}` |
 | 9 | `screens` | Final screens | step | `skill:mockup-studio` | `specification` | `${intake.values.draws}` |
 | 10 | `brief` | Product brief and delivery scope | step | `direct:brief` | `screens` | always |
-| 11 | `brief-approval` | Approve the brief and the screens | checkpoint |  | `brief`, `screens` | always |
+| 11 | `brief-approval` | Approve the product brief | checkpoint |  | `brief`, `screens` | always |
 | 12 | `completion` | Completion | step | `direct:completion` | `brief-approval` | `!${inputs.embedded}` |
 
 ### Checkpoint answers

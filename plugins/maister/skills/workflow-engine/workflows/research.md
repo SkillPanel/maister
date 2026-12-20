@@ -42,9 +42,9 @@ The input defaults to false, and a run started by command never sets it.
 
 **Does.** Five steps in order. On resume, skip each step whose artifacts are on
 disk: the brief (1), the plan and `planning/sources.md` (2), any findings file
-(3), the synthesis and the report (4), the explainer (5). The freeze has
-already written the question, and any supplied type, to `research_context`; step 1 writes a
-classified type over an absent one.
+(3), the synthesis and the report (4), the explainer (5). The question and any
+supplied type arrive as this node's inputs; step 1 records both in
+`research_context`, the type classified when none was supplied.
 
 **Steps 1–3 each end with one milestone write**: this node's `node_summaries`
 entry, listing every artifact written so far, and the context fields the step
@@ -66,9 +66,10 @@ through Other.
 
 Then read the documentation index under `.maister/docs/`, if one exists, and
 take every path in its project-documentation sections, predefined and
-operator-added alike. The milestone records `research_type`,
-`research_question`, `scope` as a map of three lists — `included`, `excluded`,
-`constraints` — and `project_doc_paths`, `[]` when there is no index.
+operator-added alike. The milestone records `research_context.research_type`,
+`research_context.research_question`, `research_context.scope` as a map of three
+lists — `included`, `excluded`, `constraints` — and
+`research_context.project_doc_paths`, `[]` when there is no index.
 The recorded paths never include `INDEX.md` itself or any file under `standards/`: those reach every delegate through the index.
 
 When the context input names a context pack — a file or a directory handed over
@@ -96,8 +97,8 @@ is the absolute path of
 `${CLAUDE_PLUGIN_ROOT}/skills/research/references/research-methodologies.md`;
 the planner reads it, this node does not.
 
-The milestone records `methodology` and `sources`, lists read from the plan and
-`planning/sources.md`, not recomposed; the synthesizer's methodology comes from
+The milestone records `research_context.methodology` and
+`research_context.sources`, lists read from the plan and `planning/sources.md`, not recomposed; the synthesizer's methodology comes from
 this record.
 
 ### Step 3 — gather (parallel delegates)
@@ -378,10 +379,11 @@ default, question_id}`, and More details is never taken. Every area is still
 worked in full: the alternatives are weighed, the recommendation is reasoned,
 and `chosen_approach` is written for every element of `decision_areas`. An
 area with no recommendation is not guessed at — it is recorded with
-`chosen_approach` unset and as a `{risk, tag: open, change}` risk naming the
-alternatives to choose between, which the gate's revise offers. Word it to
-whoever reads the gate ("<area>: you have not yet chosen between <A> and
-<B>"), never naming a role as the one who decides (the engine's *Speaking to
+`chosen_approach` unset and as one marked choice in `risks`,
+`- Your choice: <the area's question>? → <alternative> — <its key pro> | <alternative> — <its key pro>`,
+its ways the alternatives in the file's order and none marked recommended, which
+the next checkpoint asks. Word it to whoever reads the gate, never naming a role
+as the one who decides (the engine's *Speaking to
 the user*).
 
 **Writes.** When the refresh wrote the page, the closing write registers
@@ -394,7 +396,7 @@ registered here.
 areas". In `summary`, the chosen combination in a line per area and the
 deferred ideas in one line; in `decisions`, the answer or default per area. In
 `risks`, a trade-off the combination accepts on purpose `tradeoff`, an area left
-open `open` with the `change` that would settle it, a deferred idea worth its
+open as its marked choice, a deferred idea worth its
 own task `followup`.
 
 The entry carries two more keys and no others:
@@ -560,11 +562,17 @@ closing patch and before any close-out, as the engine's `references/gates.md` §
 closes as that section's outcomes direct.
 
 **Under a dispatch driver, publish the close-out through the outbox close-out
-verb before this node ends** — the grade and the summary the seed's close-out
-contract asks for, with the inventory above as what it summarizes. The engine
-refuses a dispatched run that reaches its end with no close-out in the outbox
-(`RUN-FAILED: closeout-unpublished`). Under a terminal driver there is no
-outbox, and the executive summary above is what the user gets instead.
+verb once the closing patch has recorded the run finished** — the grade and
+the summary the seed's close-out contract asks for, with the inventory above
+as what it summarizes. The engine refuses a dispatched run that reaches its
+end with no close-out in the outbox (`RUN-FAILED: closeout-unpublished`). A
+commit the task or the seed asks for goes between the closing patch and the
+close-out and never ends the turn: the close-out and `run-complete` follow in
+the same turn, even when the commit's hooks or tests take a while. The
+driver's rule on committing the run's files wins
+(`references/gates.md` § *Ending a dispatched run*). Under a
+terminal driver there is no outbox, and the executive summary above is what
+the user gets instead.
 
 In a terminal run's wrap-up, Done gives the answer and its confidence in a
 sentence, Next the command from step 3, and Files the outputs from the

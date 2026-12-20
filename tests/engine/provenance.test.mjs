@@ -621,3 +621,53 @@ test('terminal: an anonymous operator-shaped decision stays the operator\'s', t 
   assert.equal(decisionOf(item).by, 'operator');
   assert.equal(item.answered_by, OPERATOR);
 });
+
+// An answer inside a step is recorded once, under the keys every reader knows.
+
+const ANSWER = { decision: 'One entry per book', by: 'operator', question_id: 'rules-repeat', question: 'Can a book appear twice?', answer: 'One entry per book', recommended: 'One entry per book' };
+const { question_id: _asked, recommended: _best, ...NAMELESS } = ANSWER;
+
+for (const [name, wrong, pattern] of [
+  ['id', { ...NAMELESS, id: 'rules-repeat', recommended: 'One entry per book' }, /records an answer under id, which no reader knows.*Send question_id in place of id, and send each answer once/],
+  ['recommendation', { ...NAMELESS, question_id: 'rules-repeat', recommendation: 'One entry per book' }, /Send recommended in place of recommendation, and/],
+  ['matched_recommendation', { ...ANSWER, matched_recommendation: true }, /Send as_recommended in place of matched_recommendation, and/],
+  ['all three', { ...NAMELESS, id: 'rules-repeat', recommendation: 'One entry per book', matched_recommendation: true },
+    /Send question_id in place of id and recommended in place of recommendation and as_recommended in place of matched_recommendation, and/],
+]) {
+  test(`an in-node answer sent under ${name} is refused with the key to use, and nothing is written`, t => {
+    const run = scratch(t);
+    freeze(run);
+    const before = fs.readFileSync(run.state, 'utf8');
+    const { code, stderr } = verb(['write-state', `--state=${run.state}`], { node_summaries: { analysis: { decisions: [wrong] } } });
+    assert.notEqual(code, 0);
+    assert.match(stderr, /state-summary-item-invalid: node_summaries\.analysis\.decisions\[0\]/);
+    assert.match(stderr, pattern);
+    assert.equal(fs.readFileSync(run.state, 'utf8'), before);
+    write(run, { node_summaries: { analysis: { decisions: [ANSWER] } } });
+    assert.equal(readState(run).node_summaries.analysis.decisions.length, 1, 'sent as told, the answer is held once');
+  });
+}
+
+test('a decision that answers no question, and an answer with a question_id, may carry an id of their own', t => {
+  const run = scratch(t);
+  freeze(run);
+  write(run, { node_summaries: { analysis: { decisions: [{ id: 'D1', decision: 'Keep the reader', by: 'run', rationale: 'the code has one' }, { ...ANSWER, id: 'D2' }] } } });
+  assert.deepEqual(readState(run).node_summaries.analysis.decisions.map(each => each.id), ['D1', 'D2']);
+});
+
+test('an answer already held twice, once under id, is held once after the next write of it', t => {
+  const run = scratch(t);
+  freeze(run);
+  const other = { ...ANSWER, question_id: 'rules-remove', question: 'Can a removal be undone?' };
+  write(run, { node_summaries: { analysis: { decisions: [ANSWER, other] } } });
+  // As an older write left it: the copy under `id` ahead of the two.
+  const text = fs.readFileSync(run.state, 'utf8');
+  const copy = text.replace(/( {4}decisions:\n)/, `$1      - id: rules-repeat\n        by: operator\n        decision: One entry per book\n        question: "${ANSWER.question}"\n        answer: One entry per book\n`
+    + `      - id: rules-other\n        by: operator\n        decision: Kept\n        question: "Something else?"\n        answer: Kept\n`);
+  assert.notEqual(copy, text);
+  fs.writeFileSync(run.state, copy);
+  assert.equal(readState(run).node_summaries.analysis.decisions.length, 4);
+  write(run, { node_summaries: { analysis: { decisions: [ANSWER, other] } } });
+  assert.deepEqual(readState(run).node_summaries.analysis.decisions.map(each => each.question_id ?? each.id), ['rules-other', 'rules-repeat', 'rules-remove'],
+    'the copy gives way, an answer to another question stays');
+});

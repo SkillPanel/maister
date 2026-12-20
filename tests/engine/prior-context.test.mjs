@@ -349,3 +349,46 @@ test('prior-context: the revision section names the chosen revise option by its 
   assert.match(text, /^Option: `send-back` — Send back with notes$/m);
   assert.match(text, /^Note: Tighten the intro$/m);
 });
+
+// An open product choice is told to later steps by its name, and by what stands
+// recorded: unanswered, left open, or answered.
+
+const CHOICE_QUESTION = 'Can a book that is lent out join the reading queue?';
+const CHOICE_NAME = 'choice-can-a-book-that-is-lent-a9f51352';
+const CHOICE_FORM = `Your choice: ${CHOICE_QUESTION} → Yes — it waits for its return | No`;
+const CHOICE_GATE = 'review-approval';
+
+/** The review loop at its first checkpoint, the draft holding one marked choice. */
+function choiceRun(t) {
+  const run = scratch(t);
+  freeze(run, { definition: path.join(FIXTURES, 'definitions/revise.yml') });
+  write(run, { nodes: { draft: { status: 'completed', values: { needs_figures: false } } }, node_summaries: { draft: { summary: 'Drafted.', risks: [CHOICE_FORM] } } });
+  write(run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
+  write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.' } } });
+  return run;
+}
+
+const choiceLine = (text, tag = 'open') => text.split('\n').find(line => line.startsWith(`- ${tag}: Your choice:`));
+
+test('prior-context: an unanswered choice names itself, so a step that needs the answer asks under that name', t => {
+  const run = choiceRun(t);
+  const line = choiceLine(priorContext(run).stdout);
+  assert.equal(line, `- open: ${CHOICE_FORM} — choice: ${CHOICE_NAME}`);
+});
+
+test('prior-context: a choice gone past is left open at its checkpoint and must not be settled by a step', t => {
+  const run = choiceRun(t);
+  write(run, { nodes: { [CHOICE_GATE]: { status: 'completed' } }, node_summaries: { [CHOICE_GATE]: { decisions: [{ option: 'publish-draft' }] } } });
+  const line = choiceLine(priorContext(run).stdout);
+  assert.equal(line, `- open: ${CHOICE_FORM} — choice: ${CHOICE_NAME} — left open at ${CHOICE_GATE}: do not settle it; a step that needs the answer asks it under this name`);
+});
+
+test('prior-context: an answered choice gives its way, and a later revise note at the same checkpoint stands where they differ', t => {
+  const run = choiceRun(t);
+  write(run, { node_summaries: { [CHOICE_GATE]: { decisions: [{ choice: CHOICE_NAME, way: 'way-1' }] } } });
+  assert.equal(choiceLine(priorContext(run).stdout, 'resolved'), `- resolved: ${CHOICE_FORM} — answered: Yes`);
+  const sent = verb(['gate-revise', `--state=${run.state}`, `--node=${CHOICE_GATE}`, '--option=send-back'], { note: 'Tighten the intro' });
+  assert.equal(sent.code, 0, sent.stderr);
+  assert.equal(choiceLine(priorContext(run).stdout, 'resolved'),
+    `- resolved: ${CHOICE_FORM} — answered: Yes — the later note stands where they differ: "Tighten the intro"`);
+});

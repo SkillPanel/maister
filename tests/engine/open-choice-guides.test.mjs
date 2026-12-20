@@ -1,0 +1,120 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { ENGINE, ENGINE_DIR, run } from '../helpers.mjs';
+import { explainLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
+import { PRINT_MAX } from '../../plugins/maister/skills/workflow-engine/scripts/lib/reference.mjs';
+
+// The engine's guides say how an open product choice works: where it is
+// marked, how a checkpoint asks it, how a step that needs an answer asks it,
+// and how a driver's picks are folded. What the engine prints and takes is
+// held by the verbs' own tests; these hold what the guides promise about it.
+
+const GATES = path.join(ENGINE_DIR, 'references/gates.md');
+const IN_NODE = path.join(ENGINE_DIR, 'references/in-node-questions.md');
+
+/** A guide's text with Windows line ends made plain, so a checkout with CRLF reads the same. */
+const readText = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+
+/** A text with its line breaks and runs of spaces folded to single spaces. */
+const folded = text => text.replace(/\s+/g, ' ');
+
+/** The characters a `reference` call prints for these sections, after a clean exit. */
+function printed(ats) {
+  const result = run(ENGINE, ['reference', ...ats.map(at => `--at=${at}`)]);
+  assert.equal(result.code, 0, result.stderr);
+  return result.stdout;
+}
+
+/** Every guide of the engine's skill: its SKILL.md, its references and its workflow guides. */
+function guides() {
+  const files = [path.join(ENGINE_DIR, 'SKILL.md')];
+  for (const dir of ['references', 'workflows']) {
+    for (const name of fs.readdirSync(path.join(ENGINE_DIR, dir))) if (name.endsWith('.md')) files.push(path.join(ENGINE_DIR, dir, name));
+  }
+  return files;
+}
+
+test('no guide tells a step to write "you have not yet chosen between"', () => {
+  for (const file of guides()) {
+    assert.doesNotMatch(readText(file), /you have not yet chosen between/i, path.relative(ENGINE_DIR, file));
+  }
+});
+
+test('the folding passage keeps the five steps of a driver\'s picks in order, the marker last', () => {
+  const text = readText(GATES);
+  const start = text.indexOf('**A checkpoint answered with picks.**');
+  assert.ok(start >= 0, 'the passage has its heading');
+  const end = text.indexOf('\n**', start + 10);
+  const passage = text.slice(start, end);
+  const steps = [...passage.matchAll(/^(\d)\. (.*(?:\n {3}.*)*)/gm)].map(match => [Number(match[1]), folded(match[2])]);
+  assert.deepEqual(steps.map(([n]) => n), [1, 2, 3, 4, 5]);
+  const [check, block, summary, line, marker] = steps.map(([, step]) => step);
+  assert.match(check, /^\*\*Check:\*\*.*GATE-INVALID/);
+  assert.match(block, /in the request file.*in place of its `answer: null`/);
+  assert.match(summary, /`node_summaries\.<gate>\.answer`.*quoted/);
+  assert.match(line, /`status: pending`.*`attempt` one higher.*`asked_again` one higher.*already `pending`/);
+  assert.match(marker, /^`gate_pending: null` last.*re-validation write.*`--next`/);
+  // The write after it, and what it prints, are said once, after the five steps.
+  const after = folded(passage.slice(passage.indexOf('5. ')));
+  assert.match(after, /`explain: <question>`/);
+  assert.match(after, /`GATE-ALREADY-ANSWERED`/);
+  assert.match(after, /`choices_owed`/);
+  assert.match(after, /`attempt` less `asked_again`/);
+});
+
+test('the resume section prints under 18,000 characters and the driven batch under 20,000, the other sections inside the cap', () => {
+  const resume = printed(['references/gates.md § Driver-suspended mode — resume']);
+  assert.ok(resume.length < 18_000, `resume section: ${resume.length}`);
+  const batch = printed(['references/gates.md § Driver-suspended mode — the write order', 'references/gates.md § Driver-suspended mode — resume']);
+  assert.ok(batch.length < 20_000, `driven batch: ${batch.length}`);
+  for (const at of [
+    'references/gates.md § Terminal mode — asked and answered in one turn',
+    'references/gates.md § The gate-brief forms',
+    'references/node-summaries.md § Open product choices',
+    'references/in-node-questions.md § A product choice left open',
+    'references/writing-state.md § Ending the run — the wrap-up',
+    'references/sub-runs.md § The hand-off verb',
+  ]) {
+    const text = printed([at]);
+    assert.ok(text.length < PRINT_MAX - 2000, `${at}: ${text.length}`);
+  }
+});
+
+test('the sentence a checkpoint\'s question gains is the same in every host\'s passage', () => {
+  const text = readText(GATES);
+  const sentence = 'A product choice still open is asked first: the brief prints that question in place of the checkpoint\'s, and each answer line says what to record.';
+  const blocks = [
+    ...[...text.matchAll(/<!-- claude-code -->([\s\S]*?)<!-- \/claude-code -->/g)].map(match => ['claude-code', match[1]]),
+    ...[...text.matchAll(/<!-- (copilot|codex|agy|opencode)\n([\s\S]*?)\n-->/g)].map(match => [match[1], match[2]]),
+  ].filter(([, body]) => body.includes('**The brief prints the question.**'));
+  assert.deepEqual(blocks.map(([host]) => host).sort(), ['agy', 'claude-code', 'codex', 'copilot', 'opencode']);
+  for (const [host, body] of blocks) assert.ok(folded(body).includes(sentence), host);
+  assert.equal(folded(text).split(sentence).length - 1, 5, 'once in each host\'s passage, nowhere else');
+});
+
+test('the in-step rule: a step that needs a choice left open asks it under its name and settles nothing by itself', () => {
+  const text = folded(readText(IN_NODE));
+  const start = text.indexOf('## A product choice left open');
+  assert.ok(start >= 0, 'the rule has its section');
+  const next = text.indexOf(' ## ', start + 10);
+  const rule = text.slice(start, next < 0 ? undefined : next);
+  assert.match(rule, /asks it under its name/);
+  assert.match(rule, /`question_id` is the choice's name/);
+  assert.match(rule, /the question's own text beside it/);
+  assert.match(rule, /settles nothing by itself/);
+  assert.match(rule, /takes the marked line out/);
+  assert.match(rule, /`chosen:` and `correct:` lines/);
+});
+
+test('whoever explains a choice says where the document leans and recommends nothing: the guide and the printed line of a driver\'s request', () => {
+  const rule = 'say which way the document leans to when it says so, and recommend none of your own';
+  const text = folded(readText(GATES));
+  const passage = text.slice(text.indexOf('**A choice asked first.**'), text.indexOf('When the question comes with no options'));
+  assert.ok(passage.includes(rule), passage);
+  const lines = explainLines([{ choice: 'choice-a', question: 'Keep it?' }], { target: '--state=s --node=n', patchFile: 'p' });
+  assert.equal(lines.length, 2);
+  assert.ok(lines[1].includes(rule), lines[1]);
+});

@@ -81,7 +81,7 @@ import { scanState, unansweredRequests } from '../../../../lib/state-scan.mjs';
 // regenerating it only when the *next* gate is asked left every run's final
 // gate reading `pending` forever. The renderer is a separate module so the gate
 // writer can import it without a cycle.
-import { ASK_RESULT, ASK_RESULT_USED } from './ask-record.mjs';
+import { ASK_RESULT, ASK_RESULT_USED, gateTarget } from './ask-record.mjs';
 import { syncIndex, INDEX_FILE, REQUEST_SUFFIX } from './gate-index.mjs';
 // The one state reader. This module carried a private `isPlainObject` until the
 // reader was extracted; two copies of the same predicate is the drift that
@@ -98,29 +98,32 @@ import * as dashboard from './dashboard.mjs';
 import { KNOWN_VERSION, parseDefinition, readDefinition } from './definition.mjs';
 import { foldStages, resolveStages, stageLayers } from './stages.mjs';
 import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, listableGate, locateWorkflow, markingContinueOf, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
-import { companionsOf, explainerOf, explainerOff, owedCompanions } from './companions.mjs';
+import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
+import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
+import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, answerPatch, attemptNumber, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, oneLine, provenanceOf, withPersonActor, withProvenance } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, attemptNumber, choiceKey, choiceName, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, markedChoice, oneLine, provenanceOf, questionShown, riskOf, withPersonActor, withProvenance } from './items.mjs';
 import { asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
 import { alwaysAskOf, autoContinued, continuedByDefault, frozenWorkflowConfig } from './workflow-config.mjs';
 import { projectProfile } from './project-profile.mjs';
 import { baseAtFreeze } from './git-tree.mjs';
-import { GATE_MARK, MARK_PIN, REQUIREMENT_RESULT, REQUIREMENT_RESULTS, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_VERIFICATION_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
+import { CONTEXT_SHAPES } from './context-shapes.mjs';
+import { CHOICES_OPTION, GATE_MARK, MARK_PIN, REQUIREMENT_CHECK, REQUIREMENT_RESULT, REQUIREMENT_RESULTS, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_CHECK_KEYS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_VERIFICATION_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
 import { directionsOf } from './directions.mjs';
 import { groupKey, groupSlug, groupValue } from './group-id.mjs';
 import { readApplied } from './standards-applied.mjs';
 import { pathFromRoot } from '../../../../lib/standards-shapes.mjs';
-import { GATE_FAMILY, HELD_APPROVAL, approvalKey, classSet, frozenIds, classesQuestions, declaredClarificationIds, declaredQuestionIds, heldApprovalBlockers, heldApprovalLabel, heldApprovalCurrent, heldApprovalOptions, gateHeldRevises, gateTriage, isAppliedHeldRevise, isApproval, isClassedItem, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
+import { GATE_FAMILY, HELD_APPROVAL, REVISE_PREFIX, approvalKey, classSet, frozenIds, classesQuestions, declaredClarificationIds, declaredQuestionIds, heldApprovalBlockers, heldApprovalLabel, heldApprovalCurrent, heldApprovalOptions, gateHeldRevises, gateTriage, isAppliedHeldRevise, isApproval, isClassedItem, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
 import { FORM_PROPERTY, NOTE_PROPERTY, lowered } from './checkpoint.mjs';
 import { heldScopePath, scopeNotes, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { projectRootOf, runPlace } from '../../../../lib/run-dirs.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { QUESTION_SETS, canAsk, driverFeatures, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
-import { atClose, dueNext, heldApprovalBefore, renderedLabels, unmetNeeds, unreadGuard } from './gate-brief.mjs';
+import { atClose, dueNext, heldApprovalBefore, renderedLabels, reread, shellPath, unmetNeeds, unreadGuard } from './gate-brief.mjs';
 // The display files, a projection of this write on the dashboard's terms. Like
 // `dashboard.mjs` it knows nothing of this module, which keeps the edge acyclic.
 import { DISPLAY_DIR, NEXT as NEXT_PANEL, SESSION_ID, hostSession, publishRun } from './display-files.mjs';
@@ -228,17 +231,20 @@ const PATCH_KEYS = ['orchestrator', 'task', 'workflow', 'nodes', 'context', 'pha
   ...TOP_LEVEL_BLOCKS];
 
 /**
- * Fixed key order inside a one-line node entry. `attempt`, `reruns` and `sets`
- * are written only where they mean something — a node a revise has reset, a
- * gate that offers a revise, a gate whose continue options set its values — so
- * every other line keeps the bytes it always had.
+ * Fixed key order inside a one-line node entry. `attempt`, `asked_again`,
+ * `reruns` and `sets` are written only where they mean something — a node a
+ * revise has reset, a gate asked again for its open choices, a gate that offers
+ * a revise, a gate whose continue options set its values — so every other line
+ * keeps the bytes it always had.
  */
-const NODE_KEYS = ['kind', 'status', 'attempt', 'started', 'completed', 'needs', 'reruns', 'sets', 'on', 'values', 'answered_in',
+const NODE_KEYS = ['kind', 'status', 'attempt', 'asked_again', 'started', 'completed', 'needs', 'reruns', 'sets', 'on', 'values', 'answered_in',
   'dir', 'provider', 'session'];
 
 /**
  * The node fields only this writer fills: `attempt` counts the revisions a
- * node has been reset by, `reruns` is the freeze's record of where each of a
+ * node has been reset by, `asked_again` how many of a gate's attempts only
+ * asked it again after a driver answered its open choices, so nothing was
+ * revised (`revisionAttempt`), `reruns` is the freeze's record of where each of a
  * gate's revise options sends the run, and `sets` its record of the values
  * each of a gate's continue options sets, and `answered_in` names the child
  * run's gate answer a skipped gate's guard read (`stampAnsweredIn`). A patch
@@ -247,7 +253,7 @@ const NODE_KEYS = ['kind', 'status', 'attempt', 'started', 'completed', 'needs',
  * caller could set is an answer the operator never gave, and a link a caller
  * could set is a reason the engine never traced.
  */
-const WRITER_FIELDS = ['attempt', 'reruns', 'sets', 'answered_in'];
+const WRITER_FIELDS = ['attempt', 'asked_again', 'reruns', 'sets', 'answered_in'];
 
 /**
  * The statuses a node is never sent back to `pending` from by an ordinary
@@ -627,8 +633,11 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     const endedBefore = runEnded(doc.text());
     // `asking`: the ids a classing write left to ask, null when the write sent no question set.
     // `evidence`: who answered the run's last question (`answerEvidence`), null when nothing is
-    // judged; `noteUse`: what of a person's note this write relied on (`assertPersonAnswered`).
-    const out = { changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null };
+    // judged; `noteUse`: what of a person's note this write relied on (`assertPersonAnswered`);
+    // `picks`: the answers to open choices this write newly records (`sentPicks`), and `explain`
+    // the choices a driver's answer asks about first, `{gate, choices}` (`explainFirst`).
+    const out = { changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [] };
+    const answeredBefore = answeredChoices(doc.text());
     for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped, requirementResults)) allowed.add(key);
     const text = doc.text();
     selfCheck(text, state, allowed);
@@ -668,6 +677,14 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     if (out.asking !== null) result.asking = out.asking;
     const companionMissing = companionCheck(text, path.dirname(path.resolve(state)), before);
     if (companionMissing.length) result.companionMissing = companionMissing;
+    const opening = documentCheck(text, path.dirname(path.resolve(state)), before);
+    if (opening.length) result.documentOpening = { lines: [...opening, `${MEND_LINE}`] };
+    const picked = pickedLines(text, path.dirname(path.resolve(state)), answeredBefore);
+    if (picked.length) result.picked = picked;
+    if (out.explain.length) {
+      const patchFile = shellPath(path.join(path.dirname(path.resolve(state)), '.state-patch.json'));
+      result.explain = out.explain.map(({ gate, choices }) => ({ gate, lines: explainLines(choices, { target: gateTarget(state, gate), patchFile }) }));
+    }
     const next = nextCheck(text, path.dirname(path.resolve(state)), before);
     if (next !== null) result.next = next;
     return result;
@@ -1396,6 +1413,26 @@ export function companionsOfRun(doc, runDir, read = undefined, { withConfig = tr
 }
 
 /**
+ * The document kinds a run declares: `{merged, definition}`, where `merged` is
+ * the `document_kinds:` block of the definition the run froze, merged with its
+ * overlays' and the selected profile's (`documentKindsOf`), and `definition` the
+ * folded document `ownedDocuments` reads the declared paths from. Read as
+ * `companionsOfRun` reads, from the files the run froze; null when no definition
+ * is found or it cannot be read.
+ */
+export function documentKindsOfRun(doc, runDir, read = undefined) {
+  try {
+    const sources = read !== undefined ? read : sourcesOf(isPlainObject(doc.workflow) ? doc.workflow : {}, runDir);
+    if (sources === null || !isPlainObject(sources.definition.doc)) return null;
+    const definition = definitionOf(doc, runDir);
+    if (definition === null) return null;
+    return { merged: documentKindsOf({ ...sources, overlays: sources.overlays.filter(overlay => overlay.doc) }), definition };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The markdown artifacts whose HTML page the project's config turned off for
  * this run: owed by the definition, its overlays and the profile, and no
  * longer once the recorded `workflow_config.html_companions` is laid over
@@ -1634,6 +1671,118 @@ function declaredOf(doc, definition, runDir) {
   return declared;
 }
 
+/**
+ * The documents a step declares a kind for that are on disk and readable, as
+ * `{key, path, kind, text}`, `path` spelled the way the step's summary registers
+ * it. A document that is missing or cannot be read is left out: nothing here
+ * refuses a write.
+ */
+function documentsOnDisk(doc, kinds, runDir, nodeId) {
+  const node = isPlainObject(kinds.definition?.nodes) ? kinds.definition.nodes[nodeId] : null;
+  if (!isPlainObject(node)) return [];
+  const workflow = isPlainObject(doc.workflow) ? doc.workflow : {};
+  const registered = registeredPath(node, nodeId, { runDir, root: projectRootOf(runDir), nodes: isPlainObject(workflow.nodes) ? workflow.nodes : {} });
+  const found = [];
+  for (const owned of ownedDocuments(kinds, nodeId)) {
+    const spelled = registered(owned.path);
+    if (spelled === null) continue;
+    try {
+      found.push({ ...owned, path: spelled, text: fs.readFileSync(path.resolve(runDir, spelled), 'utf8') });
+    } catch {
+      continue;
+    }
+  }
+  return found;
+}
+
+/**
+ * A run's declared documents on disk as a function of a step's id
+ * (`documentsOnDisk`), each step read once: what `open-choices.mjs` reads the
+ * corrections still owed from. Every step reads as having none when the
+ * definition cannot be read.
+ */
+export function documentsOfRun(doc, runDir) {
+  const kinds = documentKindsOfRun(doc, runDir);
+  const read = new Map();
+  return nodeId => {
+    if (kinds === null) return [];
+    if (!read.has(nodeId)) read.set(nodeId, documentsOnDisk(doc, kinds, runDir, nodeId));
+    return read.get(nodeId);
+  };
+}
+
+/**
+ * The answers to open choices a text holds, by the choice's name: what each
+ * was answered with and where. Empty when the text names no choice at all.
+ */
+function answeredChoices(text) {
+  const found = new Map();
+  if (!text.includes('choice-')) return found;
+  try {
+    for (const each of runChoices(parseState(text))) {
+      if (each.state === 'answered') found.set(each.choice, `${each.at}|${each.way ?? ''}|${each.answer}`);
+    }
+  } catch {
+    // A state that cannot be read has no answers to report.
+  }
+  return found;
+}
+
+/**
+ * What a write prints for each answer to an open choice it newly records, as
+ * data: `[{gate, name, lines}]`, `gate` the checkpoint that holds a pick or
+ * null for an answer given inside a step or at a checkpoint already closed,
+ * which goes on by the `next:` line. `lines` are `chosen:`, `correct:`
+ * (left out with no document to correct), and for a pick `check:` and, once no
+ * choice of the checkpoint is left unanswered and a step it closes declares an
+ * explainer that is on disk, `rebuild:`. Never throws: documents or a
+ * definition that cannot be read give fewer lines.
+ */
+function pickedLines(text, runDir, answeredBefore) {
+  if (!text.includes('choice-')) return [];
+  try {
+    const typed = parseState(text);
+    const fresh = runChoices(typed).filter(each => each.state === 'answered'
+      && answeredBefore.get(each.choice) !== `${each.at}|${each.way ?? ''}|${each.answer}`);
+    if (fresh.length === 0) return [];
+    const documentsOf = documentsOfRun(typed, runDir);
+    const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
+    let byId = null;
+    const graphNodes = () => {
+      if (byId === null) {
+        let graph = null;
+        try {
+          graph = isPlainObject(typed.workflow) ? provenGraph(typed.workflow, runDir).graph ?? null : null;
+        } catch {
+          graph = null;
+        }
+        byId = new Map((graph?.nodes ?? []).map(node => [node.id, node]));
+      }
+      return byId;
+    };
+    return fresh.map(each => {
+      const gate = each.at === HELD_APPROVAL || nodes[each.at]?.kind === 'gate' ? each.at : null;
+      const lines = [chosenLine(each.question, each.answer)];
+      const corrected = correctLine(each.question, each.answer, documentsToCorrect(typed, documentsOf, each));
+      if (corrected !== null) lines.push(corrected);
+      if (gate !== null) {
+        lines.push(checkLine(gate, each.choice));
+        const closed = closedSteps(typed, gate, graphNodes());
+        if (choicesAt(typed, gate, graphNodes()).length === 0) {
+          for (const id of closed) {
+            const page = explainerState(typed, runDir, id);
+            if (page !== null && page.off === undefined && fs.existsSync(path.resolve(runDir, page.path))) lines.push(rebuildLine(page.path));
+          }
+        }
+      }
+      // A checkpoint an option beside the picks answered goes on by the `next:` line, never its brief.
+      return { gate: CLOSED_STATUSES.includes(nodes[gate]?.status) ? null : gate, name: each.choice, lines };
+    });
+  } catch {
+    return [];
+  }
+}
+
 /** The first frozen executor id the run's own node map declares, or null. */
 function fallbackExecutor(doc) {
   const workflow = isPlainObject(doc.workflow) ? doc.workflow : {};
@@ -1718,6 +1867,12 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
 
   // The policy, loaded at most once per write and only by a rule that reads it.
   const freezing = Boolean(patch.workflow) && !doc.has('workflow');
+  // A run's first write records what the run is. The freeze seeds a `task`
+  // block of its own for the base commit, so the check reads the patch and
+  // the file as they stood, never the block the writer is about to add.
+  if (freezing && !titled(patch.task?.title) && !titled(doc.scalar(['task', 'title']))) {
+    throw new Refusal('state-workflow-without-task', WITHOUT_TASK);
+  }
   let loaded = null;
   const policyNow = () => (loaded ??= loadPolicy());
   // A child's parent state, read at most once per freeze and only by a rule
@@ -1775,6 +1930,11 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   // A gate the project's config continued keeps that decision: judged on the
   // run as it stood before this write, ahead of every answer rule below.
   assertConfigContinueKept(doc, patch, regress);
+  // A driver's answer to open choices comes in only by the fold, never in a patch.
+  assertNoPatchedPicks(doc, patch);
+  // What a session folded of a driver's answer to open choices is recorded
+  // before the patch lands, so the patch is judged on a run that holds it.
+  const unrecorded = recordHeldPicks(doc, patch, graphOf, runDir, changed, out, { regress, other: moveBase !== null || taskGroups !== null || requirementResults !== null });
   // Each gate answer the patch sends, as the run held it before this write:
   // what tells a newly recorded continue from one re-sent (`approveHeld`).
   const answering = answeringIds(patch);
@@ -1799,8 +1959,12 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
     intended.add(block);
     applyContext(doc, block, patch.context, changed);
   }
+  // What each summary this write sends held before it, for the times of its answers.
+  const answeredAt = patch.node_summaries ? heldSummaries(doc) : {};
   if (patch.node_summaries) {
+    const checked = requirementChecksOf(doc, patch.node_summaries, runDir, writeWarnings);
     applySummaries(doc, withStandards(patch.node_summaries, runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
+    if (checked.length) applyRequirementChecks(doc, checked, runDir, changed);
     intended.add('node_summaries');
   }
   // After the patch's own summaries, so a group return lands on the entry as
@@ -1820,26 +1984,31 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (patch.nodes && runDir !== null) settleNeeds(doc, patch.nodes, out.before, runDir, now, out, graphOf);
   if (patch.nodes && runDir !== null) assertDelegates(doc, out.before, runDir, graphOf);
   if (patch.nodes && runDir !== null) assertDeliveryScope(doc, out.before, runDir, graphOf, notes);
+  if (patch.nodes && runDir !== null) liftChoices(doc, out.before, runDir, changed, notes);
   // The document as it now stands, parsed once for the passes below and again
   // only after a pass that changed it.
   let typed = null;
   const typedNow = () => (typed ??= typedOf(doc));
   // The gates this write judges, read once for the two passes that care.
-  const { judged, fresh, closing } = judgedGates(answering, typedNow, runDir, answeredBefore);
+  const { judged, fresh, closing } = judgedGates(answering, typedNow, runDir, answeredBefore, unrecorded);
   // Before anything records, approves or triages a gate's answer, so a write
   // that needs a person's answer is refused before any of them names it.
   if (out.evidence !== null) {
-    out.noteUse = assertPersonAnswered({ typed: typedNow(), prior, patch, evidence: out.evidence, judged, fresh, regress, before: out.before, runDir });
+    out.noteUse = assertPersonAnswered({ typed: typedNow(), prior, patch, evidence: out.evidence, judged, fresh, regress, before: out.before, runDir, picks: out.picks });
   }
   if (foldDrivenAnswers(doc, typedNow(), closing, runDir, changed)) typed = null;
   if (runDir !== null && copyDrivenMarks(doc, typedNow(), closing, runDir, graphOf, changed)) typed = null;
   if (runDir !== null && settleMarks(doc, typedNow(), marksJudged(patch, judged, fresh), runDir, graphOf, changed)) typed = null;
   if (runDir !== null && copyDrivenProvenance(doc, typedNow(), runDir, changed, judged, writeWarnings)) typed = null;
+  if (patch.node_summaries && stampAnswerTimes(doc, typedNow(), patch.node_summaries, answeredAt, out.before, now, changed)) typed = null;
   if (stampGateValues(doc, typedNow(), patch, changed)) typed = null;
   if (patch.nodes) warnAnswerMissing(typedNow(), patch.nodes, out.before, writeWarnings);
   if (runDir !== null && stampAnsweredIn(doc, typedNow(), out.before, graphOf, runDir, changed)) typed = null;
   judgeGates(doc, typedNow, judged, changed, writeWarnings, runDir);
   approveHeld(doc, fresh, graphOf, changed, runDir);
+  leaveChoicesOpen(doc, fresh, graphOf, changed, runDir);
+  if (regress !== null) clearRedo(doc, regress, changed);
+  reconcileChoices(doc, changed, notes);
   for (const key of TOP_LEVEL_BLOCKS) {
     if (!Object.hasOwn(patch, key)) continue;
     applyTopLevel(doc, key, key === 'verification_context' ? withAttempt(doc, patch[key], notes) : patch[key], changed);
@@ -2358,6 +2527,14 @@ function splitTopLevel(body) {
  * `nodes:` child no YAML parser accepts, and under it a node no graph declared,
  * recorded `completed` and read back by the ready set. Through the success path.
  */
+/** What a freeze that would leave the run untitled is told to send. */
+const WITHOUT_TASK = 'a run\'s first write records what the run is: send a task block with title, and description when the run has a task description, in the same freeze — for example {"task": {"title": "<the task in a few words>", "description": "<the person\'s words>"}}; nothing was written';
+
+/** A title the run can be listed by: a string with something besides spaces. */
+function titled(value) {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
 function applyWorkflow(doc, workflow, now, changed, runDir, ignored, notes = []) {
   if (!isPlainObject(workflow)) throw new Refusal('state-patch-invalid', 'the workflow patch must be an object');
   const nodes = workflow.nodes;
@@ -2374,7 +2551,7 @@ function applyWorkflow(doc, workflow, now, changed, runDir, ignored, notes = [])
   }
   if (!doc.has('task')) {
     throw new Refusal('state-workflow-without-task',
-      'a workflow block cannot be installed into a state file that has no task block');
+      `a workflow block cannot be installed into a state file that has no task block; ${WITHOUT_TASK}`);
   }
   // After the freeze the block is never rewritten. It is re-emitted whole from
   // the patch, so a re-sent block did damage in every direction: a node left
@@ -2526,7 +2703,7 @@ function provenNodes(doc, workflow, runDir) {
   const byId = new Map(graph.nodes.map(node => [node.id, node]));
   const filled = {};
   for (const [id, entry] of Object.entries(nodes)) {
-    const { attempt: _attempt, reruns: _reruns, sets: _sets, dir: _dir, ...sent } = entry;
+    const { attempt: _attempt, asked_again: _askedAgain, reruns: _reruns, sets: _sets, dir: _dir, ...sent } = entry;
     filled[id] = { ...sent, needs: byId.get(id).needs };
     const dir = dirOf(byId.get(id));
     if (dir) filled[id].dir = dir;
@@ -3016,9 +3193,10 @@ function assertForward(id, patchEntry, existing) {
  * One node of a revise's stretch, reset: `pending`, its clocks and values gone
  * — the next attempt records its own, and a skipped gate's `answered_in` with
  * them — and its `attempt` one higher, counting
- * from the first attempt as 1. Nothing else on the line moves: the edges, the
- * gate's `reruns` and `sets` and any field a newer build wrote survive as they
- * were. A gate's values go with the rest: its next answer records its own.
+ * from the first attempt as 1. Nothing else on the line moves: the edges, a
+ * gate's `asked_again`, `reruns` and `sets` and any field a newer build wrote
+ * survive as they were. A gate's values go with the rest: its next answer
+ * records its own.
  */
 function reset(existing) {
   const { started: _started, completed: _completed, values: _values, answered_in: _answeredIn, ...kept } = existing;
@@ -3394,6 +3572,7 @@ function nodeLine(id, entry) {
     // quotes text that looks like a number: a reset node's `2`, written again,
     // came back `"2"` — the count held and the type on disk did not.
     if (key === 'attempt') value = attemptOf(entry);
+    if (key === 'asked_again') value = Number.isInteger(Number(value)) ? Number(value) : 0;
     // The field name is emitted raw inside the flow map, exactly as a nested
     // flow-map key is, so it is judged by the same rule. Unguarded, a field
     // named `x}, forged: {` closes the entry and opens another one.
@@ -3519,7 +3698,7 @@ const STANDARDS_SOURCE = {
   standards_applied: `the file ${STANDARDS_FROM} names`,
   standards_kept: `the file ${STANDARDS_FROM} names`,
   task_groups: 'each group return',
-  requirement_results: "the spec conformance reviewer's findings file, through findings-merge",
+  requirement_results: "the spec conformance reviewer's findings file, through findings-merge, and from a later step's requirements_checked",
 };
 
 /**
@@ -3595,7 +3774,8 @@ export function assertRequirementResults(list, { findingIds = [], hadFindings = 
   if (!Array.isArray(list)) refuse(`is ${oneLine(JSON.stringify(list ?? null))}, which is not a list`);
   const known = new Set(findingIds);
   const seen = new Set();
-  const allowed = keysOf(REQUIREMENT_RESULT);
+  // `step` is the writer's, from a later step's own check; no reviewer names one.
+  const allowed = keysOf(REQUIREMENT_RESULT).filter(key => key !== 'step');
   list.forEach((item, index) => {
     const at = `[${index}]`;
     if (!isPlainObject(item)) refuse(`${at} is not an object`);
@@ -3621,7 +3801,9 @@ export function assertRequirementResults(list, { findingIds = [], hadFindings = 
  * `requirementResults` is `{list, findingIds, hadFindings}`, held to its shape
  * (`assertRequirementResults`) before anything is recorded. Each entry is
  * written in the shape's key order, `group` and `finding` only when present.
- * A run with no such step records nothing, with a warning.
+ * An entry the held list says a later step left open stays open by that step:
+ * only its own next check says the requirement is met, never a review that
+ * reads the code. A run with no such step records nothing, with a warning.
  */
 function requirementResultsOf(doc, requirementResults, runDir, writeWarnings) {
   const { list, findingIds = [], hadFindings = false } = requirementResults;
@@ -3632,10 +3814,107 @@ function requirementResultsOf(doc, requirementResults, runDir, writeWarnings) {
     writeWarnings.push('requirement-results-unrecorded: the run names no step that runs the verification, so its requirement results are not recorded');
     return null;
   }
-  const entries = list.map(item => Object.fromEntries(keysOf(REQUIREMENT_RESULT)
-    .filter(key => Object.hasOwn(item, key) && item[key] !== null && item[key] !== undefined)
-    .map(key => [key, item[key]])));
+  const openBy = new Map((requirementResultsIn(typed, node) ?? []).filter(item => typeof item.step === 'string').map(item => [item.id, item.step]));
+  const entries = list.map(item => resultEntry(openBy.has(item.id) ? { ...item, result: 'open', step: openBy.get(item.id) } : item));
   return { [node]: { requirement_results: entries } };
+}
+
+/** One requirement result in the shape's key order, its optional keys only when they hold something. */
+function resultEntry(item) {
+  return Object.fromEntries(keysOf(REQUIREMENT_RESULT)
+    .filter(key => Object.hasOwn(item, key) && item[key] !== null && item[key] !== undefined)
+    .map(key => [key, item[key]]));
+}
+
+/** The `requirement_results` a state holds on `node`'s summary, or null. */
+function requirementResultsIn(typed, node) {
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  const held = Object.hasOwn(summaries, node) && isPlainObject(summaries[node]) ? summaries[node].requirement_results : null;
+  return Array.isArray(held) ? held.filter(isPlainObject) : null;
+}
+
+/** The key a step after the verification sends the requirements it checked under. */
+const REQUIREMENTS_CHECKED = keysOf(SUMMARY_CHECK_KEYS)[0];
+
+/**
+ * The requirement checks a patch's summaries send, as `[{node, checks}]`, each
+ * held to its shape before anything is applied: a list of `{id, result}`, the
+ * result one of `REQUIREMENT_RESULTS`, no id twice, every id one the recorded
+ * `requirement_results` hold. Null withdraws a step's list and updates nothing.
+ * A gate checks nothing and the verification step's results come from its
+ * reviews, so either is refused. With no recorded results the step keeps its
+ * own list, and a warning says nothing was brought up to date.
+ */
+function requirementChecksOf(doc, summaries, runDir, writeWarnings) {
+  if (!isPlainObject(summaries)) return [];
+  const sent = Object.entries(summaries).filter(([, value]) => isPlainObject(value) && Object.hasOwn(value, REQUIREMENTS_CHECKED) && value[REQUIREMENTS_CHECKED] !== null);
+  if (sent.length === 0) return [];
+  const typed = typedOf(doc);
+  const recorded = recordedNodes(doc);
+  const verifier = dashboard.verifierNodeOf(definitionOf(typed, runDir));
+  const held = verifier === null ? null : requirementResultsIn(typed, verifier);
+  const found = [];
+  for (const [node, value] of sent) {
+    const refuse = why => {
+      throw new Refusal('state-summary-item-invalid', `node_summaries.${node}.${REQUIREMENTS_CHECKED}${why}. Nothing was written. `
+        + 'Correct that value and send the write again; every other field may stay as it was');
+    };
+    if (isGateSummary(recorded, node)) refuse(` is sent on a checkpoint, which checks no requirement: send it on the step that ran the check`);
+    if (node === verifier) refuse(' is sent on the verification step, whose results come from its reviews through findings-merge: leave it out');
+    const checks = value[REQUIREMENTS_CHECKED];
+    if (!Array.isArray(checks)) refuse(` is ${oneLine(JSON.stringify(checks))}, which is not a list of {id, result}`);
+    const seen = new Set();
+    checks.forEach((check, index) => {
+      const allowed = keysOf(REQUIREMENT_CHECK);
+      if (!isPlainObject(check) || Object.keys(check).some(key => !allowed.includes(key)) || typeof check.id !== 'string' || check.id.trim() === ''
+        || !REQUIREMENT_RESULTS.includes(check.result)) {
+        refuse(`[${index}] is ${oneLine(JSON.stringify(check))}, which is not {id, result} with the specification's id as text and a result of ${REQUIREMENT_RESULTS.join(' or ')}`);
+      }
+      if (seen.has(check.id)) refuse(`[${index}] repeats the id ${JSON.stringify(check.id)}`);
+      seen.add(check.id);
+      if (held !== null && !held.some(item => item.id === check.id)) {
+        refuse(`[${index}] names the requirement ${JSON.stringify(check.id)}, which the verification did not record; it recorded ${held.map(item => item.id).join(', ')}`);
+      }
+    });
+    if (held === null) {
+      writeWarnings.push(`requirement-results-absent:${node} — the run has no recorded requirement results, so what ${node} checked stays on its own summary and brings nothing up to date`);
+    } else found.push({ node, checks });
+  }
+  return found;
+}
+
+/**
+ * The verification step's `requirement_results` brought up to date from what
+ * later steps checked, so a reader of that one list never sees `met` for a
+ * requirement a later step found unmet. A requirement a step found open turns
+ * open and names it as `step`, beside the `finding` it may already have. One
+ * it found met loses that step's own `step`, and is met unless a finding or
+ * another step still leaves it open: the entry names one step, so the others
+ * are read from their own lists. One the step does not name is untouched.
+ */
+function applyRequirementChecks(doc, checked, runDir, changed) {
+  const typed = typedOf(doc);
+  const node = dashboard.verifierNodeOf(definitionOf(typed, runDir));
+  let results = requirementResultsIn(typed, node);
+  const before = results;
+  const otherOpen = (id, step) => Object.keys(typed.node_summaries).find(each => each !== step
+    && Array.isArray(typed.node_summaries[each]?.[REQUIREMENTS_CHECKED])
+    && typed.node_summaries[each][REQUIREMENTS_CHECKED].some(check => check?.id === id && check.result === 'open'));
+  for (const { node: step, checks } of checked) {
+    const resultOf = new Map(checks.map(check => [check.id, check.result]));
+    results = results.map(item => {
+      const result = resultOf.get(item.id);
+      if (result === 'open') return resultEntry({ ...item, result, step });
+      if (result !== 'met' || item.step !== step) return item;
+      const { step: _step, ...rest } = item;
+      const other = otherOpen(item.id, step);
+      if (other !== undefined) return resultEntry({ ...rest, step: other });
+      return Object.hasOwn(rest, 'finding') ? rest : { ...rest, result };
+    });
+  }
+  if (sameValue(results, before)) return;
+  doc.set(['node_summaries', node], block(node, { ...typed.node_summaries[node], requirement_results: results }, 2));
+  if (!changed.includes(`node_summaries.${node}`)) changed.push(`node_summaries.${node}`);
 }
 
 /**
@@ -4557,46 +4836,9 @@ function clampCeiling(doc, orchestrator, policyNow, notes) {
   return Object.keys(kept).length ? { ...rest, options: kept } : rest;
 }
 
-/** Whether `value` says where a reference's source is: one path, or a list of them. */
-function namesPath(value) {
-  const text = item => typeof item === 'string' && item.trim() !== '';
-  return text(value) || (Array.isArray(value) && value.length > 0 && value.every(text));
-}
-
-/** A reference: a mapping that names its source under `path`. */
-const isReference = value => isPlainObject(value) && namesPath(value.path);
-
 /**
- * The keys of a built-in workflow's context block that have one shape in every
- * state file, each with the test a sent value passes and the shape a refusal
- * names. The block's other keys are free-form.
- */
-const CONTEXT_SHAPES = {
-  research_reference: {
-    holds: isReference,
-    shape: 'a mapping that names the research task under `path` — {path, research_question}, with research_type, confidence_level and '
-      + 'local_copy beside them where the step records those',
-  },
-  work_reference: {
-    holds: isReference,
-    shape: 'a mapping that names the context pack under `path`, as it was given — {path}',
-  },
-  architecture_reference: {
-    holds: isReference,
-    shape: 'a mapping that names the architecture\'s source under `path` — {path, local_copy, has_decision_log}',
-  },
-  design_reference: {
-    holds: isPlainObject,
-    shape: 'a mapping — {source, product_design_path or quick_design_path, mockup_count, has_brief, has_decision, index_path}',
-  },
-  architecture_decision: {
-    holds: value => typeof value === 'string',
-    shape: 'one string, the chosen approach in a sentence or two; its rationale goes on the step\'s summary as a decision',
-  },
-};
-
-/**
- * The shapes a built-in workflow's context block is held to (`CONTEXT_SHAPES`).
+ * The shapes a built-in workflow's context block is held to (`CONTEXT_SHAPES`,
+ * `context-shapes.mjs`: the keys with a `holds` test).
  * A step's prose records these keys, and every reader of the state file takes
  * them in one shape, so a value sent in another one — a reference as a bare
  * path, the decision as a mapping — is refused, naming the shape. Null clears
@@ -4609,7 +4851,8 @@ const CONTEXT_SHAPES = {
 function assertContextShapes(contextKey, context) {
   if (!CONTEXT_BLOCKS.includes(contextKey)) return;
   for (const [key, { holds, shape }] of Object.entries(CONTEXT_SHAPES)) {
-    if (!Object.hasOwn(context, key) || context[key] === null || holds(context[key])) continue;
+    // A key with no test is free-form.
+    if (holds === undefined || !Object.hasOwn(context, key) || context[key] === null || holds(context[key])) continue;
     throw new Refusal('state-patch-invalid',
       `${contextKey}.${key} is ${JSON.stringify(context[key])}, which is not ${shape}. `
       + 'Nothing was written. Correct that value and send the write again');
@@ -4697,6 +4940,8 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     if (classing !== null) {
       recorded ??= recordedNodes(doc);
       const isGate = isGateSummary(recorded, key);
+      // On the patch as sent, before an answer fold adds what the node already holds.
+      if (!isGate && Array.isArray(entry.decisions)) assertAnswerKeys(key, entry.decisions);
       for (const own of WRITER_SUMMARY_KEYS) {
         if (!Object.hasOwn(entry, own)) continue;
         delete entry[own];
@@ -4715,13 +4960,30 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     }
     if (Object.hasOwn(entry, 'answer')) {
       recorded ??= recordedNodes(doc);
-      if (isGateSummary(recorded, key)) entry = foldGateAnswer(entry, key);
-      else if (isPlainObject(entry.answer)) {
+      if (isGateSummary(recorded, key)) {
+        const graph = graphOf === null || !isPlainObject(entry.answer) ? null : graphOf();
+        // A block that answers open choices is refused before this (`assertNoPatchedPicks`); one that breaks that shape is refused here.
+        choicesAnswerOf(entry.answer, key, { typed: typedNow(), graph, runDir, notes: classing?.notes, writeWarnings });
+        entry = foldGateAnswer(entry, key);
+      } else if (isPlainObject(entry.answer)) {
         entry = foldQuestionAnswer(entry, key, runDir, heldOf(key), attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null), writeWarnings);
       }
     }
     // An older driver's answer may still carry `grants`: the key is dropped from every decision.
     if (Array.isArray(entry.decisions)) entry.decisions = entry.decisions.map(withoutGrants);
+    // A value that is no list would drop the answers to open choices a checkpoint holds.
+    if (Object.hasOwn(entry, 'decisions') && !Array.isArray(entry.decisions) && heldChoiceItems(heldOf(key)?.decisions).length) entry.decisions = [];
+    // An answer to an open choice is held to the choices its open checkpoint
+    // closes and stamped as the person's, as a remark below is.
+    if (Array.isArray(entry.decisions) && entry.decisions.some(isSentChoice)) {
+      recorded ??= recordedNodes(doc);
+      if (isGateSummary(recorded, key) || entry.decisions.some(item => isSentPick(item) && isChoiceItem(item))) {
+        entry.decisions = sentPicks(key, entry.decisions, {
+          typed: typedNow(), gate: isGateSummary(recorded, key), graph: graphOf === null ? null : graphOf(), held: heldOf(key)?.decisions,
+          at: classing?.now ?? null, runDir, notes: classing?.notes, picks: classing?.out?.picks,
+        });
+      }
+    }
     // A remark is held to an open marking gate and stamped as the person's,
     // whatever summary it is sent on, before any pass reads the decisions.
     if (Array.isArray(entry.decisions) && entry.decisions.some(isRemarkItem)) {
@@ -4770,6 +5032,9 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       });
     }
     assertItems(`node_summaries.${key}`, entry);
+    if (Array.isArray(entry.risks) && entry.risks.length) {
+      entry.risks = sentChoices(entry.risks, key, heldOf(key)?.risks, typedNow, classing?.notes);
+    }
     if (Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && risk.tag === 'later')) {
       // The typed document: the scan's node entries carry no `needs`.
       const frozen = isPlainObject(typedNow().workflow?.nodes) ? typedNow().workflow.nodes : {};
@@ -4777,6 +5042,15 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     }
     if (graphOf !== null && Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && typeof risk.option === 'string')) {
       entry.risks = entry.risks.map((risk, index) => offeredOption(risk, index, key, graphOf(), classing?.notes));
+    }
+    if (Object.hasOwn(entry, 'risks')) {
+      // A step that runs again and closes in this write keeps a held choice only
+      // while its documents or its list still carry it.
+      const closing = classing !== null && runDir !== null && nodePatch?.[key]?.status === 'completed'
+        && classing.out?.before?.[key] !== 'completed' && attemptOf((recorded ??= recordedNodes(doc))[key]) >= 2;
+      const kept = leftOutChoices(entry.risks, key, heldOf(key)?.risks, classing?.notes,
+        closing ? () => documentChoiceNames(doc, runDir, key) : null);
+      if (kept.length) entry.risks = [...(Array.isArray(entry.risks) ? entry.risks : []), ...kept];
     }
     if (Array.isArray(entry.decisions) && entry.decisions.some(isConfigDecision)) {
       recorded ??= recordedNodes(doc);
@@ -4793,10 +5067,15 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       if (isGateSummary(recorded, key)) {
         display ??= runDir === null ? displayOf() : displayOfRun(parseState(doc.text()), runDir);
         via ??= answerVia(parseState(doc.text()));
+        // Already stamped when they were given, and kept whatever the write leaves out.
+        const given = entry.decisions.filter(isChoiceItem);
+        const choices = [...keptChoiceItems(heldOf(key)?.decisions, given), ...given];
+        entry.decisions = entry.decisions.filter(item => !isChoiceItem(item));
         entry.decisions = stampAnswers(foldAnswers(entry.decisions, key, display, gateHeldRevises(typedNow(), key).map(each => each.id), shown.get(key)), runDir, via);
         // An approval carrying its attempt is kept once, as an approval, not as an earlier revision.
         const revisions = earlierRevisions(doc, key, entry.decisions).filter(item => !isApproval(item));
-        entry.decisions = [...revisions, ...keptRemarks(heldOf(key)?.decisions, entry.decisions), ...entry.decisions, ...keptApprovals(heldOf(key)?.decisions, entry.decisions)];
+        entry.decisions = [...revisions, ...keptRemarks(heldOf(key)?.decisions, entry.decisions), ...choices.filter(item => !isLeftOpen(item)),
+          ...entry.decisions, ...keptApprovals(heldOf(key)?.decisions, entry.decisions), ...choices.filter(isLeftOpen)];
       } else {
         via ??= answerVia(parseState(doc.text()));
         const prior = heldOf(key)?.decisions;
@@ -4974,6 +5253,214 @@ function offeredOption(risk, index, node, graph, notes) {
   return rest;
 }
 
+/** The keys of a choice only the writer sets, from a person's recorded answer. */
+const CHOICE_WRITER_KEYS = ['answer', 'left_open'];
+
+/** The well-formed choices a recorded `risks` list holds, each as `{item, read}`. */
+function choicesIn(risks) {
+  return (Array.isArray(risks) ? risks : []).map(item => ({ item, read: riskOf(item) })).filter(({ read }) => read?.ways);
+}
+
+/** A well-formed choice in the one typed shape the record stores, whatever else the item carried kept beside it. */
+function storedChoice(item, { risk, ways, choice }, tag) {
+  const { risk: _risk, tag: _tag, ways: _ways, choice: _choice, ...rest } = isPlainObject(item) ? item : {};
+  return { risk, tag, ways, choice, ...rest };
+}
+
+/**
+ * The name a sent risk goes by: a well-formed choice's own, and for any other
+ * item the one it names or its words give. A malformed choice has none: it is
+ * no copy that could stand for the recorded one.
+ */
+function choiceNameOf(item) {
+  const read = riskOf(item);
+  if (read === null || markedChoice(item)?.malformed) return null;
+  return read.choice ?? ((isPlainObject(item) && oneLine(item.choice)) || choiceName(read.risk));
+}
+
+/** Every name a risk goes by: its own (`choiceNameOf`) and the one its words give. */
+function choiceNamesOf(item) {
+  const name = choiceNameOf(item);
+  return name === null ? [] : [name, choiceName(riskOf(item).risk)];
+}
+
+/** `stored` in the state a person's recorded answer or a left-open record gives it (`settlements`). */
+function settledChoice(stored, settlement) {
+  const { answer: _answer, left_open: _leftOpen, step: _step, ...rest } = stored;
+  return settlement.state === 'answered' ? { ...rest, tag: 'resolved', answer: settlement.answer } : { ...rest, tag: 'open', left_open: true };
+}
+
+/** A settled choice's state as a note names it. */
+function settledWords({ state, answer, at }) {
+  return state === 'answered' ? `already answered at ${at}: "${answer}"; it is recorded as answered` : `left open at ${at}; it is recorded as left open`;
+}
+
+/** Whether a sent choice already reads as its recorded state: what it says of its answer, when it says anything, agrees. */
+function readsSettled(stored, settlement) {
+  if (settlement.state === 'left-open') return stored.tag === 'open' && stored.left_open === true;
+  return stored.tag === 'resolved' && (!Object.hasOwn(stored, 'answer') || oneLine(stored.answer) === settlement.answer);
+}
+
+/**
+ * The sent `risks` with every open product choice in the shape the record
+ * stores. Nothing about a choice's form refuses a write: a malformed one stays
+ * as sent, with a note that says how to write it.
+ *
+ * A sent `choice` stands only when the run already recorded that name
+ * (`knownChoices`), so a reworded copy is the same choice and a made-up name
+ * never hides a new one. One already answered or left open takes that state
+ * (`settlements`), with a note when the write says otherwise. `answer` and
+ * `left_open` are the writer's and dropped, but for a `left_open` on a step that
+ * ran a sub-run, whose choices were left open in the child. A choice this step
+ * holds in `held`, sent back without its ways, keeps them: the ways are what
+ * makes it one to ask.
+ */
+function sentChoices(risks, node, held, typedNow, notes) {
+  let names = null;
+  let settle = null;
+  return risks.map((sent, index) => {
+    const at = `node_summaries.${node}.risks[${index}]`;
+    const item = withHeldWays(sent, at, held, notes);
+    const marked = markedChoice(item);
+    if (marked?.malformed) {
+      notes?.push(`${at} is marked as your choice but ${marked.malformed}; it is kept as an open risk. Write it as "${CHOICE_FORM}"`);
+      return item;
+    }
+    if (marked === null) {
+      if (!isPlainObject(item) || !Array.isArray(item.ways)) return item;
+      const { ways: _ways, ...rest } = item;
+      notes?.push(`dropped the ways of ${at}: it is tagged ${item.tag}, and only an open, later or resolved item is a choice`);
+      return rest;
+    }
+    const read = riskOf(item);
+    names ??= knownChoices(typedNow());
+    settle ??= settlements(typedNow());
+    const own = choiceName(read.risk);
+    if (names.has(read.choice)) read.choice = names.get(read.choice);
+    else {
+      const named = knownName(names, { choice: own, question: read.risk });
+      if (read.choice !== own) notes?.push(`${at} names the choice ${JSON.stringify(read.choice)}, which this run has not recorded; it is recorded as ${named}`);
+      read.choice = named;
+    }
+    const stored = storedChoice(item, read, marked.tag);
+    const settlement = settle(read.choice, [read.risk], read.ways, [node]);
+    if (settlement !== null) {
+      if (!readsSettled(stored, settlement)) notes?.push(`${at} repeats the choice "${read.risk}", ${settledWords(settlement)}`);
+      return settledChoice(stored, settlement);
+    }
+    const handedOver = typedNow().workflow?.nodes?.[node]?.kind === 'workflow';
+    const claimed = CHOICE_WRITER_KEYS.filter(key => Object.hasOwn(stored, key) && !(handedOver && key === 'left_open' && stored.left_open === true));
+    if (claimed.length) {
+      for (const key of claimed) delete stored[key];
+      const them = claimed.length > 1 ? 'them' : 'it';
+      notes?.push(`dropped the ${claimed.join(' and ')} of ${at}; the writer records ${them} from a person's answer, so no patch sets ${them}`);
+    }
+    return stored;
+  });
+}
+
+/** An item that is a choice this step holds, sent back without its ways, with them put back; any other item as sent. */
+function withHeldWays(item, at, held, notes) {
+  const read = riskOf(item);
+  if (read === null || read.ways || !CHOICE_TAGS.includes(read.tag)) return item;
+  const name = choiceNameOf(item);
+  const same = choicesIn(held).find(each => each.read.choice === name);
+  if (!same) return item;
+  notes?.push(`kept the ways of the choice "${same.read.risk}" at ${at}, which this write left out`);
+  return { ...(isPlainObject(item) ? item : { risk: read.risk, tag: read.tag }), ways: same.read.ways, choice: name };
+}
+
+/**
+ * The choices this step holds that the sent `risks` leave out, to stand after
+ * the items sent: a choice is the person's to settle, and a list rewritten
+ * without it settles nothing. An item of the same name under any tag counts as
+ * the choice sent.
+ */
+function leftOutChoices(risks, node, held, notes, inDocuments = null) {
+  const kept = choicesIn(held);
+  if (kept.length === 0) return [];
+  const sent = new Set((Array.isArray(risks) ? risks : []).flatMap(choiceNamesOf));
+  const marked = inDocuments === null ? null : inDocuments();
+  return kept.filter(({ item, read }) => !sent.has(read.choice) && (marked === null || choiceNamesOf(item).some(name => marked.has(name)))).map(({ item, read }) => {
+    notes?.push(`kept the choice "${read.risk}" in node_summaries.${node}.risks, which this write left out`);
+    return storedChoice(item, read, read.tag);
+  });
+}
+
+/** The names of the choices the step's documents of kind `document` mark; empty when none can be read. */
+function documentChoiceNames(doc, runDir, nodeId) {
+  const names = new Set();
+  try {
+    const typed = typedOf(doc);
+    const kinds = documentKindsOfRun(typed, runDir);
+    if (kinds === null) return names;
+    for (const each of documentsOnDisk(typed, kinds, runDir, nodeId)) {
+      if (each.kind !== 'document') continue;
+      for (const choice of readDocument(each.text).choices) names.add(choice.choice);
+    }
+  } catch {
+    return names;
+  }
+  return names;
+}
+
+/**
+ * The lift: for each step this write completes, a choice marked in one of its
+ * documents of kind `document` that its summary does not hold is added to the
+ * step's `risks`, as an open, well-formed choice with a note. It is not added
+ * when the step holds that name under any tag, by its own words or its `choice`,
+ * or holds a person's answer to the same question (its words, or `question_id`
+ * equal to the name); a decision the run took itself is no such answer. One the
+ * run already holds a person's answer to is added as answered, and one left
+ * open as left open (`settlements`). A step with no summary, a missing or unreadable document
+ * and a definition that cannot be read add nothing, and the write lands.
+ */
+function liftChoices(doc, before, runDir, changed, notes) {
+  try {
+    const typed = typedOf(doc);
+    const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
+    const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+    const ids = Object.keys(nodes).filter(id => isPlainObject(nodes[id]) && nodes[id].status === 'completed'
+      && before[id] !== 'completed' && isPlainObject(summaries[id]));
+    if (!ids.length) return;
+    const documentsOf = documentsOfRun(typed, runDir);
+    const known = knownChoices(typed);
+    const settle = settlements(typed);
+    for (const id of ids) {
+      const summary = summaries[id];
+      const risks = Array.isArray(summary.risks) ? [...summary.risks] : [];
+      const names = new Set(risks.flatMap(choiceNamesOf));
+      const answered = (Array.isArray(summary.decisions) ? summary.decisions : [])
+        .filter(item => (decisionOf(item)?.by ?? item?.by) === 'operator');
+      let added = false;
+      for (const each of documentsOf(id)) {
+        if (each.kind !== 'document') continue;
+        for (const choice of readDocument(each.text).choices) {
+          const name = knownName(known, choice);
+          if (choice.tag !== 'open' || names.has(name) || names.has(choice.choice)) continue;
+          const key = choiceKey(choice.question);
+          const person = answered.some(item => item.question_id === name || item.question_id === choice.choice || choiceKey(decisionOf(item)?.question) === key);
+          if (person) continue;
+          names.add(name);
+          // A later copy in the same words joins this name.
+          known.set(choice.choice, name);
+          const stored = { risk: choice.question, tag: 'open', ways: choice.ways, choice: name };
+          const settlement = settle(name, [choice.question], choice.ways, [id], [choice.choice]);
+          risks.push(settlement === null ? stored : settledChoice(stored, settlement));
+          notes.push(settlement === null ? `added to ${id}'s open items the choice "${choice.question}", marked in ${each.path}`
+            : `${each.path} repeats the choice "${choice.question}", ${settledWords(settlement)} in node_summaries.${id}.risks`);
+          added = true;
+        }
+      }
+      if (!added) continue;
+      doc.set(['node_summaries', id], block(id, { ...structuredClone(summary), risks }, 2));
+      if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+    }
+  } catch {
+    // A document or definition that cannot be read adds nothing.
+  }
+}
+
 /**
  * The typed fields of a summary entry, held to their vocabularies.
  *
@@ -5077,6 +5564,30 @@ function assertItems(at, entry) {
       }
     });
   }
+}
+
+/** The key an answer inside a step is recorded under, by the wrong one a session has sent in its place. */
+const ANSWER_KEYS = { id: 'question_id', recommendation: 'recommended', matched_recommendation: 'as_recommended' };
+
+/**
+ * The answers a patch sends on a task step, held to the keys every reader
+ * knows them by. An answer sent under other names landed beside the same
+ * answer sent again correctly, and the state held it twice: nothing said the
+ * two were one. So an item that records a question or an answer under a key of
+ * `ANSWER_KEYS` is refused, naming the right one for each. An `id` beside a
+ * `question_id` is the item's own, and so is one on a decision that answers no
+ * question.
+ */
+function assertAnswerKeys(node, decisions) {
+  decisions.forEach((item, index) => {
+    if (!isPlainObject(item) || (!Object.hasOwn(item, 'question') && !Object.hasOwn(item, 'answer'))) return;
+    const wrong = Object.keys(ANSWER_KEYS).filter(key => Object.hasOwn(item, key) && (key !== 'id' || !Object.hasOwn(item, 'question_id')));
+    if (wrong.length === 0) return;
+    throw new Refusal('state-summary-item-invalid',
+      `node_summaries.${node}.decisions[${index}] records an answer under ${wrong.join(', ')}, which no reader knows. Nothing was written. `
+      + `Send ${wrong.map(key => `${ANSWER_KEYS[key]} in place of ${key}`).join(' and ')}, and send each answer once: `
+      + '{decision, by: operator, question_id, question, answer, recommended, as_recommended}');
+  });
 }
 
 /**
@@ -5219,6 +5730,311 @@ function earlierRevisions(doc, gate, decisions) {
     : sent);
   return held.filter(decision => isPlainObject(decision) && Object.hasOwn(decision, 'attempt')
     && !decisions.some(sent => sameValue(unfolded(sent, decision), decision)));
+}
+
+/**
+ * The answers to open choices an answer block for the checkpoint `gate`
+ * carries, as `{items, first}`, or null when the block answers the checkpoint
+ * itself: `items` the picks as a patch sends them, credited and timed as the
+ * driver's answer is, `first` the names to explain before they are answered.
+ *
+ * Such a block reads `option: choices` with `picks`, a choice's name to a way's
+ * id or `{other: <own words>}`, and `ask_first`, a list of names; one of the two
+ * holds something, and no name stands in both. Anything else is refused
+ * `state-gate-answer-invalid`, the two keys beside another option and the bare
+ * word at a checkpoint that offers no such option included. A `note` or a
+ * `mark` beside the picks belongs to an option, so it is dropped with a note.
+ */
+function choicesAnswerOf(block, gate, { typed, graph, runDir, notes, writeWarnings = [] }) {
+  if (!isPlainObject(block)) return null;
+  const option = typeof block.option === 'string' ? block.option.trim() : '';
+  const refuse = reason => Object.assign(new Refusal('state-gate-answer-invalid',
+    `the answer recorded for ${gate} does not answer its open choices: ${reason}. Nothing was written. Such an answer is `
+    + '{"option": "choices"} with "picks", a choice\'s name to a way\'s id or to {"other": <the person\'s own words>}, or "ask_first", a list of names, or both'), { reason });
+  if (!isChoicesAnswer(block)) {
+    const stray = CHOICE_KEYS.filter(key => Object.hasOwn(block, key));
+    if (stray.length) throw refuse(`it carries ${stray.join(' and ')} beside the option ${JSON.stringify(block.option ?? null)}`);
+    if (option === CHOICES_OPTION && !offersChoicesOption(typed, gate, graph, runDir)) throw refuse('it carries neither picks nor ask_first');
+    return null;
+  }
+  const unknown = Object.keys(block).filter(field => !ANSWER_BLOCK.includes(field) && !CHOICE_KEYS.includes(field));
+  if (unknown.length) throw refuse(`it carries ${unknown.join(', ')}, which such an answer does not`);
+  const picks = block.picks ?? {};
+  if (!isPlainObject(picks)) throw refuse('its picks are no map');
+  const asked = block.ask_first ?? [];
+  if (!Array.isArray(asked) || !asked.every(hasText)) throw refuse('its ask_first is no list of names');
+  const first = [...new Set(asked.map(oneLine))];
+  if (Object.keys(picks).length === 0 && first.length === 0) throw refuse('its picks and ask_first are empty');
+  const both = first.filter(name => Object.hasOwn(picks, name));
+  if (both.length) throw refuse(`it both answers and asks about ${both.join(', ')}`);
+  for (const key of ['note', 'mark']) {
+    if (hasText(block[key]) || isPlainObject(block[key])) notes?.push(`dropped the ${key} of the answer at ${gate}: it answers open choices, and a ${key} goes with an option. It read ${JSON.stringify(block[key])}`);
+  }
+  const provenance = usableProvenance(provenanceOf(block), gate, path.join('gates', `${gate}${REQUEST_SUFFIX}`), writeWarnings);
+  const stamp = {
+    ...(hasText(block.answered_by) ? { answered_by: block.answered_by.trim() } : {}),
+    ...(typeof block.at === 'string' && ANSWER_STAMP.test(block.at) ? { at: block.at } : {}),
+    ...(hasText(block.via) ? { via: block.via.trim() } : {}),
+    ...provenance,
+  };
+  const items = Object.entries(picks).map(([name, given]) => {
+    if (typeof given === 'string') return { choice: name, way: given, ...stamp };
+    if (isPlainObject(given) && Object.keys(given).length === 1 && typeof given.other === 'string') return { choice: name, words: given.other, ...stamp };
+    throw refuse(`its pick for ${name} is ${JSON.stringify(given)}, neither a way's id nor the person's own words`);
+  });
+  return { items, first };
+}
+
+/** The two keys of an answer block that answer open choices. */
+const CHOICE_KEYS = ['picks', 'ask_first'];
+
+/** Whether `value` is text that says something. */
+function hasText(value) {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+/** Whether the checkpoint `gate` really offers an option named `choices`: by the definition, else by what its request showed. */
+function offersChoicesOption(typed, gate, graph, runDir) {
+  if (gate === HELD_APPROVAL) return false;
+  const options = resolvedNode(graph, gate)?.options;
+  if (isPlainObject(options)) return Object.hasOwn(options, CHOICES_OPTION);
+  const sets = typed.workflow?.nodes?.[gate]?.sets;
+  return (isPlainObject(sets) && Object.hasOwn(sets, CHOICES_OPTION)) || (runDir !== null && requestLabels(runDir, gate).has(CHOICES_OPTION));
+}
+
+/**
+ * The choices an answer asks about first, kept on `out.explain` for the lines
+ * the write prints: `names` of the checkpoint `gate`, each a choice it still
+ * asks. One answered there meanwhile needs no words; any other name is refused
+ * `state-choice-unknown`. Only a driver that suspends carries an explanation on
+ * its next request, so under any other the choice is simply asked again.
+ */
+function explainFirst(out, gate, names, typed, graph) {
+  if (names.length === 0) return;
+  const byId = new Map((graph?.nodes ?? []).map(node => [node.id, node]));
+  const open = choicesAt(typed, gate, byId);
+  const answered = new Set(picksAt(typed, gate).map(item => item.choice));
+  const choices = names.filter(name => !answered.has(name)).map(name => {
+    const choice = open.find(each => each.choice === name);
+    if (choice === undefined) throw choiceUnknown(gate, name, `${gate} asks no such choice`, open);
+    return { choice: name, question: choice.question };
+  });
+  if (choices.length && SUSPENDING_KINDS.has(typed.orchestrator?.driver?.kind)) out.explain.push({ gate, choices });
+}
+
+/**
+ * The answers to open choices a session folded onto a checkpoint's summary with
+ * editor tools, `answer: {option: choices, picks, ask_first, …}` as the driver
+ * sent it, recorded as that driver's picks and the block removed. On every
+ * write, whatever it is about, once no request is pending: a session that ended
+ * between the last edit and its own write loses nothing. While the marker
+ * stands the fold is not done, and the block waits for the pass that ends it.
+ * The checkpoint is judged as it stands before the patch, and each answer as
+ * one sent in a patch is (`sentPicks`), so a pick it already holds stays.
+ *
+ * A block that answers the checkpoint with another option and carries `picks`
+ * beside it is taken apart (`heldAnswerParts`): the picks are recorded as a
+ * picks-only answer's are, and the block without them stays, the checkpoint's
+ * answer, for the fold that takes a plain one (`foldDrivenAnswers`).
+ *
+ * A block that cannot be recorded is left as it stands, one warning naming it,
+ * and the rest of the write lands; a write about that checkpoint is refused
+ * (`concernsHeld`). Returns the checkpoints whose block was left.
+ */
+function recordHeldPicks(doc, patch, graphOf, runDir, changed, out, { regress = null, other = false } = {}) {
+  const left = new Set();
+  if (!doc.has('workflow') || ![CHOICES_OPTION, ...CHOICE_KEYS].some(word => doc.text().includes(word))) return left;
+  const sent = isPlainObject(patch.orchestrator) ? patch.orchestrator.gate_pending : undefined;
+  if (!settledState(typedOf(doc)) && sent !== null) return left;
+  const recorded = recordedNodes(doc);
+  for (const id of Object.keys(typedOf(doc).node_summaries ?? {}).filter(key => isGateSummary(recorded, key))) {
+    const typed = typedOf(doc);
+    const judged = judgedHeldPicks(typed, id, graphOf, runDir);
+    if (judged === null) continue;
+    const { answer: _block, ...rest } = typed.node_summaries[id];
+    if (judged.refusal) {
+      const why = heldPicksText(id, judged.refusal);
+      if (concernsHeld(id, { patch, typed, graphOf, regress, other })) throw new Refusal(judged.refusal.code, `${why}. Nothing was written`);
+      out.writeWarnings.push(`held-answer-unrecorded:${id} — ${why}. The rest of this write landed`);
+      left.add(id);
+      continue;
+    }
+    out.notes.push(...judged.notes);
+    out.writeWarnings.push(...judged.writeWarnings);
+    out.explain.push(...judged.explain);
+    const kept = judged.answer === undefined ? rest : { ...rest, answer: judged.answer };
+    doc.set(['node_summaries', id], block(id, { ...kept, ...(judged.decisions.length ? { decisions: judged.decisions } : {}) }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+    if (judged.answer !== undefined && closeAnswered(doc, id) && !changed.includes(`workflow.nodes.${id}`)) changed.push(`workflow.nodes.${id}`);
+  }
+  return left;
+}
+
+/**
+ * The line of the checkpoint `id`, answered by an option beside its picks,
+ * closed as a plain answer closes it: `status: completed`. A line folded
+ * `pending`, as a picks-only answer's is, has its `attempt` and `asked_again`
+ * put back to what they were before that fold raised them, so the option is
+ * recorded at the attempt it answered and the checkpoint is not asked again.
+ * Returns whether the line changed.
+ */
+function closeAnswered(doc, id) {
+  const entry = recordedNodes(doc)[id];
+  if (!isPlainObject(entry) || id === HELD_APPROVAL || CLOSED_STATUSES.includes(entry.status)) return false;
+  const { attempt: _attempt, asked_again: _askedAgain, ...rest } = entry;
+  const closed = { ...rest, status: 'completed' };
+  const attempt = attemptOf(entry) - (entry.status === 'pending' ? 1 : 0);
+  const again = (Number.isInteger(Number(entry.asked_again)) ? Number(entry.asked_again) : 0) - (entry.status === 'pending' ? 1 : 0);
+  if (attempt > 1) closed.attempt = attempt;
+  if (again > 0) closed.asked_again = again;
+  doc.setNode(id, nodeLine(id, closed));
+  return true;
+}
+
+/** Whether an answer block carries an answer to open choices, beside `option: choices` or another option. */
+function carriesPicks(answer) {
+  return isChoicesAnswer(answer) || (isPlainObject(answer) && CHOICE_KEYS.some(key => Object.hasOwn(answer, key)));
+}
+
+/**
+ * A patch that sends a checkpoint's answer to open choices, `answer: {option:
+ * choices, picks | ask_first, …}` on a checkpoint's summary, or picks beside
+ * another option, is refused
+ * `state-choices-answer-in-patch` with nothing written: a driver's answer to
+ * them goes into the record one way only, folded into the state file with
+ * editor tools and taken by the next write (`recordHeldPicks`).
+ */
+function assertNoPatchedPicks(doc, patch) {
+  const summaries = isPlainObject(patch.node_summaries) ? patch.node_summaries : {};
+  const sent = Object.keys(summaries).filter(id => isPlainObject(summaries[id]) && carriesPicks(summaries[id].answer));
+  if (sent.length === 0) return;
+  const recorded = recordedNodes(doc);
+  const id = sent.find(each => isGateSummary(recorded, each));
+  if (id === undefined) return;
+  throw new Refusal('state-choices-answer-in-patch',
+    `the patch sends node_summaries.${id}.answer, an answer to open choices, and such an answer is never sent in a patch. Nothing was written. `
+    + `Fold the driver's answer with editor tools instead: the answer block in gates/${id}${REQUEST_SUFFIX} in place of its answer: null, `
+    + `the same block, whole, as node_summaries.${id}.answer, the checkpoint's line under workflow.nodes set to status: pending with attempt and asked_again each one higher, `
+    + 'gate_pending: null last, then run the re-validation write, write-state --next with {} '
+    + "(references/gates.md, the checkpoint answered with picks under Driver-suspended mode — resume)");
+}
+
+/**
+ * The block of answers to open choices the checkpoint `id` holds, judged and
+ * nothing written: null when it holds none, `{refusal}` when it cannot be
+ * recorded, else the `decisions` it makes and what the write says of them.
+ */
+function judgedHeldPicks(typed, id, graphOf, runDir) {
+  const summary = typed.node_summaries?.[id];
+  const parts = isPlainObject(summary) ? heldAnswerParts(summary.answer) : null;
+  if (parts === null) return null;
+  const out = { notes: [], writeWarnings: [], explain: [] };
+  const graph = graphOf();
+  let given = null;
+  // Picks beside another option are judged on the checkpoint as it was asked:
+  // the option that closes it comes in with them.
+  const beside = parts.answer !== undefined;
+  if (beside) typed = asAsked(typed, id);
+  try {
+    given = choicesAnswerOf(parts.choices, id, { typed, graph, runDir, ...out });
+    if (given === null) return null;
+    const open = asksStill(typed, id);
+    if (!open && given.first.length) throw choiceUnknown(id, given.first[0], `${id} is no longer asked`, []);
+    const held = Array.isArray(summary.decisions) ? summary.decisions : [];
+    const picks = sentPicks(id, given.items, { typed, gate: true, graph, held, at: null, runDir, notes: out.notes, carried: new Set(given.items) });
+    const names = new Set(picks.map(item => item.choice));
+    explainFirst(out, id, given.first, typed, graph);
+    return { ...out, decisions: [...held.filter(item => !(isPick(item) && names.has(item.choice))), ...picks], ...(beside ? { answer: parts.answer } : {}) };
+  } catch (err) {
+    if (!(err instanceof Refusal)) throw err;
+    // Folded on a checkpoint recorded as ended: its line is the fault, not the answer.
+    const status = given !== null && id !== HELD_APPROVAL && !asksStill(typed, id) ? typed.workflow.nodes[id].status : null;
+    return { refusal: { code: err.code, reason: err.reason ?? err.message, status, beside } };
+  }
+}
+
+/**
+ * A held answer block in its two parts: `choices`, the answer to open choices
+ * it carries, and `answer`, the checkpoint's own answer beside it. A block
+ * `option: choices` is all choices; one with another option and `picks` is
+ * taken apart, its picks with who answered and when as `option: choices`, the
+ * rest, less the picks, as the checkpoint's answer. `ask_first` beside another
+ * option stays whole, to be refused: an option answers the checkpoint, and a
+ * choice to explain first would leave it asked. Null for a block that carries
+ * no answer to open choices.
+ */
+function heldAnswerParts(block) {
+  if (!isPlainObject(block)) return null;
+  const option = oneLine(block.option);
+  if (option === CHOICES_OPTION || (option !== '' && Object.hasOwn(block, 'ask_first'))) return { choices: block };
+  if (option === '' || !Object.hasOwn(block, 'picks')) return null;
+  const { picks, ...answer } = block;
+  const stamp = Object.fromEntries(Object.entries(answer).filter(([key]) => !['option', 'note', 'mark', 'grants'].includes(key)));
+  return { choices: { option: CHOICES_OPTION, picks, ...stamp }, answer };
+}
+
+/** `typed` with the checkpoint `id` asked again, as it stood when the answer it holds was given. */
+function asAsked(typed, id) {
+  if (id === HELD_APPROVAL || !CLOSED_STATUSES.includes(typed.workflow?.nodes?.[id]?.status)) return typed;
+  const asked = structuredClone(typed);
+  asked.workflow.nodes[id].status = 'pending';
+  return asked;
+}
+
+/** What is wrong with the answer block held at the checkpoint `id`, and the edit that puts it right. */
+function heldPicksText(id, { reason, status, beside = false }) {
+  const where = `node_summaries.${id}.answer`;
+  const then = 'with editor tools, then run write-state --next with {}';
+  const instead = beside
+    ? `take its picks out of ${where} instead: the option stays the answer, and the choices it does not pick are recorded as left open`
+    : `take the block out of ${where} instead, and the checkpoint is asked again`;
+  return status === null
+    ? `the answer to open choices held in ${where} cannot be recorded: ${reason}. Correct that block from the answer the driver sent, `
+      + `and the same answer in gates/${id}${REQUEST_SUFFIX}, ${then}; when the driver sent it so, ${instead}`
+    : `the answer to open choices held in ${where} cannot be recorded: the line workflow.nodes.${id} says status: ${status}, and such an answer leaves the checkpoint open. `
+      + `Set that line to status: pending, its attempt and its asked_again each one higher (an absent asked_again is 0), ${then}`;
+}
+
+/**
+ * Whether a write is about the checkpoint `id`, whose held answer cannot be
+ * recorded: it names the checkpoint, ends the wait on its request, carries
+ * nothing at all (the write that closes a fold), moves a step that waits on
+ * the checkpoint, which would go past it unanswered, or ends the run, which
+ * would leave the answer unrecorded for good. `other` says the write carries
+ * something beside its patch.
+ */
+function concernsHeld(id, { patch, typed, graphOf, regress, other }) {
+  if (Object.keys(patch).length === 0 && !other) return true;
+  if (isPlainObject(patch.task) && patch.task.status === 'completed') return true;
+  if (regress?.has(id) || [patch.nodes, patch.node_summaries].some(each => isPlainObject(each) && Object.hasOwn(each, id))) return true;
+  if (isPlainObject(patch.orchestrator) && patch.orchestrator.gate_pending === null) return true;
+  const moved = Object.keys(patch.nodes ?? {}).filter(node => !['pending', 'failed', 'stopped', undefined].includes(patch.nodes[node]?.status));
+  if (moved.length === 0) return false;
+  const nodes = typed.workflow?.nodes ?? {};
+  const needsOf = node => nodes[node]?.needs ?? graphOf()?.nodes.find(each => each.id === node)?.needs;
+  const waits = (node, seen = new Set()) => {
+    if (node === id) return true;
+    if (seen.has(node)) return false;
+    seen.add(node);
+    const needs = needsOf(node);
+    return Array.isArray(needs) && needs.some(need => waits(String(need), seen));
+  };
+  return moved.some(node => waits(node));
+}
+
+/**
+ * Why the answer to its open choices that the checkpoint `id` holds cannot be
+ * recorded, and how it is put right, or null when it holds none or one the next
+ * write records. Reads only and never throws.
+ */
+export function heldPicksFault(typed, id, runDir) {
+  if (isPlainObject(typed.orchestrator?.gate_pending) || !isPlainObject(typed.workflow) || !isGateSummary(typed.workflow.nodes ?? {}, id)) return null;
+  try {
+    const refusal = judgedHeldPicks(typed, id, () => provenGraph(typed.workflow, runDir).graph ?? null, runDir)?.refusal;
+    return refusal ? heldPicksText(id, refusal) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The keys `foldAnswers` adds to a gate answer. */
@@ -5548,6 +6364,52 @@ function stampAnswers(decisions, runDir, via) {
 }
 
 /**
+ * When each answer this write records was given: the `at` of every answer of a
+ * person, or of the host standing in for one, that came with none, on the
+ * summaries the patch sent, gates and steps alike. Runs after a driver's answer
+ * has been folded, so a driver's own time is already on it. Returns whether it
+ * wrote.
+ *
+ * - An answer already held, sent again, keeps the time it was recorded with;
+ *   one held with no time is left without, since nobody knows when it was
+ *   given. A gate's is the same answer only while the gate was already
+ *   completed: asked again, the same option is a new answer.
+ * - Any other takes the write's own stamp, which is when the session recorded
+ *   what the person had just said.
+ * - An answer a driver brought never takes this clock: the driver knows when
+ *   it was given, and a time of the engine's would pass for the driver's.
+ * - What the run, an audit or a default settled, a held choice's approval and
+ *   the values an answer set are no answers, and gain none. An answer to an
+ *   open choice was stamped as it was taken (`sentPicks`).
+ */
+function stampAnswerTimes(doc, typed, sent, held, before, now, changed) {
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  const route = answerVia(typed);
+  const recorded = recordedNodes(doc);
+  let wrote = false;
+  for (const id of Object.keys(sent)) {
+    if (!Object.hasOwn(summaries, id) || !isPlainObject(summaries[id]) || !Array.isArray(summaries[id].decisions)) continue;
+    const gate = isGateSummary(recorded, id);
+    const prior = Object.hasOwn(held, id) && isPlainObject(held[id]) && Array.isArray(held[id].decisions) ? held[id].decisions.filter(isPlainObject) : [];
+    const sameGiven = (other, item) => (attemptNumber(other) ?? 1) === (attemptNumber(item) ?? 1) && sameAnswer(other, item)
+      && (gate ? Object.hasOwn(other, 'attempt') === Object.hasOwn(item, 'attempt') && (Object.hasOwn(item, 'attempt') || before[id] === 'completed')
+        : (roundOf(other) ?? 1) === (roundOf(item) ?? 1) && other.question_id === item.question_id && other.question === item.question);
+    const decisions = summaries[id].decisions.map(item => {
+      if (!isPlainObject(item) || (typeof item.at === 'string' && item.at !== '')) return item;
+      if (!(isHostAnswer(item) || decisionOf(item)?.by === 'operator') || isApproval(item) || isSettlement(item, id) || (gate && isChoiceItem(item))) return item;
+      const again = prior.find(other => sameGiven(other, item));
+      if (again !== undefined) return typeof again.at === 'string' && again.at !== '' ? { ...item, at: again.at } : item;
+      return (item.via ?? route) === 'terminal' ? { ...item, at: now } : item;
+    });
+    if (sameValue(decisions, summaries[id].decisions)) continue;
+    doc.set(['node_summaries', id], block(id, { ...summaries[id], decisions }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+    wrote = true;
+  }
+  return wrote;
+}
+
+/**
  * An in-node answer with `as_recommended` filled from its own `answer` and
  * `recommended`: true when the two read the same once each is trimmed, rid of
  * a trailing "(Recommended)" and compared without regard to case — a picker
@@ -5660,7 +6522,7 @@ function emptyAnswer(answers) {
 
 /**
  * Does `evidence` (`answerEvidence`) make `answer` a person's? `answer` is
- * one of three kinds:
+ * one of four kinds:
  *
  * - `{kind: 'checkpoint', option, mark?}` — a gate's or `held-approval`'s
  *   answer, with the mark a marking continue carries: covered by a note that
@@ -5669,6 +6531,9 @@ function emptyAnswer(answers) {
  * - `{kind: 'send-back', option}` — the answer a revise reset carries: as a
  *   checkpoint answer, or by a note that is not bound and asked the revise
  *   note's property (NOTE_PROPERTY).
+ * - `{kind: 'choice', choice, way?}` — an answer to an open choice: covered by a
+ *   note that is not bound and asked the checkpoint form's property, and whose
+ *   value is that way's or the person's own words (`choseWay`).
  * - `{kind: 'step', questionId}` — an in-step answer: covered by any note
  *   that is not bound, and by a bound one only for the question ids it lists.
  *
@@ -5679,8 +6544,21 @@ export function answerCovered(evidence, answer) {
   const { questions, bound } = evidence;
   if (answer.kind === 'step') return !bound || questions.includes(answer.questionId);
   if (bound) return false;
+  if (answer.kind === 'choice') return questions.includes(FORM_PROPERTY) && choseWay(evidence, answer.choice, answer.way);
   const checkpoint = questions.includes(FORM_PROPERTY) && chose(evidence, answer.option, answer.mark);
   return answer.kind === 'send-back' ? checkpoint || questions.includes(NOTE_PROPERTY) : checkpoint;
+}
+
+/**
+ * Did the person give this answer to an open choice: the form's value is the
+ * way's, `<choice>/<way id>`, or their own words, which the session maps to a
+ * way or records as they stand. A note that holds no value is no answer here,
+ * since nothing would say which way it was.
+ */
+function choseWay({ answers, typed }, choice, way) {
+  const value = isPlainObject(answers) ? answers[FORM_PROPERTY] : answers;
+  if (typeof value !== 'string' || value.trim() === '') return false;
+  return typed.includes(FORM_PROPERTY) || (typeof way === 'string' && value === `${choice}/${way}`);
 }
 
 /**
@@ -5806,12 +6684,15 @@ function answerItemMissing(id) {
  *   shape (`state-summary-item-invalid`), not as a pick nobody made.
  * - A frozen gate the patch moves to `skipped` must be off the run's path by
  *   the walk at the close (`atClose`, its `skipped`), read on `prior`.
+ * - An answer to an open choice this write newly records (`picks`) must be
+ *   covered too, and alone: one note answers one question, so a second answer
+ *   of any kind in the same write has nobody behind it.
  *
  * Returns what of a person's note the write relied on, for `retireNote`:
- * `{whole: true}` for a checkpoint answer, `{steps}` for the in-step question
+ * `{whole: true}` for a checkpoint answer or an answer to an open choice, `{steps}` for the in-step question
  * ids it newly records as a person's (`newStepAnswers`), or null.
  */
-function assertPersonAnswered({ typed, prior, patch, evidence, judged, fresh, regress, before, runDir }) {
+function assertPersonAnswered({ typed, prior, patch, evidence, judged, fresh, regress, before, runDir, picks = [] }) {
   const frozen = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
   const isGate = id => id === HELD_APPROVAL || (Object.hasOwn(frozen, id) && isPlainObject(frozen[id]) && frozen[id].kind === 'gate');
   const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
@@ -5825,6 +6706,10 @@ function assertPersonAnswered({ typed, prior, patch, evidence, judged, fresh, re
   if (sendBack && answered.length === 0 && !answerCovered(evidence, { kind, option: null })) {
     throw needsPerson(`an answer at ${[...regress].find(isGate) ?? 'the checkpoint'}`);
   }
+  picks.forEach(({ gate, item }, index) => {
+    if (index === 0 && answered.length === 0 && answerCovered(evidence, { kind: 'choice', choice: item.choice, way: item.way })) return;
+    throw needsPerson(`an answer at ${gate} to the open choice "${item.question}"`);
+  });
   const nodes = isPlainObject(patch.nodes) ? patch.nodes : {};
   let offPath = null;
   for (const [id, entry] of Object.entries(nodes)) {
@@ -5848,7 +6733,7 @@ function assertPersonAnswered({ typed, prior, patch, evidence, judged, fresh, re
     throw needsPerson(`${id} skipped while it is still on the run's path`, { skip: true });
   }
   if (!evidence.person) return null;
-  if (answered.length > 0) return { whole: true };
+  if (answered.length > 0 || picks.length > 0) return { whole: true };
   const steps = newStepAnswers(prior, typed, patch, isGate).filter(questionId => answerCovered(evidence, { kind: 'step', questionId }));
   return steps.length ? { steps } : null;
 }
@@ -5994,6 +6879,8 @@ export function operatorName(runDir = null) {
  * as history, while the same answer carried along, or a current one sent
  * again, replaces itself. A host's pick (`isHostAnswer`) is history the same
  * way: it stood in for the user's answer, so a write that leaves it out keeps it.
+ * An answer held under `id` with no `question_id`, as a write could once leave
+ * it, gives way to the same question's answer sent under that `question_id`.
  * A change record (`isChangeRecord`) is matched by its `round` too: every
  * change of an attempt shares its id and question, and a write re-sending one
  * never stands for another.
@@ -6012,7 +6899,10 @@ function earlierAnswers(prior, decisions) {
     return question === '' ? `answer:${read.decision}` : `text:${question}`;
   };
   const sent = new Set(decisions.map(keyOf).filter(Boolean));
-  return prior.filter(item => isPlainObject(item) && (decisionOf(item)?.by === 'operator' || isHostAnswer(item)) && !sent.has(keyOf(item)));
+  const questionOf = item => (typeof item.question === 'string' ? oneLine(item.question) : '');
+  const resent = item => !Object.hasOwn(item, 'question_id') && typeof item.id === 'string'
+    && decisions.some(other => isPlainObject(other) && other.question_id === item.id && questionOf(other) === questionOf(item));
+  return prior.filter(item => isPlainObject(item) && (decisionOf(item)?.by === 'operator' || isHostAnswer(item)) && !sent.has(keyOf(item)) && !resent(item));
 }
 
 /**
@@ -6800,6 +7690,52 @@ function companionCheck(text, runDir, before) {
 }
 
 /**
+ * The check on a document, after the commit and beside `companionCheck`: for each
+ * step this write completes, its documents of kind `document` (opening and open
+ * items) and `note` (opening only) read for what keeps them from reading
+ * plainly. Returns one warning line per document that has a fault
+ * (`document-opening.mjs`), in step order. Nothing is kept of it: a later write
+ * completes nothing, so it checks nothing, and a step a revise re-ran is checked
+ * again when it closes again. A document that is missing or cannot be read, an
+ * undeclared one and any failure here are passed over: never a refusal, and no
+ * document is touched.
+ */
+function documentCheck(text, runDir, before) {
+  try {
+    const doc = parseState(text);
+    const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
+    const ids = Object.keys(nodes).filter(id => isPlainObject(nodes[id]) && nodes[id].status === 'completed' && before[id] !== 'completed');
+    if (!ids.length) return [];
+    const kinds = documentKindsOfRun(doc, runDir);
+    if (kinds === null) return [];
+    const { titles } = displayOfRun(doc, runDir);
+    const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
+    let choices = null;
+    const lines = [];
+    for (const id of ids) {
+      const found = documentsOnDisk(doc, kinds, runDir, id).filter(each => each.kind === 'document' || each.kind === 'note');
+      if (!found.length) continue;
+      choices ??= (() => { try { return runChoices(doc); } catch { return []; } })();
+      const steps = Object.keys(nodes).filter(other => other !== id && isPlainObject(nodes[other])
+        && nodes[other].status !== 'completed' && nodes[other].status !== 'skipped').map(other => ({ id: other, title: titleOf(titles, other) }));
+      const recorded = (Array.isArray(summaries[id]?.risks) ? summaries[id].risks : []).map(riskOf)
+        .filter(read => read !== null && ['later', 'followup', 'tradeoff', 'stop', 'resolved'].includes(read.tag)).map(read => read.risk);
+      for (const each of found) {
+        try {
+          const faults = documentFaults(each.text, each.kind, { steps, recorded, choices });
+          if (faults.length) lines.push(warningLine(each.path, faults));
+        } catch {
+          continue;
+        }
+      }
+    }
+    return lines;
+  } catch {
+    return [];
+  }
+}
+
+/**
  * The write-state `next:` check: on a write that completed or skipped a node,
  * the node due next as `{id, title}`, `{id: null}` when only the closing patch
  * is left, `{id: null, unanswered}` when the step due waits on a gate's
@@ -7262,7 +8198,7 @@ function settleMarks(doc, typed, { judged, fresh }, runDir, graphOf, changed) {
  */
 function marksJudged(patch, judged, fresh) {
   const summaries = isPlainObject(patch.node_summaries) ? patch.node_summaries : {};
-  const blocks = Object.keys(summaries).filter(id => isPlainObject(summaries[id]) && isPlainObject(summaries[id].answer));
+  const blocks = Object.keys(summaries).filter(id => isPlainObject(summaries[id]) && isPlainObject(summaries[id].answer) && !isChoicesAnswer(summaries[id].answer));
   if (blocks.length === 0) return { judged, fresh };
   return { judged: new Set([...judged, ...blocks]), fresh: new Set([...fresh, ...blocks]) };
 }
@@ -7497,9 +8433,13 @@ function judgeGates(doc, typedNow, judgedIds, changed, writeWarnings, runDir = n
  * then, another option, or a gate whose recorded status was not `completed`,
  * so asked again. A write re-sending an answer the run already holds is
  * judged, and records nothing new.
+ *
+ * A row whose request was answered with open choices closes with no answer to
+ * its gate, which is asked again: it is none of the three. Nor is a gate of
+ * `unrecorded`, whose held answer could not be recorded (`recordHeldPicks`).
  */
-function judgedGates(answering, typedNow, runDir, answeredBefore = new Map()) {
-  let closing = runDir === null ? [] : closingRows(runDir);
+function judgedGates(answering, typedNow, runDir, answeredBefore = new Map(), unrecorded = new Set()) {
+  let closing = runDir === null ? [] : closingRows(runDir).filter(id => !unrecorded.has(id) && !isChoicesAnswer(requestAnswer(runDir, id)));
   if (answering.length === 0 && closing.length === 0) return { judged: new Set(), fresh: new Set(), closing: [] };
   if (closing.length > 0 && !settledState(typedNow())) closing = [];
   const summaries = isPlainObject(typedNow().node_summaries) ? typedNow().node_summaries : {};
@@ -7689,7 +8629,7 @@ function assertHeldAskable(typed, runDir) {
     `this write records a continue at ${HELD_APPROVAL}, and this run's ${kind} driver asks a checkpoint through its request, `
     + `which ${which}: nobody approved the held choices. Nothing was written. `
     + 'Suspend on the checkpoint with gate-request and fold the answer it brings; where the driver cannot carry it, '
-    + 'publish the close-out graded failed, naming each held choice, and let run-complete refuse');
+    + 'write the closing patch with task.status completed, publish the close-out graded failed, naming each held choice, and let run-complete refuse');
 }
 
 /**
@@ -7801,6 +8741,278 @@ function keptRemarks(prior, decisions) {
   if (!Array.isArray(prior)) return [];
   const sent = new Set(decisions.filter(isRemarkItem).map(remarkWords));
   return prior.filter(item => isRemarkItem(item) && !sent.has(remarkWords(item)));
+}
+
+/** Whether a sent decision item claims to be about an open choice: it goes by a choice's name, or is shaped as an answer to one. */
+function isSentChoice(item) {
+  return isChoiceItem(item) || isSentPick(item);
+}
+
+/** Whether a sent item is shaped as an answer to a choice, wherever it is sent. */
+function isSentPick(item) {
+  return isPlainObject(item) && typeof item.choice === 'string' && !Object.hasOwn(item, 'option') && ['way', 'words', 'redo'].some(key => Object.hasOwn(item, key));
+}
+
+/** The picks and left-open items a held `decisions` list carries. */
+function heldChoiceItems(decisions) {
+  return (Array.isArray(decisions) ? decisions : []).filter(item => isPick(item) || isLeftOpen(item));
+}
+
+/**
+ * The picks and left-open items a checkpoint already holds that `given`, the
+ * ones this write sends, leaves out: kept through every later write and every
+ * revise, as approvals are. A new pick takes the held one's place.
+ */
+function keptChoiceItems(prior, given) {
+  return heldChoiceItems(prior).filter(item => !given.some(sent => sent.choice === item.choice && isLeftOpen(sent) === isLeftOpen(item)));
+}
+
+/** What of who answered a sent pick may carry beside the way. */
+const PICK_STAMP = ['answered_by', 'via', 'at', ...PROVENANCE_KEYS];
+
+/**
+ * A checkpoint's sent decisions with each answer to an open choice checked and
+ * shaped as it is recorded: `{decision, by: operator, choice, question, way?,
+ * answer, node, redo?}` and who gave it, when and how. It carries no `option`,
+ * so every reader of the checkpoint's answer passes over it.
+ *
+ * A patch sends `{choice, way: <way id>}`, or `words`, the person's own, in
+ * place of `way`. Either may carry `redo: {option, because}`, what the answer
+ * contradicts; sent alone it adds to the pick already held and needs no new
+ * answer from a person. A held pick sent again is that pick, at any time. A new
+ * one is taken only while the checkpoint is open, for a choice it closes that
+ * nobody answered, or that was answered at this same checkpoint; anything else
+ * is refused `state-choice-unknown`. Under a driver that suspends, a new pick
+ * arrives only in the checkpoint's own answer (`carried`, the items a block of
+ * one brought, stamped as the driver's and never with this clock). The writer
+ * alone records a choice as left open, so a patch's own is dropped with a note.
+ *
+ * Each new pick is added to `picks`, which a host's report of who answered is
+ * held to (`assertPersonAnswered`).
+ */
+function sentPicks(key, decisions, { typed, gate, graph, held, at, runDir, notes, picks, carried = null }) {
+  const kept = heldChoiceItems(held);
+  const byId = new Map((graph?.nodes ?? []).map(node => [node.id, node]));
+  const closing = gate ? choicesAt(typed, key, byId) : [];
+  const route = answerVia(typed);
+  const taken = new Map();
+  const out = [];
+  decisions.forEach((item, index) => {
+    if (!isSentChoice(item)) {
+      out.push(item);
+      return;
+    }
+    const name = item.choice.trim();
+    const where = `node_summaries.${key}.decisions[${index}]`;
+    const heldItem = wanted => kept.find(each => each.choice === name && wanted(each));
+    if (Object.hasOwn(item, 'left_open')) {
+      const left = heldItem(isLeftOpen);
+      if (left) out.push(left);
+      else notes?.push(`dropped ${where}: the writer records a choice as left open, when a checkpoint is gone past without its answer`);
+      return;
+    }
+    const pick = taken.get(name) ?? heldItem(isPick);
+    const refuse = why => {
+      throw choiceUnknown(key, name, why, closing);
+    };
+    const way = oneLine(item.way);
+    const words = oneLine(item.words);
+    const choice = closing.find(each => each.choice === name)
+      ?? (gate && pick ? answeredHere(typed, key, name, byId) : undefined);
+    const offered = choice?.ways.find(each => each.id === way);
+    const repeated = pick !== undefined && (way !== ''
+      ? words === '' && pick.way === way && oneLine(item.answer ?? offered?.way ?? pick.answer) === pick.answer
+      : !Object.hasOwn(pick, 'way') && (words || oneLine(item.answer)) === pick.answer);
+    const adds = isPlainObject(item.redo) && way === '' && words === '' && oneLine(item.answer) === '';
+    const redo = Object.hasOwn(item, 'redo') && !(pick && sameValue(item.redo, pick.redo)) ? item.redo : undefined;
+    if (repeated && redo === undefined) {
+      taken.set(name, pick);
+      return;
+    }
+    // Everything past here changes the record, so the checkpoint must still be asked.
+    if (!gate) refuse(`${key} is not a checkpoint`);
+    if (!asksStill(typed, key)) refuse(`${key} is no longer asked`);
+    if (adds && pick === undefined) refuse('it says what the answer contradicts, and no answer to that choice is recorded there');
+    if (repeated || adds) {
+      taken.set(name, withRedo(pick, redo, { typed, key, where, notes }));
+      return;
+    }
+    if (choice === undefined) refuse(`${key} asks no such choice`);
+    if ((item.by !== undefined && item.by !== 'operator') || item.actor?.kind === 'host') refuse('it is credited to the run, and only a person settles a choice');
+    if (way !== '' && words !== '') refuse('it names a way and carries the person\'s own words');
+    if (way === '' && words === '') refuse('it names no way and carries no words');
+    if (way !== '' && offered === undefined) refuse(`the choice has no way ${JSON.stringify(way)}`);
+    const brought = carried?.has(item) === true;
+    if (SUSPENDING_KINDS.has(typed.orchestrator?.driver?.kind) && !brought) {
+      refuse(`this run's ${typed.orchestrator.driver.kind} driver asks it, so the answer comes in the answer to the checkpoint's request`);
+    }
+    const recorded = pickOf(choice, { ...(offered ? { way: offered.id } : {}), answer: offered?.way ?? words }, {
+      ...(at === null || brought ? {} : { at }), ...Object.fromEntries(PICK_STAMP.filter(field => Object.hasOwn(item, field)).map(field => [field, item[field]])),
+    });
+    const [stamped] = stampAnswers([recorded], runDir, route);
+    const whole = withRedo(stamped, redo, { typed, key, where, notes });
+    taken.set(name, whole);
+    if (!brought) picks?.push({ gate: key, item: whole });
+  });
+  return [...taken.values(), ...out];
+}
+
+/** One answer to `choice` as a checkpoint records it: `given` is `{way?, answer}`, `stamp` who gave it, when and how. */
+function pickOf(choice, { way, answer }, stamp) {
+  return {
+    decision: `${questionShown(choice.question)} ${answer}`, by: 'operator', choice: choice.choice, question: choice.question,
+    ...(way === undefined ? {} : { way }), answer, node: choice.node, ...stamp,
+  };
+}
+
+/** The choice `name`, answered at the checkpoint `gate` and held by a step it closes, or undefined. */
+function answeredHere(typed, gate, name, byId) {
+  const without = structuredClone(typed);
+  const summary = without.node_summaries[gate];
+  summary.decisions = summary.decisions.filter(item => !(isPick(item) && item.choice === name));
+  return choicesAt(without, gate, byId).find(each => each.choice === name);
+}
+
+/** Whether the checkpoint `gate` is still to be answered: a frozen one not ended, the closing one while choices are held. */
+function asksStill(typed, gate) {
+  if (gate === HELD_APPROVAL) return outstandingHeld(typed).length > 0;
+  return !CLOSED_STATUSES.includes(typed.workflow?.nodes?.[gate]?.status);
+}
+
+/**
+ * `pick` with what its answer contradicts: `redo: {option, because}`, `option`
+ * the revise of this checkpoint that does that work again. An option that is no
+ * revise it offers is dropped with a note, the reason kept; one with no reason
+ * says nothing and is dropped whole.
+ */
+function withRedo(pick, redo, { typed, key, where, notes }) {
+  if (redo === undefined) return pick;
+  const because = isPlainObject(redo) ? oneLine(redo.because) : '';
+  if (because === '') {
+    notes?.push(`dropped the redo of ${where}: it says what the answer contradicts as {"option": <a revise of ${key}>, "because": <one line>}`);
+    return pick;
+  }
+  const option = oneLine(redo.option);
+  if (option === '' || rerunBy(typed, key, option) !== null) return { ...pick, redo: { ...(option === '' ? {} : { option }), because } };
+  notes?.push(`dropped the option ${JSON.stringify(option)} from the redo of ${where}: ${key} offers no revise of that name; the reason stays`);
+  return { ...pick, redo: { because } };
+}
+
+/** The step the checkpoint `gate`'s revise `option` runs again, or null when it offers no such revise. */
+function rerunBy(typed, gate, option) {
+  const held = gate === HELD_APPROVAL ? heldApprovalOptions(typed).revises : gateHeldRevises(typed, gate);
+  const own = typed.workflow?.nodes?.[gate]?.reruns;
+  if (isPlainObject(own) && Object.hasOwn(own, option)) return String(own[option]);
+  return held.find(each => each.id === option)?.reruns ?? null;
+}
+
+/** The refusal of an answer to an open choice that `gate` cannot take, naming the choices it asks; its `reason` is why alone. */
+function choiceUnknown(gate, name, why, open) {
+  const asked = open.map(each => `${each.choice} ("${questionShown(each.question)}": ${each.ways.map(({ id, way }) => `${id} "${way}"`).join(', ')})`);
+  const there = asked.length ? `Open there: ${asked.join('; ')}` : 'No choice is open there';
+  return Object.assign(new Refusal('state-choice-unknown',
+    `this write answers the choice ${JSON.stringify(name)} at ${gate}, but ${why}. Nothing was written. `
+    + `${there}. An answer is one item sent while the checkpoint is open, with no status: `
+    + '{"choice": <its name>, "way": <the id of the way chosen>}, or "words" with the person\'s own in place of "way"'),
+  { reason: `it answers the choice ${JSON.stringify(name)}, but ${why}. ${there}` });
+}
+
+/**
+ * The choices a continue goes past: on a write that newly records one at a
+ * checkpoint (`fresh`), the closing one included, one item
+ * `{decision: "Left open: <question>", choice, question, left_open: true,
+ * node}` per unanswered choice of the steps it closes, credited and timed as
+ * the answer is, right after it and what that answer already left. A revise or
+ * a stop leaves none. Each is kept as a pick is (`keptChoiceItems`).
+ *
+ * A definition edited since the freeze proves nothing, but the checkpoint was
+ * asked from it (`reread`), and its question said the choices would be left
+ * open: what the answer does and which steps it closes are read from it too.
+ */
+function leaveChoicesOpen(doc, freshIds, graphOf, changed, runDir = null) {
+  if (freshIds.size === 0) return;
+  const asked = () => graphOf() ?? (runDir === null ? null : reread(typedOf(doc), typedOf(doc).workflow, runDir).graph);
+  const frozen = isPlainObject(typedOf(doc).workflow?.nodes) ? typedOf(doc).workflow.nodes : {};
+  const isGate = id => id === HELD_APPROVAL || (Object.hasOwn(frozen, id) && isPlainObject(frozen[id]) && frozen[id].kind === 'gate');
+  for (const id of [...frozenIds(frozen), HELD_APPROVAL].filter(each => freshIds.has(each) && isGate(each))) {
+    const typed = typedOf(doc);
+    const summary = isPlainObject(typed.node_summaries?.[id]) ? typed.node_summaries[id] : null;
+    const decisions = Array.isArray(summary?.decisions) ? summary.decisions : null;
+    const answer = currentAnswer(decisions);
+    if (answer === null || runChoices(typed).every(each => each.state !== 'unanswered')) continue;
+    const graph = asked();
+    if (optionEffectOf(id, answer.option, frozen, () => graph) !== 'continue') continue;
+    const open = choicesAt(typed, id, new Map((graph?.nodes ?? []).map(node => [node.id, node])));
+    if (open.length === 0) continue;
+    let at = decisions.indexOf(answer) + 1;
+    while (at < decisions.length && (isSettlement(decisions[at], id) || isApproval(decisions[at]) || isLeftOpen(decisions[at]))) at += 1;
+    const stamp = Object.fromEntries(['answered_by', 'via', 'at'].filter(field => answer[field] !== undefined).map(field => [field, answer[field]]));
+    const items = open.map(each => ({
+      decision: `Left open: ${questionShown(each.question)}`, by: 'operator', choice: each.choice, question: each.question, left_open: true, node: each.node,
+      ...stamp, ...provenanceOf(answer),
+    }));
+    doc.set(['node_summaries', id], block(id, { ...summary, decisions: [...decisions.slice(0, at), ...items, ...decisions.slice(at)] }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+  }
+}
+
+/**
+ * The reset of a revise takes the `redo` off each pick whose contradiction it
+ * answers: the step the redo's own revise runs again is among the ones reset
+ * (`regress`), or, for a redo that names no revise, the checkpoint it stands on
+ * is. The pick stays.
+ */
+function clearRedo(doc, regress, changed) {
+  const typed = typedOf(doc);
+  for (const [id, summary] of Object.entries(isPlainObject(typed.node_summaries) ? typed.node_summaries : {})) {
+    if (!isPlainObject(summary) || !heldChoiceItems(summary.decisions).some(item => isPlainObject(item.redo))) continue;
+    const redone = ({ option }) => {
+      if (option === undefined) return regress.has(id);
+      const step = rerunBy(typed, id, option) ?? (String(option).startsWith(REVISE_PREFIX) ? option.slice(REVISE_PREFIX.length) : null);
+      return regress.has(step);
+    };
+    const decisions = summary.decisions.map(item => {
+      if (!isPick(item) || !isPlainObject(item.redo) || !redone(item.redo)) return item;
+      const { redo: _redo, ...rest } = item;
+      return rest;
+    });
+    if (sameValue(decisions, summary.decisions)) continue;
+    doc.set(['node_summaries', id], block(id, { ...summary, decisions }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+  }
+}
+
+/**
+ * Every risk that holds a choice in the state the run's record gives it
+ * (`settlements`), on every write, after its answers are recorded: answered, or
+ * left open. One nobody settled stays open whatever the step calls it, with a
+ * note: only a person's answer settles a choice. A run that holds none is left
+ * byte for byte as it was.
+ */
+function reconcileChoices(doc, changed, notes) {
+  const typed = typedOf(doc);
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  let settle = null;
+  for (const [id, summary] of Object.entries(summaries)) {
+    if (!isPlainObject(summary) || choicesIn(summary.risks).length === 0) continue;
+    // The run's own reading of each choice, so a step's answer in other words settles every copy.
+    settle ??= new Map(runChoices(typed).filter(each => each.state !== 'unanswered').flatMap(each => [...each.names, each.choice].map(name => [name, each])));
+    const handedOver = typed.workflow?.nodes?.[id]?.kind === 'workflow';
+    const risks = summary.risks.map((item, index) => {
+      const read = riskOf(item);
+      if (!read?.ways) return item;
+      const stored = storedChoice(item, read, read.tag);
+      const settlement = settle.get(read.choice) ?? settle.get(choiceName(read.risk)) ?? null;
+      if (settlement !== null) return settledChoice(stored, settlement);
+      const { answer, left_open: leftOpen, ...open } = stored;
+      if (read.tag !== 'resolved' && answer === undefined && (leftOpen === undefined || handedOver)) return item;
+      notes.push(`kept the choice "${read.risk}" at node_summaries.${id}.risks[${index}] open: only a person's recorded answer settles it`);
+      return { ...open, ...(read.tag === 'resolved' ? { tag: 'open' } : {}), ...(handedOver && leftOpen === true ? { left_open: true } : {}) };
+    });
+    if (sameValue(risks, summary.risks)) continue;
+    doc.set(['node_summaries', id], block(id, { ...summary, risks }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+  }
 }
 
 /** One settlement item: a classified value the answer's option sets, credited as the answer is. */

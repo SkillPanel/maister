@@ -73,6 +73,12 @@ test('each malformed shape is an error, located at its path', t => {
     ['brief:\n  specification: {recommends: {audit_flag: {"yes": 3}}}\n', 'brief.specification.recommends.audit_flag.yes',
       /^a recommended option is a gate option id; .* is not$/],
     ['brief:\n  analysis: {absent: {notes: "not\\nwritten"}}\n', 'brief.analysis.absent.notes', /^an absence's reason is /],
+    ['brief:\n  analysis: {context: risk_level}\n', 'brief.analysis.context', /^context is a list of the context keys the step records; .* is not$/],
+    ['brief:\n  analysis: {context: []}\n', 'brief.analysis.context', /^context is a list of /],
+    ['brief:\n  analysis: {context: [3]}\n', 'brief.analysis.context[0]', /^a context key is /],
+    ['brief:\n  analysis: {context: [risk_level, project_context]}\n', 'brief.analysis.context[1]', /written <block>\.<key> \(project_context, verification_context, external_research\); "project_context" is not$/],
+    ['brief:\n  analysis: {context: [task_context.risk_level]}\n', 'brief.analysis.context[0]', /^a context key is /],
+    ['brief:\n  analysis: {context: [risk_level, risk_level]}\n', 'brief.analysis.context[1]', /^"risk_level" is listed twice$/],
     ['brief:\n  analysis: {budget: null}\n', 'brief.analysis.budget', /^null removes a key an earlier layer set/],
   ];
   for (const [block, at, message] of cases) {
@@ -133,6 +139,20 @@ test('an unknown node, artifact, input and option each warn, and validate', t =>
   // A node an overlay's or the profile's disable removed counts as removed, not unknown.
   const trimmed = validate([`--definition=${BASE}`, `--overlay=${OVERLAY}`, '--profile=lean']);
   assert.deepEqual(briefWarnings(trimmed.report), []);
+});
+
+test('context: an unknown key of a shared block warns, a key of the run\'s own block never does, and the merge takes it like any brief key', t => {
+  const dir = scratchDir(t, 'brief:\n  analysis: {context: [release_manager, risk_level, project_context.project_docs, project_context.project_doc_paths]}\n', {
+    'other.overlay.yml': 'extends: brief.yml\nbrief:\n  analysis: {context: [work_reference]}\nprofiles:\n  bare:\n    brief:\n      analysis: {context: null}\n',
+  });
+  const definition = path.join(dir, 'brief.yml');
+  const { code, report } = validate([`--definition=${definition}`]);
+  assert.equal(code, 0, JSON.stringify(report.errors));
+  assert.deepEqual(briefWarnings(report), ['brief-unknown-context-key:brief.analysis.context.project_context.project_docs:analysis']);
+
+  const sources = { definition: readDefinition(definition), overlays: [readDefinition(path.join(dir, 'other.overlay.yml'))] };
+  assert.deepEqual(plain(mergeBriefOf(sources)).analysis, { context: ['work_reference'] });
+  assert.equal(plain(mergeBriefOf({ ...sources, profile: 'bare' })).analysis, undefined);
 });
 
 test('a node feeds a gate through a gate it needs: the validator judges a recommended option by the closing nodes, as node-brief does', t => {

@@ -155,18 +155,41 @@ html_companions:
   planning: [plan]
   verification: [report]
 
+# How a closing write checks each step's documents: `document` its opening and its open items,
+# `note` its opening only. Read beside the graph, not part of it: the block moves no graph hash.
+document_kinds:
+  current-state-analysis: {analysis: document, clarifications: document}
+  gap-analysis: {target_state: document}
+  specification: {requirements: document, spec: document, rollback_plan: document}
+  planning: {plan: document}
+  verification: {report: document, compatibility: document}
+
 # What each node's brief prints beside its prose section: its recovery budget
 # (a prose rule the engine never enforces), and the agent the specification
 # always dispatches, whose dispatch its completion is held to. Read beside the
 # graph, not part of it: the block moves no graph hash.
 brief:
+  intake:
+    context: [migration_type, project_context.project_doc_paths]
   current-state-analysis:
     budget: 2
+    context: [current_system, clarifications_resolved]
   gap-analysis:
     budget: 2
+    context:
+      - migration_type
+      - target_system
+      - migration_strategy
+      - risk_level
+      - breaking_changes
+      - external_research.performed
+      - external_research.category
+      - external_research.breaking_changes
+      - external_research.migration_guide_url
   specification:
     budget: 2
     delegates: [specification-creator]
+    context: [rollback_plan_created, dual_run_configured]
   planning:
     budget: 2
   execution:

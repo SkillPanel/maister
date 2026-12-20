@@ -523,3 +523,48 @@ test('a built-in child as shipped prints none of its author warnings at its star
   assert.equal(project.code, 0, project.stdout + project.stderr);
   assert.match(project.stdout + project.stderr, /child definition handoff-child: undecidable-value-type:nodes\.probe\.outputs\.values\.gist/);
 });
+
+// An open product choice a completed child holds goes to the parent's step as a
+// risk, names and ways kept; a left-open one is marked so it is not asked again.
+
+const CHOICE = 'Can a book that is lent out join the reading queue?';
+const CHOICE_FORM = `Your choice: ${CHOICE} → Yes — it waits for its return | No`;
+const OTHER = 'Who may remove a book?';
+const OTHER_FORM = `Your choice: ${OTHER} → Its owner | Anyone`;
+
+/** A child that holds one choice from its first step on, which its gate went past, and one raised after. */
+function childWithChoices(t, status = 'completed') {
+  const { run, child } = waitingOnFirst(t);
+  write(child, { nodes: { probe: { status: 'running' } }, node_summaries: { probe: { risks: [CHOICE_FORM] } } });
+  finish(child, { status });
+  if (status === 'completed') write(child, { node_summaries: { probe: { risks: [CHOICE_FORM, OTHER_FORM] } } });
+  return { run, child };
+}
+
+test('a completed child hands its left-open and its unanswered choices to the parent step, names and ways kept', t => {
+  const { run, child } = childWithChoices(t);
+  const choices = readState(child).node_summaries.probe.risks;
+  assert.equal(choices.length, 2, JSON.stringify(choices));
+  const result = handoff(run, 'first');
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  const risks = readState(run).node_summaries.first.risks;
+  assert.equal(risks.length, 2, JSON.stringify(risks));
+  const [left, open] = risks;
+  assert.equal(left.risk, CHOICE);
+  assert.equal(left.left_open, true, 'a choice the child went past is not asked again');
+  assert.deepEqual(left.ways.map(each => [each.way, each.brings]), [['Yes', 'it waits for its return'], ['No', undefined]]);
+  assert.equal(left.choice, choices[0].choice, 'the name is kept');
+  assert.equal(open.risk, OTHER);
+  assert.equal(open.tag, 'open');
+  assert.ok(!Object.hasOwn(open, 'left_open'), 'one the child could not ask is asked at the parent');
+  assert.deepEqual(open.ways.map(each => each.way), ['Its owner', 'Anyone']);
+});
+
+test('a failed or a stopped child hands over no choice', t => {
+  for (const status of ['failed', 'stopped']) {
+    const { run } = childWithChoices(t, status);
+    const result = handoff(run, 'first');
+    assert.equal(result.code, 0, result.stdout + result.stderr);
+    assert.equal(readState(run).node_summaries.first.risks, undefined, status);
+  }
+});

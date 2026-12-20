@@ -171,11 +171,14 @@ Pick the browser tool once, by the reference's preference order, and use it for 
 
 #### Canonical Report Template
 
+The TL;DR opens like this: The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out.
+
 ````markdown
 # E2E Verification Report
 
 ## TL;DR
-[3-5 lines max — verdict, pass/fail counts, headline finding. Conclusions, not process.]
+[what the person gets, in one plain sentence; then, in up to 4 lines, the verdict, the pass/fail counts and the headline finding]
+Left out: [what is not covered; leave the line out when nothing is]
 
 ## Open Questions / Risks
 [Top critical/major findings the user should know about — one bullet each. Omit section entirely when none.]
@@ -377,7 +380,8 @@ For each screen ID in INDEX.md:
 **Captured**: verification/screenshots/ (implementation), verification/screenshots/mockups/ (mockups)
 
 ## TL;DR
-[3-5 lines max — overall fidelity verdict and the count of matches / deviations / drift. Conclusions, not process.]
+[what the person gets, in one plain sentence; then, in up to 4 lines, the overall fidelity verdict and the count of matches / deviations / drift]
+Left out: [what is not covered; leave the line out when nothing is]
 
 ## Open Questions / Risks
 [Substantive drift items the user should decide on — one bullet each. Omit section entirely when none.]
@@ -448,8 +452,11 @@ verdict: "GO" | "GO WITH CAVEATS" | "NO-GO" | null   # null only when status is 
 report_path: "verification/e2e-verification-report.md"
 fidelity_path: "verification/visual-fidelity.md"   # null without design context
 counts: {scenarios: N, passed: N, failed: N}
+requirements: [{id: "R5", result: "met" | "open"}]   # the spec's own ids, as text; only those a scenario exercised
 warnings: ["non-blocking observations"]
 ```
+
+**`requirements`** says what the browser showed of each requirement and story of the spec: `open` when any scenario that exercised it failed on it, `met` when every one passed. Leave out one that no scenario reached, or that was blocked: it was not checked, and the run then keeps what it already holds. Spell each id as the spec does (`R5`, `user-story-export`). Empty when the verification could not run.
 
 ---
 

@@ -236,6 +236,9 @@ The run closes with one message:
 
 The run does not commit. It writes the commit message to `commit-message.txt` in the task directory
 and names it under **Next**. Review the diff, commit, and open a pull request as you normally would.
+Commit after this message, not while the run is still going: if your project commits its task
+folders, an earlier commit carries the run as unfinished into every checkout. When that has happened,
+the closing message names the file to commit again.
 
 If the run noted standard candidates, **Next** ends with `/maister:standards-update`, which offers
 them and adds the ones you choose ([Standards](standards.md)).

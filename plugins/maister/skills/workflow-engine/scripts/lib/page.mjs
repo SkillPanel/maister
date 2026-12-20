@@ -57,6 +57,11 @@ export const PAGE_NAMES = Object.freeze({
 /** The three summary headings, in the card's order, as a document writes them. */
 export const SUMMARY_HEADINGS = Object.freeze(['TL;DR', 'Key Decisions', 'Open Questions / Risks']);
 
+/** Whether a heading block is one of the three: it opens the summary and never titles the document. */
+function isSummaryHeading(block) {
+  return SUMMARY_HEADINGS.some(heading => sameHeading(block.text, heading));
+}
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 let assets = null;
@@ -73,13 +78,18 @@ function familyAssets() {
 /**
  * The page's name: a fixed name by file name, "Explainer" for any other
  * explainer page, else the first heading's text before a colon, else the
- * file name.
+ * file name. A document that opens on its summary (`isSummaryHeading`) has no
+ * heading that names it: it is named by its file name, in words.
  */
 export function pageNameOf(file, blocks = []) {
   const base = path.basename(String(file));
   if (Object.hasOwn(PAGE_NAMES, base)) return PAGE_NAMES[base];
   if (base.endsWith('-explainer.html')) return 'Explainer';
   const first = headingsOf(blocks)[0];
+  if (first && isSummaryHeading(first)) {
+    const words = base.replace(/\.md$/i, '').replace(/[-_]+/g, ' ').trim();
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  }
   if (first && first.text.trim() !== '') return plainText(first.text.split(':')[0]).trim();
   return base;
 }
@@ -111,8 +121,12 @@ export function drawPage({ file, markdown, run = null, template = null }) {
   const name = pageNameOf(base, blocks);
   const options = { link: linkFor(run), picture: defaultPicture };
 
-  const titleAt = blocks.findIndex(block => block.type === 'heading');
+  // A document that opens on its summary has no title of its own: the page's
+  // name titles it, and the summary stays in the card.
+  const firstAt = blocks.findIndex(block => block.type === 'heading');
+  const titleAt = firstAt !== -1 && isSummaryHeading(blocks[firstAt]) ? -1 : firstAt;
   const titleBlock = titleAt === -1 ? null : blocks[titleAt];
+  const untitled = firstAt === -1 ? base : name;
   const rest = titleAt === -1 ? blocks : [...blocks.slice(0, titleAt), ...blocks.slice(titleAt + 1)];
   const { preamble, sections } = sectionsOf(rest);
   const summary = SUMMARY_HEADINGS.map(heading => sections.find(section => sameHeading(section.heading.text, heading))).filter(Boolean);
@@ -129,8 +143,8 @@ export function drawPage({ file, markdown, run = null, template = null }) {
 
   const title = titleBlock
     ? `<h1 class="t-title" id="${escapeHtml(titleBlock.id)}">${inlineHtml(titleBlock.text, options)}</h1>`
-    : `<h1 class="t-title">${escapeHtml(base)}</h1>`;
-  const header = [`<header>`, `<div class="over">${escapeHtml(name)}</div>`, title, writtenLine(run, template ? template.clause(run) : ''), `</header>`].filter(Boolean).join('\n');
+    : `<h1 class="t-title">${escapeHtml(untitled)}</h1>`;
+  const header = [`<header>`, titleBlock || name !== untitled ? `<div class="over">${escapeHtml(name)}</div>` : null, title, writtenLine(run, template ? template.clause(run) : ''), `</header>`].filter(Boolean).join('\n');
 
   const parts = [header];
   if (rows.length) parts.push(contentsFold(rows));
@@ -152,7 +166,7 @@ export function drawPage({ file, markdown, run = null, template = null }) {
     '<head>',
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>${escapeHtml(titleBlock ? plainText(titleBlock.text) : base)}</title>`,
+    `<title>${escapeHtml(titleBlock ? plainText(titleBlock.text) : untitled)}</title>`,
     `<style>\n${css.replace(/<\/style/gi, '<\\/style')}</style>`,
     '</head>',
     `<body class="fam"${bodyFacts(name, run, composed && Array.isArray(composed.facts) ? composed.facts : [])}>`,

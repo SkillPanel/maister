@@ -156,6 +156,16 @@
  * `run-not-ended`, `run-needs-unmet`, `run-nodes-unfinished`, `run-held-unapproved`,
  * `commit-message-attribution` and `closeout-unpublished`. The
  * failed ending's `run-failed` rides beside its marker and is not a refusal.
+ *
+ * WHAT THE LAST COMMIT MAY STILL HOLD. The run is finished once its closing
+ * patch is written, and a commit made before that carries the state file as a
+ * run still going: every later checkout then holds an unfinished copy of a
+ * finished run, which a tool may take up again. So every ending this verb
+ * prints looks at the state file in HEAD, and one that has not ended there is
+ * one warning naming the file to commit again. Never a refusal: the commit may
+ * be a person's own work in progress, with the last one still to come. A file
+ * HEAD does not hold, a project with no repository and a git that cannot run
+ * say nothing.
  */
 
 import fs from 'node:fs';
@@ -165,9 +175,11 @@ import { published } from '../../../../lib/outbox-files.mjs';
 import { Refusal } from '../../../../lib/canonical.mjs';
 import { gateCard } from './dashboard.mjs';
 import { isDispatchedRun, isTerminalDriver } from './driver.mjs';
+import { committedText, repoOf } from './git-tree.mjs';
 import { atClose, heldApprovalBefore, unmetNeeds } from './gate-brief.mjs';
 import { REQUEST_SUFFIX } from './gate-index.mjs';
 import { currentAnswer } from './items.mjs';
+import { isChoicesAnswer } from './open-choices.mjs';
 import { HELD_APPROVAL, isOpenHeld, outstandingHeld } from './question-triage.mjs';
 import { companionsOfRun, htmlOutput, missingCompanions, projectRootOf, sanctionedAbsences } from './state.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
@@ -237,6 +249,8 @@ export function runComplete({ state, outbox, dispatch_id: dispatchId, attributio
     // Only with the HTML output on: a run that turned it off owes no page.
     const companions = htmlOutput(doc) ? companionsOfRun(doc, runDir) : null;
     const reconciled = reconcile(nodes, close.graph, runDir, sanctionedAbsences(doc), companions);
+    const stale = committedUnfinished(state);
+    if (stale !== null) reconciled.warnings.push(stale);
     if (status === 'failed') {
       const reason = failureOf(nodes);
       return {
@@ -258,6 +272,23 @@ export function runComplete({ state, outbox, dispatch_id: dispatchId, attributio
     }
     throw err;
   }
+}
+
+/** The warning for a last commit that holds this ended run's state as not ended, or null. */
+function committedUnfinished(state) {
+  const repo = repoOf(path.dirname(path.resolve(state)));
+  const text = repo === null ? null : committedText(repo, `${repo.prefix}${path.basename(state)}`);
+  if (text === null) return null;
+  let task;
+  try {
+    task = parse(text)?.task;
+  } catch {
+    return null;
+  }
+  const status = isPlainObject(task) && typeof task.status === 'string' ? task.status : null;
+  if (ENDINGS.has(status)) return null;
+  return `the last commit holds an unfinished copy of this run's state (${status === null ? 'no task.status' : `task.status ${status}`}): `
+    + `commit ${state} again, in a new commit, so no checkout carries this run as unfinished`;
 }
 
 /** A dispatched run's close-out, checked in its outbox; null when it landed. */
@@ -528,11 +559,15 @@ function stopOf(nodes, doc, runDir) {
   return `${id} - ${requestAnswer(runDir, id) ?? summaryAnswer(summaries[id]) ?? 'option not recorded'}`;
 }
 
-/** The chosen option's label from `gates/<node>.request.yml`, or null. */
+/**
+ * The chosen option's label from `gates/<node>.request.yml`, or null. An answer
+ * to the request's open choices chose no option: the gate was asked again after
+ * it, and what it was then answered with is on its summary.
+ */
 function requestAnswer(runDir, node) {
   try {
-    const card = gateCard(parse(fs.readFileSync(path.join(runDir, 'gates', `${node}${REQUEST_SUFFIX}`), 'utf8')));
-    return card?.answer ?? null;
+    const request = parse(fs.readFileSync(path.join(runDir, 'gates', `${node}${REQUEST_SUFFIX}`), 'utf8'));
+    return isChoicesAnswer(request?.answer) ? null : gateCard(request)?.answer ?? null;
   } catch {
     return null;
   }

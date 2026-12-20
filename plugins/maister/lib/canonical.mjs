@@ -25,10 +25,11 @@
  * description or an input a person typed, in positions only the shared state
  * reader reads, which decodes a double-quoted scalar as JSON: there a value is
  * spelled as a JSON string rather than refused, so nobody is ever pushed to
- * reword what a person wrote (see `scalar`). A third is text a reader other
- * than this plugin's own may parse — a question, an option's label — which is
- * always quoted, whatever it holds (`quotedText`, and the `quoted` and
- * `textKeys` options that reach it).
+ * reword what a person wrote (see `scalar`). The text fields of an outbox
+ * message take the same spelling (`messageField` in `outbox-files.mjs`). A
+ * third is text a reader other than this plugin's own may parse — a question,
+ * an option's label — which is always quoted, whatever it holds (`quotedText`,
+ * and the `quoted` and `textKeys` options that reach it).
  *
  * Why the publish path is exclusive and self-healing. The temp names are fixed
  * per writer, so exclusivity has to come from the open rather than a unique

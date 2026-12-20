@@ -180,3 +180,20 @@ test('how a risk reads is one rule in the node summaries reference, and the cont
     assert.doesNotMatch(text, /names no table, column/, `${name} points at the rule and does not restate it`);
   }
 });
+
+// § 7 tells every writer how a TL;DR opens and how an open product choice is
+// marked; the sentence itself is held equal across its copies by the
+// opening-sentence lint.
+test('the summary contract gives the opening block, the plain example and the marked choice', () => {
+  const contract = stubText().slice(stubText().indexOf('\n## 7. Artifact Summary Contract\n'));
+  assert.match(contract, /\[what the person gets, in one plain sentence; then up to 4 lines of conclusions\]\nLeft out: \[what is not covered; leave the line out when nothing is\]/);
+  assert.match(contract, /- Your choice: \[question\]\? → \[way\] — \[what it brings\] \| \[way\] — \[what it brings\]/);
+  assert.ok(contract.includes('The first sentence of the TL;DR says what the person gets, in plain words that make sense alone'));
+  assert.match(contract, /Plain: "A lent book can be marked as back, and is then yours again with no borrower\."/);
+  assert.match(contract, /Not: "Add `returnBook\(list, id\)` beside `lendBook` in `src\/books\.mjs`\."/);
+  assert.match(contract, /\*\*An open product choice is marked\.\*\*/);
+  assert.match(contract, /You were asked nothing: the task and the code answer every question\./);
+  assert.doesNotMatch(contract, /you have not yet chosen/i);
+  assert.doesNotMatch(contract, /hard-capped|3-5 lines max/);
+  assert.match(contract, /\*\*Exempt\*\*/);
+});

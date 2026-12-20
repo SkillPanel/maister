@@ -139,15 +139,29 @@ html_companions:
   planning: [plan]
   verification: [report]
 
+# How a closing write checks each step's documents: `document` its opening and its open items,
+# `note` its opening only. Read beside the graph, not part of it: the block moves no graph hash.
+document_kinds:
+  codebase-analysis: {analysis: document, clarifications: document}
+  bottleneck-analysis: {performance_analysis: document}
+  specification: {requirements: document, spec: document}
+  spec-audit: {audit: document}
+  planning: {plan: document}
+  verification: {report: document}
+
 # What each step's brief prints beside its prose: its recovery budget (a prose
 # rule, never enforced), and the agent the specification always dispatches,
 # whose dispatch its completion is held to.
 # Outside the recorded identity, like the two blocks above.
 brief:
+  intake:
+    context: [project_context.project_doc_paths]
   codebase-analysis:
     budget: 2
+    context: [clarifications_resolved]
   bottleneck-analysis:
     budget: 2
+    context: [bottlenecks_identified, user_data_available, bottleneck_priorities]
   specification:
     budget: 2
     delegates: [specification-creator]

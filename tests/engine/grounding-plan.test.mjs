@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { ROOT, agyRoot, codexRoot, opencodeRoot, run, variantRoot } from '../helpers.mjs';
-import { MAX_DRAWERS, frameHash, groundPlan } from '../../plugins/maister/skills/mockup-studio/scripts/lib/grounding.mjs';
-import { GROUND_PLAN, departures } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
+import { MAX_DRAWERS, compareFrame, frameHash, frameRecord, groundPlan, hashSource } from '../../plugins/maister/skills/mockup-studio/scripts/lib/grounding.mjs';
+import { FRAME_FACTS, FRAME_SHAPE, GROUND_PLAN, departures } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
 
 // `--ground` draws only what changed. `ground-status` prints the plan as data,
 // `ground-clear --plan` clears only what the plan draws, each drawing agent
@@ -44,8 +44,8 @@ test('plan: a full rebuild for a missing pack, a frame that differs, --all or an
     [groundPlan(null, {}, { malformed: true }), ['pack-malformed'], true],
     [groundPlan(doc, {}, { unfinished: true }), ['build-unfinished'], false],
     [groundPlan(doc, {}, { all: true }), ['asked'], true],
-    [groundPlan(doc, { changed: ['src/theme.css'] }, { frameChanged: true }), ['tokens-changed'], true],
-    [groundPlan(doc, { gone: ['src/layout.tsx'] }, { frameChanged: true }), ['shell-changed'], true],
+    [groundPlan(doc, { changed: ['src/theme.css'] }, { frameChanged: ['tokens-changed'] }), ['tokens-changed'], true],
+    [groundPlan(doc, { gone: ['src/layout.tsx'] }, { frameChanged: ['shell-changed'] }), ['shell-changed'], true],
     [groundPlan(doc, {}, { schemaOlder: true }), ['schema-older'], true],
   ];
   for (const [plan, why, asks] of cases) {
@@ -404,7 +404,7 @@ test('plan: a component change refreshes its pages; a token change checks the fr
   assert.deepEqual([narrow.frame_check, narrow.narrow, narrow.if_frame_differs, narrow.asks, narrow.agents], [true, true, null, false, 2]);
   assert.deepEqual(narrow.redraw.map(each => each.slug), ['b']);
 
-  const widened = groundPlan(doc, { changed: ['src/theme.css'] }, { frameChanged: true, frameDrawn: true });
+  const widened = groundPlan(doc, { changed: ['src/theme.css'] }, { frameChanged: ['tokens-changed'], frameDrawn: true });
   assert.deepEqual([widened.kind, widened.why, widened.frame, widened.asks], ['full', ['tokens-changed'], false, false]);
   assert.equal(widened.agents, widened.groups.length, 'the frame is already drawn: no frame agent');
   assert.ok(widened.groups.some(group => group.strings), 'a pages group draws the strings');
@@ -480,13 +480,73 @@ test('frame check: facts that differ widen the plan to a full rebuild, counted b
   assert.equal(ground(where, 'ground-status').json.status, 'fresh');
 });
 
+test('frame check: keyframes added to the theme leave the values alone, so a shell worded anew redraws only the stale page', async t => {
+  const where = built(t);
+  fs.writeFileSync(path.join(where.root, 'src/theme.css'), ':root { --accent: #336; }\n@keyframes turn-in { from { opacity: 0 } to { opacity: 1 } }\n');
+  fs.writeFileSync(path.join(where.root, 'src/c.tsx'), 'c changed\n');
+  const drift = { values: FACTS.values, shell: ['Global row', 'Open the menu', 'Home', 'Billing', 'Main'] };
+  const { decided } = await checkFrame(where, [], drift);
+  assert.deepEqual([decided.frame, decided.compared, decided.plan.kind, decided.plan.redraw.map(each => each.slug)], ['same', ['values'], 'refresh', ['c']]);
+  page(where, 'reference/c.html', '<p>c again</p>\n');
+  part(where, 'pages-1', { references: [{ slug: 'c', title: 'C', sources: ['src/c.tsx'] }] });
+  const sealed = ground(where, 'ground-seal');
+  assert.equal(sealed.code, 0, sealed.stdout + sealed.stderr);
+  assert.deepEqual([sealed.json.build.frame, sealed.json.build.frame_compared, sealed.json.build.redrawn.length, sealed.json.build.kept], ['same', ['values'], 1, 2]);
+  assert.deepEqual(grounding(where).frame, frameRecord(drift), 'the seal keeps the facts of the frame on disk');
+  assert.equal(ground(where, 'ground-status').json.status, 'fresh');
+});
+
+test('frame check: each part is compared only when its own sources changed, and the reasons name the parts that differ', () => {
+  const doc = { ...sealedDocument([]), frame: frameRecord(FACTS) };
+  const values = { ...FACTS, values: [{ name: '--accent', value: '#933' }] };
+  const shell = { ...FACTS, shell: ['header', 'nav: Home'] };
+  const both = { values: values.values, shell: shell.shell };
+  const [theme, layout] = ['src/theme.css', 'src/layout.tsx'];
+  const cases = [
+    [[theme], shell, 'same', ['values'], []],
+    [[theme], values, 'changed', ['values'], ['tokens-changed']],
+    [[layout], values, 'same', ['shell'], []],
+    [[layout], shell, 'changed', ['shell'], ['shell-changed']],
+    [[theme, layout], shell, 'changed', ['values', 'shell'], ['shell-changed']],
+    [[layout, theme], both, 'changed', ['values', 'shell'], ['tokens-changed', 'shell-changed']],
+    [[], both, 'same', ['values', 'shell'], []],
+  ];
+  for (const [changed, facts, frame, compared, reasons] of cases) {
+    assert.deepEqual(compareFrame(doc, { changed, gone: [] }, facts), { frame, compared, reasons }, `${changed} ${frame}`);
+    assert.deepEqual(compareFrame(doc, { changed: [], gone: changed }, facts), { frame, compared, reasons }, 'a source that went counts as changed');
+  }
+});
+
+test('frame check: a pack sealed with one hash over both parts is the same when it matches, and has nothing to compare when it does not', async t => {
+  const where = built(t);
+  const old = grounding(where);
+  const { values_hash: _values, shell_hash: _shell, ...single } = old.frame;
+  fs.writeFileSync(path.join(where.pack, 'grounding.json'), JSON.stringify({ ...old, frame: single }));
+  assert.equal(ground(where, 'ground-status').json.status, 'fresh', 'the old record still reads');
+  const doc = { ...sealedDocument([]), frame: single };
+  assert.deepEqual(compareFrame(doc, { changed: ['src/theme.css'], gone: [] }, FACTS), { frame: 'same', compared: ['values'], reasons: [] });
+
+  fs.writeFileSync(path.join(where.root, 'src/theme.css'), ':root { --accent: #933; }\n');
+  const now = { values: [{ name: '--accent', value: '#933' }], shell: ['Global row'] };
+  const { decided } = await checkFrame(where, [], now);
+  assert.deepEqual([decided.frame, decided.compared, decided.plan.kind, decided.plan.redraw], ['same', [], 'refresh', []], 'no page is redrawn for the new record');
+  const sealed = ground(where, 'ground-seal');
+  assert.equal(sealed.code, 0, sealed.stdout + sealed.stderr);
+  assert.deepEqual([sealed.json.build.frame, sealed.json.build.frame_compared], ['same', []], 'the build says nothing was compared');
+  assert.deepEqual(grounding(where).frame, frameRecord(now), 'the next check has both hashes to compare');
+
+  fs.writeFileSync(path.join(where.root, 'src/theme.css'), ':root { --accent: #363; }\n');
+  const next = await checkFrame(where, [], { ...now, values: [{ name: '--accent', value: '#363' }] });
+  assert.deepEqual([next.decided.frame, next.decided.plan.why], ['changed', ['tokens-changed']], 'and finds a real change');
+});
+
 test('frame check, narrow: a turn draws the frame and its own page; the others stay marked stale for a later --ground', async t => {
   const where = built(t);
   fs.writeFileSync(path.join(where.root, 'src/theme.css'), ':root { --accent: #933; }\n');
   fs.writeFileSync(path.join(where.root, 'src/c.tsx'), 'c changed\n');
   const status = ground(where, 'ground-status', ['--existing=C']).json;
   assert.equal(status.existing.stale, true, 'the turn refreshes: a frame source backs its screen');
-  const differs = { ...FACTS, shell: ['header', 'nav: Home'] };
+  const differs = { ...FACTS, values: [{ name: '--accent', value: '#933' }, FACTS.values[1]] };
   const { cleared, decided } = await checkFrame(where, ['--narrow', '--existing=C'], differs);
   assert.deepEqual([cleared.plan.narrow, cleared.plan.if_frame_differs, cleared.plan.agents], [true, null, 2]);
   assert.deepEqual([decided.frame, decided.plan.kind, decided.left_stale], ['changed', 'refresh', ['a', 'b']]);
@@ -526,7 +586,7 @@ test('old pack: components recorded as frame sources check the frame, never rebu
   assert.deepEqual([plan.kind, plan.frame_check, plan.redraw.map(each => each.slug)], ['refresh', true, ['a', 'b']], 'a component change is no full rebuild');
 
   const { decided } = await checkFrame(where, ['--narrow'], FACTS);
-  assert.deepEqual([decided.frame, decided.left_stale], ['changed', ['c']], 'a pack sealed with no frame facts cannot match');
+  assert.deepEqual([decided.frame, decided.left_stale], ['same', undefined], 'a pack sealed with no frame facts has nothing to differ from');
   for (const slug of ['a', 'b']) page(where, `reference/${slug}.html`, `<p>${slug} again</p>\n`);
   part(where, 'pages-1', { references: ['a', 'b'].map(slug => ({ slug, title: slug.toUpperCase(), sources: [`src/${slug}.tsx`, 'src/shared.tsx'] })) });
   const sealed = ground(where, 'ground-seal');
@@ -538,7 +598,51 @@ test('old pack: components recorded as frame sources check the frame, never rebu
 
   fs.writeFileSync(path.join(where.root, 'src/shared.tsx'), 'shared changed again\n');
   const next = ground(where, 'ground-status').json.plan;
-  assert.deepEqual([next.frame_check, next.redraw.map(each => [each.slug, each.why])], [false, [['a', 'stale'], ['b', 'stale'], ['c', 'frame']]], 'the next component change refreshes its pages, and the page left under the old frame, with no frame check');
+  assert.deepEqual([next.frame_check, next.redraw.map(each => [each.slug, each.why])], [false, [['a', 'stale'], ['b', 'stale']]], 'the next component change refreshes its pages, with no frame check');
+});
+
+test('frame check: a frame file that is missing or not in its shape is refused with the shape, and decides nothing', async t => {
+  const where = built(t);
+  fs.writeFileSync(path.join(where.root, 'src/theme.css'), ':root { --accent:  #336; }\n');
+  assert.equal(ground(where, 'ground-clear', ['--plan']).json.plan.frame_check, true);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  page(where, 'tokens.md', '# Tokens, drawn again\n');
+  page(where, 'shell.html', '<main class="again"></main>\n');
+  const marker = fs.readFileSync(path.join(where.pack, '.build-started'), 'utf8');
+  const sources = [{ path: 'src/theme.css', kind: 'theme' }, { path: 'src/layout.tsx', kind: 'shell' }];
+  const asMaps = { values: { '--accent': '#336' }, shell: { regions: ['header'], navigation: ['Home', 'Billing'] } };
+  const shape = /"values": \[\{"name": "--accent", "value": "#336"\}\], "shell": \["region: header", "nav: Home"\]/;
+  const cases = [
+    ['no file', null, 'sources-file-missing', /frame\.json does not exist/],
+    ['maps', JSON.stringify({ sources, frame: asMaps }), 'sources-file-malformed', /frame\.values is a map, not array; .*frame\.shell is a map, not array/],
+    ['entries as strings', JSON.stringify({ sources, frame: { values: ['--accent: #336'], shell: [] } }), 'sources-file-malformed', /frame\.values/],
+    ['no facts', JSON.stringify({ sources }), 'sources-file-malformed', /records no "frame"/],
+    ['not JSON', '{', 'sources-file-malformed', /is not JSON/],
+  ];
+  for (const [name, text, code, why] of cases) {
+    if (text !== null) page(where, '.sources/frame.json', text);
+    const refused = ground(where, 'ground-frame');
+    assert.deepEqual([refused.code, refused.json.code], [1, code], name);
+    assert.match(refused.json.message, why, name);
+    assert.match(refused.json.message, /Nothing was decided/, name);
+    if (name !== 'not JSON') assert.match(refused.json.message, shape, name);
+    assert.equal(fs.readFileSync(path.join(where.pack, '.build-started'), 'utf8'), marker, `${name}: the build stands as it was`);
+    assert.equal(fs.existsSync(path.join(where.pack, 'reference/a.html')), true, `${name}: no page is cleared`);
+  }
+  part(where, 'frame', { sources, frame: asMaps });
+  assert.match(ground(where, 'ground-seal').json.message, shape, 'the seal says the shape too');
+  part(where, 'frame', { sources, frame: FACTS });
+  const decided = ground(where, 'ground-frame');
+  assert.deepEqual([decided.code, decided.json.frame], [0, 'same'], 'the same facts in their shape are compared');
+  assert.equal(ground(where, 'ground-seal').code, 0);
+});
+
+test('frame check: the build rules and the frame agent state the shape the check takes', () => {
+  const read = file => fs.readFileSync(path.join(ROOT, 'plugins/maister', file), 'utf8');
+  const example = '{"values": [{"name": "--accent", "value": "#336"}], "shell": ["region: header", "nav: Home"]}';
+  for (const file of ['skills/mockup-studio/references/grounding-pack.md', 'agents/grounding-pack-builder.md']) assert.ok(read(file).includes(example), file);
+  assert.ok(FRAME_SHAPE.includes(example), 'the refusals show the same example');
+  assert.deepEqual(departures(JSON.parse(example), { type: 'object', keys: FRAME_FACTS }, 'frame'), [], 'and it has the declared shape');
 });
 
 test('ground-frame refuses when no build under way checks the frame, and writes nothing', t => {
@@ -547,4 +651,181 @@ test('ground-frame refuses when no build under way checks the frame, and writes 
   assert.deepEqual([refused.code, refused.json.code], [1, 'frame-not-planned']);
   assert.equal(fs.existsSync(path.join(where.pack, '.build-started')), false);
   assert.equal(ground(where, 'ground-clear', ['--narrow']).code, 2, '--narrow goes with --plan only');
+});
+
+// ------------------------------------------------- logic is no page's source
+
+test('logic: a page that stops listing a logic module stays fresh through later changes to it', async t => {
+  const where = built(t);
+  // src/shared.tsx stands for the logic module an earlier build recorded for two pages.
+  fs.writeFileSync(path.join(where.root, 'src/shared.tsx'), 'logic, changed\n');
+  const cleared = ground(where, 'ground-clear', ['--plan']);
+  assert.deepEqual(cleared.json.plan.redraw.map(each => each.slug), ['a', 'b']);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  for (const slug of ['a', 'b']) page(where, `reference/${slug}.html`, `<p>${slug}, again</p>\n`);
+  part(where, 'pages-1', { references: [{ slug: 'a', title: 'A', sources: ['src/a.tsx'] }, { slug: 'b', title: 'B', sources: ['src/b.tsx'] }] });
+  const sealed = ground(where, 'ground-seal');
+  assert.equal(sealed.code, 0, sealed.stdout + sealed.stderr);
+  assert.equal(grounding(where).sources.some(each => each.path === 'src/shared.tsx'), false, 'a source no page lists is no longer recorded');
+
+  fs.writeFileSync(path.join(where.root, 'src/shared.tsx'), 'logic, changed again\n');
+  const status = ground(where, 'ground-status', ['--existing=A']).json;
+  assert.deepEqual([status.status, status.existing.stale, status.plan.kind], ['fresh', false, 'none']);
+});
+
+test('a mockup turn draws again only the stale page of the screen it changes, with one agent', t => {
+  const where = built(t);
+  for (const file of ['src/a.tsx', 'src/c.tsx']) fs.writeFileSync(path.join(where.root, file), 'changed\n');
+  const { plan } = ground(where, 'ground-clear', ['--plan', '--narrow', '--existing=A']).json;
+  assert.deepEqual([plan.kind, plan.redraw.map(each => each.slug), plan.agents, plan.kept], ['refresh', ['a'], 1, 2]);
+});
+
+/**
+ * A sealed pack of 39 pages. The first 30 share five components, six pages to
+ * one, so five named screens reach all 30 through them; the next six have only
+ * a file of their own, and the last three never change.
+ */
+function wide(t) {
+  const where = project(t);
+  const write = (file, text) => fs.writeFileSync(path.join(where.root, 'src', file), text);
+  const pages = Array.from({ length: 39 }, (_, at) => ({ slug: `screen-${at}`, title: `Screen ${at}`, sources: [`src/screen-${at}.tsx`, ...(at < 30 ? [`src/part-${at % 5}.tsx`] : [])] }));
+  for (const each of pages) write(`${each.slug}.tsx`, each.slug);
+  for (let at = 0; at < 5; at += 1) write(`part-${at}.tsx`, `part ${at}`);
+  page(where, 'tokens.md', '# Tokens\n');
+  page(where, 'shell.html', '<main></main>\n');
+  for (const each of pages) page(where, `reference/${each.slug}.html`, `<p>${each.title}</p>\n`);
+  page(where, '.sources.json', JSON.stringify({ sources: [{ path: 'src/theme.css', kind: 'theme' }, { path: 'src/layout.tsx', kind: 'shell' }], images: [], references: pages, frame: FACTS }));
+  const sealed = ground(where, 'ground-seal');
+  assert.equal(sealed.code, 0, sealed.stdout + sealed.stderr);
+  const change = text => {
+    for (let at = 0; at < 5; at += 1) write(`part-${at}.tsx`, `part ${at}, ${text}`);
+    for (let at = 30; at < 36; at += 1) write(`screen-${at}.tsx`, `${at}, ${text}`);
+  };
+  return { where, pages, change };
+}
+
+const NAMED = [0, 1, 2, 3, 4].map(at => `screen-${at}`);
+
+/** Draw the pages a plan names again, as its drawing agents do, and seal. */
+async function drawAndSeal(where, plan, pages) {
+  await new Promise(resolve => setTimeout(resolve, 20));
+  for (const group of plan.groups) {
+    for (const slug of group.pages) page(where, `reference/${slug}.html`, `<p>${slug}, again</p>\n`);
+    part(where, group.id, { references: pages.filter(each => group.pages.includes(each.slug)) });
+  }
+  const sealed = ground(where, 'ground-seal');
+  assert.equal(sealed.code, 0, sealed.stdout + sealed.stderr);
+  return sealed.json;
+}
+
+test('narrow: a turn naming five screens draws five pages, not the thirty that share a changed component, and marks the rest', async t => {
+  const { where, pages, change } = wide(t);
+  change('changed');
+  const names = `--existing=${NAMED.join()}`;
+  assert.equal(ground(where, 'ground-status', [names]).json.plan.redraw.length, 30, 'drawn with every page that shares a source, it is thirty');
+
+  const { plan } = ground(where, 'ground-clear', ['--plan', '--narrow', names]).json;
+  assert.deepEqual([plan.redraw.map(each => each.slug), plan.agents, plan.kept, plan.narrow], [NAMED, 2, 34, true]);
+  await drawAndSeal(where, plan, pages);
+
+  const marked = grounding(where).references.filter(each => each.stale_sources);
+  assert.equal(marked.length, 25, 'every page that shares a source hashed again is marked');
+  assert.deepEqual(marked[0], { ...pages[5], stale_sources: ['src/part-0.tsx'] });
+  const status = ground(where, 'ground-status', ['--existing=screen-7']).json;
+  assert.deepEqual([status.status, status.reasons, status.changed.length], ['stale', ['source-changed', 'page-stale'], 6], 'the components read as sealed; the six pages of their own still count');
+  assert.equal(status.references.filter(each => each.stale).length, 31, 'no page reads fresh that was not drawn');
+  assert.deepEqual([status.existing.stale, status.existing.sources], [true, ['src/part-2.tsx']], 'a turn that changes a marked screen finds it stale');
+  assert.deepEqual(ground(where, 'ground-status', [`--existing=${NAMED}`]).json.existing.stale, false, 'the five drawn are fresh');
+
+  const next = ground(where, 'ground-clear', ['--plan', '--narrow', '--existing=screen-7']).json.plan;
+  assert.deepEqual(next.redraw, [{ slug: 'screen-7', why: 'stale', sources: ['src/part-2.tsx'] }], 'that turn draws its page alone');
+  await drawAndSeal(where, next, pages);
+  assert.equal(grounding(where).references.find(each => each.slug === 'screen-7').stale_sources, undefined, 'a page drawn again loses the mark');
+  assert.equal(grounding(where).references.filter(each => each.stale_sources).length, 24, 'and the others keep theirs');
+
+  const rest = ground(where, 'ground-clear', ['--plan']).json.plan;
+  assert.deepEqual([rest.redraw.length, rest.redraw.every(each => each.why === 'stale' && each.sources.length === 1), rest.kept], [30, true, 9], 'a later --ground draws what is left');
+  await drawAndSeal(where, rest, pages);
+  assert.equal(ground(where, 'ground-status').json.status, 'fresh');
+});
+
+test('narrow: a page left behind a shared source brings no fresh page that shares it', () => {
+  const doc = sealedDocument([ref('a', 'src/shared.tsx'), { ...ref('b', 'src/shared.tsx'), stale_sources: ['src/shared.tsx'] }, { ...ref('c', 'src/shared.tsx'), stale_sources: ['src/shared.tsx'] }]);
+  assert.deepEqual(groundPlan(doc, {}, { names: ['B'] }).redraw.map(each => each.slug), ['b']);
+  assert.deepEqual(groundPlan(doc, {}).redraw.map(each => each.slug), ['b', 'c']);
+});
+
+test('narrow: strings drawn for a named page mark the kept page that lists a changed catalogue', async t => {
+  const where = built(t);
+  const doc = grounding(where);
+  for (const slug of ['a', 'c']) doc.references.find(each => each.slug === slug).sources.push('src/en.json');
+  fs.writeFileSync(path.join(where.pack, 'grounding.json'), JSON.stringify(doc));
+  fs.writeFileSync(path.join(where.root, 'src/en.json'), '{"title": "Hi"}\n');
+  const { plan } = ground(where, 'ground-clear', ['--plan', '--narrow', '--existing=A']).json;
+  assert.deepEqual([plan.redraw.map(each => each.slug), plan.strings.sources], [['a'], ['src/en.json']]);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  page(where, 'strings/en.md', 'Hi\n');
+  page(where, 'reference/a.html', '<p>a again</p>\n');
+  part(where, 'pages-1', { sources: [{ path: 'src/en.json', kind: 'i18n' }], references: [{ slug: 'a', title: 'A', sources: ['src/a.tsx', 'src/shared.tsx', 'src/en.json'] }] });
+  const sealed = ground(where, 'ground-seal');
+  assert.equal(sealed.code, 0, sealed.stdout + sealed.stderr);
+  assert.deepEqual(grounding(where).references.map(each => [each.slug, each.stale_sources]), [['a', undefined], ['b', undefined], ['c', ['src/en.json']]]);
+});
+
+test('refresh: a lockfile recorded for two packages is not read as changed', async t => {
+  const where = built(t);
+  const version = name => ({ version: name === 'kit' ? '1.0.0' : '2.0.0' });
+  fs.writeFileSync(path.join(where.root, 'package-lock.json'), JSON.stringify({ packages: { 'node_modules/kit': version('kit'), 'node_modules/icons': version('icons') } }));
+  const doc = grounding(where);
+  for (const name of ['kit', 'icons']) {
+    const source = { path: 'package-lock.json', kind: 'lockfile', package: name };
+    doc.sources.push({ ...source, ...hashSource(where.root, source) });
+  }
+  fs.writeFileSync(path.join(where.pack, 'grounding.json'), JSON.stringify(doc));
+  fs.writeFileSync(path.join(where.root, 'src/c.tsx'), 'c changed\n');
+  const { plan } = ground(where, 'ground-clear', ['--plan', '--narrow', '--existing=C']).json;
+  assert.equal(plan.frame_check, false);
+  await drawAndSeal(where, plan, [{ slug: 'c', title: 'C', sources: ['src/c.tsx'] }]);
+  assert.equal(ground(where, 'ground-status').json.status, 'fresh');
+});
+
+test('--ground --yes: a changed frame marks the other pages, a second one leaves them, and only a person\'s --ground or --all draws them', async t => {
+  const where = built(t);
+  const all = [['a', 'src/a.tsx', 'src/shared.tsx'], ['b', 'src/b.tsx', 'src/shared.tsx'], ['c', 'src/c.tsx']].map(([slug, ...sources]) => ({ slug, title: slug.toUpperCase(), sources }));
+  fs.writeFileSync(path.join(where.root, 'src/theme.css'), ':root { --accent: #933; }\n');
+  fs.writeFileSync(path.join(where.root, 'src/c.tsx'), 'c changed\n');
+  const differs = { ...FACTS, values: [{ name: '--accent', value: '#933' }, FACTS.values[1]] };
+  const { cleared, decided } = await checkFrame(where, ['--narrow'], differs);
+  assert.deepEqual([cleared.plan.asks, cleared.plan.if_frame_differs, cleared.plan.redraw.map(each => each.slug)], [false, null, ['c']]);
+  assert.deepEqual([decided.frame, decided.plan.kind, decided.left_stale], ['changed', 'refresh', ['a', 'b']], 'no page is added for the frame');
+  const sealed = await drawAndSeal(where, decided.plan, all);
+  assert.deepEqual([sealed.build.left_stale, sealed.stale], [['a', 'b'], ['a', 'b']], 'the close counts the pages left');
+
+  const again = ground(where, 'ground-clear', ['--plan', '--narrow']).json;
+  assert.deepEqual([again.plan.kind, again.cleared, again.started], ['none', 0, null], 'a second --yes draws none of them');
+  fs.writeFileSync(path.join(where.root, 'src/b.tsx'), 'b changed\n');
+  const own = ground(where, 'ground-clear', ['--plan', '--narrow']).json.plan;
+  assert.deepEqual(own.redraw, [{ slug: 'b', why: 'stale', sources: ['src/b.tsx'] }], 'but a page whose own file changed is drawn');
+  assert.deepEqual((await drawAndSeal(where, own, all)).stale, ['a']);
+
+  assert.deepEqual(ground(where, 'ground-status').json.plan.redraw, [{ slug: 'a', why: 'frame', sources: [] }], 'a person\'s --ground draws what is left');
+  assert.deepEqual(ground(where, 'ground-clear', ['--plan', '--narrow', '--all']).json.plan.redraw.length, 3, 'and --all everything');
+});
+
+test('--ground --yes: the rules take the narrow plan, and leave every page to a person\'s answer or --all', () => {
+  const read = file => fs.readFileSync(path.join(ROOT, 'plugins/maister', file), 'utf8').replace(/\s+/g, ' ');
+  const rules = read('skills/mockup-studio/references/grounding-pack.md');
+  assert.match(rules, /With `--yes`, go straight to the clear, with `--narrow` beside the same flags/);
+  assert.match(rules, /Only "Every page if the frame differs", or `--all`, lets a changed frame redraw every page/);
+  assert.match(rules, /The tokens or shell changed: <n> pages not drawn again are marked stale\./);
+  assert.match(read('skills/mockup-studio/SKILL.md'), /`--yes`, never ask, and draw only the pages whose own files changed/);
+});
+
+test('logic: the build rules and the drawing agent leave a logic module out of a page\'s sources', () => {
+  const read = file => fs.readFileSync(path.join(ROOT, 'plugins/maister', file), 'utf8').replace(/\s+/g, ' ');
+  const rules = read('skills/mockup-studio/references/grounding-pack.md');
+  assert.match(rules, /\*\*A page's sources are the files whose markup, copy or style it shows\*\*/);
+  assert.match(rules, /A module that only computes, stores or fetches values — [^.]+ — is read when the page needs it and left out of the page's `sources`/);
+  assert.match(rules, /A file that does both is a source/);
+  assert.match(read('agents/grounding-pack-builder.md'), /a module that only computes, stores or fetches values is read when you need it and never listed, even when the old pack recorded it for that page/);
 });

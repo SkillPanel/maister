@@ -136,6 +136,18 @@ test('resume-check gate: one usable file reads one and names the file, its path 
   }]);
 });
 
+test('resume-check gate: an answer to open choices carries what it answers, and the two keys beside another option are left out', t => {
+  const run = suspended(scratch(t));
+  const body = option => answered('dana', LATER, option).replace('  answered_by:', '  picks:\n    choice-a-12345678: way-1\n  ask_first: ["choice-b-12345678"]\n  answered_by:');
+  const file = answerFile(run, 'dana', body('choices'));
+  assert.deepEqual(check(run).gate.answer_files, [{
+    file: `${GATE}.answer.dana.yml`, path: file, usable: true, option: 'choices',
+    picks: { 'choice-a-12345678': 'way-1' }, ask_first: ['choice-b-12345678'], answered_by: 'dana', at: LATER,
+  }]);
+  answerFile(run, 'dana', body('continue-to-audit'));
+  assert.deepEqual(Object.keys(check(run).gate.answer_files[0]).filter(key => ['picks', 'ask_first'].includes(key)), []);
+});
+
 test('resume-check gate: an answer stamped exactly when the question was asked is usable', t => {
   const run = suspended(scratch(t));
   answerFile(run, 'dana', answered('dana', ASKED_AT));

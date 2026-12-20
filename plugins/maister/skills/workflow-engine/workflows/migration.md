@@ -63,7 +63,7 @@ constraints is recorded in the file as unsettled rather than guessed at.
 
 **Writes.** Save the answers to `analysis/clarifications.md`, then set
 `migration_context.clarifications_resolved` to true — also when nothing was
-asked.
+asked. When nothing was asked, the file's first sentence says so in the reader's words: "You were asked nothing: the task and the code answer every question."
 
 **Summary.** The entry carries the current system and
 its technologies.
@@ -86,14 +86,15 @@ version upgrade is in scope.
 **Writes.** The analyzer writes the target-state plan to the declared
 `target_state` path, handed to it as its `output_path`.
 
-Write the structured result to state before anything else, under
-`migration_context`: `migration_type` (the declared value, also kept there),
-`target_system` (`{description, technologies}`, the shape of
-`current_system`), `migration_strategy` (`{approach, phases}` — `approach`
+Write the structured result to state before anything else:
+`migration_context.migration_type` (the declared value, also kept there),
+`migration_context.target_system` (`{description, technologies}`, the shape of
+the current system), `migration_context.migration_strategy` (`{approach, phases}` — `approach`
 exactly one of the four strategies, `phases` one string per phase in order),
-`risk_level` and `breaking_changes`. The web research lands in
-`external_research`, a top-level sibling of the context block, under
-`performed`, `category`, `breaking_changes` and `migration_guide_url` — with
+`migration_context.risk_level` and `migration_context.breaking_changes`. The web research lands in
+a top-level sibling of the context block, as `external_research.performed`,
+`external_research.category`, `external_research.breaking_changes` and
+`external_research.migration_guide_url` — with
 none needed, `performed: false`, `category` null and `breaking_changes` `[]`.
 Breaking changes found by reading the code go to
 `migration_context.breaking_changes`, never into `external_research`.
@@ -525,8 +526,13 @@ closing patch and before any close-out, as the engine's `references/gates.md` §
 closes as that section's outcomes direct.
 
 **Under a dispatch driver, publish the close-out through the outbox close-out
-verb before this node ends** — the grade and the summary the seed's close-out
-contract asks for, drawn from the executive summary above. The engine refuses a
-dispatched run that reaches its end with no close-out in the outbox
-(`RUN-FAILED: closeout-unpublished`). Under a terminal driver there is no
-outbox, and step 6 is what the operator gets instead.
+verb once the closing patch has recorded the run finished** — the grade and
+the summary the seed's close-out contract asks for, drawn from the executive
+summary above. The engine refuses a dispatched run that reaches its end with
+no close-out in the outbox (`RUN-FAILED: closeout-unpublished`). A commit the
+task or the seed asks for goes between the closing patch and the close-out and
+never ends the turn: the close-out and `run-complete` follow in the same turn,
+even when the commit's hooks or tests take a while. The driver's rule on
+committing the run's files wins (`references/gates.md` § *Ending a dispatched run*).
+Under a terminal driver there is no outbox, and step 6 is what the operator gets
+instead.

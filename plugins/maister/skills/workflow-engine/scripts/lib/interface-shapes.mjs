@@ -211,12 +211,40 @@ export const REQUEST_DIRECTIONS = {
 
 const directions = { type: 'object', required: false, keys: REQUEST_DIRECTIONS };
 
-/** The driven gate request, as `gate-brief --request` returns it. */
+/** One way to answer an open product choice: its id (`way-1`, in the order written), its words, and what it brings. */
+export const CHOICE_WAY = { id: text, way: text, brings: optionalText };
+
+const ways = required => ({ type: 'array', required, items: { type: 'object', keys: CHOICE_WAY } });
+
+/**
+ * One open product choice a gate's request asks beside its options: its name
+ * across the run, the question, the ways to answer it, the step that raised
+ * it, and the explanation a person asked for before choosing.
+ */
+export const REQUEST_CHOICE = {
+  choice: text,
+  question: text,
+  ways: ways(true),
+  node: text,
+  explanation: optionalText,
+};
+
+/**
+ * The driven gate request, as `gate-brief --request` returns it. On a gate,
+ * `opening` is the first sentence of the document it is about, else the
+ * step's headline; `first_risk` the first sentence of the first risk that is
+ * no choice; `left_out` what that document says it leaves out; and `choices`
+ * the product choices still open, never among `options`.
+ */
 export const GATE_REQUEST = {
   node: text,
   kind: { type: 'string', required: true, values: Object.values(CHECKPOINT_KIND) },
   gate_kind: gateKind,
   question: text,
+  opening: optionalText,
+  first_risk: optionalText,
+  left_out: optionalText,
+  choices: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_CHOICE } },
   context: { type: 'object', required: true, keys: REQUEST_CONTEXT },
   options,
   multi_select: flag,
@@ -251,15 +279,24 @@ export const GATE_MARK = {
   remarks: { type: 'array', required: false, items: { type: 'string' } },
 };
 
+/** The word an answer block gives as its `option` when it answers open product choices rather than the gate. */
+export const CHOICES_OPTION = 'choices';
+
 /**
  * A gate's answer block, as the answer file holds it under `answer`: the
  * option picked, the note sent with it, and the mark a marking continue takes.
- * Provenance rides beside it as on every answer and is not part of this shape.
+ * With the option `choices` it answers the request's open choices instead:
+ * `picks`, a choice's name to a way's id or to `{other: <own words>}`, and
+ * `ask_first`, the names to explain before they are answered, one of the two
+ * at least. Provenance rides beside it as on every answer and is not part of
+ * this shape.
  */
 export const GATE_ANSWER = {
   option: text,
   note: optionalText,
   mark: { type: 'object', required: false, keys: GATE_MARK },
+  picks: { type: 'object', required: false },
+  ask_first: { type: 'array', required: false, items: { type: 'string' } },
 };
 
 /** A change to a whole question set, as an answer block carries it: the person's note, nothing else. */
@@ -314,11 +351,17 @@ export const CHECKPOINT_RISK = {
   node: text,
 };
 
-/** A risk still open: beside those keys, the gate option that settles it and the note it would send, when the step named them. */
+/**
+ * A risk still open: beside those keys, the gate option that settles it and the
+ * note it would send, when the step named them. An unanswered product choice is
+ * one whose `risk` is its question, with its `ways` and its name in `choice`.
+ */
 export const CHECKPOINT_OPEN_RISK = {
   ...CHECKPOINT_RISK,
   option: optionalText,
   note: optionalText,
+  ways: ways(false),
+  choice: optionalText,
 };
 
 /** A risk a later step of the run settles: beside those keys, that step by id and by title. */
@@ -343,7 +386,10 @@ export const CHECKPOINT_RISKS = {
 /**
  * One typed risk of a node summary, as a step writes it. `tag` is one of
  * `RISK_TAGS` (`items.mjs`); `step` goes with the `later` tag alone, `option`
- * and `note` with `open`.
+ * and `note` with `open`. An open product choice is a risk whose `risk` is its
+ * question: `ways` holds the two or more ways to answer it and `choice` its
+ * name across the run. `answer` (the way taken, or the person's own words) and
+ * `left_open` (gone past unanswered) are the writer's, dropped from a patch.
  */
 export const SUMMARY_RISK = {
   risk: text,
@@ -352,6 +398,21 @@ export const SUMMARY_RISK = {
   step: optionalText,
   option: optionalText,
   note: optionalText,
+  ways: ways(false),
+  choice: optionalText,
+  answer: optionalText,
+  left_open: optionalFlag,
+};
+
+/** What an answer to a choice contradicts in finished work: why, and the gate's revise that runs it again when it offers one. */
+export const CHECKPOINT_REDO = { option: optionalText, because: text };
+
+/** One product choice a person answered at this checkpoint: its name, its question, the way taken or their own words. */
+export const CHECKPOINT_PICK = {
+  choice: text,
+  question: text,
+  answer: text,
+  redo: { type: 'object', required: false, keys: CHECKPOINT_REDO },
 };
 
 /** The keys every checkpoint carries, whatever its kind. */
@@ -380,6 +441,7 @@ export const CHECKPOINT_KEYS = {
     held: { type: 'array', required: false },
     decisions: { type: 'object', required: true },
     risks: { type: 'object', required: true, keys: CHECKPOINT_RISKS },
+    picks: { type: 'array', required: false, items: { type: 'object', keys: CHECKPOINT_PICK } },
     recommended: { type: 'object', required: true },
     owed_suite: { type: 'string', required: false },
     evidence: paths(false),
@@ -514,11 +576,13 @@ export const SUMMARY_STANDARDS_WRITER_KEYS = ['standards_applied', 'standards_ke
 export const REQUIREMENT_RESULTS = ['met', 'open'];
 
 /**
- * One requirement's result, on the summary of the step that runs the
+ * One requirement's latest result, on the summary of the step that runs the
  * verification: the specification's own id (a done-when line of the task is
  * `done-when-<n>`, in the task's order), its text as the specification states
  * it, the story or section heading it sits under when there is one, the
- * result, and on an open one the run's issue number that leaves it open.
+ * result, and on an open one what leaves it open: `finding`, the run's issue
+ * number, `step`, the id of a later step whose own check found it unmet, or
+ * both.
  */
 export const REQUIREMENT_RESULT = {
   id: text,
@@ -526,11 +590,32 @@ export const REQUIREMENT_RESULT = {
   group: optionalText,
   result: { type: 'string', required: true, values: REQUIREMENT_RESULTS },
   finding: { type: 'integer', required: false },
+  step: optionalText,
+};
+
+/** How a finding's `refs` and a requirement's result are read together. */
+export const REQUIREMENT_REFS_NOTE = 'A finding\'s refs name the requirements it bears on, not those it leaves open: an open finding may name one that is met. '
+  + 'Only a requirement\'s own finding or step says what leaves it open.';
+
+/** One requirement a step after the verification checked itself, by the specification's id. */
+export const REQUIREMENT_CHECK = {
+  id: text,
+  result: { type: 'string', required: true, values: REQUIREMENT_RESULTS },
 };
 
 /**
- * The keys of the verification step's summary only `findings-merge` records,
- * from the spec conformance reviewer's findings file, each cycle.
+ * The key a step after the verification sends the requirements it checked
+ * under. It stays on that step's summary, and the writer brings the
+ * verification step's `requirement_results` up to date from it.
+ */
+export const SUMMARY_CHECK_KEYS = {
+  requirements_checked: { type: 'array|null', required: false, items: { type: 'object', keys: REQUIREMENT_CHECK } },
+};
+
+/**
+ * The keys of the verification step's summary only the writer records: from
+ * the spec conformance reviewer's findings file through `findings-merge`, each
+ * cycle, and from what a later step sends as `requirements_checked`.
  */
 export const SUMMARY_VERIFICATION_KEYS = {
   requirement_results: { type: 'array', required: false, items: { type: 'object', keys: REQUIREMENT_RESULT } },

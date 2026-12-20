@@ -317,6 +317,19 @@ test('Starting a run batches its first calls and skips the checks a hand-over al
   }
 });
 
+test('The freeze patch takes nothing from a workflow\'s own files, and no built-in guide says it does', () => {
+  const step = collapse(sectionLines('### Step 4: Freeze the graph before executing anything').join('\n'));
+  assert.ok(step.includes('No workflow adds to this list, so open neither its `.yml` nor its `.md` before the freeze.'));
+  assert.doesNotMatch(step, /names a seed|`context`/);
+  const folder = path.join(ENGINE_DIR, 'workflows');
+  const files = fs.readdirSync(folder).filter(name => /\.(md|yml)$/.test(name));
+  assert.ok(files.length >= 12, 'every built-in definition and its guide');
+  for (const name of files) {
+    const text = collapse(fs.readFileSync(path.join(folder, name), 'utf8').replace(/^\s*#/gm, ' '));
+    assert.doesNotMatch(text, /freeze (has )?(already )?(written|writes|wrote|carries|sends)\b[^.]*_context/i, name);
+  }
+});
+
 // --- Calls in one message, said per host ---------------------------------------
 const P1 = 'A file write and the command that reads it may share a message — the patch file and its closing write above all — and so may calls that only read';
 const P3 = '— unless a patch file a refused write left is still on disk: then write the corrected file and run the write in two messages.';

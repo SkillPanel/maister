@@ -434,8 +434,7 @@ test('the contract holds the readers table and the guides name the pictures line
   assert.match(table, /\| A before and after comparison \| A screen's picture in a version and in the version built on \| When a revise is reviewed \| not yet \|/);
 
   const studio = flat('skills/workflow-engine/workflows/mockup-studio.md');
-  assert.match(studio, /text carries the pictures lines/);
-  assert.match(studio, /the check's `summary` line standing for the first two, and a fault the last look saw goes in `risks` as a follow-up/);
+  assert.match(studio, /A fault the last look saw goes in `risks` as a follow-up/);
 
   const tools = flat('skills/orchestrator-framework/references/browser-tools.md');
   assert.match(tools, /the pictures of a mockup version, beside the gallery/);
@@ -467,7 +466,7 @@ test('the studio names its browser calls in one section and its steps 5 and 7 ca
 // every step that draws carries one sentence in the part it reads before it
 // closes. The sentences the check prints are the ones the skill names.
 
-const PICTURES_SENTENCE = 'When the turn published an HTML version, the step closes only after the turn\'s `capture --check` has printed for that version: `summary` carries the check\'s `summary` line as printed, and when that line counts a screen as not pictured, one `followup` risk repeats it and names `/maister:mockup-studio --capture` as the way to take the pictures. No other reason is given for a missing picture.';
+const PICTURES_SENTENCE = 'When the turn published an HTML version, the step closes only after the turn\'s `capture --check` has printed for that version. With every screen pictured, `summary` says nothing of the pictures. When the check counts a screen as not pictured, one `followup` risk says in plain words how many screens have no picture in the gallery and the check\'s reason, and names `/maister:mockup-studio --capture` as the way to take them. The count of pictures taken and copied never goes into `summary`, and no other reason is given for a missing picture.';
 
 /** The **Summary.** part of a step's section in a workflow guide, whitespace folded. */
 function summaryPart(guide, step) {
@@ -482,7 +481,7 @@ function summaryPart(guide, step) {
   return section.slice(from, end.length ? Math.min(...end) : undefined).replace(/\s+/g, ' ');
 }
 
-test('every step that draws says, where it reads before it closes, that it closes after the pictures check and carries the check\'s line', () => {
+test('every step that draws says, where it reads before it closes, that it closes after the pictures check and keeps its counts out of the summary', () => {
   for (const [guide, step] of [
     ['product-design.md', 'sketches'],
     ['product-design.md', 'convergence'],
@@ -496,7 +495,7 @@ test('every step that draws says, where it reads before it closes, that it close
   assert.match(summaryPart('product-design.md', 'convergence'), /A midway draw is a turn like any other, and this step is the one that closes after it\./);
 
   const quick = flat('skills/quick-design/SKILL.md');
-  assert.match(quick, /for an HTML version the pictures line its `capture --check` printed: the turn has not ended before that check, the sketches are shown only after it, and the line goes into the close as printed, with no other reason for a missing picture/);
+  assert.match(quick, /for an HTML version the pictures line its `capture --check` printed: the turn has not ended before that check, the sketches are shown only after it, and the close says nothing of the pictures unless the check counts a screen as not pictured: then it says in plain words how many have none and the check's reason, and gives no other reason/);
 
   // no guide of a workflow with a drawing step is left without it
   const workflows = path.join(PLUGIN, 'skills/workflow-engine/workflows');
@@ -535,7 +534,7 @@ test('the skill says a turn ends at the pictures check: at the start of the turn
   const returns = skill.slice(skill.indexOf('### What a turn returns'), skill.indexOf('### Degradation'));
   assert.match(returns, /The object `finish` prints, minus `ok`, `values`, `warnings` and `pictures`/);
   assert.match(returns, /\*\*For an HTML version the turn also returns the pictures line: the `summary` that `capture --check` printed\*\*/);
-  assert.match(returns, /A caller's summary carries that line as printed and gives no other reason for a missing picture; a turn handed back without it has not ended/);
+  assert.match(returns, /a caller's summary leaves the counts out, says in plain words how many screens have no picture and the check's reason, and gives no other reason for a missing picture; a turn handed back without the line has not ended/);
 
   // the sentences the skill names for the close are the ones the check prints
   const { PICTURE_LINES, SCRIPT_VERBS } = await import(new URL('../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs', import.meta.url));
@@ -823,4 +822,15 @@ test('a drawn direction, more directions, a clickable turn and a drop-only turn:
   assert.match(contract, /`clickable` without `fidelity: prototype`, without `against`, or naming no option of `against`'s `areas`/);
   // Still asks nothing.
   assert.doesNotMatch(skill, /AskUserQuestion/);
+});
+
+test('product design: the brief and the decisions open on a title of their own, the explainer is handed the clickable page, and the drawing step never calls the directions unchanged', () => {
+  const guide = flat('skills/workflow-engine/workflows/product-design.md');
+  assert.match(guide, /first-level title naming the design \(`# <what is designed>: product brief`\)/);
+  assert.match(guide, /first-level title naming the design \(`# <what is designed>: design decisions`\)/);
+  assert.match(guide, /the page the `clickable:` line names, labelled "Clickable page"/);
+  assert.match(summaryPart('product-design.md', 'sketches'), /never that the drawn directions are unchanged/);
+  const writer = flat('agents/explainer-writer.md');
+  assert.match(writer, /When `report_suite` lists a clickable page, the same card links it, by its relative path/);
+  assert.match(writer, /a plain link, never an `a\.evidence`/);
 });

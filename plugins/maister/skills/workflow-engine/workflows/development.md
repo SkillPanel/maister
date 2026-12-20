@@ -153,7 +153,7 @@ answers stand, and what it could not settle is named in the file as unsettled.
 
 **Writes.** `analysis/clarifications.md` is this step's own: save the answers
 there, then set `task_context.clarifications_resolved` to true — also when no
-question was asked: the file is still written.
+question was asked: the file is still written. When no question was asked, its first sentence says so in the reader's words: "You were asked nothing: the task and the code answer every question."
 
 **Summary.** The entry carries the key files and the primary language as
 `key_files` and `primary_language`. Every decision and risk of the analysis
@@ -201,21 +201,25 @@ asking, sort the decisions in the order engine `references/in-node-questions.md`
 `settled`, and any decision the code, a project standard or an earlier answer
 already decides, is recorded as settled and never asked. A decision the
 analyzer marked `addressee: technical` keeps the mark on its question (engine
-`references/in-node-questions.md` § *A technical choice*).
+`references/in-node-questions.md` § *A technical choice*). A scope decision that
+is a choice the analysis already marked is asked under that choice's name and in
+its words, and once answered the gap analysis says it under Key Decisions, never
+as a marked line (engine `references/in-node-questions.md` § *A product choice
+left open*).
 
 **With question sets** (rework, `scope-decisions`): in this node's first request, each
 decision its own question, critical ones included.
 
 **Without question sets** (`scope-decisions`): each decision takes the option
 the analyzer recommended. A decision left without a recommendation is not
-guessed at: it is written to `analysis/scope-clarifications.md` as open and
-recorded as an `open` risk, its `change` naming the choice still to make, so it
-reaches an operator at `gap-approval`.
+guessed at: it is written to `analysis/scope-clarifications.md` and recorded as
+a marked choice (`Your choice: <question>? → <way> | <way>`), so it is asked at
+`gap-approval` before anything recommends approval.
 
 **Writes.** `scope` (`analysis/scope-clarifications.md`) is written by this
 step after the scope decisions, never by the analyzer: the outcome, with
 `task_context.scope_expanded` recorded — true when a decision widened the work
-beyond what the invocation described.
+beyond what the invocation described. When no scope question was asked, its first sentence says so in the reader's words: "You were asked nothing: the task and the code answer every question."
 
 **Summary.** The `headline` says what the analysis found: the gap between the
 code and the task, and the largest part of it ("Tags need a field on every note
@@ -292,12 +296,14 @@ what a revise would draw instead: the revise of `mockup-approval` is the way to
 change the screens. Record the format and fidelity actually written and the
 turn's notes. The entry carries the components designed, the screen and
 component counts and the index path.
-When the turn published an HTML version, the step closes only after the
-turn's `capture --check` has printed for that version: `summary` carries the
-check's `summary` line as printed, and when that line counts a screen as not
-pictured, one `followup` risk repeats it and names
-`/maister:mockup-studio --capture` as the way to take the pictures. No other
-reason is given for a missing picture.
+When the turn published an HTML version, the step closes only after the turn's
+`capture --check` has printed for that version. With every screen pictured,
+`summary` says nothing of the pictures. When the check counts a screen as not
+pictured, one `followup` risk says in plain words how many screens have no
+picture in the gallery and the check's reason, and names
+`/maister:mockup-studio --capture` as the way to take them. The count of
+pictures taken and copied never goes into `summary`, and no other reason is
+given for a missing picture.
 
 **Re-run.** One more turn, with the gate's revise note as its note, against the
 latest version. The earlier versions stay in the folder; the index rows come
@@ -406,7 +412,8 @@ each architecture area its own question beside the technical ones.
 **Without question sets** (`technical-questions`): the recommended answer to
 each technical question and the recommended approach for each architecture area.
 A choice with no recommendation is not invented: it is written to
-`analysis/technical-clarifications.md` as open and recorded as an `open` risk.
+`analysis/technical-clarifications.md` and recorded as a marked choice
+(`Your choice: <question>? → <way> | <way>`), asked at the next checkpoint.
 
 **With question sets** (rework, `user-story`): each story Part B asks is its own
 question in the same request as the technical questions. Each draft, its corrections and its
@@ -827,6 +834,10 @@ of reason: the delegate returns `status: failed` with the no-browser warning,
 and the node completes with that warning as one `followup` risk, the headline
 saying the browser checks did not run and why — never a defect of the change.
 Its `absent` then names `e2e` and `screenshots`, neither of which was written.
+Send the result's `requirements` as `requirements_checked`, in the same write and
+on a re-run too: the writer brings the verification's `requirement_results` up to
+date from it, so a requirement the browser found unmet no longer reads as met
+(the engine's `references/node-summaries.md` § *The requirements a step checked*).
 
 **Re-run.** Hand the delegate the note word for word as its `note`: it runs
 the scenarios the note names or adds first, then the whole set again, and
@@ -951,46 +962,31 @@ than retried.
    from the project root: the duplicates close as merged into the oldest, which
    counts their sightings as its own. The run applies none of them and asks nothing about
    them: a person adds the ones worth keeping afterwards, with standards-update.
-5. **Refresh the grounding pack when the change touched it.** Mockups are drawn
-   from the project's grounding pack, which records the theme, shell and string
-   files it was harvested from; a change to one of them leaves it in the old look.
-   This step asks nothing, under any driver. Run
-   `node <plugin root>/skills/mockup-studio/scripts/turn.mjs ground-status --pack=<project root>/.maister/docs/design-context --root=<project root> --state=<task path>/orchestrator-state.yml`:
-   its `touched` lists the recorded sources this run changed since the commit it
-   started from — the run's diff decides, not whether the pack was already stale.
-   - **No pack** (`missing`), or **`touched` empty**: the step ends here, and
-     nothing about the pack goes into the summary, the commit message or the
-     close. The run is exactly what it would be without this step.
-   - **A refusal**: no re-ground; record one `open` risk naming the code and its
-     message, and the pack stays as it is.
-   - **Sources touched**: copy the pack folder into the fresh directory
-     `node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs scratch-dir --for=grounding-pack-backup --state=<task path>/orchestrator-state.yml`
-     makes and prints, inside the run and ignored by git, then invoke `maister:mockup-studio` with the Skill tool and `--ground --yes` — it
-     draws again only the pages whose sources changed, or the whole pack when
-     its tokens or shell did and the frame drawn again differs, seals it in place, asks nothing, draws no mockup
-     and touches no task folder. The drawing runs in fresh agents that never saw
-     the old pages: this session neither reads nor writes the pack's files itself,
-     and passes on nothing it saw of them. Its commit note does not apply here: this step
-     handles the commit. When it succeeds, this node's summary records
-     "Refreshed the grounding pack (digest `<first 8>`): `<touched paths>`
-     changed", the close's **Done** carries that same line copied as it is —
-     the same words, the digest and the paths, never retold or renamed — and
-     names the pack folder under **Files**, and step 7's commit message names
-     the refresh. When it
-     fails — the build, or a `ground-seal` refusal its own recovery did not
-     settle — put the copy back so the pack is as it was: replace the pack
-     folder with the copy (remove the folder, then copy the backup in its
-     place), so no file the build wrote, its start marker included, stays.
-     Record an `open`
-     risk naming what failed and that the pack stays stale until
-     `/maister:mockup-studio --ground` is run. A failed re-ground never fails
-     the run.
-   - **The refreshed pack belongs to the change**: the run makes no commit, so
-     say it plainly where the close names the commit: the
-     grounding pack was refreshed and `.maister/docs/design-context/` is to be
-     committed with the change. Under a dispatch driver the close-out summary
-     says the same.
-6. **Set the task status to completed**.
+5. **Name the mockup references the change left out of date, and draw none.**
+   Mockups start from the project's grounding pack, which holds a page per
+   existing screen and the files it was drawn from. This step only reads: the run
+   never refreshes the pack, since a mockup that changes one of those screens draws
+   its page again first, and no other page is worth drawing before one needs it.
+   Run
+   `node <plugin root>/skills/mockup-studio/scripts/turn.mjs ground-status --pack=<project root>/.maister/docs/design-context --root=<project root> --state=<task path>/orchestrator-state.yml`.
+   Take the files in `touched`, the recorded ones this run changed, that are also
+   in `changed` or `gone`, or in the `stale_sources` of one of the `references`; a
+   touched file in none of them has had its pages drawn again since. Leave out a
+   file whose change alters nothing a screen shows, its markup, copy or style: a
+   change to logic alone puts no page out of date. The pages out of date are the
+   `references` whose `stale` is true and whose `sources` name a file that is
+   left, or "every page" when one is the app's frame or theme, which every page shows.
+   - **Pages out of date**: this node's summary records one line, "Mockup
+     references out of date: `<pages>` (`<changed files>`). The next mockup that
+     changes one of these screens draws its page again."
+   - **Otherwise** — no pack (`missing`), nothing in `touched`, no page left, or a
+     refusal: nothing about the pack goes into the summary, the commit message or
+     the close, and no risk is recorded.
+6. **Set the task status to completed**, in this node's closing patch, which
+   goes after step 7's message file is written and before any commit is made or
+   offered: the run's folder goes into the change's commit, and its state has
+   to read finished there. In a driven run the driver's rule on committing the
+   run's files wins (`references/gates.md` § *Ending a dispatched run*).
 7. **Guide the next steps**, which for this workflow are its own four: a commit
    message covering the change; a review of the diff; a pull request; and
    deployment as the project's own process has it. Suggest a fresh session for
@@ -1002,13 +998,13 @@ than retried.
    a message that carries any other.
 
 **Close for whoever reads the end** (the engine skill's run-end rule).
-**Next** holds every one of step 7's next steps, a line each: commit first, with
-the message file's path, then the rest of this workflow's own four, then the
-fresh-session suggestion, none dropped or merged. When step 5 refreshed the
-grounding pack, **Done** holds the summary's "Refreshed the grounding pack
-(digest …)" line copied word for word from the summary, not a retelling of it;
-and when the run made no commit, the commit line says the pack folder goes into
-that commit.
+**Next** holds every one of step 7's next steps, a line each: commit first, the
+change together with the run's folder when the project commits its task folders
+and the driver's rule of step 6 allows it, with the message file's path, then the
+rest of this workflow's own four, then the fresh-session suggestion, none dropped
+or merged. When step 5 recorded its
+"Mockup references out of date" line, **Done** holds that line word for word;
+**Next** gets no step for it.
 
 **Standard candidates in the close**: when step 4 filed candidates,
 `run-complete` prints the run's candidate lines on stderr, right below its
@@ -1031,7 +1027,12 @@ close-out, and acts on its outcome as the engine's `references/gates.md` § *End
 says.
 
 **Under a dispatch driver, publish the close-out through the outbox close-out
-verb before this node ends** — the grade and the summary the seed's close-out
-contract asks for, drawn from the executive summary above; a dispatched run that
-ends with none is `RUN-FAILED: closeout-unpublished`. Under a terminal driver
-step 7 is what the operator gets.
+verb once the closing patch has recorded the run finished** — the grade and
+the summary the seed's close-out contract asks for, drawn from the executive
+summary above; a dispatched run that ends with none is
+`RUN-FAILED: closeout-unpublished`. A commit the task or the seed asks for goes between the
+closing patch and the close-out and never ends the turn: the close-out and
+`run-complete` follow in the same turn, even when the commit's hooks or tests
+take a while. The driver's rule on committing the run's files wins
+(`references/gates.md` § *Ending a dispatched run*). Under a terminal
+driver step 7 is what the operator gets.

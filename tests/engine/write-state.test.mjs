@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { DECLARED, ENGINE_DIR, FIXTURES, OPERATOR, SAMPLE, codexEngine, freeze, freezePatch, legacyMirror, reach, readDashboard, readState, run as runScript, scratch, sibling, verb, write } from '../helpers.mjs';
+import { DECLARED, ENGINE_DIR, FIXTURES, OPERATOR, SAMPLE, codexEngine, freeze, freezePatch, gitScratch, legacyMirror, reach, readDashboard, readState, run as runScript, scratch, sibling, verb, write } from '../helpers.mjs';
 import { quotedText } from '../../plugins/maister/lib/canonical.mjs';
 import { scanState } from '../../plugins/maister/lib/state-scan.mjs';
 
@@ -337,13 +337,12 @@ test('banner: task ids the patch supplies are kept', t => {
   assert.doesNotMatch(fs.readFileSync(run.state, 'utf8'), /^ {2}task_ids: \{\}$/m);
 });
 
-test('banner: a freeze with no task title prints the untitled line', t => {
+test('banner: a freeze prints the task title it records', t => {
   const run = scratch(t);
-  const { patch } = freezePatch();
-  delete patch.task.title;
+  const { patch } = freezePatch({ task: { title: 'Tag the notes' } });
   const result = verb(['write-state', `--state=${run.state}`], patch);
   assert.equal(result.code, 0, result.stderr);
-  assert.match(result.stdout, /^Task: \(untitled\)$/m);
+  assert.match(result.stdout, /^Task: Tag the notes$/m);
   assert.match(result.stdout, /^First phase: Scope analysis$/m);
 });
 
@@ -763,6 +762,40 @@ test('refusal: a workflow block without a task block', t => {
   assert.match(result.stderr, /^state-workflow-without-task\b/);
 });
 
+test('refusal: a freeze with no task title, in a project whose base commit the writer would seed', t => {
+  for (const task of [undefined, { title: '   ', status: 'in_progress' }]) {
+    const run = gitScratch(t);
+    const { patch } = freezePatch();
+    if (task === undefined) delete patch.task;
+    else patch.task = task;
+    const result = refused(run, patch);
+    assert.match(result.stderr, /^state-workflow-without-task\b/);
+    assert.match(result.stderr, /send a task block with title/);
+    assert.equal(fs.existsSync(run.state), false, 'no state file, so no base commit, is written');
+  }
+});
+
+test('a freeze with a task title still seeds the base commit, and a title written before the freeze counts', t => {
+  const titled = gitScratch(t);
+  freeze(titled);
+  const state = readState(titled);
+  assert.equal(state.task.title, 'Sample run');
+  assert.match(state.task.base_commit.sha, /^[0-9a-f]{40}$/);
+
+  // A state file that already holds a title, as a freeze retried after an
+  // earlier attempt finds it: the title on disk counts.
+  const earlier = gitScratch(t);
+  fs.mkdirSync(path.dirname(earlier.state), { recursive: true });
+  fs.writeFileSync(earlier.state, 'task:\n  title: Written first\n');
+  const { patch } = freezePatch();
+  delete patch.task;
+  write(earlier, patch);
+  const after = readState(earlier);
+  assert.equal(after.task.title, 'Written first');
+  assert.match(after.task.base_commit.sha, /^[0-9a-f]{40}$/);
+  assert.ok(after.workflow, 'the freeze landed');
+});
+
 test('refusal: a node id the graph grammar would never produce', t => {
   const run = scratch(t);
   freeze(run);
@@ -1009,6 +1042,15 @@ function answered(id, answer, asRecommended = true) {
   return { decision: answer, by: 'operator', answered_by: 'marek', via: 'terminal', question_id: id, question: `Which ${id}?`, answer, as_recommended: asRecommended };
 }
 
+/** A step's stored decisions less the time the writer stamped, which every person's answer carries and nothing else does. */
+function untimed(decisions) {
+  return decisions.map(item => {
+    assert.equal(typeof item.at === 'string', item.by === 'operator', `${item.decision}: an answer carries its time, a decision of the run none`);
+    const { at: _at, ...rest } = item;
+    return rest;
+  });
+}
+
 /** A decision as the writer stores it: an operator answer given at the terminal credited to its person as `actor`. */
 function credited(item) {
   return item?.by === 'operator' && item.via === 'terminal' && !item.actor ? { ...item, actor: { kind: 'person', id: item.answered_by } } : item;
@@ -1079,12 +1121,12 @@ test('write-state: a write of a node\'s decisions keeps the answers it leaves ou
   // The node runs again: it records what it settled this time and asks one question again.
   const again = [{ decision: 'Patch the lexer instead', by: 'run' }, answered('csv', 'LF')];
   write(run, { node_summaries: { analysis: { summary: 'Second pass.', decisions: again } } });
-  assert.deepEqual(readState(run).node_summaries.analysis.decisions, [answered('scope', 'Tags only'), ...again].map(credited),
+  assert.deepEqual(untimed(readState(run).node_summaries.analysis.decisions), [answered('scope', 'Tags only'), ...again].map(credited),
     'the unasked answer is kept ahead of the new list; the re-asked one is replaced; the run\'s own decision is replaced');
 
   // Sending the whole list again duplicates nothing.
   write(run, { node_summaries: { analysis: { decisions: readState(run).node_summaries.analysis.decisions } } });
-  assert.deepEqual(readState(run).node_summaries.analysis.decisions, [answered('scope', 'Tags only'), ...again].map(credited));
+  assert.deepEqual(untimed(readState(run).node_summaries.analysis.decisions), [answered('scope', 'Tags only'), ...again].map(credited));
 });
 
 test('write-state: answers sharing one question_id are different answers when their questions differ', t => {
@@ -1098,7 +1140,7 @@ test('write-state: answers sharing one question_id are different answers when th
   // The node runs again and asks one of the four again.
   const again = [onPage('Which line endings', 'LF')];
   write(run, { node_summaries: { analysis: { summary: 'Second pass.', decisions: again } } });
-  assert.deepEqual(readState(run).node_summaries.analysis.decisions, [first[0], first[1], first[3], ...again].map(credited),
+  assert.deepEqual(untimed(readState(run).node_summaries.analysis.decisions), [first[0], first[1], first[3], ...again].map(credited),
     'the three not asked again are kept; the re-asked one is replaced by its new answer');
 });
 
@@ -1111,7 +1153,7 @@ test('write-state: an exact re-ask replaces its answer, with or without a questi
 
   const again = [answered('csv', 'LF'), bare('Which scope?', 'Tags and notes')];
   write(run, { node_summaries: { analysis: { summary: 'Second pass.', decisions: again } } });
-  assert.deepEqual(readState(run).node_summaries.analysis.decisions, [first[2], ...again].map(credited),
+  assert.deepEqual(untimed(readState(run).node_summaries.analysis.decisions), [first[2], ...again].map(credited),
     'the same id and question replaces; the same question text replaces an answer that has no id, whatever was answered');
 });
 
@@ -1406,6 +1448,24 @@ test('write-state: a headline holding YAML indicators is written double-quoted a
     const lines = fs.readFileSync(run.state, 'utf8').split('\n');
     assert.ok(lines.includes(`    headline: ${quotedText(expected)}`), headline);
     assert.equal(readState(run).node_summaries.analysis.headline, expected, headline);
+  }
+});
+
+test('write-state: a closing patch takes a summary, headline and risk holding quotes or brackets, and each reads back as sent', t => {
+  const texts = ['The "Save" button is fixed', 'The \u201cSave\u201d button is fixed', '[UI] "Save" is renamed', '[a, b]'];
+  for (const text of texts) {
+    const run = scratch(t);
+    freeze(run);
+    write(run, {
+      task: { status: 'failed' },
+      nodes: { analysis: { status: 'failed' } },
+      node_summaries: { analysis: { summary: text, headline: text, risks: [{ risk: text, tag: 'open' }] } },
+    });
+    const doc = readState(run);
+    assert.equal(doc.task.status, 'failed', text);
+    assert.equal(doc.node_summaries.analysis.summary, text);
+    assert.equal(doc.node_summaries.analysis.headline, text);
+    assert.equal(doc.node_summaries.analysis.risks[0].risk, text);
   }
 });
 

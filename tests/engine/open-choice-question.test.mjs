@@ -1,0 +1,359 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { ENGINE, FIXTURES, agyEngine, codexEngine, freeze, freezePatch, opencodeEngine, readState, run as runScript, scratch, sharedPlugin, variantRoot, verb } from '../helpers.mjs';
+import { answerLines, choicePicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+import { gateBrief } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
+
+// An open product choice is asked in the terminal before the checkpoint it
+// waits at: its ways are the options, nothing is recommended, and what the
+// host's question tool has no place for is named in the question. Past it, or
+// beside a recommended stop, the checkpoint's own question is asked.
+
+const REVISE = path.join(FIXTURES, 'definitions/revise.yml');
+const OPTIONAL = path.join(FIXTURES, 'definitions/optional-step.yml');
+const GATE = 'review-approval';
+const QUESTION = 'Can a book that is lent out join the reading queue?';
+const NAME = 'choice-can-a-book-that-is-lent-a9f51352';
+const FORM = `Your choice: ${QUESTION} → Yes — it waits for its return | No`;
+const SECOND = 'Who may remove a book?';
+const SECOND_FORM = `Your choice: ${SECOND} → Its owner | Anyone`;
+const RECORDED = 'Recorded as your answer; the document then says it.';
+const EXPLAINS = 'Explains what each way changes and for whom, then asks this again. Nothing is recorded.';
+const LEFT = 'The choice is recorded as left open by you; a later step that needs it asks you.';
+const NOTHING = 'Nothing is recommended: each way is an answer, and this checkpoint is asked again after it.';
+const DETAILS = 'Type "details" for the full brief.';
+
+/** Each host's engine, the flags its question is asked with, and the labels of the call it prints. */
+const listed = call => call.questions[0].options.map(option => option.label);
+const HOSTS = {
+  claude: { engine: () => ENGINE, flags: ['--picker=rich'], labels: listed },
+  codex: { engine: codexEngine, flags: [], labels: listed },
+  copilot: { engine: () => path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs'), flags: [], labels: call => call.requestedSchema.properties.decision.oneOf.map(option => option.title.split(' — ')[0]) },
+  agy: { engine: agyEngine, flags: [], labels: call => call.questions[0].options },
+  opencode: { engine: opencodeEngine, flags: [], labels: listed },
+};
+const textOf = call => call.message ?? call.questions[0].question;
+
+function lands(run, patch, engine = ENGINE) {
+  const result = runScript(engine, ['write-state', `--state=${run.state}`], patch);
+  assert.equal(result.code, 0, result.stderr);
+  return result;
+}
+
+/** A run of the review loop at its first checkpoint, `risks` recorded on the draft and `review` on the review. */
+function atCheckpoint(t, risks = [FORM], review = {}) {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  lands(run, {
+    nodes: { draft: { status: 'completed', values: { needs_figures: false } }, figures: { status: 'skipped' }, 'side-note': { status: 'completed' }, review: { status: 'completed' } },
+    node_summaries: { draft: { summary: 'Drafted.', risks }, review: { summary: 'Reviewed the guide. It reads well.', ...review } },
+  });
+  return run;
+}
+
+/** The engine with a policy that holds a question for approval. */
+const QUESTIONS = sharedPlugin({ policy: fs.readFileSync(path.join(FIXTURES, 'policy/questions.json'), 'utf8') });
+
+/** A run at its closing checkpoint, one question held, with an option `recommended` or with no choice yet, and one choice open. */
+function heldAtClose(t, recommended) {
+  const run = scratch(t);
+  const send = patch => lands(run, patch, QUESTIONS.engine);
+  const question = {
+    id: 'choosing-choice', question: 'Which finish?', triage: { version: 1, class: 'approve', family: 'area-family' },
+    options: [{ id: 'a', label: 'A', ...(recommended ? { recommended } : {}) }, { id: 'b', label: 'B' }],
+  };
+  send(freezePatch({ definition: path.join(FIXTURES, 'definitions/held-closing.yml'), orchestrator: { options: { ceiling: 'advice' }, driver: { kind: 'dispatch', cwd: '/work' } } }).patch);
+  send({ nodes: { outline: { status: 'completed' } }, node_summaries: { outline: { summary: 'Outlined.' } } });
+  send({ nodes: { 'outline-approval': { status: 'completed' } }, node_summaries: { 'outline-approval': { decisions: [{ option: 'continue-past-outline' }] } } });
+  send({ nodes: { choosing: { status: 'running' } } });
+  send({ node_summaries: { choosing: { question_set: { questions: [question] } } } });
+  send({ nodes: { choosing: { status: 'completed', values: { wants_audit: false } }, audit: { status: 'skipped' } }, node_summaries: { choosing: { summary: 'Chose.', risks: [FORM] } } });
+  send({ nodes: { tidy: { status: 'completed' }, closing: { status: 'running' } }, node_summaries: { tidy: { summary: 'Tidied.' } } });
+  send({ orchestrator: { driver: { kind: 'terminal' } } });
+  return run;
+}
+
+/** What `--ask` prints at the checkpoint: the lines above the call, and the call. */
+function askedOn(run, { host = 'claude', flags = [], node = GATE } = {}) {
+  const { engine, flags: own } = HOSTS[host];
+  const result = runScript(engine(), ['gate-brief', `--state=${run.state}`, `--node=${node}`, '--ask', ...own, ...flags]);
+  assert.equal(result.code, 0, result.stderr);
+  const at = result.stdout.indexOf('\n\n{');
+  return { lines: result.stdout.slice(0, at).split('\n'), call: JSON.parse(result.stdout.slice(at + 2)) };
+}
+
+const askCall = (run, node = GATE) => `gate-brief --state=${run.state} --node=${node} --ask --picker=rich`;
+const lineFor = (asked, label, named = '') => {
+  const opening = `answer ${named}${JSON.stringify(label)}: `;
+  return asked.lines.find(line => line.startsWith(opening))?.slice(opening.length);
+};
+/** The JSON at the end of a printed answer line, as the writer takes it. */
+const patchIn = line => JSON.parse(line.slice(line.indexOf('{')));
+
+test('two, three and four ways fill each host\'s places in one order, none recommended, and the question names what got none', t => {
+  const table = {
+    claude: [['Yes', 'No', 'Ask me first', 'Go on without choosing'], ['A', 'B', 'C', 'Ask me first'], ['A', 'B', 'C', 'D']],
+    codex: [['Yes', 'No', 'Ask me first'], ['A', 'B', 'C'], ['A', 'B', 'C']],
+    copilot: [['Yes', 'No', 'Ask me first', 'Go on without choosing'], ['A', 'B', 'C', 'Ask me first', 'Go on without choosing'], ['A', 'B', 'C', 'D', 'Ask me first', 'Go on without choosing']],
+  };
+  const all = [['Yes', 'No'], ['A', 'B', 'C'], ['A', 'B', 'C', 'D']].map(ways => [...ways, 'Ask me first', 'Go on without choosing']);
+  const runs = [FORM, 'Your choice: Which? → A | B | C (recommended)', 'Your choice: Which? → A | B | C | D'].map(form => atCheckpoint(t, [form]));
+  for (const host of Object.keys(HOSTS)) {
+    for (const [index, run] of runs.entries()) {
+      const { call } = askedOn(run, { host });
+      const shown = (table[host] ?? table.copilot)[index];
+      assert.deepEqual(HOSTS[host].labels(call), shown, `${host}, ${index + 2} ways`);
+      assert.doesNotMatch(JSON.stringify(call), /\(Recommended\)|"default"/);
+      const rest = [...all[index].slice(shown.length), 'Send back with notes', 'Abandon'];
+      const named = host === 'codex'
+        ? `Also offered, not listed: ${rest.join('; ')} — choose None of the above and name one in its note to take it.\nFor the full brief, choose None of the above and write "details" in its note.`
+        : `Also offered, not listed: ${rest.join(', ')}; name one to choose it. ${DETAILS}`;
+      assert.ok(textOf(call).includes(`\n${named}`), `${host}: ${textOf(call)}`);
+    }
+  }
+
+  const [run] = runs;
+  const { call, lines } = askedOn(run);
+  assert.equal(call.questions[0].header, 'Choice');
+  assert.deepEqual(call.questions[0].options.map(option => option.description), ['it waits for its return', RECORDED, EXPLAINS, `Runs publish next. ${LEFT}`]);
+  assert.deepEqual(call.questions[0].question.split('\n'), [
+    'Done: Reviewed the guide.', NOTHING, QUESTION, `Also offered, not listed: Send back with notes, Abandon; name one to choose it. ${DETAILS}`,
+  ].toSpliced(1, 0, ...call.questions[0].question.split('\n').filter(line => line.startsWith('Review: '))));
+  assert.equal(askedOn(run, { host: 'copilot' }).call.requestedSchema.properties.decision.title, 'Choice');
+  assert.equal(lines.at(-1), 'answer typed: the person\'s own words — a listed or named option is that option; "details" is More details; anything else answers the choice: record it with "words" in place of "way"');
+
+  // Every printed call is taken by the writer as printed, and the checkpoint is then asked as usual.
+  for (const [label, named, check] of [
+    ['No', '', asked => assert.match(asked.call.questions[0].question, /Publish the draft\?/)],
+    ['Go on without choosing', '', null],
+    ['Abandon', 'named ', null],
+  ]) {
+    const each = atCheckpoint(t);
+    const line = lineFor(askedOn(each), label, named);
+    assert.match(line, /^record it through write-state --next: \{/);
+    lands(each, patchIn(line));
+    if (check) check(askedOn(each));
+    else assert.equal(readState(each).workflow.nodes[GATE].status, 'completed');
+    assert.equal(readState(each).node_summaries[GATE].decisions.some(item => item.left_open === true), label.startsWith('Go on'));
+  }
+  const note = lineFor(askedOn(run), 'Send back with notes', 'named ');
+  assert.equal(note, `ask its note before anything is written, as this prints it — ${askCall(run)} --note=send-back`);
+  for (const host of Object.keys(HOSTS)) {
+    const noted = runScript(HOSTS[host].engine(), ['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--ask', ...HOSTS[host].flags, '--note=send-back']);
+    assert.equal(noted.code, 0, `${host}: ${noted.stderr}`);
+    assert.match(noted.stdout, /What should change\?/);
+  }
+});
+
+test('with two open choices the first is asked and the second named; the answer is said and the second is asked next', t => {
+  const run = atCheckpoint(t, [FORM, SECOND_FORM]);
+  const first = askedOn(run);
+  const text = first.call.questions[0].question;
+  assert.ok(text.includes(`\n2 choices are open and this is the first. Then: "${SECOND}"\n${NOTHING}\n${QUESTION}\n`), text);
+  lands(run, patchIn(lineFor(first, 'Yes')));
+  const next = askedOn(run).call.questions[0];
+  assert.deepEqual(next.options.map(option => option.label).slice(0, 2), ['Its owner', 'Anyone']);
+  assert.ok(next.question.includes(`\nYou chose: ${QUESTION} Yes\n`), next.question);
+  assert.doesNotMatch(next.question, /choices are open/);
+
+  // A checkpoint that passes by itself says so.
+  const doc = { ...readState(run), node_summaries: { draft: { summary: 'Drafted.', risks: [FORM] }, review: { summary: 'Reviewed.' } } };
+  doc.orchestrator = { ...doc.orchestrator, options: { ...doc.orchestrator.options, workflow_config: { auto_continue: [GATE] } } };
+  const { picker } = gateBrief({ state: run.state, node: GATE, form: 'json', doc });
+  assert.ok(picker.question.includes('\nNothing is recommended: each way is an answer, and the run goes on by itself after it when nothing else is open.\n'), picker.question);
+});
+
+test('several ways on ask which one after the choice, and a checkpoint with none offers no going past', t => {
+  const run = scratch(t);
+  freeze(run, { definition: OPTIONAL });
+  lands(run, { nodes: { specification: { status: 'completed' } }, node_summaries: { specification: { summary: 'Specified.', risks: [FORM] } } });
+  const node = 'specification-approval';
+  const asked = askedOn(run, { node });
+  const past = asked.call.questions[0].options.at(-1);
+  assert.deepEqual([past.label, past.description], ['Go on without choosing', 'Asks which way on next. The choice is then recorded as left open by you.']);
+  assert.equal(lineFor(asked, past.label), `not recorded yet — run ${askCall(run, node)} --choices=past and ask what it prints`);
+  const json = JSON.parse(verb(['gate-brief', `--state=${run.state}`, `--node=${node}`, '--json']).stdout);
+  assert.equal(json.options.at(-1).id, `${NAME}/go-on`);
+  const ways = askedOn(run, { node, flags: ['--choices=past'] });
+  assert.ok(ways.call.questions[0].question.includes(`Stays open if you go on: "${QUESTION}"`));
+  assert.match(ways.lines[1], /record it through write-state --next: /);
+  assert.match(ways.lines.at(-1), /^answer typed "details": .* --details --choices=past prints/, 'four options leave no place for More details');
+
+  // A way on that takes a direction is asked for it next, and the round with a fixed note sends that note.
+  const marking = choicePicker({
+    ask: 'Which direction?', headline: null, closed: [], review: [], recommended: { option: null, reason: 'a product choice is still open' }, directions: { roles: { mark: 'choose', more: 'others' } },
+    options: [{ id: 'choose', label: 'Build on it', effect: 'continue', consequence: 'Runs brief next.' }, { id: 'others', label: 'Show others', effect: 'revise', suggestions: [{ note: 'Draw others' }] }],
+  }, 'rich', { choices: [{ choice: NAME, question: QUESTION, ways: [{ id: 'way-1', way: 'Yes' }, { id: 'way-2', way: 'No' }] }], past: 'CALL --choices=past', explained: 'CALL --choices=explained' });
+  const said = answerLines(marking, { gate: GATE, noteCall: id => id, detailsAsk: true });
+  assert.equal(said[3], 'answer "Go on without choosing": not recorded yet — run CALL --choices=past and ask what it prints');
+  assert.equal(said[4], 'answer named "Show others": record it through gate-revise --option=others with the patch file holding {"note":"Draw others"}; no note is asked');
+
+  // The closing checkpoint asks first too, and has no way on while a held question has no choice yet.
+  for (const [recommended, last] of [[true, 'Go on without choosing'], [false, 'Ask me first']]) {
+    const held = heldAtClose(t, recommended);
+    const result = runScript(QUESTIONS.engine, ['gate-brief', `--state=${held.state}`, '--node=held-approval', '--json']);
+    assert.equal(result.code, 0, result.stderr);
+    const picker = JSON.parse(result.stdout);
+    assert.deepEqual([picker.header, picker.options[0].label, picker.options.at(-1).label], ['Choice', 'Yes', last]);
+    assert.ok(picker.question.includes('Also offered, not listed: Revise choosing, Stop'), picker.question);
+    if (recommended) assert.deepEqual([picker.options.at(-1).id, picker.options.at(-1).description], ['continue', `Approves 1 held choice, then finishes the run. ${LEFT}`]);
+  }
+});
+
+test('the explanation is put into the question once and its file deleted; past asks the checkpoint; ask asks beside a stop; with nothing open the flag does nothing', t => {
+  const run = atCheckpoint(t, [FORM, SECOND_FORM]);
+  const patch = path.join(run.dir, '.state-patch.json');
+  const line = lineFor(askedOn(run), 'Ask me first');
+  assert.equal(line, 'never recorded — write {"explanation": "<what each way changes and for whom, and what the document says, in a few plain sentences>"} to the patch file — '
+    + 'say which way the document leans to when it says so, and recommend none of your own, '
+    + `then run ${askCall(run)} --choices=explained --patch-file=${patch} and ask what it prints`);
+  const before = fs.readFileSync(run.state, 'utf8');
+  fs.writeFileSync(patch, JSON.stringify({ explanation: 'Yes lets a reader wait.\nNo hides the book.' }));
+  const explained = askedOn(run, { flags: ['--choices=explained', `--patch-file=${patch}`] });
+  assert.ok(explained.call.questions[0].question.includes('\nAbout this choice: Yes lets a reader wait. No hides the book.\n2 choices are open'), explained.call.questions[0].question);
+  assert.equal(explained.call.questions[0].options[2].label, 'Ask me first', 'it may be asked again');
+  assert.equal(fs.existsSync(patch), false);
+  assert.equal(fs.readFileSync(run.state, 'utf8'), before, 'nothing is recorded');
+  // However long, the explanation leaves the question whole within what the host draws.
+  fs.writeFileSync(patch, JSON.stringify({ explanation: 'A reader waits for the book. '.repeat(120) }));
+  const long = askedOn(run, { flags: ['--choices=explained', `--patch-file=${patch}`] }).call.questions[0].question;
+  assert.ok(long.length <= 1800 && long.includes(`\n${QUESTION}\n`) && long.startsWith('Done: '), String(long.length));
+
+  const past = askedOn(run, { flags: ['--choices=past'] });
+  const text = past.call.questions[0].question;
+  assert.ok(text.includes(`\nStays open if you go on: "${QUESTION}"\nStays open if you go on: "${SECOND}"\n`), text);
+  assert.ok(text.includes('Publish the draft?'));
+  assert.ok(past.call.questions[0].options.every(option => !option.label.includes('Recommended')));
+  assert.match(lineFor(past, 'More details'), / --ask --picker=rich --details --choices=past prints/);
+  lands(run, patchIn(past.lines.find(each => each.includes('publish-draft'))));
+  assert.equal(readState(run).node_summaries[GATE].decisions.filter(item => item.left_open).length, 2);
+
+  const stopping = atCheckpoint(t, [FORM, 'recommend stop: no reader asked']);
+  const beside = askedOn(stopping);
+  assert.ok(beside.call.questions[0].question.includes(`Open choice, asked if you go on: "${QUESTION}"`));
+  assert.match(beside.call.questions[0].options[0].label, /^Abandon \(Recommended\)$/);
+  const on = beside.call.questions[0].options[1].label;
+  assert.equal(lineFor(beside, on), `not recorded yet — run ${askCall(stopping)} --choices=ask and ask what it prints`);
+  const asked = askedOn(stopping, { flags: ['--choices=ask'] });
+  assert.deepEqual(listed(asked.call), ['Yes', 'No', 'Ask me first', 'Go on without choosing']);
+  assert.match(lineFor(asked, 'Go on without choosing'), /^record it through write-state --next: /);
+  const gone = askedOn(stopping, { flags: ['--choices=past'] });
+  assert.match(gone.lines.find(each => each.includes('publish-draft')), /record it through write-state --next: /);
+  assert.ok(listed(gone.call).every(label => !label.includes('Recommended')));
+  // Copilot's tool returns ids, and here too the way on is no answer yet.
+  assert.ok(askedOn(stopping, { host: 'copilot' }).lines.some(each => each.includes('--ask --choices=ask and ask what it prints')));
+
+  const plain = atCheckpoint(t, ['open: thin corpus']);
+  const usual = askedOn(plain);
+  for (const flag of ['ask', 'past']) assert.deepEqual(askedOn(plain, { flags: [`--choices=${flag}`] }), usual);
+  assert.doesNotMatch(JSON.stringify(usual), /choice-|--choices/);
+
+  const usage = (flags, file = null) => {
+    if (file !== null) fs.writeFileSync(path.join(plain.dir, '.state-patch.json'), file);
+    const result = verb(['gate-brief', `--state=${plain.state}`, `--node=${GATE}`, ...flags]);
+    assert.equal(result.code, 2, `${flags.join(' ')}: ${result.stdout}`);
+    assert.match(result.stderr, /^usage: gate-brief/);
+  };
+  const named = `--patch-file=${path.join(plain.dir, '.state-patch.json')}`;
+  usage(['--ask', '--choices=later']);
+  usage(['--choices=ask']);
+  usage(['--oneline', '--choices=ask']);
+  usage(['--ask', '--choices=explained']);
+  usage(['--ask', '--choices=ask', named], '{"explanation": "Words."}');
+  usage(['--ask', '--choices=explained', named], '{"explanations": {}}');
+  usage(['--ask', '--choices=explained', named], '{"explanation": "  "}');
+  for (const form of ['--json', '--checkpoint', '--request']) {
+    assert.equal(verb(['gate-brief', `--state=${plain.state}`, `--node=${GATE}`, form, '--choices=ask']).code, 0, form);
+  }
+});
+
+test('an explanation the question has no room for is shortened, and the session is told how much was left out', t => {
+  const run = atCheckpoint(t);
+  const patch = path.join(run.dir, '.state-patch.json');
+  const sentences = count => Array.from({ length: count }, (_, i) => `Sentence ${i + 1} says what one of the ways changes and for whom it does so.`).join(' ');
+  const explained = (text, host = 'claude', form = '--ask') => {
+    fs.writeFileSync(patch, JSON.stringify({ explanation: text }));
+    const { engine, flags } = HOSTS[host];
+    const result = runScript(engine(), ['gate-brief', `--state=${run.state}`, `--node=${GATE}`, form, ...(form === '--json' ? ['--picker=rich'] : flags), '--choices=explained', `--patch-file=${patch}`]);
+    assert.equal(result.code, 0, result.stderr);
+    return result;
+  };
+  const note = shown => `explanation-shortened: the question shows ${shown} of your explanation and does not say so; `
+    + 'to show all of it, write a shorter explanation to the patch file and run this call again before you ask';
+  const shownIn = text => [...text.matchAll(/Sentence (\d+) says/g)].length;
+
+  const cut = explained(sentences(30));
+  const shown = shownIn(cut.stdout);
+  assert.ok(shown > 0 && shown < 30, String(shown));
+  assert.equal(cut.stderr, `warning: ${note(`${shown} of the 30 sentences`)}\n`);
+  assert.doesNotMatch(cut.stdout, /explanation-shortened|shows \d+ of/, 'the question and the call above it say nothing of it');
+
+  const data = JSON.parse(explained(sentences(30), 'claude', '--json').stdout);
+  assert.deepEqual(data.warnings, [note(`${shown} of the 30 sentences`)]);
+  assert.equal(shownIn(data.question), shown);
+  // One sentence that alone is too long is cut at a word.
+  assert.equal(explained(`${'very '.repeat(600)}long.`).stderr, `warning: ${note('only the start of the first sentence')}\n`);
+
+  assert.equal(explained('Yes lets a reader wait. No hides the book.').stderr, '', 'nothing was cut');
+  for (const host of ['codex', 'copilot', 'agy', 'opencode']) {
+    const whole = explained(sentences(30), host);
+    assert.equal(shownIn(whole.stdout), 30, host);
+    assert.equal(whole.stderr, '', host);
+  }
+});
+
+test('an advised revise is the run\'s suggestion, a withheld way on says why, and "details" opens the full brief with the choice still asked', t => {
+  const run = atCheckpoint(t, [FORM], { recommends: { option: 'send-back', reason: 'The intro is missing' } });
+  const asked = askedOn(run).call.questions[0];
+  assert.ok(asked.question.includes(`\nThe run suggests "Send back with notes": The intro is missing\n${NOTHING}`), asked.question);
+  assert.doesNotMatch(JSON.stringify(asked), /\(Recommended\)/);
+  const withheld = atCheckpoint(t, [FORM], { recommends: { option: null, reason: 'Nobody read it aloud' } });
+  assert.ok(askedOn(withheld).call.questions[0].question.includes('\nThe run recommends nothing here: Nobody read it aloud\n'));
+
+  const details = askedOn(run, { flags: ['--details'] });
+  const text = details.call.questions[0].question;
+  assert.ok(text.includes('Drafted.') && text.includes('It reads well.'), text);
+  assert.ok(text.includes(`${NOTHING}\n${QUESTION}\nAlso offered, not listed: Send back with notes, Abandon; name one to choose it.`), text);
+  assert.doesNotMatch(text, /Type "details"/);
+  assert.deepEqual(listed(details.call), ['Yes', 'No', 'Ask me first', 'Go on without choosing']);
+  const brief = verb(['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--details']);
+  assert.match(brief.stdout, /Drafted\./);
+});
+
+test('on Copilot the checkpoint\'s own brief says what each answer records, as --ask does, only where an id is no checkpoint answer', t => {
+  const briefed = run => {
+    const result = runScript(HOSTS.copilot.engine(), ['node-brief', `--state=${run.state}`, `--node=${GATE}`]);
+    assert.equal(result.code, 0, result.stderr);
+    const text = result.stdout.replace(/\r\n/g, '\n');
+    return { lines: text.split('\n').filter(line => line.startsWith('answer ')), call: JSON.parse(text.slice(text.indexOf('\n\n{') + 2)) };
+  };
+  for (const risks of [[FORM], [FORM, 'recommend stop: no reader asked']]) {
+    const run = atCheckpoint(t, risks);
+    const asked = askedOn(run, { host: 'copilot' });
+    const { lines, call } = briefed(run);
+    assert.deepEqual(lines, asked.lines.filter(line => line.startsWith('answer ')));
+    assert.ok(lines.length > 3, lines.join('\n'));
+    assert.deepEqual(call, asked.call);
+  }
+  const run = atCheckpoint(t);
+  lands(run, patchIn(briefed(run).lines.find(line => line.startsWith('answer "No": '))));
+  assert.deepEqual(briefed(run).lines, [], 'the checkpoint\'s own question needs none');
+});
+
+test('going past one open choice speaks of it, and going past several says how many stay open', () => {
+  const checkpoint = on => ({
+    ask: 'Approve?', headline: null, closed: [], review: [], recommended: { option: null, reason: 'a product choice is still open' },
+    options: on.map(id => ({ id, label: id, effect: 'continue', consequence: 'Runs the next step.' })),
+  });
+  const one = { choice: NAME, question: QUESTION, ways: [{ id: 'way-1', way: 'Yes' }, { id: 'way-2', way: 'No' }] };
+  const two = [one, { choice: 'choice-who-may-remove', question: SECOND, ways: [{ id: 'way-1', way: 'Its owner' }, { id: 'way-2', way: 'Anyone' }] }];
+  const pastOf = (on, choices) => choicePicker(checkpoint(on), 'rich', { choices, past: 'CALL --choices=past', explained: 'CALL --choices=explained' })
+    .options.find(option => option.label === 'Go on without choosing').description;
+  assert.equal(pastOf(['approve'], [one]), `Runs the next step. ${LEFT}`);
+  assert.equal(pastOf(['approve'], two), 'Runs the next step. The 2 open choices are recorded as left open by you; a later step that needs one asks you.');
+  assert.equal(pastOf(['approve', 'approve-fast'], [one]), 'Asks which way on next. The choice is then recorded as left open by you.');
+  assert.equal(pastOf(['approve', 'approve-fast'], two), 'Asks which way on next. The 2 open choices are then recorded as left open by you.');
+});

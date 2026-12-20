@@ -88,20 +88,19 @@ const INDEX_IMPORT = /(?:^|\s)@\.maister\/docs\/INDEX\.md(?=\s|$)/m;
  * The mockup studio's grounding pack, relative to the project root. It sits
  * under the docs directory but outside the index, so the docs list never names
  * it, and a delegate that meets its files while searching the code reads them
- * as project docs a change has to keep true. They are not: the studio's
- * `--ground` rebuilds the pack from the sources it records, and a development
- * run does that once, at finalization, when its change touched one. So when a
- * project has a pack, and the run's workflow declares that it changes code, the
- * block says so in one line: a run that changes no code makes no edit the line
- * could keep off the pack.
+ * as project docs a change has to keep true. They are not: the studio draws the
+ * pack from the sources it records, in a mockup turn that needs a page or with
+ * `--ground`, and no other step of a run does. So when a project has a pack, and
+ * the run's workflow declares that it changes code, the block says so in one
+ * line: a run that changes no code makes no edit the line could keep off the pack.
  */
 const GROUNDING_PACK = path.join('.maister', 'docs', 'design-context');
 
 /** The one line the block carries for a project's grounding pack, at its absolute path. */
 export function groundingPackLine(pack) {
   return `grounding pack (not this change's to edit): ${pack} — the mockup studio's picture of the product's look, `
-    + 'rebuilt only from the sources it records by the studio\'s --ground, which a development run runs once, at finalization, '
-    + 'when its change touched one of them. No gap, scope question, requirement, task group or edit names a file under it, '
+    + 'drawn only from the sources it records, by a mockup turn that needs a page or by the studio\'s --ground, '
+    + 'so a change that leaves it out of date is finished without it. No gap, scope question, requirement, task group or edit names a file under it, '
     + 'and no step runs --ground: the change edits the product\'s own sources. The task folder\'s analysis/design-context/ '
     + '(mockups and design intent) is a different folder and is read as before';
 }
@@ -153,9 +152,10 @@ function quoted(file) {
   return /\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file;
 }
 
-const CONTRACT = 'summary contract: open every markdown artifact you write with ## TL;DR (at most 5 lines, conclusions in plain words), '
+const CONTRACT = 'summary contract: open every markdown artifact you write with ## TL;DR (at most 5 lines; The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out.), '
   + '## Key Decisions (- what you settled — what settles it; a recommendation goes in the TL;DR, never here) and ## Open Questions / Risks (- what could go wrong and for whom in one plain sentence, then the technical detail → what would change, or the later step of this run that settles it), omitting an empty section; '
-  + 'a risk that waits on a choice is written to the reader ("you have not yet chosen…") and never names a role as the one who decides; '
+  + 'a product choice you could not settle, one that changes what people get or who may do something, is written "- Your choice: <question>? → <way> | <way>", each way optionally "<way> — <what it brings>"; '
+  + 'a risk never names a role as the one who decides; '
   + `the full contract is § 7 of ${PATTERNS}`;
 
 const UNKNOWN = 'companions: unknown — the definition this run froze cannot be re-read';

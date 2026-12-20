@@ -5719,7 +5719,7 @@
       "brief-approval": {
         "checkpoint": {
           "approves": [],
-          "ask": "Approve the brief and the screens?",
+          "ask": "Approve the product brief?",
           "closed": [
             {
               "headline": "Done.",
@@ -5920,7 +5920,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Approve the brief and the screens?"
+        "question": "Approve the product brief?"
       },
       "direction-approval": {
         "checkpoint": {
@@ -6297,7 +6297,7 @@
       "brief-approval": {
         "checkpoint": {
           "approves": [],
-          "ask": "Approve the brief and the screens?",
+          "ask": "Approve the product brief?",
           "closed": [
             {
               "headline": "Done.",
@@ -6498,7 +6498,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Approve the brief and the screens?"
+        "question": "Approve the product brief?"
       },
       "direction-approval": {
         "checkpoint": {
@@ -6896,7 +6896,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Done: Done.\nNext: Completion\nReview: analysis/alternatives.md (HTML: alternatives.html), outputs/delivery-scope.yml, analysis/decision-areas.json\nYou made 1 choice.\nApprove the brief and the screens? Type \"details\" for the full brief."
+        "question": "Done: Done.\nNext: Completion\nReview: analysis/alternatives.md (HTML: alternatives.html), outputs/delivery-scope.yml, analysis/decision-areas.json\nYou made 1 choice.\nApprove the product brief? Type \"details\" for the full brief."
       },
       "direction-approval": {
         "header": "Direction",
@@ -7243,7 +7243,7 @@
       "findings-approval": {
         "checkpoint": {
           "approves": [],
-          "ask": "Approve the research findings?",
+          "ask": "Approve the research report?",
           "closed": [
             {
               "headline": "Done.",
@@ -7357,12 +7357,12 @@
             "label": "Stop here"
           }
         ],
-        "question": "Approve the research findings?"
+        "question": "Approve the research report?"
       },
       "foundation-approval": {
         "checkpoint": {
           "approves": [],
-          "ask": "Approve the research foundation?",
+          "ask": "Approve the research report and choose what comes next?",
           "closed": [
             {
               "headline": "Done.",
@@ -7559,7 +7559,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Approve the research foundation?"
+        "question": "Approve the research report and choose what comes next?"
       }
     },
     "reached": [
@@ -7854,7 +7854,7 @@
       "findings-approval": {
         "checkpoint": {
           "approves": [],
-          "ask": "Approve the research findings?",
+          "ask": "Approve the research report?",
           "closed": [
             {
               "headline": "Done.",
@@ -7968,12 +7968,12 @@
             "label": "Stop here"
           }
         ],
-        "question": "Approve the research findings?"
+        "question": "Approve the research report?"
       },
       "foundation-approval": {
         "checkpoint": {
           "approves": [],
-          "ask": "Approve the research foundation?",
+          "ask": "Approve the research report and choose what comes next?",
           "closed": [
             {
               "headline": "Done.",
@@ -8170,7 +8170,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Approve the research foundation?"
+        "question": "Approve the research report and choose what comes next?"
       }
     },
     "reached": [
@@ -8257,7 +8257,7 @@
             "label": "More details"
           }
         ],
-        "question": "Done: Done.\nNext: Solution brainstorming\nApprove the research findings?"
+        "question": "Done: Done.\nNext: Solution brainstorming\nApprove the research report?"
       },
       "foundation-approval": {
         "header": "Research",
@@ -8283,7 +8283,7 @@
             "label": "Revise the research"
           }
         ],
-        "question": "Done: Done.\nNext (continue to brainstorming): Solution brainstorming\nNext (continue to the design, skip brainstorming): High-level design (skipping Solution brainstorming and Solution convergence)\nNext (continue to final summary): Final summary (skipping Solution brainstorming, Solution convergence and High-level design)\nApprove the research foundation? Type \"details\" for the full brief. Also offered, not listed: Stop here (stop-research); name one to choose it."
+        "question": "Done: Done.\nNext (continue to brainstorming): Solution brainstorming\nNext (continue to the design, skip brainstorming): High-level design (skipping Solution brainstorming and Solution convergence)\nNext (continue to final summary): Final summary (skipping Solution brainstorming, Solution convergence and High-level design)\nApprove the research report and choose what comes next? Type \"details\" for the full brief. Also offered, not listed: Stop here (stop-research); name one to choose it."
       }
     },
     "reached": [

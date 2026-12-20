@@ -8,15 +8,115 @@ in flight.
 
 ### What's new
 
+- **A run started without a title is refused at its first write.** The engine says to send the task's
+  title and description, and writes nothing, instead of starting a run a driver cannot list.
+- **An open product choice is asked before anything recommends approval.** A checkpoint offers each
+  way, "Ask me first" and "Go on without choosing"; your answer goes into the document, then the
+  checkpoint asks for approval.
+- **A choice you answered inside a step is not asked again at the checkpoint.** It counts when the
+  step asked it under the choice's name, in its words, or when your answer names one of its ways; the
+  checkpoint then recommends as the step did, and a document that still marks it gets one warning.
+- **Every checkpoint with a document tells a driver its opening and what it leaves out,** the gap
+  analysis and the other analysis checkpoints included.
+- **A choice you leave open stays visible.** It is recorded as left open, is not asked again at later
+  checkpoints, and a later step that needs it asks you.
+- **Design rules nobody asked you about are no longer adopted by approving the brief.** Each one is
+  asked.
+- **An answer that changes finished work suggests redoing it.** The checkpoint recommends its revise
+  with your answer ready as the note.
+- **Documents open with what you get.** The first sentence is plain and makes sense alone, and a
+  "Left out:" line says what is not covered.
+- **A document that opens with code names is mended once.** The run prints one warning, asks for one
+  correction and goes on. Your own workflow can ask for the same check with `document_kinds`.
+- **An explainer shows the question it answers**, and each of its figures can be read alone.
+- **The research and brief checkpoints say which document you approve.**
+- **Suggested notes are never cut.**
+- **For drivers: interface 3.9.** A gate request may carry `opening`, `first_risk`, `left_out` and
+  `choices`, and is answered with `option: choices` and `picks` or `ask_first`; `picks` may also come
+  beside another option, and the write takes them apart. A summary risk may carry `ways`, `choice`,
+  `answer` and `left_open`; a checkpoint may carry `picks`; a gate's entry may carry `asked_again`;
+  the subject kinds add `report`, read ahead of `brief`; a definition may hold `document_kinds`;
+  `gate-brief` and `gate-request` take `--choices`, `resume-check` adds `choices_owed`, and the names
+  `state-choice-unknown`, `state-choices-answer-in-patch` and `document-opening` are new. No key
+  changes its shape.
+- **After a clickable round, the question and the gallery agree on what changed.** A screen that only
+  took the clickable page's styling is no longer marked "Changed", and the question names each
+  screen that does differ from the version it was made from.
+- **Every drawn direction says how many screens it has.** The recommended row of the direction
+  question now has its count, and a long description no longer pushes the count out of a row.
+- **Questions no longer count the pictures taken and copied.** Nothing is said when every mockup
+  screen has its picture; when some have none, a risk says how many, why and how to take them.
+- **A direction's gallery card describes the direction.** The card shows the direction's own line, on
+  a clickable version too, never a note on what the drawing assumed, and its title is shown whole.
+- **The recommended answer to a design rule shows its pro and con.** It reads like the other answers,
+  then says why it is recommended.
+- **The brief and the design decisions have real page titles.** A page whose document opens on its
+  summary is titled by its name, such as "Product brief", instead of "TL;DR".
+- **The product explainer links the clickable page.** When the chosen direction can be clicked
+  through, the explainer names that page and links it.
+- **For drivers: interface 3.7.** An option of a mockup version's `areas` may carry `line`, the one
+  line saying what it is.
 - **A driven gate says how to end the turn.** Once a run suspends at a gate, the engine's last two
   lines are an instruction to end the turn now and the exact line to end it on,
   `GATE-PENDING: <node>`, so there is nothing to look up.
+- **A requirement the browser checks find unmet no longer reads as met.** The browser checks now
+  record what they found for each requirement they exercised, and the run's one list of requirement
+  results follows: the requirement turns open, names the step that found it, and is met again once
+  that step passes it. For drivers: interface 3.7 adds `step` on an entry of `requirement_results`
+  and `requirements_checked` on a later step's summary. `met` and `open` mean what they did, but the
+  list now holds the latest result, so it can change after the verification has closed, and an open
+  entry may name a `step` with no `finding`.
+- **Every recorded requirement says which part of the specification it belongs to.** A requirement
+  or story the reviewer lists without its heading now takes it from the specification, so the
+  results can always be shown grouped.
+- **What an open note on a met requirement means is written down.** A finding names the
+  requirements it bears on, not those it leaves open, so a note may stand on a requirement that is
+  met. Only the requirement's own entry says what leaves it open. For drivers: the interface file
+  says so in `refs_note`, beside the requirement results.
+- **An answer you give inside a step is recorded once.** A run could write the same answer twice,
+  the first time under names nothing reads. Such a write is now refused with the names to use, and a
+  run that already holds both copies keeps the right one the next time its answers are written.
+- **Every answer you give is recorded with its time.** A checkpoint's final answer and the answers
+  inside a step now carry when they were given, as an answer that sent the run back already did. An
+  answer written again keeps its first time, and an answer a driver brings keeps the driver's.
+- **A run starts without reading its workflow's files first.** Starting a run told the session to
+  look in the workflow's text for values to record up front, which no run needs; that step is
+  gone, and a research run records its question and type in its first step.
 - **Closing a run with nothing held for approval is no longer an error.** The closing checkpoint's
   brief prints one line saying nothing is held and the run closes as usual, and the step carries on.
 - **The safety guard on subagents no longer blocks text that only mentions a guarded command.**
   A heredoc's body, a search pattern or a commit message that names `git reset --hard` or `rm -rf`
   passes; the command itself is still blocked however it is run, through `bash -c`, a chain, a
   pipe into `xargs`, `find -exec` or a command substitution.
+- **A step shows which context it records, and in what form.** The write a step closes with now lists
+  each context key it records, in its place and with its shape, so a session no longer looks them
+  up; your own workflow can list its keys under a step's `context` in `brief:`. For drivers:
+  interface 3.8 adds `grammar.brief_keys` and `state.context_keys`, and no key changes its shape.
+- **A development run no longer redraws your mockup reference pages at its end.** When the change
+  leaves some out of date, the closing message names them in one line, and the next mockup that
+  changes one of those screens draws its page again.
+- **A change to logic alone no longer makes a mockup reference page out of date.** A page records
+  only the files whose markup, copy or style it shows; a pack you already have picks this up page
+  by page, as each is next drawn.
+- **A wrongly written tokens file no longer redraws all your mockup reference pages.** When the tokens
+  and app shell are drawn again to see whether they changed, a record of them that cannot be read
+  is now sent back for correction instead of counting as a change, and a pack that holds no earlier
+  record takes the new one and goes on.
+- **A change to your theme file redraws the reference pages only when a value really changed.** The
+  token values and the app shell are now compared apart, each only when its own files changed, so
+  adding an animation to a Tailwind config no longer redraws every page. A pack you already have is
+  not redrawn for this: its next check records both, and says so when it had nothing to compare.
+- **A mockup turn redraws the reference pages of the screens it changes, and no others.** Pages that
+  only share a changed component with one of them are marked out of date instead, and drawn when a
+  mockup changes them or when you run `/maister:mockup-studio --ground`.
+- **`/maister:mockup-studio --ground --yes` no longer redraws every page when your tokens or app shell
+  changed.** It draws the pages whose own files changed, marks the others out of date and says how
+  many. Every page is redrawn only when you choose it, or with `--all`.
+- **For drivers: interface 3.8.** The grounding pack's `frame` gains `values_hash` and `shell_hash`,
+  a reference may carry `stale_sources`, and `last_build` may carry `frame_compared`, the parts of
+  the frame that were compared; `frame: same` with that list empty means there was nothing to
+  compare with. `ground-status` adds the reason `page-stale` and prints `stale_sources`. Packs
+  sealed before still read.
 - **Finding ids have a stated length limit.** The spec auditor and the verifier keep each finding's
   id within the characters its question id leaves, and a list with an id too long is refused naming
   the id, its length and the limit.
@@ -27,6 +127,22 @@ in flight.
   after a compaction, and the line names the call that prints it on demand.
 - **The freeze shows the exact run path.** A run frozen outside its dated folder is refused with
   the `--state` path to use, today's date filled in, and the workflow guide spells that path out.
+- **A run's commit no longer carries an unfinished copy of the run.** A run is now recorded finished
+  before any commit is made or offered, so a later checkout does not show it as still going. For
+  drivers: in a dispatched run the state reads finished before the close-out is published, and the
+  commit, the close-out and the closing marker come in one turn; a finished state alone does not
+  mean the close-out was sent.
+- **Closing a run warns about a commit made too early.** When the last commit holds the run's state
+  as unfinished, the close names the file to commit again.
+- **A driver decides whether a run's files are committed.** When a driver tells the run not to commit
+  its state file or its task folder, the run leaves them out of every commit; a run in the terminal
+  closes as before.
+- **For drivers: a close-out summary may hold quotation marks.** The shared library's new
+  `messageField` writes a message's summary, reason, detail or note with its quotes and brackets and
+  reads it back exactly as written; a driver that publishes through it no longer has to ask for a
+  reworded summary.
+- **`/maister:update-branch` keeps an unfinished run's state out of the merge commit** when it picks
+  up a merge already in progress in which that file was staged.
 
 - **Printing a section of the plugin's rules fails less.** Every call the plugin shows quotes
   `--at` in single quotes, and no heading the plugin cites holds a backtick or an apostrophe, so

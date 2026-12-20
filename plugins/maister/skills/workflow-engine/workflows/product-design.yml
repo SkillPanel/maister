@@ -166,7 +166,7 @@ display:
     specification:      "Feature specification"
     screens:            "Final screens"
     brief:              "Product brief and delivery scope"
-    brief-approval:     "Approve the brief and the screens"
+    brief-approval:     "Approve the product brief"
     completion:         "Completion"
   option_labels:
     problem-approval:
@@ -205,6 +205,16 @@ html_companions:
   specification: [spec]
   brief: [brief]
 
+# How a closing write checks each step's documents: `document` its opening and its open items,
+# `note` its opening only. Read beside the graph, not part of it: the block moves no graph hash.
+document_kinds:
+  intake: {scope: document}
+  problem: {problem_statement: document, personas: document}
+  alternatives: {alternatives: document}
+  convergence: {decisions: document}
+  specification: {spec: document}
+  brief: {brief: document}
+
 # What each node's brief prints beside its prose: a file it may leave unwritten,
 # its recovery budget, the agents it always dispatches and the continue an input
 # recommends. Read beside the graph, not part of it: the block moves no graph hash.
@@ -221,6 +231,14 @@ brief:
       work_context: "No context pack was named, or it could not be read."
     budget: 1
     delegates: [Explore]
+    context:
+      - project_context.project_doc_paths
+      - research_reference
+      - work_reference
+      - project_context_summary
+      - greenfield
+      - scope_areas
+      - quick_design_question
   problem:
     budget: 1
     recommends:
@@ -230,12 +248,15 @@ brief:
     budget: 2
   sketches:
     budget: 2
+    context: [design_resources]
   convergence:
     budget: 1
+    context: [midway_options]
   specification:
     budget: 1
   screens:
     budget: 2
+    context: [design_resources]
   brief:
     absent:
       explainer: "HTML output is off for this run, the project's config turns this explainer off, or the explainer writer failed twice; the step's summary says which."

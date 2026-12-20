@@ -34,6 +34,7 @@ import path from 'node:path';
  */
 export const SUBJECT_KINDS = [
   { kind: 'delivery-scope', key: 'delivery_scope' },
+  { kind: 'report', key: 'report' },
   { kind: 'brief', key: 'brief' },
   { kind: 'specification', key: 'spec' },
   { kind: 'plan', key: 'plan' },
