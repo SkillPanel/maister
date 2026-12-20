@@ -1883,7 +1883,8 @@ export function notRecommendedFor(reason) {
  * the checkpoint goes on by itself once nothing is open; `explained` is the
  * call "Ask me first" ends in. `closing` is what a details question keeps,
  * and `choice` what the answer lines read: its name and the options only
- * named.
+ * named. `shortened` is there only when the rich question had no room for the
+ * whole explanation, and says how much of it is shown.
  */
 export function choicePicker(checkpoint, profile, { choices, codex = false, advised = null, withheld = null, explanation = null, passes = false, past, explained }) {
   const rich = profile === 'rich';
@@ -1933,9 +1934,16 @@ export function choicePicker(checkpoint, profile, { choices, codex = false, advi
   const size = lines => lines.reduce((sum, line) => sum + line.length + 1, 0);
   let room = rich ? QUESTION_MAX - closing.length - size([...before, ...waiting]) : Infinity;
   const about = [];
+  let shortened = null;
   if (explanation !== null) {
     const label = 'About this choice: ';
-    about.push(`${label}${wholeSentences(unmarked(explanation.replace(/\s+/g, ' ').trim()), Math.max(0, room - label.length - 1 - OPENING_ROOM))}`);
+    const whole = unmarked(explanation.replace(/\s+/g, ' ').trim());
+    const fitted = wholeSentences(whole, Math.max(0, room - label.length - 1 - OPENING_ROOM));
+    if (fitted !== whole) {
+      // Cut inside its first sentence, the text ends on no sentence of its own.
+      shortened = whole.startsWith(fitted) ? `${sentenceEnds(fitted).length} of the ${sentenceEnds(whole).length} sentences` : 'only the start of the first sentence';
+    }
+    about.push(`${label}${fitted}`);
     room -= size(about);
   }
   return {
@@ -1944,6 +1952,7 @@ export function choicePicker(checkpoint, profile, { choices, codex = false, advi
     details: 'typed',
     closing,
     choice: { name: choice, named },
+    ...(shortened === null ? {} : { shortened }),
   };
 }
 
@@ -1959,8 +1968,15 @@ function openingOf({ headline, closed, review }, room) {
 /** `text` within `max` characters, its later sentences dropped, the first cut at a word only when it alone runs past them. */
 function wholeSentences(text, max) {
   if (text.length <= max) return text;
-  const ends = [...text.slice(0, max).matchAll(/[.!?](?=\s)/g)].filter(end => !ABBREVIATION.test(text.slice(0, end.index)));
-  return ends.length ? text.slice(0, ends.at(-1).index + 1) : clip(text, max);
+  // Read off the whole text, so a stop at the cut is an end only where a space follows it.
+  const end = sentenceEnds(text).filter(at => at <= max).at(-1);
+  return end === undefined ? clip(text, max) : text.slice(0, end);
+}
+
+/** Where each sentence of `text` ends, the last one at its end whether or not it closes. */
+function sentenceEnds(text) {
+  const ends = [...text.matchAll(/[.!?](?=\s)/g)].filter(end => !ABBREVIATION.test(text.slice(0, end.index))).map(end => end.index + 1);
+  return [...ends, text.length];
 }
 
 // ---------------------------------------------------------------------------

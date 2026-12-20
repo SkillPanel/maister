@@ -648,7 +648,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   // rich profile's chip is, takes the short header.
   const short = picker !== 'plain' || SHIPPED_HOST === 'codex' || SHIPPED_HOST === 'opencode';
   const header = short ? checkpoint.header : titleOf(titles, Object.hasOwn(titles ?? {}, node) ? node : closing.id);
-  const asked = askedOf({ checkpoint, choices, asking, explanation, picker, state, advised, withheld, passes: autoContinued(workflowConfigOf(doc)).includes(node), shape, header });
+  const asked = askedOf({ checkpoint, choices, asking, explanation, picker, state, advised, withheld, passes: autoContinued(workflowConfigOf(doc)).includes(node), shape, header, warnings });
   return {
     ok: true,
     picker: asked,
@@ -1121,7 +1121,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
     return richPicker({ ...each, options: each.options.filter(option => option.effect !== 'revise' || listed.includes(option)) }, { also: alsoOffered(rest) });
   };
   // The closing checkpoint reads no step's advice and never passes by itself.
-  const asked = askedOf({ checkpoint, choices, asking, explanation, picker, state, shape, header: picker === 'plain' ? HELD_HEADER : HELD_CHIP });
+  const asked = askedOf({ checkpoint, choices, asking, explanation, picker, state, shape, header: picker === 'plain' ? HELD_HEADER : HELD_CHIP, warnings });
   return {
     ok: true,
     picker: asked,
@@ -1140,9 +1140,11 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
  * flag. While one is, the choice is asked unless a stop is recommended, where
  * the checkpoint is asked and each way on leads to the choice. `asking` is the
  * `--choices` flag: `ask` and `explained` ask the choice even there, and `past`
- * asks the checkpoint with every choice staying open, its ways on recorded.
+ * asks the checkpoint with every choice staying open, its ways on recorded. An
+ * explanation the question has no room for is named in `warnings`, to the
+ * session alone: the picker carries nothing of it.
  */
-function askedOf({ checkpoint, choices, asking, explanation, picker, state, advised = null, withheld = null, passes = false, shape, header }) {
+function askedOf({ checkpoint, choices, asking, explanation, picker, state, advised = null, withheld = null, passes = false, shape, header, warnings }) {
   if (!choices.length) return pickerWith(picker, shape(checkpoint), header);
   const ask = `gate-brief ${gateTarget(state, checkpoint.node)} --ask${picker === 'rich' ? ' --picker=rich' : ''}`;
   if (asking === 'past') {
@@ -1160,10 +1162,18 @@ function askedOf({ checkpoint, choices, asking, explanation, picker, state, advi
     }, header);
   }
   const patch = patchFileIn(state);
-  return pickerWith(picker, choicePicker(checkpoint, picker, {
+  const { shortened, ...shaped } = choicePicker(checkpoint, picker, {
     choices, codex: picker === 'plain' && SHIPPED_HOST === 'codex', advised, withheld, explanation, passes,
     past: `${ask} --choices=past`, explained: `${ask} --choices=explained --patch-file=${patch}`,
-  }), CHOICE_HEADER);
+  });
+  if (shortened !== undefined) {
+    warnings.push({
+      code: 'explanation-shortened',
+      message: `explanation-shortened: the question shows ${shortened} of your explanation and does not say so; `
+        + 'to show all of it, write a shorter explanation to the patch file and run this call again before you ask',
+    });
+  }
+  return pickerWith(picker, shaped, CHOICE_HEADER);
 }
 
 /** The run's one patch file, beside its state, as a shell reads its path. */

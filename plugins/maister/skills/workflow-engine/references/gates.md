@@ -539,10 +539,12 @@ never among `options`, which stay the checkpoint's own, none recommended while a
 checkpoint itself with every choice unanswered and nothing recommended, and `explained` is `ask`
 with the explanation the patch file holds, which is deleted once printed — `explanation` for
 the choice asked first in session, `explanations`, a map from a choice's name to its text, under
-a driver. With no unanswered choice the flag does nothing, and without it the rule decides:
+a driver. An explanation too long for the question in session is shortened there, and an
+`explanation-shortened` warning says how much is shown: write a shorter one and run the call again.
+With no unanswered choice the flag does nothing, and without it the rule decides:
 nothing is recommended while a choice is open, unless a `stop` risk recommends the stop. A
 checkpoint whose choices a driver has answered is refused `gate-brief-not-askable` until a write has
-recorded that answer: run the empty write with `--next`, as the message spells it, and do what it
+recorded that answer: run the re-validation write with `--next`, as the message spells it, and do what it
 prints.
 
 With a question set (`references/in-node-questions.md` § *In-node questions*), `--checkpoint`
@@ -773,7 +775,8 @@ questions.
    checkpoint's `decisions` with no status, or with `words` in place of `way` for a person's own
    words. Ask me first is never recorded: write `{"explanation": "<what each way changes and for
    whom>"}` to the patch file, run the ask call with `--choices=explained --patch-file=<patch file>`
-   and ask what it prints. Go on without choosing is the checkpoint's own continue when the
+   and ask what it prints; after an `explanation-shortened` warning, write a shorter one and run it
+   again first. Go on without choosing is the checkpoint's own continue when the
    checkpoint has one way on and it takes no mark; otherwise its line says to run the ask call with
    `--choices=past` and ask what that prints. Going past records each unanswered choice as left
    open: a later step that needs it asks you, under its name. Whatever is not listed is named in

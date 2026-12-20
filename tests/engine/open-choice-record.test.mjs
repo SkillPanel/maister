@@ -306,6 +306,39 @@ test('a continue leaves each unanswered choice open with who and when, the closi
   assert.deepEqual(leftOpen(end, held).map(item => [item.question, item.node, item.answered_by]), [[SECOND, 'tidy', OPERATOR]]);
 });
 
+test('a continue given after the definition was edited leaves the choice open as the question said, and a revise or a stop leaves none', t => {
+  const edited = () => {
+    const run = atCheckpoint(t);
+    const file = path.join(run.dir, '..', '..', 'definitions', 'recording.yml');
+    const text = fs.readFileSync(file, 'utf8');
+    // The way on sets no value, so only the definition says that it is one.
+    fs.writeFileSync(file, text.replace('uses: direct:publish', 'uses: direct:publish-later'));
+    assert.notEqual(fs.readFileSync(file, 'utf8'), text);
+    return run;
+  };
+  const leftOpen = run => decisionsAt(run).filter(item => item.left_open);
+
+  const run = edited();
+  const asked = verb(['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--ask', '--picker=rich']);
+  assert.equal(asked.code, 0, asked.stderr);
+  assert.match(asked.stderr, /^warning: gate-brief-graph-drift/m);
+  assert.match(asked.stdout, /The choice is recorded as left open by you/);
+  lands(run, answer('publish-draft'));
+  assert.deepEqual(leftOpen(run).map(item => [item.question, item.choice, item.node, item.answered_by, item.via]), [[QUESTION, NAME, 'draft', OPERATOR, 'terminal']]);
+  assert.deepEqual(risksOf(run), [LEFT_OPEN]);
+  const context = verb(['prior-context', `--state=${run.state}`, '--node=publish']);
+  assert.equal(context.code, 0, context.stderr);
+  assert.ok(context.stdout.includes(`left open at ${GATE}: do not settle it`), context.stdout);
+
+  for (const option of ['send-back', 'abandon']) {
+    const other = edited();
+    if (option === 'abandon') lands(other, answer(option));
+    else revised(other, option);
+    assert.deepEqual(leftOpen(other), [], option);
+    assert.ok(risksOf(other).every(risk => risk.left_open === undefined), option);
+  }
+});
+
 test('an answer inside a later step under the choice\'s name closes it, and one the run gave itself settles nothing', t => {
   const run = atCheckpoint(t);
   lands(run, answer('publish-draft'));

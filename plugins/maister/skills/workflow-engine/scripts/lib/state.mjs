@@ -122,7 +122,7 @@ import { heldScopePath, scopeNotes, scopeProblems, scopeRefusalText } from './de
 import { projectRootOf, runPlace } from '../../../../lib/run-dirs.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { QUESTION_SETS, canAsk, driverFeatures, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
-import { atClose, dueNext, heldApprovalBefore, renderedLabels, shellPath, unmetNeeds, unreadGuard } from './gate-brief.mjs';
+import { atClose, dueNext, heldApprovalBefore, renderedLabels, reread, shellPath, unmetNeeds, unreadGuard } from './gate-brief.mjs';
 // The display files, a projection of this write on the dashboard's terms. Like
 // `dashboard.mjs` it knows nothing of this module, which keeps the edge acyclic.
 import { DISPLAY_DIR, NEXT as NEXT_PANEL, SESSION_ID, hostSession, publishRun } from './display-files.mjs';
@@ -1995,7 +1995,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (runDir !== null && stampAnsweredIn(doc, typedNow(), out.before, graphOf, runDir, changed)) typed = null;
   judgeGates(doc, typedNow, judged, changed, writeWarnings, runDir);
   approveHeld(doc, fresh, graphOf, changed, runDir);
-  leaveChoicesOpen(doc, fresh, graphOf, changed);
+  leaveChoicesOpen(doc, fresh, graphOf, changed, runDir);
   if (regress !== null) clearRedo(doc, regress, changed);
   reconcileChoices(doc, changed, notes);
   for (const key of TOP_LEVEL_BLOCKS) {
@@ -8763,9 +8763,14 @@ function choiceUnknown(gate, name, why, open) {
  * node}` per unanswered choice of the steps it closes, credited and timed as
  * the answer is, right after it and what that answer already left. A revise or
  * a stop leaves none. Each is kept as a pick is (`keptChoiceItems`).
+ *
+ * A definition edited since the freeze proves nothing, but the checkpoint was
+ * asked from it (`reread`), and its question said the choices would be left
+ * open: what the answer does and which steps it closes are read from it too.
  */
-function leaveChoicesOpen(doc, freshIds, graphOf, changed) {
+function leaveChoicesOpen(doc, freshIds, graphOf, changed, runDir = null) {
   if (freshIds.size === 0) return;
+  const asked = () => graphOf() ?? (runDir === null ? null : reread(typedOf(doc), typedOf(doc).workflow, runDir).graph);
   const frozen = isPlainObject(typedOf(doc).workflow?.nodes) ? typedOf(doc).workflow.nodes : {};
   const isGate = id => id === HELD_APPROVAL || (Object.hasOwn(frozen, id) && isPlainObject(frozen[id]) && frozen[id].kind === 'gate');
   for (const id of [...frozenIds(frozen), HELD_APPROVAL].filter(each => freshIds.has(each) && isGate(each))) {
@@ -8773,8 +8778,10 @@ function leaveChoicesOpen(doc, freshIds, graphOf, changed) {
     const summary = isPlainObject(typed.node_summaries?.[id]) ? typed.node_summaries[id] : null;
     const decisions = Array.isArray(summary?.decisions) ? summary.decisions : null;
     const answer = currentAnswer(decisions);
-    if (answer === null || optionEffectOf(id, answer.option, frozen, graphOf) !== 'continue') continue;
-    const open = choicesAt(typed, id, new Map((graphOf()?.nodes ?? []).map(node => [node.id, node])));
+    if (answer === null || runChoices(typed).every(each => each.state !== 'unanswered')) continue;
+    const graph = asked();
+    if (optionEffectOf(id, answer.option, frozen, () => graph) !== 'continue') continue;
+    const open = choicesAt(typed, id, new Map((graph?.nodes ?? []).map(node => [node.id, node])));
     if (open.length === 0) continue;
     let at = decisions.indexOf(answer) + 1;
     while (at < decisions.length && (isSettlement(decisions[at], id) || isApproval(decisions[at]) || isLeftOpen(decisions[at]))) at += 1;

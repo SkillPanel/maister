@@ -269,6 +269,41 @@ test('the explanation is put into the question once and its file deleted; past a
   }
 });
 
+test('an explanation the question has no room for is shortened, and the session is told how much was left out', t => {
+  const run = atCheckpoint(t);
+  const patch = path.join(run.dir, '.state-patch.json');
+  const sentences = count => Array.from({ length: count }, (_, i) => `Sentence ${i + 1} says what one of the ways changes and for whom it does so.`).join(' ');
+  const explained = (text, host = 'claude', form = '--ask') => {
+    fs.writeFileSync(patch, JSON.stringify({ explanation: text }));
+    const { engine, flags } = HOSTS[host];
+    const result = runScript(engine(), ['gate-brief', `--state=${run.state}`, `--node=${GATE}`, form, ...(form === '--json' ? ['--picker=rich'] : flags), '--choices=explained', `--patch-file=${patch}`]);
+    assert.equal(result.code, 0, result.stderr);
+    return result;
+  };
+  const note = shown => `explanation-shortened: the question shows ${shown} of your explanation and does not say so; `
+    + 'to show all of it, write a shorter explanation to the patch file and run this call again before you ask';
+  const shownIn = text => [...text.matchAll(/Sentence (\d+) says/g)].length;
+
+  const cut = explained(sentences(30));
+  const shown = shownIn(cut.stdout);
+  assert.ok(shown > 0 && shown < 30, String(shown));
+  assert.equal(cut.stderr, `warning: ${note(`${shown} of the 30 sentences`)}\n`);
+  assert.doesNotMatch(cut.stdout, /explanation-shortened|shows \d+ of/, 'the question and the call above it say nothing of it');
+
+  const data = JSON.parse(explained(sentences(30), 'claude', '--json').stdout);
+  assert.deepEqual(data.warnings, [note(`${shown} of the 30 sentences`)]);
+  assert.equal(shownIn(data.question), shown);
+  // One sentence that alone is too long is cut at a word.
+  assert.equal(explained(`${'very '.repeat(600)}long.`).stderr, `warning: ${note('only the start of the first sentence')}\n`);
+
+  assert.equal(explained('Yes lets a reader wait. No hides the book.').stderr, '', 'nothing was cut');
+  for (const host of ['codex', 'copilot', 'agy', 'opencode']) {
+    const whole = explained(sentences(30), host);
+    assert.equal(shownIn(whole.stdout), 30, host);
+    assert.equal(whole.stderr, '', host);
+  }
+});
+
 test('an advised revise is the run\'s suggestion, a withheld way on says why, and "details" opens the full brief with the choice still asked', t => {
   const run = atCheckpoint(t, [FORM], { recommends: { option: 'send-back', reason: 'The intro is missing' } });
   const asked = askedOn(run).call.questions[0];
