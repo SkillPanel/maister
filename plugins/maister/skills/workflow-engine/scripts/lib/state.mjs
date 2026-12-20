@@ -1921,6 +1921,8 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   // A gate the project's config continued keeps that decision: judged on the
   // run as it stood before this write, ahead of every answer rule below.
   assertConfigContinueKept(doc, patch, regress);
+  // A driver's answer to open choices comes in only by the fold, never in a patch.
+  assertNoPatchedPicks(doc, patch);
   // What a session folded of a driver's answer to open choices is recorded
   // before the patch lands, so the patch is judged on a run that holds it.
   const unrecorded = recordHeldPicks(doc, patch, graphOf, runDir, changed, out, { regress, other: moveBase !== null || taskGroups !== null || requirementResults !== null });
@@ -4954,8 +4956,6 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     if (!isPlainObject(value)) throw new Refusal('state-patch-invalid', `the summary ${key} must be an object`);
     let entry = { ...value };
     let dropAsking = false;
-    // The answers to open choices a driver's own answer block brings.
-    let carried = null;
     if (classing !== null) {
       recorded ??= recordedNodes(doc);
       const isGate = isGateSummary(recorded, key);
@@ -4981,16 +4981,9 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       recorded ??= recordedNodes(doc);
       if (isGateSummary(recorded, key)) {
         const graph = graphOf === null || !isPlainObject(entry.answer) ? null : graphOf();
-        const given = choicesAnswerOf(entry.answer, key, { typed: typedNow(), graph, runDir, notes: classing?.notes, writeWarnings });
-        if (given === null) entry = foldGateAnswer(entry, key);
-        else {
-          const { answer: _block, ...rest } = entry;
-          entry = { ...rest, decisions: [...(Array.isArray(rest.decisions) ? rest.decisions : []), ...given.items] };
-          // Only the answer its request holds is the driver's: anything else is a pick sent like any other.
-          const asked = runDir === null ? null : requestAnswer(runDir, key);
-          if (isChoicesAnswer(asked) && sameValue(asked.picks ?? {}, value.answer.picks ?? {})) carried = new Set(given.items);
-          if (classing?.out) explainFirst(classing.out, key, given.first, typedNow(), graph);
-        }
+        // A block that answers open choices is refused before this (`assertNoPatchedPicks`); one that breaks that shape is refused here.
+        choicesAnswerOf(entry.answer, key, { typed: typedNow(), graph, runDir, notes: classing?.notes, writeWarnings });
+        entry = foldGateAnswer(entry, key);
       } else if (isPlainObject(entry.answer)) {
         entry = foldQuestionAnswer(entry, key, runDir, heldOf(key), attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null), writeWarnings);
       }
@@ -5006,7 +4999,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       if (isGateSummary(recorded, key) || entry.decisions.some(item => isSentPick(item) && isChoiceItem(item))) {
         entry.decisions = sentPicks(key, entry.decisions, {
           typed: typedNow(), gate: isGateSummary(recorded, key), graph: graphOf === null ? null : graphOf(), held: heldOf(key)?.decisions,
-          at: classing?.now ?? null, runDir, notes: classing?.notes, picks: classing?.out?.picks, carried,
+          at: classing?.now ?? null, runDir, notes: classing?.notes, picks: classing?.out?.picks,
         });
       }
     }
@@ -5858,8 +5851,7 @@ function explainFirst(out, gate, names, typed, graph) {
  *
  * A block that cannot be recorded is left as it stands, one warning naming it,
  * and the rest of the write lands; a write about that checkpoint is refused
- * (`concernsHeld`), unless it carries such an answer itself, which is judged in
- * the held block's place. Returns the checkpoints whose block was left.
+ * (`concernsHeld`). Returns the checkpoints whose block was left.
  */
 function recordHeldPicks(doc, patch, graphOf, runDir, changed, out, { regress = null, other = false } = {}) {
   const left = new Set();
@@ -5873,10 +5865,6 @@ function recordHeldPicks(doc, patch, graphOf, runDir, changed, out, { regress = 
     if (judged === null) continue;
     const { answer: _block, ...rest } = typed.node_summaries[id];
     if (judged.refusal) {
-      if (isChoicesAnswer(patch.node_summaries?.[id]?.answer)) {
-        doc.set(['node_summaries', id], block(id, rest, 2));
-        continue;
-      }
       const why = heldPicksText(id, judged.refusal);
       if (concernsHeld(id, { patch, typed, graphOf, regress, other })) throw new Refusal(judged.refusal.code, `${why}. Nothing was written`);
       out.writeWarnings.push(`held-answer-unrecorded:${id} — ${why}. The rest of this write landed`);
@@ -5890,6 +5878,28 @@ function recordHeldPicks(doc, patch, graphOf, runDir, changed, out, { regress = 
     if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
   }
   return left;
+}
+
+/**
+ * A patch that sends a checkpoint's answer to open choices, `answer: {option:
+ * choices, picks | ask_first, …}` on a checkpoint's summary, is refused
+ * `state-choices-answer-in-patch` with nothing written: a driver's answer to
+ * them goes into the record one way only, folded into the state file with
+ * editor tools and taken by the next write (`recordHeldPicks`).
+ */
+function assertNoPatchedPicks(doc, patch) {
+  const summaries = isPlainObject(patch.node_summaries) ? patch.node_summaries : {};
+  const sent = Object.keys(summaries).filter(id => isPlainObject(summaries[id]) && isChoicesAnswer(summaries[id].answer));
+  if (sent.length === 0) return;
+  const recorded = recordedNodes(doc);
+  const id = sent.find(each => isGateSummary(recorded, each));
+  if (id === undefined) return;
+  throw new Refusal('state-choices-answer-in-patch',
+    `the patch sends node_summaries.${id}.answer, an answer to open choices, and such an answer is never sent in a patch. Nothing was written. `
+    + `Fold the driver's answer with editor tools instead: the answer block in gates/${id}${REQUEST_SUFFIX} in place of its answer: null, `
+    + `the same block, whole, as node_summaries.${id}.answer, the checkpoint's line under workflow.nodes set to status: pending with attempt and asked_again each one higher, `
+    + 'gate_pending: null last, then run the re-validation write, write-state --next with {} '
+    + "(references/gates.md, the checkpoint answered with picks under Driver-suspended mode — resume)");
 }
 
 /**

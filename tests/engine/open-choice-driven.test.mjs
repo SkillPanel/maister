@@ -492,16 +492,22 @@ test('a block that breaks its shape is refused with nothing written, and a real 
     assert.equal(fs.readFileSync(run.state, 'utf8'), before);
   }
 
-  // The same block in a patch is taken only beside the request it answers.
+  // The same block in a patch is refused, before the request and beside the request it answers.
   const patched = driven(t, engine);
   const [one] = namesOf(patched);
-  const send = () => runScript(engine, ['write-state', `--state=${patched.state}`], { node_summaries: { [GATE]: { answer: picksBlock({ [one]: 'way-1' }) } } });
-  assert.match(send().stderr, /^state-choice-unknown: /);
+  const send = () => {
+    const before = fs.readFileSync(patched.state, 'utf8');
+    const result = runScript(engine, ['write-state', `--state=${patched.state}`], { node_summaries: { [GATE]: { answer: picksBlock({ [one]: 'way-1' }) } } });
+    assert.equal(result.code, 1, result.stdout);
+    assert.match(result.stderr, /^state-choices-answer-in-patch: .*Fold the driver's answer with editor tools.*re-validation write, write-state --next with \{\}/);
+    assert.equal(fs.readFileSync(patched.state, 'utf8'), before);
+  };
+  send();
   const request = suspend(engine, patched);
   STEPS[2](patched, picksBlock({ [one]: 'way-1' }), GATE);
   STEPS[5](patched);
-  assert.equal(send().code, 0);
-  assert.deepEqual(recorded(patched), [[one, 'way-1', 'Yes']]);
+  send();
+  assert.deepEqual(recorded(patched), []);
   assert.ok(request.choices.length);
 
   // A checkpoint that really offers an option named `choices`.
@@ -592,7 +598,7 @@ for (const [name, blockOf, status, fault] of FAULTS) {
   });
 }
 
-test('a patch with the answer its request holds is taken in place of a held block that cannot be recorded, and a block taken out leaves the checkpoint asked', t => {
+test('a patch with the answer its request holds is refused beside a held block that cannot be recorded, and a block taken out leaves the checkpoint asked', t => {
   const engine = suspendingEngine(t);
   const run = driven(t, engine);
   suspend(engine, run);
@@ -600,13 +606,16 @@ test('a patch with the answer its request holds is taken in place of a held bloc
   const right = picksBlock({ [one]: 'way-1' });
   STEPS[2](run, right, GATE);
   for (const step of [3, 4, 5]) STEPS[step](run, picksBlock({ [one]: 'way-9' }), GATE);
-  // Another answer than the request's is still no answer of the driver's.
-  const other = runScript(engine, ['write-state', `--state=${run.state}`], { node_summaries: { [GATE]: { answer: picksBlock({ [one]: 'way-2' }) } } });
-  assert.match(other.stderr, /^state-choice-unknown: .*driver asks it/);
-  const taken = write(engine, run, { node_summaries: { [GATE]: { answer: right } } });
-  assert.doesNotMatch(taken.stderr, /held-answer-unrecorded/);
-  assert.deepEqual(recorded(run), [[one, 'way-1', 'Yes']]);
-  assert.ok(!Object.hasOwn(readState(run).node_summaries[GATE], 'answer'));
+  // The request's own answer, sent in a patch, is no way in either.
+  for (const answer of [right, picksBlock({ [one]: 'way-2' })]) {
+    const before = fs.readFileSync(run.state, 'utf8');
+    const sent = runScript(engine, ['write-state', `--state=${run.state}`], { node_summaries: { [GATE]: { answer } } });
+    assert.equal(sent.code, 1, sent.stdout);
+    assert.match(sent.stderr, /^state-choices-answer-in-patch: /);
+    assert.equal(fs.readFileSync(run.state, 'utf8'), before);
+  }
+  assert.deepEqual(recorded(run), []);
+  assert.equal(readState(run).node_summaries[GATE].answer.picks[one], 'way-9');
 
   const out = driven(t, engine);
   suspend(engine, out);
