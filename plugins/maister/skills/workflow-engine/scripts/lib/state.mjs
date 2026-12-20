@@ -1867,6 +1867,12 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
 
   // The policy, loaded at most once per write and only by a rule that reads it.
   const freezing = Boolean(patch.workflow) && !doc.has('workflow');
+  // A run's first write records what the run is. The freeze seeds a `task`
+  // block of its own for the base commit, so the check reads the patch and
+  // the file as they stood, never the block the writer is about to add.
+  if (freezing && !titled(patch.task?.title) && !titled(doc.scalar(['task', 'title']))) {
+    throw new Refusal('state-workflow-without-task', WITHOUT_TASK);
+  }
   let loaded = null;
   const policyNow = () => (loaded ??= loadPolicy());
   // A child's parent state, read at most once per freeze and only by a rule
@@ -2521,6 +2527,14 @@ function splitTopLevel(body) {
  * `nodes:` child no YAML parser accepts, and under it a node no graph declared,
  * recorded `completed` and read back by the ready set. Through the success path.
  */
+/** What a freeze that would leave the run untitled is told to send. */
+const WITHOUT_TASK = 'a run\'s first write records what the run is: send a task block with title, and description when the run has a task description, in the same freeze — for example {"task": {"title": "<the task in a few words>", "description": "<the person\'s words>"}}; nothing was written';
+
+/** A title the run can be listed by: a string with something besides spaces. */
+function titled(value) {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
 function applyWorkflow(doc, workflow, now, changed, runDir, ignored, notes = []) {
   if (!isPlainObject(workflow)) throw new Refusal('state-patch-invalid', 'the workflow patch must be an object');
   const nodes = workflow.nodes;
@@ -2537,7 +2551,7 @@ function applyWorkflow(doc, workflow, now, changed, runDir, ignored, notes = [])
   }
   if (!doc.has('task')) {
     throw new Refusal('state-workflow-without-task',
-      'a workflow block cannot be installed into a state file that has no task block');
+      `a workflow block cannot be installed into a state file that has no task block; ${WITHOUT_TASK}`);
   }
   // After the freeze the block is never rewritten. It is re-emitted whole from
   // the patch, so a re-sent block did damage in every direction: a node left

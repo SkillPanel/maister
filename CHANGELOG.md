@@ -8,6 +8,8 @@ in flight.
 
 ### What's new
 
+- **A run started without a title is refused at its first write.** The engine says to send the task's
+  title and description, and writes nothing, instead of starting a run a driver cannot list.
 - **An open product choice is asked before anything recommends approval.** A checkpoint offers each
   way, "Ask me first" and "Go on without choosing"; your answer goes into the document, then the
   checkpoint asks for approval.
