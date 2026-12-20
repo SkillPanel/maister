@@ -135,7 +135,7 @@ test('a stamped line that differs from what is written is refused, after the alr
   const refusal = 'Still set, and the line\'s option differs from an `answer` block already in the request or from the answer file the fold copies → print `GATE-INVALID: <reason>`, naming both, write nothing, stay suspended.';
   assert.ok(words.includes(refusal));
   assert.ok(words.indexOf('print `GATE-ALREADY-ANSWERED`') < words.indexOf(refusal), 'an answered gate still reads as answered');
-  assert.ok(words.indexOf(refusal) < words.indexOf('4. Otherwise record,'), 'refused before anything is written');
+  assert.ok(words.indexOf(refusal) < words.indexOf('4. Otherwise run `gate-answer`.'), 'refused before anything is written');
   const set = words.slice(words.indexOf('**A question set answered.**'), words.indexOf('**`held-approval` answered.**'));
   assert.ok(set.includes('A line that differs from what is written is refused the same way.'));
 });

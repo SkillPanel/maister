@@ -1681,6 +1681,16 @@
           "value-not-flow-safe"
         ]
       },
+      "gate-answer": {
+        "flags": [
+          "answer-file",
+          "node",
+          "state"
+        ],
+        "refusals": [
+          "gate-answer-unavailable"
+        ]
+      },
       "gate-brief": {
         "flags": [
           "ask",
@@ -3381,7 +3391,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.9",
+  "interface_version": "3.10",
   "mcp": {
     "servers": [],
     "tools": [
@@ -5216,6 +5226,15 @@
         "required": false,
         "type": "string|null"
       }
+    },
+    "summary_outcome": {
+      "keys": {
+        "outcome_title": {
+          "required": false,
+          "type": "string"
+        }
+      },
+      "max": 80
     },
     "summary_risk": {
       "keys": {

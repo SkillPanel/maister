@@ -510,6 +510,19 @@ export const SUMMARY_GATE_KEYS = {
   gate_family: { type: 'string|null', required: false },
 };
 
+/** The most characters an outcome title holds. */
+export const OUTCOME_TITLE_MAX = 80;
+
+/**
+ * The run's outcome named for a person, on the summary of the step that first
+ * reads and shapes the request: a plain name in the request's language, one
+ * line of at most `OUTCOME_TITLE_MAX` characters, written once. A driver takes
+ * the first one in graph order.
+ */
+export const SUMMARY_OUTCOME_KEYS = {
+  outcome_title: { type: 'string', required: false },
+};
+
 /**
  * The keys of a task node's summary only the classing write records: the ids it
  * left to ask, and the triage each classed one was classed under, by id.

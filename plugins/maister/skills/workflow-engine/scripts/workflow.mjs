@@ -50,6 +50,13 @@
  *                  `gate-brief` refuses it, before anything is written; each
  *                  option's effect is set from the frozen definition, so a
  *                  request sent as a document need not state it
+ *   gate-answer    --state, --node, --answer-file (or the answer as JSON on
+ *                  stdin)                                     the files written:
+ *                  a person's answer to the suspended gate, recorded by the
+ *                  edition's gate module; the answer file is the driver's
+ *                  gates/<node>.answer.<who>.yml in the run; refused
+ *                  `gate-answer-unavailable` in an edition without the
+ *                  module, with nothing read or written
  *   gate-prepare   --state, --node [--check]                  what the edition
  *                  prints: its preparation before a gate of a kind it lists
  *                  in lib/gate-prepare.json, run before the gate is asked or
@@ -348,6 +355,11 @@ const VERBS = {
   // verb build the request itself, as `gate-brief --request` builds it, so
   // the document never passes through the caller.
   'gate-request': { module: 'gate.mjs', flags: ['state', 'patch-file', 'node', 'reask', 'choices'] },
+  // A person's answer to a suspended gate, recorded by the module that wrote
+  // its request. `--answer-file` names the answer file a driver writes in the
+  // run's `gates/` (checked against that one place, `answerFileOf`); with no
+  // flag the answer block comes as JSON on stdin.
+  'gate-answer': { module: 'gate.mjs', flags: ['state', 'node', 'answer-file'] },
   // An edition's preparation before a gate of a kind it lists, which the gate's
   // brief names in its `prepare it:` line. Only an edition that prepares ships
   // the module; `--check` asks it to check what the preparation left.
@@ -505,6 +517,7 @@ const USAGE = {
   'group-done': '--plan=<implementation-plan.md> --groups=<id>[,<id>…] --entry-file=<plan folder>/.work-log-entry.md',
   'write-state': `--state=<orchestrator-state.yml> [--patch-file=<patch file> | the patch as JSON on stdin] [--host=<${hostsText()}>, at the freeze] [--no-open] [--next]`,
   'gate-request': '--state=<orchestrator-state.yml> (--patch-file=<request file> | the request as JSON on stdin | --node=<gate or running node> (--reask=<revise option> | --patch-file=<the node\'s question set> | --choices=<ask, past or explained>, explained with --patch-file=<the explanations>))',
+  'gate-answer': '--state=<orchestrator-state.yml> --node=<the suspended gate> (--answer-file=<gates/<node>.answer.<who>.yml> | the answer as JSON on stdin)',
   'gate-prepare': '--state=<orchestrator-state.yml> --node=<gate> [--check]',
   'gate-revise': '--state=<orchestrator-state.yml> --node=<gate> --option=<revise option> [--patch-file=<note file> | the note as JSON on stdin]',
   'move-base': '--state=<orchestrator-state.yml> [--to=<commit>] [--reason=<text>]',
@@ -808,6 +821,8 @@ const GATE_REQUEST_UNAVAILABLE = 'gate-request-unavailable: this edition of the 
 /** What `gate-request` prints once the run is suspended: the instruction, then the last line of the turn. */
 const GATE_REQUEST_END = 'end the turn now: make no other call, and print the next line as the last line of the turn, word for word';
 const GATE_PENDING = 'GATE-PENDING: ';
+/** The one message a driver's answer reads when this edition cannot record it. */
+const GATE_ANSWER_UNAVAILABLE = 'gate-answer-unavailable: this edition of the plugin carries no gate module, so it cannot record an answer to a suspended gate. Stop with RUN-FAILED: gate-answer-unavailable; never edit the request file or the state by hand and never take a default answer.';
 
 /** What a failed preparation tells the session to do: the gate is still asked, as with no edition. */
 const GATE_PREPARE_FAILED_NEXT = 'nothing can be taken as prepared, so ask or request the gate as its brief says, with no preparation';
@@ -1432,6 +1447,58 @@ async function runGateRequest(flags) {
   }
   for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
   return EXIT.REJECTED;
+}
+
+/**
+ * A person's answer to the suspended gate `--node`, recorded by the gate
+ * module: the answer file the driver wrote in the run's `gates/`, or the answer
+ * as JSON on stdin, its block shaped as `GATE_ANSWER` in
+ * `lib/interface-shapes.mjs`, with its provenance beside it. An edition
+ * without the module refuses by name before reading the answer, so nothing is
+ * read or written and the answer file is kept: the one right response is to
+ * stop, never to fold the answer by hand.
+ */
+async function runGateAnswer(flags) {
+  if (!flags.state) throw new UsageError('gate-answer needs --state');
+  if (flags.node === undefined || flags.node === true || flags.node === '') throw new UsageError('gate-answer needs --node, the suspended gate the answer is for');
+  const answerFile = flags['answer-file'] === undefined ? null : answerFileOf(flags);
+  if (!moduleAvailable(VERBS['gate-answer'].module)) {
+    process.stderr.write(`${GATE_ANSWER_UNAVAILABLE}\n`);
+    return EXIT.REJECTED;
+  }
+  const answer = answerFile === null ? (await readInput(flags, 'the answer')).document : null;
+  const module = await loadModule(VERBS['gate-answer'].module);
+  const record = entryOf(module, 'gateAnswer', VERBS['gate-answer'].module);
+  const result = record({ state: flags.state, node: flags.node, answerFile, answer });
+  for (const written of result.changed || []) process.stdout.write(`${written}\n`);
+  if (result.ok) return EXIT.OK;
+  for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
+  return EXIT.REJECTED;
+}
+
+/**
+ * The answer file `gate-answer` reads: one the driver wrote in the run's
+ * `gates/`, named `<node>.answer.<who>.yml` for the gate `--node` names, a
+ * regular file, not a link. No other path is read.
+ */
+function answerFileOf(flags) {
+  const given = flags['answer-file'];
+  if (typeof given !== 'string' || given === '') throw new UsageError('gate-answer takes --answer-file=<the answer file>, or the answer as JSON on stdin');
+  const gates = path.join(path.dirname(path.resolve(flags.state)), 'gates');
+  const resolved = path.resolve(given);
+  const name = path.basename(resolved);
+  const prefix = `${flags.node}.answer.`;
+  if (given.split(/[\\/]/).includes('..') || path.dirname(resolved) !== gates || !name.startsWith(prefix) || !name.endsWith('.yml') || name.length <= prefix.length + 4) {
+    throw new UsageError(`the answer file must be ${path.join(gates, `${flags.node}.answer.<who>.yml`)}, the file the driver wrote for this gate, and was ${given}`);
+  }
+  let stat;
+  try {
+    stat = fs.lstatSync(resolved);
+  } catch (err) {
+    throw new UsageError(`the answer file ${resolved} could not be read: ${err.message}`);
+  }
+  if (stat.isSymbolicLink() || !stat.isFile()) throw new UsageError(`the answer file ${resolved} is not a regular file`);
+  return resolved;
 }
 
 /**
@@ -2823,6 +2890,7 @@ const RUNNERS = {
   'group-done': runGroupDone,
   'write-state': runWriteState,
   'gate-request': runGateRequest,
+  'gate-answer': runGateAnswer,
   'gate-prepare': runGatePrepare,
   'gate-revise': runGateRevise,
   'move-base': runMoveBase,
