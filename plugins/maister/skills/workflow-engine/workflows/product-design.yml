@@ -231,6 +231,14 @@ brief:
       work_context: "No context pack was named, or it could not be read."
     budget: 1
     delegates: [Explore]
+    context:
+      - project_context.project_doc_paths
+      - research_reference
+      - work_reference
+      - project_context_summary
+      - greenfield
+      - scope_areas
+      - quick_design_question
   problem:
     budget: 1
     recommends:
@@ -240,12 +248,15 @@ brief:
     budget: 2
   sketches:
     budget: 2
+    context: [design_resources]
   convergence:
     budget: 1
+    context: [midway_options]
   specification:
     budget: 1
   screens:
     budget: 2
+    context: [design_resources]
   brief:
     absent:
       explainer: "HTML output is off for this run, the project's config turns this explainer off, or the explainer writer failed twice; the step's summary says which."

@@ -966,11 +966,12 @@ than retried.
    Run
    `node <plugin root>/skills/mockup-studio/scripts/turn.mjs ground-status --pack=<project root>/.maister/docs/design-context --root=<project root> --state=<task path>/orchestrator-state.yml`.
    Take the files in `touched`, the recorded ones this run changed, that are also
-   in `changed` or `gone`; a touched file in neither has had its pages drawn again
-   since. Leave out a file whose change alters nothing a screen shows, its markup,
-   copy or style: a change to logic alone puts no page out of date. The pages out
-   of date are the `references` whose `sources` name a file that is left, or
-   "every page" when one is the app's frame or theme, which every page shows.
+   in `changed` or `gone`, or in the `stale_sources` of one of the `references`; a
+   touched file in none of them has had its pages drawn again since. Leave out a
+   file whose change alters nothing a screen shows, its markup, copy or style: a
+   change to logic alone puts no page out of date. The pages out of date are the
+   `references` whose `stale` is true and whose `sources` name a file that is
+   left, or "every page" when one is the app's frame or theme, which every page shows.
    - **Pages out of date**: this node's summary records one line, "Mockup
      references out of date: `<pages>` (`<changed files>`). The next mockup that
      changes one of these screens draws its page again."

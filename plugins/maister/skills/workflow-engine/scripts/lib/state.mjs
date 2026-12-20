@@ -111,6 +111,7 @@ import { frozenSubagents } from './subagents.mjs';
 import { alwaysAskOf, autoContinued, continuedByDefault, frozenWorkflowConfig } from './workflow-config.mjs';
 import { projectProfile } from './project-profile.mjs';
 import { baseAtFreeze } from './git-tree.mjs';
+import { CONTEXT_SHAPES } from './context-shapes.mjs';
 import { CHOICES_OPTION, GATE_MARK, MARK_PIN, REQUIREMENT_CHECK, REQUIREMENT_RESULT, REQUIREMENT_RESULTS, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_CHECK_KEYS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_VERIFICATION_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
 import { directionsOf } from './directions.mjs';
 import { groupKey, groupSlug, groupValue } from './group-id.mjs';
@@ -4821,46 +4822,9 @@ function clampCeiling(doc, orchestrator, policyNow, notes) {
   return Object.keys(kept).length ? { ...rest, options: kept } : rest;
 }
 
-/** Whether `value` says where a reference's source is: one path, or a list of them. */
-function namesPath(value) {
-  const text = item => typeof item === 'string' && item.trim() !== '';
-  return text(value) || (Array.isArray(value) && value.length > 0 && value.every(text));
-}
-
-/** A reference: a mapping that names its source under `path`. */
-const isReference = value => isPlainObject(value) && namesPath(value.path);
-
 /**
- * The keys of a built-in workflow's context block that have one shape in every
- * state file, each with the test a sent value passes and the shape a refusal
- * names. The block's other keys are free-form.
- */
-const CONTEXT_SHAPES = {
-  research_reference: {
-    holds: isReference,
-    shape: 'a mapping that names the research task under `path` — {path, research_question}, with research_type, confidence_level and '
-      + 'local_copy beside them where the step records those',
-  },
-  work_reference: {
-    holds: isReference,
-    shape: 'a mapping that names the context pack under `path`, as it was given — {path}',
-  },
-  architecture_reference: {
-    holds: isReference,
-    shape: 'a mapping that names the architecture\'s source under `path` — {path, local_copy, has_decision_log}',
-  },
-  design_reference: {
-    holds: isPlainObject,
-    shape: 'a mapping — {source, product_design_path or quick_design_path, mockup_count, has_brief, has_decision, index_path}',
-  },
-  architecture_decision: {
-    holds: value => typeof value === 'string',
-    shape: 'one string, the chosen approach in a sentence or two; its rationale goes on the step\'s summary as a decision',
-  },
-};
-
-/**
- * The shapes a built-in workflow's context block is held to (`CONTEXT_SHAPES`).
+ * The shapes a built-in workflow's context block is held to (`CONTEXT_SHAPES`,
+ * `context-shapes.mjs`: the keys with a `holds` test).
  * A step's prose records these keys, and every reader of the state file takes
  * them in one shape, so a value sent in another one — a reference as a bare
  * path, the decision as a mapping — is refused, naming the shape. Null clears
@@ -4873,7 +4837,8 @@ const CONTEXT_SHAPES = {
 function assertContextShapes(contextKey, context) {
   if (!CONTEXT_BLOCKS.includes(contextKey)) return;
   for (const [key, { holds, shape }] of Object.entries(CONTEXT_SHAPES)) {
-    if (!Object.hasOwn(context, key) || context[key] === null || holds(context[key])) continue;
+    // A key with no test is free-form.
+    if (holds === undefined || !Object.hasOwn(context, key) || context[key] === null || holds(context[key])) continue;
     throw new Refusal('state-patch-invalid',
       `${contextKey}.${key} is ${JSON.stringify(context[key])}, which is not ${shape}. `
       + 'Nothing was written. Correct that value and send the write again');

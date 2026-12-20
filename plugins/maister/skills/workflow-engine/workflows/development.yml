@@ -287,17 +287,23 @@ brief:
       work_context: "No context pack was named, or it could not be read."
       design_index: "No mockup page was imported and no design-tool link recorded."
       architecture_context: "No architecture was supplied, or it resolved to no file."
+    context: [project_context.project_doc_paths, research_reference, architecture_reference, design_reference, work_reference]
   codebase-analysis:
     budget: 2
+    context: [clarifications_resolved]
   gap-analysis:
     budget: 2
+    context: [task_characteristics, risk_level, scope_expanded]
   tdd-red:
     budget: 2
+  ui-mockups:
+    context: [design_resources]
   specification:
     absent:
       technical_clarifications: "One obvious approach, so Part A asked nothing."
     budget: 2
     delegates: [specification-creator]
+    context: [architecture_decision, tech_clarified]
   spec-audit:
     absent:
       explainer: "HTML output is off for this run, the project's config turns this explainer off, or the explainer writer failed twice; the step's summary says which."

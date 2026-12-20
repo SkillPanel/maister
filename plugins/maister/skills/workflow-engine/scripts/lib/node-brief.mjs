@@ -188,6 +188,7 @@ import { owedCompanions } from './companions.mjs';
 import { closedSteps, correctLine, documentsToCorrect, owedCorrections, runChoices, stillOpenWords } from './open-choices.mjs';
 import { withStageGuards } from './stages.mjs';
 import { explainerLine } from './run-context.mjs';
+import { contextPatch } from './context-shapes.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { openRevision } from './revise.mjs';
 import { directionTitle, directionsOf, markOf } from './directions.mjs';
@@ -1172,7 +1173,9 @@ function closeOutLine(node, { doc, runDir }) {
  * fill: `nodes` and `node_summaries` at the top level, the declared values
  * typed, `absent` only for an artifact `brief:` lets go unwritten,
  * `recommends` only where `brief:` maps one onto a gate the step feeds and
- * `gate_family` only where a `gate families` line was printed. Printed
+ * `gate_family` only where a `gate families` line was printed. The context keys
+ * `brief:` says the step records follow, each in its block with its shape
+ * (`context-shapes.mjs`), and only then the line says one may be left out. Printed
  * because a closing write guessed from memory is what the writer refused most:
  * a summary key misspelt, a context block or a re-sent `workflow` beside it.
  */
@@ -1194,7 +1197,10 @@ function closingLine(node, values, brief, continues, delegates, closes, proposes
   if (delegates.length) summary.push(`"delegated": [${delegates.map(agent => JSON.stringify(agent)).join(', ')}]`);
   const id = JSON.stringify(node);
   const task = closes ? ', "task": {"status": "completed"}' : '';
-  return `closing patch (fill each <…>; never re-send workflow): {"nodes": {${id}: {${status}}}, "node_summaries": {${id}: {${summary.join(', ')}}}${task}}`;
+  const context = contextPatch(Array.isArray(brief.context) ? brief.context : []);
+  const leave = context.length ? ' leave out a context key with nothing to record;' : '';
+  const recorded = context.map(part => `, ${part}`).join('');
+  return `closing patch (fill each <…>;${leave} never re-send workflow): {"nodes": {${id}: {${status}}}, "node_summaries": {${id}: {${summary.join(', ')}}}${recorded}${task}}`;
 }
 
 /** The statuses of a frozen node that has ended. */

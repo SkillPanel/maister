@@ -24,9 +24,14 @@ in flight.
 - **An explainer shows the question it answers**, and each of its figures can be read alone.
 - **The research and brief checkpoints say which document you approve.**
 - **Suggested notes are never cut.**
-- **For drivers: interface 3.8.** A gate request may carry `opening`, `first_risk`, `left_out` and
+- **For drivers: interface 3.9.** A gate request may carry `opening`, `first_risk`, `left_out` and
   `choices`, and is answered with `option: choices` and `picks` or `ask_first`; `picks` may also come
-  beside another option, and the write takes them apart.
+  beside another option, and the write takes them apart. A summary risk may carry `ways`, `choice`,
+  `answer` and `left_open`; a checkpoint may carry `picks`; a gate's entry may carry `asked_again`;
+  the subject kinds add `report`, read ahead of `brief`; a definition may hold `document_kinds`;
+  `gate-brief` and `gate-request` take `--choices`, `resume-check` adds `choices_owed`, and the names
+  `state-choice-unknown`, `state-choices-answer-in-patch` and `document-opening` are new. No key
+  changes its shape.
 - **After a clickable round, the question and the gallery agree on what changed.** A screen that only
   took the clickable page's styling is no longer marked "Changed", and the question names each
   screen that does differ from the version it was made from.
@@ -76,12 +81,35 @@ in flight.
   A heredoc's body, a search pattern or a commit message that names `git reset --hard` or `rm -rf`
   passes; the command itself is still blocked however it is run, through `bash -c`, a chain, a
   pipe into `xargs`, `find -exec` or a command substitution.
+- **A step shows which context it records, and in what form.** The write a step closes with now lists
+  each context key it records, in its place and with its shape, so a session no longer looks them
+  up; your own workflow can list its keys under a step's `context` in `brief:`. For drivers:
+  interface 3.8 adds `grammar.brief_keys` and `state.context_keys`, and no key changes its shape.
 - **A development run no longer redraws your mockup reference pages at its end.** When the change
   leaves some out of date, the closing message names them in one line, and the next mockup that
   changes one of those screens draws its page again.
 - **A change to logic alone no longer makes a mockup reference page out of date.** A page records
   only the files whose markup, copy or style it shows; a pack you already have picks this up page
   by page, as each is next drawn.
+- **A wrongly written tokens file no longer redraws all your mockup reference pages.** When the tokens
+  and app shell are drawn again to see whether they changed, a record of them that cannot be read
+  is now sent back for correction instead of counting as a change, and a pack that holds no earlier
+  record takes the new one and goes on.
+- **A change to your theme file redraws the reference pages only when a value really changed.** The
+  token values and the app shell are now compared apart, each only when its own files changed, so
+  adding an animation to a Tailwind config no longer redraws every page. A pack you already have is
+  not redrawn for this: its next check records both, and says so when it had nothing to compare.
+- **A mockup turn redraws the reference pages of the screens it changes, and no others.** Pages that
+  only share a changed component with one of them are marked out of date instead, and drawn when a
+  mockup changes them or when you run `/maister:mockup-studio --ground`.
+- **`/maister:mockup-studio --ground --yes` no longer redraws every page when your tokens or app shell
+  changed.** It draws the pages whose own files changed, marks the others out of date and says how
+  many. Every page is redrawn only when you choose it, or with `--all`.
+- **For drivers: interface 3.8.** The grounding pack's `frame` gains `values_hash` and `shell_hash`,
+  a reference may carry `stale_sources`, and `last_build` may carry `frame_compared`, the parts of
+  the frame that were compared; `frame: same` with that list empty means there was nothing to
+  compare with. `ground-status` adds the reason `page-stale` and prints `stale_sources`. Packs
+  sealed before still read.
 - **Finding ids have a stated length limit.** The spec auditor and the verifier keep each finding's
   id within the characters its question id leaves, and a list with an id too long is refused naming
   the id, its length and the limit.
