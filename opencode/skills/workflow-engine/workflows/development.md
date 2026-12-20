@@ -153,7 +153,7 @@ answers stand, and what it could not settle is named in the file as unsettled.
 
 **Writes.** `analysis/clarifications.md` is this step's own: save the answers
 there, then set `task_context.clarifications_resolved` to true — also when no
-question was asked: the file is still written.
+question was asked: the file is still written. When no question was asked, its first sentence says so in the reader's words: "You were asked nothing: the task and the code answer every question."
 
 **Summary.** The entry carries the key files and the primary language as
 `key_files` and `primary_language`. Every decision and risk of the analysis
@@ -201,21 +201,25 @@ asking, sort the decisions in the order engine `references/in-node-questions.md`
 `settled`, and any decision the code, a project standard or an earlier answer
 already decides, is recorded as settled and never asked. A decision the
 analyzer marked `addressee: technical` keeps the mark on its question (engine
-`references/in-node-questions.md` § *A technical choice*).
+`references/in-node-questions.md` § *A technical choice*). A scope decision that
+is a choice the analysis already marked is asked under that choice's name and in
+its words, and once answered the gap analysis says it under Key Decisions, never
+as a marked line (engine `references/in-node-questions.md` § *A product choice
+left open*).
 
 **With question sets** (rework, `scope-decisions`): in this node's first request, each
 decision its own question, critical ones included.
 
 **Without question sets** (`scope-decisions`): each decision takes the option
 the analyzer recommended. A decision left without a recommendation is not
-guessed at: it is written to `analysis/scope-clarifications.md` as open and
-recorded as an `open` risk, its `change` naming the choice still to make, so it
-reaches an operator at `gap-approval`.
+guessed at: it is written to `analysis/scope-clarifications.md` and recorded as
+a marked choice (`Your choice: <question>? → <way> | <way>`), so it is asked at
+`gap-approval` before anything recommends approval.
 
 **Writes.** `scope` (`analysis/scope-clarifications.md`) is written by this
 step after the scope decisions, never by the analyzer: the outcome, with
 `task_context.scope_expanded` recorded — true when a decision widened the work
-beyond what the invocation described.
+beyond what the invocation described. When no scope question was asked, its first sentence says so in the reader's words: "You were asked nothing: the task and the code answer every question."
 
 **Summary.** The `headline` says what the analysis found: the gap between the
 code and the task, and the largest part of it ("Tags need a field on every note
@@ -408,7 +412,8 @@ each architecture area its own question beside the technical ones.
 **Without question sets** (`technical-questions`): the recommended answer to
 each technical question and the recommended approach for each architecture area.
 A choice with no recommendation is not invented: it is written to
-`analysis/technical-clarifications.md` as open and recorded as an `open` risk.
+`analysis/technical-clarifications.md` and recorded as a marked choice
+(`Your choice: <question>? → <way> | <way>`), asked at the next checkpoint.
 
 **With question sets** (rework, `user-story`): each story Part B asks is its own
 question in the same request as the technical questions. Each draft, its corrections and its

@@ -27,6 +27,7 @@
  * | `recommend stop:`                              | `stop`                                         |
  * | `resolved:` or `(resolved …)`                  | `resolved`                                     |
  * | `{risk, tag: later}` naming no `step`          | `{risk, tag: open}`                            |
+ * | `Your choice: <question>? → <way> \| <way>`    | `{risk: <question>, tag, ways, choice}`        |
  * | a bare-string artifact                         | `{path, label: null, html: null, role: null}`  |
  * | a fix string                                   | `{finding: null, change: <text>}`              |
  *
@@ -35,10 +36,13 @@
  * the run settled nothing, it repaired what was found.
  *
  * Nothing here rewrites what is stored: a reader normalises on the way in, and
- * the writer keeps every item as it was sent.
+ * the writer keeps every item as it was sent, a well-formed choice excepted,
+ * which it stores in the typed shape.
  *
- * Pure: no imports beyond the display helper, no I/O.
+ * Pure: no imports beyond a hash and the display helper, no I/O.
  */
+
+import { createHash } from 'node:crypto';
 
 import { sentence } from './display.mjs';
 
@@ -397,6 +401,166 @@ export function attemptNumber(item) {
 }
 
 /**
+ * A node entry's attempt less the times it was only asked again
+ * (`asked_again`, 0 when absent): the number its revisions are counted by. A
+ * checkpoint whose open choice a driver answered is asked again under a higher
+ * attempt, and nothing was revised.
+ */
+export function revisionAttempt(entry) {
+  const asked = isMap(entry) ? Number(entry.asked_again) : 0;
+  return Math.max(1, (attemptNumber(entry) ?? 1) - (Number.isInteger(asked) && asked > 0 ? asked : 0));
+}
+
+/** The tags a choice may stand under: still to be answered, waiting on a later step, or answered. */
+export const CHOICE_TAGS = ['open', 'later', 'resolved'];
+
+/** The words that mark an open choice, in any case, with or without bold around them or around the whole question. */
+const CHOICE_MARK = /^(?:(\*\*|__)your choice(?:\1\s*:|\s*:\s*\1)|(\*\*|__)?your choice\s*:)\s*/i;
+
+/** Between a choice's question and its ways, at either end of the text too. */
+const WAYS_ARROW = /(?:^|\s+)(?:→|->)(?:\s+|$)/;
+
+/** A writer's leaning on a way: the engine recommends none, so the mark is dropped. */
+const RECOMMENDED_MARK = /\s*\(recommended\)\s*$/i;
+
+/** The words the question itself offers beside the ways, so no way may use them. */
+const RESERVED_WAYS = ['ask me first', 'go on without choosing', 'more details', 'none of the above', 'unanswered'];
+
+/** How long the words of a choice's name may run. */
+const CHOICE_WORDS_MAX = 25;
+
+/** The marked form, as a note tells a writer to spell it. */
+export const CHOICE_FORM = 'Your choice: <question>? → <way> | <way>';
+
+/** Bold or emphasis around whole words: a mark inside a word, or one with no partner, belongs to the text. */
+const EMPHASIS = /(?<![\p{L}\p{N}])(\*{1,3}|_{1,3})(?=\S)(.+?)(?<=\S)\1(?![\p{L}\p{N}])/gu;
+
+/** A text less its inline markdown marks, its curly quotes straight. */
+function unstyled(text) {
+  let plain = text.replace(/`/g, '').replace(/[‘’‚‛]/g, '\'').replace(/[“”„‟]/g, '"');
+  // Marks stand inside one another, so each pass takes the outer ones.
+  for (let before = null; before !== plain;) {
+    before = plain;
+    plain = plain.replace(EMPHASIS, '$2');
+  }
+  return plain;
+}
+
+/**
+ * A choice's question in the words two copies of it are compared by: lower
+ * case, spaces collapsed, closing punctuation and inline markdown marks
+ * dropped, curly quotes straight.
+ */
+export function choiceKey(question) {
+  return unstyled(String(question ?? '').normalize('NFC')).toLowerCase().replace(/\s+/g, ' ').replace(/[\p{P}\s]+$/u, '').trim();
+}
+
+/**
+ * The name a choice goes by across the run, `choice-<words>-<hash>`: the
+ * question's leading words, left out when it has none in `a-z0-9`, and a hash
+ * of `choiceKey`. Always a valid question id, so a later step can ask under it.
+ */
+export function choiceName(question) {
+  const key = choiceKey(question);
+  const all = key.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  let words = all.slice(0, CHOICE_WORDS_MAX);
+  if (all.length > CHOICE_WORDS_MAX && all[CHOICE_WORDS_MAX] !== '-' && words.includes('-')) words = words.slice(0, words.lastIndexOf('-'));
+  words = words.replace(/-$/, '');
+  return `choice-${words ? `${words}-` : ''}${createHash('sha256').update(key).digest('hex').slice(0, 8)}`;
+}
+
+/** A choice's question as it is shown: ending in a question mark, added when the writer left it out. */
+export function questionShown(question) {
+  return /[?？؟]["'’”)\]]*$/.test(question) ? question : `${question.replace(/[.:;,\s]+$/, '')}?`;
+}
+
+/** One way as written, `<way> — <what it brings>`, or as a typed `{way, brings}`. */
+function wayOf(item) {
+  const brought = isMap(item) ? oneLine(item.brings) : '';
+  const text = oneLine(isMap(item) ? item.way : item).replace(RECOMMENDED_MARK, '');
+  const dash = brought === '' ? ` ${text}`.indexOf(' — ') : -1;
+  const way = (dash < 0 ? text : text.slice(0, dash)).replace(RECOMMENDED_MARK, '').trim();
+  const brings = dash < 0 ? brought : text.slice(dash + 2).trim();
+  return { way, ...(brings === '' ? {} : { brings }) };
+}
+
+/** A question and its ways as `{question, ways}`, or `{malformed}` saying what keeps them from being a choice. */
+function choiceFrom(question, items) {
+  if (choiceKey(question) === '') return { malformed: 'asks no question' };
+  const seen = new Set();
+  const ways = items.map(wayOf).filter(({ way }) => {
+    const key = way.toLowerCase();
+    if (key === '' || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).map((way, index) => ({ id: `way-${index + 1}`, ...way }));
+  if (ways.length === 0) return { malformed: 'names no ways' };
+  if (ways.length < 2) return { malformed: 'names fewer than two ways' };
+  const taken = ways.find(({ way }) => RESERVED_WAYS.includes(way.toLowerCase()));
+  if (taken) return { malformed: `uses "${taken.way}" as a way, which the question itself offers` };
+  return { question, ways };
+}
+
+/** `text` split at its mark into the question and what follows the arrow, or null when it is not marked. */
+function markedParts(text) {
+  const folded = oneLine(text);
+  const mark = CHOICE_MARK.exec(folded);
+  if (!mark) return null;
+  let rest = folded.slice(mark[0].length);
+  // Bold opened before the words and closed later, round the question or the whole item.
+  if (mark[2]) rest = rest.replace(mark[2], '');
+  const arrow = WAYS_ARROW.exec(rest);
+  return {
+    question: (arrow ? rest.slice(0, arrow.index) : rest).trim(),
+    ways: arrow ? ` ${rest.slice(arrow.index + arrow[0].length)} `.split(/\s\|(?=\s)/) : [],
+  };
+}
+
+/**
+ * The marked form of an open product choice, `Your choice: <question>? → <way>
+ * | <way>`, read from one item's text, a document's or the record's:
+ * `{question, ways: [{id, way, brings?}]}`, `{malformed: <reason>}` when it is
+ * marked and does not read, or null when it is not marked at all.
+ */
+export function parseChoice(text) {
+  const parts = markedParts(text);
+  return parts === null ? null : choiceFrom(parts.question, parts.ways);
+}
+
+/**
+ * The choice a typed risk holds, its ways in `ways` or the whole form in
+ * `risk`, read as `parseChoice` reads a text.
+ */
+function typedChoice(item) {
+  if (!Object.hasOwn(item, 'ways') || item.ways === null) return parseChoice(item.risk);
+  return choiceFrom(markedParts(item.risk)?.question ?? oneLine(item.risk), Array.isArray(item.ways) ? item.ways : []);
+}
+
+/** A recorded string's text past its leading tag or slug key, and the tag it reads as. */
+function taggedText(item) {
+  const text = oneLine(item);
+  const prefix = RISK_PREFIX.exec(text);
+  if (prefix) return { tag: PREFIX_TAG[prefix[1].toLowerCase().replace('-', '')], text: text.slice(prefix[0].length).trim() };
+  if (SLUG_KEY.test(text)) return { tag: 'open', text: text.replace(SLUG_KEY, '') };
+  return { tag: RESOLVED_NOTE.test(text) ? 'resolved' : 'open', text };
+}
+
+/**
+ * The choice a risk item is marked as, whichever of its spellings it came in
+ * and beside the item's `tag`: `{tag, question, ways}`, `{tag, malformed}`, or
+ * null for an item that is no choice. One under a tag that is neither open,
+ * later nor resolved is settled another way, and reads as no choice.
+ */
+export function markedChoice(item) {
+  const plain = typeof item === 'string';
+  if (!plain && (!isMap(item) || oneLine(item.risk) === '')) return null;
+  const { tag, text } = plain ? taggedText(item) : item;
+  if (RISK_TAGS.includes(tag) && !CHOICE_TAGS.includes(tag)) return null;
+  const read = plain ? parseChoice(text) : typedChoice(item);
+  return read === null ? null : { tag, ...read };
+}
+
+/**
  * One risk item as `{risk, tag, change}`, or null when it holds no text. A
  * string's leading tag says what it is, and one with no tag reads `open`: that
  * may feed a revise suggestion, but it is never hidden. The part after the
@@ -405,21 +569,19 @@ export function attemptNumber(item) {
  * reads `open`, since nothing says who settles it. An `open` item carries, when
  * it names them, `option` — the gate option that settles it — and `note`, the
  * note that option would send.
+ *
+ * A well-formed choice (`markedChoice`) reads the same from all its spellings:
+ * `risk` is its question, `ways` the ways and `choice` its name, with `answer`
+ * and `left_open` when the writer recorded them. A malformed one reads as the
+ * ordinary risk it is.
  */
 export function riskOf(item) {
+  const marked = markedChoice(item);
+  const choice = marked === null || marked.malformed ? null : marked;
   if (typeof item === 'string') {
-    let text = oneLine(item);
-    if (text === '') return null;
-    let tag = 'open';
-    const prefix = RISK_PREFIX.exec(text);
-    if (prefix) {
-      tag = PREFIX_TAG[prefix[1].toLowerCase().replace('-', '')];
-      text = text.slice(prefix[0].length).trim();
-    } else if (SLUG_KEY.test(text)) {
-      text = text.replace(SLUG_KEY, '');
-    } else if (RESOLVED_NOTE.test(text)) {
-      tag = 'resolved';
-    }
+    if (oneLine(item) === '') return null;
+    const { tag, text } = taggedText(item);
+    if (choice) return { risk: choice.question, tag, change: null, ways: choice.ways, choice: choiceName(choice.question) };
     const [risk, ...rest] = text.split(CHANGE_ARROW);
     const change = rest.join(' ').trim();
     return { risk: risk.trim(), tag, change: change === '' ? null : change };
@@ -437,7 +599,16 @@ export function riskOf(item) {
       if (typeof item[key] === 'string' && value !== '') settling[key] = value;
     }
   }
-  return { risk, tag, change: change === '' ? null : change, ...(tag === 'later' ? { step } : {}), ...settling };
+  const held = {};
+  if (choice) {
+    held.ways = choice.ways;
+    held.choice = oneLine(item.choice) || choiceName(choice.question);
+    if (oneLine(item.answer) !== '') held.answer = oneLine(item.answer);
+    if (item.left_open === true) held.left_open = true;
+  }
+  return {
+    risk: choice ? choice.question : risk, tag, change: change === '' ? null : change, ...(tag === 'later' ? { step } : {}), ...settling, ...held,
+  };
 }
 
 /**
@@ -480,8 +651,16 @@ export function decisionText(decision) {
   return rationale ? `${decision.decision} — ${rationale}` : decision.decision;
 }
 
-/** A risk as a reader shows it: its text, and the change after the arrow. */
+/**
+ * A risk as a reader shows it: its text, and the change after the arrow. A
+ * choice is shown in its whole marked form, so every plain reader names the
+ * ways.
+ */
 export function riskText(risk) {
+  if (risk.ways) {
+    const ways = risk.ways.map(({ way, brings }) => (brings ? `${way} — ${brings}` : way));
+    return `Your choice: ${questionShown(risk.risk)} → ${ways.join(' | ')}`;
+  }
   return risk.change ? `${risk.risk} → ${risk.change}` : risk.risk;
 }
 

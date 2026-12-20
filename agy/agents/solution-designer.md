@@ -237,11 +237,14 @@ Chosen option: [Option N], because [justification, 1-2 sentences]
 
 ### Design Document Structure
 
+The TL;DR opens like this: The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out.
+
 ```markdown
 # High-Level Design: [Solution Name]
 
 ## TL;DR
-[3-5 lines max — the chosen architecture and its defining decisions. Conclusions, not process.]
+[what the person gets, in one plain sentence; then, in up to 4 lines, the chosen architecture and its defining decisions]
+Left out: [what is not covered; leave the line out when nothing is]
 
 ## Key Decisions
 - [architecture decision] — [one-line rationale; reference ADR-NNN where applicable]
@@ -297,7 +300,8 @@ Chosen option: [Option N], because [justification, 1-2 sentences]
 # Decision Log
 
 ## TL;DR
-[3-5 lines max — how many decisions, the most consequential ones. Conclusions, not process.]
+[what the person gets, in one plain sentence; then, in up to 4 lines, how many decisions and the most consequential ones]
+Left out: [what is not covered; leave the line out when nothing is]
 
 ## ADR-001: [Title]
 [MADR format]

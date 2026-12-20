@@ -1,0 +1,400 @@
+/**
+ * The state of each open product choice a run holds, for every reader that asks:
+ * the state writer, a checkpoint's question and request, later steps, a resumed
+ * session and the dashboard's data.
+ *
+ * A choice is raised as a marked risk of a step (`markedChoice` in `items.mjs`)
+ * and known by its name across the run. Where several steps hold one, the last
+ * of them in the frozen order words it. What settled it is never read off the
+ * risk, which a step rewrites, but off the decisions recorded for a person, in
+ * this order:
+ *   1. the latest pick recorded on a checkpoint (`isPick`);
+ *   2. the current answer a person gave inside a step, asked under the choice's
+ *      name or in its words;
+ *   3. a left-open item on a checkpoint (`isLeftOpen`), or a choice a sub-run
+ *      handed over as left open on the step that ran it.
+ * The writer copies that state onto every risk that holds the choice.
+ *
+ * Everything here is pure over the typed state. What needs the documents takes
+ * `documentsOf`, a function from a step's id to its declared documents on disk,
+ * `[{path, kind, text}]` (`documentsOfRun` in `state.mjs`).
+ */
+
+import { choiceKey, choiceName, decisionOf, isChangeRecord, isEarlierAnswer, oneLine, questionShown, riskOf } from './items.mjs';
+import { readDocument } from './document-opening.mjs';
+import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
+import { closingCandidates } from './gate-brief.mjs';
+import { EXPLAINING } from './checkpoint.mjs';
+import { CHOICES_OPTION } from './interface-shapes.mjs';
+
+function isMap(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+const list = value => (Array.isArray(value) ? value : []);
+
+/**
+ * Whether a checkpoint's decision item is about an open choice: a map naming
+ * one in `choice`, with no `option`, so every reader of a checkpoint's answer
+ * passes over it.
+ */
+export function isChoiceItem(item) {
+  return isMap(item) && typeof item.choice === 'string' && item.choice.startsWith('choice-') && !Object.hasOwn(item, 'option');
+}
+
+/** Whether `item` records a choice gone past unanswered. */
+export function isLeftOpen(item) {
+  return isChoiceItem(item) && item.by === 'operator' && item.left_open === true;
+}
+
+/** Whether `item` is a person's recorded answer to a choice. */
+export function isPick(item) {
+  return isChoiceItem(item) && item.by === 'operator' && !Object.hasOwn(item, 'left_open') && oneLine(item.answer) !== '';
+}
+
+/**
+ * Whether a checkpoint's answer block answers its open choices and not the
+ * checkpoint: the option `choices` with `picks` or `ask_first` beside it. With
+ * neither key it names an option, which a checkpoint may really offer.
+ */
+export function isChoicesAnswer(answer) {
+  return isMap(answer) && typeof answer.option === 'string' && answer.option.trim() === CHOICES_OPTION
+    && ['picks', 'ask_first'].some(key => Object.hasOwn(answer, key));
+}
+
+/**
+ * Whether the checkpoint `gate` holds an answer to its open choices that a
+ * session folded and no write has recorded yet: the block on its summary, the
+ * run waiting on no request.
+ */
+export function holdsUnrecordedPicks(doc, gate) {
+  const entry = isMap(doc?.node_summaries) && Object.hasOwn(doc.node_summaries, gate) ? doc.node_summaries[gate] : null;
+  return isMap(entry) && isChoicesAnswer(entry.answer) && !isMap(doc.orchestrator?.gate_pending);
+}
+
+/** The run's frozen nodes, by id. */
+function nodesOf(doc) {
+  return isMap(doc?.workflow?.nodes) ? doc.workflow.nodes : {};
+}
+
+/** Every recorded summary as `{id, entry, checkpoint}`: the frozen nodes' in their order, then any other. */
+function summariesOf(doc) {
+  const summaries = isMap(doc?.node_summaries) ? doc.node_summaries : {};
+  const nodes = nodesOf(doc);
+  const frozen = frozenIds(nodes);
+  return [...frozen, ...Object.keys(summaries).filter(id => !frozen.includes(id))]
+    .filter(id => Object.hasOwn(summaries, id) && isMap(summaries[id]))
+    .map(id => ({ id, entry: summaries[id], checkpoint: id === HELD_APPROVAL || (Object.hasOwn(nodes, id) && nodes[id]?.kind === 'gate') }));
+}
+
+/** The items recorded at a checkpoint that `wanted` takes, in the order given. */
+function itemsAt(doc, gate, wanted) {
+  const entry = isMap(doc?.node_summaries) && Object.hasOwn(doc.node_summaries, gate) ? doc.node_summaries[gate] : null;
+  return list(isMap(entry) ? entry.decisions : null).filter(wanted);
+}
+
+/** The picks recorded at the checkpoint `gate`, each with its `redo` when it carries one. */
+export function picksAt(doc, gate) {
+  return itemsAt(doc, gate, isPick);
+}
+
+/** The later of two recorded items by their `at`; with equal or missing stamps, the one read last. */
+const later = (held, next) => (held === undefined || String(next.item.at ?? '') >= String(held.item.at ?? '') ? next : held);
+
+/** What a person's words at a step read as, less the suffix a picker puts on the option it recommends. */
+function answerText(item) {
+  const text = (isMap(item) ? oneLine(item.answer) : '') || (decisionOf(item)?.decision ?? '');
+  return text.replace(/\s*\(recommended\)$/i, '');
+}
+
+/**
+ * What settles each choice of the run, as a function of a choice's name and the
+ * words it was asked in: `{state: 'answered', answer, way?, at, item}`,
+ * `{state: 'left-open', at, item?}`, or null for one nobody settled. `at` is the
+ * checkpoint or step that holds the record. `ways` turns an answer given in a
+ * step into the way it names.
+ */
+export function settlements(doc) {
+  const picks = new Map();
+  const left = new Map();
+  const answers = [];
+  const nodes = nodesOf(doc);
+  for (const { id, entry, checkpoint } of summariesOf(doc)) {
+    const decisions = list(entry.decisions);
+    if (checkpoint) {
+      for (const item of decisions) {
+        if (isPick(item)) picks.set(item.choice, later(picks.get(item.choice), { at: id, item }));
+        else if (isLeftOpen(item) && !left.has(item.choice)) left.set(item.choice, { at: id, item });
+      }
+      continue;
+    }
+    for (const item of decisions) {
+      const read = decisionOf(item);
+      if (read?.by !== 'operator' || isChangeRecord(item) || isEarlierAnswer(item, decisions)) continue;
+      answers.push({ at: id, item: isMap(item) ? item : read, name: isMap(item) ? item.question_id : undefined, key: choiceKey(read.question) });
+    }
+    // Only a sub-run's step records one as left open on the risk itself.
+    if (nodes[id]?.kind !== 'workflow') continue;
+    for (const risk of list(entry.risks)) {
+      const read = riskOf(risk);
+      if (read?.ways && read.left_open && !left.has(read.choice)) left.set(read.choice, { at: id });
+    }
+  }
+  return (name, questions = [], ways = [], steps = [], aliases = []) => {
+    const names = new Set([name, ...aliases]);
+    const pick = [...names].map(each => picks.get(each)).filter(Boolean).reduce(later, undefined);
+    if (pick) return { state: 'answered', answer: oneLine(pick.item.answer), ...(typeof pick.item.way === 'string' ? { way: pick.item.way } : {}), ...pick };
+    const keys = new Set(questions.map(choiceKey).filter(key => key !== ''));
+    const holders = new Set(steps);
+    const given = answers.filter(each => names.has(each.name)).reduce(later, undefined)
+      ?? answers.filter(each => keys.has(each.key)).reduce(later, undefined)
+      // A step that asked it in other words, under a name of its own: the answer names one of its ways.
+      ?? answers.filter(each => holders.has(each.at) && !String(each.name ?? '').startsWith('choice-') && wayNamed(each.item, ways) !== null).reduce(later, undefined);
+    if (given) {
+      const text = answerText(given.item);
+      const way = ways.find(each => each.way.toLowerCase() === text.toLowerCase()) ?? wayNamed(given.item, ways);
+      return { state: 'answered', answer: way?.way ?? text, ...(way ? { way: way.id } : {}), at: given.at, item: given.item };
+    }
+    const open = [...names].find(each => left.has(each));
+    return open === undefined ? null : { state: 'left-open', ...left.get(open) };
+  };
+}
+
+/**
+ * The one way of `ways` a person's answer names, or null: by an option id it
+ * chose, or by its words, which are the way or open with it before a dash, a
+ * colon or a comma. An answer naming two ways, or none, names no way.
+ */
+function wayNamed(item, ways) {
+  const said = [...(isMap(item) && Array.isArray(item.chosen) ? item.chosen.filter(each => typeof each === 'string') : []), answerText(item)]
+    .map(each => choiceKey(each)).filter(each => each !== '');
+  const named = ways.filter(each => {
+    const label = choiceKey(each.way);
+    return label !== '' && said.some(text => text === label || text.startsWith(`${label} `) || text.startsWith(`${label}:`) || text.startsWith(`${label},`));
+  });
+  return named.length === 1 ? named[0] : null;
+}
+
+/**
+ * The names the run knows its choices by, each to the one it is recorded
+ * under: a choice's own, and the one its words give in every wording a step or
+ * a checkpoint recorded, so a copy of a reworded choice is still that choice.
+ * The first choice recorded keeps its name: steps are read in the frozen
+ * order. Read a name with `knownName`.
+ */
+export function knownChoices(doc) {
+  const own = new Map();
+  const worded = new Map();
+  const add = (name, question) => {
+    if (!own.has(name)) own.set(name, knownName(new Map([...worded, ...own]), { choice: name, question }));
+    if (!worded.has(choiceName(question))) worded.set(choiceName(question), own.get(name));
+  };
+  for (const { entry, checkpoint } of summariesOf(doc)) {
+    for (const read of list(entry.risks).map(riskOf)) if (read?.ways) add(read.choice, read.risk);
+    if (checkpoint) for (const item of list(entry.decisions).filter(isChoiceItem)) add(item.choice, item.question);
+  }
+  return new Map([...worded, ...own]);
+}
+
+/**
+ * The name the run records the choice `{choice, question}` under, read from
+ * `known` (`knownChoices`): by its own name, then by its words; its own name
+ * when the run knows neither. Ways alone never join two choices: two
+ * questions offering the same ways are still two decisions.
+ */
+export function knownName(known, { choice, question }) {
+  return known.get(choice) ?? (question === undefined ? undefined : known.get(choiceName(question))) ?? choice;
+}
+
+/**
+ * The step a choice read `later` was handed to: `{waits}` while it is still to
+ * settle it, `{ended}` once it has finished or been skipped, so nothing will;
+ * empty for any other choice.
+ */
+function awaited(read, nodes) {
+  if (read.tag !== 'later' || !Object.hasOwn(nodes, read.step)) return {};
+  const status = nodes[read.step]?.status ?? 'pending';
+  return status === 'completed' || status === 'skipped' ? { ended: read.step } : { waits: read.step };
+}
+
+/**
+ * Every choice a step of the run holds, in the order raised:
+ *   `choice`    its name;
+ *   `question`, `ways`  as the last step holding it words them;
+ *   `state`     `unanswered`, `left-open` or `answered`;
+ *   `waits`     the step still to run that settles an unanswered one, when it names one;
+ *   `ended`     the step an unanswered one was handed to, when that step ended without settling it;
+ *   `answer`, `way`  what a person chose, `way` absent for their own words;
+ *   `at`, `item`  the checkpoint or step that holds the answer or the left-open record, and that record;
+ *   `node`      the step that raised it, and `nodes` every step holding it;
+ *   `names`     the names its wordings give, which its copies in documents go by.
+ */
+export function runChoices(doc) {
+  const nodes = nodesOf(doc);
+  const found = new Map();
+  // Copies of one choice under another name, in the same words, read as that choice.
+  const seen = new Map();
+  for (const { id, entry, checkpoint } of summariesOf(doc)) {
+    if (checkpoint) continue;
+    for (const read of list(entry.risks).map(riskOf)) {
+      if (!read?.ways) continue;
+      const name = knownName(seen, { choice: read.choice, question: read.risk });
+      seen.set(name, name);
+      seen.set(choiceName(read.risk), seen.get(choiceName(read.risk)) ?? name);
+      const held = found.get(name) ?? { node: id, nodes: [], questions: [] };
+      found.set(name, { ...held, read: { ...read, choice: name }, nodes: [...held.nodes, id], questions: [...held.questions, read.risk], aliases: [...(held.aliases ?? []), read.choice] });
+    }
+  }
+  if (found.size === 0) return [];
+  const settle = settlements(doc);
+  return [...found].map(([choice, { node, nodes: holders, read, questions, aliases }]) => {
+    const settled = settle(choice, questions, read.ways, holders, aliases);
+    return {
+      choice, question: read.risk, ways: read.ways, state: 'unanswered', ...(settled ?? awaited(read, nodes)),
+      node, nodes: [...new Set(holders)], names: [...new Set([choice, ...aliases, ...questions.map(choiceName)])],
+    };
+  });
+}
+
+/**
+ * The choices a person still has to answer that the steps `steps` hold, or that
+ * were handed to one of them and not settled there, in the order raised.
+ */
+export function unansweredChoices(doc, steps) {
+  const ids = new Set(steps);
+  return runChoices(doc).filter(each => each.state === 'unanswered' && each.waits === undefined && (ids.has(each.ended) || each.nodes.some(id => ids.has(id))));
+}
+
+/**
+ * The steps the checkpoint `gate` closes: those that finished just before it and
+ * everything behind them back to the checkpoint before (`closingCandidates`),
+ * and for the closing checkpoint every step since the last one answered. `byId`
+ * holds the resolved definition's nodes, when the caller has them. A step whose
+ * decision areas a later one of these steps asked is among them: a choice that
+ * step asked has its answer on record, and one it did not ask is still open.
+ */
+export function closedSteps(doc, gate, byId = new Map()) {
+  const nodes = nodesOf(doc);
+  const order = frozenIds(nodes);
+  const isGate = id => nodes[id]?.kind === 'gate';
+  if (gate === HELD_APPROVAL) {
+    const answered = order.filter(id => isGate(id) && nodes[id].status === 'completed').at(-1);
+    return order.slice(order.indexOf(answered) + 1).filter(id => !isGate(id) && (nodes[id]?.status ?? 'pending') !== 'pending');
+  }
+  const { direct, stretch } = closingCandidates(nodes, byId, gate);
+  const closed = new Set([...direct, ...stretch]);
+  return order.filter(id => closed.has(id));
+}
+
+/**
+ * The checkpoints that ended before the checkpoint `gate` with no checkpoint
+ * answered between them and it. A choice handed to one of them and not settled
+ * there is asked at `gate`, the next checkpoint after it that runs: no
+ * checkpoint closes another, so `closedSteps` never lists one.
+ */
+function endedCheckpointsBefore(doc, gate) {
+  const nodes = nodesOf(doc);
+  const order = frozenIds(nodes);
+  const gates = order.filter(id => nodes[id]?.kind === 'gate');
+  const before = gate === HELD_APPROVAL ? gates : gates.slice(0, Math.max(gates.indexOf(gate), 0));
+  const ended = [];
+  for (const id of before) {
+    if (nodes[id].status === 'completed') ended.length = 0;
+    if (nodes[id].status === 'completed' || nodes[id].status === 'skipped') ended.push(id);
+  }
+  return ended;
+}
+
+/**
+ * The unanswered choices the checkpoint `gate` asks: those of the steps it
+ * closes (`closedSteps`), and those handed to a checkpoint that ended before it
+ * (`endedCheckpointsBefore`). One handed to `gate` itself is not: its answer
+ * left the choice for the checkpoint after it, even where `gate` closes the
+ * step holding it.
+ */
+export function choicesAt(doc, gate, byId = new Map()) {
+  return unansweredChoices(doc, [...closedSteps(doc, gate, byId), ...endedCheckpointsBefore(doc, gate)])
+    .filter(each => each.ended !== gate);
+}
+
+/**
+ * The answered choices a finished step's document still calls open, each with
+ * `documents`, `[{node, path}]`: the corrections the run owes. Read from the
+ * documents alone, so a correction made is owed no longer and one a session
+ * dropped is found again. `steps` narrows it to those steps' documents.
+ */
+export function owedCorrections(doc, documentsOf, steps = null) {
+  const answered = runChoices(doc).filter(each => each.state === 'answered');
+  if (answered.length === 0) return [];
+  const nodes = nodesOf(doc);
+  const ids = frozenIds(nodes).filter(id => nodes[id]?.status === 'completed' && (steps === null || steps.includes(id)));
+  const marking = ids.flatMap(node => documentsOf(node).filter(each => each.kind === 'document').map(each => ({
+    node, path: each.path, marked: readDocument(each.text).choices.filter(choice => choice.tag !== 'resolved'),
+  })));
+  return answered.map(choice => ({
+    ...choice,
+    documents: marking.filter(each => each.marked.some(line => choice.names.includes(line.choice))).map(({ node, path }) => ({ node, path })),
+  })).filter(each => each.documents.length > 0);
+}
+
+/**
+ * The line a write prints for an answer it records:
+ * `chosen: <question> <way>`, the words the checkpoint's own item holds as its `decision`.
+ */
+export function chosenLine(question, answer) {
+  return `chosen: ${questionShown(question)} ${answer}`;
+}
+
+/**
+ * The line that asks for the document to say the answer where the choice
+ * stood, or null when there is no document to correct.
+ */
+export function correctLine(question, answer, paths) {
+  if (paths.length === 0) return null;
+  return `correct: ${paths.join(', ')} — say the answer where the choice stood: take the "Your choice:" line out of Open Questions / Risks, `
+    + `add "${questionShown(question)} ${answer} — your answer" to Key Decisions, and change every other line the answer changes`;
+}
+
+/** The line that tells a session how to say an answer contradicts finished work. */
+export function checkLine(gate, name) {
+  return 'check: when the answer contradicts screens already drawn or work already built, record it through write-state: '
+    + `{"node_summaries": {"${gate}": {"decisions": [{"choice": "${name}", "redo": {"option": "<revise id>", "because": "<what no longer matches, one line>"}}]}}}`;
+}
+
+/**
+ * The lines a write prints for the choices a person asked about first:
+ * `explain: <question>` for each, then the one call that asks again with every
+ * explanation in it. `target` names the run and the checkpoint as a call's
+ * flags, `patchFile` the run's patch file as a shell reads it.
+ */
+export function explainLines(choices, { target, patchFile }) {
+  const texts = choices.map(each => `"${each.choice}": "<what each way changes and for whom, and what the document says, in a few plain sentences>"`);
+  return [
+    ...choices.map(each => `explain: ${questionShown(each.question)}`),
+    `then: write {"explanations": {${texts.join(', ')}}} to ${patchFile} — ${EXPLAINING}, then run gate-request ${target} --choices=explained --patch-file=${patchFile}`,
+  ];
+}
+
+/** The line that asks for an explainer to be written again from the corrected documents. */
+export function rebuildLine(file) {
+  return `rebuild: ${file} — built from the corrected documents: have its writer write it again, as its step says`;
+}
+
+/** The words a checkpoint that would pass by itself gives for a document that still calls an answered choice open. */
+export function stillOpenWords(paths) {
+  return paths.length === 1 ? `${paths[0]} still calls a choice open that you answered`
+    : `${paths.join(' and ')} still call a choice open that you answered`;
+}
+
+/**
+ * The documents to correct for the answered choice `choice`: the declared
+ * documents of the completed steps that still mark it, else the documents
+ * the step that raised it declares; `documentsOf` is a step's declared documents
+ * on disk. Task-relative paths, each once, in step order.
+ */
+export function documentsToCorrect(doc, documentsOf, choice) {
+  const owed = owedCorrections(doc, documentsOf).find(each => each.choice === choice.choice);
+  const found = owed ? owed.documents.map(each => each.path)
+    : list(documentsOf(choice.node)).filter(each => each.kind === 'document').map(each => each.path);
+  return [...new Set(found)];
+}

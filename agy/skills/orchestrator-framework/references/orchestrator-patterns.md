@@ -35,21 +35,25 @@ Workflow artifacts accumulate deep detail for subagent context — but the human
 
 ```markdown
 ## TL;DR
-[3-5 lines max: what this artifact concludes / recommends / delivers]
+[what the person gets, in one plain sentence; then up to 4 lines of conclusions]
+Left out: [what is not covered; leave the line out when nothing is]
 
 ## Key Decisions
 - [decision] — [one-line rationale]
 
 ## Open Questions / Risks
 - [what could go wrong and for whom, in one plain sentence; the technical detail after it] → [what would change, when there is a fix to offer]
+- Your choice: [question]? → [way] — [what it brings] | [way] — [what it brings]
 ```
 
 **Rules**:
-- TL;DR is hard-capped at 5 lines. It states conclusions, not process ("Auth via middleware on 3 routes; no schema changes" — not "This document analyzes..."), in the user's words rather than state keys or internal flags.
+- TL;DR is at most 5 lines, the `Left out:` line included. The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out. It is shown word for word on a driver's card. Plain: "A lent book can be marked as back, and is then yours again with no borrower." Not: "Add `returnBook(list, id)` beside `lendBook` in `src/books.mjs`." A verdict or a "nothing asked" opens the same way: "The specification can be planned as it stands; two small gaps are fixed." and "You were asked nothing: the task and the code answer every question."
+- The rest of the TL;DR states conclusions, not process, in the user's words rather than state keys or internal flags.
+- **An open product choice is marked.** A choice that changes what people get, or who may do something, and that the writer could not settle, is one `Your choice:` line, its ways in the reader's words, with no option called recommended by a mark. The checkpoint asks it before anything recommends approval. A choice a later step of the run asks is no such line: say after the arrow which step settles it. Once answered, the line goes and the answer stands under Key Decisions, and so does a choice the step itself asked and the person answered. A document that restates a choice an earlier document of the run marks copies that line word for word, the same question and the same ways, so the run asks it once.
 - List Key Decisions and Open Questions / Risks most important first, each led by a short sentence that stands on its own: a gate question shows only the first three of each, by that sentence alone.
 - These lines reach the user at a gate, so they follow the workflow engine's *Speaking to the user*.
 - A risk's lead sentence says what could go wrong and for whom, and its technical detail comes after: the workflow engine's `references/node-summaries.md` § *In the words of the reader* holds the rule.
-- A risk or open question that waits on a choice is written to the person reading the gate — "you have not yet chosen between…", "confirm at this checkpoint" — and never names a role (owner, lead, operator, reviewer) as the one who decides: who is asked is decided outside the run, so a named role can send the reader to someone else.
+- A risk or open question that waits on a choice is written to the person reading the gate, as "you", and never names a role (owner, lead, operator, reviewer) as the one who decides: who is asked is decided outside the run, so a named role can send the reader to someone else.
 - Write a risk the user could act on as `<risk> → <what would change>`: it is lifted as an `open` risk whose `change` is the part after the arrow, and a revise at the gate offers that change. A trade-off already accepted or a follow-up outside this run says so in its text, so it is lifted with that tag instead. So does a point a later step of the same run settles: after the arrow, say which step and what it does (`→ the specification validates the limit`), and it is lifted as handled later, asking nothing of the reader now.
 - Omit `Key Decisions` / `Open Questions / Risks` sections entirely when empty — never write "None".
 - Full detail follows below the block, unchanged. The block is a lens, not a replacement.

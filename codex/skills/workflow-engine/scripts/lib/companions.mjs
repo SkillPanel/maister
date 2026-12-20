@@ -118,6 +118,71 @@ export function owedCompanions({ merged = null, definition = null } = {}, nodeId
   return owed;
 }
 
+/** The kinds a document may be declared as: `document` has its opening and open items checked, `note` its opening only. */
+export const DOCUMENT_KINDS = ['document', 'note'];
+
+/**
+ * Whether `value` is an entry the merge takes: a mapping of artifact key to a
+ * kind of `DOCUMENT_KINDS`. Anything else is malformed and contributes nothing,
+ * neither its keys nor a clear; `{}` is the one empty entry and clears a step.
+ */
+export function isKindEntry(value) {
+  return isMap(value) && Object.entries(value).every(([key, kind]) => isArtifactKey(key) && DOCUMENT_KINDS.includes(kind));
+}
+
+/**
+ * The merged `document_kinds:` block a resolved graph carries: a null-prototype
+ * map from step id to `{artifact key: kind}`, the kind a closing write checks
+ * that step's documents as. Merged as `companionsOf` merges, base then each
+ * overlay then the selected profile's, with a later entry replacing the earlier
+ * one for its step whole and `{}` clearing it; the project's `config.yml` has no
+ * layer here. A malformed block or entry contributes nothing. Nothing is
+ * dropped for a step the graph does not carry: `ownedDocuments` asks the folded
+ * definition.
+ */
+export function documentKindsOf({ definition = null, overlays = [], profile = null } = {}) {
+  const merged = Object.create(null);
+  const blocks = [docOf(definition)?.document_kinds];
+  for (const overlay of overlays) blocks.push(docOf(overlay)?.document_kinds);
+  if (profile !== null) {
+    for (const overlay of overlays) {
+      const profiles = docOf(overlay)?.profiles;
+      if (isMap(profiles) && isMap(profiles[profile])) blocks.push(profiles[profile].document_kinds);
+    }
+  }
+  for (const block of blocks) {
+    if (!isMap(block)) continue;
+    for (const [id, entry] of Object.entries(block)) {
+      if (!isKindEntry(entry)) continue;
+      if (Object.keys(entry).length === 0) delete merged[id];
+      else merged[id] = { ...entry };
+    }
+  }
+  return merged;
+}
+
+/**
+ * The documents `nodeId` declares a kind for, in declaration order: one
+ * `{key, path, kind}` per listed key whose declared artifact is a literal
+ * markdown path, `path` as the definition declares it, relative to the task
+ * directory. A key the step does not declare and a path that is not markdown
+ * are left out: the validator warns about both.
+ */
+export function ownedDocuments({ merged = null, definition = null } = {}, nodeId) {
+  const entry = merged && Object.hasOwn(merged, nodeId) ? merged[nodeId] : null;
+  if (!isMap(entry)) return [];
+  const nodes = isMap(definition?.nodes) ? definition.nodes : {};
+  const artifacts = isMap(nodes[nodeId]) && isMap(nodes[nodeId].outputs) && isMap(nodes[nodeId].outputs.artifacts)
+    ? nodes[nodeId].outputs.artifacts
+    : {};
+  const owned = [];
+  for (const [key, kind] of Object.entries(entry)) {
+    if (!Object.hasOwn(artifacts, key) || !isMarkdown(artifacts[key])) continue;
+    owned.push({ key, path: artifacts[key], kind });
+  }
+  return owned;
+}
+
 /**
  * Whether a declared artifact path is a literal markdown file, the one kind a
  * companion is written for. A path that interpolates `${…}` is not literal: the

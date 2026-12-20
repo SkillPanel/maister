@@ -80,6 +80,7 @@ judges nothing else — so a newer definition in a mixed fleet is a diagnostic, 
 | `display` | no | Icons, titles, option labels and gate headers for the dashboard and the gate question, and each gate's kind (§ 3.1) |
 | `nodes` | yes | Node id → node (§ 4) |
 | `html_companions` | no | Node id → the artifact keys whose markdown the engine draws a page for (§ 3.2) |
+| `document_kinds` | no | Step id → artifact key → the kind a closing write checks that document as (§ 3.5) |
 | `brief` | no | Node id → the data a node's brief prints beside its prose (§ 3.3) |
 | `chain_only` | no | `true` for a workflow that runs only as a step of a chain (§ 1); default `false`. Outside the recorded identity |
 | `changes_code` | no | `true` for a workflow that changes the project's code; default `false`. Omitting it reads as `false`. It tells a reader what the workflow does: no run reads it, and the engine does not verify it. Outside the recorded identity. An overlay may raise it (§ 12); `locate --name` reports the folded value |
@@ -329,6 +330,33 @@ a preset whose input is not a declared string input, and an engine-decided stage
 
 The block is outside the recorded identity: a stage names nodes and changes none, so changing a
 default moves no frozen run.
+
+### 3.5 document_kinds
+
+Which documents a step writes get a check when the step closes: that they open with one plain
+sentence saying what the person gets, and, for a `document`, that no choice is left unmarked in
+its open items. A `note` has its opening checked and nothing more:
+
+```yaml
+document_kinds:
+  specification: {requirements: document, spec: document}
+  tdd-red: {red_gate: note}
+```
+
+Keys are step ids; each value maps the step's artifact keys, the names under `outputs.artifacts`,
+to a kind, `document` or `note`. Only a literal path ending in `.md` is checked.
+
+**Merge.** The base, then each overlay's block, then the selected profile's, as § 3.2 merges
+companions, with no project config layer. A later entry replaces the earlier one for its step
+whole, and `{}` clears it. A definition without the block checks nothing, and an overlay of a
+built-in inherits the built-in's list.
+
+**Checks.** A block or an entry that is not a mapping, a key that is not a node id or a one-line
+name, and a kind other than `document` or `note` are errors. A step the resolved graph does not
+carry, a key the step does not declare, and a declared path that does not end in `.md` each warn
+(§ 14), and nothing is checked for them.
+
+The block is outside the recorded identity: declaring a kind moves no frozen run.
 
 ## 4. Nodes
 
@@ -810,6 +838,7 @@ result is validated as a whole: an overlay that breaks the graph is an error, ne
 | `profiles` | Profile name → an alternative set of operations, applied only when selected |
 | `display` | Icons, titles, option labels, headers and gate kinds, including for added nodes (§ 3.1) |
 | `html_companions` | Companions owed, including by added nodes; a node's list replaces the base's (§ 3.2) |
+| `document_kinds` | Documents checked, including by added steps; a step's entry replaces the base's, `{}` clears it (§ 3.5) |
 | `brief` | Brief data, including for added nodes; merged key by key, `null` removing (§ 3.3) |
 | `subagents` | The models and effort this workflow's subagents run on, without `tiers` (*Subagent models* below) |
 | `changes_code` | `true` only: the overlay makes the workflow change the project's code (below) |
@@ -872,6 +901,7 @@ refused, because the node's dependents no longer wait for it. To change what a n
 | `add` | As above |
 | `display` | As above; the profile's wins |
 | `html_companions` | As above; the profile's wins |
+| `document_kinds` | As above; the profile's wins |
 | `brief` | As above; the profile's wins, key by key |
 | `subagents` | As above; the profile's wins over the overlay's |
 | `changes_code` | As above; `true` only, and it counts only when the profile is selected |
@@ -1009,6 +1039,7 @@ Warnings never block, and each one is worth reading:
 | `subagent-artifact-name:<path>:<node>` | An artifact of an `agent:` step, or of a `direct:` step whose `brief:` names delegates for Claude Code, whose file name starts with `report`, `summary`, `findings` or `analysis` and ends in `.md`, in any case: Claude Code refuses a subagent's Write of such a file. The folder does not count — `analysis/gap-analysis.md` is fine. Name it for its subject (`outputs/research-report.md`) |
 | `icon-hint-unknown-node:<path>:<node>`, `title-unknown-node:<path>:<node>` | Display for a node the graph does not carry |
 | `html-companion-unknown-node:<path>:<node>`, `html-companion-unknown-artifact:<path>:<node>`, `html-companion-not-markdown:<path>:<node>` | An `html_companions` entry for a node the graph does not carry, a key the node does not declare, or a path that is not `.md`; nothing is owed for it |
+| `document-kind-unknown-node:<path>:<node>`, `document-kind-unknown-artifact:<path>:<node>`, `document-kind-not-markdown:<path>:<node>` | A `document_kinds` entry for a step the graph does not carry, a key the step does not declare, or a path that is not `.md`; nothing is checked for it |
 | `brief-unknown-node:<path>:<node>` | A `brief` entry for a node the graph does not carry; a node an overlay or profile disabled counts as removed and does not warn |
 | `brief-unknown-artifact:<path>:<node>` | An `absent` key the node does not declare under `outputs.artifacts` |
 | `brief-unknown-input:<path>:<node>` | A `recommends` key that is not one of the node's `with:` keys |

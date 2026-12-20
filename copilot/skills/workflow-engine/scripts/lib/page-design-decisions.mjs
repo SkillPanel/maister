@@ -22,11 +22,14 @@
  * area.
  *
  * `run.design` carries what `pages.mjs` read for the template:
- *   {areas, warning, decisions, decisionAreas, tradeOffs, risks, resources,
- *    midway, mark, exists, manifest}
+ *   {areas, warning, decisions, decisionAreas, tradeOffs, risks, choices,
+ *    resources, midway, mark, exists, manifest}
  * `areas` is the areas file's list, or null with `warning` the reason
  * `loadAreas` gave; `decisions`, `decisionAreas`, `tradeOffs` and `risks` are
- * the writing phase's own lists; `resources` and `midway` the run's
+ * the writing phase's own lists; `choices` the run's open choices
+ * (`runChoices`), where an area the step never answered is looked up by its
+ * question: a pick shows as the area's answer and one gone past as "left open";
+ * `resources` and `midway` the run's
  * `design_resources` and `midway_options`; `exists(path)` says whether a file
  * beside the document is on disk and `manifest(folder, version)` reads one
  * version's manifest, null when it cannot be read. Paths are from the folder
@@ -38,7 +41,7 @@ import { escapeHtml } from '../../../mockup-studio/scripts/lib/render.mjs';
 import { blocksHtml, inlineHtml } from './markdown.mjs';
 import { plainText, sameHeading } from './page.mjs';
 import { INVESTIGATE_FIRST_ID, QUESTION_PREFIX, ruleAreas } from './decision-areas.mjs';
-import { attemptNumber, personShown, SOURCE_LABELS } from './items.mjs';
+import { attemptNumber, choiceKey, personShown, SOURCE_LABELS } from './items.mjs';
 
 const DIRECTION = 'The chosen direction';
 const NEEDS_AREAS = 'a current decision areas file beside the document';
@@ -140,13 +143,22 @@ function stateOf(area, design) {
     .map((item, at) => ({ item, at, round: Number.isInteger(Number(item.round)) && Number(item.round) > 0 ? Number(item.round) : 1 }))
     .sort((a, b) => a.round - b.round || a.at - b.at)
     .map(each => ({ ...each.item, round: each.round }));
-  const last = rounds.length ? rounds.at(-1) : null;
+  let last = rounds.length ? rounds.at(-1) : null;
 
   const entry = design.decisionAreas.find(each => same(each.area, area.id) || same(each.area, area.area)) ?? null;
   const approach = entry === null ? null : text(entry.chosen_approach);
   const investigating = item => item !== null && listOf(item.chosen).includes(INVESTIGATE_FIRST_ID);
   // With the step's own list, an unset `chosen_approach` is an area not decided yet; without it, an answer that is no check is a decision.
-  const decided = entry !== null ? approach !== null : last !== null && !investigating(last);
+  let decided = entry !== null ? approach !== null : last !== null && !investigating(last);
+
+  // An area the step never answered may have been asked as a choice: look it up by its question.
+  const asked = decided ? null : (Array.isArray(design.choices) ? design.choices : []).find(each => choiceKey(each.question) === choiceKey(area.question)) ?? null;
+  const leftOpen = asked !== null && asked.state === 'left-open';
+  const picked = asked !== null && asked.state === 'answered' && text(asked.answer) !== null ? asked : null;
+  if (picked !== null) {
+    decided = true;
+    last = { ...(picked.item ?? { by: 'operator' }), answer: picked.answer };
+  }
 
   let option = null;
   if (decided) {
@@ -175,7 +187,7 @@ function stateOf(area, design) {
   }
 
   const sketch = decided ? sketchOf(area, option, midway, design) : null;
-  return { entry, rounds, last, decided, option, words, midway, recommended, asRecommended, reason, sketch };
+  return { entry, rounds, last, decided, leftOpen, option, words, midway, recommended, asRecommended, reason, sketch };
 }
 
 const listOf = value => (Array.isArray(value) ? value : []).filter(id => typeof id === 'string');
@@ -291,7 +303,7 @@ function ledgerHtml(areas, states, options) {
     const labels = [];
     let second;
     if (!state.decided) {
-      second = '<span>not chosen yet</span>';
+      second = `<span>${state.leftOpen ? 'left open' : 'not chosen yet'}</span>`;
       if (state.recommended) labels.push(`<span>recommended: ${escapeHtml(state.recommended.title)}</span>`);
     } else {
       second = `<span>${state.option ? inlineHtml(state.option.title, noLinks(options)) : escapeHtml(state.words ?? '')}</span>`;
@@ -375,7 +387,7 @@ function recordHtml(area, state, number, design, run, options) {
 
   let notTaken = area.alternatives;
   if (!state.decided) {
-    rec.push('<div class="over">Chosen</div>\n<div><b>Not chosen yet</b></div>');
+    rec.push(`<div class="over">Chosen</div>\n<div><b>${state.leftOpen ? 'Left open' : 'Not chosen yet'}</b></div>`);
     if (state.recommended) {
       rec.push(`<div class="over">Recommended</div>\n<div><b>${inlineHtml(state.recommended.title, plain)}</b> <code>${escapeHtml(state.recommended.id)}</code>${state.recommended && area.recommendation ? `<div class="t-body">${inlineHtml(area.recommendation.reason, plain)}</div>` : ''}</div>`);
     }

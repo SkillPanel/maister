@@ -82,7 +82,7 @@ decision. Never wait for files under a driver — nobody can drop them.
 **Writes.** `clarifications` is this step's own, not the skill's: save the
 clarification answers to `analysis/clarifications.md`, then set
 `performance_context.clarifications_resolved` to true — also when nothing was
-asked.
+asked. When nothing was asked, the file's first sentence says so in the reader's words: "You were asked nothing: the task and the code answer every question."
 
 **Summary.** The entry carries the key files and the
 primary language.

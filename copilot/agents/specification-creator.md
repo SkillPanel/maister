@@ -116,11 +116,14 @@ Adapt search depth based on task scope:
 
 Create `implementation/spec.md` using this template:
 
+The TL;DR opens like this: The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out.
+
 ```markdown
 # Specification: [Task Name]
 
 ## TL;DR
-[3-5 lines max — what's being built and the chosen approach. Conclusions, not process.]
+[what the person gets when this is built, in one plain sentence; then the approach, up to 4 lines]
+Left out: [what is not covered; leave the line out when nothing is]
 
 ## Key Decisions
 - [decision] — [one-line rationale]
@@ -185,7 +188,6 @@ Create `implementation/spec.md` using this template:
 - Document WHY new code is needed when not reusing existing code
 - Always mention 2-8 tests per step group in Implementation Guidance
 - Reference specific file paths for reusable components
-- TL;DR is hard-capped at 5 lines; it states conclusions, not process
 - The headings above, their spelling and the file name stay as written: the engine draws the specification's page from them, and no HTML is written by hand
 
 ### Phase 3.5: Shape check

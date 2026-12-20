@@ -152,9 +152,10 @@ function quoted(file) {
   return /\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file;
 }
 
-const CONTRACT = 'summary contract: open every markdown artifact you write with ## TL;DR (at most 5 lines, conclusions in plain words), '
+const CONTRACT = 'summary contract: open every markdown artifact you write with ## TL;DR (at most 5 lines; The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out.), '
   + '## Key Decisions (- what you settled — what settles it; a recommendation goes in the TL;DR, never here) and ## Open Questions / Risks (- what could go wrong and for whom in one plain sentence, then the technical detail → what would change, or the later step of this run that settles it), omitting an empty section; '
-  + 'a risk that waits on a choice is written to the reader ("you have not yet chosen…") and never names a role as the one who decides; '
+  + 'a product choice you could not settle, one that changes what people get or who may do something, is written "- Your choice: <question>? → <way> | <way>", each way optionally "<way> — <what it brings>"; '
+  + 'a risk never names a role as the one who decides; '
   + `the full contract is § 7 of ${PATTERNS}`;
 
 const UNKNOWN = 'companions: unknown — the definition this run froze cannot be re-read';

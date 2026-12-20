@@ -372,10 +372,11 @@ default, question_id}`, and More details is never taken. Every area is still
 worked in full: the alternatives are weighed, the recommendation is reasoned,
 and `chosen_approach` is written for every element of `decision_areas`. An
 area with no recommendation is not guessed at — it is recorded with
-`chosen_approach` unset and as a `{risk, tag: open, change}` risk naming the
-alternatives to choose between, which the gate's revise offers. Word it to
-whoever reads the gate ("<area>: you have not yet chosen between <A> and
-<B>"), never naming a role as the one who decides (the engine's *Speaking to
+`chosen_approach` unset and as one marked choice in `risks`,
+`- Your choice: <the area's question>? → <alternative> — <its key pro> | <alternative> — <its key pro>`,
+its ways the alternatives in the file's order and none marked recommended, which
+the next checkpoint asks. Word it to whoever reads the gate, never naming a role
+as the one who decides (the engine's *Speaking to
 the user*).
 
 **Writes.** When the refresh wrote the page, the closing write registers
@@ -388,7 +389,7 @@ registered here.
 areas". In `summary`, the chosen combination in a line per area and the
 deferred ideas in one line; in `decisions`, the answer or default per area. In
 `risks`, a trade-off the combination accepts on purpose `tradeoff`, an area left
-open `open` with the `change` that would settle it, a deferred idea worth its
+open as its marked choice, a deferred idea worth its
 own task `followup`.
 
 The entry carries two more keys and no others:

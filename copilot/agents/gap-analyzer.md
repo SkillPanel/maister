@@ -277,11 +277,14 @@ Apply the fact-or-choice test (`<plugin root>/skills/workflow-engine/references/
 
 ### Report Structure (the `output_path`)
 
+The TL;DR opens like this: The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out.
+
 ```markdown
 # Gap Analysis: [Task Name]
 
 ## TL;DR
-[3-5 lines max — what the gap is and what the analysis concluded. Conclusions, not process.]
+[what the person gets, in one plain sentence; then, in up to 4 lines, what the gap is and what the analysis concluded]
+Left out: [what is not covered; leave the line out when nothing is]
 
 ## Key Decisions
 - [what the analysis settled, e.g. a task characteristic it detected, or a question the code or a project standard decides] — [what settles it]

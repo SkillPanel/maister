@@ -174,11 +174,14 @@ Pick the browser tool once, by the reference's preference order, and use it for 
 
 #### Canonical Report Template
 
+The TL;DR opens like this: The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out.
+
 ````markdown
 # E2E Verification Report
 
 ## TL;DR
-[3-5 lines max — verdict, pass/fail counts, headline finding. Conclusions, not process.]
+[what the person gets, in one plain sentence; then, in up to 4 lines, the verdict, the pass/fail counts and the headline finding]
+Left out: [what is not covered; leave the line out when nothing is]
 
 ## Open Questions / Risks
 [Top critical/major findings the user should know about — one bullet each. Omit section entirely when none.]
@@ -380,7 +383,8 @@ For each screen ID in INDEX.md:
 **Captured**: verification/screenshots/ (implementation), verification/screenshots/mockups/ (mockups)
 
 ## TL;DR
-[3-5 lines max — overall fidelity verdict and the count of matches / deviations / drift. Conclusions, not process.]
+[what the person gets, in one plain sentence; then, in up to 4 lines, the overall fidelity verdict and the count of matches / deviations / drift]
+Left out: [what is not covered; leave the line out when nothing is]
 
 ## Open Questions / Risks
 [Substantive drift items the user should decide on — one bullet each. Omit section entirely when none.]

@@ -219,11 +219,14 @@ The reason is one clause naming what put the group on its tier ("copies the exis
 
 Create `implementation/implementation-plan.md`:
 
+The TL;DR opens like this: The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out.
+
 ```markdown
 # Implementation Plan: [Task Name]
 
 ## TL;DR
-[3-5 lines max — how the work is organized: group count, execution order, parallelism. Conclusions, not process.]
+[what the person gets, in one plain sentence; then, in up to 4 lines, how the work is organized: group count, execution order, parallelism]
+Left out: [what is not covered; leave the line out when nothing is]
 
 ## Key Decisions
 - [planning decision, e.g. grouping/sequencing choice] — [one-line rationale]

@@ -110,7 +110,7 @@ You are an information gathering specialist that executes systematic data collec
 
 Work through the sources and phases in research-plan.md for your category. For each key source, record what it is, the facts relevant to the research question, and how it connects to other findings — with file:line or URL evidence. Save findings to `analysis/findings/[prefix]-*.md`, one file per coherent topic.
 
-**Artifact Summary Contract**: every findings file MUST open with `## TL;DR` (3-5 lines max: what was found and what it means — conclusions, not process) and `## Open Questions / Risks` (gaps or low-confidence areas; omit when none), before the detailed findings.
+**Artifact Summary Contract**: every findings file MUST open with `## TL;DR` (at most 5 lines; The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out. It says what was found and what it means) and `## Open Questions / Risks` (gaps or low-confidence areas; omit when none), before the detailed findings.
 
 ---
 

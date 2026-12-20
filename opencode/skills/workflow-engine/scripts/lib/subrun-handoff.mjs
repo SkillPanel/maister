@@ -55,6 +55,7 @@ import { stageOptionsFor } from './stages.mjs';
 import { titleOf } from './display.mjs';
 import { isTerminalDriver } from './driver.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
+import { runChoices } from './open-choices.mjs';
 
 /** The child statuses a parent adopts; any other leaves the node waiting. */
 const ENDED = new Set(['completed', 'failed', 'stopped']);
@@ -152,7 +153,10 @@ function adopt(run, node, doc, budget) {
     const [owner] = String(exposedArtifacts[key] ?? '').split('.');
     if (childNodes[owner]?.status === 'skipped') absent[key] = `the sub-run skipped ${owner}, which writes it`;
   }
-  const summary = { summary: `Sub-run ${runId} ${childStatus}.`, ...(Object.keys(absent).length ? { absent } : {}) };
+  // A completed child's open choices go on to the parent's step, which a
+  // parent checkpoint asks; a failed or stopped child hands over none.
+  const choices = childStatus === 'completed' ? handedChoices(child.state) : [];
+  const summary = { summary: `Sub-run ${runId} ${childStatus}.`, ...(Object.keys(absent).length ? { absent } : {}), ...(choices.length ? { risks: choices } : {}) };
   const nodes = { [node]: { status: childStatus, values: copied } };
   const patch = { nodes, node_summaries: { [node]: summary } };
   if (childStatus === 'stopped') {
@@ -169,6 +173,22 @@ function adopt(run, node, doc, budget) {
   if (after.refusal) return after.refusal;
   if (childStatus === 'failed') return done(run, { next: dueNext({ doc: after, runDir: run.runDir }) ?? { id: null } });
   return walk(run, after, budget - 1);
+}
+
+/**
+ * The choices a finished child left a person to answer, as the risks the
+ * parent's step records: its unanswered ones and those it went past as left
+ * open, names and ways kept, a left-open one marked so the parent never asks
+ * it again.
+ */
+function handedChoices(childState) {
+  return runChoices(childState).filter(each => each.state === 'unanswered' || each.state === 'left-open').map(each => ({
+    risk: each.question,
+    tag: 'open',
+    ways: each.ways.map(({ way, brings }) => ({ way, ...(brings === undefined ? {} : { brings }) })),
+    choice: each.choice,
+    ...(each.state === 'left-open' ? { left_open: true } : {}),
+  }));
 }
 
 /**

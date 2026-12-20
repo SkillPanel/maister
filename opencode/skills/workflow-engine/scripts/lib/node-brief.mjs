@@ -182,9 +182,10 @@ import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, listableGate,
 import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, readinessOf, reread } from './gate-brief.mjs';
 import { gateKindOf, headerOf, labelOf, titleOf } from './display.mjs';
 import { preparedKinds } from './gate-preparation.mjs';
-import { attemptOf, companionsOfRun, explainerState, frozenAlwaysAsk, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
+import { attemptOf, companionsOfRun, documentsOfRun, explainerState, frozenAlwaysAsk, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
 import { autoContinued, configContinueLine, continuedByDefault, defaultContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
+import { closedSteps, correctLine, documentsToCorrect, owedCorrections, runChoices, stillOpenWords } from './open-choices.mjs';
 import { withStageGuards } from './stages.mjs';
 import { explainerLine } from './run-context.mjs';
 import { contextPatch } from './context-shapes.mjs';
@@ -198,7 +199,7 @@ import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './suba
 import { BY_CONFIG, BY_WORKFLOW, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine, personShown } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
 import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
-import { agyAnswerLines, answerLines, callOf, codexAnswerLines, opencodeAnswerLines } from './checkpoint.mjs';
+import { agyAnswerLines, answerLines, callOf, codexAnswerLines, needsAnswerLines, opencodeAnswerLines } from './checkpoint.mjs';
 import { runRoot } from './resume-check.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
@@ -420,6 +421,8 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
     if (typeof auto.refused === 'string') warnings.push(`node-brief-config-continue-refused: ${auto.refused}; the gate is asked as usual`);
     if (auto.lines) lines.push(...auto.lines, ...(auto.next ?? []));
     else {
+      // An answered choice a finished document still calls open: the correction first, the checkpoint asked all the same.
+      lines.push(...owedLines(doc, runDir, node, byId));
       if (auto.say) lines.push(...auto.say);
       // An edition that prepares this kind of gate has its step run first, on every driver,
       // while the gate waits to be asked: one answered or already requested is not prepared again.
@@ -638,10 +641,13 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title, d
   const brief = gateBrief({ state, node, form: 'verdict', doc });
   if (!brief.ok || brief.verdict.drift) return {};
   const { verdict } = brief;
+  const owed = owedDocuments(doc, context.runDir, node, byIdOf(nodes));
   const closing = lowered(titleOf(verdict.titles, verdict.closing));
   const against = verdict.stop ? `${closing} recorded a risk that recommends stopping`
     : verdict.effect === 'revise' ? `${closing} recommends revising`
       : verdict.effect === 'stop' ? `${closing} recommends stopping`
+        : verdict.choices > 0 ? `${verdict.choices === 1 ? 'a product choice is' : `${verdict.choices} product choices are`} still open`
+          : owed.length > 0 ? stillOpenWords(owed)
         : verdict.withheld ? `${closing} left the choice to you`
           : verdict.held > 0 ? `${verdict.held === 1 ? 'a choice is' : `${verdict.held} choices are`} held for your approval`
             : verdict.open > 0 ? `${closing} left ${verdict.open === 1 ? 'a risk' : `${verdict.open} risks`} open`
@@ -679,6 +685,58 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title, d
     ],
     next,
   };
+}
+
+const byIdOf = nodes => new Map(nodes.map(entry => [entry.id, entry]));
+
+/**
+ * The steps whose documents are corrected before the checkpoint `node` goes on:
+ * those it closes, and those holding a choice answered at it, which a step
+ * before an earlier checkpoint may have handed on.
+ */
+function correctedBefore(doc, node, byId) {
+  return [...closedSteps(doc, node, byId), ...runChoices(doc).filter(each => each.at === node).flatMap(each => each.nodes)];
+}
+
+/** The documents of the steps `node` waits for (`correctedBefore`) that still call an answered choice open, each once. */
+function owedDocuments(doc, runDir, node, byId) {
+  try {
+    const owed = owedCorrections(doc, documentsOfRun(doc, runDir), correctedBefore(doc, node, byId));
+    return [...new Set(owed.flatMap(each => each.documents.map(found => found.path)))];
+  } catch {
+    return [];
+  }
+}
+
+/** The `correct:` line of each answered choice the steps `node` waits for (`correctedBefore`) still owe a correction for. */
+function owedLines(doc, runDir, node, byId) {
+  try {
+    const documentsOf = documentsOfRun(doc, runDir);
+    return owedCorrections(doc, documentsOf, correctedBefore(doc, node, byId))
+      .map(each => correctLine(each.question, each.answer, [...new Set(each.documents.map(found => found.path))]))
+      .filter(line => line !== null);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The `then:` line a write that records a pick prints for the checkpoint
+ * `gate`: the brief of the checkpoint, which asks the next open choice or the
+ * checkpoint itself, or for the closing checkpoint, which no brief covers,
+ * its question's call (a request under a driver that suspends).
+ */
+export function thenLine({ state, gate }) {
+  const target = gateTarget(state, gate);
+  if (gate !== HELD_APPROVAL) return `then: node-brief ${target}`;
+  let driver = null;
+  try {
+    driver = parse(fs.readFileSync(state, 'utf8'));
+  } catch {
+    driver = null;
+  }
+  return !isTerminalDriver(driver ?? {}) ? `then: gate-request ${target}`
+    : `then: gate-brief ${target} ${ASK_FORM[shippedHost()] ?? ASK_FORM.claude}`;
 }
 
 /** Why the implementation plan keeps a gate from continuing by itself, or null when it is done. */
@@ -778,7 +836,8 @@ export function foldedAsk({ host, state, node, askIt, question, answers = [], fo
  * profile on Claude Code, where `answers` are the lines saying what each
  * answer means, since that tool's arguments carry no ids — and on Codex too,
  * whose tool returns the labels a person chose, and on the Antigravity CLI
- * and opencode, likewise. On Copilot, Codex, the Antigravity CLI and opencode
+ * and opencode, likewise; on Copilot, whose call carries the ids, only where
+ * an id is no answer of the checkpoint (`needsAnswerLines`). On Copilot, Codex, the Antigravity CLI and opencode
  * the call's record is written beside the state, on Codex, the Antigravity CLI
  * and opencode its label map first,
  * and the previous answer's note retired; Claude Code has no hook to hand a
@@ -807,7 +866,11 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
       warnings.push(`dashboard-unwritable: dashboard-data.js: ${err.message}`);
     }
   }
-  if (copilot) return { text: recordAsk({ runDir, call: ask ?? picker.form }), answers: [] };
+  if (copilot) {
+    const noteCall = id => `gate-brief ${gateTarget(state, node)} ${ASK_FORM.copilot} --note=${id}`;
+    const answers = needsAnswerLines(picker) ? answerLines(picker, { gate: node, noteCall }) : [];
+    return { text: recordAsk({ runDir, call: ask ?? picker.form }), answers };
+  }
   if (codex) {
     // A gate the changed workflow no longer holds has no option to list: it keeps its `ask it:` line.
     if (picker.options.length === 0) return null;

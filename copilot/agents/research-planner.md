@@ -104,7 +104,7 @@ Take the analysis framework for the chosen type from the reference's **Analysis 
 
 **Structure**: `planning/research-plan.md`
 
-**Artifact Summary Contract** — the plan MUST open with: `## TL;DR` (3-5 lines max: chosen methodology and gathering strategy — conclusions, not process), `## Key Decisions` (methodology choices with one-line rationale; omit when none), `## Open Questions / Risks` (omit when none). Full detail follows below.
+**Artifact Summary Contract** — the plan MUST open with: `## TL;DR` (at most 5 lines; The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out. It says what the plan sets out to find and how: the chosen methodology and gathering strategy), `## Key Decisions` (methodology choices with one-line rationale; omit when none), `## Open Questions / Risks` (omit when none). Full detail follows below.
 
 **Contents**:
 1. **Research Overview**

@@ -208,7 +208,9 @@ reviewers' shared contract is
     A failure in `on_base` is listed in the report and never fails the run, and the fix pass never
     takes it. A check the brief's project profile rules out never fails it.
 11. **The report.** Rewrite `verification/implementation-verification.md` — the canonical
-    verdict, always the latest state. It opens with the Artifact Summary Contract block (TL;DR,
+    verdict, always the latest state. The TL;DR opens like this:
+    The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out.
+    It opens with the Artifact Summary Contract block (TL;DR,
     Open Questions / Risks), then the executive summary, plan verification, test results (a
     scoped run as the results file's opening line states it: the full suite not run locally by
     the project's rule, named with its file, owed to the project's CI on the pushed head, and what

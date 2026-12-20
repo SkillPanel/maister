@@ -40,7 +40,7 @@ Write no colour of your own and no `prefers-color-scheme` rule: the family's dar
 
 One designed page built from several finished documents, with no markdown twin. It is named `<subject>-explainer.html` and sits beside the artifact it explains. Its answer header comes first, in place of a TL;DR, and it has no `tldr` section.
 
-**Order.** The page opens with the answer: a `<header>` with an `<h1>` answer sentence, the biggest stated number, and 3-5 headline tiles of stated numbers. Then, each only when its material exists:
+**Order.** The page opens with the answer: a `<header>` holding, in order, the question the page answers as one line, a `<p class="question">` ending in a question mark, above the `<h1>` answer sentence, which says in plain words what the reader gets or learns, with no file, function or path name; the biggest stated number; 3-5 headline tiles of stated numbers; and one `a.evidence` link to the section where the answer is stated. Then, each only when its material exists:
 
 1. a diagram for a mechanism, as inline SVG with labels as text nodes, or ASCII in `<pre>`;
 2. charts for numbers, as HTML bars or SVG drawn to scale, each value written as text beside its mark;
@@ -50,7 +50,7 @@ One designed page built from several finished documents, with no markdown twin. 
 
 **Evidence links.** Every block is a `<section>` that opens with an `<h2>` and holds at least one `<a class="evidence" href="<page>#<heading id>">`. The answer header holds one as well. The href is a relative path to a page of the suite, with the id of the heading that holds the evidence.
 
-**Numbers.** Stated numbers only: no computed share, sum, difference or rounding. Tiles, axis ticks and the `title`, `aria-label` and `alt` values follow the same rule. A worked case is a case a source states, with that source's figures. When no source states one, the case is told in words with no new figure.
+**Numbers.** Stated numbers only: no computed share, sum, difference or rounding. Tiles, axis ticks and the `title`, `aria-label` and `alt` values follow the same rule. Each figure reads alone: its label says what is counted, of what, and for whom or when, without the text around it ("Tests that pass, of 214", not "Passing"). A worked case is a case a source states, with that source's figures. When no source states one, the case is told in words with no new figure.
 
 **Self-contained.** Its own `<style>` follows the first marked place and is built on the family's tokens. No external fonts, CSS or JS, and no `<link>`. No raw Mermaid (`class="mermaid"` or a mermaid fence). Images only by relative path.
 

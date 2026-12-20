@@ -189,11 +189,14 @@ audit. The caller says so and hands you: `open_findings` (the findings still ope
 - **Standalone audit**: `[spec-path]/spec-audit.md`
 - **Part of workflow**: `[task-path]/verification/spec-audit.md`
 
+The TL;DR opens like this: The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out.
+
 **Artifact Summary Contract** — the report MUST open with (before any detail):
 
 ```markdown
 ## TL;DR
-[3-5 lines max — overall verdict (Compliant / Mostly / Non-Compliant), the issue counts by severity and how many are fixable. Conclusions, not process.]
+[whether it can be planned as it stands, in one plain sentence; then the issue counts and how many are fixable, up to 4 lines]
+Left out: [what is not covered; leave the line out when nothing is]
 
 ## Key Decisions
 - [what the audit settled that changes the next phase, e.g. "the two missing tests belong in planning, not in a spec revise"] — [one-line rationale]

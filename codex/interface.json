@@ -1176,6 +1176,41 @@
           "required": false,
           "type": "string"
         },
+        "picks": {
+          "items": {
+            "keys": {
+              "answer": {
+                "required": true,
+                "type": "string"
+              },
+              "choice": {
+                "required": true,
+                "type": "string"
+              },
+              "question": {
+                "required": true,
+                "type": "string"
+              },
+              "redo": {
+                "keys": {
+                  "because": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "option": {
+                    "required": false,
+                    "type": "string"
+                  }
+                },
+                "required": false,
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "required": false,
+          "type": "array"
+        },
         "progress": {
           "required": true,
           "type": "object"
@@ -1247,6 +1282,10 @@
                     "required": false,
                     "type": "string"
                   },
+                  "choice": {
+                    "required": false,
+                    "type": "string"
+                  },
                   "node": {
                     "required": true,
                     "type": "string"
@@ -1262,6 +1301,27 @@
                   "risk": {
                     "required": true,
                     "type": "string"
+                  },
+                  "ways": {
+                    "items": {
+                      "keys": {
+                        "brings": {
+                          "required": false,
+                          "type": "string"
+                        },
+                        "id": {
+                          "required": true,
+                          "type": "string"
+                        },
+                        "way": {
+                          "required": true,
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "required": false,
+                    "type": "array"
                   }
                 },
                 "type": "object"
@@ -1416,6 +1476,7 @@
     ],
     "subject_kinds": [
       "delivery-scope",
+      "report",
       "brief",
       "specification",
       "plan",
@@ -1423,7 +1484,48 @@
     ],
     "version": 1
   },
+  "choices": {
+    "answer_option": "choices",
+    "decision_keys": [
+      "answer",
+      "choice",
+      "left_open",
+      "node",
+      "question",
+      "redo",
+      "way"
+    ],
+    "owed": {
+      "key": "choices_owed",
+      "keys": [
+        "answer",
+        "choice",
+        "documents",
+        "node",
+        "question"
+      ],
+      "verb": "resume-check"
+    }
+  },
   "commands": [],
+  "documents": {
+    "declared_in": [
+      "definition",
+      "overlay",
+      "profile"
+    ],
+    "key": "document_kinds",
+    "kinds": [
+      "document",
+      "note"
+    ],
+    "opening_warning": "document-opening",
+    "warnings": [
+      "document-kind-not-markdown",
+      "document-kind-unknown-artifact",
+      "document-kind-unknown-node"
+    ]
+  },
   "engine": {
     "verbs": {
       "area-brief": {
@@ -1517,6 +1619,8 @@
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
+          "state-choice-unknown",
+          "state-choices-answer-in-patch",
           "state-config-decision-invalid",
           "state-context-block-unknown",
           "state-delegates-unrecorded",
@@ -1575,6 +1679,7 @@
         "flags": [
           "ask",
           "checkpoint",
+          "choices",
           "details",
           "json",
           "node",
@@ -1606,6 +1711,7 @@
           "gate-brief-unknown-node",
           "gate-brief-value-missing",
           "gate-guard-false",
+          "state-choice-unknown",
           "state-unreadable"
         ]
       },
@@ -1626,6 +1732,7 @@
       },
       "gate-request": {
         "flags": [
+          "choices",
           "node",
           "patch-file",
           "reask",
@@ -1651,6 +1758,7 @@
           "gate-brief-value-missing",
           "gate-guard-false",
           "gate-request-unavailable",
+          "state-choice-unknown",
           "state-unreadable"
         ]
       },
@@ -1677,6 +1785,8 @@
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
+          "state-choice-unknown",
+          "state-choices-answer-in-patch",
           "state-config-decision-invalid",
           "state-context-block-unknown",
           "state-delegates-unrecorded",
@@ -1758,6 +1868,8 @@
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
+          "state-choice-unknown",
+          "state-choices-answer-in-patch",
           "state-config-decision-invalid",
           "state-context-block-unknown",
           "state-delegates-unrecorded",
@@ -1874,6 +1986,8 @@
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
+          "state-choice-unknown",
+          "state-choices-answer-in-patch",
           "state-config-decision-invalid",
           "state-context-block-unknown",
           "state-delegates-unrecorded",
@@ -1947,6 +2061,8 @@
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
+          "state-choice-unknown",
+          "state-choices-answer-in-patch",
           "state-config-decision-invalid",
           "state-context-block-unknown",
           "state-delegates-unrecorded",
@@ -2165,6 +2281,8 @@
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
+          "state-choice-unknown",
+          "state-choices-answer-in-patch",
           "state-config-decision-invalid",
           "state-context-block-unknown",
           "state-delegates-unrecorded",
@@ -2303,6 +2421,8 @@
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
+          "state-choice-unknown",
+          "state-choices-answer-in-patch",
           "state-config-decision-invalid",
           "state-context-block-unknown",
           "state-delegates-unrecorded",
@@ -2381,6 +2501,8 @@
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
+          "state-choice-unknown",
+          "state-choices-answer-in-patch",
           "state-config-decision-invalid",
           "state-context-block-unknown",
           "state-delegates-unrecorded",
@@ -2439,6 +2561,13 @@
   },
   "gate_answer": {
     "keys": {
+      "ask_first": {
+        "items": {
+          "type": "string"
+        },
+        "required": false,
+        "type": "array"
+      },
       "mark": {
         "keys": {
           "direction": {
@@ -2488,6 +2617,10 @@
       "option": {
         "required": true,
         "type": "string"
+      },
+      "picks": {
+        "required": false,
+        "type": "object"
       }
     }
   },
@@ -2504,6 +2637,52 @@
           "advice",
           "decide"
         ]
+      },
+      "choices": {
+        "items": {
+          "keys": {
+            "choice": {
+              "required": true,
+              "type": "string"
+            },
+            "explanation": {
+              "required": false,
+              "type": "string"
+            },
+            "node": {
+              "required": true,
+              "type": "string"
+            },
+            "question": {
+              "required": true,
+              "type": "string"
+            },
+            "ways": {
+              "items": {
+                "keys": {
+                  "brings": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "id": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "way": {
+                    "required": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "required": false,
+        "type": "array"
       },
       "cites": {
         "items": {
@@ -2651,6 +2830,10 @@
         "required": false,
         "type": "array"
       },
+      "first_risk": {
+        "required": false,
+        "type": "string"
+      },
       "gate_kind": {
         "required": false,
         "type": "string",
@@ -2675,12 +2858,20 @@
           "question"
         ]
       },
+      "left_out": {
+        "required": false,
+        "type": "string"
+      },
       "multi_select": {
         "required": true,
         "type": "boolean"
       },
       "node": {
         "required": true,
+        "type": "string"
+      },
+      "opening": {
+        "required": false,
         "type": "string"
       },
       "options": {
@@ -3185,7 +3376,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.8",
+  "interface_version": "2.9",
   "mcp": {
     "servers": [],
     "tools": [
@@ -4895,6 +5086,7 @@
       "kind",
       "status",
       "attempt",
+      "asked_again",
       "started",
       "completed",
       "needs",
@@ -5027,9 +5219,21 @@
     },
     "summary_risk": {
       "keys": {
+        "answer": {
+          "required": false,
+          "type": "string"
+        },
         "change": {
           "required": false,
           "type": "string|null"
+        },
+        "choice": {
+          "required": false,
+          "type": "string"
+        },
+        "left_open": {
+          "required": false,
+          "type": "boolean"
         },
         "note": {
           "required": false,
@@ -5050,6 +5254,27 @@
         "tag": {
           "required": true,
           "type": "string"
+        },
+        "ways": {
+          "items": {
+            "keys": {
+              "brings": {
+                "required": false,
+                "type": "string"
+              },
+              "id": {
+                "required": true,
+                "type": "string"
+              },
+              "way": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": false,
+          "type": "array"
         }
       },
       "tags": [
@@ -5268,6 +5493,7 @@
     ],
     "writer_fields": [
       "attempt",
+      "asked_again",
       "reruns",
       "sets",
       "answered_in"

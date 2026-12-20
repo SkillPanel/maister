@@ -13,7 +13,7 @@ flowchart TD
   n_specification{"Feature specification<br/>specification<br/>direct:specification<br/>when: ${inputs.specification} || ${problem-approval.values.with_spec}"}
   n_screens{"Final screens<br/>screens<br/>skill:mockup-studio<br/>when: ${intake.values.draws}"}
   n_brief["Product brief and delivery scope<br/>brief<br/>direct:brief"]
-  n_brief_approval{{"Approve the brief and the screens<br/>brief-approval<br/>gate<br/>The brief and the screens are ready. Continue?<br/>approve-brief: continue, change-brief: revise → brief, change-screens-and-brief: revise → convergence, stop-design: stop"}}
+  n_brief_approval{{"Approve the product brief<br/>brief-approval<br/>gate<br/>The brief and the screens are ready. Continue?<br/>approve-brief: continue, change-brief: revise → brief, change-screens-and-brief: revise → convergence, stop-design: stop"}}
   n_completion{"Completion<br/>completion<br/>direct:completion<br/>when: !${inputs.embedded}"}
   n_intake --> n_problem
   n_intake --> n_problem_approval

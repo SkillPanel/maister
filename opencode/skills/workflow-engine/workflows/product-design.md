@@ -517,8 +517,9 @@ round, under the same question ids (`area-brief --patch-file` with `--area`
 repeated), and the later round's answer supersedes the investigation. Once the
 rounds are spent, the area stays open for `brief-approval` with the finding in its
 risk: its last investigation answer stays recorded as given and is counted, and the
-area's `open` risk, with `decision_areas` holding its `chosen_approach` unset, is what
-says it is undecided.
+area is one marked choice (the form below), its question the area's own and the
+finding after its recommended way's dash, with `decision_areas` holding its
+`chosen_approach` unset.
 
 **Without question sets** (`convergence-decisions`): **not defaulted — the rules
 stay proposed until `brief-approval`**, whose "Change the screens and brief" re-runs
@@ -526,18 +527,22 @@ this step. This node does every part of the convergence except the choice:
 - every rule area is still worked in full — alternatives, pros and cons, the
   recommendation and its strongest rival — and written into
   `analysis/design-decisions.md` as a **decision sheet**, which says the rules are
-  proposed, not chosen, and that approving the brief adopts every recommendation in
-  it;
+  proposed, not chosen, and that each is asked at the brief checkpoint;
 - `decisions` carries no item for an area: a recommendation is not a decision,
   and nobody has chosen yet (engine `references/in-node-questions.md` § *A fact is
   what no answer would change*, its *A recommendation settles nothing* rule);
-- `risks` carries one item per area, most consequential first,
-  `{risk: "<area>: <recommended alternative> is adopted if you approve the brief", tag: open, change: "take <strongest rival> instead"}`;
+- `risks` carries one marked choice per area, most consequential first, as
+  `- Your choice: <the area's question>? → <recommended alternative> — the design leans to it: <its reason> | <other alternative> — <its key pro>`:
+  the ways are the area's alternatives, the recommended one first with its reason
+  after the dash, and no way is marked recommended. The brief checkpoint asks each
+  one before it recommends approval; a pick is recorded for the area, and a
+  different one than the recommendation is the usual case for "Change the screens
+  and brief";
 - `decision_areas` records every area with `recommended` set and
   `chosen_approach` unset, and `selected_approach` stays unset;
-- an area with no recommendation is recorded the same way, its risk naming the
-  alternatives to choose between and worded to whoever reads the gate
-  ("<area>: you have not yet chosen between <A> and <B>"), never naming a role
+- an area with no recommendation is recorded the same way and takes the same
+  form, its ways the alternatives in the file's order, each with its key pro after
+  the dash, the question worded to whoever reads the gate and never naming a role
   as the one who decides (the engine's *Speaking to the user*).
 
 **Writes.** `analysis/design-decisions.md`, under a first-level title naming the design
@@ -557,7 +562,7 @@ rules, the rules in `summary`, and the trade-offs they accept in `risks`, each
 rule to settle. Without question sets: the items above, and a `headline` and
 `summary` saying the rules are proposed and how many areas await a choice at the
 brief checkpoint. Risks are written after the answers: one the person's choice
-settled is not carried (a recommendation they took is no longer "not yet chosen"),
+settled is not carried (a recommendation they took is no longer open),
 and each open question is one risk, worded once. An earlier step's risk that the mark
 or an answer settled is retagged `resolved` on that step's own entry. The summary carries three more keys,
 beside `summary` and never on the node's entry under `nodes`: `selected_approach`,
@@ -581,7 +586,7 @@ as recorded. With choices made, re-ask only the rule areas the note reopens and 
 the other answers; without question sets, take the alternative the note names for
 each area it names, recorded as
 `{decision: "<area>: <alternative> — chosen at the brief checkpoint", by: operator}`
-with who answered, and leave the rest proposed. An approach the note names outside
+with who answered, and leave the rest proposed as the marked choices they are. An approach the note names outside
 the list is read as an option asked for midway.
 
 **Budget.** Re-read the alternatives and re-ask the areas.
@@ -595,7 +600,7 @@ and `remark:` lines and `analysis/design-decisions.md` first: the specification 
 the chosen direction's, each pin sent with the mark is a decided change to the
 screen it names, and the remarks are evidence, never requirements. A decision sheet
 with rule areas left open is written from its recommendations, each named as
-proposed until the brief checkpoint. When the `work_context` folder
+proposed until the brief checkpoint, where each is asked. When the `work_context` folder
 exists, read it as well, images and PDFs opened with the session's own file tool: it
 is background, never a specification, and nothing in it is changed.
 
@@ -695,7 +700,8 @@ the same `drop`. The earlier versions stay in the folder.
 **Does.** Runs on every path, because a parent reads what it writes
 (*Embedded mode*). It reads the brief's `mark:`, `pin:`, `remark:` and `clickable:`
 lines. A decision sheet with rule areas left open is written from its
-recommendations, which approving the brief adopts.
+recommendations and says so; each is asked at the brief checkpoint, and a pick there
+is the usual case for "Change the screens and brief".
 
 1. **Assemble the layered `outputs/product-brief.md`** from the documents on disk,
    pointing at them rather than repeating them. It opens on a first-level title naming

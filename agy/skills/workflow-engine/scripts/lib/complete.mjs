@@ -179,6 +179,7 @@ import { committedText, repoOf } from './git-tree.mjs';
 import { atClose, heldApprovalBefore, unmetNeeds } from './gate-brief.mjs';
 import { REQUEST_SUFFIX } from './gate-index.mjs';
 import { currentAnswer } from './items.mjs';
+import { isChoicesAnswer } from './open-choices.mjs';
 import { HELD_APPROVAL, isOpenHeld, outstandingHeld } from './question-triage.mjs';
 import { companionsOfRun, htmlOutput, missingCompanions, projectRootOf, sanctionedAbsences } from './state.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
@@ -558,11 +559,15 @@ function stopOf(nodes, doc, runDir) {
   return `${id} - ${requestAnswer(runDir, id) ?? summaryAnswer(summaries[id]) ?? 'option not recorded'}`;
 }
 
-/** The chosen option's label from `gates/<node>.request.yml`, or null. */
+/**
+ * The chosen option's label from `gates/<node>.request.yml`, or null. An answer
+ * to the request's open choices chose no option: the gate was asked again after
+ * it, and what it was then answered with is on its summary.
+ */
 function requestAnswer(runDir, node) {
   try {
-    const card = gateCard(parse(fs.readFileSync(path.join(runDir, 'gates', `${node}${REQUEST_SUFFIX}`), 'utf8')));
-    return card?.answer ?? null;
+    const request = parse(fs.readFileSync(path.join(runDir, 'gates', `${node}${REQUEST_SUFFIX}`), 'utf8'));
+    return isChoicesAnswer(request?.answer) ? null : gateCard(request)?.answer ?? null;
   } catch {
     return null;
   }

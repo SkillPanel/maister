@@ -94,9 +94,9 @@ who sees only the terminal.
 - **No internal labels.** A node prose's parts, step names and self-checks are yours; the user
   hears what is happening.
 - **Expand every code the first time, or don't use it.**
-- **Say "you"**, never "the operator" or "a person"; "needs your decision", not "needs a hand". A
-  choice still open is written to whoever reads the gate — "you have not yet chosen between…" —
-  never to a role (owner, lead, operator, reviewer): who is asked is decided outside the run.
+- **Say "you"**, never "the operator" or "a person"; "waits for your answer", not "needs a hand". A
+  choice still open is written to the reader as `Your choice: <question>? → <way> | <way>`, never to a
+  role (owner, lead, operator, reviewer): who is asked is decided outside the run.
 - **Credit each decision to whoever made it** — you, the audit, the step that settled it, or a
   default — through its `by`, never in the decision text; never "as you chose" for what the spec
   decided.

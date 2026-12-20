@@ -59,7 +59,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { KNOWN_VERSION, isNewerVersion, nodeOf, readDefinition } from './definition.mjs';
-import { isArtifactKey, isMarkdown } from './companions.mjs';
+import { DOCUMENT_KINDS, isArtifactKey, isMarkdown } from './companions.mjs';
 import { GATE_KINDS, HEADER_MAX, ICON_HINTS, PART_REFERENCE, isHeader, isPartAsk, isResultRef, isTitle, resultRefParts } from './display.mjs';
 import { HOSTS } from './interface-shapes.mjs';
 import { SHARED_BLOCKS, contextKeyOf, knownContextKey } from './context-shapes.mjs';
@@ -213,9 +213,9 @@ const TUNABLE = ['with', 'provider'];
  * key, so an `id:` written inside a node is refused like any other key outside
  * the set.
  */
-const DEFINITION_KEYS = ['name', 'version', 'description', 'inputs', 'outputs', 'display', 'nodes', 'html_companions', 'brief', 'chain_only', 'changes_code', 'auto_continue', 'driven_auto_continue', 'always_ask', 'stages'];
-const OVERLAY_KEYS = ['extends', 'version', 'disable', 'tune', 'add', 'profiles', 'display', 'html_companions', 'brief', 'subagents', 'changes_code', 'stages'];
-const PROFILE_KEYS = ['disable', 'tune', 'add', 'display', 'html_companions', 'brief', 'subagents', 'changes_code'];
+const DEFINITION_KEYS = ['name', 'version', 'description', 'inputs', 'outputs', 'display', 'nodes', 'html_companions', 'document_kinds', 'brief', 'chain_only', 'changes_code', 'auto_continue', 'driven_auto_continue', 'always_ask', 'stages'];
+const OVERLAY_KEYS = ['extends', 'version', 'disable', 'tune', 'add', 'profiles', 'display', 'html_companions', 'document_kinds', 'brief', 'subagents', 'changes_code', 'stages'];
+const PROFILE_KEYS = ['disable', 'tune', 'add', 'display', 'html_companions', 'document_kinds', 'brief', 'subagents', 'changes_code'];
 export const DISPLAY_KEYS = ['icons', 'titles', 'option_labels', 'headers', 'part_asks', 'gate_kinds', 'main_result'];
 
 /**
@@ -370,6 +370,9 @@ const WARN = {
   companionUnknownNode: (path, node) => `html-companion-unknown-node:${path}:${node}`,
   companionUnknownArtifact: (path, node) => `html-companion-unknown-artifact:${path}:${node}`,
   companionNotMarkdown: (path, node) => `html-companion-not-markdown:${path}:${node}`,
+  documentKindUnknownNode: (path, node) => `document-kind-unknown-node:${path}:${node}`,
+  documentKindUnknownArtifact: (path, node) => `document-kind-unknown-artifact:${path}:${node}`,
+  documentKindNotMarkdown: (path, node) => `document-kind-not-markdown:${path}:${node}`,
   briefUnknownNode: (path, node) => `brief-unknown-node:${path}:${node}`,
   briefUnknownArtifact: (path, node) => `brief-unknown-artifact:${path}:${node}`,
   briefUnknownInput: (path, node) => `brief-unknown-input:${path}:${node}`,
@@ -1731,6 +1734,15 @@ function buildGraph({ definition, overlays, profile, errors }) {
     const selected = selectedProfile(overlay, profile);
     if (selected !== null) companions.push({ file: overlay.file, prefix: `profiles.${profile}.`, block: selected.html_companions });
   }
+  // `document_kinds:` is carried the same way for the same reason: it says how
+  // a closing write checks a step's documents, which no executor reads and no
+  // hash may see. The project's config has no layer of it.
+  const kinds = [{ file, prefix: '', block: doc.document_kinds }];
+  for (const overlay of overlays) kinds.push({ file: overlay.file, prefix: '', block: overlay.doc?.document_kinds });
+  for (const overlay of overlays) {
+    const selected = selectedProfile(overlay, profile);
+    if (selected !== null) kinds.push({ file: overlay.file, prefix: `profiles.${profile}.`, block: selected.document_kinds });
+  }
   // `brief:` too: what a node's brief prints beside its prose is read by the
   // step and by no executor, so a run whose only change is a budget or a
   // question's default is the same executable graph.
@@ -1750,6 +1762,7 @@ function buildGraph({ definition, overlays, profile, errors }) {
     outputs: doc.outputs,
     displays,
     companions,
+    kinds,
     briefs,
     stages,
     nodes,
@@ -2634,6 +2647,67 @@ function checkCompanionNodes({ prefix, block }, nodes, removed, warnings) {
 }
 
 /**
+ * The `document_kinds:` block on its own: a mapping of step id to a mapping of
+ * artifact key to a kind of `DOCUMENT_KINDS`. Errors, as `html_companions:`'s
+ * are, because the merge drops a malformed entry whole and a document the
+ * author meant to have checked would otherwise be checked by nobody. `{}` is
+ * the one empty entry and clears a step. Checked per block, in `checkGraph`
+ * for the base and in `checkOps` for each overlay and profile.
+ */
+function checkKindValues(block, file, prefix, errors) {
+  if (block === undefined) return;
+  const at = `${prefix}document_kinds`;
+  if (!isMap(block)) {
+    fail(errors, file, at,
+      `document_kinds is a mapping of step id to a mapping of artifact key to a kind; ${describe(block)} is not`, null);
+    return;
+  }
+  for (const [id, entry] of Object.entries(block)) {
+    const dotted = `${at}.${id}`;
+    if (!NODE_ID.test(id)) fail(errors, file, dotted, `"${id}" is not a node id`, id);
+    if (!isMap(entry)) {
+      fail(errors, file, dotted, `document_kinds.${id} is a mapping of the step's artifact keys to a kind; ${describe(entry)} is not`, id);
+      continue;
+    }
+    for (const [key, kind] of Object.entries(entry)) {
+      if (!isArtifactKey(key)) {
+        fail(errors, file, `${dotted}.${key}`,
+          `an artifact key is the name the step declares under outputs.artifacts; ${JSON.stringify(key)} is not`, id);
+      }
+      if (!DOCUMENT_KINDS.includes(kind)) {
+        fail(errors, file, `${dotted}.${key}`,
+          `a document's kind is ${DOCUMENT_KINDS.join(' or ')}; ${typeof kind === 'string' ? JSON.stringify(kind) : describe(kind)} is not`, id);
+      }
+    }
+  }
+}
+
+/**
+ * The block against the resolved graph: a step it does not carry, an artifact
+ * key the step does not declare and a declared path that is not markdown each
+ * **warn**; nothing is checked for any of them. A step an overlay's or the
+ * profile's `disable` removed is skipped in silence, as in `checkCompanionNodes`.
+ */
+function checkKindNodes({ prefix, block }, nodes, removed, warnings) {
+  if (!isMap(block)) return;
+  for (const [id, entry] of Object.entries(block)) {
+    const at = `${prefix}document_kinds.${id}`;
+    if (!nodes.has(id)) {
+      if (!removed.has(id)) warnings.push(WARN.documentKindUnknownNode(at, id));
+      continue;
+    }
+    if (!isMap(entry)) continue;
+    const outputs = nodes.get(id)?.outputs;
+    const artifacts = isMap(outputs) && isMap(outputs.artifacts) ? outputs.artifacts : {};
+    for (const key of Object.keys(entry)) {
+      if (!isArtifactKey(key)) continue;
+      if (!Object.hasOwn(artifacts, key)) warnings.push(WARN.documentKindUnknownArtifact(`${at}.${key}`, id));
+      else if (!isMarkdown(artifacts[key])) warnings.push(WARN.documentKindNotMarkdown(`${at}.${key}`, id));
+    }
+  }
+}
+
+/**
  * The `brief:` block on its own: a mapping of node id to an entry of
  * `BRIEF_KEYS`, each value of its key's shape (`briefValueProblems`). Errors,
  * for the reason `checkCompanionValues` gives: each is a mistake in the file in
@@ -3026,7 +3100,7 @@ function isPresent(value) {
 }
 
 function checkGraph(graph, errors, warnings, resolved = [], project = null, { reread = false } = {}) {
-  const { file, inputs, outputs, displays, companions, briefs, nodes, origins, removed } = graph;
+  const { file, inputs, outputs, displays, companions, kinds, briefs, nodes, origins, removed } = graph;
 
   checkInputs(inputs, file, errors);
   checkOutputs(outputs, nodes, file, errors, removed, warnings);
@@ -3038,6 +3112,8 @@ function checkGraph(graph, errors, warnings, resolved = [], project = null, { re
   if (!reread) for (const display of displays) checkGateKindNodes(display, nodes, removed, errors);
   checkCompanionValues(companions[0].block, file, '', errors);
   for (const block of companions) checkCompanionNodes(block, nodes, removed, warnings);
+  checkKindValues(kinds[0].block, file, '', errors);
+  for (const block of kinds) checkKindNodes(block, nodes, removed, warnings);
   checkBriefValues(briefs[0].block, file, '', errors, { layered: false });
   for (const block of briefs) checkBriefNodes(block, nodes, removed, warnings);
   const stageFail = (at, dotted, message) => fail(errors, at, dotted, message, null);
@@ -4338,6 +4414,7 @@ function checkOverlayBaseExists(overlay, project, errors) {
 function checkOps(body, file, prefix, errors) {
   checkDisplayValues(body.display, file, prefix, errors);
   checkCompanionValues(body.html_companions, file, prefix, errors);
+  checkKindValues(body.document_kinds, file, prefix, errors);
   checkBriefValues(body.brief, file, prefix, errors, { layered: true });
 
   if (body.disable !== undefined) {

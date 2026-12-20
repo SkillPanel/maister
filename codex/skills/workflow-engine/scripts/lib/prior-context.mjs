@@ -49,6 +49,8 @@ import { labelOf } from './display.mjs';
 import { reread } from './gate-brief.mjs';
 import { PROVENANCE_KEYS, decisionOf, riskOf, riskTagText, riskText } from './items.mjs';
 import { approvalKey, isOpenHeld, outstandingHeld } from './question-triage.mjs';
+// What each open product choice of the run stands at, from the one module that says.
+import { runChoices } from './open-choices.mjs';
 // The run block an artifact writer's prompt opens with, so that one call
 // fetches both passages and the two can never be pasted out of order.
 import { runContext } from './run-context.mjs';
@@ -134,7 +136,7 @@ function priorPhases({ state, background }) {
   const mirror = legacyMirrorWarning(doc);
   return {
     ok: true,
-    text: render(isPlainObject(nodes) ? nodes : {}, background, held, path.dirname(path.resolve(state))) + revisionOf(doc, path.dirname(path.resolve(state))),
+    text: render(isPlainObject(nodes) ? nodes : {}, background, held, path.dirname(path.resolve(state)), choiceNotes(doc)) + revisionOf(doc, path.dirname(path.resolve(state))),
     errors: [],
     warnings: mirror === null ? [] : [mirror],
   };
@@ -189,7 +191,7 @@ function refuse(code, message) {
  * Markdown, because that is what a delegate prompt already is, and because a
  * bullet is the one form that cannot quietly hold two items.
  */
-function render(summaries, background = false, held = new Map(), taskDir = '.') {
+function render(summaries, background = false, held = new Map(), taskDir = '.', choiceNote = () => '') {
   // Every entry the state writer records is a map — it refuses any other shape —
   // so an entry that is not one was written by hand, and is not read.
   const entries = Object.entries(summaries).filter(([, value]) => isPlainObject(value));
@@ -235,7 +237,7 @@ function render(summaries, background = false, held = new Map(), taskDir = '.') 
       out.push('');
     }
     const heldNote = item => (held.size > 0 && isPlainObject(item) && typeof item.question_id === 'string' ? held.get(approvalKey(key, item)) ?? '' : '');
-    for (const field of CONTRACT_LISTS) out.push(...section(field, listOf(entry[field]), true, heldNote, key));
+    for (const field of CONTRACT_LISTS) out.push(...section(field, listOf(entry[field]), true, heldNote, key, choiceNote));
     for (const [field, value] of Object.entries(entry)) {
       if (HEADING_FIELDS.has(field) || WRITER_FIELDS.has(field) || CONTRACT_LISTS.includes(field)) continue;
       if (Array.isArray(value)) out.push(...section(field, listOf(value), false));
@@ -254,13 +256,49 @@ function render(summaries, background = false, held = new Map(), taskDir = '.') 
  * they are empty — the state said "none", and a delegate that is told nothing
  * cannot tell that apart from a node that forgot.
  */
-function section(field, items, always, heldNote = () => '', node = null) {
+function section(field, items, always, heldNote = () => '', node = null, choiceNote = () => '') {
   if (!items.length && !always) return [];
   if (!items.length) return [`${label(field)} (0): none recorded.`, ''];
   const note = item => (field === 'decisions' ? heldNote(item) : '');
   const text = (item, index) => (field === 'decisions' && node !== null ? decisionLine(index, item) : listItemText(field, item));
-  const line = (item, index) => `- ${text(item, index)}${note(item) ? ` ${note(item)}` : ''}`;
+  const choice = item => (field === 'risks' ? choiceNote(item) : '');
+  const line = (item, index) => `- ${text(item, index)}${choice(item)}${note(item) ? ` ${note(item)}` : ''}`;
   return [`${label(field)} (${items.length}):`, ...items.map(line), ''];
+}
+
+/**
+ * What a later step is told about an open product choice a risk holds, as a
+ * function of one risk item: the text to print after it, or ''. An unanswered
+ * one gives its name, which a step asks under; a left-open one adds where it
+ * was gone past and that no step settles it; an answered one gives the way
+ * chosen, and the note of a revise applied at the same checkpoint after the
+ * pick, which stands where the two differ.
+ */
+function choiceNotes(doc) {
+  // Every name a choice goes by, so a copy recorded under another name reads as it.
+  const known = new Map(runChoices(doc).flatMap(each => [...each.names, each.choice].map(name => [name, each])));
+  if (known.size === 0) return () => '';
+  return item => {
+    const read = riskOf(item);
+    const each = read?.ways ? known.get(read.choice) : undefined;
+    if (each === undefined) return '';
+    if (each.state === 'left-open') {
+      return ` — choice: ${each.choice} — left open at ${each.at}: do not settle it; a step that needs the answer asks it under this name`;
+    }
+    if (each.state !== 'answered') return ` — choice: ${each.choice}`;
+    const note = laterNote(doc, each);
+    return ` — answered: ${each.answer}${note === null ? '' : ` — the later note stands where they differ: "${note}"`}`;
+  };
+}
+
+/** The note of the latest revise applied at the checkpoint that holds a pick, given after it, or null. */
+function laterNote(doc, choice) {
+  const entry = isPlainObject(doc.node_summaries?.[choice.at]) ? doc.node_summaries[choice.at] : null;
+  const given = String(choice.item?.at ?? '');
+  const revises = listOf(entry?.decisions).filter(item => isPlainObject(item) && typeof item.option === 'string'
+    && Object.hasOwn(item, 'attempt') && typeof item.note === 'string' && scalarText(item.note) !== '' && String(item.at ?? '') >= given);
+  const latest = revises.reduce((held, next) => (held === undefined || String(next.at ?? '') >= String(held.at ?? '') ? next : held), undefined);
+  return latest === undefined ? null : scalarText(latest.note);
 }
 
 /** The state file every decision's record is in, by its name in the task directory. */

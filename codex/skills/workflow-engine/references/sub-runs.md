@@ -179,6 +179,8 @@ who wants work to proceed beside a sub-run needs two runs, not two branches.
 | `stopped` | `stopped` | **stops outright**: one patch carries `task.status: stopped` and every unexecuted node `stopped`, then `run-complete` closes the run. No `RUN-FAILED` — a stop is a legitimate outcome |
 | anything else (absent, `in_progress`) | unchanged, stays `waiting` | the waiting path runs again |
 
+**What a child hands over.** When a parent adopts a `completed` child, the hand-off adds the child's unanswered and left-open product choices to the parent step's `risks`, with their names and ways kept and `left_open` kept. A left-open one is not asked again; one the child could not ask is asked at the parent's next checkpoint. A child that failed or stopped hands over none.
+
 **The stopped row's W4 write carries a summary, and that summary says `skipped`.** A stopped
 node used to be an unexecuted one, which writes no summary, so the mirror had no entry to make.
 A sub-run parent falsifies that: this node ran, waited and adopted a stop, so its adopting write

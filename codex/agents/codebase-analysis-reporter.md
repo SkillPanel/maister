@@ -92,6 +92,8 @@ Create the report at `{task_path}/analysis/{artifact_name}`.
 
 ## Report Format
 
+The TL;DR opens like this: The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out.
+
 ```markdown
 # Codebase Analysis Report
 
@@ -103,7 +105,8 @@ Create the report at `{task_path}/analysis/{artifact_name}`.
 ---
 
 ## TL;DR
-[3-5 lines max — what was found and what it means for the task. Conclusions, not process.]
+[what the person gets, in one plain sentence; then, in up to 4 lines, what was found and what it means for the task]
+Left out: [what is not covered; leave the line out when nothing is]
 
 ## Key Decisions
 - [what the code settles for this task, e.g. "tags are stored on the entry row, so no new table is needed"] — [the file that settles it]

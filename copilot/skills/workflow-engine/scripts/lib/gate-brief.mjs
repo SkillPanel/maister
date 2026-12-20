@@ -128,6 +128,13 @@
  * its *Done* line is then "Skipped.". Under the default nothing is held or
  * classed, and every form is byte-identical to one without these rules.
  *
+ * Open choices. While a product choice of the steps a gate closes is
+ * unanswered (`choicesAt`), no continue and no revise is recommended, only a
+ * stop a risk asks for; a pick that contradicts finished work then recommends
+ * the revise it names (`leaningOf`). A choice left open is in no form. Both
+ * pickers ask the first such choice in place of the gate (`choicePicker`),
+ * except beside a recommended stop; `--choices` says otherwise (`askedOf`).
+ *
  * The closing checkpoint. `held-approval` (`HELD_APPROVAL`) is raised before
  * a run closes while choices are held, and is never a node of the frozen
  * graph: every reader here that enumerates the node map — `atClose`, `walk`,
@@ -150,12 +157,12 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, areasNeedOf, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, markingContinueOf, nodeKindIn, resolve, reviseStretch, skipGuardAsks, turnOptionsOf } from './graph.mjs';
 import { displayOf, gateKindOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './display.mjs';
-import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, companionsOfRun, definitionPathOf, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences } from './state.mjs';
-import { STORIES_HEADING, agyGateForm, approvesHeld, codexGateForm, directionPicker, formOf, lowered, moreDetails, opencodeGateForm, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
+import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, companionsOfRun, definitionPathOf, documentsOfRun, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
+import { CHOICE_HEADER, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, opencodeGateForm, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
-import { BY_CONFIG, BY_WORKFLOW, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, fixOf, fixText, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, riskOf, riskTagText, riskText } from './items.mjs';
-import { configContinueLine, defaultContinueLine } from './workflow-config.mjs';
+import { BY_CONFIG, BY_WORKFLOW, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
+import { autoContinued, configContinueLine, defaultContinueLine } from './workflow-config.mjs';
 import { CHECKBOX } from './dashboard.mjs';
 import { questionSets } from './driver.mjs';
 import { CEILING_LINE, CLICKABLE_LINE, CLICKABLE_OTHER_LINE, COMMENT_LINE, MORE_NOTE, areasProducer, clickableRow, loadAreas, relativePath, sketchFolder } from './decision-areas.mjs';
@@ -170,6 +177,8 @@ import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 export { noteForm } from './checkpoint.mjs';
 import { checkCites, checkEvidence, checkSketches, citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { subjectKey, subjectOf } from './gate-subject.mjs';
+import { readDocument } from './document-opening.mjs';
+import { choicesAt, holdsUnrecordedPicks, picksAt, runChoices } from './open-choices.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { briefOfRun } from './brief.mjs';
 import { CHECKPOINT_KIND, CHECKPOINT_VERSION, OPTION_EFFECTS, REQUEST_ALIASES, canonicalKeys } from './interface-shapes.mjs';
@@ -271,9 +280,6 @@ const CEILING_REACHED = ' (no revises are left at this checkpoint)';
  */
 const SUGGESTIONS_MAX = SHIPPED_HOST === 'codex' ? CODEX_ASK.options : 4;
 
-/** How long a suggested note may run: a risk and the change it needs, whole. */
-const NOTE_MAX = 400;
-
 /** The least of a summary kept while list items can still be dropped instead. */
 const SUMMARY_FLOOR = 400;
 
@@ -282,9 +288,12 @@ const SUMMARY_FLOOR = 400;
  * `oneline` folds it onto one flow-safe line for a driven gate request; `json`
  * returns the picker — `{picker, question, header, options, details}`, shaped
  * by the `picker` profile — beside the plain text. `doc` is the state already
- * parsed, read in place of the file.
+ * parsed, read in place of the file. `choices` is the `--choices` flag, how the
+ * product choices still open are asked (`askedOf`), and `explanation` the
+ * words "Ask me first" asked for; `explanations`, a driven request's, maps a
+ * choice's name to them.
  */
-export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask = null, questions = undefined, doc: given = null, briefAnswered = false }) {
+export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask = null, questions = undefined, doc: given = null, briefAnswered = false, choices: asking = null, explanation = null, explanations = null }) {
   let doc = given;
   if (doc === null) {
     try {
@@ -301,7 +310,8 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
       return refuse('gate-brief-not-askable',
         `--node=${node} is the run's closing checkpoint, and a checkpoint is asked from its own brief: run the verb again without --patch-file. Nothing was written`);
     }
-    return heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask });
+    if (!briefAnswered && holdsUnrecordedPicks(doc, node)) return picksUnrecorded(state, node, doc);
+    return heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask, asking, explanation, explanations });
   }
   if (!Object.hasOwn(recorded, node)) {
     return refuse('gate-brief-unknown-node',
@@ -313,6 +323,10 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
       `--node=${node} names a node this run recorded as ${JSON.stringify(entryOf(recorded, node).kind ?? null)}, not a gate; correct the --node argument — no state write fixes this. `
       + 'A question the node asks inside itself is briefed from its question set, sent with --patch-file');
   }
+
+  // What a driver sent for its open choices is recorded first: asked now, the
+  // person would be asked again what they have answered.
+  if (!briefAnswered && holdsUnrecordedPicks(doc, node)) return picksUnrecorded(state, node, doc);
 
   const runDir = path.dirname(path.resolve(state));
   const current = reread(doc, workflow, runDir);
@@ -388,6 +402,13 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
     }
   }
 
+  // The product choices still open at this gate, and the answers given at it.
+  closing = withoutLeftOpen(doc, closing);
+  const choices = choicesAt(doc, node, byId);
+  const unasked = unaskedExplained({ doc, node, choices, explanations });
+  if (unasked !== null) return refuse('state-choice-unknown', unasked, warnings);
+  const picks = picksAt(doc, node);
+
   // A delivery scope this gate would approve holds its shape, read again here:
   // the closing write checks it, but a file rewritten after the close, or a
   // step closed before that check existed, would otherwise reach the person.
@@ -426,6 +447,9 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
     heldBy: [...new Set(held.map(each => each.node))],
   };
   const revisions = revisionsOf(doc, recorded, byId, node, options, titles, guards);
+  for (const revise of revisions.options) {
+    revise.suggestions = [...redoSuggestions(picks, revise.id), ...revise.suggestions].slice(0, SUGGESTIONS_MAX);
+  }
 
   // A held question with no choice yet is settled by a revise of its step,
   // the choice in the note. This gate recommends the revise that re-runs the
@@ -466,14 +490,17 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const advised = revisions.spent ? null : advisedRevise(doc, options, closing);
   const withheld = withheldContinue(doc, recorded, byId, closing);
   const owed = owedSuite(doc, recorded, byId, closing);
-  const recommended = settling?.option ?? recommend(options, closing.risks, preferred, advised, withheld);
+  const leaning = leaningOf({ choices, picks, revisions, settling, advised, withheld });
+  const recommended = asking === 'past' && choices.length ? null
+    : leaning.settling?.option ?? recommend(options, closing.risks, preferred, leaning.advised, leaning.withheld);
   const ids = candidates.length ? [...candidates, ...stretch] : [closing.id];
   // What a gate the run would continue by itself reads before it is
-  // continued (node-brief): the option recommended and its effect, whether a
-  // closing node withheld its recommendation or recorded a stop risk, how many
-  // risks it left open and answers it took by default with nobody asked, how
-  // many choices are held for a person, whether the definition still proves,
-  // and the `Review:` line the gate would have shown, null without one.
+  // continued (node-brief): the option recommended and its effect, whether the
+  // recommendation is withheld or a closing node recorded a stop risk, how many
+  // risks it left open, how many product choices wait for an answer, how many
+  // answers it took by default with nobody asked, how many choices are held for
+  // a person, whether the definition still proves, and the `Review:` line the
+  // gate would have shown, null without one.
   if (form === 'verdict') {
     const chosen = recommended !== null && options !== null && Object.hasOwn(options, recommended) ? options[recommended] : null;
     return {
@@ -485,9 +512,10 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         // with several continues passes by itself only on such a continue.
         recommendedByStep: preferred?.byStep === true && preferred.option === recommended,
         effect: chosen === null ? null : isPlainObject(chosen) ? chosen.effect : chosen,
-        withheld: withheld !== null && recommended === null,
+        withheld: leaning.withheld !== null && recommended === null,
         stop: closing.risks.some(isStopRisk),
         open: closing.risks.filter(item => riskOf(item)?.tag === 'open').length,
+        choices: choices.length,
         defaulted: closing.decisions.filter(item => decisionOf(item)?.by === 'default').length,
         plan: closing.entries.some(entry => !entry.skipped && byId.get(entry.id)?.uses === EXECUTOR_USES) ? planLeft(runDir) : null,
         held: held.length,
@@ -559,7 +587,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   }
   let built = null;
   const checkpointOf = () => (built ??= withDirections(buildCheckpoint({
-    doc, runDir, node, recorded, byId, titles, display: current.display, closing, ids, gateNode, options, walked, walks, recommended, preferred, revisions, gateId, held, settling, advised, withheld, owed, unreported, drawn,
+    doc, runDir, node, recorded, byId, titles, display: current.display, closing, ids, gateNode, options, walked, walks, recommended, preferred, revisions, gateId, held, choices, picks, ...leaning, owed, unreported, drawn,
     graph: current.drift ? null : graph, defaults: current.defaults, parent: parentOf(doc, runDir),
     approves: policyOf().matches ? policyOf().approves : [],
   }), directions, gateNode));
@@ -601,7 +629,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         `--reask=${reask} is not a revise option this gate offers (${revises.length ? revises.join(', ') : 'it offers none'}); `
         + 'correct the --reask argument to the revise the operator chose — no state write fixes this', warnings);
     }
-    const request = requestOf(checkpoint, onelineText().trimEnd(), asked);
+    const request = requestOf(checkpoint, onelineText().trimEnd(), asked, saidToDriver({ doc, closing, choices, headline: checkpoint.headline, ids, byId, runDir, explanations }));
     const policy = policyOf();
     for (const message of policy.warnings) warnings.push({ code: 'policy-refused', message });
     if (policy.ceiling !== null) request.ceiling = policy.ceiling;
@@ -611,8 +639,8 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
     }
     return { ok: true, request, panel, errors: [], warnings };
   }
-  const shaped = checkpoint.directions ? directionPicker(checkpoint, picker === 'plain' ? 'plain' : 'rich', directionTexts(revisions.spent, remarksOf(doc, node)))
-    : picker === 'plain' ? plainPicker(checkpoint) : richHeldPicker(checkpoint, options);
+  const shape = each => (each.directions ? directionPicker(each, picker === 'plain' ? 'plain' : 'rich', directionTexts(revisions.spent, remarksOf(doc, node)))
+    : picker === 'plain' ? plainPicker(each) : richHeldPicker(each, options));
   // The plain profile's header titles a form property, which has no length
   // limit and shows a cut word as written: it takes the gate's own title, what
   // the question decides, never a step before it (the closing step's where the
@@ -620,12 +648,13 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   // rich profile's chip is, takes the short header.
   const short = picker !== 'plain' || SHIPPED_HOST === 'codex' || SHIPPED_HOST === 'opencode';
   const header = short ? checkpoint.header : titleOf(titles, Object.hasOwn(titles ?? {}, node) ? node : closing.id);
+  const asked = askedOf({ checkpoint, choices, asking, explanation, picker, state, advised, withheld, passes: autoContinued(workflowConfigOf(doc)).includes(node), shape, header, warnings });
   return {
     ok: true,
-    picker: pickerWith(picker, shaped, header),
+    picker: asked,
     more_details: moreDetails(checkpoint),
     checkpoint,
-    panel,
+    panel: panelOver(panel, asked, choices),
     errors: [],
     warnings,
   };
@@ -926,7 +955,7 @@ export const NOTHING_HELD = 'Nothing is held for approval, so the run closes as 
  * than two nodes holding choices it lists continue, the revises nearest the
  * end and stop, and its question names the rest.
  */
-function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask }) {
+function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask, asking, explanation, explanations }) {
   if (!outstandingHeld(doc).length) {
     // The plain form is what every closing step runs, and nothing held is its
     // usual answer: one line, no refusal. The other forms have nothing to
@@ -968,14 +997,14 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
   const answered = order.filter(id => gateId(id) && entryOf(recorded, id).status === 'completed').at(-1);
   const since = answered === undefined ? order : order.slice(order.indexOf(answered) + 1);
   const ids = since.filter(id => !gateId(id) && (entryOf(recorded, id).status ?? 'pending') !== 'pending');
-  const closing = (ids.length ? closingStretch(doc, recorded, ids, [], titles, true) : null) ?? {
+  const closing = withoutLeftOpen(doc, (ids.length ? closingStretch(doc, recorded, ids, [], titles, true) : null) ?? {
     id: HELD_APPROVAL,
     entries: [{ id: HELD_APPROVAL, summary: NOTHING_SINCE, headline: null, fixes: [], decisions: [], risks: [], skipped: true }],
     sections: [{ title: null, text: NOTHING_SINCE }],
     fixes: [],
     decisions: [],
     risks: [],
-  };
+  });
 
   // The options, and what each revise re-runs: its node and every frozen node
   // whose needs reach it, in frozen order.
@@ -985,6 +1014,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
   const options = Object.fromEntries(derived.options.map(option => [option.id, option.effect === 'revise' ? { effect: 'revise', reruns: option.reruns } : { effect: option.effect }]));
   const edges = order.map(id => ({ id, needs: needsOf(recorded, byId, id) }));
   const sources = summarySources(doc);
+  const picks = picksAt(doc, HELD_APPROVAL);
   const revisions = {
     revision: derived.revision,
     spent: derived.spent,
@@ -999,10 +1029,23 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
         work,
         history: revisedSoFar(derived.revision),
         description: `Re-run ${andList(work.map(id => titleOf(titles, id)))} with your note, then ask again.${revisedSoFar(derived.revision)}`,
-        suggestions: [...choosing, ...suggestionsFor(sources, [...work].reverse(), recorded)].slice(0, SUGGESTIONS_MAX),
+        suggestions: [...choosing, ...redoSuggestions(picks, option.id), ...suggestionsFor(sources, [...work].reverse(), recorded)].slice(0, SUGGESTIONS_MAX),
       };
     }),
   };
+
+  // Its own recommendation stands unless a product choice is open or a pick
+  // contradicts finished work, where the rules of any gate's are followed.
+  const choices = choicesAt(doc, HELD_APPROVAL, byId);
+  const unasked = unaskedExplained({ doc, node: HELD_APPROVAL, choices, explanations });
+  if (unasked !== null) return refuse('state-choice-unknown', unasked, warnings);
+  const settling = open.length ? {
+    option: derived.recommended,
+    reason: `${heldQuestions(open)} ${open.length === 1 ? 'has' : 'have'} no choice yet: revise ${open.length === 1 ? 'its step' : 'their steps'} with the choice in your note`,
+  } : null;
+  const leaning = leaningOf({ choices, picks, revisions, settling, advised: null, withheld: null });
+  const led = leaning.settling === null && (leaning.advised !== null || leaning.withheld !== null);
+  const recommended = asking === 'past' && choices.length ? null : led ? recommend(options, closing.risks, null, leaning.advised, leaning.withheld) : derived.recommended;
 
   // Raised before a checkpoint, it leads there; at the close, to the end of the run.
   const walked = { ok: true, next: before, skipped: [], waiting: [] };
@@ -1012,19 +1055,19 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
     : `Held questions need your choice before ${lowered(titleOf(titles, before))}. Revise the step that holds them, with your choice in the note?`;
   const built = buildCheckpoint({
     doc, runDir, node: HELD_APPROVAL, recorded, byId, titles, display, closing, ids, gateNode: { ask }, options, walked,
-    recommended: derived.recommended, revisions, gateId, held, approves: [],
+    recommended, revisions, gateId, held, approves: [], choices, picks, ...leaning,
   });
-  const reason = open.length
-    ? `${heldQuestions(open)} ${open.length === 1 ? 'has' : 'have'} no choice yet: revise ${open.length === 1 ? 'its step' : 'their steps'} with the choice in your note`
-    : `${held.length} ${held.length === 1 ? 'choice waits' : 'choices wait'} for your approval`;
+  const reason = led ? built.recommended.reason
+    : settling !== null ? settling.reason
+      : `${held.length} ${held.length === 1 ? 'choice waits' : 'choices wait'} for your approval`;
   const gates = order.filter(gateId).length + 1;
   const checkpoint = {
     ...built,
     header: HELD_HEADER,
     progress: { ...built.progress, checkpoint: gates, checkpoints_max: gates },
-    recommended: { option: derived.recommended, reason },
+    recommended: { option: recommended, reason },
     options: built.options.map(option => {
-      if (option.effect === 'continue') return { ...option, consequence: sentenceOf(`${approvesHeld(held)}, then finishes the run`) };
+      if (option.effect === 'continue') return { ...option, consequence: `${sentenceOf(`${approvesHeld(held)}, then finishes the run`)}${notRecommended(recommended, leaning.withheld)}` };
       if (option.effect === 'stop') return { ...option, consequence: HELD_STOP, not_run: { next: null, remaining: 0 } };
       return option;
     }),
@@ -1039,7 +1082,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
   const next = nextLine(walked, titles);
   if (form === 'oneline') {
     const offered = revisions.spent ? [] : revisions.options.map(each => `revise: ${each.id} reruns=${each.reruns} revision=${revisions.revision}/${REVISION_CEILING}`);
-    const tail = [next, ...offered, `Recommended: ${derived.recommended}`, runLine(doc, runDir)];
+    const tail = [next, ...offered, `Recommended: ${recommended ?? NO_RECOMMENDATION}`, runLine(doc, runDir)];
     return { ok: true, text: fit(closing, DRIVEN, tail, pointerOf(doc, runDir), held), panel, errors: [], warnings };
   }
   if (form === 'plain') {
@@ -1057,36 +1100,95 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
         `--reask=${reask} is not a revise option this checkpoint offers (${revises.length ? revises.join(', ') : 'it offers none'}); `
         + 'correct the --reask argument to the revise the operator chose — no state write fixes this', warnings);
     }
-    const oneline = fit(closing, DRIVEN, [next, `Recommended: ${derived.recommended}`, runLine(doc, runDir)], pointerOf(doc, runDir), held);
-    const request = requestOf(checkpoint, oneline.trimEnd(), asked);
+    const oneline = fit(closing, DRIVEN, [next, `Recommended: ${recommended ?? NO_RECOMMENDATION}`, runLine(doc, runDir)], pointerOf(doc, runDir), held);
+    const request = requestOf(checkpoint, oneline.trimEnd(), asked, saidToDriver({ doc, closing, choices, headline: checkpoint.headline, ids, byId, runDir, explanations }));
     const { policy, hash, warnings: refused } = loadPolicy();
     for (const message of refused) warnings.push({ code: 'policy-refused', message });
     const ceiling = effectiveCeiling({ orchestrator: doc.orchestrator, policy, policyHash: hash });
     if (ceiling !== null) request.ceiling = ceiling;
     return { ok: true, request, panel, errors: [], warnings };
   }
-  let shaped;
-  if (picker === 'plain') shaped = plainPicker(checkpoint);
-  else {
+  const shape = each => {
+    if (picker === 'plain') return plainPicker(each);
     // Four slots: continue when offered, the revises nearest the end, stop; the question names the rest.
-    const revises = checkpoint.options.filter(option => option.effect === 'revise');
-    const room = HELD_RICH_REVISES + (checkpoint.options.some(option => option.effect === 'continue') ? 0 : 1);
+    const revises = each.options.filter(option => option.effect === 'revise');
+    const room = HELD_RICH_REVISES + (each.options.some(option => option.effect === 'continue') ? 0 : 1);
     // The recommended revise is always among them.
     const chosen = revises.find(option => option.recommended);
     let listed = revises.slice(-room);
     if (chosen && !listed.includes(chosen)) listed = [chosen, ...listed.slice(1)];
     const rest = revises.filter(option => !listed.includes(option));
-    shaped = richPicker({ ...checkpoint, options: checkpoint.options.filter(option => option.effect !== 'revise' || listed.includes(option)) }, { also: alsoOffered(rest) });
-  }
+    return richPicker({ ...each, options: each.options.filter(option => option.effect !== 'revise' || listed.includes(option)) }, { also: alsoOffered(rest) });
+  };
+  // The closing checkpoint reads no step's advice and never passes by itself.
+  const asked = askedOf({ checkpoint, choices, asking, explanation, picker, state, shape, header: picker === 'plain' ? HELD_HEADER : HELD_CHIP, warnings });
   return {
     ok: true,
-    picker: pickerWith(picker, shaped, picker === 'plain' ? HELD_HEADER : HELD_CHIP),
+    picker: asked,
     more_details: moreDetails(checkpoint),
     checkpoint,
-    panel,
+    panel: panelOver(panel, asked, choices),
     errors: [],
     warnings,
   };
+}
+
+/**
+ * The picker a checkpoint is asked with, as `pickerWith` returns it: the first
+ * unanswered choice's question, or the checkpoint's own, which `shape` draws
+ * under `header`. With no choice open it is the checkpoint's, whatever the
+ * flag. While one is, the choice is asked unless a stop is recommended, where
+ * the checkpoint is asked and each way on leads to the choice. `asking` is the
+ * `--choices` flag: `ask` and `explained` ask the choice even there, and `past`
+ * asks the checkpoint with every choice staying open, its ways on recorded. An
+ * explanation the question has no room for is named in `warnings`, to the
+ * session alone: the picker carries nothing of it.
+ */
+function askedOf({ checkpoint, choices, asking, explanation, picker, state, advised = null, withheld = null, passes = false, shape, header, warnings }) {
+  if (!choices.length) return pickerWith(picker, shape(checkpoint), header);
+  const ask = `gate-brief ${gateTarget(state, checkpoint.node)} --ask${picker === 'rich' ? ' --picker=rich' : ''}`;
+  if (asking === 'past') {
+    // Asked again with the full brief, the question still goes past the choices.
+    const shaped = shape({ ...checkpoint, past_choices: true });
+    const call = `${ask} --details --choices=past`;
+    return pickerWith(picker, { ...shaped, options: shaped.options.map(option => (option.details ? { ...option, call } : option)), details_call: call }, header);
+  }
+  if (asking === null && checkpoint.options.some(option => option.recommended && option.effect === 'stop')) {
+    const on = new Set(checkpoint.options.filter(option => option.effect === 'continue').map(option => option.id));
+    const held = row => (on.has(row.option ?? row.id) ? { ...row, asks_first: `${ask} --choices=ask` } : row);
+    const shaped = shape(checkpoint);
+    return pickerWith(picker, {
+      ...shaped, options: shaped.options.map(held), ...(shaped.directions ? { directions: { ...shaped.directions, named: shaped.directions.named.map(held) } } : {}),
+    }, header);
+  }
+  const patch = patchFileIn(state);
+  const { shortened, ...shaped } = choicePicker(checkpoint, picker, {
+    choices, codex: picker === 'plain' && SHIPPED_HOST === 'codex', advised, withheld, explanation, passes,
+    past: `${ask} --choices=past`, explained: `${ask} --choices=explained --patch-file=${patch}`,
+  });
+  if (shortened !== undefined) {
+    warnings.push({
+      code: 'explanation-shortened',
+      message: `explanation-shortened: the question shows ${shortened} of your explanation and does not say so; `
+        + 'to show all of it, write a shorter explanation to the patch file and run this call again before you ask',
+    });
+  }
+  return pickerWith(picker, shaped, CHOICE_HEADER);
+}
+
+/** The run's one patch file, beside its state, as a shell reads its path. */
+function patchFileIn(state) {
+  return shellPath(path.join(path.dirname(path.resolve(state)), '.state-patch.json'));
+}
+
+/** A path as a shell reads it: bare, or in single quotes when it holds whitespace. */
+export function shellPath(file) {
+  return /\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file;
+}
+
+/** The panel over the question that is asked: an extension finds it by that question, which an open choice changes. */
+function panelOver(panel, asked, choices) {
+  return panel !== null && choices.length && asked.picker === 'rich' ? { ...panel, question: asked.question } : panel;
 }
 
 /**
@@ -1715,7 +1817,8 @@ function artifactSources(doc) {
 /**
  * The gate's revise options as the brief offers them: `{revision, spent,
  * options[{id, reruns, description, suggestions}]}`. `revision` is the one the
- * next revise would be — the gate's attempt — and `spent` says the ceiling is
+ * next revise would be — the gate's attempt, less the times it was only asked
+ * again (`revisionAttempt`) — and `spent` says the ceiling is
  * reached, which drops every revise option from the picker and the driven form.
  *
  * Where each option sends the run is read from the gate's node line, which the
@@ -1738,8 +1841,7 @@ function revisionsOf(doc, recorded, byId, gate, options, titles, guards) {
   }
   // Beside its own, the revise of each step holding a choice for approval.
   for (const held of heldRevisesFor(doc, gate, options)) targets[held.id] = held.reruns;
-  const attempt = Number(entry.attempt);
-  const revision = Number.isInteger(attempt) && attempt > 0 ? attempt : 1;
+  const revision = revisionAttempt(entry);
   const ids = frozenIds(recorded).length ? frozenIds(recorded) : [...byId.keys()];
   const sources = summarySources(doc);
   const revise = Object.entries(targets).map(([id, reruns]) => {
@@ -1770,8 +1872,7 @@ function revisionsOf(doc, recorded, byId, gate, options, titles, guards) {
  */
 function reviseStretches(doc, recorded, byId, gate, options) {
   const entry = entryOf(recorded, gate);
-  const attempt = Number(entry.attempt);
-  if (Number.isInteger(attempt) && attempt > REVISION_CEILING) return new Map();
+  if (revisionAttempt(entry) > REVISION_CEILING) return new Map();
   const targets = [...(isPlainObject(entry.reruns)
     ? Object.entries(entry.reruns).filter(([, target]) => typeof target === 'string')
     : Object.entries(isPlainObject(options) ? options : {})
@@ -1825,9 +1926,9 @@ function heldQuestions(entries) {
 function choiceSuggestion(entry) {
   const question = entry.question ?? entry.question_id;
   return {
-    label: clip(`Choose: ${question}`, 60),
+    label: `Choose: ${question}`,
     description: 'Name your choice; the re-run step sends it as the recommended option',
-    note: sliced(`My choice for "${question}" (${entry.question_id}), to send as its recommended option when the step asks it again:`, NOTE_MAX),
+    note: `My choice for "${question}" (${entry.question_id}), to send as its recommended option when the step asks it again:`,
     recommended: false,
   };
 }
@@ -2191,14 +2292,14 @@ function answeredRefusal({ doc, recorded, node, runDir, titles }) {
  * more specific") names no change at all, so either one is a choice that tells
  * the re-run nothing. Fewer than two, or none, is a typed note instead.
  *
- * Each is `{label, description, note, recommended}`: the label the lead
- * sentence of what it answers, uncut but for a headline's own cap — a label cut
- * to a few words had to be spelled out again in its description — the
- * description what the label leaves out, never the same words twice, and the
- * note the whole of it — what the re-run is told, and what
- * the revise's note question lists. A suggestion drawn from a risk leads with the risk,
- * then the change: risks are not in the glance, so a change alone did not say
- * what it was for. None is recommended — a suggestion is offered, and the
+ * Each is `{label, description, note, recommended}`: the label the whole first
+ * sentence of what it answers — a label cut to a few words had to be spelled
+ * out again in its description — the description what the label leaves out,
+ * never the same words twice, and the note the whole of it — what the re-run is
+ * told, and what the revise's note question lists. Nothing is cut short. A
+ * suggestion drawn from a risk leads with the risk, then the change: risks are
+ * not in the glance, so a change alone did not say what it was for. None is
+ * recommended — a suggestion is offered, and the
  * user's own words are as good an answer — and the key stays, false, for the
  * readers that take it.
  */
@@ -2206,10 +2307,9 @@ function suggestionsFor(sources, stretch, recorded, others = []) {
   const found = [];
   const add = (label, description, note) => {
     if (!note || found.some(each => each.note === note)) return;
-    found.push({ label, description, note: sliced(note, NOTE_MAX).trimEnd(), recommended: false });
+    found.push({ label, description, note: note.trimEnd(), recommended: false });
   };
-  // A sentence's own stop goes before the dash; a cut's ellipsis stays, so the
-  // reader still sees the risk was shortened.
+  // A sentence's own stop goes before the dash.
   const bare = text => text.replace(/\.$/, '');
   const key = text => text.replace(/\s+/g, ' ').replace(/\.$/, '').trim().toLowerCase();
   const seen = new Set();
@@ -2221,12 +2321,15 @@ function suggestionsFor(sources, stretch, recorded, others = []) {
   // follow-up is for later, and neither is what a revise is for.
   const risks = entries.flatMap((entry, index) => entry.risks.filter((_item, position) => !reread[index].has(position)).map(riskOf).filter(Boolean));
   for (const risk of [...risks.filter(each => each.tag === 'stop'), ...risks.filter(each => each.tag === 'open')]) {
+    // A product choice is answered, never sent back as a change to make.
+    if (risk.ways) continue;
     // An item that names another revise of this gate is that one's to offer.
     if (risk.option && others.includes(risk.option)) continue;
     const keys = [`risk:${key(risk.risk)}`, ...(risk.change ? [`change:${key(risk.change)}`] : [])];
     if (keys.some(each => seen.has(each))) continue;
     for (const each of keys) seen.add(each);
-    const short = headline(risk.risk);
+    // The label is the whole first sentence: nothing here is cut to fit.
+    const short = firstSentence(risk.risk);
     // A risk written with the change it needs carries its own fix; without
     // one, the note says what the rerun does with it rather than a bare
     // "Resolve:" the user cannot act on.
@@ -2322,9 +2425,12 @@ const KEEPS_MAX = 3;
  * counted rather than listed, each question once, by its answer in effect,
  * the direction marked at the gate before the stretch among them
  * (`marksBefore`). A fix is kept apart from the decisions: the run
- * changed it without asking, and settled nothing by it.
+ * changed it without asking, and settled nothing by it. `settling`, `advised`
+ * and `withheld` are the ones that stand (`leaningOf`). The unanswered
+ * product choices lead the open risks, and the answers given at this
+ * checkpoint are its `picks`.
  */
-function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, closing, ids, gateNode, options, walked, walks = new Map(), recommended, preferred = null, revisions, gateId, held = [], approves = [], settling = null, advised = null, withheld = null, owed = null, unreported = false, drawn = null, graph = null, defaults = {}, parent = null }) {
+function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, closing, ids, gateNode, options, walked, walks = new Map(), recommended, preferred = null, revisions, gateId, held = [], choices = [], picks = [], approves = [], settling = null, advised = null, withheld = null, owed = null, unreported = false, drawn = null, graph = null, defaults = {}, parent = null }) {
   const title = id => titleOf(titles, id);
   // The frozen nodes alone: the reserved closing checkpoint's status entry is
   // never counted, and it stands after them all.
@@ -2371,7 +2477,10 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
   // grouped by who settled them and by what they are.
   const fixes = [];
   const decisions = { run: [], audit: [], default: [], operator: { count: 0, actors: {}, not_recommended: [] } };
-  const risks = { open: [], tradeoff: [], followup: [], stop: [], resolved: [], later: [] };
+  const open = choices.map(({ choice, question, ways, node: raised }) => ({ risk: questionShown(question), node: raised, ways, choice }));
+  const risks = { open, tradeoff: [], followup: [], stop: [], resolved: [], later: [] };
+  const recordedChoices = new Map(runChoices(doc).map(choice => [choice.choice, choice]));
+  const asked = new Set(choices.map(choice => choice.choice));
   const seen = new Set();
   const once = (kind, text) => {
     const key = `${kind}:${itemKey(text)}`;
@@ -2444,6 +2553,17 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     }
     for (const item of entry.risks) {
       const risk = riskOf(item);
+      // A choice reads as the run's record has it, whichever copy of it this is.
+      const choice = risk?.ways ? recordedChoices.get(risk.choice) : undefined;
+      if (choice) {
+        const { state, question, answer, waits } = choice;
+        if (asked.has(choice.choice) || !once('choice-risk', choice.choice)) continue;
+        const read = { risk: questionShown(question), node: entry.id };
+        if (state === 'answered') risks.resolved.push({ ...read, change: `answered: ${answer}` });
+        else if (waits !== undefined) risks.later.push({ ...read, step: waits, step_title: title(waits) });
+        else risks.open.push(read);
+        continue;
+      }
       if (!risk || !once('risk', risk.risk)) continue;
       risks[risk.tag].push(compact({
         risk: risk.risk,
@@ -2494,8 +2614,8 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
       // option, so either picker shows why it is the one marked.
       const why = base.recommended && preferred?.option === id ? preferred.reason : null;
       if (why) consequence = `${consequence} ${sentenceOf(why)}`;
-      // A way on over unchecked work says why it is not the one marked.
-      if (withheld !== null && recommended === null) consequence = `${consequence} Not recommended: ${sentenceOf(withheld.reason)}`;
+      // A way on over unchecked work or an open choice says why it is not the one marked.
+      consequence = `${consequence}${notRecommended(recommended, withheld)}`;
       // A continue approves every choice held for approval, and says so.
       if (held.length) consequence = `${consequence} ${sentenceOf(approvesHeld(held))}`;
       return [{ ...base, consequence, ...(why ? { reason: why } : {}), ...(sets ? { sets, next: own } : {}) }];
@@ -2577,6 +2697,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     ...(held.length ? { held } : {}),
     decisions,
     risks,
+    ...(picks.length ? { picks: picks.map(({ choice, question, answer, redo }) => compact({ choice, question: questionShown(question), answer, redo })) } : {}),
     recommended: { option: recommended, reason },
     // A suite the project's rule kept out of local runs is owed to its CI: one
     // sentence of its own, which every form draws on a line no cut reaches.
@@ -3780,6 +3901,131 @@ function recommend(options, risks, preferred, advised = null, withheld = null) {
   // Work nothing has checked recommends no way on: the person chooses.
   if (withheld !== null) return null;
   return advised?.option ?? preferred?.option ?? RECOMMENDED_UNKNOWN;
+}
+
+/** Why a continue is not the one marked, as a sentence after its consequence; '' when one option is recommended. */
+function notRecommended(recommended, withheld) {
+  return withheld !== null && recommended === null ? notRecommendedFor(withheld.reason) : '';
+}
+
+/**
+ * What the recommendation rests on, `{settling, advised, withheld}`, once the
+ * product choices are read. While one of `choices` is unanswered nothing but
+ * a stop is recommended, a held question's revise included. Once none is, a
+ * pick of `picks` that contradicts finished work (`redo`) comes after a stop
+ * and a held question, ahead of what a closing step withheld or advised: the
+ * first whose revise this gate still offers names it, and with none offered
+ * nothing is recommended and the first reason stands.
+ */
+function leaningOf({ choices, picks, revisions, settling, advised, withheld }) {
+  if (choices.length) {
+    const reason = choices.length === 1 ? `a product choice is still open: ${questionShown(choices[0].question)}`
+      : `${choices.length} product choices are still open`;
+    return { settling: null, advised: null, withheld: { reason } };
+  }
+  const redos = picks.filter(pick => isPlainObject(pick.redo)).map(pick => pick.redo);
+  if (!redos.length) return { settling, advised, withheld };
+  const offered = revisions.spent ? [] : revisions.options.map(each => each.id);
+  const first = redos.find(redo => offered.includes(redo.option));
+  return first ? { settling, advised: { option: first.option, reason: first.because }, withheld: null }
+    : { settling, advised: null, withheld: { reason: redos[0].because } };
+}
+
+/** The note ready for the revise `option`, one for each of `picks` that says finished work needs it run again. */
+function redoSuggestions(picks, option) {
+  return picks.filter(pick => isPlainObject(pick.redo) && pick.redo.option === option).map(({ question, answer, redo }) => ({
+    label: `Follow your choice: ${questionShown(question)}`,
+    description: redo.because,
+    note: `You chose "${answer}" for "${questionShown(question)}". ${redo.because}`,
+    recommended: false,
+  }));
+}
+
+/** The stretch `closing` less every product choice the person left open: it is told to later steps, not asked again here. */
+function withoutLeftOpen(doc, closing) {
+  const left = new Set(runChoices(doc).filter(choice => choice.state === 'left-open').map(choice => choice.choice));
+  if (left.size === 0) return closing;
+  const kept = risks => risks.filter(item => {
+    const risk = riskOf(item);
+    return !risk?.ways || !left.has(risk.choice);
+  });
+  return { ...closing, risks: kept(closing.risks), entries: closing.entries.map(entry => ({ ...entry, risks: kept(entry.risks) })) };
+}
+
+/** The order a driver's first risk is taken in: what stops the run, what is open, what a later step settles, what was accepted. */
+const FIRST_RISK_TAGS = ['stop', 'open', 'later', 'tradeoff'];
+
+/**
+ * What a gate's request tells a driver beside its question (`requestOf`): the
+ * first sentence of the checkpoint's document, else `headline`; the first
+ * sentence of its first risk that is no choice; what the document leaves out;
+ * and the unanswered choices. The document is the first subject kind whose
+ * file is markdown, so a scope written as data never opens a brief's gate.
+ */
+function saidToDriver({ doc, closing, choices, headline, ids, byId, runDir, explanations = null }) {
+  const markdown = { get: id => ({ outputs: { artifacts: Object.fromEntries(Object.entries(byId.get(id)?.outputs?.artifacts ?? {}).filter(([, file]) => /\.md$/i.test(file))) } }) };
+  const subject = subjectOf({ ids, byId: markdown, runDir });
+  let read = null;
+  try {
+    if (subject !== null) read = readDocument(fs.readFileSync(path.join(runDir, subject.path), 'utf8'));
+  } catch {
+    read = null; // A document that cannot be read leaves the step's own words.
+  }
+  if (read?.first == null) read = declaredOpening(doc, runDir, ids) ?? read;
+  const risks = closing.risks.map(riskOf).filter(risk => risk !== null && !risk.ways);
+  const first = FIRST_RISK_TAGS.map(tag => risks.find(risk => risk.tag === tag)).find(Boolean);
+  return {
+    opening: read?.first ?? headline,
+    first_risk: first ? firstSentence(first.risk) : null,
+    left_out: read?.leftOut ?? null,
+    choices: choices.map(({ choice, question, ways, node }) => ({
+      choice, question: questionShown(question), ways, node,
+      // One line with no double quote, as a driver's request carries its other sentences.
+      ...(explanations !== null && Object.hasOwn(explanations, choice) ? { explanation: scalarText(explanations[choice]).replace(/"/g, "'") } : {}),
+    })),
+  };
+}
+
+/**
+ * The opening of the first markdown document the steps `ids` declare as a
+ * `document` (the run's document kinds), the latest step first and its
+ * documents in declared order, read as `readDocument` reads it; null when none
+ * is on disk with an opening. What a checkpoint whose subject is no document
+ * tells a driver.
+ */
+function declaredOpening(doc, runDir, ids) {
+  try {
+    const documentsOf = documentsOfRun(doc, runDir);
+    for (const id of ids) {
+      for (const each of documentsOf(id)) {
+        if (each.kind !== 'document' || !/\.md$/i.test(each.path)) continue;
+        const read = readDocument(each.text);
+        if (read.first !== null) return read;
+      }
+    }
+  } catch {
+    // A definition or document that cannot be read leaves the step's own words.
+  }
+  return null;
+}
+
+/** Why the explanations sent for a request cannot go with it, or null: each is for a product choice of the run, by its name. */
+function unaskedExplained({ doc, node, choices, explanations }) {
+  if (explanations === null || choices.length === 0) return null;
+  const known = new Set(runChoices(doc).map(each => each.choice));
+  const unknown = Object.keys(explanations).filter(name => !known.has(name));
+  if (unknown.length === 0) return null;
+  return `the explanations name ${unknown.map(name => JSON.stringify(name)).join(', ')}, which ${node} does not ask. Nothing was written. `
+    + `Open there: ${choices.map(each => `${each.choice} ("${questionShown(each.question)}")`).join('; ')}. Send one text for each name the person asked about`;
+}
+
+/** The refusal of a checkpoint whose last answer, to its open choices, no write has recorded yet: what to correct first when none can. */
+function picksUnrecorded(state, node, doc) {
+  const fault = heldPicksFault(doc, node, path.dirname(path.resolve(state)));
+  if (fault !== null) return refuse('gate-brief-not-askable', `--node=${node} is not asked again yet: ${fault}. Nothing was written`);
+  return refuse('gate-brief-not-askable',
+    `--node=${node} is not asked again yet: the answer its request brought to the open choices is on its summary and not recorded. Nothing was written. `
+    + `Run write-state --state=${shellPath(path.resolve(state))} --next with {} as the patch file's body, then do what it prints`);
 }
 
 /** The driven line's word for a gate that recommends no option. */
