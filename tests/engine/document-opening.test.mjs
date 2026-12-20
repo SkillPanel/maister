@@ -179,3 +179,53 @@ test('a second write is silent, and a step a revise re-ran is checked again when
   const second = closeDraft(run);
   assert.equal(lines(second).length, 2, second.stdout);
 });
+
+// Openings made up after the kinds of document a run writes: a specification
+// and a plan that open with code, a report and a brief that open plainly.
+test('a specification and a plan that open with code are warned about, a report and a brief that open plainly are not', t => {
+  const opened = {
+    spec: 'Put `pauseLoan(id)` next to `startLoan` in `lib/loans.mjs`: a paused loan stops counting its days.',
+    plan: 'Two task groups, tests first: `pauseLoan`, then the pause button on the loan page.',
+    report: 'The library and its app have no way to pause a loan. One reader in five asked for it.',
+    brief: 'Give readers a pause button beside each loan. A paused loan stops counting its days.',
+  };
+  const said = Object.fromEntries(Object.entries(opened).map(([name, first]) => {
+    const result = closeDraft(checking(t, `# Loans\n\n## TL;DR\n${first}\n\n## Open Questions / Risks\n- Readers may forget a paused loan. → a reminder later\n`));
+    assert.equal(result.code, 0, result.stderr);
+    return [name, lines(result)];
+  }));
+  assert.match(said.spec[0], /names code \(pauseLoan\(id\), startLoan, lib\/loans\.mjs\)/);
+  assert.match(said.plan[0], /names code \(pauseLoan\)/);
+  assert.deepEqual([said.report, said.brief], [[], []]);
+});
+
+test('a project\'s own workflow with no declared kind is never warned, and the same documents are once an overlay declares them', t => {
+  const home = path.join(FIXTURES, 'custom-workflow');
+  for (const declared of [false, true]) {
+    const run = scratch(t, { type: 'release-audit' });
+    const dir = path.join(run.root, '.maister', 'workflows');
+    fs.cpSync(home, dir, { recursive: true });
+    const overlay = path.join(dir, 'checked.overlay.yml');
+    fs.writeFileSync(overlay, 'extends: release-audit\ndocument_kinds:\n  intake: {brief: document}\n  report: {summary: note}\n');
+    freeze(run, { definition: path.join(dir, 'release-audit.yml'), overlays: declared ? [overlay] : [], inputs: { release: '1.0' } });
+    const bad = '## TL;DR\nNo, see `src/books.mjs`.\n\n## Open Questions / Risks\n- Should it queue or wait?\n- Your choice: Keep the list?\n';
+    for (const file of ['intake/brief.md', 'outputs/audit-summary.md']) {
+      fs.mkdirSync(path.dirname(path.join(run.dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(run.dir, file), bad);
+    }
+    const close = (ids, more = {}) => lines(write(run, { nodes: Object.fromEntries(ids.map(id => [id, { status: 'completed', ...more }])), node_summaries: Object.fromEntries(ids.map(id => [id, { summary: 'S.' }])) }));
+    const intake = close(['intake'], { values: { needs_security: false, risk_level: 'low' } });
+    write(run, { nodes: { 'license-scan': { status: 'completed' }, 'dependency-scan': { status: 'completed' }, 'security-scan': { status: 'skipped' } }, node_summaries: { 'license-scan': { summary: 'S.', risks: [CHOICE] } } });
+    // Its own checkpoint asks a choice a step recorded, declared kinds or not.
+    const request = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=triage', '--request']).stdout);
+    assert.deepEqual([request.choices.length, request.context.checkpoint.recommended.option], [1, null]);
+    write(run, { nodes: { triage: { status: 'completed' } }, node_summaries: { triage: { decisions: [{ option: 'proceed' }] } } });
+    write(run, { nodes: { 'deep-audit': { status: 'completed' } }, node_summaries: { 'deep-audit': { summary: 'S.' } } });
+    const report = close(['report']);
+    assert.deepEqual([intake.length, report.length], declared ? [2, 2] : [0, 0]);
+    if (declared) {
+      assert.match(intake[0], /^warning: document-opening: intake\/brief\.md: .*is marked as your choice but names no ways.*reads like a choice/);
+      assert.doesNotMatch(report[0], /choice/, 'a note is checked for its opening alone');
+    }
+  }
+});

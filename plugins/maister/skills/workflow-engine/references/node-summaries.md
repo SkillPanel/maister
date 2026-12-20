@@ -154,8 +154,8 @@ write of its `risks` leaves it out.
 approval. Left open: the person went past it, and a later step that needs the answer asks it under
 its name (`references/in-node-questions.md` § *A product choice left open*). Answered: recorded as
 a pick on the checkpoint or as an answer inside a step, and the document is corrected to say it,
-the marked line taken out and the answer put under Key Decisions. A reader that shows risks leaves
-an answered choice out and a left-open one on the checkpoint's own list.
+the marked line taken out and the answer put under Key Decisions. A checkpoint lists only an
+unanswered choice as open: it leaves a left-open one out and lists an answered one as resolved.
 
 ## The standards a step applied
 

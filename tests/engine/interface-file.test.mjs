@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1253,25 +1253,24 @@ test('every row of the choices and opening interface is in the file, as addition
   assert.ok(INTERFACE.engine.verbs['write-state'].refusals.includes('state-choice-unknown'));
 });
 
-test('nothing the file held before this change is gone, and the step is minor', () => {
-  assert.equal(INTERFACE.interface_version.split('.')[0], '3', 'no removal or changed type');
-  const old = spawnSync('git', ['show', '3bcebc64:plugins/maister/interface.json'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 });
-  if (old.status !== 0) return; // the object is not in this clone
-  const before = JSON.parse(old.stdout);
-  assert.equal(before.interface_version, '3.7');
+test('nothing interface 3.7 held is gone or changed, and the step is minor', () => {
+  // The fixture is the file as 3.7 was published, less its `generated` line.
+  const before = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'interface-3.7.json'), 'utf8'));
+  const [major, minor] = INTERFACE.interface_version.split('.').map(Number);
+  assert.ok(major === 3 && minor > 7, INTERFACE.interface_version);
   const gone = [];
   (function walk(was, now, at) {
     if (Array.isArray(was)) {
       if (!Array.isArray(now)) gone.push(at);
       else for (const each of was) if (!now.some(one => JSON.stringify(one) === JSON.stringify(each)) && typeof each !== 'object') gone.push(`${at}[${each}]`);
-      if (Array.isArray(now)) was.forEach((each, i) => { if (isMap(each) && isMap(now[i])) walk(each, now[i], `${at}[${i}]`); });
+      if (Array.isArray(now)) was.forEach((each, i) => { if (isMap(each)) walk(each, now[i], `${at}[${i}]`); });
     } else if (isMap(was)) {
       if (!isMap(now)) gone.push(at);
       else for (const key of Object.keys(was)) {
         if (!Object.hasOwn(now, key)) gone.push(`${at}.${key}`);
         else if (key !== 'interface_version') walk(was[key], now[key], `${at}.${key}`);
       }
-    }
+    } else if (was !== now) gone.push(at);
   }(before, INTERFACE, '$'));
   assert.deepEqual(gone, []);
 });
