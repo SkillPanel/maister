@@ -196,6 +196,7 @@ so every workflow states it the same way and an overlay can change one item:
 brief:
   specification:
     absent: {technical_clarifications: "Written only when clarifications were needed."}
+    context: [architecture_decision, project_context.project_doc_paths]
   verification:
     recommends: {browser_tests_flag: {"yes": continue-to-browser-checks, "no": continue-past-verification}}
 ```
@@ -210,6 +211,7 @@ Keys are node ids; each entry holds any of these keys:
 | `budget` | A whole number from 1 to 10: the recovery attempts the node may make, printed as a rule and not enforced. A node with no recovery budget has no `budget` key |
 | `recommends` | `with:` key → (value → continue option id): which option the gate the node feeds should recommend for each value. Values are read as text, so quote `"yes"`, `"no"`, `"true"`, `"false"` |
 | `delegates` | The agents a `direct:` node always dispatches, each named as `agent:` names one or as a built-in agent type (`Explore`, `general-purpose`, `Plan`), each once: a list, which holds on every host, or a map of host (`claude`, `copilot`, `codex`, `agy`, `opencode`) to that host's own list, for a step whose delegate depends on the host. The engine uses the set for the run's host, as its freeze recorded it; a host the map leaves out declares nothing there — the node runs inline like one with no delegates, and nothing is held. The brief names the set on its `runs:` line and prints each agent beside the model and effort its call carries, and the writer refuses the node's completion until its summary lists every one under `delegated` (`state-delegates-unrecorded`). An agent the node dispatches only sometimes is not one |
+| `context` | The context keys the node records, as a list, each once: a bare name for a key of the run's own context block, `<block>.<key>` for one of a shared block (`project_context`, `verification_context`, `external_research`). The brief's closing patch shows each in its block with its shape. A key the engine has no shape for is shown as `"<value>"`. Optional: it only changes what the brief shows, never what the writer takes |
 
 A question the node asks inside itself has no key here: its default is stated once, in the
 *Without question sets* line of the node's section (§ 11), which the brief prints.
@@ -222,11 +224,13 @@ error in a definition. A node an overlay or the profile disables gets no brief d
 **Checks.** A block that is not a mapping, a key that is not a node id, an entry that is not a
 mapping, a key outside the table, and a value of the wrong shape or with a line break are errors — for
 `delegates` also an empty list or map, a host key other than `claude`, `copilot`, `codex`, `agy` and `opencode`, and an agent
-listed twice in one set —
+listed twice in one set, and for `context` an empty list, another block before the dot, a shared block named without
+its key and a key listed twice —
 each located at its path (`brief.<node>.<key>…`, prefixed `profiles.<name>.` in a profile). A
 node the resolved graph does not carry, an `absent` key the node does not declare, a `recommends`
 key that is not one of its `with:` keys, a recommended option that is not a continue option
-of a gate the node feeds, `delegates` on a node that is not a `direct:` step, and a `summary_keys` key each warn (§ 14); nothing is printed or held for that item. A node feeds the
+of a gate the node feeds, `delegates` on a node that is not a `direct:` step, and a `summary_keys` key each warn (§ 14); nothing is printed or held for that item. A `context` key of a shared block the engine
+does not know warns too, and is printed with the plain placeholder; a bare key is the workflow's own to name and never warns. A node feeds the
 gates whose closing nodes hold it: a gate's needs, with a need that is itself a gate replaced by
 that gate's own needs — the nodes the brief's `feeds:` lines name.
 
@@ -1010,6 +1014,7 @@ Warnings never block, and each one is worth reading:
 | `brief-unknown-input:<path>:<node>` | A `recommends` key that is not one of the node's `with:` keys |
 | `brief-unknown-option:<path>:<node>` | A recommended option that is not a continue option of a gate the node feeds |
 | `brief-delegates-not-direct:<path>:<node>` | `delegates` on a node that is not a `direct:` step: an `agent:` or `skill:` step already names what runs it, so nothing is printed or held for it |
+| `brief-unknown-context-key:<path>:<node>` | A `context` key of a shared block that the engine does not know — usually a misspelling, such as `project_context.project_docs` for `project_context.project_doc_paths` |
 | `brief-retired-key:<path>:<node>` | A `summary_keys` entry: the phase-summary mirror it named is retired and nothing reads it; remove the key |
 | `orphan-prose-section:<companion>:<name>` | A `` ## `name` `` heading outside a fence that no node of the definition or overlay beside it finds its section by (§ 11) — a renamed node or a mistyped `direct:` target; rename the heading to the name, or delete the section. A node an overlay or profile disables still counts |
 | `subagents-error:<file>:<path>` | A `subagents` block the engine cannot apply — a `claude` cell or a pinned `model` that is not `haiku`, `sonnet`, `opus`, `fable` or `inherit`, a Claude Code alias in a `copilot`, a `codex`, an `agy` or an `opencode` cell, an `opencode` cell that is not `provider/model` or `inherit`, an unknown tier or preset, an effort outside `low` … `max` and `inherit`, `allowed` outside the ladder, a `tier` or a `ceiling` that is neither a rung nor a rung per host, `tiers` in an overlay or profile, or a value of the wrong shape; the whole block is refused and the shipped defaults apply. A finding whose `<file>` reads `MAISTER_SUBAGENTS` is about the ladder handed to the session — one of the same faults, a `preset`, or, with no `<path>`, a value that is not JSON or a path that cannot be read; the handed-in ladder is refused whole and the project's settings apply |

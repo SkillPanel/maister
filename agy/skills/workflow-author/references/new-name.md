@@ -81,7 +81,8 @@ questions:
   not interpolated (§ 9).
   Then a top-level `brief:` block (§ 3.3) carrying the step data the interview gave, only for the
   steps that have any: `budget`,
-  `absent` (artifact key → reason) and `recommends` (`with:` key → value → continue option). It
+  `absent` (artifact key → reason), `recommends` (`with:` key → value → continue option) and
+  `context` (the context keys the step records, which its closing patch then shows). It
   sits outside the graph hash. The answer a question takes when nobody can be asked goes in its
   **Without question sets** line, not here.
 - `<name>.md` — an `# H1` title; an opening paragraph saying what the workflow is for and when to

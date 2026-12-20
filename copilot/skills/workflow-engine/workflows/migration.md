@@ -86,14 +86,15 @@ version upgrade is in scope.
 **Writes.** The analyzer writes the target-state plan to the declared
 `target_state` path, handed to it as its `output_path`.
 
-Write the structured result to state before anything else, under
-`migration_context`: `migration_type` (the declared value, also kept there),
-`target_system` (`{description, technologies}`, the shape of
-`current_system`), `migration_strategy` (`{approach, phases}` — `approach`
+Write the structured result to state before anything else:
+`migration_context.migration_type` (the declared value, also kept there),
+`migration_context.target_system` (`{description, technologies}`, the shape of
+the current system), `migration_context.migration_strategy` (`{approach, phases}` — `approach`
 exactly one of the four strategies, `phases` one string per phase in order),
-`risk_level` and `breaking_changes`. The web research lands in
-`external_research`, a top-level sibling of the context block, under
-`performed`, `category`, `breaking_changes` and `migration_guide_url` — with
+`migration_context.risk_level` and `migration_context.breaking_changes`. The web research lands in
+a top-level sibling of the context block, as `external_research.performed`,
+`external_research.category`, `external_research.breaking_changes` and
+`external_research.migration_guide_url` — with
 none needed, `performed: false`, `category` null and `breaking_changes` `[]`.
 Breaking changes found by reading the code go to
 `migration_context.breaking_changes`, never into `external_research`.

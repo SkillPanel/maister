@@ -66,9 +66,10 @@ through Other.
 
 Then read the documentation index under `.maister/docs/`, if one exists, and
 take every path in its project-documentation sections, predefined and
-operator-added alike. The milestone records `research_type`,
-`research_question`, `scope` as a map of three lists — `included`, `excluded`,
-`constraints` — and `project_doc_paths`, `[]` when there is no index.
+operator-added alike. The milestone records `research_context.research_type`,
+`research_context.research_question`, `research_context.scope` as a map of three
+lists — `included`, `excluded`, `constraints` — and
+`research_context.project_doc_paths`, `[]` when there is no index.
 The recorded paths never include `INDEX.md` itself or any file under `standards/`: those reach every delegate through the index.
 
 When the context input names a context pack — a file or a directory handed over
@@ -96,8 +97,8 @@ is the absolute path of
 `<plugin root>/skills/research/references/research-methodologies.md`;
 the planner reads it, this node does not.
 
-The milestone records `methodology` and `sources`, lists read from the plan and
-`planning/sources.md`, not recomposed; the synthesizer's methodology comes from
+The milestone records `research_context.methodology` and
+`research_context.sources`, lists read from the plan and `planning/sources.md`, not recomposed; the synthesizer's methodology comes from
 this record.
 
 ### Step 3 — gather (parallel delegates)

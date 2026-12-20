@@ -144,10 +144,14 @@ html_companions:
 # whose dispatch its completion is held to.
 # Outside the recorded identity, like the two blocks above.
 brief:
+  intake:
+    context: [project_context.project_doc_paths]
   codebase-analysis:
     budget: 2
+    context: [clarifications_resolved]
   bottleneck-analysis:
     budget: 2
+    context: [bottlenecks_identified, user_data_available, bottleneck_priorities]
   specification:
     budget: 2
     delegates: [specification-creator]

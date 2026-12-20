@@ -195,6 +195,15 @@ brief:
     delegates: [research-planner, information-gatherer, research-synthesizer]
     recommends:
       brainstorm_flag: {"yes": continue-to-brainstorming}
+    context:
+      - research_type
+      - research_question
+      - scope
+      - project_doc_paths
+      - work_reference
+      - methodology
+      - sources
+      - gathering_strategy
   solution-generation:
     absent:
       decision_areas: "The brainstormer returned no areas file; convergence then asks from the markdown."

@@ -88,7 +88,7 @@ without asking.
 | A phase gone | `disable` — clean only when **nodes** says so; otherwise also `tune` each dependent's `with` to drop the key that referred to it, or eject when the reference is a guard |
 | Variants of the same change | `profiles`, selected with `--profile` |
 | Different titles or icons, or a gate's kind | `display` — `gate_kinds` for the kind (§ 3.1) |
-| A step's budget, absences or recommendation changed | `brief:` — merged node by node and key by key over the built-in's, `null` removes a key (§ 3.3) |
+| A step's budget, absences, recommendation or recorded context keys changed | `brief:` — merged node by node and key by key over the built-in's, `null` removes a key (§ 3.3) |
 | A companion added or dropped | `html_companions: {<id>: [<key>…]}`, `[]` drops a node's — merged node by node over the built-in's (§ 3.2) |
 | A step added that changes the project's code, on a built-in that does not declare it | `changes_code: true` — an overlay may raise it and never lower it (§ 12); to say a built-in no longer changes code, eject |
 | A different executor, gate wording or options, a guard, a reorder | an eject — see *Overlay or eject* |

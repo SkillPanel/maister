@@ -62,6 +62,7 @@ import { KNOWN_VERSION, isNewerVersion, nodeOf, readDefinition } from './definit
 import { isArtifactKey, isMarkdown } from './companions.mjs';
 import { GATE_KINDS, HEADER_MAX, ICON_HINTS, PART_REFERENCE, isHeader, isPartAsk, isResultRef, isTitle, resultRefParts } from './display.mjs';
 import { HOSTS } from './interface-shapes.mjs';
+import { SHARED_BLOCKS, contextKeyOf, knownContextKey } from './context-shapes.mjs';
 import { ENGINE_DECIDER, checkStageBlock, checkStageGraph, foldStages, stageLayers } from './stages.mjs';
 import { hostsText } from '../../../../lib/host.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
@@ -222,15 +223,16 @@ export const DISPLAY_KEYS = ['icons', 'titles', 'option_labels', 'headers', 'par
  * brief prints beside its prose — the artifacts it may leave unwritten and
  * why, its recovery budget, and the `with:` values that recommend a continue
  * option of the gate it feeds, and the agents a `direct:` step dispatches
- * (`delegates`). A question's default is not one of them: it
- * lives once, in the Without line of the step's section. Every one is data a
+ * (`delegates`), and the context keys the step records (`context`), which its
+ * closing patch shows. A question's default is not one of them: it lives once,
+ * in the Without line of the step's section. Every one is data a
  * step reads; none is graph data, so the block stays outside the hash
  * (`buildGraph`). `summary_keys` is a retired key: accepted with any value so
  * an older definition validates, warned as retired (`brief-retired-key`), and
  * merged and printed nowhere. Exported for `brief.mjs`, which
  * merges the block by the same shape rules (`briefValueProblems`).
  */
-export const BRIEF_KEYS = ['summary_keys', 'absent', 'budget', 'recommends', 'delegates'];
+export const BRIEF_KEYS = ['summary_keys', 'absent', 'budget', 'recommends', 'delegates', 'context'];
 
 /** The highest recovery budget a brief may print. */
 const BUDGET_MAX = 10;
@@ -373,6 +375,7 @@ const WARN = {
   briefUnknownInput: (path, node) => `brief-unknown-input:${path}:${node}`,
   briefUnknownOption: (path, node) => `brief-unknown-option:${path}:${node}`,
   briefRetiredKey: (path, node) => `brief-retired-key:${path}:${node}`,
+  briefUnknownContextKey: (path, node) => `brief-unknown-context-key:${path}:${node}`,
   briefDelegatesNotDirect: (path, node) => `brief-delegates-not-direct:${path}:${node}`,
   overlayIgnored: (name, from) => `overlay-ignored:${name}:${from}`,
   orphanSection: (companion, name) => `orphan-prose-section:${companion}:${name}`,
@@ -2731,6 +2734,18 @@ export function briefValueProblems(key, value) {
       return problems;
     }
     delegateSetProblems(value, '', report, shown);
+  } else if (key === 'context') {
+    if (!Array.isArray(value) || value.length === 0) {
+      report('', `context is a list of the context keys the step records; ${shown(value)} is not`);
+      return problems;
+    }
+    value.forEach((declared, index) => {
+      if (contextKeyOf(declared) === null) {
+        report(`[${index}]`, `a context key is a key of the run's own context block, or one of a shared block written <block>.<key> (${SHARED_BLOCKS.join(', ')}); ${shown(declared)} is not`);
+      } else if (value.indexOf(declared) !== index) {
+        report(`[${index}]`, `${shown(declared)} is listed twice`);
+      }
+    });
   }
   return problems;
 }
@@ -2796,6 +2811,9 @@ export function closedBy(gate, needs, isGate) {
  * `skill:` step already names what it dispatches — each **warn**: the brief
  * prints nothing for that item, and the writer holds nobody to it,
  * so nothing breaks, but the author meant something that will never be shown.
+ * So does a `context` key of a shared block the engine does not know; one of
+ * the run's own block is the project's to name, and its closing patch shows it
+ * with a plain placeholder.
  * A `summary_keys` key warns as retired, in every layer and profile block; an
  * overlay's `null` removal of it does not.
  *
@@ -2819,6 +2837,12 @@ function checkBriefNodes({ prefix, block }, nodes, removed, warnings) {
     const node = nodes.get(id);
     if ((Array.isArray(entry.delegates) || isMap(entry.delegates)) && !(typeof node.uses === 'string' && node.uses.startsWith('direct:'))) {
       warnings.push(WARN.briefDelegatesNotDirect(`${at}.delegates`, id));
+    }
+    if (Array.isArray(entry.context)) {
+      for (const declared of entry.context) {
+        const held = contextKeyOf(declared);
+        if (held !== null && held.block !== null && !knownContextKey(declared)) warnings.push(WARN.briefUnknownContextKey(`${at}.context.${declared}`, id));
+      }
     }
     if (isMap(entry.absent)) {
       const artifacts = isMap(node.outputs) && isMap(node.outputs.artifacts) ? node.outputs.artifacts : {};

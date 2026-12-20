@@ -52,7 +52,9 @@ able to write:
   writes are refused with `state-context-block-unknown`. The keys under `context` are the
   block's own keys: a step that records `design_context.midway_options` sends
   `{"context": {"midway_options": …}}`, never the block's name inside `context`.
-  `node_summaries` is its own top-level block, keyed by node id.
+  `node_summaries` is its own top-level block, keyed by node id. The closing patch a step's brief
+  prints shows every context key the step's definition declares (`references/grammar.md` § 3.3),
+  each in its block with its shape.
   A built-in workflow's block holds a few keys that every reader takes in one shape:
   `research_reference`, `work_reference` and `architecture_reference` are each a mapping naming
   its source under `path`, `design_reference` is a mapping, and `architecture_decision` is one
