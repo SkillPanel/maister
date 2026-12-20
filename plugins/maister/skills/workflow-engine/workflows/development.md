@@ -588,7 +588,8 @@ completed, the files changed, the incremental test results and the executor's
 model tally ("light 2, standard 2, escalations 1"). The artifacts are
 `implementation/work-log.md` (`role: primary`) and, when it is on disk,
 `implementation/test-suite-results.md` (`role: review`): the approval after
-this step names them, asked or not. In `decisions`,
+this step names them, asked or not. When the suite results are not on disk,
+`absent` names `test_results` and why. In `decisions`,
 each choice the executor made where the plan left room, `by: run`. In
 `risks`, each line of the closing entry's *Known open problems*, tagged
 `open`, its `change` what would settle it; `none` adds none. The full suite
