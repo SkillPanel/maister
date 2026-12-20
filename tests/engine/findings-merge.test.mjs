@@ -314,6 +314,35 @@ test('findings-merge: a finding outside the change counts only when critical; an
   assert.ok(!report.issues_found.some(each => each.description === 'An old retry loop the change calls'));
 });
 
+test('findings-merge: the reviewers\' operational concerns no issue hands the gate are carried as risks', t => {
+  const run = project(t);
+  put(run, 'review-brief-1.json', { cycle: 1, mode: 'full', fix: null, recheck: null });
+  put(run, 'code-risk-findings.json', full('code-risk', 1, [
+    finding('cr-1', 'warning', 'resilience', null, 'No CI runs the tests, and the repository has no remote', { outside_change: true, fixable: false, suggestion: 'add a CI job that runs npm test' }),
+    finding('cr-2', 'info', 'resilience', at('src/upload.mjs', 5), 'A refusal is not logged'),
+    finding('cr-3', 'warning', 'resilience', at('src/upload.mjs', 20), 'Retries never back off'),
+    finding('cr-4', 'info', 'correctness', at('src/upload.mjs', 30), 'A magic number'),
+  ]));
+  put(run, 'simplicity-findings.json', full('simplicity', 1, [
+    finding('sm-1', 'warning', 'simplicity', at('src/old.mjs', 3), 'An old helper is over-general', { outside_change: true }),
+  ]));
+  put(run, 'test-suite-findings.json', full('test-suite', 1, [
+    finding('ts-1', 'warning', 'resilience', at('test/old.test.mjs', 2), 'old test fails on the base too',
+      { fails_on_base: true, evidence: 'base run: FAIL test/old.test.mjs' }),
+  ], { tests: { status: 'passed_with_issues', passed: 9, failed: 1, errors: 0, skipped: 0, command: 'npm test', failed_on_base: 1 } }));
+  const { code, stderr, report } = merge(run);
+  assert.equal(code, 0, stderr);
+  const doc = merged(run);
+  const refusal = doc.findings.find(each => each.title === 'A refusal is not logged');
+  assert.deepEqual(report.carried_risks, [
+    { id: refusal.id, reviewer: 'code-risk', severity: 'info', category: 'resilience', title: 'A refusal is not logged',
+      location: { path: 'src/upload.mjs', line: 5 }, suggestion: 'fix A refusal is not logged', set_aside: null },
+    { id: null, reviewer: 'code-risk', severity: 'warning', category: 'resilience', title: 'No CI runs the tests, and the repository has no remote',
+      location: null, suggestion: 'add a CI job that runs npm test', set_aside: 'outside the change' },
+  ], 'an open warning is the gate\'s issue already; simplicity, correctness and on-base findings are no operational risk');
+  assert.deepEqual(doc.carried_risks, report.carried_risks);
+});
+
 /** Cycle 1 measured by `review-brief`, with the test suite's findings carried into it by `--refresh`. */
 function suiteCycle(run, suite) {
   realBrief(run);

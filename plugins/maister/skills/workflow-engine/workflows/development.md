@@ -744,7 +744,7 @@ round. With a critical issue open it carries `triage: {version: 1, class: approv
 `tdd-green` ran, it also says the failing test now passes. In `summary`, the
 total issues found, how many were fixed and how many remain by severity. In
 `decisions`, each review finding the verifier itself settled, `by: audit`. In
-`risks`, what a verification loop hands its gate (the engine's `references/gates.md` § *Before every gate — the gate brief*), the critical ones first; when the user
+`risks`, what a verification loop hands its gate (the engine's `references/gates.md` § *Before every gate — the gate brief*), the critical ones first; each `carried_risks` entry of `verification/findings.json`, a reviewer's operational concern no issue hands the gate, is an `open` risk, its `title` the risk and its `suggestion` the `change`, unless a decision of this step settles it with a reason; when the user
 chose "Stop", one `stop` risk saying why the run should not go on. An issue
 still open that a fix would close names the gate's fix option and the fix:
 `option: fix-findings`, and as its `note` the fix as the person would ask for
