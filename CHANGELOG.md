@@ -8,6 +8,37 @@ in flight.
 
 ### What's new
 
+- **A run started without a title is refused at its first write.** The engine says to send the task's
+  title and description, and writes nothing, instead of starting a run a driver cannot list.
+- **An open product choice is asked before anything recommends approval.** A checkpoint offers each
+  way, "Ask me first" and "Go on without choosing"; your answer goes into the document, then the
+  checkpoint asks for approval.
+- **A choice you answered inside a step is not asked again at the checkpoint.** It counts when the
+  step asked it under the choice's name, in its words, or when your answer names one of its ways; the
+  checkpoint then recommends as the step did, and a document that still marks it gets one warning.
+- **Every checkpoint with a document tells a driver its opening and what it leaves out,** the gap
+  analysis and the other analysis checkpoints included.
+- **A choice you leave open stays visible.** It is recorded as left open, is not asked again at later
+  checkpoints, and a later step that needs it asks you.
+- **Design rules nobody asked you about are no longer adopted by approving the brief.** Each one is
+  asked.
+- **An answer that changes finished work suggests redoing it.** The checkpoint recommends its revise
+  with your answer ready as the note.
+- **Documents open with what you get.** The first sentence is plain and makes sense alone, and a
+  "Left out:" line says what is not covered.
+- **A document that opens with code names is mended once.** The run prints one warning, asks for one
+  correction and goes on. Your own workflow can ask for the same check with `document_kinds`.
+- **An explainer shows the question it answers**, and each of its figures can be read alone.
+- **The research and brief checkpoints say which document you approve.**
+- **Suggested notes are never cut.**
+- **For drivers: interface 3.9.** A gate request may carry `opening`, `first_risk`, `left_out` and
+  `choices`, and is answered with `option: choices` and `picks` or `ask_first`; `picks` may also come
+  beside another option, and the write takes them apart. A summary risk may carry `ways`, `choice`,
+  `answer` and `left_open`; a checkpoint may carry `picks`; a gate's entry may carry `asked_again`;
+  the subject kinds add `report`, read ahead of `brief`; a definition may hold `document_kinds`;
+  `gate-brief` and `gate-request` take `--choices`, `resume-check` adds `choices_owed`, and the names
+  `state-choice-unknown`, `state-choices-answer-in-patch` and `document-opening` are new. No key
+  changes its shape.
 - **After a clickable round, the question and the gallery agree on what changed.** A screen that only
   took the clickable page's styling is no longer marked "Changed", and the question names each
   screen that does differ from the version it was made from.

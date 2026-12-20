@@ -63,7 +63,7 @@ constraints is recorded in the file as unsettled rather than guessed at.
 
 **Writes.** Save the answers to `analysis/clarifications.md`, then set
 `migration_context.clarifications_resolved` to true — also when nothing was
-asked.
+asked. When nothing was asked, the file's first sentence says so in the reader's words: "You were asked nothing: the task and the code answer every question."
 
 **Summary.** The entry carries the current system and
 its technologies.

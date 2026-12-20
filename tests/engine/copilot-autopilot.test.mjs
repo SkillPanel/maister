@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { ENGINE_DIR, FIXTURES, OPERATOR, ENGINE, freeze, freezePatch, reach, readState, run, scratch, variantRoot } from '../helpers.mjs';
+import { ENGINE_DIR, FIXTURES, OPERATOR, ENGINE, freeze, freezePatch, reach, readState, run, run as runScript, scratch, variantRoot } from '../helpers.mjs';
 import { outstandingHeld } from '../../plugins/maister/skills/workflow-engine/scripts/lib/question-triage.mjs';
 import { retireNote } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 
@@ -706,4 +707,56 @@ test('retireNote retires the note the write read, never one the hook wrote while
     assert.deepEqual(fs.readdirSync(dir).filter(name => ![NOTE, USED].includes(name)), [], `${label}: no scratch file is left`);
     assert.deepEqual(warnings, [], label);
   }
+});
+
+// An open product choice's options carry ids of their own, `<choice>/<way id>`
+// for a way. The note the hook leaves holds the one picked, and the writer
+// takes the pick the question's own line printed for it, and no other.
+
+const CHOICE = 'choice-who-may-remove-a-book-8038bc88';
+
+/** A run of the review loop whose draft left one choice open, its checkpoint next. */
+function atOpenChoice(t) {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  reach(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.', risks: ['Your choice: Who may remove a book? → Its owner — nobody loses one | Anyone'] } } });
+  return run;
+}
+
+/** The choice as this build's engine asks it: the call, and the patch printed for each option by its label. */
+function askChoice(run) {
+  const asked = runScript(variantEngine(), ['gate-brief', `--state=${run.state}`, '--node=review-approval', '--ask']);
+  assert.equal(asked.code, 0, asked.stderr);
+  const [lines, call] = asked.stdout.replace(/\r\n/g, '\n').split(/\n\n(?=\{)/);
+  const patches = new Map([...lines.matchAll(/^answer (?:named )?("[^"]*"): record it through write-state --next: (\{.*\})$/gm)].map(([, label, patch]) => [JSON.parse(label), JSON.parse(patch)]));
+  return { call: JSON.parse(call), patches };
+}
+
+/** The note this build's after-question hook leaves for the answer. */
+function outcomeOf(run, payload) {
+  const ran = spawnSync(process.execPath, [path.join(variantRoot(), 'hooks/record-question-outcome.mjs')], { input: JSON.stringify({ cwd: run.root, ...payload }), encoding: 'utf8' });
+  assert.equal(ran.status, 0, ran.stderr);
+  return JSON.parse(fs.readFileSync(path.join(run.dir, '.ask.result.json'), 'utf8'));
+}
+
+test('Copilot evidence: a way\'s label leaves the note that lets its own pick be recorded, and no other', t => {
+  const writes = (run, patch) => runScript(variantEngine(), ['write-state', `--state=${run.state}`], patch);
+  const payload = (call, answer) => ({ session_id: 'main', tool_name: 'ask_user', tool_input: call, tool_result: { result_type: 'success', text_result_for_llm: `User responded: ${answer}` } });
+  const run = atOpenChoice(t);
+  const { call, patches } = askChoice(run);
+  const note = outcomeOf(run, payload(call, `${CHOICE}/way-1`));
+  assert.deepEqual([note.outcome, note.answers, note.typed], ['person', `${CHOICE}/way-1`, undefined]);
+  const other = writes(run, patches.get('Anyone'));
+  assert.match(other.stderr, /^state-answer-needs-person: /m);
+  assert.match(writes(run, patches.get('Go on without choosing')).stderr, /^state-answer-needs-person: /m);
+  const taken = writes(run, patches.get('Its owner'));
+  assert.equal(taken.code, 0, taken.stderr);
+  assert.deepEqual(readState(run).node_summaries['review-approval'].decisions.map(item => [item.choice, item.way, item.via]), [[CHOICE, 'way-1', 'terminal']]);
+  assert.equal(fs.existsSync(path.join(run.dir, '.ask.result.json')), false, 'the pick uses the note up');
+
+  // "Ask me first" is a person's answer that records nothing.
+  const asking = atOpenChoice(t);
+  const first = askChoice(asking);
+  assert.equal(outcomeOf(asking, payload(first.call, `${CHOICE}/ask-first`)).answers, `${CHOICE}/ask-first`);
+  for (const patch of first.patches.values()) assert.match(writes(asking, patch).stderr, /^state-answer-needs-person: /m);
 });

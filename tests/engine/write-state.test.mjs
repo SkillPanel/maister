@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { DECLARED, ENGINE_DIR, FIXTURES, OPERATOR, SAMPLE, codexEngine, freeze, freezePatch, legacyMirror, reach, readDashboard, readState, run as runScript, scratch, sibling, verb, write } from '../helpers.mjs';
+import { DECLARED, ENGINE_DIR, FIXTURES, OPERATOR, SAMPLE, codexEngine, freeze, freezePatch, gitScratch, legacyMirror, reach, readDashboard, readState, run as runScript, scratch, sibling, verb, write } from '../helpers.mjs';
 import { quotedText } from '../../plugins/maister/lib/canonical.mjs';
 import { scanState } from '../../plugins/maister/lib/state-scan.mjs';
 
@@ -337,13 +337,12 @@ test('banner: task ids the patch supplies are kept', t => {
   assert.doesNotMatch(fs.readFileSync(run.state, 'utf8'), /^ {2}task_ids: \{\}$/m);
 });
 
-test('banner: a freeze with no task title prints the untitled line', t => {
+test('banner: a freeze prints the task title it records', t => {
   const run = scratch(t);
-  const { patch } = freezePatch();
-  delete patch.task.title;
+  const { patch } = freezePatch({ task: { title: 'Tag the notes' } });
   const result = verb(['write-state', `--state=${run.state}`], patch);
   assert.equal(result.code, 0, result.stderr);
-  assert.match(result.stdout, /^Task: \(untitled\)$/m);
+  assert.match(result.stdout, /^Task: Tag the notes$/m);
   assert.match(result.stdout, /^First phase: Scope analysis$/m);
 });
 
@@ -761,6 +760,40 @@ test('refusal: a workflow block without a task block', t => {
   const run = scratch(t);
   const result = refused(run, { workflow: { name: 'development', nodes: { analysis: { kind: 'direct' } } } });
   assert.match(result.stderr, /^state-workflow-without-task\b/);
+});
+
+test('refusal: a freeze with no task title, in a project whose base commit the writer would seed', t => {
+  for (const task of [undefined, { title: '   ', status: 'in_progress' }]) {
+    const run = gitScratch(t);
+    const { patch } = freezePatch();
+    if (task === undefined) delete patch.task;
+    else patch.task = task;
+    const result = refused(run, patch);
+    assert.match(result.stderr, /^state-workflow-without-task\b/);
+    assert.match(result.stderr, /send a task block with title/);
+    assert.equal(fs.existsSync(run.state), false, 'no state file, so no base commit, is written');
+  }
+});
+
+test('a freeze with a task title still seeds the base commit, and a title written before the freeze counts', t => {
+  const titled = gitScratch(t);
+  freeze(titled);
+  const state = readState(titled);
+  assert.equal(state.task.title, 'Sample run');
+  assert.match(state.task.base_commit.sha, /^[0-9a-f]{40}$/);
+
+  // A state file that already holds a title, as a freeze retried after an
+  // earlier attempt finds it: the title on disk counts.
+  const earlier = gitScratch(t);
+  fs.mkdirSync(path.dirname(earlier.state), { recursive: true });
+  fs.writeFileSync(earlier.state, 'task:\n  title: Written first\n');
+  const { patch } = freezePatch();
+  delete patch.task;
+  write(earlier, patch);
+  const after = readState(earlier);
+  assert.equal(after.task.title, 'Written first');
+  assert.match(after.task.base_commit.sha, /^[0-9a-f]{40}$/);
+  assert.ok(after.workflow, 'the freeze landed');
 });
 
 test('refusal: a node id the graph grammar would never produce', t => {

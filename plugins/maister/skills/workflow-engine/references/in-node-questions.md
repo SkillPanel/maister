@@ -977,6 +977,29 @@ neither equals a declared id nor starts with one carries no change. The whole id
 rule, so the topic has 41 characters less the length of `<declared>-`, and a request that mixes marked
 and unmarked ids offers no change.
 
+## A product choice left open
+
+A choice the person went past at a checkpoint stays recorded as left open
+(`references/node-summaries.md` § *Open product choices*), and `prior-context` marks it: do not
+settle it. **A step that needs the answer asks it under its name, in session or in a question set**, and the
+choice's name is the question's id: the `question_id` is the choice's name, and the answer is
+recorded `by: operator` with the question's own text beside it, so the writer closes the choice
+from it. The write that records the answer prints the `chosen:` and `correct:` lines of a pick; do
+what they say, and the step that asks in session takes the marked line out of its document as it
+records the answer.
+
+**A step that asks a choice still unanswered** — one its own documents mark, or one an earlier step
+marked — asks it the same way: under the choice's name, which `prior-context` prints beside it as
+`choice: <name>`, and in the marked line's own words. As it records the answer, it rewrites the marked
+line in each of its documents into the decided wording: the line leaves Open Questions / Risks and the
+answer stands under Key Decisions. An answer at a step that holds or marks the choice and names exactly
+one of its ways settles it as well, so the checkpoint after the step never asks it again; a document
+that still marks it gets one warning to say the answer.
+
+An agent that cannot ask says so in its result, and its step asks. Where nobody can be asked, the
+step takes no default and settles nothing by itself: it leaves the choice open and writes what it
+assumed, so the next checkpoint or the wrap-up names it.
+
 ## When nobody can be asked
 
 **Every in-node question names its default**, once, in the *Without question sets* line of its
@@ -988,7 +1011,7 @@ takes:
 |---|---|
 | A clarification | nothing is asked; the analysis or the delegate's own answers stand, and the node writes its artifact and sets its flag as a run with nothing to ask already does |
 | An opt-in | the recommended option |
-| A decision between alternatives | the recommended one; when nothing is recommended, the decision stays open and is recorded as an `open` risk in the node's summary, which the next gate's More details shows |
+| A decision between alternatives | the recommended one; when nothing is recommended, the decision stays open and is recorded as a marked choice (`Your choice: <question>? → <way> | <way>`) in the node's summary, which the next gate asks |
 | A set offered as bundles | the recommended bundle |
 | A drafted story | the story as drafted, kept in the requirements as drafted rather than confirmed |
 | A loop offering another pass | the accept-as-is exit — the pass the loop would have added is not taken, and the following gate is the operator's route back |

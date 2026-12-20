@@ -50,7 +50,8 @@ import { atClose, heldApprovalBefore } from './gate-brief.mjs';
 import {
   HELD_APPROVAL, REVISE_PREFIX, REVISION_CEILING, frozenIds, heldApprovalBlockers, heldApprovalCurrent, heldApprovalFolded, heldApprovalOptions, heldRevisions, startedSubrun, gateHeldRevises, isAppliedHeldRevise,
 } from './question-triage.mjs';
-import { gateAnswer, isPlaceholderName, provenanceOf, withPersonActor, withProvenance } from './items.mjs';
+import { gateAnswer, isPlaceholderName, provenanceOf, revisionAttempt, withPersonActor, withProvenance } from './items.mjs';
+import { isChoicesAnswer } from './open-choices.mjs';
 import * as canonical from '../../../../lib/canonical.mjs';
 
 /** The revise safety limit every gate shares, kept in `question-triage.mjs`. */
@@ -121,7 +122,8 @@ export function gateRevise({ state, node, option, input }) {
       + 'the run is at; ask that gate, or resume the run, and use its revise option there');
   }
 
-  const attempt = attemptOf(gate);
+  // The times the gate was only asked again for an open choice spend no revise.
+  const attempt = revisionAttempt(gate);
   if (attempt > REVISION_CEILING) {
     return refuse('revise-budget-exhausted',
       `the gate ${node} has been revised ${REVISION_CEILING} times, its safety ceiling: no revises are left at this checkpoint. `
@@ -404,7 +406,7 @@ export function openRevision(doc) {
       gate,
       option: latest.option,
       reruns: own ?? held,
-      revision: applied ? attemptOf(latest) : attemptOf(entry),
+      revision: applied ? attemptOf(latest) : revisionAttempt(entry),
       applied,
       note: typeof latest.note === 'string' ? latest.note : null,
       at: typeof latest.at === 'string' ? latest.at : '',
@@ -453,6 +455,8 @@ function unfoldedOf(doc, gate) {
   const summary = summaryOf(doc, gate);
   if (!Object.hasOwn(summary, 'answer')) return null;
   const held = summary.answer;
+  // Answers to open choices are no answer to the gate: the next write records them.
+  if (isChoicesAnswer(held)) return null;
   const block = isPlainObject(held) ? held : summary;
   const raw = isPlainObject(held) ? held.option : held;
   if (typeof raw !== 'string' || raw.trim() === '') return null;

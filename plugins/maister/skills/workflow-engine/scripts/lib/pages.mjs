@@ -40,6 +40,7 @@ import { areasProducer, loadAreas } from './decision-areas.mjs';
 import { directionTitle, directionsOf, markOf, markedChoice, markingNeedOf } from './directions.mjs';
 import { reread } from './gate-brief.mjs';
 import { decisionOf, fixOf, riskOf } from './items.mjs';
+import { runChoices } from './open-choices.mjs';
 import { shapeOf } from './page-shape.mjs';
 import { EXPLAINER_SUFFIX } from './companions.mjs';
 
@@ -317,6 +318,7 @@ function designFacts({ doc, runDir, entry, node, summaries, graph }) {
     decisionAreas: asked(summary.decision_areas).filter(isPlainObject),
     tradeOffs: asked(summary.trade_offs_accepted),
     risks: asked(summary.risks).map(riskOf).filter(Boolean),
+    choices: runChoices(doc),
     resources: contextList(doc, 'design_resources'),
     midway: contextList(doc, 'midway_options'),
     root: toPosix(path.relative(runDir, base)) || '.',

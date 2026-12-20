@@ -47,7 +47,7 @@ const OPEN = ['open: the retention period is unsettled', 'open: the backup caden
 test('gate wording: the research foundation gate, as it reads now', t => {
   const child = atFoundation(t, { risks: OPEN });
   const checkpoint = checkpointOf(child);
-  assert.equal(checkpoint.ask, 'Approve the research foundation?', 'was "Research complete. Ready to go on?"');
+  assert.equal(checkpoint.ask, 'Approve the research report and choose what comes next?', 'named the research foundation, not the report');
   assert.deepEqual(checkpoint.recommended, {
     option: 'continue-to-brainstorming',
     reason: 'none of the 3 open items blocks solution brainstorming',
@@ -67,7 +67,7 @@ test('gate wording: the research foundation gate, as it reads now', t => {
 test('gate wording: the two research gates that close the foundation ask different questions', t => {
   const child = atFoundation(t, { inputs: { findings_only: true } });
   write(child, { nodes: { 'foundation-approval': { status: 'skipped' } } });
-  assert.equal(checkpointOf(child, 'findings-approval').ask, 'Approve the research findings?');
+  assert.equal(checkpointOf(child, 'findings-approval').ask, 'Approve the research report?');
 });
 
 test('gate wording: a recommended continue never carries a reason to revise', t => {

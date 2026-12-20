@@ -45,7 +45,7 @@
 import path from 'node:path';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 import { CODEX_ASK, OPENCODE_ASK, REQUEST_SUGGESTION, keysOf } from './interface-shapes.mjs';
-import { answerPatch, classWords, hostLabel } from './items.mjs';
+import { answerPatch, classWords, hostLabel, questionShown, riskText } from './items.mjs';
 import { fittedHeader } from './display.mjs';
 
 /**
@@ -434,6 +434,24 @@ function openRisks(checkpoint) {
   return [...(risks.stop ?? []).map(risk => ({ ...risk, risk: `${STOP_MARK}${risk.risk}` })), ...(risks.open ?? [])];
 }
 
+/** The open risks a glance and the panel list: a product choice is asked as a question of its own, never listed as a risk. */
+function listedRisks(checkpoint) {
+  return openRisks(checkpoint).filter(risk => !risk.ways);
+}
+
+/**
+ * The open product choices named beside a recommended stop, one line each:
+ * they are asked only once the person goes on. In a question asked past them
+ * (`past_choices`, set on the copy a picker draws from) each line says the
+ * choice stays open. None beside any other question.
+ */
+function choicesAfterStop(checkpoint) {
+  const open = openRisks(checkpoint).filter(risk => risk.ways);
+  if (checkpoint.past_choices === true) return open.map(risk => `Stays open if you go on: "${risk.risk}"`);
+  if (recommendedOption(checkpoint)?.effect !== 'stop') return [];
+  return open.map(risk => `Open choice, asked if you go on: "${risk.risk}"`);
+}
+
 /**
  * What a later step of the run settles, in one line a glance carries: how
  * many, and where they are listed. '' when there is none. A count and never a
@@ -454,7 +472,8 @@ function laterLine(checkpoint) {
  * what the user weighs before going on, so it comes ahead of the fixes and the
  * decisions and outlasts them; a fix changed the work without the user
  * choosing it, so it outlasts what was decided. A trade-off, a follow-up and a
- * settled risk are one focus away, in More details.
+ * settled risk are one focus away, in More details. An open product choice is
+ * no risk here; beside a recommended stop each is named on a line of its own.
  *
  * Every item is drawn whole: a risk or a decision cut mid-word reads as a
  * different one. Within `lines` and `budget`, whole items give way from the
@@ -481,7 +500,8 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   const nexts = ways.length > 1
     ? ways.map(option => `Next (${lowered(option.label)}): ${nextText(option.next)}`)
     : [`Next: ${nextText(ways.length === 1 ? ways[0].next : checkpoint.next)}`];
-  const risks = openRisks(checkpoint);
+  const risks = listedRisks(checkpoint);
+  const waiting = choicesAfterStop(checkpoint);
   const review = reviewText(checkpoint.review, companion);
   const choices = choicesLine(checkpoint);
   const hosted = hostLine(checkpoint);
@@ -515,6 +535,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     } else if (risks.length) {
       out.push(`Open risks: ${risks.length}, under More details.`);
     }
+    out.push(...waiting);
     if (handled) out.push(handled);
     if (view.fixes > 0) {
       const rest = fixes.length - view.fixes;
@@ -794,7 +815,8 @@ export function detailsPicker(checkpoint, picker, briefPath) {
     const lines = plain(block.text).split('\n');
     return { ...block, lines, name: nameOf(block.kind, lines[0]), shown: first.get(keyOf(block)) ?? null, cut: 0, gone: false, asFirst: false };
   });
-  const closing = picker.question.split('\n').at(-1).replace(DETAILS_TYPED, '').replace(/ {2,}/g, ' ').trim();
+  // A question with more than one closing line names them (`closing`, `choicePicker`).
+  const closing = (picker.closing ?? picker.question.split('\n').at(-1)).replace(DETAILS_TYPED, '').replace(/ {2,}/g, ' ').trim();
   const options = picker.options.filter(option => !option.details);
   const named = () => blocks.filter(block => block.gone || block.cut || block.asFirst).map(block => {
     if (block.gone) return block.name;
@@ -931,7 +953,7 @@ export function detailBlocks(checkpoint) {
   const risks = checkpoint.risks ?? {};
   // An open item that names the option settling it says so by the option's label.
   const settledBy = risk => (checkpoint.options ?? []).find(option => option.id === risk.option)?.label ?? null;
-  const riskLine = risk => `- ${risk.risk}${risk.change ? ` → ${risk.change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}`;
+  const riskLine = risk => `- ${risk.ways ? riskText(risk) : risk.risk}${risk.change ? ` → ${risk.change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}`;
   const open = openRisks(checkpoint);
   if (open.length) push('open', ['**Open**', ...open.map(riskLine)].join('\n'));
   // Nothing to answer here: each names the step of this run that settles it.
@@ -982,8 +1004,7 @@ export function panelOf(checkpoint, gateTitle = null) {
   // nothing a person reads.
   const closed = checkpoint.closed ?? [];
   const closing = gateTitle ?? (closed.find(each => !each.skipped) ?? closed[0])?.title ?? checkpoint.header;
-  const risks = checkpoint.risks ?? {};
-  const open = (risks.stop?.length ?? 0) + (risks.open?.length ?? 0);
+  const open = listedRisks(checkpoint).length;
   const fixed = (checkpoint.fixes ?? []).length;
   const held = (checkpoint.held ?? []).length;
   const review = (checkpoint.review ?? []).map(each => each.path).join(', ');
@@ -1347,25 +1368,68 @@ export function callOf({ question, header, options }) {
  * key it goes under to be guessed — the call that prints a revise's note
  * question (`noteCall(id)`), and that More details is never an answer —
  * under `detailsAsk`, the rich profile's, that the details call prints the
- * question to ask in its place.
+ * question to ask in its place. An option that asks something first
+ * (`asks_first`) gives that call and is recorded nowhere. An open choice's
+ * question (`choicePicker`) adds the options it only named, and how words
+ * typed in place of one are read.
  */
-export function answerLines({ options, directions = null }, { gate, noteCall, detailsAsk = false, typed = true }) {
-  const lines = options.map(option => {
-    const answer = `answer ${JSON.stringify(option.label)}:`;
+export function answerLines({ options, directions = null, choice = null, details = 'option', details_call: again = null }, { gate, noteCall, detailsAsk = false, typed = true }) {
+  const meaning = option => {
     if (option.details) {
       return detailsAsk
-        ? `${answer} never recorded — ask the question the details: call prints, whole, in place of this one`
-        : `${answer} never recorded — write out what the details: call prints, then ask this again`;
+        ? `never recorded — ask the question ${option.call ?? 'the details: call'} prints, whole, in place of this one`
+        : 'never recorded — write out what the details: call prints, then ask this again';
+    }
+    if (option.asks_first) return asksFirstLine(option.asks_first);
+    if (option.way) return `record it through write-state --next: ${wayPatch(gate, option.way)}`;
+    if (option.explained) {
+      return 'never recorded — write {"explanation": "<what each way changes and for whom, and what the document says, in a few plain sentences>"} to the patch file — '
+        + `${EXPLAINING}, then run ${option.explained} and ask what it prints`;
     }
     // A direction picker's rows: a direction records its mark, a drawing round its fixed note.
-    if (option.mark) return `${answer} record its mark through write-state --next: ${markPatch(gate, option.option, option.mark)}`;
-    if (option.revise_note) return `${answer} ${reviseLine(option.option, option.revise_note)}`;
-    if (option.note_question) return `${answer} ask its note before anything is written, as this prints it — ${noteCall(option.id)}`;
-    return `${answer} record it through write-state --next: ${answerPatch(gate, option.id)}`;
-  });
+    if (option.mark) return `record its mark through write-state --next: ${markPatch(gate, option.option, option.mark)}`;
+    if (option.revise_note) return reviseLine(option.option, option.revise_note);
+    if (option.note_question) return `ask its note before anything is written, as this prints it — ${noteCall(option.id)}`;
+    return `record it through write-state --next: ${answerPatch(gate, option.id)}`;
+  };
+  const lines = options.map(option => `answer ${JSON.stringify(choice === null ? option.label : option.title)}: ${meaning(option)}`);
+  if (choice !== null) {
+    return [
+      ...lines,
+      ...choice.named.map(option => `answer named ${JSON.stringify(option.title)}: ${meaning(option)}`),
+      ...(typed ? [`answer typed: the person's own words — a listed or named option is that option; "details" is More details; ${OWN_WORDS}`] : []),
+    ];
+  }
+  // Typed for want of a place, "details" asks the same question again only through a call that says which.
+  if (detailsAsk && again !== null && details === 'typed') lines.push(`answer typed "details": never recorded — ask the question ${again} prints, whole, in place of this one`);
   if (directions === null) return lines;
   // A host whose own line carries typed words reads them there (`typed` false).
   return [...lines, ...namedLines(directions, gate), ...(typed ? [`answer typed: the person's own words — ${typedReading(directions, gate)}`] : [])];
+}
+
+/** What an explanation of an open choice says of the ways, for every line that asks for one. */
+export const EXPLAINING = 'say which way the document leans to when it says so, and recommend none of your own';
+
+/** How words typed at an open choice's question answer it. */
+const OWN_WORDS = 'anything else answers the choice: record it with "words" in place of "way"';
+
+/** An option that asks something before it is an answer: the call that prints that question. */
+function asksFirstLine(call) {
+  return `not recorded yet — run ${call} and ask what it prints`;
+}
+
+/** A way picked, `{choice, way}`, as the patch `write-state --next` takes: an item of the checkpoint, which stays open. */
+function wayPatch(gate, { choice, way }) {
+  return `{"node_summaries": {${JSON.stringify(gate)}: {"decisions": [{"choice": ${JSON.stringify(choice)}, "way": ${JSON.stringify(way)}}]}}}`;
+}
+
+/**
+ * Whether a picker needs its answer lines on a tool that returns option ids:
+ * an open choice's question, and one with an option that asks something
+ * first, hold ids that no checkpoint answer is recorded by.
+ */
+export function needsAnswerLines(picker) {
+  return Boolean(picker.choice) || (picker.options ?? []).some(option => option.asks_first);
 }
 
 /**
@@ -1435,7 +1499,7 @@ export function codexQuestion({ id, header, question, options, last = null, line
   const room = CODEX_ASK.options - (last ? 1 : 0);
   const listed = [...ranked.slice(0, room), ...(last ? [last] : [])];
   const rest = ranked.slice(room);
-  const named = rest.length ? [`Also offered, not listed: ${rest.map(option => option.label).join('; ')} — choose None of the above and name one in its note to take it.`] : [];
+  const named = rest.length ? [`Also offered, not listed: ${rest.map(option => option.label).join('; ')}${CODEX_NAMED_CLOSE}`] : [];
   return {
     question: {
       id,
@@ -1482,9 +1546,10 @@ export function codexAnswerLines(picker, { gate, noteCall, details }) {
     label: shown.has(option.id) ? markedLabel(shown.get(option.id), option.recommended) : bareLabel(option),
   }));
   const directions = picker.directions ?? null;
-  const typed = directions === null ? '' : `; any other note: ${typedReading(directions, gate)}`;
+  const choice = picker.choice ?? null;
+  const typed = choice !== null ? `; ${OWN_WORDS}` : directions === null ? '' : `; any other note: ${typedReading(directions, gate)}`;
   return [
-    ...answerLines({ options, directions }, { gate, noteCall, typed: false }),
+    ...answerLines({ options, directions, choice }, { gate, noteCall, typed: false }),
     `answer None of the above: its note is the person's own words — "details" is More details, never recorded: write out what ${details} prints, then ask this again; an option's name, listed or not, is that option, recorded as its line says; with no note nobody answered: ask again${typed}`,
   ];
 }
@@ -1580,9 +1645,11 @@ export function agyAnswerLines(picker, { gate, noteCall, details }) {
   }));
   const more = picker.options.filter(option => option.details).map(option => `answer ${JSON.stringify(option.label)}: never recorded — write out what ${details} prints, then ask this again`);
   const directions = picker.directions ?? null;
-  const typed = directions === null ? '' : `; any other words: ${typedReading(directions, gate)}`;
+  const choice = picker.choice ?? null;
+  const typed = choice !== null ? `; "details" is More details, never recorded: write out what ${details} prints, then ask this again; ${OWN_WORDS}`
+    : directions === null ? '' : `; any other words: ${typedReading(directions, gate)}`;
   return [
-    ...answerLines({ options, directions }, { gate, noteCall, typed: false }),
+    ...answerLines({ options, directions, choice }, { gate, noteCall, typed: false }),
     ...more,
     `answer Write-in: the person's own words — the option they name, recorded as its line says, or typed text where the question takes it${typed}`,
     'answer User Skipped, or empty: no answer, nobody answered — ask again through the engine',
@@ -1684,9 +1751,10 @@ export function opencodeAnswerLines(picker, { gate, noteCall, details }) {
   }));
   const more = picker.options.find(option => option.details);
   const directions = picker.directions ?? null;
-  const typed = directions === null ? '' : `; any other words: ${typedReading(directions, gate)}`;
+  const choice = picker.choice ?? null;
+  const typed = choice !== null ? `; ${OWN_WORDS}` : directions === null ? '' : `; any other words: ${typedReading(directions, gate)}`;
   return [
-    ...answerLines({ options, directions }, { gate, noteCall, typed: false }),
+    ...answerLines({ options, directions, choice }, { gate, noteCall, typed: false }),
     ...(more ? [`answer ${JSON.stringify(shown.get(more.id) ?? unrecommended(more.label))}: never recorded — write out what ${details} prints, then ask this again`] : []),
     `answer typed: the person's own words — "details" is More details, never recorded: write out what ${details} prints, then ask this again; an option's name is that option, recorded as its line says; dismissed, empty or Unanswered, nobody answered: ask again${typed}`,
   ];
@@ -1773,6 +1841,157 @@ function withDetails(profile, question, options) {
 }
 
 // ---------------------------------------------------------------------------
+// an open product choice's picker
+// ---------------------------------------------------------------------------
+
+/** The header of an open choice's question, on every host. */
+export const CHOICE_HEADER = 'Choice';
+
+/** What a way does when its document says nothing of what it brings. */
+const WAY_RECORDED = 'Recorded as your answer; the document then says it.';
+
+/** What "Ask me first" does. */
+const ASK_FIRST = 'Explains what each way changes and for whom, then asks this again. Nothing is recorded.';
+
+/**
+ * What going past leaves behind, after what the one way on does; and where
+ * that way is still to be chosen. Going past leaves every open choice open,
+ * so with more than one it says how many.
+ */
+const leftOpen = count => count > 1
+  ? `The ${count} open choices are recorded as left open by you; a later step that needs one asks you.`
+  : 'The choice is recorded as left open by you; a later step that needs it asks you.';
+const whichWayOn = count => count > 1
+  ? `Asks which way on next. The ${count} open choices are then recorded as left open by you.`
+  : 'Asks which way on next. The choice is then recorded as left open by you.';
+
+/** The characters of a rich question kept for what finished, however long an explanation runs. */
+const OPENING_ROOM = 200;
+
+/** Why a way on is not the one marked, as the sentence after its consequence. */
+export function notRecommendedFor(reason) {
+  return ` Not recommended: ${sentenceOf(reason)}`;
+}
+
+/**
+ * The picker of the first of `choices`, the product choices still unanswered
+ * at a checkpoint: asked before the checkpoint's own question, its ways first,
+ * then "Ask me first", then going on without it, none recommended. The
+ * options fill the tool's places in that order; the rest, every revise the
+ * checkpoint offers and its stop are named in the question, so the same
+ * options stand on every host. `codex` says the plain profile's tool is
+ * Codex's, with three places and a note for what is typed.
+ *
+ * A way's id is `<choice>/<way id>` and the question's own are
+ * `<choice>/ask-first` and, when going past is no answer yet,
+ * `<choice>/go-on`: a note saying who answered holds one of them. With one way
+ * on that takes no mark, going past is that continue, recorded as ever;
+ * otherwise it asks which way on (`past`, the call that prints that question).
+ *
+ * The question opens as the checkpoint's does, what finished, what was found
+ * and what to review, then says what a step advised or withheld, the
+ * `explanation` the person asked for, and how many choices wait. `passes` says
+ * the checkpoint goes on by itself once nothing is open; `explained` is the
+ * call "Ask me first" ends in. `closing` is what a details question keeps,
+ * and `choice` what the answer lines read: its name and the options only
+ * named. `shortened` is there only when the rich question had no room for the
+ * whole explanation, and says how much of it is shown.
+ */
+export function choicePicker(checkpoint, profile, { choices, codex = false, advised = null, withheld = null, explanation = null, passes = false, past, explained }) {
+  const rich = profile === 'rich';
+  const shown = unmarkedAll(checkpoint);
+  const [{ choice, question, ways }, ...others] = choices;
+  const asked = unmarked(questionShown(question));
+  const options = ordered(shown);
+  const on = options.filter(option => option.effect === 'continue');
+  const goesOn = on.length === 1 && on[0].id !== checkpoint.directions?.roles.mark ? on[0] : null;
+  // Why no way on is recommended is this question itself, so its consequence leaves that out.
+  const does = goesOn === null ? '' : goesOn.consequence.replace(notRecommendedFor(shown.recommended.reason), '');
+  const left = leftOpen(choices.length);
+  const rows = [
+    ...ways.map(way => ({ id: `${choice}/${way.id}`, title: rich ? way.way : unmarked(way.way), does: way.brings ? (rich ? way.brings : unmarked(way.brings)) : WAY_RECORDED, way: { choice, way: way.id } })),
+    { id: `${choice}/ask-first`, title: 'Ask me first', does: ASK_FIRST, explained },
+    ...(on.length === 0 ? [] : [goesOn === null
+      ? { id: `${choice}/go-on`, title: 'Go on without choosing', does: whichWayOn(choices.length), asks_first: past }
+      : { id: goesOn.id, title: 'Go on without choosing', does: `${sentencesFitted([does], DESCRIPTION_MAX - left.length - 1)} ${left}` }]),
+  ].map(({ does: text, ...row }) => {
+    const description = rich ? sentencesFitted([text], DESCRIPTION_MAX) : text;
+    return { ...row, recommended: false, ...(rich ? { label: row.title, description } : { label: `${row.title} — ${description}` }) };
+  });
+  const places = codex ? CODEX_ASK.options : PICKER_SLOTS[profile];
+  const named = [
+    ...rows.slice(places),
+    ...options.filter(option => option.effect === 'revise').map(option => ({
+      id: option.id, title: option.label, ...answerFields(option, profile),
+      // The round that asks no note sends its fixed one, as its own row does.
+      ...(option.id === checkpoint.directions?.roles.more ? { option: option.id, revise_note: option.suggestions[0].note } : {}),
+    })),
+    ...options.filter(option => option.effect === 'stop').map(option => ({ id: option.id, title: option.label })),
+  ];
+  const titles = named.map(each => each.title);
+  const also = codex
+    ? [...(titles.length ? [`${NAMED_OPEN} ${titles.join('; ')}${CODEX_NAMED_CLOSE}`] : []), CODEX_DETAILS.brief].join('\n')
+    : [titles.length ? `${NAMED_OPEN} ${titles.join(', ')}${NAMED_CLOSE}` : '', DETAILS_TYPED].filter(Boolean).join(' ');
+  const closing = [
+    `Nothing is recommended: each way is an answer, and ${passes ? 'the run goes on by itself after it when nothing else is open' : 'this checkpoint is asked again after it'}.`,
+    asked,
+    also,
+  ].join('\n');
+  const advice = advised === null ? null : options.find(option => option.id === advised.option);
+  const before = [
+    ...(shown.picks ?? []).map(pick => `You chose: ${pick.question} ${pick.answer}`),
+    ...(advice ? [`The run suggests "${advice.label}"${advised.reason ? `: ${unmarked(advised.reason)}` : ''}`] : withheld ? [`The run recommends nothing here: ${unmarked(withheld.reason)}`] : []),
+  ];
+  const waiting = others.length ? [`${choices.length} choices are open and this is the first. Then: ${others.map(each => `"${unmarked(questionShown(each.question))}"`).join('; ')}`] : [];
+  const size = lines => lines.reduce((sum, line) => sum + line.length + 1, 0);
+  let room = rich ? QUESTION_MAX - closing.length - size([...before, ...waiting]) : Infinity;
+  const about = [];
+  let shortened = null;
+  if (explanation !== null) {
+    const label = 'About this choice: ';
+    const whole = unmarked(explanation.replace(/\s+/g, ' ').trim());
+    const fitted = wholeSentences(whole, Math.max(0, room - label.length - 1 - OPENING_ROOM));
+    if (fitted !== whole) {
+      // Cut inside its first sentence, the text ends on no sentence of its own.
+      shortened = whole.startsWith(fitted) ? `${sentenceEnds(fitted).length} of the ${sentenceEnds(whole).length} sentences` : 'only the start of the first sentence';
+    }
+    about.push(`${label}${fitted}`);
+    room -= size(about);
+  }
+  return {
+    question: [...openingOf(shown, room - 1), ...before, ...about, ...waiting, closing].join('\n'),
+    options: rows.slice(0, places),
+    details: 'typed',
+    closing,
+    choice: { name: choice, named },
+    ...(shortened === null ? {} : { shortened }),
+  };
+}
+
+/** *Done*, *Found* and *Review* as the checkpoint's own question opens with them, cut as it cuts them, within `room` characters. */
+function openingOf({ headline, closed, review }, room) {
+  const bare = { headline, review, closed: (closed ?? []).map(({ stories, ...each }) => each), options: [], next: null };
+  const next = `Next: ${nextText(null)}`;
+  const limits = { companion: 'name', budget: Infinity };
+  const lines = room === Infinity ? glance(bare, limits) : fittedQuestion(bare, room + next.length + 1);
+  return lines.filter(line => line !== next);
+}
+
+/** `text` within `max` characters, its later sentences dropped, the first cut at a word only when it alone runs past them. */
+function wholeSentences(text, max) {
+  if (text.length <= max) return text;
+  // Read off the whole text, so a stop at the cut is an end only where a space follows it.
+  const end = sentenceEnds(text).filter(at => at <= max).at(-1);
+  return end === undefined ? clip(text, max) : text.slice(0, end);
+}
+
+/** Where each sentence of `text` ends, the last one at its end whether or not it closes. */
+function sentenceEnds(text) {
+  const ends = [...text.matchAll(/[.!?](?=\s)/g)].filter(end => !ABBREVIATION.test(text.slice(0, end.index))).map(end => end.index + 1);
+  return [...ends, text.length];
+}
+
+// ---------------------------------------------------------------------------
 // a marking gate's picker: the directions
 // ---------------------------------------------------------------------------
 
@@ -1782,6 +2001,9 @@ const RICH_DIRECTIONS = 3;
 /** The words that open the line naming what has no row, and close it. */
 const NAMED_OPEN = 'Also offered, not listed:';
 const NAMED_CLOSE = '; name one to choose it.';
+
+/** How that line closes on Codex, whose tool takes typed words as a note. */
+const CODEX_NAMED_CLOSE = ' — choose None of the above and name one in its note to take it.';
 
 /**
  * The picker of a gate whose continue takes a mark (`checkpoint.directions`,
@@ -2043,7 +2265,7 @@ function codexDirectionForm({ question, header, options, directions }) {
   for (const each of others) if (listed.length < room && !listed.includes(each) && each.row.effect === 'stop') listed.push(each);
   listed = [...listed.slice(0, room), ...(more ? [more] : [])];
   const rest = [...marks, ...others].filter(each => !listed.includes(each));
-  const named = rest.length ? [`${NAMED_OPEN} ${rest.map(each => each.label).join('; ')} — choose None of the above and name one in its note to take it.`] : [];
+  const named = rest.length ? [`${NAMED_OPEN} ${rest.map(each => each.label).join('; ')}${CODEX_NAMED_CLOSE}`] : [];
   const lines = options.some(option => option.details) ? [CODEX_DETAILS.brief] : [];
   return {
     call: {
@@ -2107,6 +2329,7 @@ function reviseLine(option, note) {
 function namedLines(directions, gate) {
   return (directions?.named ?? []).flatMap(each => {
     const answer = `answer named ${JSON.stringify(each.label)}:`;
+    if (each.asks_first) return [`${answer} ${asksFirstLine(each.asks_first)}`];
     if (each.mark) return [`${answer} record its mark through write-state --next: ${markPatch(gate, each.option, each.mark)}`];
     if (each.effect === 'revise') return [];
     return [`${answer} record it through write-state --next: ${answerPatch(gate, each.option)}`];
@@ -2150,14 +2373,20 @@ function typedReading(directions, gate) {
  * `reask` is the revise option an earlier request was answered with but no
  * note: the same gate is asked again, every option still offered, and the
  * question opens with a sentence saying that revise needs one.
+ *
+ * `said` holds what a gate's brief read for a driver, each key absent when
+ * there is nothing to say: `opening`, `first_risk` and `left_out`, which fold
+ * as the question does, and `choices`, the product choices still open.
  */
-export function requestOf(checkpoint, summary, reask = null) {
+export function requestOf(checkpoint, summary, reask = null, said = {}) {
   return {
     node: checkpoint.node,
     kind: checkpoint.kind,
     ...(checkpoint.gate_kind ? { gate_kind: checkpoint.gate_kind } : {}),
     // The full suite owed to the project's CI opens the question, which no cut reaches.
     question: flowLine([reask === null ? '' : reaskLine(reask), checkpoint.owed_suite ?? '', checkpoint.ask].filter(Boolean).join(' ')),
+    ...Object.fromEntries(['opening', 'first_risk', 'left_out'].filter(key => said[key]).map(key => [key, flowLine(said[key])])),
+    ...(said.choices?.length ? { choices: said.choices } : {}),
     context: {
       summary,
       artifacts: (checkpoint.review ?? []).map(each => each.path),

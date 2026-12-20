@@ -111,5 +111,41 @@ test('subject: an interpolated or escaping declared path is passed over', t => {
 });
 
 test('subject: the kinds are a closed list, in precedence order', () => {
-  assert.deepEqual(SUBJECT_KINDS.map(each => each.kind), ['delivery-scope', 'brief', 'specification', 'plan', 'mockups']);
+  assert.deepEqual(SUBJECT_KINDS.map(each => each.kind), ['delivery-scope', 'report', 'brief', 'specification', 'plan', 'mockups']);
+});
+
+const RESEARCH = path.join(ENGINE_DIR, 'workflows/research.yml');
+
+test('subject: a research checkpoint names its report, not the research question\'s brief beside it', t => {
+  const run = scratch(t);
+  const graph = freeze(run, { definition: RESEARCH, inputs: { question: 'Which cache fits the reports?' } });
+  const byId = new Map(graph.nodes.map(node => [node.id, node]));
+  onDisk(run, 'planning/research-brief.md');
+  assert.deepEqual(subjectOf({ ids: ['research-foundation'], byId, runDir: run.dir }), { path: 'planning/research-brief.md', kind: 'brief' },
+    'without the report on disk, the brief');
+  onDisk(run, 'outputs/research-report.md');
+  assert.deepEqual(subjectOf({ ids: ['research-foundation'], byId, runDir: run.dir }), { path: 'outputs/research-report.md', kind: 'report' });
+});
+
+test('subject: a verification checkpoint names its verification report', t => {
+  const run = scratch(t);
+  const graph = freeze(run, { definition: DEVELOPMENT, inputs: { task_description: 'Tag the notes' } });
+  const byId = new Map(graph.nodes.map(node => [node.id, node]));
+  assert.equal(subjectOf({ ids: ['verification'], byId, runDir: run.dir }), null, 'no report written yet names nothing');
+  onDisk(run, 'verification/implementation-verification.md');
+  assert.deepEqual(subjectOf({ ids: ['verification'], byId, runDir: run.dir }), { path: 'verification/implementation-verification.md', kind: 'report' });
+});
+
+test('subject: the delivery scope comes before the report, and the report before the brief', t => {
+  const run = scratch(t);
+  const byId = new Map([
+    ['wrap', { id: 'wrap', outputs: { artifacts: { brief: 'outputs/brief.md', report: 'outputs/report.md', delivery_scope: 'outputs/scope.yml' } } }],
+  ]);
+  for (const file of ['outputs/brief.md', 'outputs/report.md', 'outputs/scope.yml']) onDisk(run, file);
+  const subject = () => subjectOf({ ids: ['wrap'], byId, runDir: run.dir });
+  assert.deepEqual(subject(), { path: 'outputs/scope.yml', kind: 'delivery-scope' });
+  fs.rmSync(path.join(run.dir, 'outputs/scope.yml'));
+  assert.deepEqual(subject(), { path: 'outputs/report.md', kind: 'report' }, 'the report ahead of the brief');
+  fs.rmSync(path.join(run.dir, 'outputs/report.md'));
+  assert.deepEqual(subject(), { path: 'outputs/brief.md', kind: 'brief' });
 });

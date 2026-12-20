@@ -82,7 +82,7 @@ import path from 'node:path';
 import { isPlainObject } from './state-read.mjs';
 import { areasNeedOf, markingContinueOf, turnOptionsOf } from './graph.mjs';
 import { WARNING, directionAreaOf, loadAreas, ordered, relativePath } from './decision-areas.mjs';
-import { PROVENANCE_KEYS, attemptNumber, currentAnswer } from './items.mjs';
+import { PROVENANCE_KEYS, attemptNumber, currentAnswer, revisionAttempt } from './items.mjs';
 import { reread } from './gate-brief.mjs';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 
@@ -208,7 +208,7 @@ export function lastRoundOf({ doc, runDir, gate, found, graph = null }) {
   const rounds = roundsOf(doc, gate);
   const last = rounds.at(-1);
   const role = roles.get(last?.option);
-  const current = attemptNumber(doc?.workflow?.nodes?.[gate]) ?? 1;
+  const current = revisionAttempt(doc?.workflow?.nodes?.[gate]);
   if (role === undefined || attemptNumber(last) !== current - 1) return null;
   let drawing = role === 'clickable' ? 0 : 1;
   for (let at = rounds.length - 2; at >= 0 && roles.get(rounds[at].option) === 'comment'; at -= 1) drawing += 1;
