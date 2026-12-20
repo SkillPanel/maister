@@ -190,6 +190,7 @@ export async function describe(root) {
       gate_triage: { keys: declared(shapes.GATE_TRIAGE) },
       summary_gate_keys: declared(shapes.SUMMARY_GATE_KEYS),
       summary_writer_keys: declared(shapes.SUMMARY_WRITER_KEYS),
+      summary_outcome: { keys: declared(shapes.SUMMARY_OUTCOME_KEYS), max: shapes.OUTCOME_TITLE_MAX },
       summary_standards: {
         section: shapes.STANDARDS_SECTION,
         cap: shapes.STANDARDS_CAP,

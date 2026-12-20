@@ -39,6 +39,13 @@ in flight.
   `gate-brief` and `gate-request` take `--choices`, `resume-check` adds `choices_owed`, and the names
   `state-choice-unknown`, `state-choices-answer-in-patch` and `document-opening` are new. No key
   changes its shape.
+- **For drivers: interface 3.10.** A new verb, `gate-answer` (`--state`, `--node`, `--answer-file` or
+  the answer on stdin), records a person's answer to a suspended gate, so a driven resume no longer
+  edits the request file and the state by hand; this edition carries no gate module, so it refuses
+  `gate-answer-unavailable` and writes nothing. A step's summary may carry `outcome_title`, a plain
+  name of the run's outcome on one line of at most 80 characters, written once by the step that
+  first shapes the request. A close-out marked `on: always` runs after a dispatched step failed, as
+  it already did after a failed sub-run. Keys added only.
 - **After a clickable round, the question and the gallery agree on what changed.** A screen that only
   took the clickable page's styling is no longer marked "Changed", and the question names each
   screen that does differ from the version it was made from.

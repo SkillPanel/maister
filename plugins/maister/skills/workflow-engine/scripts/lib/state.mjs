@@ -112,7 +112,7 @@ import { alwaysAskOf, autoContinued, continuedByDefault, frozenWorkflowConfig } 
 import { projectProfile } from './project-profile.mjs';
 import { baseAtFreeze } from './git-tree.mjs';
 import { CONTEXT_SHAPES } from './context-shapes.mjs';
-import { CHOICES_OPTION, GATE_MARK, MARK_PIN, REQUIREMENT_CHECK, REQUIREMENT_RESULT, REQUIREMENT_RESULTS, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_CHECK_KEYS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_VERIFICATION_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
+import { CHOICES_OPTION, GATE_MARK, MARK_PIN, OUTCOME_TITLE_MAX, REQUIREMENT_CHECK, REQUIREMENT_RESULT, REQUIREMENT_RESULTS, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_CHECK_KEYS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_VERIFICATION_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
 import { directionsOf } from './directions.mjs';
 import { groupKey, groupSlug, groupValue } from './group-id.mjs';
 import { readApplied } from './standards-applied.mjs';
@@ -5482,6 +5482,14 @@ function assertItems(at, entry) {
       refuse('headline', headline, `one non-empty sentence on one line, at most ${HEADLINE_MAX} characters`);
     }
   }
+  // Unlike a headline, an outcome title is never fitted: it is a name a driver
+  // shows as written, so one that spans lines or runs long is refused.
+  if (Object.hasOwn(entry, 'outcome_title')) {
+    const title = entry.outcome_title;
+    if (typeof title !== 'string' || title.trim() === '' || /[\r\n]/.test(title) || [...title].length > OUTCOME_TITLE_MAX) {
+      refuse('outcome_title', title, `a plain name of the outcome on one line, at most ${OUTCOME_TITLE_MAX} characters`);
+    }
+  }
   if (Array.isArray(entry.decisions)) {
     entry.decisions.forEach((decision, index) => {
       if (!isPlainObject(decision)) return;
@@ -5913,7 +5921,7 @@ function assertNoPatchedPicks(doc, patch) {
   if (id === undefined) return;
   throw new Refusal('state-choices-answer-in-patch',
     `the patch sends node_summaries.${id}.answer, an answer to open choices, and such an answer is never sent in a patch. Nothing was written. `
-    + `Fold the driver's answer with editor tools instead: the answer block in gates/${id}${REQUEST_SUFFIX} in place of its answer: null, `
+    + `Record the driver's answer with gate-answer instead, never by hand: the answer block in gates/${id}${REQUEST_SUFFIX} in place of its answer: null, `
     + `the same block, whole, as node_summaries.${id}.answer, the checkpoint's line under workflow.nodes set to status: pending with attempt and asked_again each one higher, `
     + 'gate_pending: null last, then run the re-validation write, write-state --next with {} '
     + "(references/gates.md, the checkpoint answered with picks under Driver-suspended mode — resume)");

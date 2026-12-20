@@ -499,7 +499,7 @@ test('a block that breaks its shape is refused with nothing written, and a real 
     const before = fs.readFileSync(patched.state, 'utf8');
     const result = runScript(engine, ['write-state', `--state=${patched.state}`], { node_summaries: { [GATE]: { answer: picksBlock({ [one]: 'way-1' }) } } });
     assert.equal(result.code, 1, result.stdout);
-    assert.match(result.stderr, /^state-choices-answer-in-patch: .*Fold the driver's answer with editor tools.*re-validation write, write-state --next with \{\}/);
+    assert.match(result.stderr, /^state-choices-answer-in-patch: .*Record the driver's answer with gate-answer instead, never by hand.*re-validation write, write-state --next with \{\}/);
     assert.equal(fs.readFileSync(patched.state, 'utf8'), before);
   };
   send();

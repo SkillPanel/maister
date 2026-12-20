@@ -965,10 +965,11 @@ waiting node and takes the same path. That path is one call, `subrun-handoff` wi
 the line's `--at` (`references/sub-runs.md` § *The hand-off verb*): it reads
 the child, adopts it and starts the next child, or says the node still waits.
 
-While the gate is pending a host may deny the engine's shell calls, so the decision is recorded with
-editor tools, on the files this step writes and no others — the one sanctioned exception to
-"never edit state with an editor tool", lasting until the marker is null and ending with an
-immediate re-validation through the writer.
+While the gate is pending a host may deny the engine's shell calls but `gate-answer`, so the decision
+is recorded by that one call, `gate-answer --state=<state> --node=<node> --answer-file=<the answer file>`,
+on the files this step names and no others, then re-validated through the writer. Never edit the request file or the
+state by hand. **When it answers `gate-answer-unavailable`,** stop with
+`RUN-FAILED: gate-answer-unavailable` and never take a default answer.
 
 1. Read the request file and the state with read-only tools; those are answered before any
    state is read.
@@ -979,18 +980,17 @@ immediate re-validation through the writer.
    answered once. Still set, and the line's option differs from an `answer` block already in the
    request or from the answer file the fold copies → print `GATE-INVALID: <reason>`, naming both,
    write nothing, stay suspended. A line never overrides what is written.
-4. Otherwise record, **in this order**: the `answer:` block in `gates/<node>.request.yml`,
+4. Otherwise run `gate-answer`. It records, **in this order**: the `answer:` block in `gates/<node>.request.yml`,
    **in place of its `answer: null` line**, never beside it — the answer file's `answer` block
    copied whole, **less `grants`**, a stray key from an older driver — then `node_summaries.<node>`, its answer flat (`answer: "<option id>"`), never that block, and the node's `status: completed`, then
    **`gate_pending: null` last** — clearing the marker first would end the suspension before
-   the decision was recorded. Every text value typed into the summary is double-quoted, as the
-   writer spells it: `headline: "Approved: continue to close-out."`, and a person's own words
-   in the copied answer block keep the quotes the answer file gives them. A plain value holding
-   `: ` is a nested mapping to a YAML parser, which then cannot read the file.
+   the decision was recorded. Every text value in the summary is double-quoted, as the writer
+   spells it (`headline: "Approved: continue to close-out."`), and a person's own words keep the
+   quotes the answer file gives them: a plain value holding `: ` is a nested mapping to YAML.
 5. The very next action is the **re-validation write**: `write-state --state=<state> --next` with
    `{}` as the patch file's body (engine § *The invocation contract*), described as
    re-validating the recorded answer. Not a no-op: the writer reads
-   back the file the editor tools wrote, self-checks it and re-publishes it, recording what the
+   back the files `gate-answer` wrote, self-checks them and re-publishes it, recording what the
    answer implies — a person's answer its `by: operator` and label, the gate's values, the
    provenance keys and a direction's mark copied from the request's answer block, and under a
    classifying policy the triage and settlement items — and regenerating `gates/index.yml`. It also
@@ -1026,7 +1026,7 @@ the same way, with three differences, because the node asked from inside its wor
    A request carrying `rework` takes `answer.rework: {note}` and leaves questions unanswered,
    `answer.option` then absent or `rework`. A request without it answered with `rework` →
    `GATE-INVALID: <reason>`, nothing written, still suspended.
-2. **Record, in this order:** the answer block, whole **less `grants`**, in
+2. **`gate-answer` records, in this order:** the answer block, whole **less `grants`**, in
    `gates/<node>.request.yml` in place of its `answer: null`; then the node's `status` back to **`running`** — never
    `completed`; then `gate_pending: null` last. Then the empty-patch re-validation, as in step 5, with `--next`. The node is `running` again, so nothing more is printed.
 3. **Then record the answers through the writer**: send
@@ -1042,7 +1042,7 @@ A refusal at step 3 is `state-question-answer-invalid` or `state-rework-not-offe
 answer with `option: choices` and, beside it, `picks` (a choice's name to a way id, or
 `{other: "<words>"}`) and `ask_first` (names to explain before they are answered); one of the two
 is required, and a checkpoint with a real option named `choices` is answered by it when neither is
-there. Fold it, with editor tools, in this order:
+there. `gate-answer` folds it in this order:
 
 1. **Check:** every name is one of the request's `choices`, every way one it has, `picks` or
    `ask_first` is not empty, no name is in both, and no `ask_first` stands beside another option.
