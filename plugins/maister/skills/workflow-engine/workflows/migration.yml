@@ -300,6 +300,8 @@ nodes:
     outputs:
       artifacts:
         work_log: implementation/work-log.md
+        # The suite run at the end of the step, named at its approval.
+        test_results: implementation/test-suite-results.md
 
   execution-approval:
     type: gate
@@ -322,6 +324,8 @@ nodes:
     outputs:
       artifacts:
         report: verification/implementation-verification.md
+        # The suite run of the latest cycle, named at the step's approval.
+        test_results: verification/test-suite-results.md
         # Always written after the verifier returns, which is why it is
         # declared: the four migration-specific checks are recorded there as
         # ran, passed, failed or not applicable.

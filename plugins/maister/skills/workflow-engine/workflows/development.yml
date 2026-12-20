@@ -525,6 +525,8 @@ nodes:
     outputs:
       artifacts:
         work_log: implementation/work-log.md
+        # The suite run at the end of the step, named at its approval.
+        test_results: implementation/test-suite-results.md
 
   implementation-approval:
     type: gate
@@ -570,6 +572,8 @@ nodes:
     outputs:
       artifacts:
         report: verification/implementation-verification.md
+        # The suite run of the latest cycle, named at the step's approval.
+        test_results: verification/test-suite-results.md
 
   verification-approval:
     type: gate

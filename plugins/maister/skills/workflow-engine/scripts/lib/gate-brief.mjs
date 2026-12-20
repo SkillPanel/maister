@@ -1433,8 +1433,9 @@ const REVIEW_MAX = 3;
  * hard to read, and the dashboard is already open in the browser. A file is
  * named only when it exists, by its path from the
  * project root, so the user can open it as printed. The registered artifacts
- * of a node's summary come first; a node that registered none is read off the
- * declared outputs of the definition. A folder is named once, with a trailing
+ * of a node's summary come first, then the declared output files it left out;
+ * a node that registered none is read off the declared outputs of the
+ * definition. A folder is named once, with a trailing
  * `/`, when none of its files is named on its own; a folder holding one file
  * is named as that file.
  */
@@ -1456,9 +1457,11 @@ function reviewLine(doc, runDir, ids, byId, drawn = null) {
 /**
  * The files a gate's closing nodes wrote that are on disk, at most
  * `REVIEW_MAX` and the primary ones first, as `{file, html, label, role}` with absolute paths. The
- * registered artifacts of a node's summary come first; a node that registered
- * none is read off the declared outputs of the definition. An artifact
- * registered as evidence or a log is no document to review.
+ * registered artifacts of a node's summary come first, then each declared
+ * output file on disk it did not register, ranked after every registered one
+ * and never a declared folder; a node that registered none is read off the
+ * declared outputs of the definition. An artifact registered as evidence or a
+ * log is no document to review.
  *
  * A registered or declared folder is one entry, `folder: true`, labelled as
  * registered or else by the count of the files in it: a step that drew its screens into a folder and
@@ -1513,11 +1516,15 @@ function reviewFiles(doc, runDir, ids, byId, drawnDirections = null) {
       ...(page !== null && stale(file, page) ? { stale: true } : {}),
     };
   };
-  const add = (id, relative, html, label = null, role = null) => {
+  const add = (id, relative, html, label = null, role = null, filesOnly = false) => {
     if (typeof relative !== 'string' || relative === '' || relative.includes('${')) return;
     if (role === 'evidence' || role === 'log') return;
     const file = path.resolve(runDir, relative);
     if (files.some(each => each.file === file)) return;
+    if (filesOnly) {
+      if (isFile(file)) files.push({ ...entryOf(id, file, html, label, role), declared: true });
+      return;
+    }
     if (!isFile(file)) {
       const held = filesIn(file);
       const sole = soleOf(held);
@@ -1539,11 +1546,15 @@ function reviewFiles(doc, runDir, ids, byId, drawnDirections = null) {
   };
   for (const id of ids) {
     const registered = sources.flatMap(source => source(id));
+    const declared = byId.get(id)?.outputs?.artifacts;
     if (registered.length) {
       for (const artifact of registered) add(id, artifact.path, artifact.html, artifact.label, artifact.role);
+      // A declared file the summary left out is still the step's output, such
+      // as the test suite's results: named after what was registered, never
+      // a declared folder, which the summary's own entries stand for.
+      if (isPlainObject(declared)) for (const relative of Object.values(declared)) add(id, relative, null, null, null, true);
       continue;
     }
-    const declared = byId.get(id)?.outputs?.artifacts;
     if (isPlainObject(declared)) for (const relative of Object.values(declared)) add(id, relative, null);
   }
   // A folder holding a file named on its own gives way to that file; the
@@ -1567,11 +1578,11 @@ function reviewFiles(doc, runDir, ids, byId, drawnDirections = null) {
   // is the deliverable when its HTML page is beside it: a document owes its own
   // page only when it is what the phase produced, so a closing write that sent
   // no roles still names its report.
-  const rank = file => REVIEW_RANK[file.role ?? (file.html ? 'primary' : 'other')] ?? REVIEW_RANK.other;
+  const rank = file => (file.declared ? REVIEW_RANK.declared : REVIEW_RANK[file.role ?? (file.html ? 'primary' : 'other')] ?? REVIEW_RANK.other);
   const capped = listed.map((file, index) => ({ file, index }))
     .sort((a, b) => rank(a.file) - rank(b.file) || a.index - b.index)
     .slice(0, REVIEW_MAX)
-    .map(({ file: { id: _id, ...file } }) => file);
+    .map(({ file: { id: _id, declared: _declared, ...file } }) => file);
   return chosen === null ? capped : [...capped.filter(each => !chosen.entries.some(page => page.file === each.file)), ...chosen.entries];
 }
 
@@ -1802,7 +1813,7 @@ function evidenceFiles(doc, runDir, ids) {
 }
 
 /** The order the `Review:` line names files in: the document a phase produced, then its companions. */
-const REVIEW_RANK = { primary: 0, review: 1, other: 2 };
+const REVIEW_RANK = { primary: 0, review: 1, other: 2, declared: 3 };
 
 /**
  * Each source of registered artifacts as a function of a node id to its
