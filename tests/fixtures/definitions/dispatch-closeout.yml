@@ -1,0 +1,21 @@
+# A node dispatched into a member repository, then a close-out that runs
+# whatever the dispatch ended in (`on: always`).
+name: dispatch-closeout
+version: 1
+
+nodes:
+  intake:
+    uses: direct:intake
+    needs: []
+
+  remote:
+    uses: workflow:companion-check-child
+    dir: members/api
+    needs: [intake]
+    with:
+      subject: "the api"
+
+  closeout:
+    uses: direct:closeout
+    needs: [remote]
+    on: always
