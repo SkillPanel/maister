@@ -68,7 +68,10 @@
  *                 test suite's finding for it was set aside on that ground.
  *   re-check      a reviewer's answer per issue resolves it or keeps it open;
  *                 its new findings count only inside the fix diff, and the
- *                 rest go to `out_of_scope`, reported and never counted. A
+ *                 rest go to `out_of_scope`, reported and never counted. The
+ *                 test suite is never held to the diff: a failing test counts
+ *                 in the cycle it fails, wherever it sits, unless the base
+ *                 fails it the same way, and the same failure keeps its id. A
  *                 new finding never takes the id of an issue re-checked in
  *                 the same cycle: those were answered apart. In a
  *                 tests-only re-check, an issue nobody answered is resolved by
@@ -162,6 +165,9 @@ const SPEC = 'spec';
 /** The reason a finding the base fails the same way is set aside under. */
 const ON_BASE = 'fails on the base too';
 
+/** The reason a re-check's new finding outside the fix diff is set aside under. */
+const OUTSIDE_FIX = 'outside the fix diff';
+
 export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
   const warnings = [];
   const run = runDirOf({ state, taskPath });
@@ -199,12 +205,16 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
         }
         answers.set(answer.id, [...(answers.get(answer.id) ?? []), { reviewer: stem, ...answer }]);
       }
+      // A failing test is the suite's whole run, never a review of the fix:
+      // it counts in the cycle it fails wherever it sits, unless the base
+      // fails it the same way, and it keeps the id of the same failure before.
+      const suite = stem === TEST_SUITE;
       for (const raw of listOf(doc.new ?? doc.findings)) {
         const finding = findingOf(raw, stem, warnings);
         if (finding === null) continue;
-        if (fix !== null && !insideFix(finding.location, fix)) outOfScope.push({ reviewer: stem, ...raw, severity: finding.severity, reason: 'outside the fix diff' });
+        if (!suite && fix !== null && !insideFix(finding.location, fix)) outOfScope.push({ reviewer: stem, ...raw, severity: finding.severity, reason: OUTSIDE_FIX });
         else if (setAside(finding)) outOfScope.push({ reviewer: stem, ...raw, severity: finding.severity, reason: setAside(finding) });
-        else reported.push({ ...finding, recheck_new: true });
+        else reported.push(suite ? finding : { ...finding, recheck_new: true });
       }
       continue;
     }
