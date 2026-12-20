@@ -275,7 +275,8 @@ function section(field, items, always, heldNote = () => '', node = null, choiceN
  * pick, which stands where the two differ.
  */
 function choiceNotes(doc) {
-  const known = new Map(runChoices(doc).map(each => [each.choice, each]));
+  // Every name a choice goes by, so a copy recorded under another name reads as it.
+  const known = new Map(runChoices(doc).flatMap(each => [...each.names, each.choice].map(name => [name, each])));
   if (known.size === 0) return () => '';
   return item => {
     const read = riskOf(item);

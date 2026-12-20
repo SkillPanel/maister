@@ -154,7 +154,10 @@ write of its `risks` leaves it out.
 approval. Left open: the person went past it, and a later step that needs the answer asks it under
 its name (`references/in-node-questions.md` § *A product choice left open*). Answered: recorded as
 a pick on the checkpoint or as an answer inside a step, and the document is corrected to say it,
-the marked line taken out and the answer put under Key Decisions. A checkpoint lists only an
+the marked line taken out and the answer put under Key Decisions. An answer inside a step settles the
+choice when it is asked under the choice's name or in its words, or, at a step that holds or marks it,
+when it names exactly one of its ways. One choice marked in several documents is one choice when its
+question reads the same in each; two questions that only offer the same ways stay two. A checkpoint lists only an
 unanswered choice as open: it leaves a left-open one out and lists an answered one as resolved.
 
 ## The standards a step applied

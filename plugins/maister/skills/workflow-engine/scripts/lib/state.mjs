@@ -100,7 +100,7 @@ import { foldStages, resolveStages, stageLayers } from './stages.mjs';
 import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, listableGate, locateWorkflow, markingContinueOf, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
-import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
+import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
@@ -5337,13 +5337,13 @@ function sentChoices(risks, node, held, typedNow, notes) {
     settle ??= settlements(typedNow());
     const own = choiceName(read.risk);
     if (names.has(read.choice)) read.choice = names.get(read.choice);
-    else if (read.choice !== own) {
-      const named = names.get(own) ?? own;
-      notes?.push(`${at} names the choice ${JSON.stringify(read.choice)}, which this run has not recorded; it is recorded as ${named}`);
+    else {
+      const named = knownName(names, { choice: own, question: read.risk });
+      if (read.choice !== own) notes?.push(`${at} names the choice ${JSON.stringify(read.choice)}, which this run has not recorded; it is recorded as ${named}`);
       read.choice = named;
     }
     const stored = storedChoice(item, read, marked.tag);
-    const settlement = settle(read.choice, [read.risk], read.ways);
+    const settlement = settle(read.choice, [read.risk], read.ways, [node]);
     if (settlement !== null) {
       if (!readsSettled(stored, settlement)) notes?.push(`${at} repeats the choice "${read.risk}", ${settledWords(settlement)}`);
       return settledChoice(stored, settlement);
@@ -5436,14 +5436,16 @@ function liftChoices(doc, before, runDir, changed, notes) {
       for (const each of documentsOf(id)) {
         if (each.kind !== 'document') continue;
         for (const choice of readDocument(each.text).choices) {
-          const name = known.get(choice.choice) ?? choice.choice;
+          const name = knownName(known, choice);
           if (choice.tag !== 'open' || names.has(name) || names.has(choice.choice)) continue;
           const key = choiceKey(choice.question);
-          const person = answered.some(item => item.question_id === name || choiceKey(decisionOf(item)?.question) === key);
+          const person = answered.some(item => item.question_id === name || item.question_id === choice.choice || choiceKey(decisionOf(item)?.question) === key);
           if (person) continue;
           names.add(name);
+          // A later copy in the same words joins this name.
+          known.set(choice.choice, name);
           const stored = { risk: choice.question, tag: 'open', ways: choice.ways, choice: name };
-          const settlement = settle(name, [choice.question], choice.ways);
+          const settlement = settle(name, [choice.question], choice.ways, [id], [choice.choice]);
           risks.push(settlement === null ? stored : settledChoice(stored, settlement));
           notes.push(settlement === null ? `added to ${id}'s open items the choice "${choice.question}", marked in ${each.path}`
             : `${each.path} repeats the choice "${choice.question}", ${settledWords(settlement)} in node_summaries.${id}.risks`);
@@ -8993,13 +8995,14 @@ function reconcileChoices(doc, changed, notes) {
   let settle = null;
   for (const [id, summary] of Object.entries(summaries)) {
     if (!isPlainObject(summary) || choicesIn(summary.risks).length === 0) continue;
-    settle ??= settlements(typed);
+    // The run's own reading of each choice, so a step's answer in other words settles every copy.
+    settle ??= new Map(runChoices(typed).filter(each => each.state !== 'unanswered').flatMap(each => [...each.names, each.choice].map(name => [name, each])));
     const handedOver = typed.workflow?.nodes?.[id]?.kind === 'workflow';
     const risks = summary.risks.map((item, index) => {
       const read = riskOf(item);
       if (!read?.ways) return item;
       const stored = storedChoice(item, read, read.tag);
-      const settlement = settle(read.choice, [read.risk], read.ways);
+      const settlement = settle.get(read.choice) ?? settle.get(choiceName(read.risk)) ?? null;
       if (settlement !== null) return settledChoice(stored, settlement);
       const { answer, left_open: leftOpen, ...open } = stored;
       if (read.tag !== 'resolved' && answer === undefined && (leftOpen === undefined || handedOver)) return item;

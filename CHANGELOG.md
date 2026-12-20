@@ -13,6 +13,11 @@ in flight.
 - **An open product choice is asked before anything recommends approval.** A checkpoint offers each
   way, "Ask me first" and "Go on without choosing"; your answer goes into the document, then the
   checkpoint asks for approval.
+- **A choice you answered inside a step is not asked again at the checkpoint.** It counts when the
+  step asked it under the choice's name, in its words, or when your answer names one of its ways; the
+  checkpoint then recommends as the step did, and a document that still marks it gets one warning.
+- **Every checkpoint with a document tells a driver its opening and what it leaves out,** the gap
+  analysis and the other analysis checkpoints included.
 - **A choice you leave open stays visible.** It is recorded as left open, is not asked again at later
   checkpoints, and a later step that needs it asks you.
 - **Design rules nobody asked you about are no longer adopted by approving the brief.** Each one is

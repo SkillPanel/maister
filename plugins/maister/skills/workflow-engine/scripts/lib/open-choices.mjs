@@ -140,38 +140,70 @@ export function settlements(doc) {
       if (read?.ways && read.left_open && !left.has(read.choice)) left.set(read.choice, { at: id });
     }
   }
-  return (name, questions = [], ways = []) => {
-    const pick = picks.get(name);
+  return (name, questions = [], ways = [], steps = [], aliases = []) => {
+    const names = new Set([name, ...aliases]);
+    const pick = [...names].map(each => picks.get(each)).filter(Boolean).reduce(later, undefined);
     if (pick) return { state: 'answered', answer: oneLine(pick.item.answer), ...(typeof pick.item.way === 'string' ? { way: pick.item.way } : {}), ...pick };
     const keys = new Set(questions.map(choiceKey).filter(key => key !== ''));
-    const given = answers.filter(each => each.name === name).reduce(later, undefined)
-      ?? answers.filter(each => keys.has(each.key)).reduce(later, undefined);
+    const holders = new Set(steps);
+    const given = answers.filter(each => names.has(each.name)).reduce(later, undefined)
+      ?? answers.filter(each => keys.has(each.key)).reduce(later, undefined)
+      // A step that asked it in other words, under a name of its own: the answer names one of its ways.
+      ?? answers.filter(each => holders.has(each.at) && !String(each.name ?? '').startsWith('choice-') && wayNamed(each.item, ways) !== null).reduce(later, undefined);
     if (given) {
       const text = answerText(given.item);
-      const way = ways.find(each => each.way.toLowerCase() === text.toLowerCase());
+      const way = ways.find(each => each.way.toLowerCase() === text.toLowerCase()) ?? wayNamed(given.item, ways);
       return { state: 'answered', answer: way?.way ?? text, ...(way ? { way: way.id } : {}), at: given.at, item: given.item };
     }
-    return left.has(name) ? { state: 'left-open', ...left.get(name) } : null;
+    const open = [...names].find(each => left.has(each));
+    return open === undefined ? null : { state: 'left-open', ...left.get(open) };
   };
+}
+
+/**
+ * The one way of `ways` a person's answer names, or null: by an option id it
+ * chose, or by its words, which are the way or open with it before a dash, a
+ * colon or a comma. An answer naming two ways, or none, names no way.
+ */
+function wayNamed(item, ways) {
+  const said = [...(isMap(item) && Array.isArray(item.chosen) ? item.chosen.filter(each => typeof each === 'string') : []), answerText(item)]
+    .map(each => choiceKey(each)).filter(each => each !== '');
+  const named = ways.filter(each => {
+    const label = choiceKey(each.way);
+    return label !== '' && said.some(text => text === label || text.startsWith(`${label} `) || text.startsWith(`${label}:`) || text.startsWith(`${label},`));
+  });
+  return named.length === 1 ? named[0] : null;
 }
 
 /**
  * The names the run knows its choices by, each to the one it is recorded
  * under: a choice's own, and the one its words give in every wording a step or
  * a checkpoint recorded, so a copy of a reworded choice is still that choice.
+ * The first choice recorded keeps its name: steps are read in the frozen
+ * order. Read a name with `knownName`.
  */
 export function knownChoices(doc) {
   const own = new Map();
   const worded = new Map();
   const add = (name, question) => {
-    own.set(name, name);
-    if (!worded.has(choiceName(question))) worded.set(choiceName(question), name);
+    if (!own.has(name)) own.set(name, knownName(new Map([...worded, ...own]), { choice: name, question }));
+    if (!worded.has(choiceName(question))) worded.set(choiceName(question), own.get(name));
   };
   for (const { entry, checkpoint } of summariesOf(doc)) {
     for (const read of list(entry.risks).map(riskOf)) if (read?.ways) add(read.choice, read.risk);
     if (checkpoint) for (const item of list(entry.decisions).filter(isChoiceItem)) add(item.choice, item.question);
   }
   return new Map([...worded, ...own]);
+}
+
+/**
+ * The name the run records the choice `{choice, question}` under, read from
+ * `known` (`knownChoices`): by its own name, then by its words; its own name
+ * when the run knows neither. Ways alone never join two choices: two
+ * questions offering the same ways are still two decisions.
+ */
+export function knownName(known, { choice, question }) {
+  return known.get(choice) ?? (question === undefined ? undefined : known.get(choiceName(question))) ?? choice;
 }
 
 /**
@@ -200,21 +232,26 @@ function awaited(read, nodes) {
 export function runChoices(doc) {
   const nodes = nodesOf(doc);
   const found = new Map();
+  // Copies of one choice under another name, in the same words, read as that choice.
+  const seen = new Map();
   for (const { id, entry, checkpoint } of summariesOf(doc)) {
     if (checkpoint) continue;
     for (const read of list(entry.risks).map(riskOf)) {
       if (!read?.ways) continue;
-      const held = found.get(read.choice) ?? { node: id, nodes: [], questions: [] };
-      found.set(read.choice, { ...held, read, nodes: [...held.nodes, id], questions: [...held.questions, read.risk] });
+      const name = knownName(seen, { choice: read.choice, question: read.risk });
+      seen.set(name, name);
+      seen.set(choiceName(read.risk), seen.get(choiceName(read.risk)) ?? name);
+      const held = found.get(name) ?? { node: id, nodes: [], questions: [] };
+      found.set(name, { ...held, read: { ...read, choice: name }, nodes: [...held.nodes, id], questions: [...held.questions, read.risk], aliases: [...(held.aliases ?? []), read.choice] });
     }
   }
   if (found.size === 0) return [];
   const settle = settlements(doc);
-  return [...found].map(([choice, { node, nodes: holders, read, questions }]) => {
-    const settled = settle(choice, questions, read.ways);
+  return [...found].map(([choice, { node, nodes: holders, read, questions, aliases }]) => {
+    const settled = settle(choice, questions, read.ways, holders, aliases);
     return {
       choice, question: read.risk, ways: read.ways, state: 'unanswered', ...(settled ?? awaited(read, nodes)),
-      node, nodes: [...new Set(holders)], names: [...new Set([choice, ...questions.map(choiceName)])],
+      node, nodes: [...new Set(holders)], names: [...new Set([choice, ...aliases, ...questions.map(choiceName)])],
     };
   });
 }
@@ -292,11 +329,11 @@ export function owedCorrections(doc, documentsOf, steps = null) {
   const nodes = nodesOf(doc);
   const ids = frozenIds(nodes).filter(id => nodes[id]?.status === 'completed' && (steps === null || steps.includes(id)));
   const marking = ids.flatMap(node => documentsOf(node).filter(each => each.kind === 'document').map(each => ({
-    node, path: each.path, marked: new Set(readDocument(each.text).choices.filter(choice => choice.tag !== 'resolved').map(choice => choice.choice)),
+    node, path: each.path, marked: readDocument(each.text).choices.filter(choice => choice.tag !== 'resolved'),
   })));
   return answered.map(choice => ({
     ...choice,
-    documents: marking.filter(each => choice.names.some(name => each.marked.has(name))).map(({ node, path }) => ({ node, path })),
+    documents: marking.filter(each => each.marked.some(line => choice.names.includes(line.choice))).map(({ node, path }) => ({ node, path })),
   })).filter(each => each.documents.length > 0);
 }
 

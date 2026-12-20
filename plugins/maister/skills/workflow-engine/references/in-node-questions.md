@@ -988,6 +988,14 @@ from it. The write that records the answer prints the `chosen:` and `correct:` l
 what they say, and the step that asks in session takes the marked line out of its document as it
 records the answer.
 
+**A step that asks a choice still unanswered** — one its own documents mark, or one an earlier step
+marked — asks it the same way: under the choice's name, which `prior-context` prints beside it as
+`choice: <name>`, and in the marked line's own words. As it records the answer, it rewrites the marked
+line in each of its documents into the decided wording: the line leaves Open Questions / Risks and the
+answer stands under Key Decisions. An answer at a step that holds or marks the choice and names exactly
+one of its ways settles it as well, so the checkpoint after the step never asks it again; a document
+that still marks it gets one warning to say the answer.
+
 An agent that cannot ask says so in its result, and its step asks. Where nobody can be asked, the
 step takes no default and settles nothing by itself: it leaves the choice open and writes what it
 assumed, so the next checkpoint or the wrap-up names it.
