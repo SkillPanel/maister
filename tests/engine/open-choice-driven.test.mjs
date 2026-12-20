@@ -569,6 +569,28 @@ test('picks beside another option are taken apart: the picks recorded as picks, 
   assert.equal(fs.readFileSync(patched.state, 'utf8'), before);
 });
 
+test('picks beside another option folded by all five steps, the line left pending, close the checkpoint, which is not asked again', t => {
+  const engine = suspendingEngine(t);
+  const run = driven(t, engine);
+  const request = suspend(engine, run);
+  const [one, two, three] = namesOf(run);
+  const before = countsAt(run);
+  const block = { option: 'publish-draft', picks: { [one]: 'way-1' }, ...WHO };
+  assert.equal(fold(run, request, block), 'folded');
+  assert.equal(entryAt(run).status, 'pending');
+
+  const printed = revalidate(engine, run).stdout;
+  assert.deepEqual(recorded(run), [[one, 'way-1', 'Yes']]);
+  const items = readState(run).node_summaries[GATE].decisions;
+  assert.deepEqual(items.filter(item => Object.hasOwn(item, 'option')).map(item => [item.option, item.by]), [['publish-draft', 'operator']]);
+  assert.deepEqual(items.filter(item => item.left_open).map(item => item.choice), [two, three]);
+  assert.deepEqual(countsAt(run), ['completed', before[1], before[2]], 'closed as a plain answer is, its counts as before the fold raised them');
+  assert.doesNotMatch(printed, new RegExp(`node-brief[^\\n]*--node=${GATE}`), 'the checkpoint is not briefed again');
+  const brief = runScript(engine, ['gate-brief', `--state=${run.state}`, `--node=${GATE}`]);
+  assert.equal(brief.code, 1, brief.stdout);
+  assert.match(brief.stderr, /^gate-brief-already-answered: .*\(publish-draft\)/, 'the checkpoint is not a question still to ask');
+});
+
 /** The three ways a fold goes wrong: the block it leaves, the status its line is given, what the writer calls the fault. */
 const FAULTS = [
   ['a name nobody asked', ([one]) => picksBlock({ [one]: 'way-1', 'choice-nobody-asked-12345678': 'way-1' }), null, /asks no such choice/],

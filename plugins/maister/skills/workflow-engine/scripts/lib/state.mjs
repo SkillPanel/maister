@@ -1730,7 +1730,8 @@ function answeredChoices(text) {
 /**
  * What a write prints for each answer to an open choice it newly records, as
  * data: `[{gate, name, lines}]`, `gate` the checkpoint that holds a pick or
- * null for an answer given inside a step. `lines` are `chosen:`, `correct:`
+ * null for an answer given inside a step or at a checkpoint already closed,
+ * which goes on by the `next:` line. `lines` are `chosen:`, `correct:`
  * (left out with no document to correct), and for a pick `check:` and, once no
  * choice of the checkpoint is left unanswered and a step it closes declares an
  * explainer that is on disk, `rebuild:`. Never throws: documents or a
@@ -1773,7 +1774,8 @@ function pickedLines(text, runDir, answeredBefore) {
           }
         }
       }
-      return { gate, name: each.choice, lines };
+      // A checkpoint an option beside the picks answered goes on by the `next:` line, never its brief.
+      return { gate: CLOSED_STATUSES.includes(nodes[gate]?.status) ? null : gate, name: each.choice, lines };
     });
   } catch {
     return [];
@@ -5882,8 +5884,30 @@ function recordHeldPicks(doc, patch, graphOf, runDir, changed, out, { regress = 
     const kept = judged.answer === undefined ? rest : { ...rest, answer: judged.answer };
     doc.set(['node_summaries', id], block(id, { ...kept, ...(judged.decisions.length ? { decisions: judged.decisions } : {}) }, 2));
     if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+    if (judged.answer !== undefined && closeAnswered(doc, id) && !changed.includes(`workflow.nodes.${id}`)) changed.push(`workflow.nodes.${id}`);
   }
   return left;
+}
+
+/**
+ * The line of the checkpoint `id`, answered by an option beside its picks,
+ * closed as a plain answer closes it: `status: completed`. A line folded
+ * `pending`, as a picks-only answer's is, has its `attempt` and `asked_again`
+ * put back to what they were before that fold raised them, so the option is
+ * recorded at the attempt it answered and the checkpoint is not asked again.
+ * Returns whether the line changed.
+ */
+function closeAnswered(doc, id) {
+  const entry = recordedNodes(doc)[id];
+  if (!isPlainObject(entry) || id === HELD_APPROVAL || CLOSED_STATUSES.includes(entry.status)) return false;
+  const { attempt: _attempt, asked_again: _askedAgain, ...rest } = entry;
+  const closed = { ...rest, status: 'completed' };
+  const attempt = attemptOf(entry) - (entry.status === 'pending' ? 1 : 0);
+  const again = (Number.isInteger(Number(entry.asked_again)) ? Number(entry.asked_again) : 0) - (entry.status === 'pending' ? 1 : 0);
+  if (attempt > 1) closed.attempt = attempt;
+  if (again > 0) closed.asked_again = again;
+  doc.setNode(id, nodeLine(id, closed));
+  return true;
 }
 
 /** Whether an answer block carries an answer to open choices, beside `option: choices` or another option. */
@@ -5981,7 +6005,7 @@ function heldPicksText(id, { reason, status, beside = false }) {
   const where = `node_summaries.${id}.answer`;
   const then = 'with editor tools, then run write-state --next with {}';
   const instead = beside
-    ? `take its picks out of ${where} instead, and its choices are asked again`
+    ? `take its picks out of ${where} instead: the option stays the answer, and the choices it does not pick are recorded as left open`
     : `take the block out of ${where} instead, and the checkpoint is asked again`;
   return status === null
     ? `the answer to open choices held in ${where} cannot be recorded: ${reason}. Correct that block from the answer the driver sent, `

@@ -25,7 +25,8 @@ in flight.
 - **The research and brief checkpoints say which document you approve.**
 - **Suggested notes are never cut.**
 - **For drivers: interface 3.8.** A gate request may carry `opening`, `first_risk`, `left_out` and
-  `choices`, and is answered with `option: choices` and `picks` or `ask_first`.
+  `choices`, and is answered with `option: choices` and `picks` or `ask_first`; `picks` may also come
+  beside another option, and the write takes them apart.
 - **After a clickable round, the question and the gallery agree on what changed.** A screen that only
   took the clickable page's styling is no longer marked "Changed", and the question names each
   screen that does differ from the version it was made from.

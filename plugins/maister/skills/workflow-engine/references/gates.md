@@ -1047,8 +1047,8 @@ there. Fold it, with editor tools, in this order:
 1. **Check:** every name is one of the request's `choices`, every way one it has, `picks` or
    `ask_first` is not empty, no name is in both, and no `ask_first` stands beside another option.
    Else `GATE-INVALID: <reason>`, nothing written. Fold `picks` beside another option as that
-   option alone, the block whole in both places: the write records the picks and the option as
-   the checkpoint's answer.
+   option alone, the block whole in both places, the line `status: completed` and step 4 skipped:
+   the write records both.
 2. The answer block in the request file, in place of its `answer: null`.
 3. The same block, whole, as `node_summaries.<gate>.answer`, every text value quoted.
 4. The gate's line under `workflow.nodes` in one edit: `status: pending`, `attempt` one higher,
