@@ -1853,9 +1853,17 @@ const WAY_RECORDED = 'Recorded as your answer; the document then says it.';
 /** What "Ask me first" does. */
 const ASK_FIRST = 'Explains what each way changes and for whom, then asks this again. Nothing is recorded.';
 
-/** What going past a choice leaves behind, after what the one way on does; and where that way is still to be chosen. */
-const LEFT_OPEN = 'The choice is recorded as left open by you; a later step that needs it asks you.';
-const WHICH_WAY_ON = 'Asks which way on next. The choice is then recorded as left open by you.';
+/**
+ * What going past leaves behind, after what the one way on does; and where
+ * that way is still to be chosen. Going past leaves every open choice open,
+ * so with more than one it says how many.
+ */
+const leftOpen = count => count > 1
+  ? `The ${count} open choices are recorded as left open by you; a later step that needs one asks you.`
+  : 'The choice is recorded as left open by you; a later step that needs it asks you.';
+const whichWayOn = count => count > 1
+  ? `Asks which way on next. The ${count} open choices are then recorded as left open by you.`
+  : 'Asks which way on next. The choice is then recorded as left open by you.';
 
 /** The characters of a rich question kept for what finished, however long an explanation runs. */
 const OPENING_ROOM = 200;
@@ -1899,12 +1907,13 @@ export function choicePicker(checkpoint, profile, { choices, codex = false, advi
   const goesOn = on.length === 1 && on[0].id !== checkpoint.directions?.roles.mark ? on[0] : null;
   // Why no way on is recommended is this question itself, so its consequence leaves that out.
   const does = goesOn === null ? '' : goesOn.consequence.replace(notRecommendedFor(shown.recommended.reason), '');
+  const left = leftOpen(choices.length);
   const rows = [
     ...ways.map(way => ({ id: `${choice}/${way.id}`, title: rich ? way.way : unmarked(way.way), does: way.brings ? (rich ? way.brings : unmarked(way.brings)) : WAY_RECORDED, way: { choice, way: way.id } })),
     { id: `${choice}/ask-first`, title: 'Ask me first', does: ASK_FIRST, explained },
     ...(on.length === 0 ? [] : [goesOn === null
-      ? { id: `${choice}/go-on`, title: 'Go on without choosing', does: WHICH_WAY_ON, asks_first: past }
-      : { id: goesOn.id, title: 'Go on without choosing', does: `${sentencesFitted([does], DESCRIPTION_MAX - LEFT_OPEN.length - 1)} ${LEFT_OPEN}` }]),
+      ? { id: `${choice}/go-on`, title: 'Go on without choosing', does: whichWayOn(choices.length), asks_first: past }
+      : { id: goesOn.id, title: 'Go on without choosing', does: `${sentencesFitted([does], DESCRIPTION_MAX - left.length - 1)} ${left}` }]),
   ].map(({ does: text, ...row }) => {
     const description = rich ? sentencesFitted([text], DESCRIPTION_MAX) : text;
     return { ...row, recommended: false, ...(rich ? { label: row.title, description } : { label: `${row.title} — ${description}` }) };

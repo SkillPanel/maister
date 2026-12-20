@@ -42,7 +42,7 @@ that needs it asks you. In a terminal, several open choices are asked one at a t
 they come together in one request, and your answers come back in one. While a choice is open the
 checkpoint recommends nothing, and its reason is still shown. When your answer changes work that is
 finished, the checkpoint recommends its revise, with your answer ready as the note. A document that
-still calls the choice open after you answer it is named, and corrected before the run goes on.
+still calls the choice open after you answer it is named, and corrected before the approval is asked.
 
 **Resuming.** Pass the run's task directory to its command, for example
 `/maister:development .maister/tasks/development/2026-03-24-user-auth`, or to `/maister:work`. The

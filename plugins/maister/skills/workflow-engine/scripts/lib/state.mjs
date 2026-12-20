@@ -5849,13 +5849,18 @@ function explainFirst(out, gate, names, typed, graph) {
  * The checkpoint is judged as it stands before the patch, and each answer as
  * one sent in a patch is (`sentPicks`), so a pick it already holds stays.
  *
+ * A block that answers the checkpoint with another option and carries `picks`
+ * beside it is taken apart (`heldAnswerParts`): the picks are recorded as a
+ * picks-only answer's are, and the block without them stays, the checkpoint's
+ * answer, for the fold that takes a plain one (`foldDrivenAnswers`).
+ *
  * A block that cannot be recorded is left as it stands, one warning naming it,
  * and the rest of the write lands; a write about that checkpoint is refused
  * (`concernsHeld`). Returns the checkpoints whose block was left.
  */
 function recordHeldPicks(doc, patch, graphOf, runDir, changed, out, { regress = null, other = false } = {}) {
   const left = new Set();
-  if (!doc.has('workflow') || !doc.text().includes(CHOICES_OPTION)) return left;
+  if (!doc.has('workflow') || ![CHOICES_OPTION, ...CHOICE_KEYS].some(word => doc.text().includes(word))) return left;
   const sent = isPlainObject(patch.orchestrator) ? patch.orchestrator.gate_pending : undefined;
   if (!settledState(typedOf(doc)) && sent !== null) return left;
   const recorded = recordedNodes(doc);
@@ -5874,22 +5879,29 @@ function recordHeldPicks(doc, patch, graphOf, runDir, changed, out, { regress = 
     out.notes.push(...judged.notes);
     out.writeWarnings.push(...judged.writeWarnings);
     out.explain.push(...judged.explain);
-    doc.set(['node_summaries', id], block(id, { ...rest, ...(judged.decisions.length ? { decisions: judged.decisions } : {}) }, 2));
+    const kept = judged.answer === undefined ? rest : { ...rest, answer: judged.answer };
+    doc.set(['node_summaries', id], block(id, { ...kept, ...(judged.decisions.length ? { decisions: judged.decisions } : {}) }, 2));
     if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
   }
   return left;
 }
 
+/** Whether an answer block carries an answer to open choices, beside `option: choices` or another option. */
+function carriesPicks(answer) {
+  return isChoicesAnswer(answer) || (isPlainObject(answer) && CHOICE_KEYS.some(key => Object.hasOwn(answer, key)));
+}
+
 /**
  * A patch that sends a checkpoint's answer to open choices, `answer: {option:
- * choices, picks | ask_first, …}` on a checkpoint's summary, is refused
+ * choices, picks | ask_first, …}` on a checkpoint's summary, or picks beside
+ * another option, is refused
  * `state-choices-answer-in-patch` with nothing written: a driver's answer to
  * them goes into the record one way only, folded into the state file with
  * editor tools and taken by the next write (`recordHeldPicks`).
  */
 function assertNoPatchedPicks(doc, patch) {
   const summaries = isPlainObject(patch.node_summaries) ? patch.node_summaries : {};
-  const sent = Object.keys(summaries).filter(id => isPlainObject(summaries[id]) && isChoicesAnswer(summaries[id].answer));
+  const sent = Object.keys(summaries).filter(id => isPlainObject(summaries[id]) && carriesPicks(summaries[id].answer));
   if (sent.length === 0) return;
   const recorded = recordedNodes(doc);
   const id = sent.find(each => isGateSummary(recorded, each));
@@ -5909,12 +5921,17 @@ function assertNoPatchedPicks(doc, patch) {
  */
 function judgedHeldPicks(typed, id, graphOf, runDir) {
   const summary = typed.node_summaries?.[id];
-  if (!isPlainObject(summary) || !isPlainObject(summary.answer) || oneLine(summary.answer.option) !== CHOICES_OPTION) return null;
+  const parts = isPlainObject(summary) ? heldAnswerParts(summary.answer) : null;
+  if (parts === null) return null;
   const out = { notes: [], writeWarnings: [], explain: [] };
   const graph = graphOf();
   let given = null;
+  // Picks beside another option are judged on the checkpoint as it was asked:
+  // the option that closes it comes in with them.
+  const beside = parts.answer !== undefined;
+  if (beside) typed = asAsked(typed, id);
   try {
-    given = choicesAnswerOf(summary.answer, id, { typed, graph, runDir, ...out });
+    given = choicesAnswerOf(parts.choices, id, { typed, graph, runDir, ...out });
     if (given === null) return null;
     const open = asksStill(typed, id);
     if (!open && given.first.length) throw choiceUnknown(id, given.first[0], `${id} is no longer asked`, []);
@@ -5922,22 +5939,53 @@ function judgedHeldPicks(typed, id, graphOf, runDir) {
     const picks = sentPicks(id, given.items, { typed, gate: true, graph, held, at: null, runDir, notes: out.notes, carried: new Set(given.items) });
     const names = new Set(picks.map(item => item.choice));
     explainFirst(out, id, given.first, typed, graph);
-    return { ...out, decisions: [...held.filter(item => !(isPick(item) && names.has(item.choice))), ...picks] };
+    return { ...out, decisions: [...held.filter(item => !(isPick(item) && names.has(item.choice))), ...picks], ...(beside ? { answer: parts.answer } : {}) };
   } catch (err) {
     if (!(err instanceof Refusal)) throw err;
     // Folded on a checkpoint recorded as ended: its line is the fault, not the answer.
     const status = given !== null && id !== HELD_APPROVAL && !asksStill(typed, id) ? typed.workflow.nodes[id].status : null;
-    return { refusal: { code: err.code, reason: err.reason ?? err.message, status } };
+    return { refusal: { code: err.code, reason: err.reason ?? err.message, status, beside } };
   }
 }
 
+/**
+ * A held answer block in its two parts: `choices`, the answer to open choices
+ * it carries, and `answer`, the checkpoint's own answer beside it. A block
+ * `option: choices` is all choices; one with another option and `picks` is
+ * taken apart, its picks with who answered and when as `option: choices`, the
+ * rest, less the picks, as the checkpoint's answer. `ask_first` beside another
+ * option stays whole, to be refused: an option answers the checkpoint, and a
+ * choice to explain first would leave it asked. Null for a block that carries
+ * no answer to open choices.
+ */
+function heldAnswerParts(block) {
+  if (!isPlainObject(block)) return null;
+  const option = oneLine(block.option);
+  if (option === CHOICES_OPTION || (option !== '' && Object.hasOwn(block, 'ask_first'))) return { choices: block };
+  if (option === '' || !Object.hasOwn(block, 'picks')) return null;
+  const { picks, ...answer } = block;
+  const stamp = Object.fromEntries(Object.entries(answer).filter(([key]) => !['option', 'note', 'mark', 'grants'].includes(key)));
+  return { choices: { option: CHOICES_OPTION, picks, ...stamp }, answer };
+}
+
+/** `typed` with the checkpoint `id` asked again, as it stood when the answer it holds was given. */
+function asAsked(typed, id) {
+  if (id === HELD_APPROVAL || !CLOSED_STATUSES.includes(typed.workflow?.nodes?.[id]?.status)) return typed;
+  const asked = structuredClone(typed);
+  asked.workflow.nodes[id].status = 'pending';
+  return asked;
+}
+
 /** What is wrong with the answer block held at the checkpoint `id`, and the edit that puts it right. */
-function heldPicksText(id, { reason, status }) {
+function heldPicksText(id, { reason, status, beside = false }) {
   const where = `node_summaries.${id}.answer`;
   const then = 'with editor tools, then run write-state --next with {}';
+  const instead = beside
+    ? `take its picks out of ${where} instead, and its choices are asked again`
+    : `take the block out of ${where} instead, and the checkpoint is asked again`;
   return status === null
     ? `the answer to open choices held in ${where} cannot be recorded: ${reason}. Correct that block from the answer the driver sent, `
-      + `and the same answer in gates/${id}${REQUEST_SUFFIX}, ${then}; when the driver sent it so, take the block out of ${where} instead, and the checkpoint is asked again`
+      + `and the same answer in gates/${id}${REQUEST_SUFFIX}, ${then}; when the driver sent it so, ${instead}`
     : `the answer to open choices held in ${where} cannot be recorded: the line workflow.nodes.${id} says status: ${status}, and such an answer leaves the checkpoint open. `
       + `Set that line to status: pending, its attempt and its asked_again each one higher (an absent asked_again is 0), ${then}`;
 }

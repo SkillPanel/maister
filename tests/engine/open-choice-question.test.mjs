@@ -342,3 +342,18 @@ test('on Copilot the checkpoint\'s own brief says what each answer records, as -
   lands(run, patchIn(briefed(run).lines.find(line => line.startsWith('answer "No": '))));
   assert.deepEqual(briefed(run).lines, [], 'the checkpoint\'s own question needs none');
 });
+
+test('going past one open choice speaks of it, and going past several says how many stay open', () => {
+  const checkpoint = on => ({
+    ask: 'Approve?', headline: null, closed: [], review: [], recommended: { option: null, reason: 'a product choice is still open' },
+    options: on.map(id => ({ id, label: id, effect: 'continue', consequence: 'Runs the next step.' })),
+  });
+  const one = { choice: NAME, question: QUESTION, ways: [{ id: 'way-1', way: 'Yes' }, { id: 'way-2', way: 'No' }] };
+  const two = [one, { choice: 'choice-who-may-remove', question: SECOND, ways: [{ id: 'way-1', way: 'Its owner' }, { id: 'way-2', way: 'Anyone' }] }];
+  const pastOf = (on, choices) => choicePicker(checkpoint(on), 'rich', { choices, past: 'CALL --choices=past', explained: 'CALL --choices=explained' })
+    .options.find(option => option.label === 'Go on without choosing').description;
+  assert.equal(pastOf(['approve'], [one]), `Runs the next step. ${LEFT}`);
+  assert.equal(pastOf(['approve'], two), 'Runs the next step. The 2 open choices are recorded as left open by you; a later step that needs one asks you.');
+  assert.equal(pastOf(['approve', 'approve-fast'], [one]), 'Asks which way on next. The choice is then recorded as left open by you.');
+  assert.equal(pastOf(['approve', 'approve-fast'], two), 'Asks which way on next. The 2 open choices are then recorded as left open by you.');
+});

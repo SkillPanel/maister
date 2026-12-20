@@ -159,6 +159,54 @@ test('a choice handed to a later step is asked at the checkpoint that closes tha
   }
 });
 
+test('a choice handed to a checkpoint is asked at the next checkpoint that runs after it, and by none after that', t => {
+  for (const [label, state] of [['No', 'answered'], ['Go on without choosing', 'left-open']]) {
+    const run = scratch(t);
+    const graph = freeze(run, { definition: path.join(WORKFLOWS, 'development.yml'), inputs: { task_description: 'Add a reading queue' } });
+    const byId = new Map(graph.nodes.map(each => [each.id, each]));
+    put(run, 'analysis/gap-analysis.md', documentOf([FORM]));
+    put(run, 'implementation/spec.md', documentOf());
+    const options = {
+      graph, values: { 'gap-analysis': { has_reproducible_defect: false, mockups_needed: false, risk_level: 'low' } }, skipped: ['tdd-red', 'tdd-red-approval', 'ui-mockups', 'mockup-approval'],
+      summaries: { 'gap-analysis': { risks: [{ risk: FORM, tag: 'later', step: 'specification' }] } },
+    };
+    upTo(run, 'gap-approval', options);
+    // The writer keeps a new one open, so this is a run a definition changed under or an older version wrote.
+    const text = stateOf(run);
+    assert.equal(text.match(/step: "?specification"?/g)?.length, 1, text);
+    fs.writeFileSync(run.state, text.replace(/step: "?specification"?/, 'step: gap-approval'));
+    assert.equal(runChoices(readState(run))[0].waits, 'gap-approval');
+    const gap = asked(run, 'gap-approval');
+    assert.ok(!gap.question.includes(QUESTION), gap.question);
+    assert.match(gap.labels[0], /\(Recommended\)$/);
+
+    // Its continue leaves the choice for the next checkpoint, not open at itself.
+    upTo(run, 'specification', options);
+    assert.deepEqual(choicesOf(run), [[QUESTION, 'unanswered']]);
+    assert.equal(runChoices(readState(run))[0].ended, 'gap-approval');
+    assert.deepEqual(choicesAt(readState(run), 'gap-approval', byId), []);
+
+    upTo(run, 'specification-approval', options);
+    const choice = asked(run, 'specification-approval');
+    assert.ok(choice.question.includes(QUESTION), choice.question);
+    assert.ok(marksNothing(choice.labels), choice.labels.join());
+    const request = JSON.parse(call(['gate-brief', `--state=${run.state}`, '--node=specification-approval', '--request']));
+    assert.equal(request.context.checkpoint.recommended.option, null);
+    const printed = lands(run, choice.patchFor(label));
+    assert.deepEqual(choicesOf(run), [[QUESTION, state]]);
+    if (state === 'answered') {
+      assert.match(printed, /^correct: analysis\/gap-analysis\.md — /m);
+      assert.match(call(['node-brief', `--state=${run.state}`, '--node=specification-approval']), /analysis\/gap-analysis\.md/);
+      put(run, 'analysis/gap-analysis.md', documentOf([], [`${QUESTION} No — your answer`]));
+      assert.match(asked(run, 'specification-approval').labels[0], /\(Recommended\)$/);
+    } else assert.equal(readState(run).workflow.nodes['specification-approval'].status, 'completed');
+    upTo(run, 'planning-approval', { graph });
+    const plan = asked(run, 'planning-approval');
+    assert.ok(!plan.question.includes(QUESTION), plan.question);
+    assert.match(plan.labels[0], /\(Recommended\)$/);
+  }
+});
+
 test('a choice the brainstorming document marks is asked at the brainstorming checkpoint, unless the step before it asked it', t => {
   const gate = 'convergence-approval';
   for (const answered of [false, true]) {

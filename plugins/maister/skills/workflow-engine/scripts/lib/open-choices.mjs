@@ -249,9 +249,35 @@ export function closedSteps(doc, gate, byId = new Map()) {
   return order.filter(id => closed.has(id));
 }
 
-/** The unanswered choices the checkpoint `gate` asks: those of the steps it closes (`closedSteps`). */
+/**
+ * The checkpoints that ended before the checkpoint `gate` with no checkpoint
+ * answered between them and it. A choice handed to one of them and not settled
+ * there is asked at `gate`, the next checkpoint after it that runs: no
+ * checkpoint closes another, so `closedSteps` never lists one.
+ */
+function endedCheckpointsBefore(doc, gate) {
+  const nodes = nodesOf(doc);
+  const order = frozenIds(nodes);
+  const gates = order.filter(id => nodes[id]?.kind === 'gate');
+  const before = gate === HELD_APPROVAL ? gates : gates.slice(0, Math.max(gates.indexOf(gate), 0));
+  const ended = [];
+  for (const id of before) {
+    if (nodes[id].status === 'completed') ended.length = 0;
+    if (nodes[id].status === 'completed' || nodes[id].status === 'skipped') ended.push(id);
+  }
+  return ended;
+}
+
+/**
+ * The unanswered choices the checkpoint `gate` asks: those of the steps it
+ * closes (`closedSteps`), and those handed to a checkpoint that ended before it
+ * (`endedCheckpointsBefore`). One handed to `gate` itself is not: its answer
+ * left the choice for the checkpoint after it, even where `gate` closes the
+ * step holding it.
+ */
 export function choicesAt(doc, gate, byId = new Map()) {
-  return unansweredChoices(doc, closedSteps(doc, gate, byId));
+  return unansweredChoices(doc, [...closedSteps(doc, gate, byId), ...endedCheckpointsBefore(doc, gate)])
+    .filter(each => each.ended !== gate);
 }
 
 /**

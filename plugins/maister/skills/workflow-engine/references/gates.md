@@ -879,7 +879,7 @@ With `driver.kind` `cockpit` or `dispatch` the engine does not ask. It suspends,
 order, and the order is the contract:
 
 1. **Every dispatch envelope, ledger and outbox write for the current ready set completes
-   first** — before the request file exists and before the pending marker is set.
+   first**, before the request file exists and the pending marker is set.
 2. `workflow.mjs gate-request --state=<state>` writes `gates/<node>.request.yml` through a
    temp file and a rename, regenerates `gates/index.yml`, and then sets
    `orchestrator.gate_pending` to `{node, request, since}` (plus the optional
@@ -894,24 +894,23 @@ order, and the order is the contract:
    module and the run cannot suspend:** stop with `RUN-FAILED: gate-request-unavailable` —
    never ask in session and never take a default answer.
 3. `GATE-PENDING: <node>`, the line `gate-request` prints last, is the turn's **last** line.
-4. The turn ends. Nothing polls, nothing waits, no session is left idle.
+4. The turn ends. Nothing polls or waits, and no session is left idle.
 
 **A running node suspends on a question set the same way** (`references/in-node-questions.md` § *In-node questions*): the node
 writes its set to the patch file, and `gate-request --node=<node> --patch-file=<the patch file>`
-builds the `kind: question` request from it and suspends on it. The node is `suspended` while
-the operator answers, exactly as a gate is.
+builds the `kind: question` request from it and suspends the node on it, as a gate is.
 
 **Step 1 is the whole mechanism.** While a gate is pending, only the files the answer is
-recorded into can be written, so every write the run needs happens before step 2 — a write
-belonging to a *different* run can be held back too (the cross-run case above). The run is
+recorded into can be written, so every write the run needs happens before step 2; another
+run's write can be held back too (the cross-run case above). The run is
 suspended the moment step 2's marker publishes. **The commit point is `gate_pending` back to
 `null`, and that is written on resume, not here.**
 
 **A sub-run suspends on the same shape**: the child freeze (W2) and the parent's record of the
-link (W3) both complete **before** the write that projects the dashboard and before
-`WAITING-SUBRUN` is printed (`references/sub-runs.md` § *Walk one* and § *Walk two* carry both).
+link (W3) both complete **before** the write that projects the dashboard and the
+`WAITING-SUBRUN` line (`references/sub-runs.md` § *Walk one* and § *Walk two* carry both).
 
-**The `gate-request` verb** derives everything from `--state` and builds the request (*The request and the session that asked*). The marker may carry one more key, `asked_by_session` (*The request and the session that asked*), which readers that do not know it ignore. Its own refusals —
+**The `gate-request` verb** derives everything from `--state` and builds the request (*The request and the session that asked*); readers that do not know the marker's `asked_by_session` ignore it. Its own refusals —
 `gate-request-unavailable`, `gate-request-invalid`, `gate-request-exists`, `gate-request-pending`,
 `gate-unwritable` and `gate-temp-exists` — each have a row in `references/writing-state.md`
 § *When a write is refused*, which says what it means and what to do; print one with
@@ -920,8 +919,8 @@ link (W3) both complete **before** the write that projects the dashboard and bef
 
 **A refusal leaves the run unsuspended.** If anything after the request file refuses, the
 request file this call published is removed and the index regenerated without it, so the same
-call can be re-issued. A re-issue that finds its own identical, still-unanswered request file —
-the shape a kill in that window leaves — adopts it and finishes the marker. A file that is
+call can be re-issued. A re-issue that finds its own identical, still-unanswered request file,
+as a kill in that window leaves it, adopts it and finishes the marker. A file that is
 answered, or that spells a different question, still refuses.
 
 ## Driver-suspended mode — resume
@@ -930,8 +929,8 @@ A driver resumes a run with a first line in one of five shapes — `GATE-ANSWER`
 `STEER`, `RESUME` or `SUB-RUN-DONE` — and **all five end with `at=<timestamp>`**. That stamp is the turn's
 measured time and the only one the engine has: never read a clock of your own or reuse an
 earlier turn's time. Record it as the `at` of the decision the turn writes, on a re-drive and a
-steer no less than on an answer. A line in one of the five shapes with no `at=` is below the
-contract, and since tooling emits these lines it is a defect, not a person: print
+steer as on an answer. A line in one of the five shapes with no `at=` is below the
+contract: tooling emits these lines, so it is a defect, not a person: print
 `RUN-FAILED: prompt-line-unstamped`, write nothing, and leave the run where it was. A first line
 in none of the five shapes is a person's: it gets a report of where the run stands and writes nothing
 (*A first line from a person*, below).
@@ -953,29 +952,29 @@ token's last colon-separated segment** against the run's task-directory basename
 the node's recorded `values.run_id`; a token with no colon is its own last segment.
 
 A malformed line, a `run=` or `node=` that is not this run's, or a `child=` that is not the
-recorded one, all print `SUB-RUN-INVALID: <reason>` and write nothing — the reason names the field
-at fault in that field's own spelling (`references/sub-runs.md` § *The SUB-RUN-INVALID reason vocabulary*); a `node=` that is no longer
+recorded one, all print `SUB-RUN-INVALID: <reason>` and write nothing — the reason names the faulty
+field in its own spelling (`references/sub-runs.md` § *The SUB-RUN-INVALID reason vocabulary*); a `node=` that is no longer
 `waiting` prints `SUB-RUN-ALREADY-DONE` and writes nothing. A missing `at=` falls to the rule
 above.
 
 **The disk wins, always.** `status=` is a hint about why the parent was woken; the child's
-`task.status` is the outcome, and when they disagree the state decides and the line is ignored.
+`task.status` is the outcome, and the line is ignored when they disagree.
 A parent woken `completed` by a child still running stays waiting; a parent woken `failed` by a
-child that completed completes. A re-drive carrying no `SUB-RUN-DONE` at all reaches the same
+child that completed completes. A re-drive carrying no `SUB-RUN-DONE` reaches the same
 waiting node and takes the same path. That path is one call, `subrun-handoff` with `--node` and
 the line's `--at` (`references/sub-runs.md` § *The hand-off verb*): it reads
 the child, adopts it and starts the next child, or says the node still waits.
 
 While the gate is pending a host may deny the engine's shell calls, so the decision is recorded with
 editor tools, on the files this step writes and no others — the one sanctioned exception to
-"never edit state with an editor tool", lasting exactly until the marker is null and ending with
-an immediate re-validation through the writer.
+"never edit state with an editor tool", lasting until the marker is null and ending with an
+immediate re-validation through the writer.
 
 1. Read the request file and the state with read-only tools; those are answered before any
    state is read.
 2. Validate the answer against the request's own option ids. Not one of them → print
    `GATE-INVALID: <reason>`, write nothing, stay suspended. So is the `directions.roles.mark`
-   option with no `mark` block beside it: the reason says the mark is missing.
+   option with no `mark` block beside it: the reason names the missing mark.
 3. `gate_pending` already `null` → print `GATE-ALREADY-ANSWERED`, write nothing. A gate is
    answered once. Still set, and the line's option differs from an `answer` block already in the
    request or from the answer file the fold copies → print `GATE-INVALID: <reason>`, naming both,
@@ -987,10 +986,10 @@ an immediate re-validation through the writer.
    the decision was recorded. Every text value typed into the summary is double-quoted, as the
    writer spells it: `headline: "Approved: continue to close-out."`, and a person's own words
    in the copied answer block keep the quotes the answer file gives them. A plain value holding
-   `: ` is a nested mapping to a YAML parser, which then cannot read the file at all.
+   `: ` is a nested mapping to a YAML parser, which then cannot read the file.
 5. The very next action is the **re-validation write**: `write-state --state=<state> --next` with
    `{}` as the patch file's body (engine § *The invocation contract*), described as
-   re-validating the recorded answer. It is not a no-op: the writer reads
+   re-validating the recorded answer. Not a no-op: the writer reads
    back the file the editor tools wrote, self-checks it and re-publishes it, recording what the
    answer implies — a person's answer its `by: operator` and label, the gate's values, the
    provenance keys and a direction's mark copied from the request's answer block, and under a
@@ -1014,8 +1013,7 @@ part-way through. Stop, tell the person which and what the denial says to do, an
 denied `resume-check` is no reason to look for the answer with other tools. What the denial names wins over the fixed words in this section.
 
 **A question set answered.** A `GATE-ANSWER` for a node that asked a question set is folded
-the same way, with three differences, because the node has not finished — it asked from inside
-its work:
+the same way, with three differences, because the node asked from inside its work:
 
 1. **Validate every question, not one option.** The answer file beside the request
    (`gates/<node>.answer.<operator>.yml`) carries `answer.answers`: each question's id mapped to
@@ -1032,8 +1030,8 @@ its work:
    `gates/<node>.request.yml` in place of its `answer: null`; then the node's `status` back to **`running`** — never
    `completed`; then `gate_pending: null` last. Then the empty-patch re-validation, as in step 5, with `--next`. The node is `running` again, so nothing more is printed.
 3. **Then record the answers through the writer**: send
-   `{"node_summaries": {"<node>": {"answer": <the answer block, whole>}}}`, the block copied
-   from the answer file as it stands. The writer reads the questions from the node's request
+   `{"node_summaries": {"<node>": {"answer": <the answer block, whole>}}}`, the block as the
+   answer file holds it. The writer reads the questions from the node's request
    file and records one `by: operator` decision per question answered, plus one marked
    `rework: true` for a change, dropping a stray `grants` an older driver sent. Compose none
    of it. Then continue the node from what it wrote to disk before it asked.
@@ -1047,8 +1045,10 @@ is required, and a checkpoint with a real option named `choices` is answered by 
 there. Fold it, with editor tools, in this order:
 
 1. **Check:** every name is one of the request's `choices`, every way one it has, `picks` or
-   `ask_first` is not empty, no name is in both, and neither stands beside another option. Else
-   `GATE-INVALID: <reason>`, nothing written.
+   `ask_first` is not empty, no name is in both, and no `ask_first` stands beside another option.
+   Else `GATE-INVALID: <reason>`, nothing written. Fold `picks` beside another option as that
+   option alone, the block whole in both places: the write records the picks and the option as
+   the checkpoint's answer.
 2. The answer block in the request file, in place of its `answer: null`.
 3. The same block, whole, as `node_summaries.<gate>.answer`, every text value quoted.
 4. The gate's line under `workflow.nodes` in one edit: `status: pending`, `attempt` one higher,
@@ -1061,15 +1061,15 @@ any later write does the same, so a session that ends in between loses nothing. 
 lines of *Terminal mode* after a pick, and for `ask_first` one `explain: <question>` line per name
 and one explained `gate-request` call for them all (`explanations` in the patch file), in place of the
 brief. Correct the documents only now: a host may refuse other writes while the marker is set. A choice in neither list
-stays unanswered and is in the next request. A second identical line finds the marker null
-and answers `GATE-ALREADY-ANSWERED`; a re-drive reads `choices_owed`, corrects, then briefs the
+stays unanswered and is in the next request. A second identical line answers
+`GATE-ALREADY-ANSWERED`; a re-drive reads `choices_owed`, corrects, then briefs the
 gate. The revision number and the ceiling of ten revises read `attempt` less `asked_again`, which is
 the writer's and a patch's is dropped. An older driver shows the options with nothing recommended,
 and its plain continue leaves every unanswered choice open.
 
 **`held-approval` answered.** A `GATE-ANSWER` at the closing checkpoint is folded as a gate's
-answer, its status written `completed`. The suspend left the closing node `running`, and a
-running node is never in the ready set, so do not take the ready set first:
+answer, its status written `completed`. The suspend left the closing node `running`, so it is
+not in the ready set: do not take the ready set first:
 - after a continue — the empty-patch re-validation records the approvals — or a stop, carry on
   with the closing node at its close-out step (*Ending a dispatched run*);
 - after a revise, run `gate-revise --node=held-approval` with the note, as *Revising at a gate*
@@ -1106,9 +1106,8 @@ when the run's record is part-way through: its marker is still set, yet the list
 written, `answer-block` and `node-completed`. Go by it: never list
 `gates/`, guess an answer file's name or judge a file again. A file is **usable** when it parses, its
 `answer` block holds `answered_by`, `at` as a UTC stamp and an `option` or `answers`, and that `at` is
-not earlier than the request's `asked_at`. The last condition matters because answer files stay on
-disk: after a revise asks a gate again, the earlier round's file is still there, and it answers a
-question no longer being asked.
+not earlier than the request's `asked_at`: answer files stay on disk, and after a revise asks a gate
+again the earlier round's file answers a question no longer asked.
 
 - **No `gate`:** say *This run is not waiting on an answer, and nothing was recorded. It is driven
   from where it was started: carry on there.* Re-driving a run is its driver's.

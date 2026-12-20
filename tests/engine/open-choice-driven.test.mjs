@@ -156,8 +156,8 @@ const edit = (file, change) => fs.writeFileSync(file, change(fs.readFileSync(fil
 function refusedBefore(request, { option, picks = {}, ask_first: first = [] }) {
   const asked = new Map(request.choices.map(each => [each.choice, each.ways.map(way => way.id)]));
   const names = Object.keys(picks);
-  if (option !== 'choices') return names.length || first.length ? 'beside another option' : null;
-  if (!names.length && !first.length) return 'neither';
+  if (option !== 'choices' && first.length) return 'ask_first beside another option';
+  if (option === 'choices' && !names.length && !first.length) return 'neither';
   if (![...names, ...first].every(name => asked.has(name))) return 'unknown name';
   if (names.some(name => typeof picks[name] === 'string' && !asked.get(name).includes(picks[name]))) return 'unknown way';
   return names.some(name => first.includes(name)) ? 'in both' : null;
@@ -472,7 +472,7 @@ test('a block that breaks its shape is refused with nothing written, and a real 
       [picksBlock(null), 'state-gate-answer-invalid'],
       [picksBlock({}, { ask_first: [] }), 'state-gate-answer-invalid'],
       [picksBlock({ [one]: 'way-1' }, { ask_first: [one] }), 'state-gate-answer-invalid'],
-      [{ ...picksBlock({ [one]: 'way-1' }), option: 'publish-draft' }, 'state-gate-answer-invalid'],
+      [{ ...picksBlock({ [one]: 'way-1' }, { ask_first: [two] }), option: 'publish-draft' }, 'state-gate-answer-invalid'],
       [picksBlock({ [one]: ['way-1'] }), 'state-gate-answer-invalid'],
       [picksBlock({ [one]: 'way-1', [two]: 'way-9' }), 'state-choice-unknown'],
       [picksBlock(null, { ask_first: ['choice-nobody-asked-12345678'] }), 'state-choice-unknown'],
@@ -525,6 +525,48 @@ test('a block that breaks its shape is refused with nothing written, and a real 
   revalidate(engine, picked);
   assert.deepEqual(recorded(picked), [[one, 'way-1', 'Yes']]);
   assert.equal(entryAt(picked).status, 'pending');
+});
+
+test('picks beside another option are taken apart: the picks recorded as picks, the option as the answer, and an unrelated write lands', t => {
+  const engine = suspendingEngine(t);
+  const run = driven(t, engine);
+  const request = suspend(engine, run);
+  const [one, two, three] = namesOf(run);
+  const block = { option: 'publish-draft', picks: { [one]: 'way-1', [two]: { other: 'Its owner' } }, note: 'Ship it.', ...WHO };
+  assert.equal(refusedBefore(request, block), null, 'the session takes it');
+  // Folded as a plain answer is: the block whole in both places, the line ended by its option.
+  for (const step of [2, 3]) STEPS[step](run, block, GATE);
+  statusLine(run, 'completed');
+  STEPS[5](run);
+
+  // The first write after it is about something else: it lands, and records both.
+  const landed = write(engine, run, { node_summaries: { review: { summary: 'Reviewed twice.' } } });
+  assert.doesNotMatch(landed.stderr, /held-answer-unrecorded/);
+  assert.equal(readState(run).node_summaries.review.summary, 'Reviewed twice.');
+  assert.deepEqual(recorded(run), [[one, 'way-1', 'Yes'], [two, undefined, 'Its owner']]);
+  const items = readState(run).node_summaries[GATE].decisions;
+  const answer = items.find(item => Object.hasOwn(item, 'option'));
+  assert.deepEqual([answer.option, answer.by, answer.note, answer.answered_by, answer.at], ['publish-draft', 'operator', 'Ship it.', WHO.answered_by, WHO.at]);
+  assert.ok(!Object.hasOwn(answer, 'picks'));
+  assert.deepEqual(picksAt(readState(run), GATE).map(item => [item.answered_by, item.at]), [[WHO.answered_by, WHO.at], [WHO.answered_by, WHO.at]]);
+  assert.deepEqual(items.filter(item => item.left_open).map(item => item.choice), [three], 'only the choice not picked is left open');
+  assert.ok(!Object.hasOwn(readState(run).node_summaries[GATE], 'answer'), 'the block is gone');
+  assert.equal(entryAt(run).status, 'completed');
+
+  // The re-validation and a later write record nothing twice.
+  const held = readState(run).node_summaries[GATE];
+  revalidate(engine, run);
+  write(engine, run, { node_summaries: { review: { summary: 'Reviewed again.' } } });
+  assert.deepEqual(readState(run).node_summaries[GATE], held);
+
+  // The same block in a patch is no way in.
+  const patched = driven(t, engine);
+  suspend(engine, patched);
+  const before = fs.readFileSync(patched.state, 'utf8');
+  const sent = runScript(engine, ['write-state', `--state=${patched.state}`], { node_summaries: { [GATE]: { answer: block } } });
+  assert.equal(sent.code, 1, sent.stdout);
+  assert.match(sent.stderr, /^state-choices-answer-in-patch: /);
+  assert.equal(fs.readFileSync(patched.state, 'utf8'), before);
 });
 
 /** The three ways a fold goes wrong: the block it leaves, the status its line is given, what the writer calls the fault. */
