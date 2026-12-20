@@ -49,7 +49,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse, isPlainObject } from './state-read.mjs';
-import { TIMESTAMP, dashboardUrl, documentsOfRun, htmlOutput, legacyMirrorWarning, projectRootOf, projectRun, refreshViewer } from './state.mjs';
+import { TIMESTAMP, dashboardUrl, documentsOfRun, heldPicksFault, htmlOutput, legacyMirrorWarning, projectRootOf, projectRun, refreshViewer } from './state.mjs';
 import { drawRunPages } from './pages.mjs';
 import { stamp } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
@@ -256,7 +256,10 @@ export function resumeCheck({ state }) {
   // A revise of the gate whose answer sits unfolded is run once that answer is written flat.
   const reviseUnfolded = unfolded !== null && revision?.applied === false && revision.gate === unfolded.gate && revision.option === unfolded.option;
   const owed = RUN_ENDED.has(task.status) ? [] : correctionsOwed(doc, dir);
+  const unrecorded = RUN_ENDED.has(task.status) ? [] : Object.keys(isPlainObject(doc.node_summaries) ? doc.node_summaries : {})
+    .map(id => heldPicksFault(doc, id, dir)).filter(fault => fault !== null);
   const next = [
+    ...unrecorded.map(fault => `before anything else, ${fault}`),
     ...owed.map(each => each.line),
     ...(unfolded === null ? [] : [`the answer at ${unfolded.gate} is not recorded: write node_summaries.${unfolded.gate} flat through write-state — `
       + `{"answer": "${unfolded.option}", "answered_by": ..., "at": ..., "via": ...} from its answer block — `

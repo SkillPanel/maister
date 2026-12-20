@@ -22,9 +22,9 @@
 
 import { choiceKey, choiceName, decisionOf, isChangeRecord, isEarlierAnswer, oneLine, questionShown, riskOf } from './items.mjs';
 import { readDocument } from './document-opening.mjs';
-import { areasProducer } from './decision-areas.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
 import { closingCandidates } from './gate-brief.mjs';
+import { EXPLAINING } from './checkpoint.mjs';
 import { CHOICES_OPTION } from './interface-shapes.mjs';
 
 function isMap(value) {
@@ -174,11 +174,15 @@ export function knownChoices(doc) {
   return new Map([...worded, ...own]);
 }
 
-/** The step a choice read `later` still waits for, or null when that step has ended, so nothing will settle it. */
+/**
+ * The step a choice read `later` was handed to: `{waits}` while it is still to
+ * settle it, `{ended}` once it has finished or been skipped, so nothing will;
+ * empty for any other choice.
+ */
 function awaited(read, nodes) {
-  if (read.tag !== 'later' || !Object.hasOwn(nodes, read.step)) return null;
+  if (read.tag !== 'later' || !Object.hasOwn(nodes, read.step)) return {};
   const status = nodes[read.step]?.status ?? 'pending';
-  return status === 'completed' || status === 'skipped' ? null : read.step;
+  return status === 'completed' || status === 'skipped' ? { ended: read.step } : { waits: read.step };
 }
 
 /**
@@ -187,6 +191,7 @@ function awaited(read, nodes) {
  *   `question`, `ways`  as the last step holding it words them;
  *   `state`     `unanswered`, `left-open` or `answered`;
  *   `waits`     the step still to run that settles an unanswered one, when it names one;
+ *   `ended`     the step an unanswered one was handed to, when that step ended without settling it;
  *   `answer`, `way`  what a person chose, `way` absent for their own words;
  *   `at`, `item`  the checkpoint or step that holds the answer or the left-open record, and that record;
  *   `node`      the step that raised it, and `nodes` every step holding it;
@@ -207,27 +212,29 @@ export function runChoices(doc) {
   const settle = settlements(doc);
   return [...found].map(([choice, { node, nodes: holders, read, questions }]) => {
     const settled = settle(choice, questions, read.ways);
-    const waits = settled === null ? awaited(read, nodes) : null;
     return {
-      choice, question: read.risk, ways: read.ways, state: 'unanswered', ...(waits === null ? {} : { waits }), ...settled,
+      choice, question: read.risk, ways: read.ways, state: 'unanswered', ...(settled ?? awaited(read, nodes)),
       node, nodes: [...new Set(holders)], names: [...new Set([choice, ...questions.map(choiceName)])],
     };
   });
 }
 
-/** The choices the steps `steps` hold that a person still has to answer, in the order raised. */
+/**
+ * The choices a person still has to answer that the steps `steps` hold, or that
+ * were handed to one of them and not settled there, in the order raised.
+ */
 export function unansweredChoices(doc, steps) {
   const ids = new Set(steps);
-  return runChoices(doc).filter(each => each.state === 'unanswered' && each.waits === undefined && each.nodes.some(id => ids.has(id)));
+  return runChoices(doc).filter(each => each.state === 'unanswered' && each.waits === undefined && (ids.has(each.ended) || each.nodes.some(id => ids.has(id))));
 }
 
 /**
  * The steps the checkpoint `gate` closes: those that finished just before it and
  * everything behind them back to the checkpoint before (`closingCandidates`),
  * and for the closing checkpoint every step since the last one answered. `byId`
- * holds the resolved definition's nodes, when the caller has them; with them, a
- * step whose decision areas a later one of these steps asked is left out, since
- * that later step speaks for what is still open.
+ * holds the resolved definition's nodes, when the caller has them. A step whose
+ * decision areas a later one of these steps asked is among them: a choice that
+ * step asked has its answer on record, and one it did not ask is still open.
  */
 export function closedSteps(doc, gate, byId = new Map()) {
   const nodes = nodesOf(doc);
@@ -238,8 +245,7 @@ export function closedSteps(doc, gate, byId = new Map()) {
     return order.slice(order.indexOf(answered) + 1).filter(id => !isGate(id) && (nodes[id]?.status ?? 'pending') !== 'pending');
   }
   const { direct, stretch } = closingCandidates(nodes, byId, gate);
-  const spoken = new Set(direct.filter(id => nodes[id]?.status !== 'skipped').map(id => areasProducer(byId.get(id))).filter(Boolean));
-  const closed = new Set([...direct, ...stretch.filter(id => !spoken.has(id))]);
+  const closed = new Set([...direct, ...stretch]);
   return order.filter(id => closed.has(id));
 }
 
@@ -302,7 +308,7 @@ export function explainLines(choices, { target, patchFile }) {
   const texts = choices.map(each => `"${each.choice}": "<what each way changes and for whom, and what the document says, in a few plain sentences>"`);
   return [
     ...choices.map(each => `explain: ${questionShown(each.question)}`),
-    `then: write {"explanations": {${texts.join(', ')}}} to ${patchFile}, then run gate-request ${target} --choices=explained --patch-file=${patchFile}`,
+    `then: write {"explanations": {${texts.join(', ')}}} to ${patchFile} — ${EXPLAINING}, then run gate-request ${target} --choices=explained --patch-file=${patchFile}`,
   ];
 }
 

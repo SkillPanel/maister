@@ -521,6 +521,101 @@ test('a block that breaks its shape is refused with nothing written, and a real 
   assert.equal(entryAt(picked).status, 'pending');
 });
 
+/** The three ways a fold goes wrong: the block it leaves, the status its line is given, what the writer calls the fault. */
+const FAULTS = [
+  ['a name nobody asked', ([one]) => picksBlock({ [one]: 'way-1', 'choice-nobody-asked-12345678': 'way-1' }), null, /asks no such choice/],
+  ['a way the choice has not', ([one]) => picksBlock({ [one]: 'way-9' }), null, /has no way "way-9"/],
+  ['the checkpoint completed', ([one]) => picksBlock({ [one]: 'way-1' }), 'completed', new RegExp(`workflow\\.nodes\\.${GATE} says status: completed.*status: pending`)],
+  ['the checkpoint completed, with only a question', ([one]) => picksBlock(null, { ask_first: [one] }), 'completed', new RegExp(`workflow\\.nodes\\.${GATE} says status: completed.*status: pending`)],
+];
+
+const statusLine = (run, status) => edit(run.state, text => text.replace(new RegExp(`^( {4}${GATE}: \\{.*status: )\\w+`, 'm'), `$1${status}`));
+
+for (const [name, blockOf, status, fault] of FAULTS) {
+  test(`a wrongly folded answer stops only writes about its checkpoint: ${name}`, t => {
+    const engine = suspendingEngine(t);
+    const run = driven(t, engine);
+    suspend(engine, run);
+    const held = `node_summaries.${GATE}.answer`;
+    const names = namesOf(run);
+    const bad = blockOf(names);
+    for (const step of [2, 3, 4]) STEPS[step](run, bad, GATE);
+    if (status !== null) statusLine(run, status);
+    STEPS[5](run);
+    const refused = patch => {
+      const before = fs.readFileSync(run.state, 'utf8');
+      const result = runScript(engine, ['write-state', `--state=${run.state}`, '--next'], patch);
+      assert.equal(result.code, 1, result.stdout);
+      assert.match(result.stderr, /^state-choice-unknown: /);
+      assert.ok(result.stderr.includes(held), result.stderr);
+      assert.match(result.stderr, fault);
+      assert.equal(fs.readFileSync(run.state, 'utf8'), before);
+    };
+    // The write that closes the fold, one about the checkpoint, one that would go past it, and the one that ends the run.
+    refused({});
+    refused({ node_summaries: { [GATE]: { summary: 'Asked.' } } });
+    refused({ nodes: { publish: { status: 'running' } } });
+    refused({ task: { status: 'completed' } });
+
+    // A write about something else lands, says so once, and takes nothing for an answer.
+    const summary = readState(run).node_summaries[GATE];
+    const landed = write(engine, run, { node_summaries: { review: { summary: 'Reviewed twice.' } } });
+    assert.equal(readState(run).node_summaries.review.summary, 'Reviewed twice.');
+    const warned = landed.stderr.split('\n').filter(line => line.startsWith(`warning: held-answer-unrecorded:${GATE} `));
+    assert.equal(warned.length, 1, landed.stderr);
+    assert.ok(warned[0].includes(held));
+    assert.match(warned[0], fault);
+    assert.deepEqual(readState(run).node_summaries[GATE], summary);
+
+    const { next } = JSON.parse(call(engine, ['resume-check', `--state=${run.state}`]).stdout);
+    assert.ok(next.startsWith('before anything else, ') && next.includes(held), next);
+    assert.match(next, fault);
+    assert.ok(!next.includes('flat through write-state'), next);
+
+    if (status === null) {
+      const brief = runScript(engine, ['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--request']);
+      assert.equal(brief.code, 1);
+      assert.match(brief.stderr, /^gate-brief-not-askable: /);
+      assert.ok(brief.stderr.includes(held) && fault.test(brief.stderr), brief.stderr);
+      assert.ok(!brief.stderr.includes("as the patch file's body"), 'it does not send the session back to the write that fails');
+    }
+
+    // Put right as the message says, the same write records it and the checkpoint is asked again.
+    if (status === null) {
+      STEPS[2](run, picksBlock({ [names[0]]: 'way-1' }), GATE);
+      STEPS[3](run, picksBlock({ [names[0]]: 'way-1' }), GATE);
+    } else statusLine(run, 'pending');
+    revalidate(engine, run);
+    assert.deepEqual(recorded(run), bad.ask_first ? [] : [[names[0], 'way-1', 'Yes']]);
+    assert.ok(!Object.hasOwn(readState(run).node_summaries[GATE], 'answer'));
+    assert.equal(suspend(engine, run).choices.length, bad.ask_first ? 3 : 2);
+  });
+}
+
+test('a patch with the answer its request holds is taken in place of a held block that cannot be recorded, and a block taken out leaves the checkpoint asked', t => {
+  const engine = suspendingEngine(t);
+  const run = driven(t, engine);
+  suspend(engine, run);
+  const [one] = namesOf(run);
+  const right = picksBlock({ [one]: 'way-1' });
+  STEPS[2](run, right, GATE);
+  for (const step of [3, 4, 5]) STEPS[step](run, picksBlock({ [one]: 'way-9' }), GATE);
+  // Another answer than the request's is still no answer of the driver's.
+  const other = runScript(engine, ['write-state', `--state=${run.state}`], { node_summaries: { [GATE]: { answer: picksBlock({ [one]: 'way-2' }) } } });
+  assert.match(other.stderr, /^state-choice-unknown: .*driver asks it/);
+  const taken = write(engine, run, { node_summaries: { [GATE]: { answer: right } } });
+  assert.doesNotMatch(taken.stderr, /held-answer-unrecorded/);
+  assert.deepEqual(recorded(run), [[one, 'way-1', 'Yes']]);
+  assert.ok(!Object.hasOwn(readState(run).node_summaries[GATE], 'answer'));
+
+  const out = driven(t, engine);
+  suspend(engine, out);
+  for (const step of [2, 3, 4, 5]) STEPS[step](out, picksBlock({ [one]: 'way-9' }), GATE);
+  edit(out.state, text => text.replace(new RegExp(`(\\n {2}${GATE}:)\\n {4}answer:\\n(?: {6}.*\\n)*`), '$1 {}\n'));
+  revalidate(engine, out);
+  assert.equal(suspend(engine, out).choices.length, 3);
+});
+
 test('a session started again finds the correction a pick owes, and the brief says it before the next request', t => {
   const engine = suspendingEngine(t);
   const run = driven(t, engine);

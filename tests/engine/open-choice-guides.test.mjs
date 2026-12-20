@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE, ENGINE_DIR, run } from '../helpers.mjs';
+import { explainLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 import { PRINT_MAX } from '../../plugins/maister/skills/workflow-engine/scripts/lib/reference.mjs';
 
 // The engine's guides say how an open product choice works: where it is
@@ -103,4 +104,14 @@ test('the in-step rule: a step that needs a choice left open asks it under its n
   assert.match(rule, /settles nothing by itself/);
   assert.match(rule, /takes the marked line out/);
   assert.match(rule, /`chosen:` and `correct:` lines/);
+});
+
+test('whoever explains a choice says where the document leans and recommends nothing: the guide and the printed line of a driver\'s request', () => {
+  const rule = 'say which way the document leans to when it says so, and recommend none of your own';
+  const text = folded(fs.readFileSync(GATES, 'utf8'));
+  const passage = text.slice(text.indexOf('**A choice asked first.**'), text.indexOf('When the question comes with no options'));
+  assert.ok(passage.includes(rule), passage);
+  const lines = explainLines([{ choice: 'choice-a', question: 'Keep it?' }], { target: '--state=s --node=n', patchFile: 'p' });
+  assert.equal(lines.length, 2);
+  assert.ok(lines[1].includes(rule), lines[1]);
 });

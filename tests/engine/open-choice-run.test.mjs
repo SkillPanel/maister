@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 
 import { ENGINE, ENGINE_DIR, FIXTURES, agyEngine, codexEngine, delegating, freeze, landedRequest, opencodeEngine, readState, run as runScript, scratch, sibling, suspendingEngine, variantRoot } from '../helpers.mjs';
 import { refreshIndex } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-index.mjs';
-import { picksAt, runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
+import { choicesAt, picksAt, runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 
 // Whole runs over an open product choice, on the workflows as shipped: from the
 // document that marks it to the approval that follows its answer, in a terminal
@@ -119,6 +119,72 @@ test('a development run in a terminal: two choices marked in the specification, 
   assert.ok(!plan.question.includes(SECOND) && !plan.question.includes(QUESTION), plan.question);
   assert.match(plan.labels[0], /\(Recommended\)$/);
   assert.deepEqual(choicesOf(run), [[QUESTION, 'answered'], [SECOND, 'left-open']]);
+});
+
+/** A development run whose gap analysis hands its choice to the specification. */
+function handedOn(t) {
+  const run = scratch(t);
+  const graph = freeze(run, { definition: path.join(WORKFLOWS, 'development.yml'), inputs: { task_description: 'Add a reading queue' } });
+  put(run, 'implementation/spec.md', documentOf());
+  const options = {
+    graph, values: { 'gap-analysis': { has_reproducible_defect: false, mockups_needed: false, risk_level: 'low' } }, skipped: ['tdd-red', 'tdd-red-approval', 'ui-mockups', 'mockup-approval'],
+    summaries: { 'gap-analysis': { risks: [{ risk: FORM, tag: 'later', step: 'specification' }] } },
+  };
+  return { run, graph, options };
+}
+
+test('a choice handed to a later step is asked at the checkpoint that closes that step when it ended without an answer, and not before', t => {
+  for (const [label, state] of [['No', 'answered'], ['Go on without choosing', 'left-open']]) {
+    const { run, graph, options } = handedOn(t);
+    upTo(run, 'specification', options);
+    assert.equal(runChoices(readState(run))[0].waits, 'specification');
+    const earlier = graph.nodes.slice(0, graph.nodes.findIndex(each => each.id === 'specification')).filter(each => each.type === 'gate');
+    for (const gate of earlier) assert.deepEqual(choicesAt(readState(run), gate.id, new Map(graph.nodes.map(each => [each.id, each]))), [], gate.id);
+
+    upTo(run, 'specification-approval', options);
+    const choice = asked(run, 'specification-approval');
+    assert.ok(choice.question.includes(QUESTION), choice.question);
+    assert.deepEqual(choice.labels, ['Yes', 'No', 'Ask me first', 'Go on without choosing']);
+    const request = JSON.parse(call(['gate-brief', `--state=${run.state}`, '--node=specification-approval', '--request']));
+    assert.equal(request.context.checkpoint.recommended.option, null);
+    assert.ok(request.options.every(option => !option.recommended));
+    lands(run, choice.patchFor(label));
+    assert.deepEqual(choicesOf(run), [[QUESTION, state]]);
+    if (state === 'answered') assert.match(asked(run, 'specification-approval').labels[0], /\(Recommended\)$/);
+    else assert.equal(readState(run).workflow.nodes['specification-approval'].status, 'completed');
+    upTo(run, 'planning-approval', { graph });
+    const plan = asked(run, 'planning-approval');
+    assert.ok(!plan.question.includes(QUESTION), plan.question);
+    assert.match(plan.labels[0], /\(Recommended\)$/);
+  }
+});
+
+test('a choice the brainstorming document marks is asked at the brainstorming checkpoint, unless the step before it asked it', t => {
+  const gate = 'convergence-approval';
+  for (const answered of [false, true]) {
+    const run = scratch(t, { type: 'research' });
+    const graph = freeze(run, { definition: path.join(WORKFLOWS, 'research.yml'), inputs: { question: 'What should a reading queue do?', brainstorm: 'yes' } });
+    put(run, 'outputs/solution-exploration.md', documentOf([FORM]));
+    upTo(run, gate, {
+      graph, values: { 'research-foundation': { confidence_level: 'high', conclusions: 'A queue' } },
+      summaries: {
+        'solution-generation': { risks: ['open: Few readers were asked. → ask more'] },
+        ...(answered ? { 'solution-convergence': { decisions: [{ question_id: 'convergence-decisions-lent', question: QUESTION, answer: 'No', by: 'operator' }] } } : {}),
+      },
+    });
+    assert.deepEqual(choicesOf(run), [[QUESTION, answered ? 'answered' : 'unanswered']]);
+    const first = asked(run, gate);
+    assert.equal(first.labels.some(label => /\(Recommended\)$/.test(label)), answered, first.labels.join());
+    if (!answered) {
+      assert.ok(first.question.includes(QUESTION), first.question);
+      const printed = lands(run, first.patchFor('Yes'));
+      assert.match(printed, /^correct: outputs\/solution-exploration\.md — /m);
+      put(run, 'outputs/solution-exploration.md', documentOf([], [`${QUESTION} Yes — your answer`]));
+      assert.ok(asked(run, gate).labels.some(label => /\(Recommended\)$/.test(label)));
+    }
+    // An ordinary risk written before the areas were asked is still not raised.
+    assert.ok(!JSON.stringify(JSON.parse(call(['gate-brief', `--state=${run.state}`, `--node=${gate}`, '--checkpoint'])).risks.open).includes('Few readers'));
+  }
 });
 
 const WHO = { answered_by: 'dana', at: '2026-01-05T09:05:00Z', via: 'cockpit' };

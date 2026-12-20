@@ -1923,7 +1923,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   assertConfigContinueKept(doc, patch, regress);
   // What a session folded of a driver's answer to open choices is recorded
   // before the patch lands, so the patch is judged on a run that holds it.
-  recordHeldPicks(doc, patch, graphOf, runDir, changed, out);
+  const unrecorded = recordHeldPicks(doc, patch, graphOf, runDir, changed, out, { regress, other: moveBase !== null || taskGroups !== null || requirementResults !== null });
   // Each gate answer the patch sends, as the run held it before this write:
   // what tells a newly recorded continue from one re-sent (`approveHeld`).
   const answering = answeringIds(patch);
@@ -1979,7 +1979,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   let typed = null;
   const typedNow = () => (typed ??= typedOf(doc));
   // The gates this write judges, read once for the two passes that care.
-  const { judged, fresh, closing } = judgedGates(answering, typedNow, runDir, answeredBefore);
+  const { judged, fresh, closing } = judgedGates(answering, typedNow, runDir, answeredBefore, unrecorded);
   // Before anything records, approves or triages a gate's answer, so a write
   // that needs a person's answer is refused before any of them names it.
   if (out.evidence !== null) {
@@ -5772,9 +5772,9 @@ function earlierRevisions(doc, gate, decisions) {
 function choicesAnswerOf(block, gate, { typed, graph, runDir, notes, writeWarnings = [] }) {
   if (!isPlainObject(block)) return null;
   const option = typeof block.option === 'string' ? block.option.trim() : '';
-  const refuse = reason => new Refusal('state-gate-answer-invalid',
+  const refuse = reason => Object.assign(new Refusal('state-gate-answer-invalid',
     `the answer recorded for ${gate} does not answer its open choices: ${reason}. Nothing was written. Such an answer is `
-    + '{"option": "choices"} with "picks", a choice\'s name to a way\'s id or to {"other": <the person\'s own words>}, or "ask_first", a list of names, or both');
+    + '{"option": "choices"} with "picks", a choice\'s name to a way\'s id or to {"other": <the person\'s own words>}, or "ask_first", a list of names, or both'), { reason });
   if (!isChoicesAnswer(block)) {
     const stray = CHOICE_KEYS.filter(key => Object.hasOwn(block, key));
     if (stray.length) throw refuse(`it carries ${stray.join(' and ')} beside the option ${JSON.stringify(block.option ?? null)}`);
@@ -5855,27 +5855,122 @@ function explainFirst(out, gate, names, typed, graph) {
  * stands the fold is not done, and the block waits for the pass that ends it.
  * The checkpoint is judged as it stands before the patch, and each answer as
  * one sent in a patch is (`sentPicks`), so a pick it already holds stays.
+ *
+ * A block that cannot be recorded is left as it stands, one warning naming it,
+ * and the rest of the write lands; a write about that checkpoint is refused
+ * (`concernsHeld`), unless it carries such an answer itself, which is judged in
+ * the held block's place. Returns the checkpoints whose block was left.
  */
-function recordHeldPicks(doc, patch, graphOf, runDir, changed, out) {
-  if (!doc.has('workflow') || !doc.text().includes(CHOICES_OPTION)) return;
+function recordHeldPicks(doc, patch, graphOf, runDir, changed, out, { regress = null, other = false } = {}) {
+  const left = new Set();
+  if (!doc.has('workflow') || !doc.text().includes(CHOICES_OPTION)) return left;
   const sent = isPlainObject(patch.orchestrator) ? patch.orchestrator.gate_pending : undefined;
-  if (!settledState(typedOf(doc)) && sent !== null) return;
+  if (!settledState(typedOf(doc)) && sent !== null) return left;
   const recorded = recordedNodes(doc);
   for (const id of Object.keys(typedOf(doc).node_summaries ?? {}).filter(key => isGateSummary(recorded, key))) {
     const typed = typedOf(doc);
-    const summary = typed.node_summaries[id];
-    if (!isPlainObject(summary) || !isPlainObject(summary.answer) || oneLine(summary.answer.option) !== CHOICES_OPTION) continue;
-    const graph = graphOf();
-    const given = choicesAnswerOf(summary.answer, id, { typed, graph, runDir, notes: out.notes, writeWarnings: out.writeWarnings });
-    if (given === null) continue;
-    const { answer: _block, ...rest } = summary;
+    const judged = judgedHeldPicks(typed, id, graphOf, runDir);
+    if (judged === null) continue;
+    const { answer: _block, ...rest } = typed.node_summaries[id];
+    if (judged.refusal) {
+      if (isChoicesAnswer(patch.node_summaries?.[id]?.answer)) {
+        doc.set(['node_summaries', id], block(id, rest, 2));
+        continue;
+      }
+      const why = heldPicksText(id, judged.refusal);
+      if (concernsHeld(id, { patch, typed, graphOf, regress, other })) throw new Refusal(judged.refusal.code, `${why}. Nothing was written`);
+      out.writeWarnings.push(`held-answer-unrecorded:${id} — ${why}. The rest of this write landed`);
+      left.add(id);
+      continue;
+    }
+    out.notes.push(...judged.notes);
+    out.writeWarnings.push(...judged.writeWarnings);
+    out.explain.push(...judged.explain);
+    doc.set(['node_summaries', id], block(id, { ...rest, ...(judged.decisions.length ? { decisions: judged.decisions } : {}) }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+  }
+  return left;
+}
+
+/**
+ * The block of answers to open choices the checkpoint `id` holds, judged and
+ * nothing written: null when it holds none, `{refusal}` when it cannot be
+ * recorded, else the `decisions` it makes and what the write says of them.
+ */
+function judgedHeldPicks(typed, id, graphOf, runDir) {
+  const summary = typed.node_summaries?.[id];
+  if (!isPlainObject(summary) || !isPlainObject(summary.answer) || oneLine(summary.answer.option) !== CHOICES_OPTION) return null;
+  const out = { notes: [], writeWarnings: [], explain: [] };
+  const graph = graphOf();
+  let given = null;
+  try {
+    given = choicesAnswerOf(summary.answer, id, { typed, graph, runDir, ...out });
+    if (given === null) return null;
+    const open = asksStill(typed, id);
+    if (!open && given.first.length) throw choiceUnknown(id, given.first[0], `${id} is no longer asked`, []);
     const held = Array.isArray(summary.decisions) ? summary.decisions : [];
     const picks = sentPicks(id, given.items, { typed, gate: true, graph, held, at: null, runDir, notes: out.notes, carried: new Set(given.items) });
     const names = new Set(picks.map(item => item.choice));
-    const decisions = [...held.filter(item => !(isPick(item) && names.has(item.choice))), ...picks];
-    doc.set(['node_summaries', id], block(id, { ...rest, ...(decisions.length ? { decisions } : {}) }, 2));
-    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
-    explainFirst(out, id, given.first, typedOf(doc), graph);
+    explainFirst(out, id, given.first, typed, graph);
+    return { ...out, decisions: [...held.filter(item => !(isPick(item) && names.has(item.choice))), ...picks] };
+  } catch (err) {
+    if (!(err instanceof Refusal)) throw err;
+    // Folded on a checkpoint recorded as ended: its line is the fault, not the answer.
+    const status = given !== null && id !== HELD_APPROVAL && !asksStill(typed, id) ? typed.workflow.nodes[id].status : null;
+    return { refusal: { code: err.code, reason: err.reason ?? err.message, status } };
+  }
+}
+
+/** What is wrong with the answer block held at the checkpoint `id`, and the edit that puts it right. */
+function heldPicksText(id, { reason, status }) {
+  const where = `node_summaries.${id}.answer`;
+  const then = 'with editor tools, then run write-state --next with {}';
+  return status === null
+    ? `the answer to open choices held in ${where} cannot be recorded: ${reason}. Correct that block from the answer the driver sent, `
+      + `and the same answer in gates/${id}${REQUEST_SUFFIX}, ${then}; when the driver sent it so, take the block out of ${where} instead, and the checkpoint is asked again`
+    : `the answer to open choices held in ${where} cannot be recorded: the line workflow.nodes.${id} says status: ${status}, and such an answer leaves the checkpoint open. `
+      + `Set that line to status: pending, its attempt and its asked_again each one higher (an absent asked_again is 0), ${then}`;
+}
+
+/**
+ * Whether a write is about the checkpoint `id`, whose held answer cannot be
+ * recorded: it names the checkpoint, ends the wait on its request, carries
+ * nothing at all (the write that closes a fold), moves a step that waits on
+ * the checkpoint, which would go past it unanswered, or ends the run, which
+ * would leave the answer unrecorded for good. `other` says the write carries
+ * something beside its patch.
+ */
+function concernsHeld(id, { patch, typed, graphOf, regress, other }) {
+  if (Object.keys(patch).length === 0 && !other) return true;
+  if (isPlainObject(patch.task) && patch.task.status === 'completed') return true;
+  if (regress?.has(id) || [patch.nodes, patch.node_summaries].some(each => isPlainObject(each) && Object.hasOwn(each, id))) return true;
+  if (isPlainObject(patch.orchestrator) && patch.orchestrator.gate_pending === null) return true;
+  const moved = Object.keys(patch.nodes ?? {}).filter(node => !['pending', 'failed', 'stopped', undefined].includes(patch.nodes[node]?.status));
+  if (moved.length === 0) return false;
+  const nodes = typed.workflow?.nodes ?? {};
+  const needsOf = node => nodes[node]?.needs ?? graphOf()?.nodes.find(each => each.id === node)?.needs;
+  const waits = (node, seen = new Set()) => {
+    if (node === id) return true;
+    if (seen.has(node)) return false;
+    seen.add(node);
+    const needs = needsOf(node);
+    return Array.isArray(needs) && needs.some(need => waits(String(need), seen));
+  };
+  return moved.some(node => waits(node));
+}
+
+/**
+ * Why the answer to its open choices that the checkpoint `id` holds cannot be
+ * recorded, and how it is put right, or null when it holds none or one the next
+ * write records. Reads only and never throws.
+ */
+export function heldPicksFault(typed, id, runDir) {
+  if (isPlainObject(typed.orchestrator?.gate_pending) || !isPlainObject(typed.workflow) || !isGateSummary(typed.workflow.nodes ?? {}, id)) return null;
+  try {
+    const refusal = judgedHeldPicks(typed, id, () => provenGraph(typed.workflow, runDir).graph ?? null, runDir)?.refusal;
+    return refusal ? heldPicksText(id, refusal) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -8277,10 +8372,11 @@ function judgeGates(doc, typedNow, judgedIds, changed, writeWarnings, runDir = n
  * judged, and records nothing new.
  *
  * A row whose request was answered with open choices closes with no answer to
- * its gate, which is asked again: it is none of the three.
+ * its gate, which is asked again: it is none of the three. Nor is a gate of
+ * `unrecorded`, whose held answer could not be recorded (`recordHeldPicks`).
  */
-function judgedGates(answering, typedNow, runDir, answeredBefore = new Map()) {
-  let closing = runDir === null ? [] : closingRows(runDir).filter(id => !isChoicesAnswer(requestAnswer(runDir, id)));
+function judgedGates(answering, typedNow, runDir, answeredBefore = new Map(), unrecorded = new Set()) {
+  let closing = runDir === null ? [] : closingRows(runDir).filter(id => !unrecorded.has(id) && !isChoicesAnswer(requestAnswer(runDir, id)));
   if (answering.length === 0 && closing.length === 0) return { judged: new Set(), fresh: new Set(), closing: [] };
   if (closing.length > 0 && !settledState(typedNow())) closing = [];
   const summaries = isPlainObject(typedNow().node_summaries) ? typedNow().node_summaries : {};
@@ -8747,13 +8843,15 @@ function rerunBy(typed, gate, option) {
   return held.find(each => each.id === option)?.reruns ?? null;
 }
 
-/** The refusal of an answer to an open choice that `gate` cannot take, naming the choices it asks. */
+/** The refusal of an answer to an open choice that `gate` cannot take, naming the choices it asks; its `reason` is why alone. */
 function choiceUnknown(gate, name, why, open) {
   const asked = open.map(each => `${each.choice} ("${questionShown(each.question)}": ${each.ways.map(({ id, way }) => `${id} "${way}"`).join(', ')})`);
-  return new Refusal('state-choice-unknown',
+  const there = asked.length ? `Open there: ${asked.join('; ')}` : 'No choice is open there';
+  return Object.assign(new Refusal('state-choice-unknown',
     `this write answers the choice ${JSON.stringify(name)} at ${gate}, but ${why}. Nothing was written. `
-    + `${asked.length ? `Open there: ${asked.join('; ')}` : 'No choice is open there'}. An answer is one item sent while the checkpoint is open, with no status: `
-    + '{"choice": <its name>, "way": <the id of the way chosen>}, or "words" with the person\'s own in place of "way"');
+    + `${there}. An answer is one item sent while the checkpoint is open, with no status: `
+    + '{"choice": <its name>, "way": <the id of the way chosen>}, or "words" with the person\'s own in place of "way"'),
+  { reason: `it answers the choice ${JSON.stringify(name)}, but ${why}. ${there}` });
 }
 
 /**

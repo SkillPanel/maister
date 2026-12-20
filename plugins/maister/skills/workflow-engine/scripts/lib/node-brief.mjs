@@ -185,7 +185,7 @@ import { preparedKinds } from './gate-preparation.mjs';
 import { attemptOf, companionsOfRun, documentsOfRun, explainerState, frozenAlwaysAsk, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
 import { autoContinued, configContinueLine, continuedByDefault, defaultContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
-import { closedSteps, correctLine, documentsToCorrect, owedCorrections, stillOpenWords } from './open-choices.mjs';
+import { closedSteps, correctLine, documentsToCorrect, owedCorrections, runChoices, stillOpenWords } from './open-choices.mjs';
 import { withStageGuards } from './stages.mjs';
 import { explainerLine } from './run-context.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -688,21 +688,30 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title, d
 
 const byIdOf = nodes => new Map(nodes.map(entry => [entry.id, entry]));
 
-/** The documents of the steps `node` closes that still call an answered choice open, each once. */
+/**
+ * The steps whose documents are corrected before the checkpoint `node` goes on:
+ * those it closes, and those holding a choice answered at it, which a step
+ * before an earlier checkpoint may have handed on.
+ */
+function correctedBefore(doc, node, byId) {
+  return [...closedSteps(doc, node, byId), ...runChoices(doc).filter(each => each.at === node).flatMap(each => each.nodes)];
+}
+
+/** The documents of the steps `node` waits for (`correctedBefore`) that still call an answered choice open, each once. */
 function owedDocuments(doc, runDir, node, byId) {
   try {
-    const owed = owedCorrections(doc, documentsOfRun(doc, runDir), closedSteps(doc, node, byId));
+    const owed = owedCorrections(doc, documentsOfRun(doc, runDir), correctedBefore(doc, node, byId));
     return [...new Set(owed.flatMap(each => each.documents.map(found => found.path)))];
   } catch {
     return [];
   }
 }
 
-/** The `correct:` line of each answered choice the steps `node` closes still owe a correction for. */
+/** The `correct:` line of each answered choice the steps `node` waits for (`correctedBefore`) still owe a correction for. */
 function owedLines(doc, runDir, node, byId) {
   try {
     const documentsOf = documentsOfRun(doc, runDir);
-    return owedCorrections(doc, documentsOf, closedSteps(doc, node, byId))
+    return owedCorrections(doc, documentsOf, correctedBefore(doc, node, byId))
       .map(each => correctLine(each.question, each.answer, [...new Set(each.documents.map(found => found.path))]))
       .filter(line => line !== null);
   } catch {

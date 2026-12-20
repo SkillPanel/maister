@@ -1043,8 +1043,11 @@ async function runWriteState(flags) {
   if (result.ok && result.picked) await addThen(result, flags.state);
   const code = reportWrite(result, input, 'writeRefused');
   // A choice to explain first: the walk would brief the gate with the plain
-  // request, and the call printed above carries the explanations.
-  if (!result.ok || !flags.next || result.explain || Object.hasOwn(input.document, 'workflow')) {
+  // request, and the call printed above carries the explanations. An answer a
+  // document does not say yet: the walk would ask a checkpoint that passes by
+  // itself once it does, and the pick's `then:` line leads on after the correction.
+  const owed = (result.picked ?? []).some(each => each.lines.some(line => line.startsWith('correct: ')));
+  if (!result.ok || !flags.next || result.explain || owed || Object.hasOwn(input.document, 'workflow')) {
     if (result.ok && result.next) printNext(result.next);
     return code;
   }

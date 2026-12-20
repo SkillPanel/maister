@@ -381,12 +381,12 @@ const CORRECT = 'correct: outputs/draft.md — say the answer where the choice s
 const CHECK = 'check: when the answer contradicts screens already drawn or work already built, record it through write-state: '
   + `{"node_summaries": {"${GATE}": {"decisions": [{"choice": "${NAME}", "redo": {"option": "<revise id>", "because": "<what no longer matches, one line>"}}]}}}`;
 
-/** The review run with the draft marked, as `frozen`, but with a project config and an explainer page declared when asked. */
-function configured(t, { config = null, explainer = false } = {}) {
+/** The review run with the draft marked, as `frozen`, but with a project config and an explainer page declared when asked; `definition` edits the definition. */
+function configured(t, { config = null, explainer = false, definition = source => source } = {}) {
   const run = scratch(t);
   const dir = path.join(run.dir, '..', '..', 'definitions');
   fs.mkdirSync(dir, { recursive: true });
-  const source = fs.readFileSync(REVISE, 'utf8').replace('artifacts: {doc: outputs/draft.md}',
+  const source = definition(fs.readFileSync(REVISE, 'utf8')).replace('artifacts: {doc: outputs/draft.md}',
     `artifacts: {doc: outputs/draft.md${explainer ? ', page: outputs/draft-explainer.html' : ''}}`);
   fs.writeFileSync(path.join(dir, 'recording.yml'), `${source}document_kinds:\n  draft: {doc: document}\n`);
   fs.copyFileSync(path.join(FIXTURES, 'definitions/revise.md'), path.join(dir, 'recording.md'));
@@ -493,6 +493,53 @@ test('a checkpoint that passes by itself asks while a choice is open, does not p
   draftDocument(run, MENDED);
   assert.match(briefOf(run), /^decided: review-approval — publish-draft, by the project's config/m);
   assert.equal(statusOf(run, GATE), 'completed');
+});
+
+test('a pick recorded with --next asks nothing while its correction is owed: the then line leads on, past a checkpoint that passes by itself and to a normal one', t => {
+  const passing = 'workflows:\n  review-loop:\n    auto_continue: [review-approval]\n';
+  for (const config of [passing, null]) {
+    const run = configured(t, { config });
+    const result = runScript(ENGINE, ['write-state', `--state=${run.state}`, '--next'], pick({ way: 'way-1' }), { CLAUDE_PROJECT_DIR: run.root });
+    assert.equal(result.code, 0, result.stderr);
+    const then = `then: node-brief --state=${run.state} --node=${GATE}`;
+    assert.ok(result.stdout.includes(`${CORRECT}\n`), result.stdout);
+    assert.ok(result.stdout.trimEnd().endsWith(then), `nothing is printed after the then line: ${result.stdout}`);
+    assert.equal(statusOf(run, GATE), 'pending');
+
+    draftDocument(run, MENDED);
+    const led = briefOf(run);
+    if (config === null) {
+      assert.doesNotMatch(led, /^decided:/m);
+      assert.match(led, /^question:/m);
+      assert.equal(statusOf(run, GATE), 'pending');
+    } else {
+      assert.match(led, /^decided: review-approval — publish-draft, by the project's config/m);
+      assert.equal(statusOf(run, GATE), 'completed');
+    }
+  }
+});
+
+test('a checkpoint that passes by itself waits for the correction of a choice handed on from before an earlier checkpoint', t => {
+  const last = 'final-approval';
+  // Without the side step, the draft is behind the first checkpoint alone.
+  const run = configured(t, {
+    config: `workflows:\n  review-loop:\n    auto_continue: [${last}]\n`,
+    definition: source => source.replace('needs: [review-approval, side-note]', 'needs: [review-approval]'),
+  });
+  lands(run, { node_summaries: { draft: { risks: [{ risk: FORM, tag: 'later', step: 'publish' }] } } });
+  lands(run, answer('publish-draft'));
+  lands(run, { nodes: { publish: { status: 'completed' } }, node_summaries: { publish: { summary: 'Published.' } } });
+  assert.deepEqual(choicesAt(readState(run), last).map(each => each.choice), [NAME]);
+  assert.ok(lands(run, pick({ way: 'way-1' }, last)).stdout.includes(`${CORRECT}\n`));
+
+  const owed = briefOf(run, last);
+  assert.doesNotMatch(owed, /^decided:/m);
+  assert.ok(owed.includes(`${CORRECT}\n`), owed);
+  assert.equal(statusOf(run, last), 'pending');
+
+  draftDocument(run, MENDED);
+  assert.match(briefOf(run, last), /^decided: final-approval — close, by the project's config/m);
+  assert.equal(statusOf(run, last), 'completed');
 });
 
 test('a resumed run lists choices_owed and puts the correction first in next', t => {

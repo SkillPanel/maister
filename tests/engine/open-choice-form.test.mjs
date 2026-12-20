@@ -130,6 +130,19 @@ test('the name comes from the question\'s words, always fits a question id, and 
   assert.equal(known.risks[0].choice, NAME, 'a reworded copy is the same choice');
 });
 
+test('markup and quote style do not count in a name, and a mark inside a word does', () => {
+  const alike = [
+    ['May an admin remove a book?', ['May an `admin` remove a book?', 'May an **admin** remove a book?', 'May an __admin__ remove a book?', 'May an *admin* remove a book?',
+      'May an _admin_ remove a book?', '**May an `admin` remove a book?**', 'May an **`admin`** remove a *book*?', 'May an ***admin*** remove a book?']],
+    ["Is a reader's \"own\" list private?", ['Is a reader’s “own” list private?', 'Is a reader‘s „own‟ list private?']],
+  ];
+  for (const [plain, copies] of alike) for (const copy of copies) assert.equal(choiceName(copy), choiceName(plain), copy);
+  for (const [one, other] of [
+    ['Keep user_id_map?', 'Keep useridmap?'], ['Keep _user_id_?', 'Keep userid?'], ['Is it 2*3*4?', 'Is it 234?'],
+    ['Keep *.js or *.ts?', 'Keep .js or .ts?'], ['Keep _id or _key here?', 'Keep id or key here?'],
+  ]) assert.notEqual(choiceName(one), choiceName(other), one);
+});
+
 test('ways stand on a later risk and are dropped from another tag; a patch\'s answer and left_open are dropped', t => {
   const run = started(t);
   const later = recorded(run, [{ risk: FORM, tag: 'later', step: 'publish' }]);

@@ -19,7 +19,7 @@
  * they read one document one way. A heading inside a code block is no heading.
  */
 
-import { choiceName, firstSentence, markedChoice, oneLine } from './items.mjs';
+import { choiceKey, choiceName, firstSentence, markedChoice, oneLine } from './items.mjs';
 import { readMarkdown } from './markdown.mjs';
 import { sameHeading, sectionsOf } from './page.mjs';
 
@@ -196,7 +196,7 @@ const mentions = (text, name) => name !== '' && new RegExp(`(?<![\\p{L}\\p{N}-])
 
 /** An item's risk, as `choiceKey` reads two of them alike. */
 function riskKey(text) {
-  return String(text).split(CHANGE_ARROW)[0].normalize('NFC').toLowerCase().replace(/\s+/g, ' ').replace(/[\p{P}\s]+$/u, '').trim();
+  return choiceKey(String(text).split(CHANGE_ARROW)[0]);
 }
 
 const alike = (one, other) => one !== '' && other !== '' && (one === other

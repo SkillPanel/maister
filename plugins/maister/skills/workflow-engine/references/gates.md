@@ -774,7 +774,8 @@ questions.
    recorded through `write-state --next` as `{"choice": "<name>", "way": "<way id>"}` under the
    checkpoint's `decisions` with no status, or with `words` in place of `way` for a person's own
    words. Ask me first is never recorded: write `{"explanation": "<what each way changes and for
-   whom>"}` to the patch file, run the ask call with `--choices=explained --patch-file=<patch file>`
+   whom>"}` to the patch file — say which way the document leans to when it says so, and recommend
+   none of your own, then run the ask call with `--choices=explained --patch-file=<patch file>`
    and ask what it prints; after an `explanation-shortened` warning, write a shorter one and run it
    again first. Go on without choosing is the checkpoint's own continue when the
    checkpoint has one way on and it takes no mark; otherwise its line says to run the ask call with

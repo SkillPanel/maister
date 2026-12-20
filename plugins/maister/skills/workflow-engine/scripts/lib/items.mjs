@@ -432,9 +432,27 @@ const CHOICE_WORDS_MAX = 25;
 /** The marked form, as a note tells a writer to spell it. */
 export const CHOICE_FORM = 'Your choice: <question>? → <way> | <way>';
 
-/** A choice's question in the words two copies of it are compared by: lower case, spaces collapsed, closing punctuation dropped. */
+/** Bold or emphasis around whole words: a mark inside a word, or one with no partner, belongs to the text. */
+const EMPHASIS = /(?<![\p{L}\p{N}])(\*{1,3}|_{1,3})(?=\S)(.+?)(?<=\S)\1(?![\p{L}\p{N}])/gu;
+
+/** A text less its inline markdown marks, its curly quotes straight. */
+function unstyled(text) {
+  let plain = text.replace(/`/g, '').replace(/[‘’‚‛]/g, '\'').replace(/[“”„‟]/g, '"');
+  // Marks stand inside one another, so each pass takes the outer ones.
+  for (let before = null; before !== plain;) {
+    before = plain;
+    plain = plain.replace(EMPHASIS, '$2');
+  }
+  return plain;
+}
+
+/**
+ * A choice's question in the words two copies of it are compared by: lower
+ * case, spaces collapsed, closing punctuation and inline markdown marks
+ * dropped, curly quotes straight.
+ */
 export function choiceKey(question) {
-  return String(question ?? '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').replace(/[\p{P}\s]+$/u, '').trim();
+  return unstyled(String(question ?? '').normalize('NFC')).toLowerCase().replace(/\s+/g, ' ').replace(/[\p{P}\s]+$/u, '').trim();
 }
 
 /**

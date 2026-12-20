@@ -207,7 +207,8 @@ test('the explanation is put into the question once and its file deleted; past a
   const run = atCheckpoint(t, [FORM, SECOND_FORM]);
   const patch = path.join(run.dir, '.state-patch.json');
   const line = lineFor(askedOn(run), 'Ask me first');
-  assert.equal(line, 'never recorded — write {"explanation": "<what each way changes and for whom, and what the document says, in a few plain sentences>"} to the patch file, '
+  assert.equal(line, 'never recorded — write {"explanation": "<what each way changes and for whom, and what the document says, in a few plain sentences>"} to the patch file — '
+    + 'say which way the document leans to when it says so, and recommend none of your own, '
     + `then run ${askCall(run)} --choices=explained --patch-file=${patch} and ask what it prints`);
   const before = fs.readFileSync(run.state, 'utf8');
   fs.writeFileSync(patch, JSON.stringify({ explanation: 'Yes lets a reader wait.\nNo hides the book.' }));

@@ -157,7 +157,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, areasNeedOf, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, markingContinueOf, nodeKindIn, resolve, reviseStretch, skipGuardAsks, turnOptionsOf } from './graph.mjs';
 import { displayOf, gateKindOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './display.mjs';
-import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, companionsOfRun, definitionPathOf, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
+import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, companionsOfRun, definitionPathOf, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
 import { CHOICE_HEADER, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, opencodeGateForm, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
@@ -310,7 +310,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
       return refuse('gate-brief-not-askable',
         `--node=${node} is the run's closing checkpoint, and a checkpoint is asked from its own brief: run the verb again without --patch-file. Nothing was written`);
     }
-    if (!briefAnswered && holdsUnrecordedPicks(doc, node)) return picksUnrecorded(state, node);
+    if (!briefAnswered && holdsUnrecordedPicks(doc, node)) return picksUnrecorded(state, node, doc);
     return heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask, asking, explanation, explanations });
   }
   if (!Object.hasOwn(recorded, node)) {
@@ -326,7 +326,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
 
   // What a driver sent for its open choices is recorded first: asked now, the
   // person would be asked again what they have answered.
-  if (!briefAnswered && holdsUnrecordedPicks(doc, node)) return picksUnrecorded(state, node);
+  if (!briefAnswered && holdsUnrecordedPicks(doc, node)) return picksUnrecorded(state, node, doc);
 
   const runDir = path.dirname(path.resolve(state));
   const current = reread(doc, workflow, runDir);
@@ -3995,8 +3995,10 @@ function unaskedExplained({ doc, node, choices, explanations }) {
     + `Open there: ${choices.map(each => `${each.choice} ("${questionShown(each.question)}")`).join('; ')}. Send one text for each name the person asked about`;
 }
 
-/** The refusal of a checkpoint whose last answer, to its open choices, no write has recorded yet. */
-function picksUnrecorded(state, node) {
+/** The refusal of a checkpoint whose last answer, to its open choices, no write has recorded yet: what to correct first when none can. */
+function picksUnrecorded(state, node, doc) {
+  const fault = heldPicksFault(doc, node, path.dirname(path.resolve(state)));
+  if (fault !== null) return refuse('gate-brief-not-askable', `--node=${node} is not asked again yet: ${fault}. Nothing was written`);
   return refuse('gate-brief-not-askable',
     `--node=${node} is not asked again yet: the answer its request brought to the open choices is on its summary and not recorded. Nothing was written. `
     + `Run write-state --state=${shellPath(path.resolve(state))} --next with {} as the patch file's body, then do what it prints`);

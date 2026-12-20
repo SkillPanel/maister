@@ -1383,8 +1383,8 @@ export function answerLines({ options, directions = null, choice = null, details
     if (option.asks_first) return asksFirstLine(option.asks_first);
     if (option.way) return `record it through write-state --next: ${wayPatch(gate, option.way)}`;
     if (option.explained) {
-      return 'never recorded — write {"explanation": "<what each way changes and for whom, and what the document says, in a few plain sentences>"} to the patch file, '
-        + `then run ${option.explained} and ask what it prints`;
+      return 'never recorded — write {"explanation": "<what each way changes and for whom, and what the document says, in a few plain sentences>"} to the patch file — '
+        + `${EXPLAINING}, then run ${option.explained} and ask what it prints`;
     }
     // A direction picker's rows: a direction records its mark, a drawing round its fixed note.
     if (option.mark) return `record its mark through write-state --next: ${markPatch(gate, option.option, option.mark)}`;
@@ -1406,6 +1406,9 @@ export function answerLines({ options, directions = null, choice = null, details
   // A host whose own line carries typed words reads them there (`typed` false).
   return [...lines, ...namedLines(directions, gate), ...(typed ? [`answer typed: the person's own words — ${typedReading(directions, gate)}`] : [])];
 }
+
+/** What an explanation of an open choice says of the ways, for every line that asks for one. */
+export const EXPLAINING = 'say which way the document leans to when it says so, and recommend none of your own';
 
 /** How words typed at an open choice's question answer it. */
 const OWN_WORDS = 'anything else answers the choice: record it with "words" in place of "way"';
