@@ -168,10 +168,32 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs Verification and Browser checks with your note, then asks this again.",
+              "effect": "revise",
+              "id": "fix-browser-findings",
+              "label": "Fix what the browser checks found",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "verification",
+                  "title": "Verification"
+                },
+                {
+                  "node": "e2e-verification",
+                  "title": "Browser checks"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Re-runs Browser checks with your note, then asks this again.",
               "effect": "revise",
               "id": "revise-browser-checks",
-              "label": "Revise the browser checks",
+              "label": "Run the browser checks again",
               "recommended": false,
               "reruns": [
                 {
@@ -229,10 +251,18 @@
             "recommended": true
           },
           {
+            "description": "Re-runs Verification and Browser checks with your note, then asks this again.",
+            "effect": "revise",
+            "id": "fix-browser-findings",
+            "label": "Fix what the browser checks found",
+            "note": true,
+            "suggestions": []
+          },
+          {
             "description": "Re-runs Browser checks with your note, then asks this again.",
             "effect": "revise",
             "id": "revise-browser-checks",
-            "label": "Revise the browser checks",
+            "label": "Run the browser checks again",
             "note": true,
             "suggestions": []
           },
@@ -1355,10 +1385,32 @@
               "recommended": true
             },
             {
+              "consequence": "Re-runs Verification and Browser checks with your note, then asks this again.",
+              "effect": "revise",
+              "id": "fix-browser-findings",
+              "label": "Fix what the browser checks found",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "verification",
+                  "title": "Verification"
+                },
+                {
+                  "node": "e2e-verification",
+                  "title": "Browser checks"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
+            },
+            {
               "consequence": "Re-runs Browser checks with your note, then asks this again.",
               "effect": "revise",
               "id": "revise-browser-checks",
-              "label": "Revise the browser checks",
+              "label": "Run the browser checks again",
               "recommended": false,
               "reruns": [
                 {
@@ -1416,10 +1468,18 @@
             "recommended": true
           },
           {
+            "description": "Re-runs Verification and Browser checks with your note, then asks this again.",
+            "effect": "revise",
+            "id": "fix-browser-findings",
+            "label": "Fix what the browser checks found",
+            "note": true,
+            "suggestions": []
+          },
+          {
             "description": "Re-runs Browser checks with your note, then asks this again.",
             "effect": "revise",
             "id": "revise-browser-checks",
-            "label": "Revise the browser checks",
+            "label": "Run the browser checks again",
             "note": true,
             "suggestions": []
           },
@@ -2410,22 +2470,22 @@
             "label": "Continue to finalization (Recommended)"
           },
           {
+            "description": "Re-runs Verification and Browser checks with your note, then asks this again.",
+            "id": "fix-browser-findings",
+            "label": "Fix what the browser checks found"
+          },
+          {
             "description": "Re-runs Browser checks with your note, then asks this again.",
             "id": "revise-browser-checks",
-            "label": "Revise the browser checks"
+            "label": "Run the browser checks again"
           },
           {
             "description": "Ends the run here. Kept: the dashboard. Not run: finalization.",
             "id": "stop-development",
             "label": "Stop here"
-          },
-          {
-            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
-            "id": "more-details",
-            "label": "More details"
           }
         ],
-        "question": "Done: Done.\nNext: Finalization (skipping User documentation)\nApprove browser checks?"
+        "question": "Done: Done.\nNext: Finalization (skipping User documentation)\nApprove browser checks? Type \"details\" for the full brief."
       },
       "gap-approval": {
         "header": "Gap analysis",
