@@ -193,7 +193,9 @@ to tell them what kind of project this is: [Configuration](configuration.md#what
 **The dashboard** (`dashboard.html` in the task directory, with its script `dashboard.js` beside it)
 opens on one band that says where the run is: Starting, Running, Needs you, Done or Stopped, with
 the question when a checkpoint waits. It needs JavaScript on in your browser. Below it are every step with its status, summary, decisions and
-risks, the documents and the verification results. It updates after every step. The run names its
+risks, the documents and the verification results. It updates after every step. The phase count
+counts finished steps only and names skipped and stopped ones apart, as in "2 of 4 phases · 2 stopped".
+A checkpoint you sent back keeps what it first showed, linked under its step. The run names its
 link when it starts, when it resumes and when it ends.
 
 **The pages.** With HTML pages on, Maister draws a page beside each main document, such as the

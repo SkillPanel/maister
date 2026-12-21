@@ -500,7 +500,7 @@ attempt and every re-run, write `implementation/spec-explainer.html` as the
 `writes an explainer` row says, when the brief's `explainer:` line names it, so
 the person reads it at `specification-approval`: one page answering "What will
 this change do, what does the audited spec commit to, and what should I check?",
-`stage: specification`, its suite label "Spec explainer". Sources:
+`stage: specification`, `answers` as the brief prints it, its suite label "Spec explainer". Sources:
 `implementation/spec.md`, `analysis/requirements.md`,
 `analysis/technical-clarifications.md` when it was written, and
 `verification/spec-audit.md`. It says what the audit fixed, as this step's
