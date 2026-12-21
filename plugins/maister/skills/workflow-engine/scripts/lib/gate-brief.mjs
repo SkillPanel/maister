@@ -2838,7 +2838,7 @@ const STOP_HERE = 'Stop here';
  * read, a definition that drifted or a walk that needs the child's values
  * leaves the name alone. Null for a run with no parent.
  */
-function parentOf(doc, runDir) {
+export function parentOf(doc, runDir) {
   const link = isPlainObject(doc.orchestrator) ? doc.orchestrator.parent : null;
   if (!isPlainObject(link) || typeof link.run !== 'string' || link.run === '' || typeof link.node !== 'string') return null;
   const dir = path.join(projectRootOf(runDir, link), ...link.run.split('/'));

@@ -179,7 +179,7 @@ import { fileURLToPath } from 'node:url';
 
 import { parse, isPlainObject } from './state-read.mjs';
 import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, listableGate, listedContinueOf, markingContinueOf, nodeKindIn, plainContinueOf, pluginRoot, proseSection, readerRows, sectionNameOf } from './graph.mjs';
-import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, readinessOf, reread } from './gate-brief.mjs';
+import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, parentOf, readinessOf, reread, walk } from './gate-brief.mjs';
 import { gateKindOf, headerOf, labelOf, titleOf } from './display.mjs';
 import { preparedKinds } from './gate-preparation.mjs';
 import { attemptOf, companionsOfRun, documentsOfRun, explainerState, frozenAlwaysAsk, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
@@ -1244,9 +1244,11 @@ function explainerLines(node, context, explainer) {
  * The `- answers:` line of an explainer to write: the options of the gate the
  * step feeds as `[{label, outcome}]`, in the order the pickers list them
  * (continue, revise, stop), each label as the definition gives it and each
- * outcome as the checkpoint states it, with no reason, which is unknown before
- * the step closes. Of several gates fed, the first in graph order whose guard
- * does not read false on the run's inputs; none when the step feeds no gate.
+ * outcome as the checkpoint states it — where the run ends or waits, and the
+ * parent a stop also ends, read as the gate brief reads them — with no reason,
+ * which is unknown before the step closes. Of several gates fed, the first in
+ * graph order whose guard does not read false on the run's inputs; none when
+ * the step feeds no gate.
  */
 function answersLines(node, context) {
   const fed = gatesFed(node, context).find(each => {
@@ -1259,11 +1261,25 @@ function answersLines(node, context) {
   const options = context.byId.get(fed.id).options;
   const display = context.display ?? {};
   const rank = { continue: 0, revise: 1, stop: 2 };
+  // The facts the checkpoint's own default sentences read, found as the gate
+  // brief finds them: the parent a stop also ends, and where each continue
+  // leads once this step and the gate have completed.
+  const parent = parentOf(context.doc, context.runDir)?.name ?? null;
+  const facts = (id, effect) => {
+    if (effect === 'stop') return { parent };
+    if (effect !== 'continue') return {};
+    const recorded = { ...context.recorded, [node]: { ...entryOf(context.recorded, node), status: 'completed' } };
+    const sets = isPlainObject(options[id]) && isPlainObject(options[id].sets) ? options[id].sets : null;
+    const way = walk({ graph: { nodes: [...context.byId.values()] }, recorded, gate: fed.id, inputs: context.inputs, defaults: context.defaults, sets });
+    if (!way.ok) return { parent };
+    const waiting = way.next === null && (way.waiting ?? []).length > 0;
+    return { end: way.next === null && !waiting, waiting, parent };
+  };
   const answers = Object.entries(options)
     .map(([id, option], at) => ({ id, effect: effectOf(option), at }))
     .filter(each => Object.hasOwn(rank, each.effect))
     .sort((left, right) => rank[left.effect] - rank[right.effect] || left.at - right.at)
-    .map(({ id, effect }) => ({ label: labelOf(display.option_labels, fed.id, id), outcome: optionOutcome(display, fed.id, id, effect) }));
+    .map(({ id, effect }) => ({ label: labelOf(display.option_labels, fed.id, id), outcome: optionOutcome(display, fed.id, id, effect, facts(id, effect)) }));
   return answers.length ? [`- answers: ${JSON.stringify(answers)}`] : [];
 }
 

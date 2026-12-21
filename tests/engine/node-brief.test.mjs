@@ -2000,6 +2000,53 @@ test('node-brief: an answer\'s label prints as the definition gives it, a bare C
   assert.equal(answers[0].label, 'Continue');
 });
 
+/** A definition whose one step writes an explainer and feeds the run's last checkpoint, which gives no outcome sentences. */
+function lastGateDefinition(t) {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'node-brief-last-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'last-gate.yml');
+  fs.writeFileSync(file, `name: last-gate
+version: 1
+nodes:
+  draft:
+    uses: direct:draft
+    needs: []
+    outputs:
+      artifacts:
+        draft: analysis/draft.md
+        explainer: analysis/draft-explainer.html
+  last-approval:
+    type: gate
+    needs: [draft]
+    ask: "Approve the draft?"
+    options:
+      approve-draft: continue
+      revise-draft: {effect: revise, reruns: draft}
+      stop-here: stop
+`);
+  fs.writeFileSync(path.join(dir, 'last-gate.md'), '# Last gate\n\n## draft\n\nWrite the draft.\n');
+  return file;
+}
+
+test('node-brief: the explainer\'s answers say what the checkpoint\'s own options say at the run\'s last gate and in a child run', t => {
+  const outcomesOf = (orchestrator = {}) => {
+    const run = scratch(t, { type: 'last-gate', name: '2026-12-21-last' });
+    freeze(run, { definition: lastGateDefinition(t), orchestrator: { options: { html_output: true }, ...orchestrator } });
+    const brief = nodeBrief(run.state, 'draft');
+    assert.equal(brief.code, 0, brief.stderr);
+    const answers = answersOf(brief.stdout);
+    assert.ok(Array.isArray(answers), brief.stdout);
+    return answers.map(each => each.outcome);
+  };
+  assert.deepEqual(outcomesOf(), ['Approves this and finishes the run.', 'Sends it back with your note, then asks you again.', 'Ends the run here.']);
+  const parent = { parent: { run: '.maister/tasks/development/2026-01-04-book-club', node: 'notes' } };
+  assert.deepEqual(outcomesOf(parent), [
+    'Approves this and ends this run; book club goes on.',
+    'Sends it back with your note, then asks you again.',
+    'Stops this run and book club; nothing further runs.',
+  ]);
+});
+
 /** The options of one gate in a built-in definition, as written. */
 function YAML_OPTIONS(file, gate) {
   const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
