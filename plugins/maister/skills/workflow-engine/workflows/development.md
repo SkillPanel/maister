@@ -777,14 +777,23 @@ user interface". Otherwise follow the seed `orchestrator.options.e2e_enabled`:
 true recommends `continue-to-browser-checks`, false or absent
 `continue-past-verification`, each with its reason in the change's own terms
 ("The change adds a page; driving it in a browser catches what the reviews
-cannot"). The seed is never mirrored from the gate's answer.
+cannot"). The seed is never mirrored from the gate's answer. On a re-run that
+`e2e-approval`'s `fix-browser-findings` started, recommend
+`continue-to-browser-checks`, reason "The browser checks run again on the fixed
+code", unless the session has no browser tool.
 
-**Re-run.** The gate's `fix-findings` sent the run back, and its note says what
-to fix first. Hand the note to the verifier word for word, as its `note`: the
-loop applies what it names as fixes the person chose — none is asked about, a
-risky one included — then verifies the whole change again, with a fresh
-attempt's budget of re-checks. A finding the person accepted stays accepted
-unless the note reopens it. Say in the summary what the note's fixes changed.
+**Re-run.** A gate sent the run back to fix something first; the revision
+`prior-context` prints names which. From `verification-approval`'s
+`fix-findings`, the note says what to fix: hand it to the verifier word for
+word, as its `note`. From `e2e-approval`'s `fix-browser-findings`, the browser
+checks found what to fix: the `note` handed to the verifier is the person's
+note word for word, then the browser report's path
+(`verification/e2e-verification-report.md`) and each `open` risk of
+`e2e-verification`, its `change` the fix. Either way the loop applies what the
+note names as fixes the person chose — none is asked about, a risky one
+included — then verifies the whole change again, with a fresh attempt's budget
+of re-checks. A finding the person accepted stays accepted unless the note
+reopens it. Say in the summary what the note's fixes changed.
 
 **Budget.** Fix the failing tests and re-run, three times over, before asking
 the operator how to proceed.
@@ -828,7 +837,9 @@ draws its reports' pages; a `companion-missing:` line is recovered as the engine
 checks pass: 9 of 10 scenarios, one failing on the empty board"). In `summary`,
 the verdict, the scenario counts — run, passed, failed — and, when the
 visual-fidelity report was written, how closely the screens match the mockups.
-In `risks`, each failed scenario as `open`, its `change` the fix it calls for; a
+In `risks`, each failed scenario as `open`, its `change` the fix it calls for,
+with `option: fix-browser-findings` and as its `note` the fix as the person
+would ask for it, so the gate offers it as an answer; a
 scenario that could not run for a reason outside this change, such as a missing
 test account, as a `followup`. A session with no browser tool is the same kind
 of reason: the delegate returns `status: failed` with the no-browser warning,
@@ -840,9 +851,19 @@ on a re-run too: the writer brings the verification's `requirement_results` up t
 date from it, so a requirement the browser found unmet no longer reads as met
 (the engine's `references/node-summaries.md` § *The requirements a step checked*).
 
-**Re-run.** Hand the delegate the note word for word as its `note`: it runs
-the scenarios the note names or adds first, then the whole set again, and
-writes its reports again in place. Say in the summary what the note changed.
+When the result's `must_fix` names any finding, the change is not ready:
+`recommends` is `{option: fix-browser-findings, reason}`, the reason counting
+them ("Two findings must be fixed before merge"), and the gate recommends
+sending them into the verification fix loop rather than going on. With none,
+recommend nothing: the gate leans to its continue.
+
+**Re-run.** From `e2e-approval`'s `revise-browser-checks` the checks themselves
+were wrong or incomplete: hand the delegate the note word for word as its
+`note`; it runs the scenarios the note names or adds first, then the whole set
+again, and writes its reports again in place. Say in the summary what the note
+changed. After `fix-browser-findings` the code changed under the checks: run
+the whole set again with no note, and say in the summary which earlier
+failures now pass.
 
 **Budget.** None: a browser session that cannot be established is reported as
 a finding rather than retried blindly.

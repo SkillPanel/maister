@@ -202,7 +202,7 @@ test('plain: every direction, a clickable row for the one that moves, the stop a
   assert.deepEqual(picker.options.map(option => option.id), [
     'choose-direction/calm', 'choose-direction/bold', 'choose-direction/split', 'make-clickable/bold', 'stop-design', 'more-details', 'more-directions',
   ]);
-  assert.equal(picker.options[0].label, 'Calm list — Calm list as the whole screen. Why recommended: Fewest steps for a first visit. (Recommended)');
+  assert.equal(picker.options[0].label, 'Calm list — Calm list as the whole screen. 1 screen. Why recommended: Fewest steps for a first visit. (Recommended)');
   const { oneOf } = picker.form.requestedSchema.properties.decision;
   assert.deepEqual(oneOf.map(each => each.const), picker.options.map(option => option.id));
   assert.equal(new Set(oneOf.map(each => each.title)).size, oneOf.length, 'labels are unique');
@@ -329,16 +329,19 @@ const titleOf = new Map(TITLES);
 const versionsOf = run => path.join(run.dir, MOCKUPS, 'versions');
 const indexOf = run => JSON.parse(fs.readFileSync(path.join(versionsOf(run), 'index.json'), 'utf8'));
 
-/** Publish version `version` on `parent` with `ids` drawn, `changed` the slugs this turn drew, as the studio's index and manifest say it. */
-function publish(run, { version, parent = 'v002', ids, changed, clickable = null }) {
+/**
+ * Publish version `version` on `parent` with `ids` drawn, `changed` the slugs this turn drew, as the studio's index and manifest say it.
+ * `screens` gives a direction screens of its own, `[slug, title]` pairs, in place of its one main screen.
+ */
+function publish(run, { version, parent = 'v002', ids, changed, clickable = null, screens = {} }) {
   const dir = path.join(versionsOf(run), version);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html>\n');
   if (clickable !== null) fs.writeFileSync(path.join(dir, 'prototype.html'), '<!doctype html>\n');
   fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({
     version,
-    screens: ids.map(id => ({ slug: `${id}-main`, title: `${titleOf.get(id)} screen`, changed: changed.includes(`${id}-main`) })),
-    areas: [{ id: 'direction', title: 'Direction', options: ids.map(id => ({ id, title: titleOf.get(id), screens: [`${id}-main`] })) }],
+    screens: ids.flatMap(id => (screens[id] ?? [[`${id}-main`, `${titleOf.get(id)} screen`]]).map(([slug, title]) => ({ slug, title, changed: changed.includes(slug) }))),
+    areas: [{ id: 'direction', title: 'Direction', options: ids.map(id => ({ id, title: titleOf.get(id), screens: (screens[id] ?? [[`${id}-main`]]).map(([slug]) => slug) })) }],
   }));
   const index = indexOf(run);
   index.versions.push({ version, created: '2026-12-15T12:00:00Z', note: version, parent, changed, ...(clickable ? { clickable: { version: parent, area: 'direction', option: clickable } } : {}) });
@@ -385,6 +388,23 @@ test('asked again after a clickable round: the question says the page was made a
   assert.deepEqual(request.options.find(option => option.id === 'make-clickable').suggestions.map(each => each.label), ['Make Calm list clickable', 'Make Split view clickable']);
 });
 
+test('asked again after a clickable round: every screen that differs is named while the names fit, the rest counted past the budget', t => {
+  const page = `${MOCKUPS}/versions/v003/prototype.html`;
+  const four = [['bold-library', 'Library'], ['bold-queue', 'Reading Queue'], ['bold-add', 'Add a book'], ['bold-empty', 'Empty queue']];
+  const run = directionRun(t);
+  round(run, 'make-clickable', { draw: { version: 'v003', ids: ['calm', 'bold', 'split'], changed: four.map(([slug]) => slug), clickable: 'bold', screens: { bold: four } } });
+  assert.equal(done(pickerOf(run).picker), `Done: Bold board is now a page you can click through: open ${page}. Screens that differ from v002: Library, Reading Queue, Add a book and Empty queue.`);
+
+  const long = Array.from({ length: 8 }, (_, at) => [`bold-step-${at + 1}`, `Checkout step ${at + 1} with its summary`]);
+  const crowded = directionRun(t);
+  round(crowded, 'make-clickable', { draw: { version: 'v003', ids: ['calm', 'bold', 'split'], changed: long.map(([slug]) => slug), clickable: 'bold', screens: { bold: long } } });
+  const listed = done(pickerOf(crowded).picker).split('Screens that differ from v002: ')[1].replace(/\.$/, '');
+  assert.match(listed, /^Checkout step 1 with its summary, .* and \d+ more$/, listed);
+  assert.ok(listed.length <= 120, `${listed.length}: ${listed}`);
+  const named = listed.split(', ').length;
+  assert.equal(Number(listed.match(/and (\d+) more$/)[1]), 8 - named, 'the names given and the count make up every screen');
+});
+
 test('asked again after a clickable round that changed no screen: the question names none, as the gallery marks none', t => {
   const run = directionRun(t);
   round(run, 'make-clickable', { draw: { version: 'v003', ids: ['calm', 'bold', 'split'], changed: [], clickable: 'bold' } });
@@ -404,6 +424,9 @@ test('every drawn direction says how many screens it has, however long its line 
     assert.match(row.description, / 1 screen\.( Why recommended: |$)/, row.id);
     assert.ok(row.description.length <= 300, `${row.id}: ${row.description.length}`);
   }
+  const plain = pickerOf(run, { picker: 'plain' }).picker.options.filter(option => option.id.startsWith('choose-direction/'));
+  assert.equal(plain.length, 3);
+  for (const row of plain) assert.match(row.label, /\. 1 screen\.( Why recommended: |$| \(Recommended\)$)/, row.id);
 });
 
 test('every direction clickable: the round is no option, row, role or line any more', t => {

@@ -481,7 +481,7 @@ test('direction gate: titles sharing the words before a dash stay whole, two row
   const picker = await directionPicker(retitled(directionRun(t, { count: 2 }), { calm: 'Inbox — one list', bold: 'Inbox — two panes' }));
   const { options } = picker.form.questions[0];
   assert.deepEqual(options.map(option => option.label), ['Inbox — one list (Recommended)', 'Inbox — two panes', 'Make Inbox — two panes clickable', 'Stop here', 'More details', 'Show me other directions']);
-  assert.equal(options[1].description, 'Bold board as the whole screen.');
+  assert.equal(options[1].description, 'Bold board as the whole screen. 1 screen.');
   const { labels } = picker.labels[0];
   assert.equal(labels['Inbox — one list'], 'choose-direction/calm');
   assert.equal(labels['Inbox — two panes'], 'choose-direction/bold');

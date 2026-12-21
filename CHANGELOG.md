@@ -8,6 +8,34 @@ in flight.
 
 ### What's new
 
+- **Each answer at a checkpoint says what it leads to.** An option no longer names the next step's
+  title ("Runs handoff next."); it says what the answer does for you, such as "Sends the
+  specification back with your note, then asks you again."
+- **A checkpoint's summary is only the summary.** Rerun counts, the run's folder and the dashboard
+  path are left to the details, and a long summary ends at a whole sentence instead of a "more
+  characters" note.
+- **A checkpoint asked before anything runs says no filler.** It no longer says there is nothing to
+  report yet, and a workflow can give it its own headline and reason.
+- **Each checkpoint names the document it asks you to approve first** on its Review line, and its
+  Done line says what that document settles.
+- **Sending a checkpoint back keeps what you first saw.** The earlier question and explainer are kept,
+  and the dashboard links each earlier attempt.
+- **The dashboard shows a checkpoint waiting before anything has run,** with its question, the plan
+  when there is one and no empty title, and shows recorded decisions from the start.
+- **A stopped run no longer looks finished on the dashboard.** Stopped and skipped phases are counted
+  apart ("2 of 4 phases · 2 stopped"). With scripts off, the page says what to do.
+- **The browser checks can send what they found to be fixed.** Their checkpoint offers "Fix what the
+  browser checks found", which fixes and checks the change again, beside "Run the browser checks
+  again".
+- **A requirement id with several letter groups, such as R-MED-1, is accepted by the plan check.**
+- **Mockup pages and the dashboard no longer ask the browser for a missing icon.**
+- **For drivers: interface 3.12.** A definition's `display` block may hold `option_outcomes` (a
+  sentence per option of what the answer leads to, carried as each checkpoint option's `outcome`),
+  `opening_checkpoints` (the headline and reason of a checkpoint asked before anything runs) and
+  `subjects` (the document a checkpoint asks to approve). A gate checkpoint may carry
+  `more_artifacts`, files the request's `context.artifacts` lists after the review list, such as the
+  delivery scope at the product brief checkpoint. The driven one-line summary is the closing text
+  alone. Keys added only.
 - **A run started without a title is refused at its first write.** The engine says to send the task's
   title and description, and writes nothing, instead of starting a run a driver cannot list.
 - **An open product choice is asked before anything recommends approval.** A checkpoint offers each

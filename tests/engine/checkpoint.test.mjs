@@ -530,7 +530,7 @@ test('checkpoint: with the browser checks declined, the verification gate recomm
   assert.deepEqual(nexts, { 'continue-past-verification': 'User documentation', 'continue-to-browser-checks': 'Browser checks' });
 });
 
-test('plain: a recommendation reason shows whole when it fits, else its sentences that fit, else cut at a word; More details has it whole', t => {
+test('plain: a recommendation reason shows whole when it fits, else its sentences that fit, else its clauses that fit, else whole; never an ellipsis; More details has it whole', t => {
   const planning = 'Continue to the implementation plan';
   const labelFor = reason => pickerOf(atSpecGateRecommending(t, 'continue-to-planning', reason), 'specification-approval', 'plain').options[0].label;
   // The reason a fixed width cut a few words before its end.
@@ -541,10 +541,16 @@ test('plain: a recommendation reason shows whole when it fits, else its sentence
     'cut at the end of the sentence that fits');
   assert.equal(labelFor(`It is cheap, e.g. a minute. ${second}`), `${planning} — It is cheap, e.g. a minute. (Recommended)`,
     'an abbreviation\'s full stop ends no sentence');
-  const long = `The audit placed ${'the specification and the codebase side by side '.repeat(3)}before planning`;
-  const cut = labelFor(long).replace(`${planning} — `, '').replace(' (Recommended)', '');
-  assert.ok(cut.endsWith('…') && cut.length <= 120, cut);
-  assert.ok(long.startsWith(cut.slice(0, -1)) && long[cut.length - 1] === ' ', 'cut at a word, never inside one');
+  const scope = 'The ordered list, add step and empty state can be drawn together for the existing Library; a separate specification is not needed to choose the design.';
+  assert.equal(labelFor(scope), `${planning} — The ordered list, add step and empty state can be drawn together for the existing Library (Recommended)`,
+    'cut before the last clause boundary that fits');
+  const gap = 'The scope now defines exactly what the CSV contains, where to download it, and what happens when the Library list is empty.';
+  assert.equal(labelFor(gap), `${planning} — The scope now defines exactly what the CSV contains, where to download it (Recommended)`,
+    'cut before the last comma that fits');
+  const long = `The audit placed ${'the specification and the codebase side by side '.repeat(2)}and then read every requirement first`;
+  assert.equal(long.length, 150);
+  assert.equal(labelFor(long), `${planning} — ${long} (Recommended)`, 'no boundary: kept whole, never cut at a word');
+  for (const reason of [scope, gap, long]) assert.doesNotMatch(labelFor(reason), /…/);
 
   const run = atSpecGateRecommending(t, 'continue-to-planning', long);
   const details = pickerOf(run, 'specification-approval', 'plain').more_details;

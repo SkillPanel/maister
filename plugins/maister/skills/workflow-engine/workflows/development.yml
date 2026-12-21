@@ -221,7 +221,8 @@ display:
       stop-development: "Stop here"
     e2e-approval:
       continue-past-e2e: "Continue"
-      revise-browser-checks: "Revise the browser checks"
+      fix-browser-findings: "Fix what the browser checks found"
+      revise-browser-checks: "Run the browser checks again"
       stop-development: "Stop here"
     docs-approval:
       continue-to-finalization: "Continue to the final summary"
@@ -284,6 +285,7 @@ display:
       fix-findings: "Sends the findings back with your note to be fixed and checked again, then asks you again."
     e2e-approval:
       continue-past-e2e: "Accepts what the browser showed and goes on."
+      fix-browser-findings: "Sends what the browser checks found to be fixed, with your note; the change is checked again before you are asked again."
       revise-browser-checks: "Sends the browser checks back with your note, then asks you again."
     docs-approval:
       continue-to-finalization: "Accepts the user documentation; the run goes on to its final summary."
@@ -660,6 +662,10 @@ nodes:
     ask: "E2E verification complete. Continue?"
     options:
       continue-past-e2e: continue
+      # Into the verification fix loop: it fixes what the browser checks found,
+      # then the browser checks run again on the fixed code.
+      fix-browser-findings: {effect: revise, reruns: verification}
+      # The checks themselves were wrong or incomplete: only they run again.
       revise-browser-checks: {effect: revise, reruns: e2e-verification}
       stop-development: stop
 

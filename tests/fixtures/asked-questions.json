@@ -16,6 +16,7 @@
             "kind": "gate",
             "options": [
               "continue-past-e2e",
+              "fix-browser-findings",
               "revise-browser-checks",
               "stop-development"
             ],
@@ -159,6 +160,7 @@
             "kind": "gate",
             "options": [
               "continue-past-e2e",
+              "fix-browser-findings",
               "revise-browser-checks",
               "stop-development"
             ],
@@ -301,9 +303,9 @@
           "e2e-approval": {
             "options": [
               "continue-past-e2e",
+              "fix-browser-findings",
               "revise-browser-checks",
-              "stop-development",
-              "more-details"
+              "stop-development"
             ],
             "transport": "picker"
           },
@@ -500,6 +502,7 @@
         "id": "e2e-approval",
         "options": [
           "continue-past-e2e",
+          "fix-browser-findings",
           "revise-browser-checks",
           "stop-development"
         ]

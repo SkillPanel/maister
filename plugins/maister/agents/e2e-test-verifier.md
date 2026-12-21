@@ -453,6 +453,7 @@ report_path: "verification/e2e-verification-report.md"
 fidelity_path: "verification/visual-fidelity.md"   # null without design context
 counts: {scenarios: N, passed: N, failed: N}
 requirements: [{id: "R5", result: "met" | "open"}]   # the spec's own ids, as text; only those a scenario exercised
+must_fix: ["§5 refs"]   # the report's "Must fix before merge" entries; empty when none
 warnings: ["non-blocking observations"]
 ```
 

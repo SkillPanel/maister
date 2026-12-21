@@ -547,7 +547,9 @@ the choice asked first in session, `explanations`, a map from a choice's name to
 a driver. An explanation too long for the question in session is shortened there, and an
 `explanation-shortened` warning says how much is shown: write a shorter one and run the call again.
 With no unanswered choice the flag does nothing, and without it the rule decides:
-nothing is recommended while a choice is open, unless a `stop` risk recommends the stop. A
+nothing is recommended while a choice is open, unless a `stop` risk recommends the stop. A session
+never skips a question the engine owes and never records picks for the person: only the person's
+answer, or a driver's, settles a choice. A
 checkpoint whose choices a driver has answered is refused `gate-brief-not-askable` until a write has
 recorded that answer: run the re-validation write with `--next`, as the message spells it, and do what it
 prints.

@@ -660,7 +660,7 @@ test('direction gate: titles sharing the words before a dash stay whole, two row
   withinLimits(picker.form);
   const [question] = picker.form.questions;
   assert.deepEqual(question.options.map(option => option.label), ['Inbox — one list (Recommended)', 'Inbox — two panes', 'Show me other directions']);
-  assert.equal(question.options[1].description, 'Bold board as the whole screen.');
+  assert.equal(question.options[1].description, 'Bold board as the whole screen. 1 screen.');
   assert.deepEqual(picker.labels.decision, { 'Inbox — one list': 'choose-direction/calm', 'Inbox — two panes': 'choose-direction/bold', 'Show me other directions': 'more-directions' });
   // The directions past the slots are named whole, and each has its own line.
   assert.match(question.question, /Also offered, not listed: Board — by day; Board — by owner; Stop here — choose/);
