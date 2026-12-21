@@ -2540,18 +2540,28 @@ async function runResumeCheck(flags) {
 
 /**
  * The section a resume of a waiting gate reads, printed after the JSON and a blank
- * line with the reference print's own heading. A section that cannot be printed
- * leaves the JSON as it is, one `warning:` line on stderr naming the call that
- * prints it, and the exit code unchanged.
+ * line with the reference print's own heading. A session that was already printed
+ * it whole gets one line in its place, which names the print and the call that
+ * repeats it; the print is recorded for the session under its own folder, the
+ * one this call runs from and its compaction hook clears, whatever checkout the
+ * run is in, and a record that cannot be written is a `warning:` line on stderr.
+ * A section that cannot be printed leaves the JSON as it is, one `warning:` line
+ * on stderr naming the call that prints it, and the exit code unchanged.
  */
 async function printResumeSection(module) {
   const shellPath = file => (/\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file);
   const at = 'references/gates.md § Driver-suspended mode — resume';
+  const file = VERBS['resume-check'].module;
+  if (entryOf(module, 'resumeSectionShown', file)()) {
+    process.stdout.write(`\n${entryOf(module, 'resumeSectionPointer', file)()}\n`);
+    return;
+  }
   try {
     const print = entryOf(await loadModule(VERBS.reference.module), 'reference', VERBS.reference.module);
     const printed = print({ ats: [at], pluginRoot: PLUGIN_ROOT });
     if (printed.ok) {
       process.stdout.write(`\n${printed.text}`);
+      for (const warning of entryOf(module, 'markResumeSectionShown', file)()) process.stderr.write(`warning: ${warning}\n`);
       return;
     }
     const first = (printed.errors || [])[0];

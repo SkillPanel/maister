@@ -156,6 +156,13 @@ in flight.
 - **Finding ids have a stated length limit.** The spec auditor and the verifier keep each finding's
   id within the characters its question id leaves, and a list with an id too long is refused naming
   the id, its length and the limit.
+- **A session reads the rules for resuming a waiting gate once.** On Claude Code `resume-check`
+  prints that section whole the first time a session asks while a gate is pending, and one line
+  pointing at that print after, in place of some 14,000 characters on every call. A session that
+  answers several gates no longer carries a copy per answer. The section is printed whole again
+  after a compaction, and the line names the call that prints it on demand. This record and the
+  conventions record sit under the folder the session runs from, which the compaction clears, so a
+  session started at a workspace root or outside a worktree is printed both whole again too.
 - **The freeze shows the exact run path.** A run frozen outside its dated folder is refused with
   the `--state` path to use, today's date filled in, and the workflow guide spells that path out.
 - **A run's commit no longer carries an unfinished copy of the run.** A run is now recorded finished

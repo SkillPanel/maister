@@ -50,12 +50,31 @@
  *   none is written. Its one reader is Claude Code's hooks module
  *   (`display.mjs`), which the other hosts' builds do not ship; it is written
  *   on every host all the same, named by that host's own session id.
- * - `<project>/.maister/display/sessions/<session id>.conventions`, from
+ * - `<session folder>/.maister/display/sessions/<session id>.conventions`, from
  *   `node-brief`, on Claude Code only: the node convention rows this session's
  *   briefs printed whole, so a later brief names them instead of printing them
  *   again. `resume-check` and the post-compaction hook remove it, so the next
  *   brief prints them whole again. The other hosts run no post-compaction
  *   hook, so nothing would clear it there: they keep none. Without one every brief prints the rows whole.
+ * - `<session folder>/.maister/display/sessions/<session id>.sections`, from
+ *   `resume-check`, on Claude Code only: the reference sections the engine
+ *   printed whole for this session after a result — today one, the section a
+ *   resume of a waiting gate reads — so a later check names the print in one
+ *   line instead of printing the section again. Only the post-compaction hook
+ *   removes it. A resume does not: the check that reads it is the resume, and
+ *   a session resumed under its own id comes back with what it was printed.
+ *   That line also names the call that prints the section, for a session whose
+ *   context lost it with no compaction. The other hosts keep none, so every
+ *   check there prints the section whole.
+ *
+ * The two markers sit under the session's folder (`sessionFolder`), the one its
+ * engine calls run from, not beside the pointer under the run's checkout: the
+ * post-compaction hook that removes them knows the session's folder and not the
+ * run, and a session started at a workspace root or outside a worktree drives a
+ * run whose checkout is another folder. A marker left where the hook never
+ * looks would outlive the compaction it is meant to end. A session folder that
+ * holds no `.maister` keeps neither, so nothing is created in a folder that is
+ * not a project, and every brief and check there prints whole.
  *
  * Every write here is a projection of something that already landed, so a
  * failure is a warning and never a refusal, on the dashboard's terms: the state
@@ -264,16 +283,29 @@ export function publishPointer({ runDir, root, now, session = hostOwnSession() }
   return warnings;
 }
 
-/** The suffix of a session's conventions marker, beside its pointer. */
+/** The suffix of a session's conventions marker, under the session's folder. */
 export const CONVENTIONS_SHOWN = '.conventions';
 
 /**
- * The host whose sessions keep a conventions marker: Claude Code, whose
- * post-compaction hook clears it. `host` is this copy's stamp unless a caller
- * names another.
+ * The folder a session's markers sit under: the one its engine calls run from,
+ * the project root the session works in, which its post-compaction hook clears.
  */
-function keepsMarker(host) {
-  return host === 'claude';
+export function sessionFolder() {
+  return process.cwd();
+}
+
+/**
+ * Whether a marker is kept under `root`: on Claude Code, whose post-compaction
+ * hook clears it, and only where `root` holds a `.maister` directory. `host` is
+ * this copy's stamp unless a caller names another.
+ */
+function keepsMarker(host, root) {
+  if (host !== 'claude') return false;
+  try {
+    return fs.statSync(path.join(root, '.maister')).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -284,7 +316,7 @@ function keepsMarker(host) {
  * as empty: the rows print whole again.
  */
 export function conventionsShown({ root, host = SHIPPED_HOST, session = hostOwnSession(process.env, host) }) {
-  if (!keepsMarker(host) || typeof session !== 'string' || !SESSION_ID.test(session)) return null;
+  if (!keepsMarker(host, root) || typeof session !== 'string' || !SESSION_ID.test(session)) return null;
   try {
     const doc = JSON.parse(fs.readFileSync(path.join(root, SESSIONS_DIR, `${session}${CONVENTIONS_SHOWN}`), 'utf8'));
     return new Set(Array.isArray(doc?.rows) ? doc.rows.filter(row => typeof row === 'string') : []);
@@ -296,7 +328,7 @@ export function conventionsShown({ root, host = SHIPPED_HOST, session = hostOwnS
 /** Record `rows` as printed whole in this session; nothing on a host that keeps no marker. Returns the warnings, as `publishPointer` does. */
 export function markConventionsShown({ root, rows, host = SHIPPED_HOST, session = hostOwnSession(process.env, host) }) {
   const warnings = [];
-  if (!keepsMarker(host) || typeof session !== 'string' || !SESSION_ID.test(session)) return warnings;
+  if (!keepsMarker(host, root) || typeof session !== 'string' || !SESSION_ID.test(session)) return warnings;
   const file = `${session}${CONVENTIONS_SHOWN}`;
   attempt(warnings, path.join(SESSIONS_DIR, file).split(path.sep).join('/'),
     () => publish(path.join(root, SESSIONS_DIR), file, { version: VERSION, rows: [...rows] }, path.dirname(path.join(root, SESSIONS_DIR))));
@@ -306,10 +338,42 @@ export function markConventionsShown({ root, rows, host = SHIPPED_HOST, session 
 /** Forget what this session was shown, so its next brief prints every row whole; nothing on a host that keeps no marker. Returns the warnings. */
 export function forgetConventionsShown({ root, host = SHIPPED_HOST, session = hostOwnSession(process.env, host) }) {
   const warnings = [];
-  if (!keepsMarker(host) || typeof session !== 'string' || !SESSION_ID.test(session)) return warnings;
+  if (!keepsMarker(host, root) || typeof session !== 'string' || !SESSION_ID.test(session)) return warnings;
   const file = `${session}${CONVENTIONS_SHOWN}`;
   attempt(warnings, path.join(SESSIONS_DIR, file).split(path.sep).join('/'), () => remove(path.join(root, SESSIONS_DIR, file)));
   return warnings;
+}
+
+/** The suffix of the marker naming the sections a session was printed whole, under the session's folder. */
+export const SECTIONS_SHOWN = '.sections';
+
+/**
+ * Whether this session was printed the section `at` whole since its last
+ * compaction; null on a host that keeps no marker (`keepsMarker`) or without a
+ * session id that can name a file, which means none counts as shown. A marker
+ * that cannot be read counts as empty: the section prints whole again.
+ */
+export function sectionShown({ root, at, host = SHIPPED_HOST, session = hostOwnSession(process.env, host) }) {
+  if (!keepsMarker(host, root) || typeof session !== 'string' || !SESSION_ID.test(session)) return null;
+  return sectionsOf(root, session).includes(at);
+}
+
+/** Record the section `at` as printed whole in this session; nothing on a host that keeps no marker. Returns the warnings, as `publishPointer` does. */
+export function markSectionShown({ root, at, host = SHIPPED_HOST, session = hostOwnSession(process.env, host) }) {
+  const warnings = [];
+  if (!keepsMarker(host, root) || typeof session !== 'string' || !SESSION_ID.test(session)) return warnings;
+  const file = `${session}${SECTIONS_SHOWN}`;
+  attempt(warnings, path.join(SESSIONS_DIR, file).split(path.sep).join('/'), () => {
+    const sections = [...new Set([...sectionsOf(root, session), at])];
+    publish(path.join(root, SESSIONS_DIR), file, { version: VERSION, sections }, path.dirname(path.join(root, SESSIONS_DIR)));
+  });
+  return warnings;
+}
+
+/** The sections a session's marker names; none when it is absent or cannot be read. */
+function sectionsOf(root, session) {
+  const doc = readDisplay(path.join(root, SESSIONS_DIR, `${session}${SECTIONS_SHOWN}`));
+  return Array.isArray(doc?.sections) ? doc.sections.filter(each => typeof each === 'string') : [];
 }
 
 /**
