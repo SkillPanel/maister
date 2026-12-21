@@ -2208,6 +2208,7 @@
         "flags": [
           "base",
           "cycle",
+          "fix-scope",
           "fixed-issues",
           "recheck",
           "refresh",

@@ -462,3 +462,137 @@ test('review-brief: a run the project\'s rule scoped carries its rule, and the r
   assert.equal(refreshed.json.tests.status, 'scoped_by_rule');
   assert.deepEqual(refreshed.json.tests.scope, rule);
 });
+
+// A fix a later checkpoint sent back — what the browser checks found, which
+// no reviewer numbered — is re-checked on its own diff: the spec conformance
+// and code risk reviews look at it, with the owner of any numbered issue the
+// fix also closed. A fix that leaves the files it was handed, or one past the
+// line budget, is re-checked in full instead, and the brief says why.
+
+/** A run with one merged full cycle holding issue 1 on src/app.mjs, by the simplicity review. */
+function afterOneCycle(t) {
+  const run = frozen(t);
+  write(run, 'src/app.mjs', 'export const a = 1;\nexport const b = 3;\n');
+  assert.equal(brief(run).code, 0);
+  verification(run, 'simplicity-findings.json', {
+    reviewer: 'simplicity', cycle: 1, mode: 'full',
+    findings: [{ id: 's-1', severity: 'warning', category: 'complexity', location: { path: 'src/app.mjs', line: 2 }, title: 'b is computed twice', evidence: 'app.mjs:2', fixable: true, risky: false }],
+  });
+  assert.equal(merge(run).code, 0);
+  return run;
+}
+
+function widenedWarnings(stderr) {
+  return stderr.split('\n').filter(line => line.startsWith('warning: review-brief-recheck-widened:'));
+}
+
+test('review-brief: a fix re-check inside its scope sends spec conformance and code risk, with the owner of a numbered issue', t => {
+  const run = afterOneCycle(t);
+  write(run, 'src/app.mjs', 'export const a = 1;\nexport const b = 2;\n');
+  write(run, 'src/form.mjs', 'export const form = true;\n');
+  const { code, stderr, json } = brief(run, ['--recheck=fix', '--fix-scope=src/form.mjs', '--fixed-issues=1']);
+  assert.equal(code, 0, stderr);
+  assert.equal(json.mode, 'recheck');
+  assert.deepEqual(json.fix.files, ['src/app.mjs', 'src/form.mjs']);
+  assert.equal(json.recheck.kind, 'fix');
+  assert.deepEqual(json.recheck.by_reviewer, { 'spec-conformance': [], 'code-risk': [], simplicity: [1] });
+  assert.deepEqual(json.recheck.scope, ['src/form.mjs', 'src/app.mjs'], 'the scope is the files named plus each fixed issue\'s');
+  assert.ok(!Object.hasOwn(json, 'recheck_widened'));
+  assert.deepEqual(widenedWarnings(stderr), []);
+});
+
+test('review-brief: a fix re-check with no numbered issue sends the two reviews with empty lists, a folder holding its files', t => {
+  const run = afterOneCycle(t);
+  write(run, 'src/forms/date.mjs', 'export const keepZone = true;\n');
+  const { code, stderr, json } = brief(run, ['--recheck=fix', '--fix-scope=./src/forms/']);
+  assert.equal(code, 0, stderr);
+  assert.equal(json.mode, 'recheck');
+  assert.deepEqual(json.recheck, { kind: 'fix', issues: [], by_reviewer: { 'spec-conformance': [], 'code-risk': [] }, scope: ['src/forms/'] });
+});
+
+test('review-brief: a fix that changes a file outside its scope is re-checked in full, and the brief says why', t => {
+  const run = afterOneCycle(t);
+  write(run, 'src/form.mjs', 'export const form = true;\n');
+  write(run, 'src/router.mjs', 'export const routes = [];\n');
+  const { code, stderr, json } = brief(run, ['--recheck=fix', '--fix-scope=src/form.mjs']);
+  assert.equal(code, 0, stderr);
+  assert.equal(json.mode, 'full');
+  assert.equal(json.recheck, null);
+  assert.deepEqual(json.recheck_widened, { kind: 'fix', reason: 'outside_scope', files: ['src/router.mjs'], lines: 2 });
+  assert.deepEqual(json.fix.files, ['src/form.mjs', 'src/router.mjs'], 'the fix diff is still measured');
+  const lines = widenedWarnings(stderr);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /src\/router\.mjs/);
+  assert.match(lines[0], /full review/);
+  assert.equal(Object.keys(json).indexOf('recheck_widened'), Object.keys(json).indexOf('recheck') + 1);
+});
+
+test('review-brief: lines in a lock file are not counted toward the budget, and exactly 300 counted lines stay narrow', t => {
+  const big = n => Array.from({ length: n }, (_, i) => `export const v${i} = ${i};`).join('\n') + '\n';
+  const run = afterOneCycle(t);
+  write(run, 'package-lock.json', big(400));
+  write(run, 'src/form.mjs', big(10));
+  const narrow = brief(run, ['--recheck=fix', '--fix-scope=src/form.mjs,package-lock.json']);
+  assert.equal(narrow.code, 0, narrow.stderr);
+  assert.equal(narrow.json.mode, 'recheck', 'a lock file\'s lines are not counted');
+  assert.equal(merge(run).code, 0);
+
+  write(run, 'src/form.mjs', big(310));
+  const edge = brief(run, ['--recheck=fix', '--fix-scope=src/form.mjs']);
+  assert.equal(edge.code, 0, edge.stderr);
+  assert.equal(edge.json.mode, 'recheck', 'exactly 300 changed lines is still a re-check');
+  assert.deepEqual(widenedWarnings(edge.stderr), []);
+});
+
+test('review-brief: a fix of 301 counted lines is past the budget', t => {
+  const big = n => Array.from({ length: n }, (_, i) => `export const v${i} = ${i};`).join('\n') + '\n';
+  const run = afterOneCycle(t);
+  write(run, 'src/form.mjs', big(301));
+  const { code, stderr, json } = brief(run, ['--recheck=fix', '--fix-scope=src/form.mjs']);
+  assert.equal(code, 0, stderr);
+  assert.equal(json.mode, 'full');
+  assert.deepEqual(json.recheck_widened, { kind: 'fix', reason: 'large', files: ['src/form.mjs'], lines: 301 });
+  assert.match(widenedWarnings(stderr)[0], /301 lines, past the 300/);
+});
+
+test('review-brief: --fix-scope on a reviews re-check applies the same fallback', t => {
+  const run = afterOneCycle(t);
+  write(run, 'src/app.mjs', 'export const a = 1;\nexport const b = 2;\n');
+  const inside = brief(run, ['--recheck=reviews', '--fixed-issues=1', '--fix-scope=src/app.test.mjs']);
+  assert.equal(inside.code, 0, inside.stderr);
+  assert.equal(inside.json.mode, 'recheck');
+  assert.deepEqual(inside.json.recheck.by_reviewer, { simplicity: [1] }, 'a reviews re-check sends only the owners');
+  assert.deepEqual(inside.json.recheck.scope, ['src/app.test.mjs', 'src/app.mjs']);
+
+  write(run, 'README.md', '# App\n\nmore\n');
+  const outside = brief(run, ['--recheck=reviews', '--fixed-issues=1', '--fix-scope=src/app.test.mjs']);
+  assert.equal(outside.code, 0, outside.stderr);
+  assert.equal(outside.json.mode, 'full');
+  assert.equal(outside.json.recheck_widened.kind, 'reviews');
+  assert.equal(outside.json.recheck_widened.reason, 'outside_scope');
+});
+
+test('review-brief: a reviews re-check without --fix-scope keeps its shape and is never widened', t => {
+  const run = afterOneCycle(t);
+  write(run, 'src/router.mjs', 'export const routes = [];\n');
+  const { code, stderr, json } = brief(run, ['--recheck=reviews', '--fixed-issues=1']);
+  assert.equal(code, 0, stderr);
+  assert.equal(json.mode, 'recheck');
+  assert.ok(!Object.hasOwn(json.recheck, 'scope'));
+});
+
+test('review-brief: the fix re-check\'s usage errors', t => {
+  const run = afterOneCycle(t);
+  for (const [flags, said] of [
+    [['--recheck=fix'], /--fix-scope/],
+    [['--recheck=fix', '--fixed-issues=1'], /--fix-scope/],
+    [['--fix-scope=src/app.mjs'], /only with --recheck/],
+    [['--refresh', '--fix-scope=src/app.mjs'], /--refresh/],
+    [['--recheck=tests-only', '--fix-scope=src/app.mjs'], /--fixed-issues together/],
+    [['--recheck=later', '--fixed-issues=1'], /tests-only, reviews or fix/],
+  ]) {
+    const result = verb(['review-brief', `--state=${run.state}`, ...flags]);
+    assert.equal(result.code, 2, `${flags.join(' ')}: ${result.stderr}`);
+    assert.match(result.stderr, said);
+  }
+});

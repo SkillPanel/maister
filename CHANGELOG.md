@@ -34,11 +34,18 @@ in flight.
 - **A question's triage must be an object.** A session that sends a question's triage as a plain
   word, such as a decision's id, is refused with the shape to send instead, so a driver never reads
   past the question.
+- **A fix after the browser checks is checked narrowly.** Verification re-checks only what the fix
+  changed, with the spec and code-risk reviews over the fix's own diff, and goes back to a full review
+  only when the fix is large or reaches files its findings did not name. The browser checks then
+  re-run the scenarios that failed or could not be staged, the ones your note names, and the ones the
+  fix touched, running the whole set only when it touched shared code. Both reports say what was run
+  again and why.
 - **For drivers: interface 3.13.** Two mockup-studio verbs, `ground-diff` and `ground-reseal`, with
   their refusals; `last_build` may be of the kind `reseal` and carry `resealed`; `ground-status`'s
   `existing` may carry `stale_pages`; a manifest screen may carry `base_stale`; `finish` takes
   `--root`. `gate-brief`, `gate-request` and `write-state` may refuse `question-triage-invalid`: a
-  question's `triage` must be an object with a `class`. Keys added only.
+  question's `triage` must be an object with a `class`. `review-brief` takes `--recheck=fix` with
+  `--fix-scope`, and its brief may carry `recheck_widened`. Keys added only.
 - **Each answer at a checkpoint says what it leads to.** An option no longer names the next step's
   title ("Runs handoff next."); it says what the answer does for you, such as "Sends the
   specification back with your note, then asks you again."

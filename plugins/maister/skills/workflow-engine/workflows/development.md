@@ -795,9 +795,12 @@ note word for word, then the browser report's path
 (`verification/e2e-verification-report.md`) and each `open` risk of
 `e2e-verification`, its `change` the fix. Either way the loop applies what the
 note names as fixes the person chose — none is asked about, a risky one
-included — then verifies the whole change again, with a fresh attempt's budget
-of re-checks. A finding the person accepted stays accepted unless the note
-reopens it. Say in the summary what the note's fixes changed.
+included — then re-checks the fix alone, the tests and the reviews it concerns
+over the fix diff, with a fresh attempt's budget of re-checks; a fix that is
+large or reaches beyond the files it was handed is verified in full instead
+(`node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § Where to start'`). A finding the person accepted stays accepted unless the note
+reopens it. Say in the summary what the note's fixes changed, and which
+reviews re-ran and why.
 
 **Budget.** Fix the failing tests and re-run, three times over, before asking
 the operator how to proceed.
@@ -863,11 +866,13 @@ recommend nothing: the gate leans to its continue.
 
 **Re-run.** From `e2e-approval`'s `revise-browser-checks` the checks themselves
 were wrong or incomplete: hand the delegate the note word for word as its
-`note`; it runs the scenarios the note names or adds first, then the whole set
-again, and writes its reports again in place. Say in the summary what the note
-changed. After `fix-browser-findings` the code changed under the checks: run
-the whole set again with no note, and say in the summary which earlier
-failures now pass.
+`note`; it re-runs the scenarios the note names or adds and those that failed
+or could not be staged, and writes its reports again in place. After
+`fix-browser-findings` the code changed under the checks: hand it
+`after_fix: true` and the person's note word for word as its `note`; it also
+re-runs the scenarios the fixed files touch, and the whole set only when the
+fix reached shared code. Say in the summary which scenarios ran again and
+why, what the note changed and which earlier failures now pass.
 
 **Budget.** None: a browser session that cannot be established is reported as
 a finding rather than retried blindly.

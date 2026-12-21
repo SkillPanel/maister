@@ -171,7 +171,8 @@ output, everything between it and the checkpoint runs again, and the checkpoint 
 
 Which checkpoints offer revise, per workflow, is in [Workflows](workflows.md). In development,
 verification's revise is *Fix the findings first*: the run makes the fixes your note names, then
-verifies the whole change again. The implementation's revise makes the change your note names as
+re-checks what the fixes changed, and verifies the whole change again only when a fix is large or
+reaches beyond the files it was handed. The implementation's revise makes the change your note names as
 one more task group, and the task groups already done do not run again.
 
 ## Verification and the automatic fixes
