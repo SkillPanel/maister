@@ -50,16 +50,16 @@ test('gate wording: the research foundation gate, as it reads now', t => {
   assert.equal(checkpoint.ask, 'Approve the research report and choose what comes next?', 'named the research foundation, not the report');
   assert.deepEqual(checkpoint.recommended, {
     option: 'continue-to-brainstorming',
-    reason: 'none of the 3 open items blocks solution brainstorming',
+    reason: 'none of the 3 open items blocks going on',
   }, 'was "3 open items; revise to settle them first" beside a recommended continue');
   assert.deepEqual(pickerOf(child).options.map(option => [option.id, option.label, option.description]), [
     ['continue-to-brainstorming', 'Continue to brainstorming (Recommended)',
-      'Runs solution brainstorming next; high-level design is decided at a later checkpoint.'],
+      'Accepts the report; the run goes on to weigh ways to act on it.'],
     ['continue-to-design', 'Continue to the design, skip brainstorming',
-      'Skips solution brainstorming and solution convergence; runs high-level design next.'],
+      'Accepts the report; the run goes on to design a solution from it.'],
     ['finish-with-research', 'Continue to final summary',
-      'Skips solution brainstorming, solution convergence and high-level design; runs final summary next.'],
-    ['revise-research', 'Revise the research', 'Re-runs Research foundation with your note, then asks this again.'],
+      'Accepts the report as the result; the run closes with it.'],
+    ['revise-research', 'Revise the research', 'Sends the research back with your note, then asks you again.'],
   ]);
   assert.ok(checkpoint.options.some(option => option.id === 'stop-research' && option.effect === 'stop'), 'the stop is offered, named in the question on this picker');
 });
@@ -158,12 +158,11 @@ function parentOf(t, { after = false } = {}) {
   return child;
 }
 
-test('gate wording: under a parent, the end of the research names the parent\'s next step', t => {
+test('gate wording: under a parent, the end of the research names the parent\'s next step in its label, and its sentence names no step', t => {
   const child = parentOf(t, { after: true });
   const finish = pickerOf(child).options.find(option => option.id === 'finish-with-research');
   assert.equal(finish.label, 'Continue to release notes');
-  assert.equal(finish.description,
-    'Skips solution brainstorming, solution convergence and high-level design; ends this research run; delivery continues to release notes.');
+  assert.equal(finish.description, 'Accepts the report as the result; the run closes with it.', 'the definition\'s own sentence, word for word');
 });
 
 test('gate wording: under a parent that ends with the research, the end finishes the parent', t => {

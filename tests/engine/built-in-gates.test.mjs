@@ -140,7 +140,8 @@ test('development: the run always asks the one plan gate, which grants nothing, 
   const picker = gateForm(run, 'planning-approval', '--json', '--picker=rich');
   assert.ok(picker.options.every(option => !/pushes the branch/.test(option.label)), JSON.stringify(picker.options));
   const continuing = checkpoint.options.find(option => option.id === 'continue-to-implementation');
-  assert.equal(continuing.consequence, 'Runs implementation next.');
+  assert.equal(continuing.consequence, 'Approves the plan; the run goes on to make the change, step by step.');
+  assert.equal(checkpoint.next.node, 'implementation');
   assert.doesNotMatch(JSON.stringify(checkpoint), /Waits on/);
 });
 

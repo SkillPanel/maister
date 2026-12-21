@@ -130,7 +130,10 @@ const ran = suite => ({ node: 'verification', attempt: 1, suite_run: suite });
 function assertNoneRecommended(run, reason) {
   const { options } = picker(run);
   assert.deepEqual(options.filter(option => option.recommended), [], 'no option is marked');
-  assert.match(oneline(run), / · Recommended: none · /);
+  // The driven summary names no recommendation; the request's options mark none.
+  assert.doesNotMatch(oneline(run), /Recommended/);
+  const request = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=verification-approval', '--request']).stdout);
+  assert.deepEqual(request.options.filter(option => option.recommended), [], 'no request option is marked');
   const shown = checkpoint(run);
   assert.equal(shown.recommended.option, null);
   assert.match(shown.recommended.reason, reason);

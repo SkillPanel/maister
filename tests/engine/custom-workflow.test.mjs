@@ -362,7 +362,10 @@ test('gate-brief: --oneline folds the custom gate\'s brief onto one line', t => 
   const result = brief(run, 'triage', ['--oneline']);
   assert.equal(result.code, 0, result.stderr);
   assert.equal(result.stdout.split('\n').length, 2, 'one line and its newline');
-  assert.match(result.stdout, /Licence scan: No copyleft licences\. Security scan: Skipped\. · Next: Deep audit · Recommended: proceed · Run: /);
+  assert.match(result.stdout, /Licence scan: No copyleft licences\. Security scan: Skipped\.\n$/, 'the closing text alone');
+  const checkpoint = JSON.parse(brief(run, 'triage', ['--checkpoint']).stdout);
+  assert.equal(checkpoint.next.title, 'Deep audit');
+  assert.equal(checkpoint.recommended.option, 'proceed');
 });
 
 test('gate-brief: writes no state, only the panel beside it', t => {
@@ -614,9 +617,11 @@ test('overlay: the gate brief reports the added node beside the scans, under the
     '',
     'Security scan: Skipped.',
     'Next: Deep audit',
-    reviewOf(run, ['outputs/sbom.json', 'intake/brief.md']),
+    // The brief is the gate's subject by the kinds' order, so it leads the review.
+    reviewOf(run, ['intake/brief.md', 'outputs/sbom.json']),
     '',
   ].join('\n'));
+  assert.equal(JSON.parse(brief(run, 'triage', ['--checkpoint']).stdout).subject.path, 'intake/brief.md');
 });
 
 test('overlay: the dashboard titles the added node and registers the artifact the overlay declared for it', t => {

@@ -466,9 +466,9 @@ test('details on the rich profile: a checkpoint past every limit keeps its quest
     decisions: { run: Array.from({ length: 6 }, (_, index) => ({ node: 'verification', decision: words(`decision${index}-`, 20) })), audit: [], default: [], operator: { count: 0, not_recommended: [] } },
     risks: { open: Array.from({ length: 12 }, (_, index) => ({ risk: words(`risk${index}-`, 25) })) },
     options: [
-      { id: 'continue-past-verification', label: 'Continue without browser checks', effect: 'continue', recommended: true, consequence: 'Runs user documentation next.' },
-      { id: 'continue-to-browser-checks', label: 'Continue to the browser checks', effect: 'continue', recommended: false, consequence: 'Runs browser checks next.' },
-      { id: 'fix-findings', label: 'Fix the findings first', effect: 'revise', recommended: false, consequence: 'Re-runs verification with your note.', reruns: [], suggestions: [] },
+      { id: 'continue-past-verification', label: 'Continue without browser checks', effect: 'continue', recommended: true, consequence: 'Accepts these results without trying the change in a browser.' },
+      { id: 'continue-to-browser-checks', label: 'Continue to the browser checks', effect: 'continue', recommended: false, consequence: 'Accepts these results and has the change tried in a browser.' },
+      { id: 'fix-findings', label: 'Fix the findings first', effect: 'revise', recommended: false, consequence: 'Sends the findings back with your note to be fixed and checked again, then asks you again.', reruns: [], suggestions: [] },
       { id: 'stop-development', label: 'Stop here', effect: 'stop', recommended: false, consequence: 'Ends the run here.' },
     ],
   };
@@ -515,9 +515,9 @@ test('details on the rich profile: the re-ask never shows less than the first as
       tradeoff: [{ risk: sentence('tradeoff-', 25) }],
     },
     options: [
-      { id: 'brief-with-screens', label: 'A design brief', effect: 'continue', recommended: true, consequence: 'Runs brainstorm alternatives next.' },
-      { id: 'brief-with-spec', label: 'A brief with a feature specification', effect: 'continue', recommended: false, consequence: 'Runs brainstorm alternatives next.' },
-      { id: 'correct-scope', label: 'Correct the scope', effect: 'revise', recommended: false, consequence: 'Re-runs the scope with your note.', reruns: [], suggestions: [] },
+      { id: 'brief-with-screens', label: 'A design brief', effect: 'continue', recommended: true, consequence: 'Accepts the problem; the run ends with a design brief and its screens.' },
+      { id: 'brief-with-spec', label: 'A brief with a feature specification', effect: 'continue', recommended: false, consequence: 'Accepts the problem; the run ends with a design brief, its screens and a feature description to build from.' },
+      { id: 'correct-scope', label: 'Correct the scope', effect: 'revise', recommended: false, consequence: 'Sends the scope back with your note, then asks you again.', reruns: [], suggestions: [] },
     ],
   };
   const picker = richPicker(checkpoint);
@@ -560,10 +560,10 @@ function scopeGate({ headline, extra = 0, open = 0, scope = 50 }) {
       later: [{ risk: sentence('later-', 15), change: 'the brief says what must exist first', step: 'brief', step_title: 'Product brief and delivery scope' }],
     },
     options: [
-      { id: 'brief-with-screens', label: 'A design brief', effect: 'continue', recommended: true, consequence: 'Runs brainstorm alternatives next.', reason: 'A small feature on screens already mocked', next },
-      { id: 'brief-with-spec', label: 'A brief with a feature specification', effect: 'continue', recommended: false, consequence: 'Runs brainstorm alternatives next.', next },
-      { id: 'correct-scope', label: 'Correct the scope', effect: 'revise', recommended: false, consequence: 'Re-runs the scope with your note.', reruns: [], suggestions: [] },
-      { id: 'revise-problem', label: 'Revise the problem', effect: 'revise', recommended: false, consequence: 'Re-runs the problem with your note.', reruns: [], suggestions: [] },
+      { id: 'brief-with-screens', label: 'A design brief', effect: 'continue', recommended: true, consequence: 'Accepts the problem; the run ends with a design brief and its screens.', reason: 'A small feature on screens already mocked', next },
+      { id: 'brief-with-spec', label: 'A brief with a feature specification', effect: 'continue', recommended: false, consequence: 'Accepts the problem; the run ends with a design brief, its screens and a feature description to build from.', next },
+      { id: 'correct-scope', label: 'Correct the scope', effect: 'revise', recommended: false, consequence: 'Sends the scope back with your note, then asks you again.', reruns: [], suggestions: [] },
+      { id: 'revise-problem', label: 'Revise the problem', effect: 'revise', recommended: false, consequence: 'Sends the problem and personas back with your note, then asks you again.', reruns: [], suggestions: [] },
     ],
   };
 }

@@ -98,9 +98,9 @@ function worstCase(extra = {}) {
     decisions: { run: Array.from({ length: 6 }, (_, index) => ({ node: 'verification', decision: words(`decision${index}-`, 20) })), audit: [], default: [], operator: { count: 3, not_recommended: [] } },
     risks: { open: Array.from({ length: 12 }, (_, index) => ({ risk: words(`risk${index}-`, 25) })) },
     options: [
-      { id: 'continue-past-verification', label: 'Continue', effect: 'continue', recommended: true, consequence: 'Skips browser checks; runs user documentation next.', reason: sentences('Why', 400) },
-      { id: 'continue-to-browser-checks', label: 'Continue to the browser checks', effect: 'continue', recommended: false, consequence: 'Runs browser checks next.' },
-      { id: 'fix-findings', label: 'Fix the findings first', effect: 'revise', recommended: false, consequence: 'Re-runs verification with your note, then asks this again.', reruns: [{ node: 'verification', title: 'Verification' }], suggestions: [] },
+      { id: 'continue-past-verification', label: 'Continue', effect: 'continue', recommended: true, consequence: 'Accepts these results without trying the change in a browser.', reason: sentences('Why', 400) },
+      { id: 'continue-to-browser-checks', label: 'Continue to the browser checks', effect: 'continue', recommended: false, consequence: 'Accepts these results and has the change tried in a browser.' },
+      { id: 'fix-findings', label: 'Fix the findings first', effect: 'revise', recommended: false, consequence: 'Sends the findings back with your note to be fixed and checked again, then asks you again.', reruns: [{ node: 'verification', title: 'Verification' }], suggestions: [] },
       { id: 'stop-development', label: 'Stop here', effect: 'stop', recommended: false, consequence: 'Ends the run here.' },
     ],
     ...extra,

@@ -132,7 +132,8 @@ test('gate: one question of the plain profile\'s options, the recommended first 
   const [question] = call.questions;
   assert.equal(question.multiple, false);
   assert.deepEqual(question.options.map(option => option.label), ['Continue to the implementation plan (Recommended)', 'Revise the specification', 'Stop here', 'More details']);
-  assert.match(question.options[1].description, /^Re-runs /, 'the part after the dash is the description, its first letter raised');
+  assert.equal(question.options[1].description, 'Sends the specification back with your note, then asks you again.', 'the part after the dash is the description');
+  assert.equal(question.options[2].description, 'Keeps everything written so far', 'its first letter raised');
   assert.match(question.options[3].description, /full brief/, 'More details says what it shows');
   assert.match(question.question.split('\n').at(-1), /^Approve specification\?$/, 'the ask closes the glance');
   // One answer line an option, More details never recorded, then a typed answer.

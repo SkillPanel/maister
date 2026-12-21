@@ -319,8 +319,12 @@ test('after two picks the first revise is revision 1 with ten left, and no patch
     revalidate(engine, run);
   }
   assert.deepEqual(countsAt(run), ['pending', 3, 2]);
-  const oneline = () => call(engine, ['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--oneline']).stdout;
-  assert.match(oneline(), /revise: send-back reruns=draft revision=1\/10/);
+  // The count rides on the checkpoint's revise option; the driven summary names no revise.
+  const sendBack = () => JSON.parse(call(engine, ['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--checkpoint']).stdout)
+    .options.find(option => option.id === 'send-back');
+  assert.deepEqual(sendBack().revision, { n: 1, max: 10 });
+  assert.deepEqual(sendBack().reruns.map(each => each.node)[0], 'draft');
+  assert.doesNotMatch(call(engine, ['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--oneline']).stdout, /revise: /);
 
   const sent = write(engine, run, { nodes: { [GATE]: { asked_again: 9 } } });
   assert.match(sent.stderr, new RegExp(`^note: ignored the supplied workflow\\.nodes\\.${GATE}\\.asked_again; `, 'm'));
@@ -334,15 +338,15 @@ test('after two picks the first revise is revision 1 with ten left, and no patch
   assert.deepEqual(countsAt(run), ['pending', 4, 2], 'the reset keeps the count');
   assert.deepEqual(recorded(run).map(([, way]) => way), ['way-1', 'way-1']);
   closeDraft(engine, run);
-  assert.match(oneline(), /revision=2\/10/);
+  assert.deepEqual(sendBack().revision, { n: 2, max: 10 });
 
   // Ten revises, whatever the picks between them: the tenth lands, the eleventh does not.
   edit(run.state, text => text.replace(new RegExp(`^( {4}${GATE}: \\{.*attempt: )4`, 'm'), '$112'));
-  assert.match(oneline(), /revision=10\/10/);
+  assert.deepEqual(sendBack().revision, { n: 10, max: 10 });
   const tenth = revise();
   assert.equal(tenth.code, 0, tenth.stderr);
   closeDraft(engine, run);
-  assert.doesNotMatch(oneline(), /revise: send-back/);
+  assert.equal(sendBack(), undefined, 'no revise is left to offer');
   const eleventh = revise();
   assert.equal(eleventh.code, 1);
   assert.match(eleventh.stderr, /^revise-budget-exhausted: /);

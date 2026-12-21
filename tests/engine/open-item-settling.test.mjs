@@ -90,7 +90,7 @@ test('checkpoint: later items are grouped apart with the step and its title, and
   assert.deepEqual(checkpoint.risks.open, [{ risk: 'The tone is uneven.', change: 'rewrite the opening', node: 'draft' }]);
   const revise = checkpoint.options.find(option => option.effect === 'revise');
   assert.deepEqual(revise.suggestions.map(each => each.label), ['The tone is uneven.'], 'a later item is nothing to ask a re-run for');
-  assert.match(checkpoint.recommended.reason, /^the open item does not block /, 'one open item is counted, the later one is not');
+  assert.equal(checkpoint.recommended.reason, 'the open item does not block going on', 'one open item is counted, the later one is not');
 
   const details = moreDetails(checkpoint);
   assert.match(details, /\*\*Handled by a later step\*\*\n- Publish: The figures are unlabelled\. → label each one/);
@@ -197,7 +197,7 @@ test('checkpoint: a later step\'s later item replaces an earlier step\'s open it
   assert.deepEqual(checkpoint.risks.open, [{ risk: 'The tone is uneven.', change: 'rewrite the opening', node: 'draft' }], 'the matter is no longer among what the person weighs');
   const revise = checkpoint.options.find(option => option.effect === 'revise');
   assert.deepEqual(revise.suggestions.map(each => each.label), ['The tone is uneven.'], 'and is nothing to ask a re-run for');
-  assert.match(checkpoint.recommended.reason, /^the open item does not block /, 'one open item is counted');
+  assert.equal(checkpoint.recommended.reason, 'the open item does not block going on', 'one open item is counted');
 
   const details = moreDetails(checkpoint);
   assert.equal(details.match(/figures are unlabelled/gi).length, 1, 'the full brief names it once');

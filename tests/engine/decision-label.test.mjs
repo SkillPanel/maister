@@ -180,8 +180,12 @@ test('gate walk: a sibling gate whose guard already reads false is never waited 
     const run = siblingGates(t, { publish });
     const result = verb(['gate-brief', `--state=${run.state}`, `--node=${asked}`, '--checkpoint']);
     assert.equal(result.code, 0, result.stderr);
-    const continuing = JSON.parse(result.stdout).options.find(option => option.effect === 'continue');
-    assert.equal(continuing.consequence, 'Runs implementation next.', `${asked}: ${continuing.consequence}`);
+    const checkpoint = JSON.parse(result.stdout);
+    const continuing = checkpoint.options.find(option => option.effect === 'continue');
+    // Goes on, never "the run then waits for other work": the walk lands on implementation.
+    assert.equal(continuing.consequence, 'Approves this and goes on.', `${asked}: ${continuing.consequence}`);
+    assert.equal(checkpoint.next.node, 'build', `${asked}: the walk lands on the build step`);
+    assert.equal(Object.hasOwn(checkpoint.next, 'waiting'), false, `${asked}: nothing is waited on`);
     assert.equal(readState(run).workflow.nodes[other].status, 'pending', 'the brief writes nothing');
   }
 });

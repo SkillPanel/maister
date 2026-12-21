@@ -99,7 +99,7 @@ function sent(engine, run, document) {
   return landedRequest(run, document.node);
 }
 
-test('gate-request: a checkpoint asked before any step lands in one call, with its effects, one recommended option and a reason', t => {
+test('gate-request: a checkpoint asked before any step lands in one call, with its effects, one recommended option and no reason it cannot give', t => {
   const engine = suspendingEngine(t);
   const run = atStart(t);
   const result = runScript(engine, ['gate-request', `--state=${run.state}`, '--node=start']);
@@ -112,8 +112,10 @@ test('gate-request: a checkpoint asked before any step lands in one call, with i
     { id: 'dispatch', effect: 'continue', recommended: true },
     { id: 'cancel', effect: 'stop', recommended: undefined },
   ]);
-  assert.deepEqual(landed.context.checkpoint.recommended, { option: 'dispatch', reason: 'nothing has run yet, so nothing stands against plan' });
-  assert.match(landed.context.summary, / · Next: Plan · Recommended: dispatch · /);
+  // Nothing has run, and the definition gives no headline or reason: the summary is empty and no reason is claimed.
+  assert.deepEqual(landed.context.checkpoint.recommended, { option: 'dispatch', reason: null });
+  assert.equal(landed.context.summary, '');
+  assert.equal(landed.context.checkpoint.next.title, 'Plan');
 });
 
 test('gate-request: a request sent as a document for that checkpoint still lands with each option\'s effect', t => {

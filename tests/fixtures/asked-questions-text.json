@@ -36,17 +36,19 @@
           "node": "docs-approval",
           "options": [
             {
-              "consequence": "Runs finalization next.",
+              "consequence": "Accepts the user documentation; the run goes on to its final summary.",
               "effect": "continue",
               "id": "continue-to-finalization",
               "label": "Continue to the final summary",
+              "outcome": "Accepts the user documentation; the run goes on to its final summary.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs User documentation with your note, then asks this again.",
+              "consequence": "Sends the documentation back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-documentation",
               "label": "Revise the documentation",
+              "outcome": "Sends the documentation back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -70,6 +72,7 @@
                 "next": "Finalization",
                 "remaining": 1
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -81,7 +84,7 @@
           },
           "recommended": {
             "option": "continue-to-finalization",
-            "reason": "nothing open blocks finalization"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -97,14 +100,14 @@
         },
         "options": [
           {
-            "description": "Runs finalization next.",
+            "description": "Accepts the user documentation; the run goes on to its final summary.",
             "effect": "continue",
             "id": "continue-to-finalization",
             "label": "Continue to the final summary",
             "recommended": true
           },
           {
-            "description": "Re-runs User documentation with your note, then asks this again.",
+            "description": "Sends the documentation back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-documentation",
             "label": "Revise the documentation",
@@ -161,17 +164,19 @@
           "node": "e2e-approval",
           "options": [
             {
-              "consequence": "Runs finalization next.",
+              "consequence": "Accepts what the browser showed and goes on.",
               "effect": "continue",
               "id": "continue-past-e2e",
               "label": "Continue to finalization",
+              "outcome": "Accepts what the browser showed and goes on.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Browser checks with your note, then asks this again.",
+              "consequence": "Sends the browser checks back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-browser-checks",
               "label": "Revise the browser checks",
+              "outcome": "Sends the browser checks back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -195,6 +200,7 @@
                 "next": "Finalization",
                 "remaining": 1
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -206,7 +212,7 @@
           },
           "recommended": {
             "option": "continue-past-e2e",
-            "reason": "nothing open blocks finalization"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -222,14 +228,14 @@
         },
         "options": [
           {
-            "description": "Runs finalization next.",
+            "description": "Accepts what the browser showed and goes on.",
             "effect": "continue",
             "id": "continue-past-e2e",
             "label": "Continue to finalization",
             "recommended": true
           },
           {
-            "description": "Re-runs Browser checks with your note, then asks this again.",
+            "description": "Sends the browser checks back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-browser-checks",
             "label": "Revise the browser checks",
@@ -303,17 +309,19 @@
           "node": "gap-approval",
           "options": [
             {
-              "consequence": "Runs specification next.",
+              "consequence": "Accepts the gaps as found; the run goes on to settle what to build.",
               "effect": "continue",
               "id": "continue-past-analysis",
               "label": "Continue to specification",
+              "outcome": "Accepts the gaps as found; the run goes on to settle what to build.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Gap analysis with your note, then asks this again.",
+              "consequence": "Sends the gaps back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-gap-analysis",
               "label": "Revise the gap analysis",
+              "outcome": "Sends the gaps back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -337,6 +345,7 @@
                 "next": "Specification",
                 "remaining": 10
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -348,7 +357,7 @@
           },
           "recommended": {
             "option": "continue-past-analysis",
-            "reason": "nothing open blocks specification"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -364,14 +373,14 @@
         },
         "options": [
           {
-            "description": "Runs specification next.",
+            "description": "Accepts the gaps as found; the run goes on to settle what to build.",
             "effect": "continue",
             "id": "continue-past-analysis",
             "label": "Continue to specification",
             "recommended": true
           },
           {
-            "description": "Re-runs Gap analysis with your note, then asks this again.",
+            "description": "Sends the gaps back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-gap-analysis",
             "label": "Revise the gap analysis",
@@ -428,17 +437,19 @@
           "node": "implementation-approval",
           "options": [
             {
-              "consequence": "Runs choosing the checks next.",
+              "consequence": "Accepts the change as made; the run goes on to check it.",
               "effect": "continue",
               "id": "continue-past-implementation",
               "label": "Continue to choosing the checks",
+              "outcome": "Accepts the change as made; the run goes on to check it.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Implementation with your note, then asks this again.",
+              "consequence": "Sends the change back with your note to be reworked, then asks you again.",
               "effect": "revise",
               "id": "revise-implementation",
               "label": "Revise the implementation",
+              "outcome": "Sends the change back with your note to be reworked, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -462,6 +473,7 @@
                 "next": "Choosing the checks",
                 "remaining": 5
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -473,7 +485,7 @@
           },
           "recommended": {
             "option": "continue-past-implementation",
-            "reason": "nothing open blocks choosing the checks"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -489,14 +501,14 @@
         },
         "options": [
           {
-            "description": "Runs choosing the checks next.",
+            "description": "Accepts the change as made; the run goes on to check it.",
             "effect": "continue",
             "id": "continue-past-implementation",
             "label": "Continue to choosing the checks",
             "recommended": true
           },
           {
-            "description": "Re-runs Implementation with your note, then asks this again.",
+            "description": "Sends the change back with your note to be reworked, then asks you again.",
             "effect": "revise",
             "id": "revise-implementation",
             "label": "Revise the implementation",
@@ -547,17 +559,19 @@
           "node": "mockup-approval",
           "options": [
             {
-              "consequence": "Runs specification next.",
+              "consequence": "Takes these screens as the look to build; the run goes on to write down what to build.",
               "effect": "continue",
               "id": "continue-to-specification",
               "label": "Continue to the specification",
+              "outcome": "Takes these screens as the look to build; the run goes on to write down what to build.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs UI mockups with your note, then asks this again.",
+              "consequence": "Sends the screens back with your note for a new version, then asks you again.",
               "effect": "revise",
               "id": "revise-mockups",
               "label": "Revise the mockups",
+              "outcome": "Sends the screens back with your note for a new version, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -581,6 +595,7 @@
                 "next": "Specification",
                 "remaining": 10
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -592,7 +607,7 @@
           },
           "recommended": {
             "option": "continue-to-specification",
-            "reason": "nothing open blocks specification"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -608,14 +623,14 @@
         },
         "options": [
           {
-            "description": "Runs specification next.",
+            "description": "Takes these screens as the look to build; the run goes on to write down what to build.",
             "effect": "continue",
             "id": "continue-to-specification",
             "label": "Continue to the specification",
             "recommended": true
           },
           {
-            "description": "Re-runs UI mockups with your note, then asks this again.",
+            "description": "Sends the screens back with your note for a new version, then asks you again.",
             "effect": "revise",
             "id": "revise-mockups",
             "label": "Revise the mockups",
@@ -666,17 +681,19 @@
           "node": "planning-approval",
           "options": [
             {
-              "consequence": "Runs implementation next.",
+              "consequence": "Approves the plan; the run goes on to make the change, step by step.",
               "effect": "continue",
               "id": "continue-to-implementation",
               "label": "Continue to the implementation",
+              "outcome": "Approves the plan; the run goes on to make the change, step by step.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Implementation planning with your note, then asks this again.",
+              "consequence": "Sends the plan back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-plan",
               "label": "Revise the plan",
+              "outcome": "Sends the plan back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -700,6 +717,7 @@
                 "next": "Implementation",
                 "remaining": 7
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -711,7 +729,7 @@
           },
           "recommended": {
             "option": "continue-to-implementation",
-            "reason": "nothing open blocks implementation"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -727,14 +745,14 @@
         },
         "options": [
           {
-            "description": "Runs implementation next.",
+            "description": "Approves the plan; the run goes on to make the change, step by step.",
             "effect": "continue",
             "id": "continue-to-implementation",
             "label": "Continue to the implementation",
             "recommended": true
           },
           {
-            "description": "Re-runs Implementation planning with your note, then asks this again.",
+            "description": "Sends the plan back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-plan",
             "label": "Revise the plan",
@@ -791,17 +809,19 @@
           "node": "specification-approval",
           "options": [
             {
-              "consequence": "Runs implementation planning next.",
+              "consequence": "Approves what will be built; the run goes on to plan the work in steps.",
               "effect": "continue",
               "id": "continue-to-planning",
               "label": "Continue to the implementation plan",
+              "outcome": "Approves what will be built; the run goes on to plan the work in steps.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Specification and Specification audit with your note, then asks this again.",
+              "consequence": "Sends the specification back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-specification",
               "label": "Revise the specification",
+              "outcome": "Sends the specification back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -829,6 +849,7 @@
                 "next": "Implementation planning",
                 "remaining": 8
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -840,7 +861,7 @@
           },
           "recommended": {
             "option": "continue-to-planning",
-            "reason": "nothing open blocks implementation planning"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -856,14 +877,14 @@
         },
         "options": [
           {
-            "description": "Runs implementation planning next.",
+            "description": "Approves what will be built; the run goes on to plan the work in steps.",
             "effect": "continue",
             "id": "continue-to-planning",
             "label": "Continue to the implementation plan",
             "recommended": true
           },
           {
-            "description": "Re-runs Specification and Specification audit with your note, then asks this again.",
+            "description": "Sends the specification back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-specification",
             "label": "Revise the specification",
@@ -920,17 +941,19 @@
           "node": "tdd-red-approval",
           "options": [
             {
-              "consequence": "Runs specification next.",
+              "consequence": "Accepts the failing test as proof of the fault; the run goes on toward the fix.",
               "effect": "continue",
               "id": "continue-past-tdd-red",
               "label": "Continue to specification",
+              "outcome": "Accepts the failing test as proof of the fault; the run goes on toward the fix.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Failing test with your note, then asks this again.",
+              "consequence": "Sends the test back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-failing-test",
               "label": "Revise the failing test",
+              "outcome": "Sends the test back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -954,6 +977,7 @@
                 "next": "Specification",
                 "remaining": 10
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -965,7 +989,7 @@
           },
           "recommended": {
             "option": "continue-past-tdd-red",
-            "reason": "nothing open blocks specification"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -981,14 +1005,14 @@
         },
         "options": [
           {
-            "description": "Runs specification next.",
+            "description": "Accepts the failing test as proof of the fault; the run goes on toward the fix.",
             "effect": "continue",
             "id": "continue-past-tdd-red",
             "label": "Continue to specification",
             "recommended": true
           },
           {
-            "description": "Re-runs Failing test with your note, then asks this again.",
+            "description": "Sends the test back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-failing-test",
             "label": "Revise the failing test",
@@ -1051,7 +1075,7 @@
           "node": "verification-approval",
           "options": [
             {
-              "consequence": "Skips browser checks; runs finalization next.",
+              "consequence": "Accepts these results without trying the change in a browser.",
               "effect": "continue",
               "id": "continue-past-verification",
               "label": "Continue without browser checks",
@@ -1072,13 +1096,14 @@
                 ],
                 "title": "Finalization"
               },
+              "outcome": "Accepts these results without trying the change in a browser.",
               "recommended": false,
               "sets": {
                 "browser_tests_enabled": false
               }
             },
             {
-              "consequence": "Runs browser checks next.",
+              "consequence": "Accepts these results and has the change tried in a browser.",
               "effect": "continue",
               "id": "continue-to-browser-checks",
               "label": "Continue to the browser checks",
@@ -1088,16 +1113,18 @@
                 "skipped": [],
                 "title": "Browser checks"
               },
+              "outcome": "Accepts these results and has the change tried in a browser.",
               "recommended": true,
               "sets": {
                 "browser_tests_enabled": true
               }
             },
             {
-              "consequence": "Re-runs Verification with your note, then asks this again.",
+              "consequence": "Sends the findings back with your note to be fixed and checked again, then asks you again.",
               "effect": "revise",
               "id": "fix-findings",
               "label": "Fix the findings first",
+              "outcome": "Sends the findings back with your note to be fixed and checked again, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -1121,6 +1148,7 @@
                 "next": "Browser checks",
                 "remaining": 3
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -1132,7 +1160,7 @@
           },
           "recommended": {
             "option": "continue-to-browser-checks",
-            "reason": "nothing open blocks browser checks"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -1148,20 +1176,20 @@
         },
         "options": [
           {
-            "description": "Runs browser checks next.",
+            "description": "Accepts these results and has the change tried in a browser.",
             "effect": "continue",
             "id": "continue-to-browser-checks",
             "label": "Continue to the browser checks",
             "recommended": true
           },
           {
-            "description": "Skips browser checks; runs finalization next.",
+            "description": "Accepts these results without trying the change in a browser.",
             "effect": "continue",
             "id": "continue-past-verification",
             "label": "Continue without browser checks"
           },
           {
-            "description": "Re-runs Verification with your note, then asks this again.",
+            "description": "Sends the findings back with your note to be fixed and checked again, then asks you again.",
             "effect": "revise",
             "id": "fix-findings",
             "label": "Fix the findings first",
@@ -1223,17 +1251,19 @@
           "node": "docs-approval",
           "options": [
             {
-              "consequence": "Runs finalization next.",
+              "consequence": "Accepts the user documentation; the run goes on to its final summary.",
               "effect": "continue",
               "id": "continue-to-finalization",
               "label": "Continue to the final summary",
+              "outcome": "Accepts the user documentation; the run goes on to its final summary.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs User documentation with your note, then asks this again.",
+              "consequence": "Sends the documentation back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-documentation",
               "label": "Revise the documentation",
+              "outcome": "Sends the documentation back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -1257,6 +1287,7 @@
                 "next": "Finalization",
                 "remaining": 1
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -1268,7 +1299,7 @@
           },
           "recommended": {
             "option": "continue-to-finalization",
-            "reason": "nothing open blocks finalization"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -1284,14 +1315,14 @@
         },
         "options": [
           {
-            "description": "Runs finalization next.",
+            "description": "Accepts the user documentation; the run goes on to its final summary.",
             "effect": "continue",
             "id": "continue-to-finalization",
             "label": "Continue to the final summary",
             "recommended": true
           },
           {
-            "description": "Re-runs User documentation with your note, then asks this again.",
+            "description": "Sends the documentation back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-documentation",
             "label": "Revise the documentation",
@@ -1348,17 +1379,19 @@
           "node": "e2e-approval",
           "options": [
             {
-              "consequence": "Runs finalization next.",
+              "consequence": "Accepts what the browser showed and goes on.",
               "effect": "continue",
               "id": "continue-past-e2e",
               "label": "Continue to finalization",
+              "outcome": "Accepts what the browser showed and goes on.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Browser checks with your note, then asks this again.",
+              "consequence": "Sends the browser checks back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-browser-checks",
               "label": "Revise the browser checks",
+              "outcome": "Sends the browser checks back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -1382,6 +1415,7 @@
                 "next": "Finalization",
                 "remaining": 1
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -1393,7 +1427,7 @@
           },
           "recommended": {
             "option": "continue-past-e2e",
-            "reason": "nothing open blocks finalization"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -1409,14 +1443,14 @@
         },
         "options": [
           {
-            "description": "Runs finalization next.",
+            "description": "Accepts what the browser showed and goes on.",
             "effect": "continue",
             "id": "continue-past-e2e",
             "label": "Continue to finalization",
             "recommended": true
           },
           {
-            "description": "Re-runs Browser checks with your note, then asks this again.",
+            "description": "Sends the browser checks back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-browser-checks",
             "label": "Revise the browser checks",
@@ -1490,17 +1524,19 @@
           "node": "gap-approval",
           "options": [
             {
-              "consequence": "Runs specification next.",
+              "consequence": "Accepts the gaps as found; the run goes on to settle what to build.",
               "effect": "continue",
               "id": "continue-past-analysis",
               "label": "Continue to specification",
+              "outcome": "Accepts the gaps as found; the run goes on to settle what to build.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Gap analysis with your note, then asks this again.",
+              "consequence": "Sends the gaps back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-gap-analysis",
               "label": "Revise the gap analysis",
+              "outcome": "Sends the gaps back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -1524,6 +1560,7 @@
                 "next": "Specification",
                 "remaining": 10
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -1535,7 +1572,7 @@
           },
           "recommended": {
             "option": "continue-past-analysis",
-            "reason": "nothing open blocks specification"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -1551,14 +1588,14 @@
         },
         "options": [
           {
-            "description": "Runs specification next.",
+            "description": "Accepts the gaps as found; the run goes on to settle what to build.",
             "effect": "continue",
             "id": "continue-past-analysis",
             "label": "Continue to specification",
             "recommended": true
           },
           {
-            "description": "Re-runs Gap analysis with your note, then asks this again.",
+            "description": "Sends the gaps back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-gap-analysis",
             "label": "Revise the gap analysis",
@@ -1615,17 +1652,19 @@
           "node": "implementation-approval",
           "options": [
             {
-              "consequence": "Runs choosing the checks next.",
+              "consequence": "Accepts the change as made; the run goes on to check it.",
               "effect": "continue",
               "id": "continue-past-implementation",
               "label": "Continue to choosing the checks",
+              "outcome": "Accepts the change as made; the run goes on to check it.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Implementation with your note, then asks this again.",
+              "consequence": "Sends the change back with your note to be reworked, then asks you again.",
               "effect": "revise",
               "id": "revise-implementation",
               "label": "Revise the implementation",
+              "outcome": "Sends the change back with your note to be reworked, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -1649,6 +1688,7 @@
                 "next": "Choosing the checks",
                 "remaining": 5
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -1660,7 +1700,7 @@
           },
           "recommended": {
             "option": "continue-past-implementation",
-            "reason": "nothing open blocks choosing the checks"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -1676,14 +1716,14 @@
         },
         "options": [
           {
-            "description": "Runs choosing the checks next.",
+            "description": "Accepts the change as made; the run goes on to check it.",
             "effect": "continue",
             "id": "continue-past-implementation",
             "label": "Continue to choosing the checks",
             "recommended": true
           },
           {
-            "description": "Re-runs Implementation with your note, then asks this again.",
+            "description": "Sends the change back with your note to be reworked, then asks you again.",
             "effect": "revise",
             "id": "revise-implementation",
             "label": "Revise the implementation",
@@ -1734,17 +1774,19 @@
           "node": "mockup-approval",
           "options": [
             {
-              "consequence": "Runs specification next.",
+              "consequence": "Takes these screens as the look to build; the run goes on to write down what to build.",
               "effect": "continue",
               "id": "continue-to-specification",
               "label": "Continue to the specification",
+              "outcome": "Takes these screens as the look to build; the run goes on to write down what to build.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs UI mockups with your note, then asks this again.",
+              "consequence": "Sends the screens back with your note for a new version, then asks you again.",
               "effect": "revise",
               "id": "revise-mockups",
               "label": "Revise the mockups",
+              "outcome": "Sends the screens back with your note for a new version, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -1768,6 +1810,7 @@
                 "next": "Specification",
                 "remaining": 10
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -1779,7 +1822,7 @@
           },
           "recommended": {
             "option": "continue-to-specification",
-            "reason": "nothing open blocks specification"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -1795,14 +1838,14 @@
         },
         "options": [
           {
-            "description": "Runs specification next.",
+            "description": "Takes these screens as the look to build; the run goes on to write down what to build.",
             "effect": "continue",
             "id": "continue-to-specification",
             "label": "Continue to the specification",
             "recommended": true
           },
           {
-            "description": "Re-runs UI mockups with your note, then asks this again.",
+            "description": "Sends the screens back with your note for a new version, then asks you again.",
             "effect": "revise",
             "id": "revise-mockups",
             "label": "Revise the mockups",
@@ -1853,17 +1896,19 @@
           "node": "planning-approval",
           "options": [
             {
-              "consequence": "Runs implementation next.",
+              "consequence": "Approves the plan; the run goes on to make the change, step by step.",
               "effect": "continue",
               "id": "continue-to-implementation",
               "label": "Continue to the implementation",
+              "outcome": "Approves the plan; the run goes on to make the change, step by step.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Implementation planning with your note, then asks this again.",
+              "consequence": "Sends the plan back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-plan",
               "label": "Revise the plan",
+              "outcome": "Sends the plan back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -1887,6 +1932,7 @@
                 "next": "Implementation",
                 "remaining": 7
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -1898,7 +1944,7 @@
           },
           "recommended": {
             "option": "continue-to-implementation",
-            "reason": "nothing open blocks implementation"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -1914,14 +1960,14 @@
         },
         "options": [
           {
-            "description": "Runs implementation next.",
+            "description": "Approves the plan; the run goes on to make the change, step by step.",
             "effect": "continue",
             "id": "continue-to-implementation",
             "label": "Continue to the implementation",
             "recommended": true
           },
           {
-            "description": "Re-runs Implementation planning with your note, then asks this again.",
+            "description": "Sends the plan back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-plan",
             "label": "Revise the plan",
@@ -1978,17 +2024,19 @@
           "node": "specification-approval",
           "options": [
             {
-              "consequence": "Runs implementation planning next.",
+              "consequence": "Approves what will be built; the run goes on to plan the work in steps.",
               "effect": "continue",
               "id": "continue-to-planning",
               "label": "Continue to the implementation plan",
+              "outcome": "Approves what will be built; the run goes on to plan the work in steps.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Specification and Specification audit with your note, then asks this again.",
+              "consequence": "Sends the specification back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-specification",
               "label": "Revise the specification",
+              "outcome": "Sends the specification back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -2016,6 +2064,7 @@
                 "next": "Implementation planning",
                 "remaining": 8
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -2027,7 +2076,7 @@
           },
           "recommended": {
             "option": "continue-to-planning",
-            "reason": "nothing open blocks implementation planning"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -2043,14 +2092,14 @@
         },
         "options": [
           {
-            "description": "Runs implementation planning next.",
+            "description": "Approves what will be built; the run goes on to plan the work in steps.",
             "effect": "continue",
             "id": "continue-to-planning",
             "label": "Continue to the implementation plan",
             "recommended": true
           },
           {
-            "description": "Re-runs Specification and Specification audit with your note, then asks this again.",
+            "description": "Sends the specification back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-specification",
             "label": "Revise the specification",
@@ -2107,17 +2156,19 @@
           "node": "tdd-red-approval",
           "options": [
             {
-              "consequence": "Runs specification next.",
+              "consequence": "Accepts the failing test as proof of the fault; the run goes on toward the fix.",
               "effect": "continue",
               "id": "continue-past-tdd-red",
               "label": "Continue to specification",
+              "outcome": "Accepts the failing test as proof of the fault; the run goes on toward the fix.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Failing test with your note, then asks this again.",
+              "consequence": "Sends the test back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-failing-test",
               "label": "Revise the failing test",
+              "outcome": "Sends the test back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -2141,6 +2192,7 @@
                 "next": "Specification",
                 "remaining": 10
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -2152,7 +2204,7 @@
           },
           "recommended": {
             "option": "continue-past-tdd-red",
-            "reason": "nothing open blocks specification"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -2168,14 +2220,14 @@
         },
         "options": [
           {
-            "description": "Runs specification next.",
+            "description": "Accepts the failing test as proof of the fault; the run goes on toward the fix.",
             "effect": "continue",
             "id": "continue-past-tdd-red",
             "label": "Continue to specification",
             "recommended": true
           },
           {
-            "description": "Re-runs Failing test with your note, then asks this again.",
+            "description": "Sends the test back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-failing-test",
             "label": "Revise the failing test",
@@ -2238,7 +2290,7 @@
           "node": "verification-approval",
           "options": [
             {
-              "consequence": "Skips browser checks; runs finalization next.",
+              "consequence": "Accepts these results without trying the change in a browser.",
               "effect": "continue",
               "id": "continue-past-verification",
               "label": "Continue without browser checks",
@@ -2259,13 +2311,14 @@
                 ],
                 "title": "Finalization"
               },
+              "outcome": "Accepts these results without trying the change in a browser.",
               "recommended": false,
               "sets": {
                 "browser_tests_enabled": false
               }
             },
             {
-              "consequence": "Runs browser checks next.",
+              "consequence": "Accepts these results and has the change tried in a browser.",
               "effect": "continue",
               "id": "continue-to-browser-checks",
               "label": "Continue to the browser checks",
@@ -2275,16 +2328,18 @@
                 "skipped": [],
                 "title": "Browser checks"
               },
+              "outcome": "Accepts these results and has the change tried in a browser.",
               "recommended": true,
               "sets": {
                 "browser_tests_enabled": true
               }
             },
             {
-              "consequence": "Re-runs Verification with your note, then asks this again.",
+              "consequence": "Sends the findings back with your note to be fixed and checked again, then asks you again.",
               "effect": "revise",
               "id": "fix-findings",
               "label": "Fix the findings first",
+              "outcome": "Sends the findings back with your note to be fixed and checked again, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -2308,6 +2363,7 @@
                 "next": "Browser checks",
                 "remaining": 3
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -2319,7 +2375,7 @@
           },
           "recommended": {
             "option": "continue-to-browser-checks",
-            "reason": "nothing open blocks browser checks"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -2335,20 +2391,20 @@
         },
         "options": [
           {
-            "description": "Runs browser checks next.",
+            "description": "Accepts these results and has the change tried in a browser.",
             "effect": "continue",
             "id": "continue-to-browser-checks",
             "label": "Continue to the browser checks",
             "recommended": true
           },
           {
-            "description": "Skips browser checks; runs finalization next.",
+            "description": "Accepts these results without trying the change in a browser.",
             "effect": "continue",
             "id": "continue-past-verification",
             "label": "Continue without browser checks"
           },
           {
-            "description": "Re-runs Verification with your note, then asks this again.",
+            "description": "Sends the findings back with your note to be fixed and checked again, then asks you again.",
             "effect": "revise",
             "id": "fix-findings",
             "label": "Fix the findings first",
@@ -2379,17 +2435,17 @@
         "header": "User docs",
         "options": [
           {
-            "description": "Runs finalization next.",
+            "description": "Accepts the user documentation; the run goes on to its final summary.",
             "id": "continue-to-finalization",
             "label": "Continue to the final summary (Recommended)"
           },
           {
-            "description": "Re-runs User documentation with your note, then asks this again.",
+            "description": "Sends the documentation back with your note, then asks you again.",
             "id": "revise-documentation",
             "label": "Revise the documentation"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: finalization.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 1 later phase.",
             "id": "stop-development",
             "label": "Stop here"
           },
@@ -2405,17 +2461,17 @@
         "header": "Browser",
         "options": [
           {
-            "description": "Runs finalization next.",
+            "description": "Accepts what the browser showed and goes on.",
             "id": "continue-past-e2e",
             "label": "Continue to finalization (Recommended)"
           },
           {
-            "description": "Re-runs Browser checks with your note, then asks this again.",
+            "description": "Sends the browser checks back with your note, then asks you again.",
             "id": "revise-browser-checks",
             "label": "Revise the browser checks"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: finalization.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 1 later phase.",
             "id": "stop-development",
             "label": "Stop here"
           },
@@ -2431,17 +2487,17 @@
         "header": "Gap analysis",
         "options": [
           {
-            "description": "Runs specification next.",
+            "description": "Accepts the gaps as found; the run goes on to settle what to build.",
             "id": "continue-past-analysis",
             "label": "Continue to specification (Recommended)"
           },
           {
-            "description": "Re-runs Gap analysis with your note, then asks this again.",
+            "description": "Sends the gaps back with your note, then asks you again.",
             "id": "revise-gap-analysis",
             "label": "Revise the gap analysis"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: specification and 9 later phases.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 10 later phases.",
             "id": "stop-development",
             "label": "Stop here"
           },
@@ -2457,17 +2513,17 @@
         "header": "Implemented",
         "options": [
           {
-            "description": "Runs choosing the checks next.",
+            "description": "Accepts the change as made; the run goes on to check it.",
             "id": "continue-past-implementation",
             "label": "Continue to choosing the checks (Recommended)"
           },
           {
-            "description": "Re-runs Implementation with your note, then asks this again.",
+            "description": "Sends the change back with your note to be reworked, then asks you again.",
             "id": "revise-implementation",
             "label": "Revise the implementation"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: choosing the checks and 4 later phases.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 5 later phases.",
             "id": "stop-development",
             "label": "Stop here"
           },
@@ -2483,17 +2539,17 @@
         "header": "UI mockups",
         "options": [
           {
-            "description": "Runs specification next.",
+            "description": "Takes these screens as the look to build; the run goes on to write down what to build.",
             "id": "continue-to-specification",
             "label": "Continue to the specification (Recommended)"
           },
           {
-            "description": "Re-runs UI mockups with your note, then asks this again.",
+            "description": "Sends the screens back with your note for a new version, then asks you again.",
             "id": "revise-mockups",
             "label": "Revise the mockups"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: specification and 9 later phases.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 10 later phases.",
             "id": "stop-development",
             "label": "Stop here"
           },
@@ -2509,17 +2565,17 @@
         "header": "Plan",
         "options": [
           {
-            "description": "Runs implementation next.",
+            "description": "Approves the plan; the run goes on to make the change, step by step.",
             "id": "continue-to-implementation",
             "label": "Continue to the implementation (Recommended)"
           },
           {
-            "description": "Re-runs Implementation planning with your note, then asks this again.",
+            "description": "Sends the plan back with your note, then asks you again.",
             "id": "revise-plan",
             "label": "Revise the plan"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: implementation and 6 later phases.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 7 later phases.",
             "id": "stop-development",
             "label": "Stop here"
           },
@@ -2535,17 +2591,17 @@
         "header": "Spec",
         "options": [
           {
-            "description": "Runs implementation planning next.",
+            "description": "Approves what will be built; the run goes on to plan the work in steps.",
             "id": "continue-to-planning",
             "label": "Continue to the implementation plan (Recommended)"
           },
           {
-            "description": "Re-runs Specification and Specification audit with your note, then asks this again.",
+            "description": "Sends the specification back with your note, then asks you again.",
             "id": "revise-specification",
             "label": "Revise the specification"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: implementation planning and 7 later phases.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 8 later phases.",
             "id": "stop-development",
             "label": "Stop here"
           },
@@ -2561,17 +2617,17 @@
         "header": "Failing test",
         "options": [
           {
-            "description": "Runs specification next.",
+            "description": "Accepts the failing test as proof of the fault; the run goes on toward the fix.",
             "id": "continue-past-tdd-red",
             "label": "Continue to specification (Recommended)"
           },
           {
-            "description": "Re-runs Failing test with your note, then asks this again.",
+            "description": "Sends the test back with your note, then asks you again.",
             "id": "revise-failing-test",
             "label": "Revise the failing test"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: specification and 9 later phases.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 10 later phases.",
             "id": "stop-development",
             "label": "Stop here"
           },
@@ -2587,22 +2643,22 @@
         "header": "Verification",
         "options": [
           {
-            "description": "Runs browser checks next.",
+            "description": "Accepts these results and has the change tried in a browser.",
             "id": "continue-to-browser-checks",
             "label": "Continue to the browser checks (Recommended)"
           },
           {
-            "description": "Skips browser checks; runs finalization next.",
+            "description": "Accepts these results without trying the change in a browser.",
             "id": "continue-past-verification",
             "label": "Continue without browser checks"
           },
           {
-            "description": "Re-runs Verification with your note, then asks this again.",
+            "description": "Sends the findings back with your note to be fixed and checked again, then asks you again.",
             "id": "fix-findings",
             "label": "Fix the findings first"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: browser checks and 2 later phases.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 3 later phases.",
             "id": "stop-development",
             "label": "Stop here"
           }
@@ -2655,17 +2711,19 @@
           "node": "execution-approval",
           "options": [
             {
-              "consequence": "Runs verification next.",
+              "consequence": "Accepts the migrated code; the run goes on to check that it still works.",
               "effect": "continue",
               "id": "continue-to-verification",
               "label": "Continue to verification",
+              "outcome": "Accepts the migrated code; the run goes on to check that it still works.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Migration execution with your note, then asks this again.",
+              "consequence": "Sends the migration changes back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-execution",
               "label": "Revise the migration changes",
+              "outcome": "Sends the migration changes back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -2689,6 +2747,7 @@
                 "next": "Verification",
                 "remaining": 4
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -2700,7 +2759,7 @@
           },
           "recommended": {
             "option": "continue-to-verification",
-            "reason": "nothing open blocks verification"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -2716,14 +2775,14 @@
         },
         "options": [
           {
-            "description": "Runs verification next.",
+            "description": "Accepts the migrated code; the run goes on to check that it still works.",
             "effect": "continue",
             "id": "continue-to-verification",
             "label": "Continue to verification",
             "recommended": true
           },
           {
-            "description": "Re-runs Migration execution with your note, then asks this again.",
+            "description": "Sends the migration changes back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-execution",
             "label": "Revise the migration changes",
@@ -2786,17 +2845,19 @@
           "node": "gap-approval",
           "options": [
             {
-              "consequence": "Runs specification next.",
+              "consequence": "Accepts the target state as planned; the run goes on to write down what changes.",
               "effect": "continue",
               "id": "continue-to-specification",
               "label": "Continue to the specification",
+              "outcome": "Accepts the target state as planned; the run goes on to write down what changes.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Gap analysis with your note, then asks this again.",
+              "consequence": "Sends the gaps back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-gap-analysis",
               "label": "Revise the gap analysis",
+              "outcome": "Sends the gaps back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -2820,6 +2881,7 @@
                 "next": "Specification",
                 "remaining": 7
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -2831,7 +2893,7 @@
           },
           "recommended": {
             "option": "continue-to-specification",
-            "reason": "nothing open blocks specification"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -2847,14 +2909,14 @@
         },
         "options": [
           {
-            "description": "Runs specification next.",
+            "description": "Accepts the target state as planned; the run goes on to write down what changes.",
             "effect": "continue",
             "id": "continue-to-specification",
             "label": "Continue to the specification",
             "recommended": true
           },
           {
-            "description": "Re-runs Gap analysis with your note, then asks this again.",
+            "description": "Sends the gaps back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-gap-analysis",
             "label": "Revise the gap analysis",
@@ -2905,17 +2967,19 @@
           "node": "planning-approval",
           "options": [
             {
-              "consequence": "Runs migration execution next.",
+              "consequence": "Approves the plan; the run goes on to carry out the migration.",
               "effect": "continue",
               "id": "continue-to-execution",
               "label": "Continue to migration execution",
+              "outcome": "Approves the plan; the run goes on to carry out the migration.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Migration planning with your note, then asks this again.",
+              "consequence": "Sends the plan back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-plan",
               "label": "Revise the plan",
+              "outcome": "Sends the plan back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -2939,6 +3003,7 @@
                 "next": "Migration execution",
                 "remaining": 5
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -2950,7 +3015,7 @@
           },
           "recommended": {
             "option": "continue-to-execution",
-            "reason": "nothing open blocks migration execution"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -2966,14 +3031,14 @@
         },
         "options": [
           {
-            "description": "Runs migration execution next.",
+            "description": "Approves the plan; the run goes on to carry out the migration.",
             "effect": "continue",
             "id": "continue-to-execution",
             "label": "Continue to migration execution",
             "recommended": true
           },
           {
-            "description": "Re-runs Migration planning with your note, then asks this again.",
+            "description": "Sends the plan back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-plan",
             "label": "Revise the plan",
@@ -3030,17 +3095,19 @@
           "node": "resolution-approval",
           "options": [
             {
-              "consequence": "Runs finalization next.",
+              "consequence": "Accepts how the issues were resolved; the run goes on to write up the migration.",
               "effect": "continue",
               "id": "continue-to-documentation",
               "label": "Continue to finalization",
+              "outcome": "Accepts how the issues were resolved; the run goes on to write up the migration.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Issue resolution with your note, then asks this again.",
+              "consequence": "Sends the issue fixes back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-resolution",
               "label": "Revise the issue resolution",
+              "outcome": "Sends the issue fixes back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -3064,6 +3131,7 @@
                 "next": "Finalization",
                 "remaining": 1
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -3075,7 +3143,7 @@
           },
           "recommended": {
             "option": "continue-to-documentation",
-            "reason": "nothing open blocks finalization"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -3091,14 +3159,14 @@
         },
         "options": [
           {
-            "description": "Runs finalization next.",
+            "description": "Accepts how the issues were resolved; the run goes on to write up the migration.",
             "effect": "continue",
             "id": "continue-to-documentation",
             "label": "Continue to finalization",
             "recommended": true
           },
           {
-            "description": "Re-runs Issue resolution with your note, then asks this again.",
+            "description": "Sends the issue fixes back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-resolution",
             "label": "Revise the issue resolution",
@@ -3149,17 +3217,19 @@
           "node": "specification-approval",
           "options": [
             {
-              "consequence": "Runs migration planning next.",
+              "consequence": "Approves what the migration changes; the run goes on to plan it in steps.",
               "effect": "continue",
               "id": "continue-to-planning",
               "label": "Continue to migration planning",
+              "outcome": "Approves what the migration changes; the run goes on to plan it in steps.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Specification with your note, then asks this again.",
+              "consequence": "Sends the specification back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-specification",
               "label": "Revise the specification",
+              "outcome": "Sends the specification back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -3183,6 +3253,7 @@
                 "next": "Migration planning",
                 "remaining": 6
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -3194,7 +3265,7 @@
           },
           "recommended": {
             "option": "continue-to-planning",
-            "reason": "nothing open blocks migration planning"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -3210,14 +3281,14 @@
         },
         "options": [
           {
-            "description": "Runs migration planning next.",
+            "description": "Approves what the migration changes; the run goes on to plan it in steps.",
             "effect": "continue",
             "id": "continue-to-planning",
             "label": "Continue to migration planning",
             "recommended": true
           },
           {
-            "description": "Re-runs Specification with your note, then asks this again.",
+            "description": "Sends the specification back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-specification",
             "label": "Revise the specification",
@@ -3279,17 +3350,19 @@
           "node": "verification-approval",
           "options": [
             {
-              "consequence": "Runs finalization next.",
+              "consequence": "Accepts these results and goes on to resolve any issue they found.",
               "effect": "continue",
               "id": "continue-to-issue-resolution",
               "label": "Continue to finalization",
+              "outcome": "Accepts these results and goes on to resolve any issue they found.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Verification with your note, then asks this again.",
+              "consequence": "Checks the migration again with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-verification",
               "label": "Verify again",
+              "outcome": "Checks the migration again with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -3313,6 +3386,7 @@
                 "next": "Finalization",
                 "remaining": 1
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -3324,7 +3398,7 @@
           },
           "recommended": {
             "option": "continue-to-issue-resolution",
-            "reason": "nothing open blocks finalization"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -3340,14 +3414,14 @@
         },
         "options": [
           {
-            "description": "Runs finalization next.",
+            "description": "Accepts these results and goes on to resolve any issue they found.",
             "effect": "continue",
             "id": "continue-to-issue-resolution",
             "label": "Continue to finalization",
             "recommended": true
           },
           {
-            "description": "Re-runs Verification with your note, then asks this again.",
+            "description": "Checks the migration again with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-verification",
             "label": "Verify again",
@@ -3409,17 +3483,19 @@
           "node": "execution-approval",
           "options": [
             {
-              "consequence": "Runs verification next.",
+              "consequence": "Accepts the migrated code; the run goes on to check that it still works.",
               "effect": "continue",
               "id": "continue-to-verification",
               "label": "Continue to verification",
+              "outcome": "Accepts the migrated code; the run goes on to check that it still works.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Migration execution with your note, then asks this again.",
+              "consequence": "Sends the migration changes back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-execution",
               "label": "Revise the migration changes",
+              "outcome": "Sends the migration changes back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -3443,6 +3519,7 @@
                 "next": "Verification",
                 "remaining": 4
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -3454,7 +3531,7 @@
           },
           "recommended": {
             "option": "continue-to-verification",
-            "reason": "nothing open blocks verification"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -3470,14 +3547,14 @@
         },
         "options": [
           {
-            "description": "Runs verification next.",
+            "description": "Accepts the migrated code; the run goes on to check that it still works.",
             "effect": "continue",
             "id": "continue-to-verification",
             "label": "Continue to verification",
             "recommended": true
           },
           {
-            "description": "Re-runs Migration execution with your note, then asks this again.",
+            "description": "Sends the migration changes back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-execution",
             "label": "Revise the migration changes",
@@ -3540,17 +3617,19 @@
           "node": "gap-approval",
           "options": [
             {
-              "consequence": "Runs specification next.",
+              "consequence": "Accepts the target state as planned; the run goes on to write down what changes.",
               "effect": "continue",
               "id": "continue-to-specification",
               "label": "Continue to the specification",
+              "outcome": "Accepts the target state as planned; the run goes on to write down what changes.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Gap analysis with your note, then asks this again.",
+              "consequence": "Sends the gaps back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-gap-analysis",
               "label": "Revise the gap analysis",
+              "outcome": "Sends the gaps back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -3574,6 +3653,7 @@
                 "next": "Specification",
                 "remaining": 7
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -3585,7 +3665,7 @@
           },
           "recommended": {
             "option": "continue-to-specification",
-            "reason": "nothing open blocks specification"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -3601,14 +3681,14 @@
         },
         "options": [
           {
-            "description": "Runs specification next.",
+            "description": "Accepts the target state as planned; the run goes on to write down what changes.",
             "effect": "continue",
             "id": "continue-to-specification",
             "label": "Continue to the specification",
             "recommended": true
           },
           {
-            "description": "Re-runs Gap analysis with your note, then asks this again.",
+            "description": "Sends the gaps back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-gap-analysis",
             "label": "Revise the gap analysis",
@@ -3659,17 +3739,19 @@
           "node": "planning-approval",
           "options": [
             {
-              "consequence": "Runs migration execution next.",
+              "consequence": "Approves the plan; the run goes on to carry out the migration.",
               "effect": "continue",
               "id": "continue-to-execution",
               "label": "Continue to migration execution",
+              "outcome": "Approves the plan; the run goes on to carry out the migration.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Migration planning with your note, then asks this again.",
+              "consequence": "Sends the plan back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-plan",
               "label": "Revise the plan",
+              "outcome": "Sends the plan back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -3693,6 +3775,7 @@
                 "next": "Migration execution",
                 "remaining": 5
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -3704,7 +3787,7 @@
           },
           "recommended": {
             "option": "continue-to-execution",
-            "reason": "nothing open blocks migration execution"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -3720,14 +3803,14 @@
         },
         "options": [
           {
-            "description": "Runs migration execution next.",
+            "description": "Approves the plan; the run goes on to carry out the migration.",
             "effect": "continue",
             "id": "continue-to-execution",
             "label": "Continue to migration execution",
             "recommended": true
           },
           {
-            "description": "Re-runs Migration planning with your note, then asks this again.",
+            "description": "Sends the plan back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-plan",
             "label": "Revise the plan",
@@ -3784,17 +3867,19 @@
           "node": "resolution-approval",
           "options": [
             {
-              "consequence": "Runs finalization next.",
+              "consequence": "Accepts how the issues were resolved; the run goes on to write up the migration.",
               "effect": "continue",
               "id": "continue-to-documentation",
               "label": "Continue to finalization",
+              "outcome": "Accepts how the issues were resolved; the run goes on to write up the migration.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Issue resolution with your note, then asks this again.",
+              "consequence": "Sends the issue fixes back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-resolution",
               "label": "Revise the issue resolution",
+              "outcome": "Sends the issue fixes back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -3818,6 +3903,7 @@
                 "next": "Finalization",
                 "remaining": 1
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -3829,7 +3915,7 @@
           },
           "recommended": {
             "option": "continue-to-documentation",
-            "reason": "nothing open blocks finalization"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -3845,14 +3931,14 @@
         },
         "options": [
           {
-            "description": "Runs finalization next.",
+            "description": "Accepts how the issues were resolved; the run goes on to write up the migration.",
             "effect": "continue",
             "id": "continue-to-documentation",
             "label": "Continue to finalization",
             "recommended": true
           },
           {
-            "description": "Re-runs Issue resolution with your note, then asks this again.",
+            "description": "Sends the issue fixes back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-resolution",
             "label": "Revise the issue resolution",
@@ -3903,17 +3989,19 @@
           "node": "specification-approval",
           "options": [
             {
-              "consequence": "Runs migration planning next.",
+              "consequence": "Approves what the migration changes; the run goes on to plan it in steps.",
               "effect": "continue",
               "id": "continue-to-planning",
               "label": "Continue to migration planning",
+              "outcome": "Approves what the migration changes; the run goes on to plan it in steps.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Specification with your note, then asks this again.",
+              "consequence": "Sends the specification back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-specification",
               "label": "Revise the specification",
+              "outcome": "Sends the specification back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -3937,6 +4025,7 @@
                 "next": "Migration planning",
                 "remaining": 6
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -3948,7 +4037,7 @@
           },
           "recommended": {
             "option": "continue-to-planning",
-            "reason": "nothing open blocks migration planning"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -3964,14 +4053,14 @@
         },
         "options": [
           {
-            "description": "Runs migration planning next.",
+            "description": "Approves what the migration changes; the run goes on to plan it in steps.",
             "effect": "continue",
             "id": "continue-to-planning",
             "label": "Continue to migration planning",
             "recommended": true
           },
           {
-            "description": "Re-runs Specification with your note, then asks this again.",
+            "description": "Sends the specification back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-specification",
             "label": "Revise the specification",
@@ -4033,17 +4122,19 @@
           "node": "verification-approval",
           "options": [
             {
-              "consequence": "Runs finalization next.",
+              "consequence": "Accepts these results and goes on to resolve any issue they found.",
               "effect": "continue",
               "id": "continue-to-issue-resolution",
               "label": "Continue to finalization",
+              "outcome": "Accepts these results and goes on to resolve any issue they found.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Verification with your note, then asks this again.",
+              "consequence": "Checks the migration again with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-verification",
               "label": "Verify again",
+              "outcome": "Checks the migration again with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -4067,6 +4158,7 @@
                 "next": "Finalization",
                 "remaining": 1
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -4078,7 +4170,7 @@
           },
           "recommended": {
             "option": "continue-to-issue-resolution",
-            "reason": "nothing open blocks finalization"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -4094,14 +4186,14 @@
         },
         "options": [
           {
-            "description": "Runs finalization next.",
+            "description": "Accepts these results and goes on to resolve any issue they found.",
             "effect": "continue",
             "id": "continue-to-issue-resolution",
             "label": "Continue to finalization",
             "recommended": true
           },
           {
-            "description": "Re-runs Verification with your note, then asks this again.",
+            "description": "Checks the migration again with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-verification",
             "label": "Verify again",
@@ -4132,17 +4224,17 @@
         "header": "Migrated",
         "options": [
           {
-            "description": "Runs verification next.",
+            "description": "Accepts the migrated code; the run goes on to check that it still works.",
             "id": "continue-to-verification",
             "label": "Continue to verification (Recommended)"
           },
           {
-            "description": "Re-runs Migration execution with your note, then asks this again.",
+            "description": "Sends the migration changes back with your note, then asks you again.",
             "id": "revise-execution",
             "label": "Revise the migration changes"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: verification and 3 later phases.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 4 later phases.",
             "id": "stop-migration",
             "label": "Stop here"
           },
@@ -4158,17 +4250,17 @@
         "header": "Gap analysis",
         "options": [
           {
-            "description": "Runs specification next.",
+            "description": "Accepts the target state as planned; the run goes on to write down what changes.",
             "id": "continue-to-specification",
             "label": "Continue to the specification (Recommended)"
           },
           {
-            "description": "Re-runs Gap analysis with your note, then asks this again.",
+            "description": "Sends the gaps back with your note, then asks you again.",
             "id": "revise-gap-analysis",
             "label": "Revise the gap analysis"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: specification and 6 later phases.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 7 later phases.",
             "id": "stop-migration",
             "label": "Stop here"
           },
@@ -4184,17 +4276,17 @@
         "header": "Plan",
         "options": [
           {
-            "description": "Runs migration execution next.",
+            "description": "Approves the plan; the run goes on to carry out the migration.",
             "id": "continue-to-execution",
             "label": "Continue to migration execution (Recommended)"
           },
           {
-            "description": "Re-runs Migration planning with your note, then asks this again.",
+            "description": "Sends the plan back with your note, then asks you again.",
             "id": "revise-plan",
             "label": "Revise the plan"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: migration execution and 4 later phases.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 5 later phases.",
             "id": "stop-migration",
             "label": "Stop here"
           },
@@ -4210,17 +4302,17 @@
         "header": "Fixes",
         "options": [
           {
-            "description": "Runs finalization next.",
+            "description": "Accepts how the issues were resolved; the run goes on to write up the migration.",
             "id": "continue-to-documentation",
             "label": "Continue to finalization (Recommended)"
           },
           {
-            "description": "Re-runs Issue resolution with your note, then asks this again.",
+            "description": "Sends the issue fixes back with your note, then asks you again.",
             "id": "revise-resolution",
             "label": "Revise the issue resolution"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: finalization.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 1 later phase.",
             "id": "stop-migration",
             "label": "Stop here"
           },
@@ -4236,17 +4328,17 @@
         "header": "Spec",
         "options": [
           {
-            "description": "Runs migration planning next.",
+            "description": "Approves what the migration changes; the run goes on to plan it in steps.",
             "id": "continue-to-planning",
             "label": "Continue to migration planning (Recommended)"
           },
           {
-            "description": "Re-runs Specification with your note, then asks this again.",
+            "description": "Sends the specification back with your note, then asks you again.",
             "id": "revise-specification",
             "label": "Revise the specification"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: migration planning and 5 later phases.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 6 later phases.",
             "id": "stop-migration",
             "label": "Stop here"
           },
@@ -4262,17 +4354,17 @@
         "header": "Verification",
         "options": [
           {
-            "description": "Runs finalization next.",
+            "description": "Accepts these results and goes on to resolve any issue they found.",
             "id": "continue-to-issue-resolution",
             "label": "Continue to finalization (Recommended)"
           },
           {
-            "description": "Re-runs Verification with your note, then asks this again.",
+            "description": "Checks the migration again with your note, then asks you again.",
             "id": "revise-verification",
             "label": "Verify again"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: finalization.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 1 later phase.",
             "id": "stop-migration",
             "label": "Stop here"
           },
@@ -4354,17 +4446,19 @@
           "node": "bottleneck-approval",
           "options": [
             {
-              "consequence": "Runs specification next.",
+              "consequence": "Accepts the bottlenecks as found; the run goes on to write down what to change.",
               "effect": "continue",
               "id": "continue-to-specification",
               "label": "Continue to the specification",
+              "outcome": "Accepts the bottlenecks as found; the run goes on to write down what to change.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Bottleneck analysis with your note, then asks this again.",
+              "consequence": "Sends the bottleneck findings back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-analysis",
               "label": "Revise the bottleneck analysis",
+              "outcome": "Sends the bottleneck findings back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -4388,6 +4482,7 @@
                 "next": "Specification",
                 "remaining": 7
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -4399,7 +4494,7 @@
           },
           "recommended": {
             "option": "continue-to-specification",
-            "reason": "nothing open blocks specification"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -4415,14 +4510,14 @@
         },
         "options": [
           {
-            "description": "Runs specification next.",
+            "description": "Accepts the bottlenecks as found; the run goes on to write down what to change.",
             "effect": "continue",
             "id": "continue-to-specification",
             "label": "Continue to the specification",
             "recommended": true
           },
           {
-            "description": "Re-runs Bottleneck analysis with your note, then asks this again.",
+            "description": "Sends the bottleneck findings back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-analysis",
             "label": "Revise the bottleneck analysis",
@@ -4473,17 +4568,19 @@
           "node": "implementation-approval",
           "options": [
             {
-              "consequence": "Runs choosing the checks next.",
+              "consequence": "Accepts the change as made; you then choose how it is checked.",
               "effect": "continue",
               "id": "continue-to-verification-options",
               "label": "Continue to choosing the checks",
+              "outcome": "Accepts the change as made; you then choose how it is checked.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Implementation with your note, then asks this again.",
+              "consequence": "Sends the change back with your note to be reworked, then asks you again.",
               "effect": "revise",
               "id": "revise-implementation",
               "label": "Revise the implementation",
+              "outcome": "Sends the change back with your note to be reworked, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -4507,6 +4604,7 @@
                 "next": "Choosing the checks",
                 "remaining": 3
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -4518,7 +4616,7 @@
           },
           "recommended": {
             "option": "continue-to-verification-options",
-            "reason": "nothing open blocks choosing the checks"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -4534,14 +4632,14 @@
         },
         "options": [
           {
-            "description": "Runs choosing the checks next.",
+            "description": "Accepts the change as made; you then choose how it is checked.",
             "effect": "continue",
             "id": "continue-to-verification-options",
             "label": "Continue to choosing the checks",
             "recommended": true
           },
           {
-            "description": "Re-runs Implementation with your note, then asks this again.",
+            "description": "Sends the change back with your note to be reworked, then asks you again.",
             "effect": "revise",
             "id": "revise-implementation",
             "label": "Revise the implementation",
@@ -4592,17 +4690,19 @@
           "node": "planning-approval",
           "options": [
             {
-              "consequence": "Runs implementation next.",
+              "consequence": "Approves the plan; the run goes on to make the change, step by step.",
               "effect": "continue",
               "id": "continue-to-implementation",
               "label": "Continue to the implementation",
+              "outcome": "Approves the plan; the run goes on to make the change, step by step.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Implementation planning with your note, then asks this again.",
+              "consequence": "Sends the plan back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-plan",
               "label": "Revise the plan",
+              "outcome": "Sends the plan back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -4626,6 +4726,7 @@
                 "next": "Implementation",
                 "remaining": 4
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -4637,7 +4738,7 @@
           },
           "recommended": {
             "option": "continue-to-implementation",
-            "reason": "nothing open blocks implementation"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -4653,14 +4754,14 @@
         },
         "options": [
           {
-            "description": "Runs implementation next.",
+            "description": "Approves the plan; the run goes on to make the change, step by step.",
             "effect": "continue",
             "id": "continue-to-implementation",
             "label": "Continue to the implementation",
             "recommended": true
           },
           {
-            "description": "Re-runs Implementation planning with your note, then asks this again.",
+            "description": "Sends the plan back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-plan",
             "label": "Revise the plan",
@@ -4717,17 +4818,19 @@
           "node": "specification-approval",
           "options": [
             {
-              "consequence": "Runs implementation planning next.",
+              "consequence": "Approves what will change; the run goes on to plan the work in steps.",
               "effect": "continue",
               "id": "continue-to-planning",
               "label": "Continue to implementation planning",
+              "outcome": "Approves what will change; the run goes on to plan the work in steps.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Specification and Specification audit with your note, then asks this again.",
+              "consequence": "Sends the specification back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-specification",
               "label": "Revise the specification",
+              "outcome": "Sends the specification back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -4755,6 +4858,7 @@
                 "next": "Implementation planning",
                 "remaining": 5
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -4766,7 +4870,7 @@
           },
           "recommended": {
             "option": "continue-to-planning",
-            "reason": "nothing open blocks implementation planning"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -4782,14 +4886,14 @@
         },
         "options": [
           {
-            "description": "Runs implementation planning next.",
+            "description": "Approves what will change; the run goes on to plan the work in steps.",
             "effect": "continue",
             "id": "continue-to-planning",
             "label": "Continue to implementation planning",
             "recommended": true
           },
           {
-            "description": "Re-runs Specification and Specification audit with your note, then asks this again.",
+            "description": "Sends the specification back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-specification",
             "label": "Revise the specification",
@@ -4846,17 +4950,19 @@
           "node": "verification-approval",
           "options": [
             {
-              "consequence": "Runs finalization next.",
+              "consequence": "Accepts these results; the run goes on to its final summary.",
               "effect": "continue",
               "id": "continue-to-finalization",
               "label": "Continue to finalization",
+              "outcome": "Accepts these results; the run goes on to its final summary.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Verification with your note, then asks this again.",
+              "consequence": "Sends the findings back with your note to be fixed and checked again, then asks you again.",
               "effect": "revise",
               "id": "fix-findings",
               "label": "Fix the findings first",
+              "outcome": "Sends the findings back with your note to be fixed and checked again, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -4880,6 +4986,7 @@
                 "next": "Finalization",
                 "remaining": 1
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -4891,7 +4998,7 @@
           },
           "recommended": {
             "option": "continue-to-finalization",
-            "reason": "nothing open blocks finalization"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -4907,14 +5014,14 @@
         },
         "options": [
           {
-            "description": "Runs finalization next.",
+            "description": "Accepts these results; the run goes on to its final summary.",
             "effect": "continue",
             "id": "continue-to-finalization",
             "label": "Continue to finalization",
             "recommended": true
           },
           {
-            "description": "Re-runs Verification with your note, then asks this again.",
+            "description": "Sends the findings back with your note to be fixed and checked again, then asks you again.",
             "effect": "revise",
             "id": "fix-findings",
             "label": "Fix the findings first",
@@ -4988,17 +5095,19 @@
           "node": "bottleneck-approval",
           "options": [
             {
-              "consequence": "Runs specification next.",
+              "consequence": "Accepts the bottlenecks as found; the run goes on to write down what to change.",
               "effect": "continue",
               "id": "continue-to-specification",
               "label": "Continue to the specification",
+              "outcome": "Accepts the bottlenecks as found; the run goes on to write down what to change.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Bottleneck analysis with your note, then asks this again.",
+              "consequence": "Sends the bottleneck findings back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-analysis",
               "label": "Revise the bottleneck analysis",
+              "outcome": "Sends the bottleneck findings back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -5022,6 +5131,7 @@
                 "next": "Specification",
                 "remaining": 7
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -5033,7 +5143,7 @@
           },
           "recommended": {
             "option": "continue-to-specification",
-            "reason": "nothing open blocks specification"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -5049,14 +5159,14 @@
         },
         "options": [
           {
-            "description": "Runs specification next.",
+            "description": "Accepts the bottlenecks as found; the run goes on to write down what to change.",
             "effect": "continue",
             "id": "continue-to-specification",
             "label": "Continue to the specification",
             "recommended": true
           },
           {
-            "description": "Re-runs Bottleneck analysis with your note, then asks this again.",
+            "description": "Sends the bottleneck findings back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-analysis",
             "label": "Revise the bottleneck analysis",
@@ -5107,17 +5217,19 @@
           "node": "implementation-approval",
           "options": [
             {
-              "consequence": "Runs choosing the checks next.",
+              "consequence": "Accepts the change as made; you then choose how it is checked.",
               "effect": "continue",
               "id": "continue-to-verification-options",
               "label": "Continue to choosing the checks",
+              "outcome": "Accepts the change as made; you then choose how it is checked.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Implementation with your note, then asks this again.",
+              "consequence": "Sends the change back with your note to be reworked, then asks you again.",
               "effect": "revise",
               "id": "revise-implementation",
               "label": "Revise the implementation",
+              "outcome": "Sends the change back with your note to be reworked, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -5141,6 +5253,7 @@
                 "next": "Choosing the checks",
                 "remaining": 3
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -5152,7 +5265,7 @@
           },
           "recommended": {
             "option": "continue-to-verification-options",
-            "reason": "nothing open blocks choosing the checks"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -5168,14 +5281,14 @@
         },
         "options": [
           {
-            "description": "Runs choosing the checks next.",
+            "description": "Accepts the change as made; you then choose how it is checked.",
             "effect": "continue",
             "id": "continue-to-verification-options",
             "label": "Continue to choosing the checks",
             "recommended": true
           },
           {
-            "description": "Re-runs Implementation with your note, then asks this again.",
+            "description": "Sends the change back with your note to be reworked, then asks you again.",
             "effect": "revise",
             "id": "revise-implementation",
             "label": "Revise the implementation",
@@ -5226,17 +5339,19 @@
           "node": "planning-approval",
           "options": [
             {
-              "consequence": "Runs implementation next.",
+              "consequence": "Approves the plan; the run goes on to make the change, step by step.",
               "effect": "continue",
               "id": "continue-to-implementation",
               "label": "Continue to the implementation",
+              "outcome": "Approves the plan; the run goes on to make the change, step by step.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Implementation planning with your note, then asks this again.",
+              "consequence": "Sends the plan back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-plan",
               "label": "Revise the plan",
+              "outcome": "Sends the plan back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -5260,6 +5375,7 @@
                 "next": "Implementation",
                 "remaining": 4
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -5271,7 +5387,7 @@
           },
           "recommended": {
             "option": "continue-to-implementation",
-            "reason": "nothing open blocks implementation"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -5287,14 +5403,14 @@
         },
         "options": [
           {
-            "description": "Runs implementation next.",
+            "description": "Approves the plan; the run goes on to make the change, step by step.",
             "effect": "continue",
             "id": "continue-to-implementation",
             "label": "Continue to the implementation",
             "recommended": true
           },
           {
-            "description": "Re-runs Implementation planning with your note, then asks this again.",
+            "description": "Sends the plan back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-plan",
             "label": "Revise the plan",
@@ -5351,17 +5467,19 @@
           "node": "specification-approval",
           "options": [
             {
-              "consequence": "Runs implementation planning next.",
+              "consequence": "Approves what will change; the run goes on to plan the work in steps.",
               "effect": "continue",
               "id": "continue-to-planning",
               "label": "Continue to implementation planning",
+              "outcome": "Approves what will change; the run goes on to plan the work in steps.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Specification and Specification audit with your note, then asks this again.",
+              "consequence": "Sends the specification back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-specification",
               "label": "Revise the specification",
+              "outcome": "Sends the specification back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -5389,6 +5507,7 @@
                 "next": "Implementation planning",
                 "remaining": 5
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -5400,7 +5519,7 @@
           },
           "recommended": {
             "option": "continue-to-planning",
-            "reason": "nothing open blocks implementation planning"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -5416,14 +5535,14 @@
         },
         "options": [
           {
-            "description": "Runs implementation planning next.",
+            "description": "Approves what will change; the run goes on to plan the work in steps.",
             "effect": "continue",
             "id": "continue-to-planning",
             "label": "Continue to implementation planning",
             "recommended": true
           },
           {
-            "description": "Re-runs Specification and Specification audit with your note, then asks this again.",
+            "description": "Sends the specification back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-specification",
             "label": "Revise the specification",
@@ -5480,17 +5599,19 @@
           "node": "verification-approval",
           "options": [
             {
-              "consequence": "Runs finalization next.",
+              "consequence": "Accepts these results; the run goes on to its final summary.",
               "effect": "continue",
               "id": "continue-to-finalization",
               "label": "Continue to finalization",
+              "outcome": "Accepts these results; the run goes on to its final summary.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Verification with your note, then asks this again.",
+              "consequence": "Sends the findings back with your note to be fixed and checked again, then asks you again.",
               "effect": "revise",
               "id": "fix-findings",
               "label": "Fix the findings first",
+              "outcome": "Sends the findings back with your note to be fixed and checked again, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -5514,6 +5635,7 @@
                 "next": "Finalization",
                 "remaining": 1
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -5525,7 +5647,7 @@
           },
           "recommended": {
             "option": "continue-to-finalization",
-            "reason": "nothing open blocks finalization"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -5541,14 +5663,14 @@
         },
         "options": [
           {
-            "description": "Runs finalization next.",
+            "description": "Accepts these results; the run goes on to its final summary.",
             "effect": "continue",
             "id": "continue-to-finalization",
             "label": "Continue to finalization",
             "recommended": true
           },
           {
-            "description": "Re-runs Verification with your note, then asks this again.",
+            "description": "Sends the findings back with your note to be fixed and checked again, then asks you again.",
             "effect": "revise",
             "id": "fix-findings",
             "label": "Fix the findings first",
@@ -5579,17 +5701,17 @@
         "header": "Bottlenecks",
         "options": [
           {
-            "description": "Runs specification next.",
+            "description": "Accepts the bottlenecks as found; the run goes on to write down what to change.",
             "id": "continue-to-specification",
             "label": "Continue to the specification (Recommended)"
           },
           {
-            "description": "Re-runs Bottleneck analysis with your note, then asks this again.",
+            "description": "Sends the bottleneck findings back with your note, then asks you again.",
             "id": "revise-analysis",
             "label": "Revise the bottleneck analysis"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: specification and 6 later phases.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 7 later phases.",
             "id": "stop-performance",
             "label": "Stop here"
           },
@@ -5605,17 +5727,17 @@
         "header": "Implemented",
         "options": [
           {
-            "description": "Runs choosing the checks next.",
+            "description": "Accepts the change as made; you then choose how it is checked.",
             "id": "continue-to-verification-options",
             "label": "Continue to choosing the checks (Recommended)"
           },
           {
-            "description": "Re-runs Implementation with your note, then asks this again.",
+            "description": "Sends the change back with your note to be reworked, then asks you again.",
             "id": "revise-implementation",
             "label": "Revise the implementation"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: choosing the checks and 2 later phases.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 3 later phases.",
             "id": "stop-performance",
             "label": "Stop here"
           },
@@ -5631,17 +5753,17 @@
         "header": "Plan",
         "options": [
           {
-            "description": "Runs implementation next.",
+            "description": "Approves the plan; the run goes on to make the change, step by step.",
             "id": "continue-to-implementation",
             "label": "Continue to the implementation (Recommended)"
           },
           {
-            "description": "Re-runs Implementation planning with your note, then asks this again.",
+            "description": "Sends the plan back with your note, then asks you again.",
             "id": "revise-plan",
             "label": "Revise the plan"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: implementation and 3 later phases.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 4 later phases.",
             "id": "stop-performance",
             "label": "Stop here"
           },
@@ -5657,17 +5779,17 @@
         "header": "Spec",
         "options": [
           {
-            "description": "Runs implementation planning next.",
+            "description": "Approves what will change; the run goes on to plan the work in steps.",
             "id": "continue-to-planning",
             "label": "Continue to implementation planning (Recommended)"
           },
           {
-            "description": "Re-runs Specification and Specification audit with your note, then asks this again.",
+            "description": "Sends the specification back with your note, then asks you again.",
             "id": "revise-specification",
             "label": "Revise the specification"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: implementation planning and 4 later phases.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 5 later phases.",
             "id": "stop-performance",
             "label": "Stop here"
           },
@@ -5683,17 +5805,17 @@
         "header": "Verification",
         "options": [
           {
-            "description": "Runs finalization next.",
+            "description": "Accepts these results; the run goes on to its final summary.",
             "id": "continue-to-finalization",
             "label": "Continue to finalization (Recommended)"
           },
           {
-            "description": "Re-runs Verification with your note, then asks this again.",
+            "description": "Sends the findings back with your note to be fixed and checked again, then asks you again.",
             "id": "fix-findings",
             "label": "Fix the findings first"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: finalization.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 1 later phase.",
             "id": "stop-performance",
             "label": "Stop here"
           },
@@ -5781,17 +5903,19 @@
           "node": "brief-approval",
           "options": [
             {
-              "consequence": "Runs completion next.",
+              "consequence": "Approves the brief and its screens as what to build; the run then closes.",
               "effect": "continue",
               "id": "approve-brief",
               "label": "Approve the brief",
+              "outcome": "Approves the brief and its screens as what to build; the run then closes.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Product brief and delivery scope with your note, then asks this again.",
+              "consequence": "Sends the brief alone back with your note, then asks you again.",
               "effect": "revise",
               "id": "change-brief",
               "label": "Change the brief only",
+              "outcome": "Sends the brief alone back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -5806,10 +5930,11 @@
               "suggestions": []
             },
             {
-              "consequence": "Re-runs Decide the rules no picture shows and Product brief and delivery scope with your note, then asks this again.",
+              "consequence": "Sends the screens and the brief back with your note, then asks you again.",
               "effect": "revise",
               "id": "change-screens-and-brief",
               "label": "Change the screens and brief",
+              "outcome": "Sends the screens and the brief back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -5832,8 +5957,8 @@
               "effect": "stop",
               "id": "stop-design",
               "keeps": [
-                "analysis/alternatives.md",
                 "outputs/delivery-scope.yml",
+                "analysis/alternatives.md",
                 "analysis/decision-areas.json"
               ],
               "label": "Stop here",
@@ -5841,6 +5966,7 @@
                 "next": "Completion",
                 "remaining": 1
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -5852,19 +5978,19 @@
           },
           "recommended": {
             "option": "approve-brief",
-            "reason": "nothing open blocks completion"
+            "reason": "nothing open blocks going on"
           },
           "review": [
-            {
-              "html": "analysis/alternatives.html",
-              "label": null,
-              "path": "analysis/alternatives.md",
-              "role": null
-            },
             {
               "html": null,
               "label": null,
               "path": "outputs/delivery-scope.yml",
+              "role": null
+            },
+            {
+              "html": "analysis/alternatives.html",
+              "label": null,
+              "path": "analysis/alternatives.md",
               "role": null
             },
             {
@@ -5891,14 +6017,14 @@
         },
         "options": [
           {
-            "description": "Runs completion next.",
+            "description": "Approves the brief and its screens as what to build; the run then closes.",
             "effect": "continue",
             "id": "approve-brief",
             "label": "Approve the brief",
             "recommended": true
           },
           {
-            "description": "Re-runs Product brief and delivery scope with your note, then asks this again.",
+            "description": "Sends the brief alone back with your note, then asks you again.",
             "effect": "revise",
             "id": "change-brief",
             "label": "Change the brief only",
@@ -5906,7 +6032,7 @@
             "suggestions": []
           },
           {
-            "description": "Re-runs Decide the rules no picture shows and Product brief and delivery scope with your note, then asks this again.",
+            "description": "Sends the screens and the brief back with your note, then asks you again.",
             "effect": "revise",
             "id": "change-screens-and-brief",
             "label": "Change the screens and brief",
@@ -5986,17 +6112,19 @@
           "node": "direction-approval",
           "options": [
             {
-              "consequence": "Runs decide the rules no picture shows next.",
+              "consequence": "Builds the rest of the design on the direction you name.",
               "effect": "continue",
               "id": "choose-direction",
               "label": "Choose this direction",
+              "outcome": "Builds the rest of the design on the direction you name.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Brainstorm alternatives with your note, then asks this again.",
+              "consequence": "Draws other directions to choose from, then asks you again.",
               "effect": "revise",
               "id": "more-directions",
               "label": "Show me other directions",
+              "outcome": "Draws other directions to choose from, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -6030,6 +6158,7 @@
                 "next": "Decide the rules no picture shows",
                 "remaining": 5
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -6041,7 +6170,7 @@
           },
           "recommended": {
             "option": "choose-direction",
-            "reason": "nothing open blocks decide the rules no picture shows"
+            "reason": "nothing open blocks going on"
           },
           "review": [
             {
@@ -6070,14 +6199,14 @@
         },
         "options": [
           {
-            "description": "Runs decide the rules no picture shows next.",
+            "description": "Builds the rest of the design on the direction you name.",
             "effect": "continue",
             "id": "choose-direction",
             "label": "Choose this direction",
             "recommended": true
           },
           {
-            "description": "Re-runs Brainstorm alternatives with your note, then asks this again.",
+            "description": "Draws other directions to choose from, then asks you again.",
             "effect": "revise",
             "id": "more-directions",
             "label": "Show me other directions",
@@ -6140,7 +6269,7 @@
           "node": "problem-approval",
           "options": [
             {
-              "consequence": "Skips feature specification; runs brainstorm alternatives next.",
+              "consequence": "Accepts the problem; the run ends with a design brief and its screens.",
               "effect": "continue",
               "id": "brief-with-screens",
               "label": "A design brief",
@@ -6150,13 +6279,14 @@
                 "skipped": [],
                 "title": "Brainstorm alternatives"
               },
+              "outcome": "Accepts the problem; the run ends with a design brief and its screens.",
               "recommended": false,
               "sets": {
                 "with_spec": false
               }
             },
             {
-              "consequence": "Runs brainstorm alternatives next.",
+              "consequence": "Accepts the problem; the run ends with a design brief, its screens and a feature description to build from.",
               "effect": "continue",
               "id": "brief-with-spec",
               "label": "A brief with a feature specification",
@@ -6166,16 +6296,18 @@
                 "skipped": [],
                 "title": "Brainstorm alternatives"
               },
+              "outcome": "Accepts the problem; the run ends with a design brief, its screens and a feature description to build from.",
               "recommended": true,
               "sets": {
                 "with_spec": true
               }
             },
             {
-              "consequence": "Re-runs Explore and propose the scope and Problem and personas with your note, then asks this again.",
+              "consequence": "Sends the scope back with your note, then asks you again.",
               "effect": "revise",
               "id": "correct-scope",
               "label": "Correct the scope",
+              "outcome": "Sends the scope back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -6194,10 +6326,11 @@
               "suggestions": []
             },
             {
-              "consequence": "Re-runs Problem and personas with your note, then asks this again.",
+              "consequence": "Sends the problem and personas back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-problem",
               "label": "Revise the problem",
+              "outcome": "Sends the problem and personas back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -6212,7 +6345,7 @@
               "suggestions": []
             },
             {
-              "consequence": "Ends the run here.",
+              "consequence": "Ends this run, so you can settle the question with a quick design instead.",
               "effect": "stop",
               "id": "use-quick-design",
               "keeps": [],
@@ -6221,6 +6354,7 @@
                 "next": "Brainstorm alternatives",
                 "remaining": 7
               },
+              "outcome": "Ends this run, so you can settle the question with a quick design instead.",
               "recommended": false
             }
           ],
@@ -6232,7 +6366,7 @@
           },
           "recommended": {
             "option": "brief-with-spec",
-            "reason": "nothing open blocks brainstorm alternatives"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -6248,20 +6382,20 @@
         },
         "options": [
           {
-            "description": "Runs brainstorm alternatives next.",
+            "description": "Accepts the problem; the run ends with a design brief, its screens and a feature description to build from.",
             "effect": "continue",
             "id": "brief-with-spec",
             "label": "A brief with a feature specification",
             "recommended": true
           },
           {
-            "description": "Skips feature specification; runs brainstorm alternatives next.",
+            "description": "Accepts the problem; the run ends with a design brief and its screens.",
             "effect": "continue",
             "id": "brief-with-screens",
             "label": "A design brief"
           },
           {
-            "description": "Re-runs Explore and propose the scope and Problem and personas with your note, then asks this again.",
+            "description": "Sends the scope back with your note, then asks you again.",
             "effect": "revise",
             "id": "correct-scope",
             "label": "Correct the scope",
@@ -6269,7 +6403,7 @@
             "suggestions": []
           },
           {
-            "description": "Re-runs Problem and personas with your note, then asks this again.",
+            "description": "Sends the problem and personas back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-problem",
             "label": "Revise the problem",
@@ -6277,7 +6411,7 @@
             "suggestions": []
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends this run, so you can settle the question with a quick design instead.",
             "effect": "stop",
             "id": "use-quick-design",
             "label": "Use quick-design instead"
@@ -6359,17 +6493,19 @@
           "node": "brief-approval",
           "options": [
             {
-              "consequence": "Runs completion next.",
+              "consequence": "Approves the brief and its screens as what to build; the run then closes.",
               "effect": "continue",
               "id": "approve-brief",
               "label": "Approve the brief",
+              "outcome": "Approves the brief and its screens as what to build; the run then closes.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Product brief and delivery scope with your note, then asks this again.",
+              "consequence": "Sends the brief alone back with your note, then asks you again.",
               "effect": "revise",
               "id": "change-brief",
               "label": "Change the brief only",
+              "outcome": "Sends the brief alone back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -6384,10 +6520,11 @@
               "suggestions": []
             },
             {
-              "consequence": "Re-runs Decide the rules no picture shows and Product brief and delivery scope with your note, then asks this again.",
+              "consequence": "Sends the screens and the brief back with your note, then asks you again.",
               "effect": "revise",
               "id": "change-screens-and-brief",
               "label": "Change the screens and brief",
+              "outcome": "Sends the screens and the brief back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -6410,8 +6547,8 @@
               "effect": "stop",
               "id": "stop-design",
               "keeps": [
-                "analysis/alternatives.md",
                 "outputs/delivery-scope.yml",
+                "analysis/alternatives.md",
                 "analysis/decision-areas.json"
               ],
               "label": "Stop here",
@@ -6419,6 +6556,7 @@
                 "next": "Completion",
                 "remaining": 1
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -6430,19 +6568,19 @@
           },
           "recommended": {
             "option": "approve-brief",
-            "reason": "nothing open blocks completion"
+            "reason": "nothing open blocks going on"
           },
           "review": [
-            {
-              "html": "analysis/alternatives.html",
-              "label": null,
-              "path": "analysis/alternatives.md",
-              "role": null
-            },
             {
               "html": null,
               "label": null,
               "path": "outputs/delivery-scope.yml",
+              "role": null
+            },
+            {
+              "html": "analysis/alternatives.html",
+              "label": null,
+              "path": "analysis/alternatives.md",
               "role": null
             },
             {
@@ -6469,14 +6607,14 @@
         },
         "options": [
           {
-            "description": "Runs completion next.",
+            "description": "Approves the brief and its screens as what to build; the run then closes.",
             "effect": "continue",
             "id": "approve-brief",
             "label": "Approve the brief",
             "recommended": true
           },
           {
-            "description": "Re-runs Product brief and delivery scope with your note, then asks this again.",
+            "description": "Sends the brief alone back with your note, then asks you again.",
             "effect": "revise",
             "id": "change-brief",
             "label": "Change the brief only",
@@ -6484,7 +6622,7 @@
             "suggestions": []
           },
           {
-            "description": "Re-runs Decide the rules no picture shows and Product brief and delivery scope with your note, then asks this again.",
+            "description": "Sends the screens and the brief back with your note, then asks you again.",
             "effect": "revise",
             "id": "change-screens-and-brief",
             "label": "Change the screens and brief",
@@ -6564,17 +6702,19 @@
           "node": "direction-approval",
           "options": [
             {
-              "consequence": "Runs decide the rules no picture shows next.",
+              "consequence": "Builds the rest of the design on the direction you name.",
               "effect": "continue",
               "id": "choose-direction",
               "label": "Choose this direction",
+              "outcome": "Builds the rest of the design on the direction you name.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Brainstorm alternatives with your note, then asks this again.",
+              "consequence": "Draws other directions to choose from, then asks you again.",
               "effect": "revise",
               "id": "more-directions",
               "label": "Show me other directions",
+              "outcome": "Draws other directions to choose from, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -6608,6 +6748,7 @@
                 "next": "Decide the rules no picture shows",
                 "remaining": 5
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -6619,7 +6760,7 @@
           },
           "recommended": {
             "option": "choose-direction",
-            "reason": "nothing open blocks decide the rules no picture shows"
+            "reason": "nothing open blocks going on"
           },
           "review": [
             {
@@ -6648,14 +6789,14 @@
         },
         "options": [
           {
-            "description": "Runs decide the rules no picture shows next.",
+            "description": "Builds the rest of the design on the direction you name.",
             "effect": "continue",
             "id": "choose-direction",
             "label": "Choose this direction",
             "recommended": true
           },
           {
-            "description": "Re-runs Brainstorm alternatives with your note, then asks this again.",
+            "description": "Draws other directions to choose from, then asks you again.",
             "effect": "revise",
             "id": "more-directions",
             "label": "Show me other directions",
@@ -6718,7 +6859,7 @@
           "node": "problem-approval",
           "options": [
             {
-              "consequence": "Skips feature specification; runs brainstorm alternatives next.",
+              "consequence": "Accepts the problem; the run ends with a design brief and its screens.",
               "effect": "continue",
               "id": "brief-with-screens",
               "label": "A design brief",
@@ -6728,13 +6869,14 @@
                 "skipped": [],
                 "title": "Brainstorm alternatives"
               },
+              "outcome": "Accepts the problem; the run ends with a design brief and its screens.",
               "recommended": false,
               "sets": {
                 "with_spec": false
               }
             },
             {
-              "consequence": "Runs brainstorm alternatives next.",
+              "consequence": "Accepts the problem; the run ends with a design brief, its screens and a feature description to build from.",
               "effect": "continue",
               "id": "brief-with-spec",
               "label": "A brief with a feature specification",
@@ -6744,16 +6886,18 @@
                 "skipped": [],
                 "title": "Brainstorm alternatives"
               },
+              "outcome": "Accepts the problem; the run ends with a design brief, its screens and a feature description to build from.",
               "recommended": true,
               "sets": {
                 "with_spec": true
               }
             },
             {
-              "consequence": "Re-runs Explore and propose the scope and Problem and personas with your note, then asks this again.",
+              "consequence": "Sends the scope back with your note, then asks you again.",
               "effect": "revise",
               "id": "correct-scope",
               "label": "Correct the scope",
+              "outcome": "Sends the scope back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -6772,10 +6916,11 @@
               "suggestions": []
             },
             {
-              "consequence": "Re-runs Problem and personas with your note, then asks this again.",
+              "consequence": "Sends the problem and personas back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-problem",
               "label": "Revise the problem",
+              "outcome": "Sends the problem and personas back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -6790,7 +6935,7 @@
               "suggestions": []
             },
             {
-              "consequence": "Ends the run here.",
+              "consequence": "Ends this run, so you can settle the question with a quick design instead.",
               "effect": "stop",
               "id": "use-quick-design",
               "keeps": [],
@@ -6799,6 +6944,7 @@
                 "next": "Brainstorm alternatives",
                 "remaining": 7
               },
+              "outcome": "Ends this run, so you can settle the question with a quick design instead.",
               "recommended": false
             }
           ],
@@ -6810,7 +6956,7 @@
           },
           "recommended": {
             "option": "brief-with-spec",
-            "reason": "nothing open blocks brainstorm alternatives"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -6826,20 +6972,20 @@
         },
         "options": [
           {
-            "description": "Runs brainstorm alternatives next.",
+            "description": "Accepts the problem; the run ends with a design brief, its screens and a feature description to build from.",
             "effect": "continue",
             "id": "brief-with-spec",
             "label": "A brief with a feature specification",
             "recommended": true
           },
           {
-            "description": "Skips feature specification; runs brainstorm alternatives next.",
+            "description": "Accepts the problem; the run ends with a design brief and its screens.",
             "effect": "continue",
             "id": "brief-with-screens",
             "label": "A design brief"
           },
           {
-            "description": "Re-runs Explore and propose the scope and Problem and personas with your note, then asks this again.",
+            "description": "Sends the scope back with your note, then asks you again.",
             "effect": "revise",
             "id": "correct-scope",
             "label": "Correct the scope",
@@ -6847,7 +6993,7 @@
             "suggestions": []
           },
           {
-            "description": "Re-runs Problem and personas with your note, then asks this again.",
+            "description": "Sends the problem and personas back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-problem",
             "label": "Revise the problem",
@@ -6855,7 +7001,7 @@
             "suggestions": []
           },
           {
-            "description": "Ends the run here.",
+            "description": "Ends this run, so you can settle the question with a quick design instead.",
             "effect": "stop",
             "id": "use-quick-design",
             "label": "Use quick-design instead"
@@ -6876,17 +7022,17 @@
         "header": "Brief",
         "options": [
           {
-            "description": "Runs completion next.",
+            "description": "Approves the brief and its screens as what to build; the run then closes.",
             "id": "approve-brief",
             "label": "Approve the brief (Recommended)"
           },
           {
-            "description": "Re-runs Product brief and delivery scope with your note, then asks this again.",
+            "description": "Sends the brief alone back with your note, then asks you again.",
             "id": "change-brief",
             "label": "Change the brief only"
           },
           {
-            "description": "Re-runs Decide the rules no picture shows and Product brief and delivery scope with your note, then asks this again.",
+            "description": "Sends the screens and the brief back with your note, then asks you again.",
             "id": "change-screens-and-brief",
             "label": "Change the screens and brief"
           },
@@ -6896,7 +7042,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Done: Done.\nNext: Completion\nReview: analysis/alternatives.md (HTML: alternatives.html), outputs/delivery-scope.yml, analysis/decision-areas.json\nYou made 1 choice.\nApprove the product brief? Type \"details\" for the full brief."
+        "question": "Done: Done.\nNext: Completion\nReview: outputs/delivery-scope.yml, analysis/alternatives.md (HTML: alternatives.html), analysis/decision-areas.json\nYou made 1 choice.\nApprove the product brief? Type \"details\" for the full brief."
       },
       "direction-approval": {
         "header": "Direction",
@@ -6917,7 +7063,7 @@
             "label": "More details"
           },
           {
-            "description": "Re-runs brainstorm alternatives, then asks this again.",
+            "description": "Draws other directions to choose from, then asks you again.",
             "id": "more-directions",
             "label": "Show me other directions"
           }
@@ -6928,22 +7074,22 @@
         "header": "Scope",
         "options": [
           {
-            "description": "Runs brainstorm alternatives next.",
+            "description": "Accepts the problem; the run ends with a design brief, its screens and a feature description to build from.",
             "id": "brief-with-spec",
             "label": "A brief with a feature specification (Recommended)"
           },
           {
-            "description": "Skips feature specification; runs brainstorm alternatives next.",
+            "description": "Accepts the problem; the run ends with a design brief and its screens.",
             "id": "brief-with-screens",
             "label": "A design brief"
           },
           {
-            "description": "Re-runs Explore and propose the scope and Problem and personas with your note, then asks this again.",
+            "description": "Sends the scope back with your note, then asks you again.",
             "id": "correct-scope",
             "label": "Correct the scope"
           },
           {
-            "description": "Re-runs Problem and personas with your note, then asks this again.",
+            "description": "Sends the problem and personas back with your note, then asks you again.",
             "id": "revise-problem",
             "label": "Revise the problem"
           }
@@ -7000,7 +7146,7 @@
           "node": "convergence-approval",
           "options": [
             {
-              "consequence": "Runs high-level design next.",
+              "consequence": "Accepts the chosen approaches; the run goes on to design a solution from them.",
               "effect": "continue",
               "id": "continue-to-design",
               "label": "Continue to the design",
@@ -7010,13 +7156,14 @@
                 "skipped": [],
                 "title": "High-level design"
               },
+              "outcome": "Accepts the chosen approaches; the run goes on to design a solution from them.",
               "recommended": true,
               "sets": {
                 "design_enabled": true
               }
             },
             {
-              "consequence": "Skips high-level design; runs final summary next.",
+              "consequence": "Accepts the chosen approaches as the result; the run closes with them.",
               "effect": "continue",
               "id": "finish-without-design",
               "label": "Continue to final summary",
@@ -7032,16 +7179,18 @@
                 ],
                 "title": "Final summary"
               },
+              "outcome": "Accepts the chosen approaches as the result; the run closes with them.",
               "recommended": false,
               "sets": {
                 "design_enabled": false
               }
             },
             {
-              "consequence": "Re-runs Solution convergence with your note, then asks this again.",
+              "consequence": "Asks you the decision areas again with your note, then returns here.",
               "effect": "revise",
               "id": "revise-convergence",
               "label": "Ask the decision areas again",
+              "outcome": "Asks you the decision areas again with your note, then returns here.",
               "recommended": false,
               "reruns": [
                 {
@@ -7065,6 +7214,7 @@
                 "next": "High-level design",
                 "remaining": 2
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -7076,7 +7226,7 @@
           },
           "recommended": {
             "option": "continue-to-design",
-            "reason": "nothing open blocks high-level design"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -7092,20 +7242,20 @@
         },
         "options": [
           {
-            "description": "Runs high-level design next.",
+            "description": "Accepts the chosen approaches; the run goes on to design a solution from them.",
             "effect": "continue",
             "id": "continue-to-design",
             "label": "Continue to the design",
             "recommended": true
           },
           {
-            "description": "Skips high-level design; runs final summary next.",
+            "description": "Accepts the chosen approaches as the result; the run closes with them.",
             "effect": "continue",
             "id": "finish-without-design",
             "label": "Continue to final summary"
           },
           {
-            "description": "Re-runs Solution convergence with your note, then asks this again.",
+            "description": "Asks you the decision areas again with your note, then returns here.",
             "effect": "revise",
             "id": "revise-convergence",
             "label": "Ask the decision areas again",
@@ -7156,17 +7306,19 @@
           "node": "design-approval",
           "options": [
             {
-              "consequence": "Runs final summary next.",
+              "consequence": "Accepts the design; the run closes.",
               "effect": "continue",
               "id": "continue-to-completion",
               "label": "Continue to final summary",
+              "outcome": "Accepts the design; the run closes.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs High-level design with your note, then asks this again.",
+              "consequence": "Sends the design back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-design",
               "label": "Revise the design",
+              "outcome": "Sends the design back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -7190,6 +7342,7 @@
                 "next": "Final summary",
                 "remaining": 1
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -7201,7 +7354,7 @@
           },
           "recommended": {
             "option": "continue-to-completion",
-            "reason": "nothing open blocks final summary"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -7217,14 +7370,14 @@
         },
         "options": [
           {
-            "description": "Runs final summary next.",
+            "description": "Accepts the design; the run closes.",
             "effect": "continue",
             "id": "continue-to-completion",
             "label": "Continue to final summary",
             "recommended": true
           },
           {
-            "description": "Re-runs High-level design with your note, then asks this again.",
+            "description": "Sends the design back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-design",
             "label": "Revise the design",
@@ -7275,17 +7428,19 @@
           "node": "findings-approval",
           "options": [
             {
-              "consequence": "Runs solution brainstorming next.",
+              "consequence": "Accepts the report as the result; the run closes with it.",
               "effect": "continue",
               "id": "continue-to-completion",
               "label": "Continue to solution brainstorming",
+              "outcome": "Accepts the report as the result; the run closes with it.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Research foundation with your note, then asks this again.",
+              "consequence": "Sends the research back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-research",
               "label": "Revise the research",
+              "outcome": "Sends the research back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -7309,6 +7464,7 @@
                 "next": "Solution brainstorming",
                 "remaining": 4
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -7320,7 +7476,7 @@
           },
           "recommended": {
             "option": "continue-to-completion",
-            "reason": "nothing open blocks solution brainstorming"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -7336,14 +7492,14 @@
         },
         "options": [
           {
-            "description": "Runs solution brainstorming next.",
+            "description": "Accepts the report as the result; the run closes with it.",
             "effect": "continue",
             "id": "continue-to-completion",
             "label": "Continue to solution brainstorming",
             "recommended": true
           },
           {
-            "description": "Re-runs Research foundation with your note, then asks this again.",
+            "description": "Sends the research back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-research",
             "label": "Revise the research",
@@ -7394,7 +7550,7 @@
           "node": "foundation-approval",
           "options": [
             {
-              "consequence": "Runs solution brainstorming next; high-level design is decided at a later checkpoint.",
+              "consequence": "Accepts the report; the run goes on to weigh ways to act on it.",
               "effect": "continue",
               "id": "continue-to-brainstorming",
               "label": "Continue to brainstorming",
@@ -7404,6 +7560,7 @@
                 "skipped": [],
                 "title": "Solution brainstorming"
               },
+              "outcome": "Accepts the report; the run goes on to weigh ways to act on it.",
               "recommended": true,
               "sets": {
                 "brainstorming_enabled": true,
@@ -7411,7 +7568,7 @@
               }
             },
             {
-              "consequence": "Skips solution brainstorming and solution convergence; runs high-level design next.",
+              "consequence": "Accepts the report; the run goes on to design a solution from it.",
               "effect": "continue",
               "id": "continue-to-design",
               "label": "Continue to the design, skip brainstorming",
@@ -7432,6 +7589,7 @@
                 ],
                 "title": "High-level design"
               },
+              "outcome": "Accepts the report; the run goes on to design a solution from it.",
               "recommended": false,
               "sets": {
                 "brainstorming_enabled": false,
@@ -7439,7 +7597,7 @@
               }
             },
             {
-              "consequence": "Skips solution brainstorming, solution convergence and high-level design; runs final summary next.",
+              "consequence": "Accepts the report as the result; the run closes with it.",
               "effect": "continue",
               "id": "finish-with-research",
               "label": "Continue to final summary",
@@ -7465,6 +7623,7 @@
                 ],
                 "title": "Final summary"
               },
+              "outcome": "Accepts the report as the result; the run closes with it.",
               "recommended": false,
               "sets": {
                 "brainstorming_enabled": false,
@@ -7472,10 +7631,11 @@
               }
             },
             {
-              "consequence": "Re-runs Research foundation with your note, then asks this again.",
+              "consequence": "Sends the research back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-research",
               "label": "Revise the research",
+              "outcome": "Sends the research back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -7499,6 +7659,7 @@
                 "next": "Solution brainstorming",
                 "remaining": 4
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -7510,7 +7671,7 @@
           },
           "recommended": {
             "option": "continue-to-brainstorming",
-            "reason": "nothing open blocks solution brainstorming"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -7526,26 +7687,26 @@
         },
         "options": [
           {
-            "description": "Runs solution brainstorming next; high-level design is decided at a later checkpoint.",
+            "description": "Accepts the report; the run goes on to weigh ways to act on it.",
             "effect": "continue",
             "id": "continue-to-brainstorming",
             "label": "Continue to brainstorming",
             "recommended": true
           },
           {
-            "description": "Skips solution brainstorming and solution convergence; runs high-level design next.",
+            "description": "Accepts the report; the run goes on to design a solution from it.",
             "effect": "continue",
             "id": "continue-to-design",
             "label": "Continue to the design, skip brainstorming"
           },
           {
-            "description": "Skips solution brainstorming, solution convergence and high-level design; runs final summary next.",
+            "description": "Accepts the report as the result; the run closes with it.",
             "effect": "continue",
             "id": "finish-with-research",
             "label": "Continue to final summary"
           },
           {
-            "description": "Re-runs Research foundation with your note, then asks this again.",
+            "description": "Sends the research back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-research",
             "label": "Revise the research",
@@ -7611,7 +7772,7 @@
           "node": "convergence-approval",
           "options": [
             {
-              "consequence": "Runs high-level design next.",
+              "consequence": "Accepts the chosen approaches; the run goes on to design a solution from them.",
               "effect": "continue",
               "id": "continue-to-design",
               "label": "Continue to the design",
@@ -7621,13 +7782,14 @@
                 "skipped": [],
                 "title": "High-level design"
               },
+              "outcome": "Accepts the chosen approaches; the run goes on to design a solution from them.",
               "recommended": true,
               "sets": {
                 "design_enabled": true
               }
             },
             {
-              "consequence": "Skips high-level design; runs final summary next.",
+              "consequence": "Accepts the chosen approaches as the result; the run closes with them.",
               "effect": "continue",
               "id": "finish-without-design",
               "label": "Continue to final summary",
@@ -7643,16 +7805,18 @@
                 ],
                 "title": "Final summary"
               },
+              "outcome": "Accepts the chosen approaches as the result; the run closes with them.",
               "recommended": false,
               "sets": {
                 "design_enabled": false
               }
             },
             {
-              "consequence": "Re-runs Solution convergence with your note, then asks this again.",
+              "consequence": "Asks you the decision areas again with your note, then returns here.",
               "effect": "revise",
               "id": "revise-convergence",
               "label": "Ask the decision areas again",
+              "outcome": "Asks you the decision areas again with your note, then returns here.",
               "recommended": false,
               "reruns": [
                 {
@@ -7676,6 +7840,7 @@
                 "next": "High-level design",
                 "remaining": 2
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -7687,7 +7852,7 @@
           },
           "recommended": {
             "option": "continue-to-design",
-            "reason": "nothing open blocks high-level design"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -7703,20 +7868,20 @@
         },
         "options": [
           {
-            "description": "Runs high-level design next.",
+            "description": "Accepts the chosen approaches; the run goes on to design a solution from them.",
             "effect": "continue",
             "id": "continue-to-design",
             "label": "Continue to the design",
             "recommended": true
           },
           {
-            "description": "Skips high-level design; runs final summary next.",
+            "description": "Accepts the chosen approaches as the result; the run closes with them.",
             "effect": "continue",
             "id": "finish-without-design",
             "label": "Continue to final summary"
           },
           {
-            "description": "Re-runs Solution convergence with your note, then asks this again.",
+            "description": "Asks you the decision areas again with your note, then returns here.",
             "effect": "revise",
             "id": "revise-convergence",
             "label": "Ask the decision areas again",
@@ -7767,17 +7932,19 @@
           "node": "design-approval",
           "options": [
             {
-              "consequence": "Runs final summary next.",
+              "consequence": "Accepts the design; the run closes.",
               "effect": "continue",
               "id": "continue-to-completion",
               "label": "Continue to final summary",
+              "outcome": "Accepts the design; the run closes.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs High-level design with your note, then asks this again.",
+              "consequence": "Sends the design back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-design",
               "label": "Revise the design",
+              "outcome": "Sends the design back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -7801,6 +7968,7 @@
                 "next": "Final summary",
                 "remaining": 1
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -7812,7 +7980,7 @@
           },
           "recommended": {
             "option": "continue-to-completion",
-            "reason": "nothing open blocks final summary"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -7828,14 +7996,14 @@
         },
         "options": [
           {
-            "description": "Runs final summary next.",
+            "description": "Accepts the design; the run closes.",
             "effect": "continue",
             "id": "continue-to-completion",
             "label": "Continue to final summary",
             "recommended": true
           },
           {
-            "description": "Re-runs High-level design with your note, then asks this again.",
+            "description": "Sends the design back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-design",
             "label": "Revise the design",
@@ -7886,17 +8054,19 @@
           "node": "findings-approval",
           "options": [
             {
-              "consequence": "Runs solution brainstorming next.",
+              "consequence": "Accepts the report as the result; the run closes with it.",
               "effect": "continue",
               "id": "continue-to-completion",
               "label": "Continue to solution brainstorming",
+              "outcome": "Accepts the report as the result; the run closes with it.",
               "recommended": true
             },
             {
-              "consequence": "Re-runs Research foundation with your note, then asks this again.",
+              "consequence": "Sends the research back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-research",
               "label": "Revise the research",
+              "outcome": "Sends the research back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -7920,6 +8090,7 @@
                 "next": "Solution brainstorming",
                 "remaining": 4
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -7931,7 +8102,7 @@
           },
           "recommended": {
             "option": "continue-to-completion",
-            "reason": "nothing open blocks solution brainstorming"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -7947,14 +8118,14 @@
         },
         "options": [
           {
-            "description": "Runs solution brainstorming next.",
+            "description": "Accepts the report as the result; the run closes with it.",
             "effect": "continue",
             "id": "continue-to-completion",
             "label": "Continue to solution brainstorming",
             "recommended": true
           },
           {
-            "description": "Re-runs Research foundation with your note, then asks this again.",
+            "description": "Sends the research back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-research",
             "label": "Revise the research",
@@ -8005,7 +8176,7 @@
           "node": "foundation-approval",
           "options": [
             {
-              "consequence": "Runs solution brainstorming next; high-level design is decided at a later checkpoint.",
+              "consequence": "Accepts the report; the run goes on to weigh ways to act on it.",
               "effect": "continue",
               "id": "continue-to-brainstorming",
               "label": "Continue to brainstorming",
@@ -8015,6 +8186,7 @@
                 "skipped": [],
                 "title": "Solution brainstorming"
               },
+              "outcome": "Accepts the report; the run goes on to weigh ways to act on it.",
               "recommended": true,
               "sets": {
                 "brainstorming_enabled": true,
@@ -8022,7 +8194,7 @@
               }
             },
             {
-              "consequence": "Skips solution brainstorming and solution convergence; runs high-level design next.",
+              "consequence": "Accepts the report; the run goes on to design a solution from it.",
               "effect": "continue",
               "id": "continue-to-design",
               "label": "Continue to the design, skip brainstorming",
@@ -8043,6 +8215,7 @@
                 ],
                 "title": "High-level design"
               },
+              "outcome": "Accepts the report; the run goes on to design a solution from it.",
               "recommended": false,
               "sets": {
                 "brainstorming_enabled": false,
@@ -8050,7 +8223,7 @@
               }
             },
             {
-              "consequence": "Skips solution brainstorming, solution convergence and high-level design; runs final summary next.",
+              "consequence": "Accepts the report as the result; the run closes with it.",
               "effect": "continue",
               "id": "finish-with-research",
               "label": "Continue to final summary",
@@ -8076,6 +8249,7 @@
                 ],
                 "title": "Final summary"
               },
+              "outcome": "Accepts the report as the result; the run closes with it.",
               "recommended": false,
               "sets": {
                 "brainstorming_enabled": false,
@@ -8083,10 +8257,11 @@
               }
             },
             {
-              "consequence": "Re-runs Research foundation with your note, then asks this again.",
+              "consequence": "Sends the research back with your note, then asks you again.",
               "effect": "revise",
               "id": "revise-research",
               "label": "Revise the research",
+              "outcome": "Sends the research back with your note, then asks you again.",
               "recommended": false,
               "reruns": [
                 {
@@ -8110,6 +8285,7 @@
                 "next": "Solution brainstorming",
                 "remaining": 4
               },
+              "outcome": "Ends the run here.",
               "recommended": false
             }
           ],
@@ -8121,7 +8297,7 @@
           },
           "recommended": {
             "option": "continue-to-brainstorming",
-            "reason": "nothing open blocks solution brainstorming"
+            "reason": "nothing open blocks going on"
           },
           "review": [],
           "risks": {
@@ -8137,26 +8313,26 @@
         },
         "options": [
           {
-            "description": "Runs solution brainstorming next; high-level design is decided at a later checkpoint.",
+            "description": "Accepts the report; the run goes on to weigh ways to act on it.",
             "effect": "continue",
             "id": "continue-to-brainstorming",
             "label": "Continue to brainstorming",
             "recommended": true
           },
           {
-            "description": "Skips solution brainstorming and solution convergence; runs high-level design next.",
+            "description": "Accepts the report; the run goes on to design a solution from it.",
             "effect": "continue",
             "id": "continue-to-design",
             "label": "Continue to the design, skip brainstorming"
           },
           {
-            "description": "Skips solution brainstorming, solution convergence and high-level design; runs final summary next.",
+            "description": "Accepts the report as the result; the run closes with it.",
             "effect": "continue",
             "id": "finish-with-research",
             "label": "Continue to final summary"
           },
           {
-            "description": "Re-runs Research foundation with your note, then asks this again.",
+            "description": "Sends the research back with your note, then asks you again.",
             "effect": "revise",
             "id": "revise-research",
             "label": "Revise the research",
@@ -8185,22 +8361,22 @@
         "header": "Solutions",
         "options": [
           {
-            "description": "Runs high-level design next.",
+            "description": "Accepts the chosen approaches; the run goes on to design a solution from them.",
             "id": "continue-to-design",
             "label": "Continue to the design (Recommended)"
           },
           {
-            "description": "Skips high-level design; runs final summary next.",
+            "description": "Accepts the chosen approaches as the result; the run closes with them.",
             "id": "finish-without-design",
             "label": "Continue to final summary"
           },
           {
-            "description": "Re-runs Solution convergence with your note, then asks this again.",
+            "description": "Asks you the decision areas again with your note, then returns here.",
             "id": "revise-convergence",
             "label": "Ask the decision areas again"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: high-level design and 1 later phase.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 2 later phases.",
             "id": "stop-research",
             "label": "Stop here"
           }
@@ -8211,17 +8387,17 @@
         "header": "Design",
         "options": [
           {
-            "description": "Runs final summary next.",
+            "description": "Accepts the design; the run closes.",
             "id": "continue-to-completion",
             "label": "Continue to final summary (Recommended)"
           },
           {
-            "description": "Re-runs High-level design with your note, then asks this again.",
+            "description": "Sends the design back with your note, then asks you again.",
             "id": "revise-design",
             "label": "Revise the design"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: final summary.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 1 later phase.",
             "id": "stop-research",
             "label": "Stop here"
           },
@@ -8237,17 +8413,17 @@
         "header": "Research",
         "options": [
           {
-            "description": "Runs solution brainstorming next.",
+            "description": "Accepts the report as the result; the run closes with it.",
             "id": "continue-to-completion",
             "label": "Continue to solution brainstorming (Recommended)"
           },
           {
-            "description": "Re-runs Research foundation with your note, then asks this again.",
+            "description": "Sends the research back with your note, then asks you again.",
             "id": "revise-research",
             "label": "Revise the research"
           },
           {
-            "description": "Ends the run here. Kept: the dashboard. Not run: solution brainstorming and 3 later phases.",
+            "description": "Ends the run here. Kept: the dashboard. Not run: 4 later phases.",
             "id": "stop-research",
             "label": "Stop here"
           },
@@ -8263,22 +8439,22 @@
         "header": "Research",
         "options": [
           {
-            "description": "Runs solution brainstorming next; high-level design is decided at a later checkpoint.",
+            "description": "Accepts the report; the run goes on to weigh ways to act on it.",
             "id": "continue-to-brainstorming",
             "label": "Continue to brainstorming (Recommended)"
           },
           {
-            "description": "Skips solution brainstorming and solution convergence; runs high-level design next.",
+            "description": "Accepts the report; the run goes on to design a solution from it.",
             "id": "continue-to-design",
             "label": "Continue to the design, skip brainstorming"
           },
           {
-            "description": "Skips solution brainstorming, solution convergence and high-level design; runs final summary next.",
+            "description": "Accepts the report as the result; the run closes with it.",
             "id": "finish-with-research",
             "label": "Continue to final summary"
           },
           {
-            "description": "Re-runs Research foundation with your note, then asks this again.",
+            "description": "Sends the research back with your note, then asks you again.",
             "id": "revise-research",
             "label": "Revise the research"
           }

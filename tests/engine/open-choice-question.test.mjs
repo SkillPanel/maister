@@ -118,7 +118,7 @@ test('two, three and four ways fill each host\'s places in one order, none recom
   const [run] = runs;
   const { call, lines } = askedOn(run);
   assert.equal(call.questions[0].header, 'Choice');
-  assert.deepEqual(call.questions[0].options.map(option => option.description), ['it waits for its return', RECORDED, EXPLAINS, `Runs publish next. ${LEFT}`]);
+  assert.deepEqual(call.questions[0].options.map(option => option.description), ['it waits for its return', RECORDED, EXPLAINS, `Approves this and goes on. ${LEFT}`]);
   assert.deepEqual(call.questions[0].question.split('\n'), [
     'Done: Reviewed the guide.', NOTHING, QUESTION, `Also offered, not listed: Send back with notes, Abandon; name one to choose it. ${DETAILS}`,
   ].toSpliced(1, 0, ...call.questions[0].question.split('\n').filter(line => line.startsWith('Review: '))));
@@ -199,7 +199,7 @@ test('several ways on ask which one after the choice, and a checkpoint with none
     const picker = JSON.parse(result.stdout);
     assert.deepEqual([picker.header, picker.options[0].label, picker.options.at(-1).label], ['Choice', 'Yes', last]);
     assert.ok(picker.question.includes('Also offered, not listed: Revise choosing, Stop'), picker.question);
-    if (recommended) assert.deepEqual([picker.options.at(-1).id, picker.options.at(-1).description], ['continue', `Approves 1 held choice, then finishes the run. ${LEFT}`]);
+    if (recommended) assert.deepEqual([picker.options.at(-1).id, picker.options.at(-1).description], ['continue', `Approves this and finishes the run. Approves 1 held choice. ${LEFT}`]);
   }
 });
 
