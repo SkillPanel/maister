@@ -186,17 +186,18 @@ function answer(run, gate, option) {
 }
 
 /**
- * A fresh run walked to `problem-approval`: the intake recorded `draws`, and the
- * problem's summary is the default one with `problem` laid over it.
+ * A fresh run walked to `problem-approval`: the intake recorded `draws`, the
+ * problem recorded `with_spec` (`withSpec`), and the problem's summary is the
+ * default one with `problem` laid over it.
  */
-function atProblemApproval(t, { draws = true, inputs = {}, problem = {}, driver = null, engine = null } = {}) {
+function atProblemApproval(t, { draws = true, withSpec = false, inputs = {}, problem = {}, driver = null, engine = null } = {}) {
   const run = freshRun(t, inputs, driver, engine);
   walk(run, {
     nodes: { intake: { status: 'completed', values: { draws } } },
     node_summaries: { intake: { summary: 'An enhancement with a UI.', absent: { research_context: 'no research task was named', work_context: 'no context pack was named' } } },
   });
   walk(run, {
-    nodes: { problem: { status: 'completed' } },
+    nodes: { problem: { status: 'completed', values: { with_spec: withSpec } } },
     node_summaries: {
       problem: {
         summary: 'Teams cannot show availability to outside guests.',
@@ -210,19 +211,21 @@ function atProblemApproval(t, { draws = true, inputs = {}, problem = {}, driver 
 }
 
 /**
- * A fresh run walked to `direction-approval`: `outcome` answered at the first
- * gate, the brainstorm's direction area and rule areas on disk, and the
+ * A fresh run walked to `direction-approval`: the scope approved at the first
+ * gate, or the gate recorded skipped when the `problem_approved` input skips it,
+ * the brainstorm's direction area and rule areas on disk, and the
  * directions drawn when the intake said so. `drawn` is called with the run
  * before the brainstorm closes, to put more files in its folder.
  */
 function atDirectionApproval(t, {
-  draws = true, inputs = {}, problem = {}, outcome = 'brief-with-screens', visualAreas = true, driver = null, engine = null,
+  draws = true, inputs = {}, problem = {}, withSpec = false, visualAreas = true, driver = null, engine = null,
   alternatives = {}, sketches = {}, drawn = null,
 } = {}) {
-  const run = atProblemApproval(t, { draws, inputs, problem, driver, engine });
+  const run = atProblemApproval(t, { draws, withSpec, inputs, problem, driver, engine });
   placeDirections(run, { drawn: draws });
   drawn?.(run);
-  answer(run, 'problem-approval', outcome);
+  if (inputs.problem_approved === true) walk(run, { nodes: { 'problem-approval': { status: 'skipped' } } });
+  else answer(run, 'problem-approval', 'approve-problem');
   walk(run, {
     nodes: { alternatives: { status: 'completed', values: { visual_areas: visualAreas } } },
     node_summaries: { alternatives: { summary: 'Two directions, three rule areas.', ...alternatives } },
@@ -248,13 +251,13 @@ function pastRules(t, options = {}) {
 
 /**
  * A fresh run walked to `brief-approval`: the direction marked, the rules decided, the specification
- * written when the outcome or the input asks for it, the final screens drawn when
+ * written when the problem or the input asks for it, the final screens drawn when
  * the intake said so, and the brief closed.
  */
 function atBriefApproval(t, options = {}) {
-  const { draws = true, inputs = {}, outcome = 'brief-with-screens' } = options;
+  const { draws = true, inputs = {}, withSpec = false } = options;
   const run = pastRules(t, options);
-  if (outcome === 'brief-with-spec' || inputs.specification === true) {
+  if (withSpec || inputs.specification === true) {
     walk(run, {
       nodes: { specification: { status: 'completed' } },
       node_summaries: { specification: { summary: 'Three screens, from the share dialog to the guest calendar.' } },
@@ -291,7 +294,7 @@ test('recorded run: an unsanctioned research context reads as the one missing ar
 
 test('recorded run: the skipped specification owes no page, while a drawn step still owes its own', t => {
   const run = replayRecorded(t);
-  assert.equal(readState(run).workflow.nodes['problem-approval'].values.with_spec, false);
+  assert.equal(readState(run).workflow.nodes.problem.values.with_spec, false);
   assert.equal(readState(run).workflow.nodes.specification.status, 'skipped');
   for (const file of ['analysis/feature-spec.md', 'analysis/feature-spec.html']) {
     assert.equal(fs.existsSync(path.join(run.dir, file)), false, file);
@@ -446,13 +449,18 @@ test('delivery scope: the recorded scope carries every point the run agreed, inc
 // the definition, and the run as a sub-run
 // ---------------------------------------------------------------------------
 
-test('inputs: the outcome and the embedded flag are optional bools that default false, the first look an optional width with no default, and no depth or visual switch is left', () => {
+test('inputs: the outcome, the approved problem and the embedded flag are optional bools that default false, the first look an optional width with no default, and no depth or visual switch is left', () => {
   const { doc, errors } = parseDefinition(fs.readFileSync(PRODUCT_DESIGN, 'utf8'), PRODUCT_DESIGN);
   assert.deepEqual(errors, []);
   assert.deepEqual({ ...doc.inputs.specification }, { type: 'bool', required: false, default: false });
+  assert.deepEqual({ ...doc.inputs.problem_approved }, { type: 'bool', required: false, default: false });
   assert.deepEqual({ ...doc.inputs.embedded }, { type: 'bool', required: false, default: false });
   assert.deepEqual({ ...doc.inputs.first_look }, { type: 'string', required: false }, 'absent means not given');
-  assert.deepEqual(Object.keys(doc.inputs).sort(), ['context', 'embedded', 'first_look', 'research', 'specification', 'task_description']);
+  assert.deepEqual(Object.keys(doc.inputs).sort(), ['context', 'embedded', 'first_look', 'problem_approved', 'research', 'specification', 'task_description']);
+  assert.equal(doc.nodes['problem-approval'].when, '!${inputs.problem_approved}');
+  assert.equal(doc.nodes.specification.when, '${inputs.specification} || ${problem.values.with_spec}');
+  assert.equal(doc.nodes.problem.outputs.values.with_spec, 'bool');
+  assert.equal(doc.brief.problem.recommends, undefined, 'no step recommends a continue');
   assert.equal(doc.nodes.completion.when, '!${inputs.embedded}');
 
   // The intake takes the width and records it; the brainstorm and the drawing read the recorded value.
@@ -471,7 +479,7 @@ test('graph: brainstorm, draw, the version checkpoint, the rule cards, the speci
     'convergence', 'specification', 'screens', 'brief', 'brief-approval', 'completion']);
   const needs = id => [...doc.nodes[id].needs];
   assert.deepEqual(needs('sketches'), ['alternatives']);
-  assert.deepEqual(needs('direction-approval'), ['alternatives', 'sketches']);
+  assert.deepEqual(needs('direction-approval'), ['problem', 'alternatives', 'sketches']);
   assert.deepEqual(needs('convergence'), ['direction-approval', 'alternatives']);
   assert.deepEqual(needs('specification'), ['convergence']);
   assert.deepEqual(needs('screens'), ['specification']);
@@ -486,6 +494,7 @@ test('graph: brainstorm, draw, the version checkpoint, the rule cards, the speci
     'more-directions': { effect: 'revise', reruns: 'alternatives', turn: 'more' },
     'make-clickable': { effect: 'revise', reruns: 'sketches', turn: 'clickable' },
     'comment-on-screen': { effect: 'revise', reruns: 'sketches', turn: 'comment' },
+    'correct-scope': { effect: 'revise', reruns: 'intake' },
     'stop-design': 'stop',
   });
   assert.deepEqual({ ...doc.display.option_labels['direction-approval'] }, {
@@ -493,6 +502,7 @@ test('graph: brainstorm, draw, the version checkpoint, the rule cards, the speci
     'more-directions': 'Show me other directions',
     'make-clickable': 'Make it clickable',
     'comment-on-screen': 'Comment on a screen',
+    'correct-scope': 'The problem is wrong · correct the scope',
     'stop-design': 'Stop here',
   });
   assert.equal(doc.display.titles.sketches, 'Draw the directions');
@@ -552,9 +562,9 @@ test('closures: every guarded read is behind its need, and each revise stretch i
   };
   const closures = {
     sketches: ['alternatives', 'intake'],
-    'direction-approval': ['alternatives', 'sketches', 'problem-approval'],
+    'direction-approval': ['problem', 'alternatives', 'sketches', 'problem-approval'],
     convergence: ['direction-approval', 'alternatives', 'sketches'],
-    specification: ['convergence', 'direction-approval', 'sketches', 'alternatives', 'problem-approval'],
+    specification: ['convergence', 'direction-approval', 'sketches', 'alternatives', 'problem'],
     screens: ['intake'],
     'brief-approval': ['screens', 'specification', 'convergence'],
   };
@@ -568,6 +578,7 @@ test('closures: every guarded read is behind its need, and each revise stretch i
       'more-directions': ['alternatives', 'sketches', 'direction-approval'],
       'make-clickable': ['sketches', 'direction-approval'],
       'comment-on-screen': ['sketches', 'direction-approval'],
+      'correct-scope': ['intake', 'problem', 'problem-approval', 'alternatives', 'sketches', 'direction-approval'],
     },
     'brief-approval': {
       'change-screens-and-brief': ['convergence', 'specification', 'screens', 'brief', 'brief-approval'],
@@ -645,34 +656,38 @@ function assertHeldBy(run, node, need) {
   assert.equal(fs.readFileSync(run.state, 'utf8'), before);
 }
 
-test('guards: with_spec, the specification outcome runs the specification and the screens outcome records it skipped', t => {
-  const withSpec = pastRules(t, { outcome: 'brief-with-spec' });
-  assert.equal(readState(withSpec).workflow.nodes['problem-approval'].values.with_spec, true);
+test('guards: with_spec, the problem calling for a specification runs it, and a brief alone records it skipped', t => {
+  const withSpec = pastRules(t, { withSpec: true });
+  assert.equal(readState(withSpec).workflow.nodes.problem.values.with_spec, true);
+  assert.equal(readState(withSpec).workflow.nodes['problem-approval'].values, undefined, 'the scope check sets nothing');
   assertHeldBy(withSpec, 'screens', 'specification');
-  const written = atBriefApproval(t, { outcome: 'brief-with-spec' });
+  const written = atBriefApproval(t, { withSpec: true });
   assert.equal(statusOf(written, 'specification'), 'completed');
   assert.equal(statusOf(written, 'screens'), 'completed');
 
-  const withoutSpec = atBriefApproval(t, { outcome: 'brief-with-screens' });
-  assert.equal(readState(withoutSpec).workflow.nodes['problem-approval'].values.with_spec, false);
+  const withoutSpec = atBriefApproval(t, { withSpec: false });
+  assert.equal(readState(withoutSpec).workflow.nodes.problem.values.with_spec, false);
   assert.equal(statusOf(withoutSpec, 'specification'), 'skipped');
   assert.equal(statusOf(withoutSpec, 'screens'), 'completed');
 });
 
-test('guards: the specification input runs the specification after the screens outcome, and the problem\'s brief recommends the other way on', t => {
+test('guards: the specification input runs the specification whatever the problem recorded, and the problem\'s brief asks it to record with_spec and recommends nothing', t => {
   const inputs = { specification: true };
-  const asked = pastRules(t, { inputs, outcome: 'brief-with-screens' });
-  assert.equal(readState(asked).workflow.nodes['problem-approval'].values.with_spec, false);
+  const asked = pastRules(t, { inputs, withSpec: false });
+  assert.equal(readState(asked).workflow.nodes.problem.values.with_spec, false);
   assertHeldBy(asked, 'screens', 'specification');
-  assert.equal(statusOf(atBriefApproval(t, { inputs, outcome: 'brief-with-screens' }), 'specification'), 'completed');
+  assert.equal(statusOf(atBriefApproval(t, { inputs, withSpec: false }), 'specification'), 'completed');
 
   const problemBrief = run => {
     const result = verb(['node-brief', `--state=${run.state}`, '--node=problem']);
     assert.equal(result.code, 0, result.stderr);
-    return result.stdout.split('\n');
+    return result.stdout;
   };
-  assert.ok(problemBrief(freshRun(t, inputs)).includes('recommends: specification = true → brief-with-spec'));
-  assert.ok(problemBrief(freshRun(t)).includes('recommends: specification = false — the section decides'));
+  const text = problemBrief(freshRun(t, inputs));
+  assert.match(text, /with_spec \(bool\)/);
+  assert.match(text, /\*\*Record `with_spec`\*\*/);
+  assert.doesNotMatch(text, /^recommends:/m);
+  assert.doesNotMatch(text, /brief-with-/);
 });
 
 test('guards: draws false skips the sketches and the screens, and the run completes with the brief and the scope and no mockups', t => {
@@ -711,7 +726,7 @@ test('guards: the directions are drawn whenever the intake found something to se
   // With the drawing on, the checkpoint waits for the directions drawn.
   const drawn = atProblemApproval(t);
   placeDirections(drawn);
-  answer(drawn, 'problem-approval', 'brief-with-screens');
+  answer(drawn, 'problem-approval', 'approve-problem');
   walk(drawn, { nodes: { alternatives: { status: 'completed', values: { visual_areas: false } } } });
   assertHeldBy(drawn, 'direction-approval', 'sketches');
 });
@@ -743,8 +758,8 @@ test('guards: correct-scope records draws afresh, switching the sketches and the
     const result = revise(run, 'problem-approval', 'correct-scope', first ? 'Nothing a person sees' : 'It has a screen after all');
     assert.equal(result.code, 0, result.stderr);
     walk(run, { nodes: { intake: { status: 'completed', values: { draws: then } } }, node_summaries: { intake: { summary: 'The scope, corrected.', absent: { research_context: 'no research task was named', work_context: 'no context pack was named' } } } });
-    walk(run, { nodes: { problem: { status: 'completed' } }, node_summaries: { problem: { summary: 'The problem, again.' } } });
-    answer(run, 'problem-approval', 'brief-with-screens');
+    walk(run, { nodes: { problem: { status: 'completed', values: { with_spec: false } } }, node_summaries: { problem: { summary: 'The problem, again.' } } });
+    answer(run, 'problem-approval', 'approve-problem');
     placeDirections(run, { drawn: then });
     walk(run, { nodes: { alternatives: { status: 'completed', values: { visual_areas: true } } }, node_summaries: { alternatives: { summary: 'Two directions.' } } });
     return run;
@@ -781,48 +796,45 @@ function labelsOf(run, node) {
 
 const REVISED = (node, reruns, reset) => new RegExp(`^revised: ${node} reruns=${reruns} revision=1/10 reset=${reset.join(',')}$`, 'm');
 
-test('problem-approval: five options with their labels and header, each continue\'s walk named, and the stop named in the rich question', t => {
-  const run = atProblemApproval(t, { problem: { recommends: { option: 'brief-with-screens', reason: 'One screen, nothing to specify.' } } });
+test('problem-approval: a plain scope check, four options with their labels and header, its one continue walked to the brainstorm, all four listed', t => {
+  const run = atProblemApproval(t);
   assert.deepEqual(labelsOf(run, 'problem-approval'), {
-    'brief-with-screens': 'A design brief',
-    'brief-with-spec': 'A brief with a feature specification',
+    'approve-problem': 'Yes, design for this problem',
     'correct-scope': 'Correct the scope',
     'revise-problem': 'Revise the problem',
-    'use-quick-design': 'Use quick-design instead',
+    'use-quick-design': 'Settle one small design question instead',
   });
+  const checkpoint = checkpointOf(run, 'problem-approval');
+  assert.equal(checkpoint.ask, 'Is this the right problem to design for?');
+  assert.ok(checkpoint.options.every(option => !/brief-with-/.test(option.id)), 'no outcome is chosen here');
 
-  // Both outcomes lead to the brainstorm; the specification comes after the direction.
   const rich = brief(run, 'problem-approval', '--picker=rich');
   assert.equal(rich.header, 'Scope');
-  assert.match(rich.brief, /^Next \(a design brief\): Brainstorm alternatives$/m);
-  assert.match(rich.brief, /^Next \(a brief with a feature specification\): Brainstorm alternatives$/m);
-  // The driven summary carries no Next line; each continue's walk stays on its option in the checkpoint.
-  assert.doesNotMatch(brief(run, 'problem-approval', '--oneline'), /Next/);
-  const walks = checkpointOf(run, 'problem-approval').options.filter(option => option.next).map(option => [option.id, option.next.title]);
-  assert.deepEqual(walks, [['brief-with-screens', 'Brainstorm alternatives'], ['brief-with-spec', 'Brainstorm alternatives']]);
+  assert.match(rich.brief, /^Next: Brainstorm alternatives/m);
+  assert.equal(checkpoint.options.filter(option => option.effect === 'continue').length, 1, 'one way on');
 
-  // The problem's own `recommends` marks its option, against the most-steps default.
+  // With nothing to stop for, the one continue is recommended.
   const marked = rich.options.filter(option => option.label.endsWith('(Recommended)')).map(option => option.id);
-  assert.deepEqual(marked, ['brief-with-screens']);
-  assert.equal(rich.options.find(option => option.id === 'brief-with-screens').label, 'A design brief (Recommended)');
+  assert.deepEqual(marked, ['approve-problem']);
+  assert.equal(rich.options.find(option => option.id === 'approve-problem').label, 'Yes, design for this problem (Recommended)');
 
-  // Five are one more than the rich picker lists: the stop moves to the question.
-  assert.deepEqual(rich.options.map(option => option.id).sort(), ['brief-with-screens', 'brief-with-spec', 'correct-scope', 'revise-problem']);
-  assert.ok(rich.question.split('\n').at(-1).startsWith('The scope proposal, the problem and the personas are ready. Which outcome should this run produce?'), rich.question);
-  assert.ok(rich.question.endsWith('Also offered, not listed: Use quick-design instead (use-quick-design); name one to choose it.'), rich.question);
+  // Four options fit the rich picker's rows: none is named in the question.
+  assert.deepEqual(rich.options.map(option => option.id).filter(id => id !== 'more-details').sort(), ['approve-problem', 'correct-scope', 'revise-problem', 'use-quick-design']);
+  assert.match(rich.question, /Is this the right problem to design for\?/);
+  assert.doesNotMatch(rich.question, /Also offered/);
 });
 
-test('problem-approval: a stop risk recommends quick-design, so the rich picker lists it and names "Revise the problem"; the plain picker lists all five', t => {
+test('problem-approval: a stop risk recommends the small design question, and both pickers list all four', t => {
   const run = atProblemApproval(t, { problem: { risks: [{ risk: 'How the share card behaves: one bounded question', tag: 'stop' }] } });
   const rich = brief(run, 'problem-approval', '--picker=rich');
-  assert.deepEqual(rich.options.map(option => option.id).sort(), ['brief-with-screens', 'brief-with-spec', 'correct-scope', 'use-quick-design']);
-  assert.equal(rich.options.find(option => option.id === 'use-quick-design').label, 'Use quick-design instead (Recommended)');
-  assert.ok(rich.question.endsWith('Also offered, not listed: Revise the problem (revise-problem); name one to choose it.'), rich.question);
+  assert.deepEqual(rich.options.map(option => option.id).filter(id => id !== 'more-details').sort(), ['approve-problem', 'correct-scope', 'revise-problem', 'use-quick-design']);
+  assert.equal(rich.options.find(option => option.id === 'use-quick-design').label, 'Settle one small design question instead (Recommended)');
+  assert.doesNotMatch(rich.question, /Also offered/);
 
   const plain = brief(run, 'problem-approval', '--picker=plain');
   const ids = plain.options.map(option => option.id);
   assert.equal(ids.at(-1), 'more-details');
-  assert.deepEqual(ids.slice(0, -1).sort(), ['brief-with-screens', 'brief-with-spec', 'correct-scope', 'revise-problem', 'use-quick-design']);
+  assert.deepEqual(ids.slice(0, -1).sort(), ['approve-problem', 'correct-scope', 'revise-problem', 'use-quick-design']);
   assert.doesNotMatch(plain.question, /Also offered/);
 });
 
@@ -871,6 +883,95 @@ test('problem-approval: correct-scope re-runs the intake, the problem and the ga
   assert.match(revised.stdout, REVISED('problem-approval', 'problem', ['problem', 'problem-approval']));
   assert.equal(statusOf(problem, 'intake'), 'completed', 'the intake is not run again');
   assert.equal(statusOf(problem, 'problem'), 'pending');
+});
+
+test('problem_approved: the scope check is skipped, the run goes from the problem to the brainstorm, and it completes with the brief', t => {
+  const run = atBriefApproval(t, { inputs: { problem_approved: true } });
+  assert.equal(statusOf(run, 'problem-approval'), 'skipped');
+  assert.equal(statusOf(run, 'alternatives'), 'completed');
+  assert.equal(statusOf(run, 'specification'), 'skipped');
+  answer(run, 'brief-approval', 'approve-brief');
+  walk(run, { task: { status: 'completed' }, nodes: { completion: { status: 'completed' } }, node_summaries: { completion: { summary: 'The brief is ready for the development workflow.' } } });
+  for (const file of [
+    'analysis/scope.md', 'analysis/explore/project.md', 'analysis/problem-statement.md', 'analysis/personas.md',
+    'analysis/alternatives.md', 'analysis/alternatives.html', 'analysis/design-decisions.md', 'analysis/design-decisions.html',
+    'outputs/product-brief.md', 'outputs/product-brief.html', 'outputs/delivery-scope.yml', 'outputs/product-explainer.html',
+  ]) {
+    const at = path.join(run.dir, file);
+    fs.mkdirSync(path.dirname(at), { recursive: true });
+    if (!fs.existsSync(at)) fs.writeFileSync(at, 'written\n');
+  }
+  const result = complete(run);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.stdout, 'RUN-COMPLETE\n');
+
+  // Asking the skipped gate is refused: its guard reads false.
+  const refused = verb(['gate-brief', `--state=${atProblemApproval(t, { inputs: { problem_approved: true } }).state}`, '--node=problem-approval']);
+  assert.equal(refused.code, 1, refused.stdout);
+  assert.match(refused.stderr, /gate-guard-false/);
+});
+
+test('problem: with_spec true runs the specification without a question, and the specification input runs it with with_spec false', t => {
+  const asked = atBriefApproval(t, { withSpec: true, inputs: { problem_approved: true } });
+  assert.equal(readState(asked).workflow.nodes.problem.values.with_spec, true);
+  assert.equal(statusOf(asked, 'specification'), 'completed');
+  const byInput = atBriefApproval(t, { withSpec: false, inputs: { problem_approved: true, specification: true } });
+  assert.equal(statusOf(byInput, 'specification'), 'completed');
+  const neither = atBriefApproval(t, { withSpec: false, inputs: { problem_approved: true } });
+  assert.equal(statusOf(neither, 'specification'), 'skipped');
+
+  // The problem's brief asks for the value in its closing patch.
+  const problem = verb(['node-brief', `--state=${freshRun(t).state}`, '--node=problem']);
+  assert.equal(problem.code, 0, problem.stderr);
+  assert.match(problem.stdout, /"values": \{"with_spec": true\|false\}/);
+});
+
+test('direction-approval: correct-scope re-runs the intake, the problem and the directions, and the scope check only when it was asked', t => {
+  const asked = atDirectionApproval(t);
+  const corrected = revise(asked, 'direction-approval', 'correct-scope', 'Guests are outside the organisation only');
+  assert.equal(corrected.code, 0, corrected.stderr);
+  assert.match(corrected.stdout, REVISED('direction-approval', 'intake', ['intake', 'problem', 'problem-approval', 'alternatives', 'sketches', 'direction-approval']));
+  for (const id of ['intake', 'problem', 'problem-approval', 'alternatives', 'sketches', 'direction-approval']) assert.equal(statusOf(asked, id), 'pending', id);
+
+  const skipped = atDirectionApproval(t, { inputs: { problem_approved: true } });
+  assert.equal(revise(skipped, 'direction-approval', 'correct-scope', 'Guests are outside the organisation only').code, 0);
+  assert.equal(statusOf(skipped, 'intake'), 'pending');
+  // Re-run, the scope check stays skipped by its input.
+  walk(skipped, { nodes: { intake: { status: 'completed', values: { draws: true } } }, node_summaries: { intake: { summary: 'The scope, corrected.', absent: { research_context: 'no research task was named', work_context: 'no context pack was named' } } } });
+  walk(skipped, { nodes: { problem: { status: 'completed', values: { with_spec: false } } }, node_summaries: { problem: { summary: 'The problem, again.' } } });
+  const gate = verb(['gate-brief', `--state=${skipped.state}`, '--node=problem-approval']);
+  assert.match(gate.stderr, /gate-guard-false/);
+});
+
+test('direction-approval: with the scope check skipped the rich picker lists the scope correction, and names it when the scope was asked', t => {
+  const labelled = 'The problem is wrong · correct the scope';
+  const skipped = brief(atDirectionApproval(t, { inputs: { problem_approved: true } }), 'direction-approval', '--picker=rich');
+  const ids = skipped.options.map(option => option.id);
+  assert.ok(ids.includes('correct-scope'), JSON.stringify(ids));
+  assert.equal(skipped.options.find(option => option.id === 'correct-scope').label, labelled);
+  assert.ok(ids.includes('choose-direction/calm'), 'the recommended direction keeps its row');
+  assert.equal(ids.at(-1), 'more-directions');
+  assert.doesNotMatch(skipped.question, /Also offered[^\n]*correct the scope/);
+
+  const asked = brief(atDirectionApproval(t), 'direction-approval', '--picker=rich');
+  assert.ok(!asked.options.some(option => option.id === 'correct-scope'));
+  assert.match(asked.question, /Also offered, not listed:[^\n]*The problem is wrong · correct the scope/);
+
+  // The plain picker lists it either way.
+  const plain = brief(atDirectionApproval(t), 'direction-approval', '--picker=plain');
+  assert.ok(plain.options.some(option => option.id === 'correct-scope'));
+});
+
+test('direction-approval: its review list carries the problem statement and the personas beside the directions', t => {
+  const run = atDirectionApproval(t, {
+    inputs: { problem_approved: true },
+    problem: { artifacts: [{ path: 'analysis/problem-statement.md', role: 'primary' }, { path: 'analysis/personas.md', role: 'review' }] },
+  });
+  for (const file of ['analysis/problem-statement.md', 'analysis/personas.md']) fs.writeFileSync(path.join(run.dir, file), '# written\n');
+  const text = verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval']).stdout;
+  const review = text.split('\n').find(line => line.startsWith('Review:')) ?? '';
+  assert.match(review, /analysis\/problem-statement\.md/, text);
+  assert.match(review, /analysis\/personas\.md/, text);
 });
 
 test('direction-approval: its header and question, the directions as rows, recommended first, and "Show me other directions" last', t => {
@@ -966,7 +1067,7 @@ test('brief-approval: change-screens-and-brief reopens the rule cards with the m
   assert.equal(statusOf(skipped, 'brief'), 'completed');
 
   // Written: the guard reads true, so the screens wait for the specification again.
-  const written = atBriefApproval(t, { outcome: 'brief-with-spec' });
+  const written = atBriefApproval(t, { withSpec: true });
   const allThree = brief(written, 'brief-approval', '--picker=rich').options.find(option => option.id === 'change-screens-and-brief');
   assert.equal(allThree.description, 'Sends the screens and the brief back with your note, then asks you again.');
   assert.deepEqual(allThree.reruns.map(each => each.node), ['convergence', 'specification', 'screens', 'brief']);
@@ -1034,7 +1135,7 @@ test('brief-approval: a rule drawn on request and dropped by the final screens l
 const SPEC_RISK = 'Guest links expire after a week, and no test covers the expiry';
 
 test('brief-approval: an earlier step\'s risk is listed once from its own entry, and a revise replaces the brief\'s own risks rather than adding to them', t => {
-  const run = atBriefApproval(t, { outcome: 'brief-with-spec' });
+  const run = atBriefApproval(t, { withSpec: true });
   walk(run, { node_summaries: { specification: { risks: [{ risk: SPEC_RISK, tag: 'open', change: 'add the expiry test' }] } } });
   walk(run, { node_summaries: { brief: { risks: [{ risk: 'Mobile is left out with no reason stated', tag: 'open', change: 'state why mobile is left out' }] } } });
   assert.deepEqual(checkpointOf(run, 'brief-approval').risks.open.map(each => each.risk).sort(),
@@ -1091,6 +1192,7 @@ test('intake: the first look is its own question, asked only in a terminal, and 
   assert.match(does, /"Two or three directions"/);
   assert.match(does, /"Explore widely"/);
   assert.match(does, /`passes by itself: problem-approval` line/);
+  assert.match(does, /the `problem_approved` input\s+is not true/, 'a problem approved upstream is not asked the width');
   assert.match(does, /`by: run` fact/);
   assert.match(does, /never a `by: default`\s+answer/);
   assert.match(does, /unknown value is read as `decide`/);
@@ -1181,7 +1283,7 @@ test('parity: every flag the skill maps names a declared input, and every input 
   for (const [flag, input] of mapped) assert.ok(Object.hasOwn(doc.inputs, input), `--${flag} names ${input}, which is not an input`);
   const flagged = new Set(mapped.values());
   for (const input of Object.keys(doc.inputs)) {
-    if (['task_description', 'embedded', 'specification'].includes(input)) continue;
+    if (['task_description', 'embedded', 'specification', 'problem_approved'].includes(input)) continue;
     assert.ok(flagged.has(input), `the input ${input} has no flag`);
   }
 });

@@ -33,12 +33,12 @@ test('question limit: the longest recorded checkpoint, with its stories, asks wi
   fs.mkdirSync(path.join(run.dir, 'analysis'), { recursive: true });
   for (const file of ['scope.md', 'problem-statement.md', 'personas.md']) fs.writeFileSync(path.join(run.dir, 'analysis', file), '# written\n');
   write(run, delegating({ nodes: { intake: { status: 'completed', values: { draws: true } } }, node_summaries: { intake: INTAKE } }, run));
-  write(run, { nodes: { problem: { status: 'completed' } }, node_summaries: { problem: { ...problem, stories } } });
+  write(run, { nodes: { problem: { status: 'completed', values: { with_spec: false } } }, node_summaries: { problem: { ...problem, stories } } });
   const result = verb(['gate-brief', `--state=${run.state}`, '--node=problem-approval', '--json', '--picker=rich']);
   assert.equal(result.code, 0, result.stderr);
   const picker = JSON.parse(result.stdout);
   assert.ok(picker.question.length <= QUESTION_MAX, `${picker.question.length} characters`);
-  assert.match(picker.question.split('\n').at(-1), /^The scope proposal, the problem and the personas are ready\. Which outcome should this run produce\?/);
+  assert.match(picker.question.split('\n').at(-1), /^Is this the right problem to design for\?/);
   assert.ok(picker.question.split('\n').some(line => line.startsWith('Next')), picker.question);
   assertNoWordCut(picker.question);
   for (const option of picker.options) {
