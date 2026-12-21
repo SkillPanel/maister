@@ -9,7 +9,12 @@
  * above a gate's question; `part_asks`, keyed by gate id, the question asked of
  * a run given a part; and `gate_kinds`, keyed by gate id, what kind of
  * checkpoint the gate is; and `main_result`, the ordered list of pages that are
- * the run's main result, the first one written winning. None is graph data. All stay outside the canonical
+ * the run's main result, the first one written winning; `option_outcomes`,
+ * keyed by gate and then option, the sentence saying what an answer leads to;
+ * `opening_checkpoints`, keyed by gate, the `headline` and `reason` of a
+ * checkpoint that closes no step; and `subjects`, keyed by gate, the
+ * `<node>.<artifact key>` of the document the checkpoint asks to approve.
+ * None is graph data. All stay outside the canonical
  * node list and therefore outside the hash, so correcting a glyph, a title or a
  * label moves no frozen run and no chain. An answer is still recorded by its
  * option id: a label is only what the operator reads.
@@ -215,6 +220,36 @@ export function gateKindOf({ gate_kinds: kinds } = {}, gate) {
   return kinds && Object.hasOwn(kinds, gate) ? kinds[gate] : null;
 }
 
+/** The most characters an option's outcome sentence may carry. */
+export const OUTCOME_MAX = 200;
+/** The most characters an opening checkpoint's headline, and its reason, may carry. */
+export const OPENING_HEADLINE_MAX = 220;
+export const OPENING_REASON_MAX = 200;
+
+/** Whether `value` is an outcome sentence: one line of 1 to `OUTCOME_MAX` characters, ending in `.`, `!` or `?`. */
+export function isOutcome(value) {
+  return typeof value === 'string' && value !== '' && !/[\r\n]/.test(value) && [...value].length <= OUTCOME_MAX && /[.!?]$/.test(value);
+}
+
+/** Whether `value` is an opening checkpoint's one-line text of at most `max` characters. */
+function isLine(value, max) {
+  return typeof value === 'string' && value.trim() !== '' && !/[\r\n]/.test(value) && [...value].length <= max;
+}
+
+/** Whether `value` is an opening checkpoint entry: `headline` and `reason` only, each one line within its limit, at least one given. */
+export function isOpening(value) {
+  if (!isMap(value)) return false;
+  const keys = Object.keys(value);
+  if (!keys.length || keys.some(key => key !== 'headline' && key !== 'reason')) return false;
+  return (value.headline === undefined || isLine(value.headline, OPENING_HEADLINE_MAX))
+    && (value.reason === undefined || isLine(value.reason, OPENING_REASON_MAX));
+}
+
+/** Whether `value` is a subject reference: a node id and one of its artifact keys joined by a dot. */
+export function isSubjectRef(value) {
+  return isResultRef(value) && value.includes('.');
+}
+
 /**
  * The shape of one `main_result` reference: a node id, or a node id and one of
  * its artifact keys joined by a dot (`verification.report`). A bare node names
@@ -242,6 +277,22 @@ export function resultRefParts(ref) {
   return at < 0 ? { node: ref, key: null } : { node: ref.slice(0, at), key: ref.slice(at + 1) };
 }
 
+/** The outcome sentence the definition gives `option` of `gate`, or null. */
+export function outcomeOf({ option_outcomes: outcomes } = {}, gate, option) {
+  const own = outcomes && Object.hasOwn(outcomes, gate) ? outcomes[gate] : null;
+  return own && Object.hasOwn(own, option) ? own[option] : null;
+}
+
+/** The `{headline?, reason?}` the definition gives the checkpoint `gate` opens a run with, or null. */
+export function openingOf({ opening_checkpoints: openings } = {}, gate) {
+  return openings && Object.hasOwn(openings, gate) ? openings[gate] : null;
+}
+
+/** The `<node>.<artifact key>` the definition names as the document `gate` asks to approve, or null. */
+export function subjectRefOf({ subjects } = {}, gate) {
+  return subjects && Object.hasOwn(subjects, gate) ? subjects[gate] : null;
+}
+
 /**
  * The word a viewer shows for the run's delegation record, `nested` or
  * `inline`, read off `orchestrator.options.delegation.mode` of a parsed state
@@ -259,7 +310,8 @@ const DELEGATION_MODES = ['nested', 'inline'];
 
 /**
  * The display a resolved graph carries: `{icons, titles, option_labels,
- * headers, part_asks, gate_kinds, main_result}`, each but the last a
+ * headers, part_asks, gate_kinds, main_result, option_outcomes,
+ * opening_checkpoints, subjects}`, each but `main_result` a
  * null-prototyped map keyed by node id — `option_labels` one level deeper, by
  * option id, and merged option by option, so an overlay can relabel one option
  * of a gate and keep the base's label for the other. `main_result` is a list,
@@ -286,6 +338,9 @@ export function displayOf({ definition = null, overlays = [], profile = null } =
   const headers = Object.create(null);
   const partAsks = Object.create(null);
   const kinds = Object.create(null);
+  const outcomes = Object.create(null);
+  const openings = Object.create(null);
+  const subjects = Object.create(null);
   let mainResult = [];
   const blocks = [docOf(definition)?.display];
   for (const overlay of overlays) blocks.push(docOf(overlay)?.display);
@@ -320,10 +375,24 @@ export function displayOf({ definition = null, overlays = [], profile = null } =
     for (const [gate, kind] of Object.entries(isMap(block.gate_kinds) ? block.gate_kinds : {})) {
       if (typeof kind === 'string' && GATE_KINDS.includes(kind)) kinds[gate] = kind;
     }
+    for (const [gate, options] of Object.entries(isMap(block.option_outcomes) ? block.option_outcomes : {})) {
+      if (!isMap(options)) continue;
+      for (const [option, sentenceText] of Object.entries(options)) {
+        if (!isOutcome(sentenceText)) continue;
+        outcomes[gate] ??= Object.create(null);
+        outcomes[gate][option] = sentenceText;
+      }
+    }
+    for (const [gate, entry] of Object.entries(isMap(block.opening_checkpoints) ? block.opening_checkpoints : {})) {
+      if (isOpening(entry)) openings[gate] = { ...entry };
+    }
+    for (const [gate, ref] of Object.entries(isMap(block.subjects) ? block.subjects : {})) {
+      if (isSubjectRef(ref)) subjects[gate] = ref;
+    }
     if (block.main_result === null) mainResult = [];
     else if (isResultList(block.main_result)) mainResult = [...block.main_result];
   }
-  return { icons, titles, option_labels: labels, headers, part_asks: partAsks, gate_kinds: kinds, main_result: mainResult };
+  return { icons, titles, option_labels: labels, headers, part_asks: partAsks, gate_kinds: kinds, main_result: mainResult, option_outcomes: outcomes, opening_checkpoints: openings, subjects };
 }
 
 function docOf(source) {

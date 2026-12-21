@@ -3164,7 +3164,10 @@
       "headers",
       "part_asks",
       "gate_kinds",
-      "main_result"
+      "main_result",
+      "option_outcomes",
+      "opening_checkpoints",
+      "subjects"
     ],
     "gate_kinds": [
       "scope-approval",
@@ -3391,7 +3394,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.10",
+  "interface_version": "3.11",
   "mcp": {
     "servers": [],
     "tools": [

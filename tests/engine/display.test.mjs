@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { readDefinition } from '../../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
-import { HEADER_MAX, displayOf, headerOf, humanize, labelOf, partAskOf, sentence, titleOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display.mjs';
+import { HEADER_MAX, displayOf, headerOf, humanize, labelOf, openingOf, outcomeOf, partAskOf, sentence, subjectRefOf, titleOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display.mjs';
 import { resolve } from '../../plugins/maister/skills/workflow-engine/scripts/lib/graph.mjs';
 import { ENGINE_DIR, FIXTURES, SAMPLE, verb } from '../helpers.mjs';
 
@@ -270,6 +270,105 @@ test('a part ask for a node that is not a gate warns and does not fail', t => {
     'part-ask-unknown-node:display.part_asks.analysis:analysis',
     'part-ask-unknown-node:display.part_asks.ghost:ghost',
   ]);
+});
+
+// ---------------------------------------------------------------------------
+// option outcomes, opening checkpoints and subjects
+// ---------------------------------------------------------------------------
+
+/** The sample with its `approval` gate's needs emptied, so it closes no step, and `lines` appended to `display:`. */
+function sampleOpening(t, lines) {
+  const file = sampleWithDisplay(t, lines);
+  const text = fs.readFileSync(file, 'utf8');
+  const needs = '    needs: [analysis]\n    ask: "Analysis complete.';
+  assert.ok(text.includes(needs));
+  fs.writeFileSync(file, text.replace(needs, '    needs: []\n    ask: "Analysis complete.'));
+  return file;
+}
+
+test('outcomeOf: a valid sentence is read back, a later layer replaces an earlier one, a malformed one never arrives', () => {
+  const base = { display: { option_outcomes: { approval: { continue: 'Goes on.', 'stop-here': 'Two\nlines.', rescan: 'No stop' } } } };
+  const overlay = { display: { option_outcomes: { approval: { continue: 'Goes on, later.' } } } };
+  const display = displayOf({ definition: base, overlays: [overlay] });
+  assert.equal(outcomeOf(display, 'approval', 'continue'), 'Goes on, later.');
+  assert.equal(outcomeOf(display, 'approval', 'stop-here'), null);
+  assert.equal(outcomeOf(display, 'approval', 'rescan'), null);
+  assert.equal(outcomeOf(display, 'elsewhere', 'continue'), null);
+  assert.equal(outcomeOf(displayOf(), 'approval', 'continue'), null);
+});
+
+for (const [label, text] of [
+  ['two lines', 'Goes on.\\nAnd on.'],
+  ['empty', ''],
+  ['over 200 characters', `${'a'.repeat(200)}.`],
+  ['unterminated', 'Goes on'],
+]) {
+  test(`validate rejects an option outcome that is ${label}, naming its path`, t => {
+    const { code, report } = validate([`--definition=${sampleWithDisplay(t, ['option_outcomes:', '  approval:', `    continue: "${text}"`])}`]);
+    assert.equal(code, 1);
+    assert.deepEqual(report.errors.map(error => error.path), ['display.option_outcomes.approval.continue']);
+  });
+}
+
+test('an option outcome validates cleanly, and one for an unknown gate or option warns', t => {
+  const ok = validate([`--definition=${sampleWithDisplay(t, ['option_outcomes:', '  approval:', '    continue: "Goes on."'])}`]);
+  assert.equal(ok.code, 0, JSON.stringify(ok.report));
+  assert.deepEqual(ok.report.warnings, []);
+  const warned = validate([`--definition=${sampleWithDisplay(t, ['option_outcomes:', '  ghost:', '    continue: "Goes on."', '  approval:', '    rescan: "Again."'])}`]);
+  assert.equal(warned.code, 0, JSON.stringify(warned.report));
+  assert.deepEqual(warned.report.warnings.sort(), [
+    'option-outcome-unknown-node:display.option_outcomes.ghost:ghost',
+    'option-outcome-unknown-option:display.option_outcomes.approval.rescan:approval',
+  ]);
+});
+
+test('openingOf: a gate that closes no step reads its headline and reason, one that closes a step warns and has no entry to read', t => {
+  const display = displayOf({ definition: { display: { opening_checkpoints: {
+    approval: { headline: 'Ready to start.', reason: 'Nothing is open.' }, bad: { headline: 'x', extra: 'y' }, empty: {},
+  } } } });
+  assert.deepEqual(openingOf(display, 'approval'), { headline: 'Ready to start.', reason: 'Nothing is open.' });
+  assert.equal(openingOf(display, 'bad'), null);
+  assert.equal(openingOf(display, 'empty'), null);
+  const clean = validate([`--definition=${sampleOpening(t, ['opening_checkpoints:', '  approval:', '    headline: "Ready."', '    reason: "Nothing open."'])}`]);
+  assert.equal(clean.code, 0, JSON.stringify(clean.report));
+  assert.deepEqual(clean.report.warnings.filter(w => w.startsWith('opening-')), [], 'a gate with empty needs raises no opening warning');
+  const closes = validate([`--definition=${sampleWithDisplay(t, ['opening_checkpoints:', '  approval:', '    headline: "Ready."'])}`]);
+  assert.equal(closes.code, 0, JSON.stringify(closes.report));
+  assert.deepEqual(closes.report.warnings, ['opening-checkpoint-closes-steps:display.opening_checkpoints.approval:approval']);
+});
+
+for (const [label, lines, where] of [
+  ['an unknown key', ['opening_checkpoints:', '  approval:', '    title: "Ready."'], 'display.opening_checkpoints.approval'],
+  ['a headline of two lines', ['opening_checkpoints:', '  approval:', '    headline: "A\\nB"'], 'display.opening_checkpoints.approval'],
+  ['a headline over 220 characters', ['opening_checkpoints:', '  approval:', `    headline: "${'a'.repeat(221)}"`], 'display.opening_checkpoints.approval'],
+  ['a reason over 200 characters', ['opening_checkpoints:', '  approval:', `    reason: "${'a'.repeat(201)}"`], 'display.opening_checkpoints.approval'],
+  ['a node that is not a gate', ['opening_checkpoints:', '  analysis:', '    headline: "Ready."'], 'display.opening_checkpoints.analysis'],
+]) {
+  test(`validate rejects an opening checkpoint with ${label}`, t => {
+    const { code, report } = validate([`--definition=${sampleWithDisplay(t, lines)}`]);
+    assert.equal(code, 1);
+    assert.deepEqual(report.errors.map(error => error.path), [where]);
+  });
+}
+
+test('subjectRefOf: <node>.<artifact key> is read, another shape never arrives; an unknown node or key warns, a non-gate or bad shape is an error', t => {
+  const display = displayOf({ definition: { display: { subjects: { approval: 'analysis.report', bad: 'analysis', worse: 'Analysis.report' } } } });
+  assert.equal(subjectRefOf(display, 'approval'), 'analysis.report');
+  assert.equal(subjectRefOf(display, 'bad'), null);
+  assert.equal(subjectRefOf(display, 'worse'), null);
+  const ok = validate([`--definition=${sampleWithDisplay(t, ['subjects:', '  approval: analysis.report'])}`]);
+  assert.equal(ok.code, 0, JSON.stringify(ok.report));
+  assert.deepEqual(ok.report.warnings, []);
+  const warned = validate([`--definition=${sampleWithDisplay(t, ['subjects:', '  approval: ghost.report'])}`]);
+  assert.deepEqual(warned.report.warnings, ['subject-unknown-node:display.subjects.approval:ghost']);
+  const noKey = validate([`--definition=${sampleWithDisplay(t, ['subjects:', '  approval: analysis.nothing'])}`]);
+  assert.deepEqual(noKey.report.warnings, ['subject-unknown-artifact:display.subjects.approval:analysis']);
+  const shape = validate([`--definition=${sampleWithDisplay(t, ['subjects:', '  approval: analysis'])}`]);
+  assert.equal(shape.code, 1);
+  assert.deepEqual(shape.report.errors.map(error => error.path), ['display.subjects.approval']);
+  const nonGate = validate([`--definition=${sampleWithDisplay(t, ['subjects:', '  analysis: analysis.report'])}`]);
+  assert.equal(nonGate.code, 1);
+  assert.deepEqual(nonGate.report.errors.map(error => error.path), ['display.subjects.analysis']);
 });
 
 test('no built-in continue label names a destination a guard can skip', () => {
