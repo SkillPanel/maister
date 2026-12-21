@@ -162,7 +162,7 @@ import { pathToFileURL } from 'node:url';
 import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, areasNeedOf, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, markingContinueOf, nodeKindIn, resolve, reviseStretch, skipGuardAsks, turnOptionsOf } from './graph.mjs';
-import { displayOf, gateKindOf, headerOf, humanize, labelOf, openingOf, partAskOf, titleOf } from './display.mjs';
+import { displayOf, gateKindOf, headerOf, humanize, labelOf, openingOf, partAskOf, subjectRefOf, titleOf } from './display.mjs';
 import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, companionsOfRun, definitionPathOf, documentsOfRun, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
 import { CHOICE_HEADER, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
@@ -182,7 +182,7 @@ import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 // The note question's call, for `gate-brief --ask --note`: the verb loads this module alone.
 export { noteForm } from './checkpoint.mjs';
 import { checkCites, checkEvidence, checkSketches, citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
-import { subjectKey, subjectOf } from './gate-subject.mjs';
+import { subjectByRef, subjectKey, subjectOf } from './gate-subject.mjs';
 import { readDocument } from './document-opening.mjs';
 import { choicesAt, holdsUnrecordedPicks, picksAt, runChoices } from './open-choices.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
@@ -495,6 +495,9 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const recommended = asking === 'past' && choices.length ? null
     : leaning.settling?.option ?? recommend(options, closing.risks, preferred, leaning.advised, leaning.withheld);
   const ids = candidates.length ? [...candidates, ...stretch] : [closing.id];
+  // The document the gate asks to approve leads: its review entry, and the step that made it in the *Done* line.
+  const subject = subjectOfGate({ doc, runDir, display: current.display, gate: node, ids, byId });
+  closing = ledBySubject(closing, subject);
   // What a gate the run would continue by itself reads before it is
   // continued (node-brief): the option recommended and its effect, whether the
   // recommendation is withheld or a closing node recorded a stop risk, how many
@@ -522,7 +525,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         held: held.length,
         drift: Boolean(current.drift),
         closing: closing.id,
-        review: reviewLine(doc, runDir, ids, byId),
+        review: reviewLine(doc, runDir, ids, byId, null, subject),
         titles: current.display.titles,
       },
       errors: [],
@@ -605,7 +608,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         : [readableNext(walked, titles, gateId)];
     const spent = revisions.spent && revisions.options.length ? CEILING_REACHED : '';
     next[next.length - 1] = `${next.at(-1)}${spent}`;
-    const review = reviewLine(doc, runDir, ids, byId, drawn);
+    const review = reviewLine(doc, runDir, ids, byId, drawn, subject);
     const text = fit(closing, READABLE, [...next, ...owedLine, ...(review ? [review] : [])], placeOf(doc, runDir), held);
     return { ok: true, text, panel, errors: [], warnings };
   }
@@ -1429,8 +1432,8 @@ const REVIEW_MAX = 3;
  * `/`, when none of its files is named on its own; a folder holding one file
  * is named as that file.
  */
-function reviewLine(doc, runDir, ids, byId, drawn = null) {
-  const files = reviewFiles(doc, runDir, ids, byId, drawn);
+function reviewLine(doc, runDir, ids, byId, drawn = null, subject = null) {
+  const files = reviewFiles(doc, runDir, ids, byId, drawn, subject);
   if (!files.length) return null;
   const root = projectRootOf(runDir);
   // Written with `/` on every platform, as every other path the brief names.
@@ -1475,7 +1478,7 @@ function reviewLine(doc, runDir, ids, byId, drawn = null) {
  * marking gate names its directions' pages the same way, `drawn`
  * (`directionPages`).
  */
-function reviewFiles(doc, runDir, ids, byId, drawnDirections = null) {
+function reviewFiles(doc, runDir, ids, byId, drawnDirections = null, subject = null) {
   const isFile = file => {
     try {
       return fs.statSync(file).isFile();
@@ -1573,7 +1576,60 @@ function reviewFiles(doc, runDir, ids, byId, drawnDirections = null) {
     .sort((a, b) => rank(a.file) - rank(b.file) || a.index - b.index)
     .slice(0, REVIEW_MAX)
     .map(({ file: { id: _id, declared: _declared, ...file } }) => file);
-  return chosen === null ? capped : [...capped.filter(each => !chosen.entries.some(page => page.file === each.file)), ...chosen.entries];
+  if (chosen !== null) return [...capped.filter(each => !chosen.entries.some(page => page.file === each.file)), ...chosen.entries];
+  return withSubjectFirst(capped, subject, runDir, isFile);
+}
+
+/**
+ * `files` with the gate's subject first: its own entry moved up when the list
+ * names it, else inserted, the list's last entry giving way when the cap of
+ * `REVIEW_MAX` had no room. A folder subject leads as one entry; the files in
+ * it that the list names stay after it.
+ */
+function withSubjectFirst(files, subject, runDir, isFile) {
+  if (subject === null) return files;
+  const folder = subject.path.endsWith('/');
+  const file = path.resolve(runDir, folder ? subject.path.slice(0, -1) : subject.path);
+  const own = files.find(each => each.file === file);
+  if (own !== undefined) return [own, ...files.filter(each => each !== own)];
+  const page = folder ? null : file.replace(/\.md$/, '.html');
+  const entry = {
+    file,
+    html: page !== null && page !== file && isFile(page) ? page : null,
+    label: null,
+    role: 'primary',
+    ...(folder ? { folder: true } : {}),
+  };
+  return [entry, ...files].slice(0, Math.max(REVIEW_MAX, 1));
+}
+
+/**
+ * The subject of the gate `gate`, `{path, kind, node?}` or null: the definition's
+ * own pick (`display.subjects`, a node of the stretch whose declared output is on
+ * disk) first, else the first output kind a closing node declares
+ * (`subjectOf`). The folder the chosen sketches came from is no subject: the
+ * review list names the sketches, and the folder holds the rest too.
+ */
+function subjectOfGate({ doc, runDir, display, gate, ids, byId }) {
+  const named = subjectByRef({ ref: subjectRefOf(display, gate), ids, byId, runDir });
+  const declared = named ?? subjectOf({ ids, byId, runDir });
+  if (declared === null) return null;
+  const sketched = chosenSketches(doc, runDir, ids, byId);
+  return sketched !== null && path.resolve(runDir, declared.path) === sketched.folder ? null : declared;
+}
+
+/**
+ * The stretch led by the step that made the gate's subject, its entry first, when
+ * that step closed with a summary and was not skipped: its headline is then the
+ * *Done* line and the driven summary opens on it. Unchanged otherwise.
+ */
+function ledBySubject(closing, subject) {
+  if (subject?.node === undefined || closing.id === subject.node) return closing;
+  const lead = closing.entries.find(entry => entry.id === subject.node && !entry.skipped);
+  if (lead === undefined) return closing;
+  const entries = [lead, ...closing.entries.filter(entry => entry !== lead)];
+  const sections = [closing.sections[closing.entries.indexOf(lead)], ...closing.sections.filter((_each, index) => closing.entries[index] !== lead)];
+  return { ...closing, id: lead.id, entries, sections };
 }
 
 /** Between the names of the sketches one ASCII document holds, in its label. */
@@ -2426,13 +2482,10 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
   };
   const next = nextOf(walked);
 
-  const reviewed = reviewFiles(doc, runDir, ids, byId, drawn);
+  // The subject leads the review list; the folder the chosen sketches came from is no subject.
+  const subject = subjectOfGate({ doc, runDir, display, gate: node, ids, byId });
+  const reviewed = reviewFiles(doc, runDir, ids, byId, drawn, subject);
   const relative = file => path.relative(runDir, file).split(path.sep).join('/');
-  // A subject that is the folder the chosen sketches came from is not named:
-  // the review list names what is asked about, and the folder holds the rest too.
-  const sketched = chosenSketches(doc, runDir, ids, byId);
-  const declaredSubject = subjectOf({ ids, byId, runDir });
-  const subject = declaredSubject !== null && sketched !== null && path.resolve(runDir, declaredSubject.path) === sketched.folder ? null : declaredSubject;
   const review = reviewed.map(each => ({ path: `${relative(each.file)}${each.folder ? '/' : ''}`, label: each.label, html: each.html ? relative(each.html) : null, role: each.role }));
 
   // Fixed, decided and open: the fixes in the order they were made, the rest
@@ -2655,7 +2708,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     headline: headline || null,
     progress: { checkpoint: gates.indexOf(node) + 1, checkpoints_max: gates.length, node: Math.min(at + 1, order.length), nodes_total: order.length },
     next,
-    ...subjectKey(subject),
+    ...subjectKey(subject === null ? null : { path: subject.path, kind: subject.kind }),
     review,
     closed: unreported ? [] : closing.entries.map(entry => ({ node: entry.id, title: title(entry.id), headline: entry.skipped ? null : entryHeadline(entry) || null, summary: entry.summary, ...(entry.stories?.length ? { stories: entry.stories } : {}), ...(entry.skipped ? { skipped: true } : {}) })),
     fixes,

@@ -49,20 +49,43 @@ export const SUBJECT_KINDS = [
 export function subjectOf({ ids, byId, runDir }) {
   for (const { kind, key } of SUBJECT_KINDS) {
     for (const id of ids) {
-      const declared = byId.get(id)?.outputs?.artifacts;
-      const relative = declared !== null && typeof declared === 'object' ? declared[key] : undefined;
-      if (typeof relative !== 'string' || relative === '' || relative.includes('${')) continue;
-      const target = path.resolve(runDir, relative);
-      const form = path.relative(path.resolve(runDir), target);
-      // A subject is a file of the run: one outside the task directory is passed over.
-      if (form === '' || form.split(path.sep)[0] === '..' || path.isAbsolute(form)) continue;
-      const shown = written(target);
-      if (shown === null) continue;
-      const posix = form.split(path.sep).join('/');
-      return { path: shown === 'folder' ? `${posix}/` : posix, kind };
+      const found = placed(byId.get(id)?.outputs?.artifacts, key, runDir);
+      if (found !== null) return { path: found, kind };
     }
   }
   return null;
+}
+
+/**
+ * The subject a definition names for a gate, `ref` being `<node>.<artifact key>`
+ * (`subjectRefOf`): `{path, kind, node}` when that node is one `ids` names and
+ * its declared output is on disk, else null. The kind is the one `SUBJECT_KINDS`
+ * gives the key, else the key itself.
+ */
+export function subjectByRef({ ref, ids, byId, runDir }) {
+  if (typeof ref !== 'string') return null;
+  const dot = ref.indexOf('.');
+  if (dot <= 0 || dot === ref.length - 1) return null;
+  const node = ref.slice(0, dot);
+  const key = ref.slice(dot + 1);
+  if (!ids.includes(node)) return null;
+  const found = placed(byId.get(node)?.outputs?.artifacts, key, runDir);
+  if (found === null) return null;
+  return { path: found, kind: SUBJECT_KINDS.find(each => each.key === key)?.kind ?? key, node };
+}
+
+/** The run-relative path of the output `key` of `declared` when it is a literal one on disk inside the run, else null. */
+function placed(declared, key, runDir) {
+  const relative = declared !== null && typeof declared === 'object' ? declared[key] : undefined;
+  if (typeof relative !== 'string' || relative === '' || relative.includes('${')) return null;
+  const target = path.resolve(runDir, relative);
+  const form = path.relative(path.resolve(runDir), target);
+  // A subject is a file of the run: one outside the task directory is passed over.
+  if (form === '' || form.split(path.sep)[0] === '..' || path.isAbsolute(form)) return null;
+  const shown = written(target);
+  if (shown === null) return null;
+  const posix = form.split(path.sep).join('/');
+  return shown === 'folder' ? `${posix}/` : posix;
 }
 
 /** `{subject}` when one is named, else nothing: absent reads as "no subject named". */
