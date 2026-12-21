@@ -2725,7 +2725,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     headline: headline || null,
     progress: { checkpoint: gates.indexOf(node) + 1, checkpoints_max: gates.length, node: Math.min(at + 1, order.length), nodes_total: order.length },
     next,
-    ...subjectKey(subject === null ? null : { path: subject.path, kind: subject.kind }),
+    ...subjectKey(subject === null ? null : { path: subject.path, kind: subject.kind, ...(subject.key === undefined ? {} : { key: subject.key }) }),
     review,
     ...(more.length ? { more_artifacts: more } : {}),
     closed: unreported ? [] : closing.entries.map(entry => ({ node: entry.id, title: title(entry.id), headline: entry.skipped ? null : entryHeadline(entry) || null, summary: entry.summary, ...(entry.stories?.length ? { stories: entry.stories } : {}), ...(entry.skipped ? { skipped: true } : {}) })),

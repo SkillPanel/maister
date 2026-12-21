@@ -6,6 +6,7 @@ import path from 'node:path';
 import { ENGINE_DIR, freeze, scratch, verb, delegating, write as writeState } from '../helpers.mjs';
 import { markingContinueOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/graph.mjs';
 import { readDefinition } from '../../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
+import { SUBJECT_KINDS } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-subject.mjs';
 
 // A checkpoint leads with the document it asks to approve: the review list
 // opens on it and the step that made it speaks first in the *Done* line and
@@ -13,6 +14,7 @@ import { readDefinition } from '../../plugins/maister/skills/workflow-engine/scr
 
 const write = (run, patch) => writeState(run, delegating(patch, run));
 const WORKFLOWS = path.join(ENGINE_DIR, 'workflows');
+const INTERFACE = JSON.parse(fs.readFileSync(path.join(ENGINE_DIR, '../../interface.json'), 'utf8'));
 const INPUTS = { research: { question: 'Which store keeps notes safe?' } };
 
 const NO_SUBJECT = ['migration/resolution-approval', 'product-design/direction-approval'];
@@ -103,6 +105,12 @@ test('every built-in gate with a subject entry leads its review list and its Don
       const expected = fs.statSync(path.join(run.dir, file)).isDirectory() ? `${file.replace(/\/$/, '')}/` : file;
       const checkpoint = checkpointOf(run, gate);
       assert.equal(checkpoint.subject?.path, expected, `${name}/${gate}: subject`);
+      assert.ok(INTERFACE.checkpoint.subject_kinds.includes(checkpoint.subject.kind), `${name}/${gate}: kind ${checkpoint.subject.kind} is one the interface lists`);
+      const known = SUBJECT_KINDS.find(each => each.key === key);
+      assert.deepEqual(checkpoint.subject, known ? { path: expected, kind: known.kind } : { path: expected, kind: 'report', key },
+        `${name}/${gate}: a key with no kind reads as a report and carries the key`);
+      const printed = verb(['gate-brief', `--state=${run.state}`, `--node=${gate}`, '--checkpoint']);
+      assert.deepEqual(JSON.parse(printed.stdout).subject, checkpoint.subject, `${name}/${gate}: the request carries the checkpoint's subject`);
       assert.equal(checkpoint.review[0].path, expected, `${name}/${gate}: review list opens on the subject`);
       assert.ok(checkpoint.review.length <= 3, `${name}/${gate}: capped at three`);
       assert.equal(new Set(checkpoint.review.map(each => each.path)).size, checkpoint.review.length, `${name}/${gate}: no entry twice`);
