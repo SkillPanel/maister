@@ -31,10 +31,14 @@ in flight.
   tests, comments, types) is taken as current again with no redraw, and the closing line names it as
   re-sealed. A page whose sealed content git no longer holds is drawn again as before, and `--all`
   skips the check.
+- **A question's triage must be an object.** A session that sends a question's triage as a plain
+  word, such as a decision's id, is refused with the shape to send instead, so a driver never reads
+  past the question.
 - **For drivers: interface 3.13.** Two mockup-studio verbs, `ground-diff` and `ground-reseal`, with
   their refusals; `last_build` may be of the kind `reseal` and carry `resealed`; `ground-status`'s
   `existing` may carry `stale_pages`; a manifest screen may carry `base_stale`; `finish` takes
-  `--root`. Keys added only.
+  `--root`. `gate-brief`, `gate-request` and `write-state` may refuse `question-triage-invalid`: a
+  question's `triage` must be an object with a `class`. Keys added only.
 - **Each answer at a checkpoint says what it leads to.** An option no longer names the next step's
   title ("Runs handoff next."); it says what the answer does for you, such as "Sends the
   specification back with your note, then asks you again."
