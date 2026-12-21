@@ -63,9 +63,9 @@ function check(run, env) {
   return jsonPart(result.stdout);
 }
 
-/** The JSON part of a stdout: a waiting gate adds a blank line and a section after it. */
+/** The JSON part of a stdout: a waiting gate adds a blank line and a section, or the line that points at it, after it. */
 function jsonPart(stdout) {
-  const at = stdout.indexOf('\n\n== ');
+  const at = stdout.indexOf('\n\n');
   return JSON.parse(at === -1 ? stdout : stdout.slice(0, at));
 }
 
@@ -519,4 +519,129 @@ test('resume-check gate: a section that cannot be printed leaves the JSON, one w
   assert.equal(warnings.length, 1, result.stderr);
   assert.ok(warnings[0].includes('the resuming section could not be printed; print it with node '), warnings[0]);
   assert.ok(warnings[0].includes("reference --at='references/gates.md § Driver-suspended mode — resume'"), warnings[0]);
+});
+
+// ---------------------------------------------------------------------------
+// the section printed once per session, a pointer to it after
+// ---------------------------------------------------------------------------
+
+const RESUME_AT = 'references/gates.md § Driver-suspended mode — resume';
+const POST_COMPACT = path.join(path.dirname(ENGINE), '../../../hooks/post-compact-reminder.mjs');
+
+/** A path as the engine prints it in a call: single-quoted when it holds whitespace. */
+const quoted = file => (/\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file);
+
+/** The line that stands in for the section once this session was printed it whole. */
+const pointerTo = engine => `resuming section: printed whole by an earlier resume-check of this session; follow it as printed there, or when it is no longer in this context print it with node ${quoted(engine)} reference --at='${RESUME_AT}'`;
+
+/** What follows the JSON and its blank line on a resume-check stdout. */
+function afterJson(stdout) {
+  const at = stdout.indexOf('\n\n');
+  assert.notEqual(at, -1, 'a blank line follows the JSON');
+  JSON.parse(stdout.slice(0, at));
+  return stdout.slice(at + 2);
+}
+
+/** `resume-check` on `run` as the session `session` of the host `variable` names, on `engine`. */
+function resumed(run, session, { engine = ENGINE, variable = 'CLAUDE_CODE_SESSION_ID' } = {}) {
+  const result = runScript(engine, ['resume-check', `--state=${run.state}`, '--no-open'], undefined, session ? { [variable]: session } : {});
+  assert.equal(result.code, 0, result.stderr);
+  return result;
+}
+
+const sectionMarker = (run, session) => path.join(run.root, '.maister/display/sessions', `${session}.sections`);
+
+test('resume-check gate: a session is printed the resuming section whole once, and one line that points at it after', t => {
+  const run = suspended(scratch(t));
+  const before = snapshot(run.dir);
+
+  const first = resumed(run, 'session-one');
+  assert.ok(afterJson(first.stdout).startsWith(`${RESUME_HEADING}\n`), 'the first check of a session prints the section whole');
+  assert.equal(first.stderr, '');
+  assert.deepEqual(JSON.parse(fs.readFileSync(sectionMarker(run, 'session-one'), 'utf8')), { version: 1, sections: [RESUME_AT] });
+
+  for (const label of ['the second check', 'the third check']) {
+    const again = resumed(run, 'session-one');
+    assert.equal(afterJson(again.stdout), `${pointerTo(ENGINE)}\n`, label);
+    assert.deepEqual(jsonPart(again.stdout), jsonPart(first.stdout), `${label} reports the same JSON`);
+    assert.ok(again.stdout.length <= 3000, `${label}: ${again.stdout.length} characters`);
+    assert.equal(again.stderr, '');
+  }
+
+  // Another session has been printed nothing; with no session id every check prints it whole.
+  assert.ok(afterJson(resumed(run, 'session-two').stdout).startsWith(`${RESUME_HEADING}\n`), 'another session gets the section whole');
+  for (let i = 0; i < 2; i += 1) assert.ok(afterJson(resumed(run, null).stdout).startsWith(`${RESUME_HEADING}\n`), 'no session id: whole every time');
+  assert.equal(afterJson(resumed(run, 'session-one').stdout), `${pointerTo(ENGINE)}\n`, 'the first session is still pointed at its own print');
+
+  assert.deepEqual(snapshot(run.dir), before, 'nothing in the run is written');
+  assert.deepEqual(fs.readdirSync(path.join(run.root, '.maister/display/sessions')).filter(name => name.endsWith('.sections')).sort(),
+    ['session-one.sections', 'session-two.sections'], 'one marker per session, beside its pointer');
+});
+
+test('resume-check gate: the marker follows the host\'s own session id, never MAISTER_SESSION_ID', t => {
+  const run = suspended(scratch(t));
+  const env = { CLAUDE_CODE_SESSION_ID: 'own-session', MAISTER_SESSION_ID: 'handed-session' };
+  const first = runScript(ENGINE, ['resume-check', `--state=${run.state}`, '--no-open'], undefined, env);
+  assert.equal(first.code, 0, first.stderr);
+  assert.ok(fs.existsSync(sectionMarker(run, 'own-session')));
+  assert.ok(!fs.existsSync(sectionMarker(run, 'handed-session')));
+  assert.equal(afterJson(resumed(run, 'own-session').stdout), `${pointerTo(ENGINE)}\n`);
+});
+
+test('resume-check gate: after a compaction the section is printed whole again', t => {
+  const run = suspended(scratch(t));
+  resumed(run, 'session-one');
+  resumed(run, 'session-two');
+  assert.equal(afterJson(resumed(run, 'session-one').stdout), `${pointerTo(ENGINE)}\n`);
+
+  const compacted = runScript(POST_COMPACT, [], { source: 'compact', session_id: 'session-one', cwd: run.root }, { CLAUDE_PROJECT_DIR: '' });
+  assert.equal(compacted.code, 0, compacted.stderr);
+  assert.match(compacted.stdout, /Post-Compaction/, 'the reminder still prints');
+  assert.ok(!fs.existsSync(sectionMarker(run, 'session-one')), 'the hook removed the compacted session\'s marker');
+  assert.ok(fs.existsSync(sectionMarker(run, 'session-two')), 'and no other session\'s');
+
+  assert.ok(afterJson(resumed(run, 'session-one').stdout).startsWith(`${RESUME_HEADING}\n`), 'the first check after a compaction prints the section whole');
+  assert.equal(afterJson(resumed(run, 'session-one').stdout), `${pointerTo(ENGINE)}\n`, 'and the next points at that print');
+  assert.equal(afterJson(resumed(run, 'session-two').stdout), `${pointerTo(ENGINE)}\n`, 'a session that was not compacted keeps its pointer');
+});
+
+test('resume-check gate (copilot build): no marker is kept, so every check prints the section whole', t => {
+  const run = suspended(scratch(t));
+  const engine = path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
+  for (let i = 0; i < 3; i += 1) {
+    const result = resumed(run, 'copilot-session-1', { engine, variable: 'COPILOT_AGENT_SESSION_ID' });
+    assert.ok(afterJson(result.stdout).startsWith(`${RESUME_HEADING}\n`), `check ${i + 1} prints the section whole`);
+  }
+  const sessions = path.join(run.root, '.maister/display/sessions');
+  assert.deepEqual(fs.readdirSync(sessions).filter(name => name !== '.gitignore'), ['copilot-session-1.json'], 'the pointer and nothing else');
+});
+
+test('resume-check gate: a section that could not be printed is not marked as shown', t => {
+  const run = suspended(scratch(t));
+  const engine = scratchPlugin(t);
+  const gatesPage = path.join(path.dirname(engine), '../references/gates.md');
+  const page = fs.readFileSync(gatesPage, 'utf8');
+  fs.rmSync(gatesPage);
+  const failed = resumed(run, 'session-one', { engine });
+  assert.equal(JSON.parse(failed.stdout).gate.node, GATE, 'the JSON alone');
+  assert.ok(!fs.existsSync(sectionMarker(run, 'session-one')), 'nothing was printed, so nothing is marked');
+  fs.writeFileSync(gatesPage, page);
+  assert.ok(afterJson(resumed(run, 'session-one', { engine }).stdout).startsWith(`${RESUME_HEADING}\n`), 'the next check prints it whole');
+  assert.equal(afterJson(resumed(run, 'session-one', { engine }).stdout), `${pointerTo(engine)}\n`);
+});
+
+test('resume-check gate: a marker that cannot be written is one warning, and the section is printed whole each time', t => {
+  const run = suspended(scratch(t));
+  const first = resumed(run, 'session-one');
+  assert.ok(fs.existsSync(sectionMarker(run, 'session-one')));
+  // A folder where the marker belongs: it can be neither read as a marker nor replaced by one.
+  fs.rmSync(sectionMarker(run, 'session-one'));
+  fs.mkdirSync(sectionMarker(run, 'session-one'));
+  for (let i = 0; i < 2; i += 1) {
+    const result = resumed(run, 'session-one');
+    assert.equal(result.stdout, first.stdout, 'the section whole, the JSON unchanged');
+    const warnings = result.stderr.split('\n').filter(Boolean);
+    assert.equal(warnings.length, 1, result.stderr);
+    assert.match(warnings[0], /^warning: \.maister\/display\/sessions\/session-one\.sections was not written \(display-[a-z-]+: .+\); the resume check is unaffected$/);
+  }
 });
