@@ -14,6 +14,9 @@ import {
 } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
 import { mockupsJson } from '../../plugins/maister/skills/mockup-studio/scripts/lib/render.mjs';
 
+/** The one empty-icon line every mockup page's head carries; any other link is refused. */
+const ICON_LINK = '<link rel="icon" href="data:,">';
+
 // The mockup studio's folder verbs, run as a child process the way the skill
 // runs them: `turn.mjs begin` allocates a version folder, the turn writes its
 // `.turn.json` input file there, and `turn.mjs finish` renders and publishes.
@@ -358,14 +361,14 @@ test('pages and the gallery escape titles and keep replacement patterns in conte
   assert.match(gallery, /a &lt;b&gt;note&lt;\/b&gt;/);
   assert.doesNotMatch(gallery, /\.\.\/v001\//, 'no other version is linked');
   assert.match(gallery, /<li><a href="odd\.html">&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/a> — Changed<\/li>/, 'the screen is a plain link in the list, its title escaped');
-  assert.doesNotMatch(gallery, /<link\b|<script\b[^>]*\bsrc=/, 'the gallery loads nothing from outside');
+  assert.doesNotMatch(gallery.replace(ICON_LINK, ''), /<link\b|<script\b[^>]*\bsrc=/, 'the gallery loads nothing from outside');
 
   const page = fs.readFileSync(path.join(where.versions, 'v002', 'odd.html'), 'utf8');
   assert.doesNotMatch(page, /<script>alert/);
   assert.match(page, /<main id="mockup-container"><style>p::after\{content:"\$&"\}<\/style>\s*<div id="mockup-content"><p>costs \$& and \$1 and \$'<\/p><\/div>/);
   assert.doesNotMatch(page, /alert\(2\)|<script\b/, 'a page draws no annotation and holds no script');
   assert.match(page, /<title>&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/title>/, 'the title is escaped');
-  assert.doesNotMatch(page, /href="/, 'a page carries no navigation and no gallery link');
+  assert.doesNotMatch(page.replace(ICON_LINK, ''), /href="/, 'a page carries no navigation and no gallery link');
   assert.doesNotMatch(page, /\{\{[A-Z]+\}\}/, 'no placeholder is left');
 
   const mockups = readJson(path.join(where.out, '.mockups.json'));
@@ -1094,7 +1097,7 @@ test('a first written round publishes scope.md as the version, its rendered page
   assert.match(page, /<section id="in-scope">/);
   assert.match(page, /href="scope\.md"/);
   assert.doesNotMatch(page, /sections changed/, 'no earlier scope, no change count');
-  assert.doesNotMatch(page, /<script\b|<link\b|src=/, 'self-contained, no script');
+  assert.doesNotMatch(page.replace(ICON_LINK, ''), /<script\b|<link\b|src=/, 'self-contained, no script');
 });
 
 test('a written round against a written one gets the earlier scope from begin and accepts honest marks', t => {
@@ -2407,6 +2410,38 @@ test('a clickable turn marks a screen that differs in its styles alone restyled,
     slugs.map((slug, n) => [slug, n === 0, n !== 0, `What ${slug} shows.`]));
   assert.deepEqual(manifest.areas, areas, 'the option keeps its line');
   assert.deepEqual(departures(manifest, { type: 'object', keys: MANIFEST_KEYS }, 'manifest'), []);
+});
+
+test('a clickable turn reads a screen by its content: other tags, classes and whitespace around the same text are restyled, other text changed', t => {
+  const where = project(t);
+  const first = prototypeTurn(where, {});
+  assert.equal(first.finished.code, 0, first.finished.stdout + first.finished.stderr);
+  const slugs = first.finished.json.screens;
+  assert.deepEqual(slugs, ['order-summary', 'empty-cart']);
+  // A sketch of the direction, drawn by hand: the summary's markup is none of
+  // the prototype's but its text is, the empty cart says something else.
+  const drawnBy = {
+    'order-summary': '<div class="card" style="padding: 2rem">\n  <h2 data-row="1">Desk   lamp</h2> <b>24.00</b>\n  <!-- a second row --><em>Notebook</em>&nbsp;6.50\n  <span class="coupon-tag">Code $&amp; applied</span><strong>Total</strong>\n</div>',
+    'empty-cart': '<div class="card"><p>Your basket is empty.</p></div>',
+  };
+  const at = path.join(first.started.version_dir, 'manifest.json');
+  const drawn = readJson(at);
+  drawn.areas = [{ id: 'direction', title: 'Direction', options: [{ id: 'calm', title: 'Calm', screens: slugs }] }];
+  for (const screen of drawn.screens) {
+    delete screen.live;
+    const page = path.join(first.started.version_dir, `${screen.slug}.html`);
+    const text = fs.readFileSync(page, 'utf8');
+    const open = '\n<div id="mockup-content">';
+    const close = text.lastIndexOf('</div></main>');
+    assert.ok(text.includes(open) && close > 0);
+    fs.writeFileSync(page, `${text.slice(0, text.indexOf(open) + open.length)}${drawnBy[screen.slug]}${text.slice(close)}`);
+  }
+  fs.writeFileSync(at, JSON.stringify(drawn));
+  const { started, finished } = prototypeTurn(where, { against: 'v001', clickable: 'direction/calm' });
+  assert.equal(finished.code, 0, finished.stdout + finished.stderr);
+  assert.deepEqual([finished.json.changed, finished.json.restyled], [['empty-cart'], ['order-summary']]);
+  const manifest = readJson(path.join(started.version_dir, 'manifest.json'));
+  assert.deepEqual(manifest.screens.map(screen => [screen.slug, screen.changed, screen.restyled ?? false]), [['order-summary', false, true], ['empty-cart', true, false]]);
 });
 
 test('an option sent with no line takes the one the version built on holds for it', t => {

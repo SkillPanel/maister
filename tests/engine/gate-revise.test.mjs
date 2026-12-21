@@ -4,7 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { ENGINE_DIR, FIXTURES, OPERATOR, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
+import { ENGINE_DIR, FIXTURES, OPERATOR, delegating, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
+import { keepAttempt } from '../../plugins/maister/skills/workflow-engine/scripts/lib/revise.mjs';
+import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
+import { unansweredRequests } from '../../plugins/maister/lib/state-scan.mjs';
 
 // A revise sends a run back from a gate. The fixture is a review loop: draft,
 // an optional figures step, review, then `review-approval`, whose revise
@@ -519,4 +522,116 @@ test('a re-run after a revise keeps the answers the user gave in the first attem
   const decisions = readState(run).node_summaries.draft.decisions;
   assert.deepEqual(decisions.filter(item => item.by === 'operator').map(item => item.question_id), ['audience', 'length', 'note']);
   assert.equal(count(), 3, 'the re-asked gate counts the first attempt\'s answers with the new one');
+});
+
+// ---------------------------------------------------------------------------
+// the attempt copies a revise keeps
+// ---------------------------------------------------------------------------
+
+const SPEC_GATE = 'specification-approval';
+const SPEC_REQUEST = `gates/${SPEC_GATE}.request.yml`;
+const SPEC_EXPLAINER = 'implementation/spec-explainer.html';
+const copyOf = (n, suffix) => `gates/attempts/${SPEC_GATE}.${n}.${suffix}`;
+
+/** A development run at its specification checkpoint, every step before it completed with its delegates. */
+function atSpecification(t, { driver = null } = {}) {
+  const run = scratch(t, { name: '2026-01-05-attempts' });
+  const graph = freeze(run, {
+    definition: path.join(ENGINE_DIR, 'workflows', 'development.yml'), inputs: { task_description: 'Add a settings page' },
+    ...(driver === null ? {} : { orchestrator: { driver } }),
+  });
+  const nodes = {};
+  for (const node of graph.nodes) {
+    if (node.id === SPEC_GATE) break;
+    nodes[node.id] = { status: 'completed' };
+  }
+  write(run, delegating({ nodes }));
+  return run;
+}
+
+function put(run, relative, text) {
+  const file = path.join(run.dir, ...relative.split('/'));
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+}
+
+const read = (run, relative) => fs.readFileSync(path.join(run.dir, ...relative.split('/')), 'utf8');
+const kept = run => {
+  try {
+    return fs.readdirSync(path.join(run.dir, 'gates', 'attempts')).sort();
+  } catch {
+    return [];
+  }
+};
+
+function specRequest(n) {
+  return [
+    'version: 1', `node: ${SPEC_GATE}`, 'kind: gate', `question: "Specification ${n}. Continue to implementation planning?"`,
+    'answer: {option: revise-specification, note: "Cover the empty state", answered_by: operator, at: "2026-01-05T09:05:00Z"}', '',
+  ].join('\n');
+}
+
+function reviseSpec(run) {
+  const result = revise(run, { node: SPEC_GATE, option: 'revise-specification', note: 'Cover the empty state' });
+  assert.equal(result.code, 0, result.stderr);
+  return result;
+}
+
+test('a driven revise keeps the request and the explainer as they were, per attempt, and never overwrites a copy', t => {
+  const run = atSpecification(t, { driver: { kind: 'dispatch', cwd: '/work' } });
+  put(run, SPEC_REQUEST, specRequest(1));
+  put(run, SPEC_EXPLAINER, '<!DOCTYPE html>\n<title>First</title>\n');
+  const first = reviseSpec(run);
+  assert.doesNotMatch(first.stdout + first.stderr, /revise-attempt-uncopied/);
+  assert.equal(read(run, copyOf(1, 'request.txt')), specRequest(1));
+  assert.equal(read(run, copyOf(1, 'spec-audit.explainer.html')), '<!DOCTYPE html>\n<title>First</title>\n');
+
+  // The second attempt, asked and answered again, keeps its own copies beside the first.
+  write(run, delegating({ nodes: { specification: { status: 'completed' }, 'spec-audit': { status: 'completed' } } }));
+  put(run, SPEC_REQUEST, specRequest(2));
+  put(run, SPEC_EXPLAINER, '<!DOCTYPE html>\n<title>Second</title>\n');
+  put(run, copyOf(2, 'request.txt'), 'kept before\n');
+  reviseSpec(run);
+  assert.equal(read(run, copyOf(2, 'request.txt')), 'kept before\n', 'a copy on disk is never overwritten');
+  assert.equal(read(run, copyOf(2, 'spec-audit.explainer.html')), '<!DOCTYPE html>\n<title>Second</title>\n');
+  assert.equal(read(run, copyOf(1, 'spec-audit.explainer.html')), '<!DOCTYPE html>\n<title>First</title>\n');
+  assert.ok(kept(run).every(name => !name.endsWith('.request.yml')), kept(run).join(', '));
+
+  // No reader of live requests takes a copy for one.
+  assert.doesNotMatch(read(run, 'gates/index.yml'), /attempts|request\.txt/);
+  assert.deepEqual(unansweredRequests(run.dir), []);
+  const card = readDashboard(run).phases.find(phase => phase.id === SPEC_GATE).gate;
+  assert.equal(card.question, 'Specification 2. Continue to implementation planning?', 'the card reads the live request alone');
+});
+
+test('a revise asked in the terminal keeps the explainer alone; with neither file it copies nothing and warns nothing', t => {
+  const run = atSpecification(t);
+  put(run, SPEC_EXPLAINER, '<!DOCTYPE html>\n');
+  const result = reviseSpec(run);
+  assert.doesNotMatch(result.stdout + result.stderr, /revise-attempt-uncopied/);
+  assert.deepEqual(kept(run), [`${SPEC_GATE}.1.spec-audit.explainer.html`]);
+
+  const bare = atSpecification(t);
+  const plain = reviseSpec(bare);
+  assert.doesNotMatch(plain.stdout + plain.stderr, /revise-attempt-uncopied/);
+  assert.deepEqual(kept(bare), []);
+});
+
+test('keepAttempt: held-approval copies under its own name and revision; a copy it cannot write is one warning', t => {
+  const run = atSpecification(t);
+  put(run, 'gates/held-approval.request.yml', 'version: 1\nnode: held-approval\nanswer: null\n');
+  put(run, SPEC_EXPLAINER, '<!DOCTYPE html>\n');
+  const doc = parse(fs.readFileSync(run.state, 'utf8'));
+  assert.deepEqual(keepAttempt({ runDir: run.dir, doc, gate: 'held-approval', attempt: 3, stretch: ['spec-audit', SPEC_GATE] }), []);
+  assert.deepEqual(kept(run), ['held-approval.3.request.txt', 'held-approval.3.spec-audit.explainer.html']);
+
+  const blocked = atSpecification(t);
+  put(blocked, 'gates/attempts', 'a file where the folder goes\n');
+  put(blocked, SPEC_EXPLAINER, '<!DOCTYPE html>\n');
+  const warnings = keepAttempt({ runDir: blocked.dir, doc, gate: SPEC_GATE, attempt: 1, stretch: ['spec-audit'] });
+  assert.equal(warnings.length, 1, warnings.join('\n'));
+  assert.match(warnings[0], new RegExp(`^revise-attempt-uncopied: gates/attempts/${SPEC_GATE}\\.1\\.spec-audit\\.explainer\\.html: `));
+  const result = reviseSpec(blocked);
+  assert.match(result.stdout + result.stderr, /revise-attempt-uncopied: /, 'the revise goes on and says so');
+  assert.equal(readState(blocked).workflow.nodes.specification.status, 'pending');
 });

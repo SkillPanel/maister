@@ -13,8 +13,9 @@ import {
 // choice and decision whole: a long one gives way to a count instead of being
 // cut mid-word. These tests pin that on a real product design's problem
 // checkpoint, and on built checkpoints at the edges of the budgets. That gate
-// closes the intake and the problem, and the intake leads: *Done* and *Found*
-// are the scope proposal, the risks and decisions those of the whole stretch.
+// closes the intake and the problem, and the problem leads — the definition
+// names the problem statement its subject: *Done* and *Found* are the problem's,
+// the risks and decisions those of the whole stretch.
 
 const PRODUCT_DESIGN = path.join(ENGINE_DIR, 'workflows/product-design.yml');
 
@@ -63,15 +64,15 @@ function bullets(lines) {
 
 test('problem checkpoint: the glance shows the findings, both risks and the decisions whole', t => {
   const picker = pickerOf(atProblemGate(t, INTAKE), 'rich');
-  const { headline, summary } = INTAKE;
-  const { risks, decisions } = PROBLEM;
+  // The problem statement is the gate's subject: its step leads Done and Found, and its file the review.
+  const { headline, summary, risks, decisions } = PROBLEM;
   assert.equal(glanceOf(picker), [
     `Done: ${headline}`,
     `Found: ${summary}`,
     // Each way on names where it leads, as on the labels-only picker.
     'Next (a design brief): Brainstorm alternatives',
     'Next (a brief with a feature specification): Brainstorm alternatives',
-    'Review: analysis/scope.md, analysis/problem-statement.md, analysis/personas.md',
+    'Review: analysis/problem-statement.md, analysis/scope.md, analysis/personas.md',
     'Open risks:',
     ...risks.map(risk => `- ${risk.risk}`),
     'Decided by the run (+2 more under More details):',
@@ -100,29 +101,32 @@ test('problem checkpoint: the reason stays in the recommended description howeve
   }
 });
 
-test('problem checkpoint: the problem closes beside the intake that leads', t => {
+test('problem checkpoint: the intake closes beside the problem that leads', t => {
   const run = atProblemGate(t, INTAKE);
   const result = verb(['gate-brief', `--state=${run.state}`, '--node=problem-approval', '--checkpoint']);
   assert.equal(result.code, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout).closed.map(({ node, headline }) => ({ node, headline })), [
-    { node: 'intake', headline: INTAKE.headline },
+  const checkpoint = JSON.parse(result.stdout);
+  assert.deepEqual(checkpoint.closed.map(({ node, headline }) => ({ node, headline })), [
     { node: 'problem', headline: PROBLEM.headline },
+    { node: 'intake', headline: INTAKE.headline },
   ]);
+  assert.equal(checkpoint.headline, PROBLEM.headline);
+  assert.equal(checkpoint.subject.path, 'analysis/problem-statement.md');
 });
 
 test('problem checkpoint: the plain question carries Found and the same whole items', t => {
   const question = pickerOf(atProblemGate(t, INTAKE), 'plain').question.split('\n');
-  assert.equal(question[1], `Found: ${INTAKE.summary}`);
+  assert.equal(question[1], `Found: ${PROBLEM.summary}`);
   for (const risk of PROBLEM.risks) assert.ok(question.includes(`- ${risk.risk}`), question.join('\n'));
   assert.doesNotMatch(question.join('\n'), /…/);
 });
 
 test('problem checkpoint: no Found when Done was drawn from the summary', t => {
-  const { headline, ...rest } = INTAKE;
+  const { headline, ...rest } = PROBLEM;
   for (const profile of ['rich', 'plain']) {
-    const picker = pickerOf(atProblemGate(t, rest), profile);
+    const picker = pickerOf(atProblemGate(t, INTAKE, rest), profile);
     const glance = picker.question;
-    assert.match(glance, /^Done: Team calendars are shared per member, inside the organisation only, and guests have no identity of their own\.$/m);
+    assert.match(glance, /^Done: Sharing stops at the organisation's edge, because guests have no identity the permission service can check\.$/m);
     assert.doesNotMatch(glance, /^Found:/m, glance);
   }
 });
@@ -167,7 +171,8 @@ test('problem checkpoint: each drafted story shows on a line of its own in both 
 test('problem checkpoint: the stories sit ahead of the risks and count as neither a risk nor a decision', t => {
   const run = atProblemGate(t, INTAKE, { ...PROBLEM, stories: STORIES });
   const lines = pickerOf(run, 'rich').question.split('\n');
-  assert.ok(lines.indexOf('Stories to confirm:') < lines.indexOf('Open risks:'), lines.join('\n'));
+  const risksAt = lines.findIndex(line => line.startsWith('Open risks'));
+  assert.ok(risksAt > 0 && lines.indexOf('Stories to confirm:') < risksAt, lines.join('\n'));
   const checkpoint = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=problem-approval', '--checkpoint']).stdout);
   assert.equal(checkpoint.risks.open.length, PROBLEM.risks.length);
   assert.equal(checkpoint.decisions.run.length, PROBLEM.decisions.length);

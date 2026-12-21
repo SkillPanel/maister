@@ -148,6 +148,13 @@ test('standards prompts: init\'s update path asks the built-in review offer in a
   assert.ok(offer.includes('never a question in the survey\'s call or on one of its pages'), 'the offer is never merged into the survey');
 });
 
+test('standards prompts: the checklist reference names no source-file annotation and no init command', () => {
+  const checklist = read('skills/orchestrator-framework/references/standards-compliance-checklist.md');
+  for (const phrase of ['annotated with its source file', '(from `standards/', '/maister:init']) {
+    assert.ok(!checklist.includes(phrase), `the checklist holds no "${phrase}"`);
+  }
+});
+
 test('standards prompts: the built-in edits for docs-operator are composed in the call or with the file tool, never by a shell script', () => {
   const update = read('skills/standards-update/SKILL.md');
   const step = slice(update, '### BUILT-IN STEP 4', '### BUILT-IN STEP 5', 'standards-update');

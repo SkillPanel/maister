@@ -590,6 +590,16 @@ test('hand-over: registered for ask_user in the variant only', () => {
 // ties the call to: who answered the last question.
 
 const OUTCOME = 'question outcome';
+/** One question call asking two questions at once, as a session sent it. */
+const BATCHED = {
+  message: 'Answer all 2 to continue gap analysis.\nGap analysis: 2 questions to answer',
+  requestedSchema: { type: 'object', properties: {
+    'choice-which-columns-should-the-fd6120c6': { type: 'string', title: 'CSV columns', oneOf: [{ const: 'book-details', title: 'Title, author, pages, and status (Recommended)' }, { const: 'include-id', title: 'Those four columns plus book ID' }], default: 'book-details' },
+    'empty-queue-export': { type: 'string', title: 'Empty list', oneOf: [{ const: 'unavailable', title: 'Keep Export CSV visible but unavailable, with an explanation (Recommended)' }, { const: 'headers-only', title: 'Allow a download with column headers and no book rows' }], default: 'unavailable' },
+  }, required: ['choice-which-columns-should-the-fd6120c6', 'empty-queue-export'] },
+};
+const BATCHED_ANSWER = 'User responded: choice-which-columns-should-the-fd6120c6=Each row should carry the book\'s title, who wrote it, how many pages it has and its status; leave the internal id out., '
+  + 'empty-queue-export=When nothing is listed, leave the button on screen but greyed out, and say there is nothing to export.';
 const NOTE_FILE = '.ask.result.json';
 const FORM = {
   message: 'Settings',
@@ -670,6 +680,35 @@ for (const [label, tree] of [['source', SOURCE], ['variant', VARIANT]]) {
     fs.writeFileSync(path.join(dir, NOTE_FILE), '{"outcome":"person"}\n');
     hook(tree, 'record-question-outcome.mjs', { hook_event_name: 'PostToolUseFailure', tool_name: 'ask_user', tool_input: CALL, cwd: root, error: 'boom' });
     assert.equal(noteIn(dir).outcome, 'none', 'a failure event with an error and no result');
+  });
+
+  test(`${OUTCOME} (${label}): another tool's failed call after a person's two answers leaves their note; a failed question still writes none`, t => {
+    // The payloads Copilot sent: one question call asking two questions, answered in
+    // the person's own words, then a failed patch the host ran this hook for too.
+    const root = outcomeRoot(t);
+    const dir = outcomeRun(root, '2026-11-03-a', { call: BATCHED });
+    const answered = hook(tree, 'record-question-outcome.mjs', {
+      sessionId: 's1', cwd: root, toolCallId: 'call_1', toolName: 'ask_user', toolArgs: BATCHED,
+      toolResult: { resultType: 'success', textResultForLlm: BATCHED_ANSWER },
+    });
+    assert.equal(answered.code, 0);
+    const person = noteIn(dir);
+    assert.equal(person.outcome, 'person');
+    assert.deepEqual(person.questions, ['choice-which-columns-should-the-fd6120c6', 'empty-queue-export']);
+    assert.deepEqual(person.typed, ['choice-which-columns-should-the-fd6120c6', 'empty-queue-export']);
+    for (const failed of [
+      { toolName: 'apply_patch', toolArgs: '*** Begin Patch\n*** Update File: analysis/gap-analysis.md\n@@\n-- Your choice: Which columns?\n*** End Patch\n', error: 'Failed to find expected lines' },
+      { toolName: 'apply_patch', toolArgs: '*** Begin Patch\n*** Delete File: .state-patch.json\n*** End Patch\n', error: 'File to delete does not exist' },
+      { tool_name: 'bash', tool_input: { command: 'ls' }, hook_event_name: 'PostToolUse', tool_result: { result_type: 'success', text_result_for_llm: 'a.md' } },
+    ]) {
+      const other = hook(tree, 'record-question-outcome.mjs', { sessionId: 's1', cwd: root, toolCallId: 'custom_call_2', ...failed });
+      assert.deepEqual([other.code, other.stdout], [0, '']);
+      assert.deepEqual(noteIn(dir), person, JSON.stringify(failed).slice(0, 60));
+    }
+    hook(tree, 'record-question-outcome.mjs', { hook_event_name: 'PostToolUseFailure', tool_name: 'ask_user', tool_input: BATCHED, cwd: root, error: 'boom' });
+    assert.equal(noteIn(dir).outcome, 'none', 'a failed question call is still nobody\'s answer');
+    outcome(tree, root, BATCHED, 'The user is not available to respond and will review your work later. Work autonomously.');
+    assert.equal(noteIn(dir).outcome, 'host', 'the host answering is still recorded as the host');
   });
 
   test(`${OUTCOME} (${label}): an empty answer is never a person's; a property left empty is neither answered nor listed`, t => {

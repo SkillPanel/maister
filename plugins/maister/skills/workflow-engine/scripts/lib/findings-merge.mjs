@@ -68,13 +68,23 @@
  *                 test suite's finding for it was set aside on that ground.
  *   re-check      a reviewer's answer per issue resolves it or keeps it open;
  *                 its new findings count only inside the fix diff, and the
- *                 rest go to `out_of_scope`, reported and never counted. A
+ *                 rest go to `out_of_scope`, reported and never counted. The
+ *                 test suite is never held to the diff: a failing test counts
+ *                 in the cycle it fails, wherever it sits, unless the base
+ *                 fails it the same way, and the same failure keeps its id. A
  *                 new finding never takes the id of an issue re-checked in
  *                 the same cycle: those were answered apart. In a
  *                 tests-only re-check, an issue nobody answered is resolved by
  *                 a passing suite, or one whose every failure the base has
  *                 too; under a re-check of the reviews it stays
  *                 open, with a note saying its reviewer did not answer.
+ *
+ *   carried       the reviewers' operational findings no other route hands
+ *                 to the gate — open at info, or set aside as outside the
+ *                 change or the fix diff — are listed as `carried_risks`
+ *                 (`carriedRisks`), which the verification step records as
+ *                 open risks, so its checkpoint never reads "no open risks"
+ *                 over a reviewer's open concern.
  *
  * A file or a finding it cannot use is a warning and is skipped; a severity
  * outside `critical|warning|info` is mapped (`high` → warning, `blocker` →
@@ -162,6 +172,9 @@ const SPEC = 'spec';
 /** The reason a finding the base fails the same way is set aside under. */
 const ON_BASE = 'fails on the base too';
 
+/** The reason a re-check's new finding outside the fix diff is set aside under. */
+const OUTSIDE_FIX = 'outside the fix diff';
+
 export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
   const warnings = [];
   const run = runDirOf({ state, taskPath });
@@ -199,12 +212,16 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
         }
         answers.set(answer.id, [...(answers.get(answer.id) ?? []), { reviewer: stem, ...answer }]);
       }
+      // A failing test is the suite's whole run, never a review of the fix:
+      // it counts in the cycle it fails wherever it sits, unless the base
+      // fails it the same way, and it keeps the id of the same failure before.
+      const suite = stem === TEST_SUITE;
       for (const raw of listOf(doc.new ?? doc.findings)) {
         const finding = findingOf(raw, stem, warnings);
         if (finding === null) continue;
-        if (fix !== null && !insideFix(finding.location, fix)) outOfScope.push({ reviewer: stem, ...raw, severity: finding.severity, reason: 'outside the fix diff' });
+        if (!suite && fix !== null && !insideFix(finding.location, fix)) outOfScope.push({ reviewer: stem, ...raw, severity: finding.severity, reason: OUTSIDE_FIX });
         else if (setAside(finding)) outOfScope.push({ reviewer: stem, ...raw, severity: finding.severity, reason: setAside(finding) });
-        else reported.push({ ...finding, recheck_new: true });
+        else reported.push(suite ? finding : { ...finding, recheck_new: true });
       }
       continue;
     }
@@ -303,7 +320,8 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
   if (!requirements.ok) return requirements;
   const counts = countsOf(findings, outOfScope);
   const split = failures === null ? null : { introduced: failures.introduced, on_base: failures.on_base };
-  const document = { cycle: number, mode, findings, out_of_scope: outOfScope, counts, failures: split,
+  const carried = carriedRisks(findings, outOfScope);
+  const document = { cycle: number, mode, findings, out_of_scope: outOfScope, counts, failures: split, carried_risks: carried,
     ...(requirements.list === null ? {} : { requirement_results: requirements.list }) };
   fs.mkdirSync(dir, { recursive: true });
   writeJson(path.join(dir, MERGED_FILE(number)), document);
@@ -314,7 +332,7 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
   const suiteRun = suiteRunOf(tests);
   const suiteRule = suiteRun === 'scoped_by_rule' ? suiteRuleOf(tests) : null;
   if (state !== null) recordIssues(state, issuesFound, suiteRun, suiteRule, requirements, number, warnings);
-  return { ok: true, file, cycle: number, mode, counts, failures: split, issues_found: issuesFound, suite_run: suiteRun, suite_rule: suiteRule,
+  return { ok: true, file, cycle: number, mode, counts, failures: split, carried_risks: carried, issues_found: issuesFound, suite_run: suiteRun, suite_rule: suiteRule,
     requirement_results: requirements.list, errors: [], warnings };
 }
 
@@ -744,6 +762,42 @@ function countsOf(findings, outOfScope) {
     not_reported: open.filter(finding => finding.not_reported === true).length,
     out_of_scope: outOfScope.length,
   };
+}
+
+/** The categories of a reviewer's finding about how the change runs where it is deployed. */
+const OPERATIONAL = new Set(['resilience', 'security']);
+
+/**
+ * The reviewers' operational findings no other route hands to the gate, which
+ * the verification step lists among its open risks: each finding of category
+ * `resilience` or `security` by a reviewer other than the test suite that is
+ * still open at `info` — a warning or critical one left open is handed to the
+ * gate as an issue already — or set aside as outside the change or the fix
+ * diff. A finding the base fails the same way is not one: it is no risk the
+ * change brings. Each is `{id, reviewer, severity, category, title, location,
+ * suggestion, set_aside}`, `id` the issue number of an open one and null for
+ * one set aside, `set_aside` the reason it was set aside or null.
+ */
+function carriedRisks(findings, outOfScope) {
+  const entry = (raw, reviewer, id, setAside) => ({
+    id,
+    reviewer,
+    severity: raw.severity,
+    category: raw.category,
+    title: typeof raw.title === 'string' ? raw.title.trim() : '',
+    location: isPlainObject(raw.location) && typeof raw.location.path === 'string' ? raw.location : null,
+    suggestion: typeof raw.suggestion === 'string' ? raw.suggestion : '',
+    set_aside: setAside,
+  });
+  const open = findings.flatMap(finding => {
+    if (finding.status === 'resolved' || finding.severity !== 'info' || !OPERATIONAL.has(finding.category)) return [];
+    const reviewer = listOf(finding.sources).map(source => source?.reviewer).find(name => name && name !== TEST_SUITE);
+    return reviewer ? [entry(finding, reviewer, finding.id, null)] : [];
+  });
+  const aside = outOfScope
+    .filter(each => each.reviewer !== TEST_SUITE && each.reason !== ON_BASE && OPERATIONAL.has(each.category) && typeof each.title === 'string' && each.title.trim() !== '')
+    .map(each => entry(each, each.reviewer, null, each.reason));
+  return [...open, ...aside];
 }
 
 /** `issues_found` as the state contract shapes it (`references/writing-state.md` § *The verification block*), in id order. */

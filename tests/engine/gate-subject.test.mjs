@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE_DIR, freeze, scratch, verb, delegating, write as writeState } from '../helpers.mjs';
-import { SUBJECT_KINDS, subjectOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-subject.mjs';
+import { SUBJECT_KINDS, subjectByRef, subjectOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-subject.mjs';
 
 // A built-in step that declares delegates completes only with them listed;
 // every write here sends them as a session that dispatched them would.
@@ -58,13 +58,32 @@ test('subject: the specification gate names the specification, and the request c
   assert.equal(Object.hasOwn(request, 'subject'), false, 'the request\'s own keys are unchanged');
 });
 
-test('subject: a gate whose stretch declares no subject key carries no subject', t => {
+test('subject: a gate whose stretch declares no subject key takes the document its definition names', t => {
   const run = scratch(t);
   walkTo(run, DEVELOPMENT, 'gap-approval', 'gap-analysis', {
     'gap-analysis': { status: 'completed', values: { has_reproducible_defect: false, mockups_needed: false, risk_level: 'low' } },
   });
   onDisk(run, 'analysis/gap-analysis.md');
-  assert.equal(Object.hasOwn(gateBrief(run, 'gap-approval', '--checkpoint'), 'subject'), false);
+  const checkpoint = gateBrief(run, 'gap-approval', '--checkpoint');
+  assert.deepEqual(checkpoint.subject, { path: 'analysis/gap-analysis.md', kind: 'report' },
+    'the entry under display.subjects names it; its key has no kind, so it reads as a report');
+  assert.equal(Object.hasOwn(checkpoint.subject, 'key'), false, 'no key field reaches the checkpoint');
+  assert.deepEqual(gateBrief(run, 'gap-approval', '--request').context.checkpoint.subject, checkpoint.subject);
+});
+
+test('subject: a pick of a key with no kind reads as a report; a pick of a known key takes its kind', t => {
+  const run = scratch(t);
+  onDisk(run, 'analysis/gap-analysis.md');
+  onDisk(run, 'implementation/spec.md');
+  const byId = new Map([
+    ['gap-analysis', { outputs: { artifacts: { gap: 'analysis/gap-analysis.md' } } }],
+    ['specification', { outputs: { artifacts: { spec: 'implementation/spec.md' } } }],
+  ]);
+  const ids = ['gap-analysis', 'specification'];
+  assert.deepEqual(subjectByRef({ ref: 'gap-analysis.gap', ids, byId, runDir: run.dir }),
+    { path: 'analysis/gap-analysis.md', kind: 'report', node: 'gap-analysis' });
+  assert.deepEqual(subjectByRef({ ref: 'specification.spec', ids, byId, runDir: run.dir }),
+    { path: 'implementation/spec.md', kind: 'specification', node: 'specification' });
 });
 
 test('subject: a declared subject that is not on disk is no subject', t => {

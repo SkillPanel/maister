@@ -168,3 +168,10 @@ test('a requirement id may put one hyphen between its letters and its number, an
     assert.deepEqual(serving(list).map(each => each.expected), [SERVES], `${list} is refused`);
   }
 });
+
+test('an id may carry several letter groups, each followed by a hyphen; a doubled, empty or leading hyphen is refused', () => {
+  for (const id of ['R-MED-1', 'R-MED-2.1', 'NFR-UI-3']) assert.ok(ID.test(id), `${id} is an id`);
+  for (const id of ['R-MED--1', 'R--MED-1', 'R-MED-', '-R-MED-1']) assert.ok(!ID.test(id), `${id} is not an id`);
+  for (const id of ['FR1', 'FR-1', '3', 'R2.1']) assert.ok(ID.test(id), `${id} stays an id`);
+  for (const id of ['ABCD-1', 'FR-1-2']) assert.ok(!ID.test(id), `${id} stays refused`);
+});

@@ -60,6 +60,39 @@ test('autopilot (variant): an in-step answer made after the question tool found 
   assert.equal(Object.hasOwn(stored, 'answered_by'), false, 'no person is named for a host answer');
 });
 
+test('autopilot (variant): two questions a person answered in one call stay the person\'s when another tool\'s failed call follows', t => {
+  // As a session did it: one question call asking two questions, the person's own
+  // words, a failed patch the host ran the after-question hook for, then the write.
+  const runDir = scratch(t);
+  freeze(runDir);
+  reach(runDir, { nodes: { analysis: { status: 'running' } } });
+  const columns = 'choice-which-columns-should-the-fd6120c6';
+  const call = {
+    message: 'Answer all 2 to continue.\nAnalysis: 2 questions to answer',
+    requestedSchema: { type: 'object', properties: {
+      [columns]: { type: 'string', title: 'CSV columns', oneOf: [{ const: 'book-details', title: 'Title, author, pages, and status (Recommended)' }, { const: 'include-id', title: 'Those four columns plus book ID' }] },
+      'empty-queue-export': { type: 'string', title: 'Empty list', oneOf: [{ const: 'unavailable', title: 'Keep it visible but unavailable (Recommended)' }, { const: 'headers-only', title: 'Allow a download with headers only' }] },
+    }, required: [columns, 'empty-queue-export'] },
+  };
+  fs.writeFileSync(path.join(runDir.dir, '.ask.used.json'), JSON.stringify(call));
+  const hookScript = path.join(variantRoot(), 'hooks/record-question-outcome.mjs');
+  const fire = payload => spawnSync(process.execPath, [hookScript], { input: JSON.stringify({ sessionId: 's1', cwd: runDir.root, ...payload }), encoding: 'utf8' });
+  fire({ toolName: 'ask_user', toolArgs: call, toolResult: { resultType: 'success', textResultForLlm: `User responded: ${columns}=Title, author, page count and status; no internal id., empty-queue-export=Leave the button greyed out and say there is nothing to export.` } });
+  fire({ toolName: 'apply_patch', toolArgs: '*** Begin Patch\n*** Delete File: .state-patch.json\n*** End Patch\n', error: 'File to delete does not exist' });
+  const result = run(variantEngine(), ['write-state', `--state=${runDir.state}`], {
+    node_summaries: { analysis: { decisions: [
+      { decision: 'Title, author, page count and status, no id', by: 'operator', question_id: columns, question: 'Which columns should the CSV include?', answer: 'Title, author, page count and status; no internal id.', recommended: 'Title, author, pages, and status' },
+      { decision: 'The button stays visible and disabled', by: 'operator', question_id: 'empty-queue-export', question: 'What should happen when there are no books to export?', answer: 'Leave the button greyed out and say there is nothing to export.', recommended: 'Keep it visible but unavailable' },
+    ] } },
+  });
+  assert.equal(result.code, 0, result.stderr);
+  for (const stored of readState(runDir).node_summaries.analysis.decisions) {
+    assert.equal(stored.by, 'operator', stored.question_id);
+    assert.equal(stored.answered_by, OPERATOR, stored.question_id);
+    assert.deepEqual(stored.actor, { kind: 'person', id: OPERATOR }, stored.question_id);
+  }
+});
+
 test('autopilot: a person\'s answer in the Copilot build, and every answer in the Claude Code build, is recorded as today', t => {
   const person = atCheckpoint(t);
   note(person.dir, 'person');

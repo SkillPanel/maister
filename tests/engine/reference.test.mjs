@@ -561,7 +561,7 @@ test('the write table\'s opening count equals the writer\'s codes with a row', (
     for (const [, code] of line.split('|')[1].matchAll(/`([a-z0-9]+(?:-[a-z0-9]+)+)`/g)) named.add(code);
   }
   // Raised before the writer runs, or by gate-request alone: the opening sentence names them apart.
-  const apart = ['edition-collision', 'gate-request-unavailable', 'gate-request-invalid', 'gate-request-exists', 'gate-request-pending'];
+  const apart = ['edition-collision', 'gate-request-unavailable', 'gate-answer-unavailable', 'gate-request-invalid', 'gate-request-exists', 'gate-request-pending'];
   for (const code of apart) assert.ok(named.has(code), code);
   const words = ['forty', 'forty-one', 'forty-two', 'forty-three', 'forty-four', 'forty-five', 'forty-six', 'forty-seven', 'forty-eight', 'forty-nine', 'fifty', 'fifty-one', 'fifty-two', 'fifty-three', 'fifty-four', 'fifty-five', 'fifty-six', 'fifty-seven', 'fifty-eight', 'fifty-nine', 'sixty'];
   const written = /The writer has\s+([a-z-]+),/.exec(body);

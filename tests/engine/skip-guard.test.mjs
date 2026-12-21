@@ -83,7 +83,7 @@ test('a pure confirmation does not warn, a negated operand is in scope, and a se
 
 test('the brief keeps such a gate on the path: its Next line names it although its guard reads false', t => {
   const { run } = reviewed(t);
-  const result = verb(['gate-brief', `--state=${run.state}`, '--node=review-approval', '--oneline']);
+  const result = verb(['gate-brief', `--state=${run.state}`, '--node=review-approval']);
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stdout, /Next: Findings approval/);
   assert.doesNotMatch(result.stdout, /skipped: Findings approval/);

@@ -796,7 +796,10 @@ test('problem-approval: five options with their labels and header, each continue
   assert.equal(rich.header, 'Scope');
   assert.match(rich.brief, /^Next \(a design brief\): Brainstorm alternatives$/m);
   assert.match(rich.brief, /^Next \(a brief with a feature specification\): Brainstorm alternatives$/m);
-  assert.match(brief(run, 'problem-approval', '--oneline'), /Next \(brief-with-screens\): Brainstorm alternatives · Next \(brief-with-spec\): Brainstorm alternatives/);
+  // The driven summary carries no Next line; each continue's walk stays on its option in the checkpoint.
+  assert.doesNotMatch(brief(run, 'problem-approval', '--oneline'), /Next/);
+  const walks = checkpointOf(run, 'problem-approval').options.filter(option => option.next).map(option => [option.id, option.next.title]);
+  assert.deepEqual(walks, [['brief-with-screens', 'Brainstorm alternatives'], ['brief-with-spec', 'Brainstorm alternatives']]);
 
   // The problem's own `recommends` marks its option, against the most-steps default.
   const marked = rich.options.filter(option => option.label.endsWith('(Recommended)')).map(option => option.id);
@@ -943,7 +946,8 @@ test('brief-approval: change-screens-and-brief reopens the rule cards with the m
   // Skipped: the stretch is reset whole, and the false guard skips it again on the way.
   const skipped = atBriefApproval(t);
   const screensOnly = brief(skipped, 'brief-approval', '--picker=rich').options.find(option => option.id === 'change-screens-and-brief');
-  assert.match(screensOnly.description, /^Re-runs Decide the rules no picture shows, Final screens and Product brief and delivery scope with your note/);
+  assert.equal(screensOnly.description, 'Sends the screens and the brief back with your note, then asks you again.');
+  assert.deepEqual(screensOnly.reruns.map(each => each.node), ['convergence', 'screens', 'brief'], 'the skipped specification is no re-run of its own');
   const reset = revise(skipped, 'brief-approval', 'change-screens-and-brief', 'Add the guest view');
   assert.equal(reset.code, 0, reset.stderr);
   assert.match(reset.stdout, REVISED('brief-approval', 'convergence', stretch));
@@ -964,7 +968,8 @@ test('brief-approval: change-screens-and-brief reopens the rule cards with the m
   // Written: the guard reads true, so the screens wait for the specification again.
   const written = atBriefApproval(t, { outcome: 'brief-with-spec' });
   const allThree = brief(written, 'brief-approval', '--picker=rich').options.find(option => option.id === 'change-screens-and-brief');
-  assert.match(allThree.description, /^Re-runs Decide the rules no picture shows, Feature specification, Final screens and Product brief and delivery scope with your note/);
+  assert.equal(allThree.description, 'Sends the screens and the brief back with your note, then asks you again.');
+  assert.deepEqual(allThree.reruns.map(each => each.node), ['convergence', 'specification', 'screens', 'brief']);
   const again = revise(written, 'brief-approval', 'change-screens-and-brief', 'Add the guest view');
   assert.equal(again.code, 0, again.stderr);
   assert.match(again.stdout, REVISED('brief-approval', 'convergence', stretch));
@@ -975,7 +980,7 @@ test('brief-approval: change-screens-and-brief reopens the rule cards with the m
   for (const id of ['specification', 'screens', 'brief']) assert.equal(statusOf(written, id), 'completed', id);
 });
 
-test('brief-approval: its labels and header, the review naming the delivery scope it approves and the mockups folder, and change-brief re-runs the brief alone', t => {
+test('brief-approval: its labels and header, the review naming the brief it approves first and the screens beside it, and change-brief re-runs the brief alone', t => {
   const run = atBriefApproval(t);
   for (const file of ['outputs/product-brief.md', 'analysis/mockups/index.html']) {
     fs.mkdirSync(path.dirname(path.join(run.dir, file)), { recursive: true });
@@ -991,9 +996,19 @@ test('brief-approval: its labels and header, the review naming the delivery scop
   assert.equal(rich.header, 'Brief');
   const review = rich.brief.split('\n').find(line => line.startsWith('Review:'));
   assert.ok(review, rich.brief);
-  // The scope the closing write checked leads the review: it is the gate's subject.
-  assert.match(review, /outputs\/delivery-scope\.yml/);
-  assert.match(review, /analysis\/mockups\//);
+  // The brief leads the review: the definition names it the gate's subject. The
+  // screens the gate needs beside the brief follow it, so the line names both
+  // things the question asks to approve within the cap of three.
+  assert.match(review, /^Review: \S*outputs\/product-brief\.md, \S*analysis\/mockups\/, /);
+  assert.equal(checkpointOf(run, 'brief-approval').subject.path, 'outputs/product-brief.md');
+  // A driver still reads the delivery scope the brief step wrote from the
+  // request's artifacts, though the Review line has no room left for it.
+  assert.doesNotMatch(review, /delivery-scope\.yml/);
+  const request = verb(['gate-brief', `--state=${run.state}`, '--node=brief-approval', '--request']);
+  assert.equal(request.code, 0, request.stderr);
+  const { artifacts } = JSON.parse(request.stdout).context;
+  assert.deepEqual(artifacts.slice(0, 2), ['outputs/product-brief.md', 'analysis/mockups/']);
+  assert.ok(artifacts.includes('outputs/delivery-scope.yml'), artifacts.join(', '));
 
   const result = revise(run, 'brief-approval', 'change-brief', 'Tighten the scope section');
   assert.equal(result.code, 0, result.stderr);

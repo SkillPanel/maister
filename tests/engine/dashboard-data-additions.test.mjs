@@ -231,3 +231,89 @@ test('a checkpoint answered with picks: its card says what was answered, and a r
   const ended = verb(['run-complete', `--state=${run.state}`]);
   assert.match(ended.stdout, /^run stopped: review-approval - abandon$/m, ended.stderr);
 });
+
+// A driver's request that waits is a waiting checkpoint too, read from the
+// pending marker and the request file, so the dashboard and the gate index
+// never disagree.
+
+const PENDING = { node: 'approval', request: 'gates/approval.request.yml', since: '2026-01-05T09:00:00Z' };
+
+function request(run, node, { kind = 'gate', question = 'Brief ready. Continue?', answer = 'null', artifacts = ['analysis/product-brief.md', 'analysis/notes.md'] } = {}) {
+  put(run, `gates/${node}.request.yml`, [
+    'version: 1', `node: ${node}`, `kind: ${kind}`, `question: "${question}"`,
+    'context:', '  summary: "Briefed."', `  artifacts: [${artifacts.join(', ')}]`,
+    'options:', '  - {id: approve, label: "Approve", effect: continue}', `answer: ${answer}`, '',
+  ].join('\n'));
+}
+
+test('waiting: a driver\'s open request under the pending marker projects the waiting checkpoint with its definition title', t => {
+  const run = menuRun(t);
+  request(run, 'approval');
+  write(run, { orchestrator: { gate_pending: PENDING } });
+  assert.deepEqual(readDashboard(run).waiting, {
+    node: 'approval', title: 'Approve the brief', question: 'Brief ready. Continue?', since: '2026-01-05T09:00:00Z',
+    read_first: [{ path: 'analysis/product-brief.md', href: 'analysis/product-brief.html' }, { path: 'analysis/notes.md', href: null }],
+  });
+  // The answer lands in the request: the checkpoint no longer waits.
+  request(run, 'approval', { answer: '{option: approve, answered_by: operator, at: "2026-01-05T09:05:00Z"}' });
+  write(run, {});
+  assert.equal(Object.hasOwn(readDashboard(run), 'waiting'), false, 'an answered request gives no waiting');
+  // The write that clears the marker writes no waiting.
+  write(run, { orchestrator: { gate_pending: null } });
+  assert.equal(Object.hasOwn(readDashboard(run), 'waiting'), false);
+});
+
+test('waiting: with no definition title the record names the question; a question request gives none', t => {
+  const run = choiceRun(t);
+  request(run, 'review-approval', { question: 'Review complete. Publish the draft?', artifacts: [] });
+  write(run, { orchestrator: { gate_pending: { ...PENDING, node: 'review-approval', request: 'gates/review-approval.request.yml' } } });
+  const { waiting } = readDashboard(run);
+  assert.equal(waiting.title, 'Review complete. Publish the draft?', 'the question, never the node id');
+  assert.deepEqual(waiting.read_first, []);
+
+  const asked = menuRun(t);
+  request(asked, 'approval', { kind: 'question' });
+  write(asked, { orchestrator: { gate_pending: PENDING } });
+  assert.equal(Object.hasOwn(readDashboard(asked), 'waiting'), false, 'a request of kind question is no waiting checkpoint');
+});
+
+test('waiting: the panel path titles the checkpoint by its definition title, never the panel header', t => {
+  const run = menuRun(t);
+  assert.equal(verb(['gate-brief', `--state=${run.state}`, '--node=approval']).code, 0);
+  assert.equal(readDashboard(run).waiting.title, 'Approve the brief');
+});
+
+// The attempts a revise kept, read from `gates/attempts/` onto the gate's phase.
+
+test('attempts: a gate with kept copies lists them in attempt order; a gate with none carries no key', t => {
+  const run = menuRun(t);
+  put(run, 'gates/attempts/approval.1.request.txt', 'version: 1\n');
+  put(run, 'gates/attempts/approval.1.brief.explainer.html', '<!DOCTYPE html>\n');
+  put(run, 'gates/attempts/approval.10.brief.explainer.html', '<!DOCTYPE html>\n');
+  put(run, 'gates/attempts/approval.2.brief.explainer.html', '<!DOCTYPE html>\n');
+  put(run, 'gates/attempts/approval.2.unknown.explainer.html', '<!DOCTYPE html>\n');
+  put(run, 'gates/attempts/notes.txt', 'not a copy\n');
+  write(run, {});
+  const phases = readDashboard(run).phases;
+  const explainer = (n, step = 'brief', name = 'Explainer') => ({ href: `gates/attempts/approval.${n}.${step}.explainer.html`, name });
+  assert.deepEqual(phases.find(phase => phase.id === 'approval').attempts, [
+    { attempt: 1, request: 'gates/attempts/approval.1.request.txt', explainers: [explainer(1)] },
+    { attempt: 2, request: null, explainers: [explainer(2), explainer(2, 'unknown')] },
+    { attempt: 10, request: null, explainers: [explainer(10)] },
+  ]);
+  for (const phase of phases.filter(each => each.id !== 'approval')) assert.equal(Object.hasOwn(phase, 'attempts'), false, phase.id);
+  // No copy is read as a live request: the gate card and the index name none.
+  assert.equal(phases.find(phase => phase.id === 'approval').gate, null);
+  assert.doesNotMatch(fs.readFileSync(path.join(run.dir, 'gates', 'index.yml'), 'utf8'), /attempts|request\.txt/);
+});
+
+test('attempts: the closing checkpoint\'s kept copies go beside the phases, on no phase; none carries no key', t => {
+  const run = menuRun(t);
+  write(run, {});
+  assert.equal(Object.hasOwn(readDashboard(run), 'closing_attempts'), false);
+  put(run, 'gates/attempts/held-approval.1.request.txt', 'version: 1\n');
+  write(run, {});
+  const data = readDashboard(run);
+  assert.deepEqual(data.closing_attempts, [{ attempt: 1, request: 'gates/attempts/held-approval.1.request.txt', explainers: [] }]);
+  for (const phase of data.phases) assert.equal(Object.hasOwn(phase, 'attempts'), false, phase.id);
+});

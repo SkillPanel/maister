@@ -133,7 +133,9 @@ function recommends(run, option, reason, at = {}) {
     assert.deepEqual(marks(shaped), wanted, picker);
     assert.equal(shaped.options.filter(each => /\(recommended\)/i.test(each.label)).length, wanted.length, picker);
   }
-  assert.match(brief(run, ['--oneline'], at), new RegExp(`Recommended: ${option ?? 'none'}( |$)`, 'm'));
+  // The driven summary names no recommendation: the request carries it, on its options and its checkpoint.
+  assert.doesNotMatch(brief(run, ['--oneline'], at), /Recommended/);
+  assert.deepEqual(brief(run, ['--request'], at).context.checkpoint.recommended, { option, reason });
   return checkpoint;
 }
 

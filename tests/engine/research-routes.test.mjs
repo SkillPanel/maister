@@ -191,7 +191,7 @@ test('research routes: in an embedded run, finishing with the research ends the 
   const run = atFoundation(t, { inputs: { embedded: true } });
   const finish = checkpointOf(run, 'foundation-approval').options.find(option => option.id === 'finish-with-research');
   assert.equal(finish.next.end, true);
-  assert.equal(finish.consequence, 'Skips solution brainstorming, solution convergence and high-level design; finishes the run.');
+  assert.equal(finish.consequence, 'Accepts the report as the result; the run closes with it.');
   assert.equal(pickerOf(run, 'foundation-approval').options.find(option => option.id === 'finish-with-research').label, 'Finish the run');
 });
 

@@ -120,6 +120,7 @@ Taken without asking when the step it closes ended clean, recorded `by: workflow
 **`e2e-approval`** (kind `verification-approval`) asks: "E2E verification complete. Continue?"
 
 - `continue-past-e2e`: continue
+- `fix-browser-findings`: revise: sends the run back to `verification`
 - `revise-browser-checks`: revise: sends the run back to `e2e-verification`
 - `stop-development`: stop: ends the run
 
@@ -143,10 +144,10 @@ Artifact paths are relative to the run's task directory.
 | `specification` | `requirements`: `analysis/requirements.md`<br>`spec`: `implementation/spec.md`<br>`technical_clarifications`: `analysis/technical-clarifications.md` |  |
 | `spec-audit` | `audit`: `verification/spec-audit.md`<br>`explainer`: `implementation/spec-explainer.html` |  |
 | `planning` | `plan`: `implementation/implementation-plan.md`<br>`visual_coverage`: `implementation/visual-coverage.md` |  |
-| `implementation` | `work_log`: `implementation/work-log.md` |  |
+| `implementation` | `test_results`: `implementation/test-suite-results.md`<br>`work_log`: `implementation/work-log.md` |  |
 | `tdd-green` | `green_gate`: `implementation/tdd-green-gate.md` |  |
 | `verification-options` |  | `user_docs_enabled` (bool) |
-| `verification` | `report`: `verification/implementation-verification.md` |  |
+| `verification` | `report`: `verification/implementation-verification.md`<br>`test_results`: `verification/test-suite-results.md` |  |
 | `e2e-verification` | `e2e`: `verification/e2e-verification-report.md`<br>`fidelity`: `verification/visual-fidelity.md`<br>`screenshots`: `verification/screenshots` |  |
 | `user-docs` | `guide`: `documentation/user-guide.md` |  |
 | `finalization` | `explainer`: `verification/change-explainer.html` |  |
@@ -326,8 +327,8 @@ Artifact paths are relative to the run's task directory.
 | `specification` | `requirements`: `analysis/requirements.md`<br>`spec`: `implementation/spec.md` |  |
 | `spec-audit` | `audit`: `verification/spec-audit.md` |  |
 | `planning` | `plan`: `implementation/implementation-plan.md` |  |
-| `implementation` | `work_log`: `implementation/work-log.md` |  |
-| `verification` | `report`: `verification/implementation-verification.md` |  |
+| `implementation` | `test_results`: `implementation/test-suite-results.md`<br>`work_log`: `implementation/work-log.md` |  |
+| `verification` | `report`: `verification/implementation-verification.md`<br>`test_results`: `verification/test-suite-results.md` |  |
 | `finalization` | `explainer`: `verification/performance-explainer.html` |  |
 
 ### What a run hands back
@@ -423,8 +424,8 @@ Artifact paths are relative to the run's task directory.
 | `gap-analysis` | `target_state`: `analysis/target-state-plan.md` | `migration_type` (one of code, data, architecture, general) |
 | `specification` | `requirements`: `analysis/requirements.md`<br>`rollback_plan`: `analysis/rollback-plan.md`<br>`spec`: `implementation/spec.md` |  |
 | `planning` | `plan`: `implementation/implementation-plan.md` |  |
-| `execution` | `work_log`: `implementation/work-log.md` |  |
-| `verification` | `compatibility`: `verification/compatibility-test-results.md`<br>`report`: `verification/implementation-verification.md` | `issues_to_resolve` (bool) |
+| `execution` | `test_results`: `implementation/test-suite-results.md`<br>`work_log`: `implementation/work-log.md` |  |
+| `verification` | `compatibility`: `verification/compatibility-test-results.md`<br>`report`: `verification/implementation-verification.md`<br>`test_results`: `verification/test-suite-results.md` | `issues_to_resolve` (bool) |
 | `documentation` | `guide`: `documentation/migration-guide.md` |  |
 
 ### What a run hands back

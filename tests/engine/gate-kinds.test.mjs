@@ -154,7 +154,7 @@ test('an unknown display key is still refused, and the error lists every accepte
   const { definition } = project(t, ['gate_kind:', '  approve: plan-approval']);
   const { report } = validate(`--definition=${definition}`);
   const error = report.errors.find(each => each.path === 'display.gate_kind');
-  assert.match(error.message, /did you mean "gate_kinds"\? The accepted keys are icons, titles, option_labels, headers, part_asks, gate_kinds, main_result$/);
+  assert.match(error.message, /did you mean "gate_kinds"\? The accepted keys are icons, titles, option_labels, headers, part_asks, gate_kinds, main_result, option_outcomes, opening_checkpoints, subjects$/);
 });
 
 // ---------------------------------------------------------------------------

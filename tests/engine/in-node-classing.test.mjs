@@ -776,7 +776,8 @@ test('held: the plain and one-line briefs put the held choices first', t => {
 
   const oneline = gateBriefOf(run, 'review-approval', '--oneline');
   assert.equal(oneline.code, 0, oneline.stderr);
-  assert.match(oneline.stdout, /^Scoped the work\. · Held: needs your approval: signed-choice → signed-choice A — scoping · Risks: open: the layout may change · Decisions: run \(the run decides it alone\): quick-choice A — A is the safe pick\.; default \(needs advice\): asked-choice A · /);
+  assert.equal(oneline.stdout, 'Scoped the work. · Held: needs your approval: signed-choice → signed-choice A — scoping · Risks: open: the layout may change · Decisions: run (the run decides it alone): quick-choice A — A is the safe pick.; default (needs advice): asked-choice A\n',
+    'the driven summary ends with the closing text');
 });
 
 test('held: run-complete owes a gate a task guard skipped while a choice is held, and offers no record-skipped recovery', t => {
@@ -896,7 +897,7 @@ test('held: a forced gate whose work was skipped is briefed "Skipped." with the 
   assert.match(plain.stdout, /^Skipped\.\nHeld for your approval:\n- Which signed-choice\?: signed-choice A \(needs your approval\) — drafting\n/);
   // The step holding it is named on every surface, though the gate closes another stretch.
   assert.deepEqual(checkpoint.held.map(each => each.step), ['Drafting']);
-  assert.match(gateBriefOf(run, 'notes-approval', '--oneline').stdout, / · Held: needs your approval: signed-choice → signed-choice A — drafting · /);
+  assert.match(gateBriefOf(run, 'notes-approval', '--oneline').stdout, / · Held: needs your approval: signed-choice → signed-choice A — drafting$/m);
   const picked = JSON.parse(gateBriefOf(run, 'notes-approval', '--json', '--picker=rich').stdout);
   assert.match(picked.question, /^- Which signed-choice\?: signed-choice A — drafting$/m);
   assert.match(picked.more_details, /^- Which signed-choice\?: signed-choice A \(needs your approval\) — drafting$/m);
@@ -1326,8 +1327,9 @@ test('held-approval: every form carries the held list, the stretch, the end of t
 
   const oneline = heldBrief(run, '--oneline');
   assert.equal(oneline.code, 0, oneline.stderr);
-  assert.match(oneline.stdout, / · Held: needs your approval: choosing-choice → choosing-choice A — choosing; needs your approval: tidy-choice → tidy-choice A — tidy; needs your approval: closing-choice → closing-choice A — closing · /);
-  assert.match(oneline.stdout, / · Next: end of run · .*Recommended: continue · Run: /);
+  assert.match(oneline.stdout, / · Held: needs your approval: choosing-choice → choosing-choice A — choosing; needs your approval: tidy-choice → tidy-choice A — tidy; needs your approval: closing-choice → closing-choice A — closing$/m);
+  // The end of the run and the recommendation ride on the checkpoint (asserted above), not the driven summary.
+  assert.doesNotMatch(oneline.stdout, /Next: |Recommended: |Run: /);
 
   const request = JSON.parse(heldBrief(run, '--request').stdout);
   assert.equal(request.node, HELD_APPROVAL_ID);
@@ -1473,7 +1475,7 @@ test('held-approval: with a question held with no choice it offers no continue �
   assert.deepEqual(checkpoint.recommended, { option: 'revise-closing', reason: '"Which closing-choice?" has no choice yet: revise its step with the choice in your note' });
   assert.equal(checkpoint.options[0].suggestions[0].note, 'My choice for "Which closing-choice?" (closing-choice), to send as its recommended option when the step asks it again:');
   assert.match(heldBrief(run).stdout, /^- Which closing-choice\?: No choice yet — needs your decision \(needs your approval\) — closing$/m);
-  assert.match(heldBrief(run, '--oneline').stdout, / · Recommended: revise-closing · /);
+  assert.doesNotMatch(heldBrief(run, '--oneline').stdout, /Recommended/, 'the recommendation rides on the request\'s options, not the driven summary');
   const request = JSON.parse(heldBrief(run, '--request').stdout);
   assert.deepEqual(request.options.map(each => each.id), ['revise-closing', 'stop']);
   assert.deepEqual(JSON.parse(heldBrief(run, '--json', '--picker=rich').stdout).options.map(each => each.id), ['revise-closing', 'stop', 'more-details']);
@@ -1588,7 +1590,7 @@ test('held-approval: a second continue, after another choice is held, approves i
 test('held-approval: its continue says what it approves, as its label does', t => {
   const run = heldClosing(t, { owners: ['choosing', 'closing'] });
   const go = JSON.parse(heldBrief(run, '--checkpoint').stdout).options.find(option => option.id === 'continue');
-  assert.equal(go.consequence, 'Approves 2 held choices, then finishes the run.');
+  assert.equal(go.consequence, 'Approves this and finishes the run. Approves 2 held choices.');
   const rich = JSON.parse(heldBrief(run, '--json', '--picker=rich').stdout).options[0];
   assert.equal(rich.label, 'Approve and finish — approves 2 held choices (Recommended)');
   assert.equal(rich.description, go.consequence);
@@ -1995,7 +1997,7 @@ test('a revise names the held choice it rejects; one whose step it does not re-r
   // Control: with nothing held in its stretch, the revise says what it always said.
   const plain = reviewLoopHolding(t, ['side-note'], { chosen: true });
   const control = JSON.parse(gateBriefOf(plain, 'review-approval', '--checkpoint').stdout).options.find(option => option.id === 'send-back');
-  assert.match(control.consequence, /^Re-runs .* with your note, then asks this again\.$/);
+  assert.equal(control.consequence, 'Sends it back with your note, then asks you again.');
 });
 
 test('control: a checkpoint whose revises reach none of the steps holding a question with no choice is still preceded by held-approval', t => {
@@ -2162,15 +2164,16 @@ test('held revise: a checkpoint with no revise of its own offers one per step ho
   assert.equal(checkpoint.recommended.option, 'go-on');
   const second = checkpoint.options.find(each => each.id === 'revise-second');
   assert.equal(second.label, 'Revise second');
-  assert.match(second.consequence, /^Re-runs Second and Third with your note, then asks this again\. Rejects the held choice for "Which second-choice\?", which the step makes again\.$/);
+  assert.equal(second.consequence, 'Sends it back with your note, then asks you again. Rejects the held choice for "Which second-choice?", which the step makes again.');
+  assert.deepEqual(second.reruns.map(each => each.node), ['second', 'third'], 'what it re-runs stays on the option as data');
   assert.deepEqual(second.revision, { n: 1, max: 10 });
 
-  // The request carries them as revise options needing a note; the one-line brief lists them.
+  // The request carries them as revise options needing a note; the one-line brief names none of them.
   const request = JSON.parse(gateBriefOf(run, 'check', '--request').stdout);
   const offered = request.options.find(each => each.id === 'revise-second');
   assert.equal(offered.effect, 'revise');
   assert.equal(offered.note, true);
-  assert.match(gateBriefOf(run, 'check', '--oneline').stdout, / · revise: revise-second reruns=second revision=1\/10 · /);
+  assert.doesNotMatch(gateBriefOf(run, 'check', '--oneline').stdout, /revise: /);
   // The rich picker lists them in its four slots, More details then typed.
   const rich = JSON.parse(gateBriefOf(run, 'check', '--json', '--picker=rich').stdout);
   assert.deepEqual(rich.options.map(each => each.id), ['go-on', 'revise-first', 'revise-second', 'halt']);

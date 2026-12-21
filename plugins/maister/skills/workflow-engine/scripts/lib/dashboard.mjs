@@ -48,7 +48,7 @@ import { ICON_HINTS, delegationOf, labelOf as optionLabelOf, titleOf } from './d
 import * as items from './items.mjs';
 import { isChoicesAnswer, runChoices } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
-import { approvalKey, approvalsOf, frozenIds } from './question-triage.mjs';
+import { HELD_APPROVAL, approvalKey, approvalsOf, frozenIds } from './question-triage.mjs';
 import { GROUP_HEADING, duplicateGroups, groupAlternation, groupIdsIn, groupKey, groupValue } from './group-id.mjs';
 import { planGroupsOf, plannedWaves } from './planned-waves.mjs';
 
@@ -190,7 +190,10 @@ const CHARACTERISTIC_KEYS = [
  * `{runDir, root}`, absolute, that a summary's artifact paths are placed
  * against — without it the state's `orchestrator.task_path` names the folder.
  * `pages` is the run's pages in its order (`pagesOfRun` in `pages.mjs`), and
- * `waiting` the checkpoint that waits, given only where its panel was published.
+ * `waiting` the checkpoint that waits, given where a panel was published or a
+ * driver's request waits, and `attempts` maps a gate to the attempts its
+ * revises kept, `[{attempt, request, explainers}]` — the closing
+ * checkpoint's go to `closing_attempts`, for it is no phase.
  *
  * `generated` is the **first** top-level key: that is what hand-written files
  * already carried, and the cockpit
@@ -232,9 +235,21 @@ export function render(view, { now }) {
   // Additive: the run's pages in its order, for the documents card and the
   // pages menu; present whenever the caller lists them.
   if (Array.isArray(source.pages)) data.pages = source.pages;
-  // Additive, and only where a checkpoint's panel was just published: the
-  // checkpoint that waits for an answer. A state write's projection never
-  // carries it, so the write that records the answer clears it.
+  // Additive, and only on a gate whose revises kept an attempt: those
+  // attempts, in attempt order, on the gate's phase.
+  const attempts = isPlainObject(source.attempts) ? source.attempts : {};
+  for (const phase of data.phases) {
+    const kept = Object.hasOwn(attempts, phase.id) && Array.isArray(attempts[phase.id]) ? attempts[phase.id] : [];
+    if (kept.length) phase.attempts = kept;
+  }
+  // Additive, and only once a revise at the closing checkpoint kept an
+  // attempt: that checkpoint is no phase, so its attempts sit beside the
+  // phases, for the band that waits at it or ends the run.
+  const closing = Object.hasOwn(attempts, HELD_APPROVAL) && Array.isArray(attempts[HELD_APPROVAL]) ? attempts[HELD_APPROVAL] : [];
+  if (closing.length && !data.phases.some(phase => phase.id === HELD_APPROVAL)) data.closing_attempts = closing;
+  // Additive, and only while a checkpoint waits for an answer: where its panel
+  // was just published, or a driver's request waits under the pending marker.
+  // The write that records the answer clears it.
   if (isPlainObject(source.waiting)) data.waiting = source.waiting;
   return `window.MAISTER_DATA = ${JSON.stringify(data, null, 1)};\n`;
 }

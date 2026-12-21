@@ -191,7 +191,7 @@ test('gate builder: QUESTION_LINE.agy, one single-select question, the recommend
   assert.ok(question.options.every(option => !option.includes(' — ')), 'the consequence goes in the text, never the label');
   const text = question.question.split('\n');
   assert.ok(text.includes('Approve specification?'), 'the ask is in the text');
-  assert.match(text.find(line => line.startsWith('- Revise the specification: ')), /^- Revise the specification: Re-runs /);
+  assert.equal(text.find(line => line.startsWith('- Revise the specification: ')), '- Revise the specification: Sends the specification back with your note, then asks you again.');
   assert.ok(text.some(line => line.startsWith('- Continue to the implementation plan: ')));
   // One answer line an option, More details never recorded, Write-in mapped, User Skipped asked again.
   assert.match(lines.find(line => line.startsWith('answer "Continue to the implementation plan (Recommended)":')), /write-state --next: .*"option": "continue-to-planning"/);
@@ -486,7 +486,9 @@ test('direction gate: every row in the plain order, More details listed and unma
     'Calm list': 'choose-direction/calm', 'Bold board': 'choose-direction/bold', 'Split view': 'choose-direction/split',
     'Make Bold board clickable': 'make-clickable/bold', 'Stop here': 'stop-design', 'Show me other directions': 'more-directions',
   });
-  assert.match(question.question, /^- Make Bold board clickable: Re-runs sketches, then asks this again$/m);
+  // A drawing round's row reads the option's outcome, never the step it re-runs.
+  assert.match(question.question, /^- Make Bold board clickable: Sends it back with your note, then asks you again\.$/m);
+  assert.match(question.question, /^- Show me other directions: Sends it back, then asks you again\.$/m, 'the round that asks no note says so');
   const lines = agyAnswerLines(picker, { gate: DIRECTION_GATE, noteCall: id => `gate-brief --note=${id}`, details: 'gate-brief --details' });
   assert.match(lines.find(line => line.startsWith('answer "Make Bold board clickable":')), /gate-revise --option=make-clickable/);
   assert.match(lines.find(line => line.startsWith('answer Write-in:')), /any other words: a direction's name/);
@@ -509,7 +511,7 @@ test('direction gate: titles sharing the words before a dash stay whole, two row
   const picker = await directionPicker(retitled(directionRun(t, { count: 2 }), { calm: 'Inbox — one list', bold: 'Inbox — two panes' }));
   const [question] = picker.form.questions;
   assert.deepEqual(question.options, ['Inbox — one list (Recommended)', 'Inbox — two panes', 'Make Inbox — two panes clickable', 'Stop here', 'More details', 'Show me other directions']);
-  assert.match(question.question, /^- Inbox — two panes: Bold board as the whole screen\.$/m);
+  assert.match(question.question, /^- Inbox — two panes: Bold board as the whole screen\. 1 screen\.$/m);
   const { labels } = picker.labels.A1;
   assert.equal(labels['Inbox — one list'], 'choose-direction/calm');
   assert.equal(labels['Inbox — two panes'], 'choose-direction/bold');

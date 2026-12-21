@@ -83,7 +83,7 @@ test('with scripts off the gallery is a plain list: heading, note, the shell lin
   assert.match(plain, /<p>Inbox &lt;and&gt; settings<\/p>/, 'the note, escaped');
   assert.match(plain, /<a href="\.\.\/\.\.\/index\.html#v002">Open all versions<\/a>/);
   assert.doesNotMatch(plain, /<iframe\b|Previous version|\.\.\/v001\//, 'no frame, no preview, no previous version');
-  assert.doesNotMatch(plain, /<link\b|<style\b[^>]*\bsrc=|<img\b/, 'nothing loaded from outside');
+  assert.doesNotMatch(plain, /<link\b(?! rel="icon" href="data:,">)|<style\b[^>]*\bsrc=|<img\b/, 'nothing loaded from outside');
 
   const items = [...plain.matchAll(/<li>([\s\S]*?)<\/li>/g)].map(match => match[1]);
   assert.deepEqual(items, [
@@ -101,4 +101,11 @@ test('a written version\'s page stays its rendered scope, with no hand-over', t 
   assert.match(page, /<title>Written scope v001<\/title>/);
   assert.match(page, /<section id="in-scope">/);
   assert.deepEqual(scripts(page), []);
+});
+
+test('a gallery page loads nothing but its empty icon: a stylesheet link is refused, the icon line is not', () => {
+  const link = /<link\b(?! rel="icon" href="data:,">)/i;
+  assert.ok(link.test('<link rel="stylesheet" href="theme.css">'), 'another link is refused');
+  assert.ok(link.test('<link rel="icon" href="favicon.ico">'), 'an icon from a file is refused');
+  assert.ok(!link.test('<link rel="icon" href="data:,">'), 'the empty icon is allowed');
 });

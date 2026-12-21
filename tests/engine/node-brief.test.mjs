@@ -1952,3 +1952,162 @@ test('node-brief: a mark recorded with an @ before the name prints the name with
   assert.deepEqual(markLines(nodeBrief(run.state, 'convergence').stdout), ['mark: Bold board (bold) — written as text, marked by Ola']);
   assert.match(fs.readFileSync(run.state, 'utf8'), /answered_by: "?@Ola"?/, 'state keeps the name as recorded');
 });
+
+/** The `- answers:` line of a brief, parsed, or null when it prints none. */
+function answersOf(stdout) {
+  const line = stdout.split('\n').find(each => each.startsWith('- answers: '));
+  return line === undefined ? null : JSON.parse(line.slice('- answers: '.length));
+}
+
+test('node-brief: an explainer step lists the answers of the checkpoint it feeds, in picker order, with the options\' own outcomes', t => {
+  const dev = scratch(t);
+  freeze(dev, { definition: DEVELOPMENT, inputs: { task_description: 'Add a page' }, orchestrator: { options: { html_output: true } } });
+  const brief = nodeBrief(dev.state, 'spec-audit');
+  assert.equal(brief.code, 0, brief.stderr);
+  const answers = answersOf(brief.stdout);
+  assert.ok(Array.isArray(answers) && answers.length === 3, brief.stdout);
+  // The line follows the check_script line.
+  const lines = brief.stdout.split('\n');
+  assert.ok(lines.findIndex(line => line.startsWith('- answers: ')) === lines.findIndex(line => line.startsWith('- check_script: ')) + 1);
+  const gate = YAML_OPTIONS(DEVELOPMENT, 'specification-approval');
+  assert.deepEqual(Object.values(gate).map(option => (typeof option === 'string' ? option : option.effect)), ['continue', 'revise', 'stop']);
+  for (const each of answers) assert.ok(each.label !== '' && each.outcome !== '' && !/\n/.test(each.outcome), JSON.stringify(each));
+  assert.equal(new Set(answers.map(each => each.outcome)).size, 3, 'three different outcomes');
+
+  // A step that feeds no checkpoint prints none.
+  assert.equal(answersOf(nodeBrief(dev.state, 'finalization').stdout), null);
+});
+
+test('node-brief: a step feeding two checkpoints lists the answers of the one whose guard holds', t => {
+  const answersFor = findingsOnly => {
+    const research = scratch(t, { type: 'research' });
+    freeze(research, { definition: path.join(ENGINE_DIR, 'workflows', 'research.yml'), inputs: { question: 'A question', findings_only: findingsOnly } });
+    const brief = nodeBrief(research.state, 'research-foundation');
+    assert.equal(brief.code, 0, brief.stderr);
+    return answersOf(brief.stdout);
+  };
+  const findings = answersFor(true);
+  const foundation = answersFor(false);
+  assert.equal(findings.length, 3);
+  assert.equal(foundation.length, 5);
+  assert.deepEqual(foundation.map(each => each.label).slice(0, 3), ['Continue to brainstorming', 'Continue to the design, skip brainstorming', 'Continue']);
+});
+
+test('node-brief: an answer\'s label prints as the definition gives it, a bare Continue included', t => {
+  const research = scratch(t, { type: 'research' });
+  freeze(research, { definition: path.join(ENGINE_DIR, 'workflows', 'research.yml'), inputs: { question: 'A question', findings_only: true } });
+  const answers = answersOf(nodeBrief(research.state, 'research-foundation').stdout);
+  assert.equal(answers[0].label, 'Continue');
+});
+
+/** A definition whose one step writes an explainer and feeds the run's last checkpoint, which gives no outcome sentences. */
+function lastGateDefinition(t) {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'node-brief-last-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'last-gate.yml');
+  fs.writeFileSync(file, `name: last-gate
+version: 1
+nodes:
+  draft:
+    uses: direct:draft
+    needs: []
+    outputs:
+      artifacts:
+        draft: analysis/draft.md
+        explainer: analysis/draft-explainer.html
+  last-approval:
+    type: gate
+    needs: [draft]
+    ask: "Approve the draft?"
+    options:
+      approve-draft: continue
+      revise-draft: {effect: revise, reruns: draft}
+      stop-here: stop
+`);
+  fs.writeFileSync(path.join(dir, 'last-gate.md'), '# Last gate\n\n## draft\n\nWrite the draft.\n');
+  return file;
+}
+
+test('node-brief: the explainer\'s answers say what the checkpoint\'s own options say at the run\'s last gate and in a child run', t => {
+  const outcomesOf = (orchestrator = {}) => {
+    const run = scratch(t, { type: 'last-gate', name: '2026-12-21-last' });
+    freeze(run, { definition: lastGateDefinition(t), orchestrator: { options: { html_output: true }, ...orchestrator } });
+    const brief = nodeBrief(run.state, 'draft');
+    assert.equal(brief.code, 0, brief.stderr);
+    const answers = answersOf(brief.stdout);
+    assert.ok(Array.isArray(answers), brief.stdout);
+    return answers.map(each => each.outcome);
+  };
+  assert.deepEqual(outcomesOf(), ['Approves this and finishes the run.', 'Sends it back with your note, then asks you again.', 'Ends the run here.']);
+  const parent = { parent: { run: '.maister/tasks/development/2026-01-04-book-club', node: 'notes' } };
+  assert.deepEqual(outcomesOf(parent), [
+    'Approves this and ends this run; book club goes on.',
+    'Sends it back with your note, then asks you again.',
+    'Stops this run and book club; nothing further runs.',
+  ]);
+});
+
+/**
+ * A definition whose checkpoint needs two steps, the explainer's and another
+ * still pending when the explainer is briefed, and whose next step names that
+ * other step in its own needs again.
+ */
+function repeatedNeedDefinition(t) {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'node-brief-repeat-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'repeated-need.yml');
+  fs.writeFileSync(file, `name: repeated-need
+version: 1
+nodes:
+  draft:
+    uses: direct:draft
+    needs: []
+    outputs:
+      artifacts:
+        draft: analysis/draft.md
+        explainer: analysis/draft-explainer.html
+  notes:
+    uses: direct:notes
+    needs: []
+  draft-approval:
+    type: gate
+    needs: [draft, notes]
+    ask: "Approve the draft?"
+    options:
+      approve-draft: continue
+      revise-draft: {effect: revise, reruns: draft}
+      stop-here: stop
+  publish:
+    uses: direct:publish
+    needs: [draft-approval, notes]
+`);
+  fs.writeFileSync(path.join(dir, 'repeated-need.md'), '# Repeated need\n\n## draft\n\nWrite the draft.\n\n## notes\n\nWrite the notes.\n\n## publish\n\nPublish it.\n');
+  return file;
+}
+
+test('node-brief: the explainer\'s continue answer reads every step the checkpoint needs as done, as the checkpoint does', t => {
+  const run = scratch(t, { type: 'repeated-need', name: '2026-12-21-repeat' });
+  freeze(run, { definition: repeatedNeedDefinition(t), orchestrator: { options: { html_output: true } } });
+  const brief = nodeBrief(run.state, 'draft');
+  assert.equal(brief.code, 0, brief.stderr);
+  const answers = answersOf(brief.stdout);
+  assert.ok(Array.isArray(answers), brief.stdout);
+  write(run, { nodes: { draft: { status: 'completed' }, notes: { status: 'completed' } }, node_summaries: { draft: { summary: 'Drafted.' }, notes: { summary: 'Noted.' } } });
+  const asked = verb(['gate-brief', `--state=${run.state}`, '--node=draft-approval', '--ask', '--picker=rich']);
+  assert.equal(asked.code, 0, asked.stderr);
+  for (const each of answers) assert.ok(asked.stdout.includes(each.outcome), `${each.outcome}\n${asked.stdout}`);
+});
+
+/** The options of one gate in a built-in definition, as written. */
+function YAML_OPTIONS(file, gate) {
+  const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+  const at = lines.findIndex(line => line === `  ${gate}:`);
+  const start = lines.findIndex((line, index) => index > at && line.trim() === 'options:');
+  const options = {};
+  for (const line of lines.slice(start + 1)) {
+    const match = /^ {6}([a-z-]+):\s*(.*)$/.exec(line);
+    if (!match) break;
+    options[match[1]] = /effect: ([a-z]+)/.exec(match[2])?.[1] ?? match[2];
+  }
+  return options;
+}
