@@ -25,6 +25,18 @@
  * number is taken. `--recheck=tests-only|reviews` with `--fixed-issues` makes
  * a re-check cycle: the brief lists the issues being re-checked, from the
  * previous cycle's merged findings, and which reviewer owns each.
+ * `--recheck=fix` with `--fix-scope` is the re-check of a fix a later
+ * checkpoint sent back, keyed on the fix diff rather than on issue numbers:
+ * findings no reviewer numbered (what the browser checks found) are fixed
+ * too, so the spec conformance and code risk reviews (`FIX_RECHECK_REVIEWERS`)
+ * look at the fix diff whatever they own, `--fixed-issues` adding any
+ * numbered issue and its owner. A re-check that carries a scope — every
+ * `fix` one, or another kind given `--fix-scope` — falls back to a full
+ * cycle when the fix is large: its diff could not be measured, it changed a
+ * file outside the scope (the files named plus each fixed issue's), or its
+ * changed lines outside generated and data files pass `FIX_RECHECK_LINES`.
+ * The brief then carries `recheck_widened` and one
+ * `review-brief-recheck-widened` warning says why.
  * `--refresh` re-reads the cycle's test result into its existing brief and
  * touches nothing else: the test suite runs after the brief is built, with the
  * brief, and the reviews after it read its result.
@@ -116,7 +128,13 @@ export const MERGED_FILE = cycle => `findings-${cycle}.json`;
 export const TEST_FINDINGS = 'test-suite-findings.json';
 
 /** The two kinds of re-check: the tests alone, or the reviews that own the fixed issues. */
-export const RECHECK_KINDS = ['tests-only', 'reviews'];
+export const RECHECK_KINDS = ['tests-only', 'reviews', 'fix'];
+
+/** The reviews a `fix` re-check always sends: a fix of an unnumbered finding is checked against the spec and for what it can break. */
+export const FIX_RECHECK_REVIEWERS = ['spec-conformance', 'code-risk'];
+
+/** Changed lines in a fix's diff, generated and data files aside, past which a scoped re-check becomes a full cycle. */
+export const FIX_RECHECK_LINES = 300;
 
 /** The reviewers' contract, relative to the plugin root. */
 const CONTRACT = 'skills/implementation-verifier/references/review-findings.md';
@@ -146,7 +164,7 @@ const DOCUMENTS = {
 /**
  * Build, or with `refresh` update, the brief of one cycle.
  */
-export function reviewBrief({ state = null, taskPath = null, base = null, cycle = null, recheck = null, fixedIssues = [], refresh = false, pluginRoot }) {
+export function reviewBrief({ state = null, taskPath = null, base = null, cycle = null, recheck = null, fixedIssues = [], fixScope = [], refresh = false, pluginRoot }) {
   const warnings = [];
   const run = runOf({ state, taskPath });
   if (!run.ok) return run;
@@ -238,6 +256,7 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
     profile: null,
   };
 
+  let fixEntries = null;
   const taken = snapshot(repo, baseSha, { fallback: path.join(dir, SNAPSHOT_OBJECTS) });
   if (!taken.ok) {
     warnings.push(`review-brief-snapshot: ${taken.error}; the brief is written without its diff parts (changed, diffstat, fix)`);
@@ -247,9 +266,18 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
     const objects = taken.objects ?? objectsOf(isPlainObject(previous) ? previous : null);
     if (objects !== null) brief = besideSnapshot(brief, objects);
     diffParts(brief, repo, dirty, warnings, objects);
-    if (movedFrom === null) fixParts(brief, repo, number, previous, warnings, objects);
+    if (movedFrom === null) fixEntries = fixParts(brief, repo, number, previous, warnings, objects);
   }
-  if (recheck !== null) brief.recheck = recheckOf(dir, number, recheck, fixedIssues, warnings);
+  if (recheck !== null) {
+    brief.recheck = recheckOf(dir, number, recheck, fixedIssues, warnings, fixScope);
+    const widened = Array.isArray(brief.recheck.scope) ? widenedOf(brief.recheck, brief.fix, fixEntries, repo) : null;
+    if (widened !== null) {
+      warnings.push(`review-brief-recheck-widened: ${widened.why}, so the ${recheck} re-check became a full review`);
+      delete widened.why;
+      brief = afterRecheck({ ...brief, mode: 'full', recheck: null }, { kind: recheck, ...widened });
+      recheck = null;
+    }
+  }
   brief.documents = documentsOf(runDir, state);
   brief.plan = planOf(runDir, warnings, { standalone: doc === null });
   brief.tests = testsOf(doc, dir, number, recheck, warnings, { refreshing: false });
@@ -353,22 +381,56 @@ function diffParts(brief, repo, dirty, warnings, objects) {
 
 /** `fix`: the previous cycle's snapshot to this one, from cycle 2 on; the merge works out its hunks. */
 function fixParts(brief, repo, number, previous, warnings, objects) {
-  if (number < 2) return;
+  if (number < 2) return null;
   if (!isPlainObject(previous)) {
     warnings.push(`review-brief-fix-diff: there is no brief for cycle ${number - 1}, so nothing tells what changed since it`);
-    return;
+    return null;
   }
   const from = brief.previous_snapshot;
   if (from === null || !hasObject(repo, from, objects)) {
     warnings.push(`review-brief-fix-diff: cycle ${number - 1}'s snapshot ${from === null ? 'was never taken' : `${from} is no longer in the repository`}, so nothing tells what changed since it`);
-    return;
+    return null;
   }
   const fixed = changedBetween(repo, from, brief.snapshot, objects);
   if (!fixed.ok) {
     warnings.push(`review-brief-fix-diff: ${fixed.error}`);
-    return;
+    return null;
   }
   brief.fix = { from, to: brief.snapshot, files: fixed.changed.map(entry => entry.path) };
+  return fixed.changed;
+}
+
+/**
+ * Why a scoped re-check must be a full cycle, or null when it may stay
+ * narrow: `{reason, files, lines, why}`, the reason `no_fix_diff`,
+ * `outside_scope` (the fix changed a file the scope does not hold; a scope
+ * entry ending in `/` holds its folder) or `large` (its changed lines, generated
+ * and data files aside, pass `FIX_RECHECK_LINES`).
+ */
+function widenedOf(recheck, fix, entries, repo) {
+  if (fix === null || !Array.isArray(entries)) {
+    return { reason: 'no_fix_diff', files: [], lines: null, why: 'the fix diff since the previous cycle could not be measured' };
+  }
+  const held = file => recheck.scope.some(entry => (entry.endsWith('/') ? file.startsWith(entry) : file === entry));
+  const outside = entries.map(entry => entry.path).filter(file => !held(file));
+  const generated = generatedPaths(repo, entries.map(entry => entry.path));
+  const counted = entries.filter(entry => {
+    const marks = marksOf(entry, generated.ok && generated.paths.has(entry.path));
+    return !marks.generated && !marks.data;
+  });
+  const lines = counted.reduce((sum, entry) => sum + (entry.added ?? 0) + (entry.removed ?? 0), 0);
+  if (outside.length) {
+    return { reason: 'outside_scope', files: outside, lines, why: `the fix changed ${outside.join(', ')}, outside the files its findings named` };
+  }
+  if (lines > FIX_RECHECK_LINES) {
+    return { reason: 'large', files: counted.map(entry => entry.path), lines, why: `the fix changed ${lines} lines, past the ${FIX_RECHECK_LINES} a re-check covers` };
+  }
+  return null;
+}
+
+/** The brief with `recheck_widened` set right after `recheck`. */
+function afterRecheck(brief, widened) {
+  return Object.fromEntries(Object.entries(brief).flatMap(entry => (entry[0] === 'recheck' ? [entry, ['recheck_widened', widened]] : [entry])));
 }
 
 // ---------------------------------------------------------------------------
@@ -411,8 +473,12 @@ function marksOf(entry, attributed) {
   return BULK_EXT.has(ext) && lines > DATA_LINES ? { data: true } : {};
 }
 
-/** `recheck`: the issues being re-checked, from the previous cycle's merged findings, and who owns each. */
-function recheckOf(dir, number, kind, ids, warnings) {
+/**
+ * `recheck`: the issues being re-checked, from the previous cycle's merged
+ * findings, and who owns each; a `fix` re-check also sends every
+ * `FIX_RECHECK_REVIEWERS` review, and a scoped one carries `scope`.
+ */
+function recheckOf(dir, number, kind, ids, warnings, fixScope = []) {
   const previous = readJson(path.join(dir, MERGED_FILE(number - 1))) ?? readJson(path.join(dir, 'findings.json'));
   const known = new Map();
   if (isPlainObject(previous) && Array.isArray(previous.findings)) {
@@ -422,6 +488,7 @@ function recheckOf(dir, number, kind, ids, warnings) {
   }
   const issues = [];
   const byReviewer = {};
+  if (kind === 'fix') for (const reviewer of FIX_RECHECK_REVIEWERS) byReviewer[reviewer] = [];
   for (const id of ids) {
     const finding = known.get(id);
     if (finding === undefined) {
@@ -433,7 +500,10 @@ function recheckOf(dir, number, kind, ids, warnings) {
     issues.push({ id, severity: finding.severity, title: finding.title, location: finding.location ?? null, sources });
     for (const reviewer of new Set(sources)) (byReviewer[reviewer] ||= []).push(id);
   }
-  return { kind, issues, by_reviewer: byReviewer };
+  if (kind !== 'fix' && !fixScope.length) return { kind, issues, by_reviewer: byReviewer };
+  const named = issues.map(issue => issue.location?.path).filter(file => typeof file === 'string' && file !== '');
+  const scope = [...new Set([...fixScope.map(file => file.replace(/^\.\//, '')), ...named])];
+  return { kind, issues, by_reviewer: byReviewer, scope };
 }
 
 /** `documents`: the run's documents that exist, by path, and in a run the state holding its decisions. */

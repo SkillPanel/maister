@@ -2200,6 +2200,7 @@
         "flags": [
           "base",
           "cycle",
+          "fix-scope",
           "fixed-issues",
           "recheck",
           "refresh",
@@ -3401,7 +3402,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.12",
+  "interface_version": "3.13",
   "mcp": {
     "servers": [],
     "tools": [

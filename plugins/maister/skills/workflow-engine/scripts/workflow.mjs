@@ -216,14 +216,19 @@
  *                  — read-only
  *   review-brief   --state, or --task-path with --base; optional --base,
  *                  --cycle, --recheck=tests-only|reviews with --fixed-issues,
- *                  or --refresh                            the path of the
+ *                  --recheck=fix with --fix-scope (--fixed-issues optional;
+ *                  --fix-scope also scopes the other two), or --refresh
+ *                                                          the path of the
  *                  verification cycle's review brief it wrote — what changed
  *                  since the run's base commit, the run's documents by path,
  *                  the plan, the test result, the profile, and on a re-check
  *                  the issues and the fix's snapshots; after `move-base` the
                   brief is full with `fix: null` and carries `base_moved_from`,
                   and a re-check becomes a full cycle with a
-                  `warning: review-brief-base-moved`; a part it cannot fill is a
+                  `warning: review-brief-base-moved`; a scoped re-check whose
+                  fix is large or leaves its scope becomes a full cycle with
+                  `recheck_widened` and a `warning: review-brief-recheck-widened`;
+                  a part it cannot fill is a
  *                  `warning:` line — writes only under the run's verification/
  *   findings-merge --state, or --task-path; optional --cycle  JSON on stdout
  *                  (the cycle's reviewer findings merged into findings.json,
@@ -472,7 +477,7 @@ const VERBS = {
   // `--task-path` with `--base` outside one; `--base` also stands in for the
   // base commit a run frozen before it was recorded lacks. The re-check pair
   // and `--refresh` are the cycle's other two moments.
-  'review-brief': { module: 'review-brief.mjs', flags: ['state', 'task-path', 'base', 'cycle', 'recheck', 'fixed-issues', 'refresh'] },
+  'review-brief': { module: 'review-brief.mjs', flags: ['state', 'task-path', 'base', 'cycle', 'recheck', 'fixed-issues', 'fix-scope', 'refresh'] },
   // The cycle's reviewer findings merged into the run's one numbered list.
   'findings-merge': { module: 'findings-merge.mjs', flags: ['state', 'task-path', 'cycle'] },
   // The project profile `init` detected, written into the project's
@@ -536,7 +541,7 @@ const USAGE = {
   'sync-plan': '--plan=<implementation-plan.md>',
   'draw-pages': '[--state=<orchestrator-state.yml>] [--file=<markdown document or explainer page>], at least one of them',
   'dispatch-model': `--agent=<name>[,<name>…] --host=<${hostsText()}> [--state=<orchestrator-state.yml> [--node=<node>]] [--tier=<light, standard or deep>]`,
-  'review-brief': '(--state=<orchestrator-state.yml> | --task-path=<task directory> --base=<commit>) [--base=<commit>] [--cycle=<cycle number>] [--recheck=<tests-only or reviews> --fixed-issues=<id>[,<id>…] | --refresh]',
+  'review-brief': '(--state=<orchestrator-state.yml> | --task-path=<task directory> --base=<commit>) [--base=<commit>] [--cycle=<cycle number>] [--recheck=<tests-only or reviews> --fixed-issues=<id>[,<id>…] [--fix-scope=<path>[,<path>…]] | --recheck=fix --fix-scope=<path>[,<path>…] [--fixed-issues=<id>[,<id>…]] | --refresh]',
   'findings-merge': '(--state=<orchestrator-state.yml> | --task-path=<task directory>) [--cycle=<cycle number>]',
   'project-profile': '[--patch-file=.maister/.project-profile.json | the profile as JSON on stdin] [--fill]',
   'runner-result': '--state=<orchestrator-state.yml> --node=<node the runner ran for> [--runner=<verification or implementation>] [--patch-file=<result file> | the result as JSON on stdin]',
@@ -2683,18 +2688,25 @@ async function runReviewBrief(flags) {
   const cycle = cycleOf(flags, 'review-brief');
   const recheck = flags.recheck ?? null;
   const fixedIssues = flags['fixed-issues'] === undefined ? [] : idsOf(flags['fixed-issues']);
-  if (recheck !== null && !['tests-only', 'reviews'].includes(recheck)) {
-    throw new UsageError(`--recheck is tests-only or reviews, not "${recheck}"`);
+  const fixScope = flags['fix-scope'] === undefined ? [] : pathsOf(flags['fix-scope']);
+  if (recheck !== null && !['tests-only', 'reviews', 'fix'].includes(recheck)) {
+    throw new UsageError(`--recheck is tests-only, reviews or fix, not "${recheck}"`);
   }
-  if ((recheck === null) !== (flags['fixed-issues'] === undefined)) {
+  if (flags.refresh && (recheck !== null || flags.base !== undefined || flags['fixed-issues'] !== undefined || flags['fix-scope'] !== undefined)) {
+    throw new UsageError('review-brief --refresh re-reads the test result of an existing brief, and takes no --recheck, --fixed-issues, --fix-scope or --base');
+  }
+  if (recheck === 'fix' && flags['fix-scope'] === undefined) {
+    throw new UsageError('review-brief --recheck=fix needs --fix-scope, the files the fix was handed: a fix that leaves them is re-checked in full');
+  }
+  if (recheck !== 'fix' && (recheck === null) !== (flags['fixed-issues'] === undefined)) {
     throw new UsageError('review-brief takes --recheck and --fixed-issues together: the kind of re-check and the issue numbers it re-checks');
   }
-  if (flags.refresh && (recheck !== null || flags.base !== undefined)) {
-    throw new UsageError('review-brief --refresh re-reads the test result of an existing brief, and takes no --recheck, --fixed-issues or --base');
+  if (recheck === null && flags['fix-scope'] !== undefined) {
+    throw new UsageError('review-brief takes --fix-scope only with --recheck: it is the scope a re-check stays inside');
   }
   const module = await loadModule(VERBS['review-brief'].module);
   const build = entryOf(module, 'reviewBrief', VERBS['review-brief'].module);
-  const result = build({ ...where, base: flags.base ?? null, cycle, recheck, fixedIssues, refresh: flags.refresh === true, pluginRoot: PLUGIN_ROOT });
+  const result = build({ ...where, base: flags.base ?? null, cycle, recheck, fixedIssues, fixScope, refresh: flags.refresh === true, pluginRoot: PLUGIN_ROOT });
   if (!result.ok) {
     for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
     return EXIT.REJECTED;
@@ -2879,6 +2891,13 @@ function idsOf(value) {
   const list = String(value).replace(/\s+/g, '');
   if (!/^[1-9]\d*(?:,[1-9]\d*)*$/.test(list)) throw new UsageError('--fixed-issues takes issue numbers separated by commas');
   return [...new Set(list.split(',').map(Number))];
+}
+
+/** `--fix-scope=src/a.mjs,src/forms/`: repository paths, a trailing `/` holding a folder. */
+function pathsOf(value) {
+  const list = String(value).split(',').map(each => each.trim()).filter(Boolean);
+  if (!list.length) throw new UsageError('--fix-scope takes repository paths separated by commas');
+  return [...new Set(list)];
 }
 
 const RUNNERS = {
