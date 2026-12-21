@@ -962,9 +962,11 @@ function project(state, text, now, changed, warnings) {
 function viewOf(doc, runDir) {
   const definition = definitionOf(doc, runDir);
   const executor = dashboard.executorNodeOf(definition) ?? fallbackExecutor(doc);
-  return {
+  const display = displayOfRun(doc, runDir);
+  const pages = pagesOfRun({ doc, runDir, executor });
+  const view = {
     state: doc,
-    display: displayOfRun(doc, runDir),
+    display,
     gates: gateRequests(runDir),
     progress: progressOf(doc, definition, runDir),
     declared: declaredOf(doc, definition, runDir),
@@ -972,8 +974,102 @@ function viewOf(doc, runDir) {
     executor,
     place: { runDir, root: projectRootOf(runDir) },
     companionsOff: companionsOffOf(doc, runDir),
-    pages: pagesOfRun({ doc, runDir, executor }),
+    pages,
+    attempts: attemptsOf(runDir, pages),
   };
+  const waiting = pendingWaiting(doc, runDir, display);
+  if (waiting !== undefined) view.waiting = waiting;
+  return view;
+}
+
+/**
+ * The checkpoint a driver's request waits on, as the dashboard's `waiting`
+ * record `{node, title, question, since, read_first}`, or undefined: while
+ * `orchestrator.gate_pending` names a node whose request file
+ * `gates/<node>.request.yml` reads `kind: gate` and is open as the shared
+ * reader judges it (`unansweredRequests`), so the dashboard and the gate
+ * index never disagree. `title` is the gate's definition title, else the
+ * question; `since` the marker's; `read_first` up to three of the request's
+ * `context.artifacts`, each with its page.
+ */
+function pendingWaiting(doc, runDir, display) {
+  const pending = isPlainObject(doc.orchestrator) ? doc.orchestrator.gate_pending : null;
+  if (!isPlainObject(pending) || typeof pending.node !== 'string' || pending.node === '') return undefined;
+  const node = pending.node;
+  let open;
+  try {
+    open = unansweredRequests(runDir);
+  } catch {
+    return undefined;
+  }
+  if (!open.includes(node)) return undefined;
+  let request;
+  try {
+    request = parseState(fs.readFileSync(path.join(runDir, 'gates', `${node}${REQUEST_SUFFIX}`), 'utf8'));
+  } catch {
+    return undefined;
+  }
+  if (!isPlainObject(request) || request.kind !== 'gate') return undefined;
+  const question = typeof request.question === 'string' ? request.question : '';
+  const context = isPlainObject(request.context) ? request.context : {};
+  const files = Array.isArray(context.artifacts) ? context.artifacts : [];
+  return {
+    node,
+    title: waitingTitle(display, node, question),
+    question,
+    since: typeof pending.since === 'string' ? pending.since : canonical.stamp(),
+    read_first: files
+      .filter(file => typeof file === 'string' && file !== '')
+      .slice(0, READ_FIRST_MAX)
+      .map(file => ({ path: file, href: pageOfFile(runDir, file) })),
+  };
+}
+
+/** A waiting checkpoint's title: the gate's definition title, else its question; never the node id. */
+function waitingTitle(display, node, question) {
+  const titles = isPlainObject(display) && isPlainObject(display.titles) ? display.titles : {};
+  return Object.hasOwn(titles, node) && typeof titles[node] === 'string' && titles[node] !== '' ? titles[node] : question;
+}
+
+/** The copies a revise keeps under `gates/attempts/` (`keepAttempt` in `revise.mjs`), by their two name shapes. */
+const ATTEMPT_REQUEST = /^([^.]+)\.(\d+)\.request\.txt$/;
+const ATTEMPT_EXPLAINER = /^([^.]+)\.(\d+)\.([^.]+)\.explainer\.html$/;
+
+/**
+ * The attempts each gate's revises kept, by gate: `[{attempt, request,
+ * explainers}]` in attempt order, `request` the copy's run-relative path or
+ * null, `explainers` `[{href, name}]`, `name` the one the run's pages give
+ * that step's explainer, else "Explainer". `{}` when nothing was kept.
+ */
+function attemptsOf(runDir, pages) {
+  const attempts = Object.create(null);
+  let names;
+  try {
+    names = fs.readdirSync(path.join(runDir, 'gates', 'attempts'));
+  } catch {
+    return attempts;
+  }
+  const entryOf = (gate, n) => {
+    const list = attempts[gate] ?? (attempts[gate] = []);
+    let entry = list.find(each => each.attempt === n);
+    if (!entry) list.push(entry = { attempt: n, request: null, explainers: [] });
+    return entry;
+  };
+  const nameOf = step => {
+    const page = (Array.isArray(pages) ? pages : []).find(each => each.kind === 'explainer' && each.phase === step);
+    return page && typeof page.name === 'string' ? page.name : 'Explainer';
+  };
+  for (const name of names.sort()) {
+    const request = ATTEMPT_REQUEST.exec(name);
+    if (request) {
+      entryOf(request[1], Number(request[2])).request = `gates/attempts/${name}`;
+      continue;
+    }
+    const explainer = ATTEMPT_EXPLAINER.exec(name);
+    if (explainer) entryOf(explainer[1], Number(explainer[2])).explainers.push({ href: `gates/attempts/${name}`, name: nameOf(explainer[3]) });
+  }
+  for (const list of Object.values(attempts)) list.sort((a, b) => a.attempt - b.attempt);
+  return attempts;
 }
 
 /** `dashboard-data.js` written from `view`, through its temp file. */
@@ -1010,7 +1106,12 @@ export function projectRun({ state, waiting = undefined }) {
     const doc = parseState(fs.readFileSync(state, 'utf8'));
     if (!htmlOutput(doc)) return [];
     const view = viewOf(doc, runDir);
-    if (typeof waiting === 'function') view.waiting = waiting(runDir, doc);
+    // A driver's request that waits gives `waiting` already (`pendingWaiting`);
+    // a published panel's record, when there is one, is the one kept.
+    if (typeof waiting === 'function') {
+      const panel = waiting(runDir, doc, view);
+      if (panel !== undefined) view.waiting = panel;
+    }
     publishData(runDir, view, canonical.stamp());
     return [];
   } catch (err) {
@@ -1025,17 +1126,20 @@ const READ_FIRST_MAX = 3;
  * The projection again, with the checkpoint that waits for an answer: run
  * directly after a checkpoint's panel is published, it reads the panel
  * (`display/next.json`) and, when the panel's `kind` is `gate`, writes the
- * data with `waiting` — `{node, title, question, since, read_first}`. `since`
+ * data with `waiting` — `{node, title, question, since, read_first}`. `title`
+ * is the gate's definition title, else the panel's question, never the node id
+ * or the panel's header. `since`
  * is kept from the data on disk when that already waits on the same node;
  * `read_first` is up to three of the panel's review files, each with its page,
  * `href` null when it has none. No state is written, and a state write's
  * projection never carries the key, so the write that records the answer
- * clears it. Returns the warnings; it catches everything.
+ * clears it — unless a driver's request still waits under the pending marker
+ * (`pendingWaiting`). Returns the warnings; it catches everything.
  */
 export function reprojectWaiting({ state }) {
   return projectRun({
     state,
-    waiting: (runDir) => {
+    waiting: (runDir, doc, view) => {
       const panel = JSON.parse(fs.readFileSync(path.join(runDir, DISPLAY_DIR, NEXT_PANEL), 'utf8'));
       if (!isPlainObject(panel) || panel.kind !== 'gate' || typeof panel.node !== 'string') return undefined;
       const review = Array.isArray(panel.parts) ? panel.parts.find(part => isPlainObject(part) && part.key === 'review') : null;
@@ -1046,7 +1150,7 @@ export function reprojectWaiting({ state }) {
         .map(file => ({ path: file.path, href: pageOfFile(runDir, file.path) }));
       return {
         node: panel.node,
-        title: typeof panel.header === 'string' ? panel.header : panel.node,
+        title: waitingTitle(view.display, panel.node, typeof panel.question === 'string' ? panel.question : ''),
         question: typeof panel.question === 'string' ? panel.question : '',
         since: waitingSince(runDir, panel.node) ?? canonical.stamp(),
         read_first,
