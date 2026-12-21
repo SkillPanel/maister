@@ -235,10 +235,10 @@ See [Notes for every workflow command](#notes-for-every-workflow-command).
 
 Starts the product design workflow, or resumes one. It explores the project, proposes the scope,
 draws the open directions whole for you to choose from, and writes a product brief with its final
-screens. It has three checkpoints. The first, scope, chooses the outcome: a design brief (with
-screens when there is anything to see) or a brief with a feature specification; it can also stop in
-favour of `/maister:quick-design` when one bounded question is all there is. The second chooses the
-direction the brief builds on, and the third approves the brief.
+screens. It has three checkpoints. The first, scope, asks whether this is the right problem to
+design for; it can also stop in favour of `/maister:quick-design` when one bounded question is all
+there is. The second chooses the direction the brief builds on, and can still send the scope back;
+the third approves the brief.
 
 | Flag | Description |
 |------|-------------|
@@ -246,7 +246,9 @@ direction the brief builds on, and the third approves the brief.
 | `--first-look=decide`, `few` or `wide` | How many directions the first look draws: `decide`, let the run decide, as many as are really open (the default); `few`, two or three; `wide`, eight to ten small directions, then narrowed. In a terminal the width is asked at the scope step when this flag is not given and the scope is asked: the question offers Let it decide, Two or three directions and Explore widely. Under a driver it is never asked. An unknown value is read as `decide`, with a note in the run's summary |
 | `--context=PATH` | A context pack: a file or a directory inside the project, relative to the project root, holding source material such as PDFs, images, a spec or extracted text. It is copied into the task's `analysis/work-context/` and read as background by the steps that frame the problem and decide the design. A path that cannot be read, or that leads outside the project, is reported and the run continues without it |
 
-There is no flag for the specification outcome: you choose it at the first checkpoint.
+There is no flag for the specification outcome: the run writes a feature specification when the
+scope calls for one (several interacting screens or rules, or building to follow at once) and says
+so in plain words.
 
 Design output feeds development: `/maister:development .maister/tasks/product-design/...`, or
 `--design=PATH` beside a description of your own.
