@@ -174,7 +174,7 @@ import { questionSets } from './driver.mjs';
 import { CEILING_LINE, CLICKABLE_LINE, CLICKABLE_OTHER_LINE, COMMENT_LINE, MORE_NOTE, areasProducer, clickableRow, loadAreas, relativePath, sketchFolder } from './decision-areas.mjs';
 import { directionsOf, lastRoundOf, markedChoice } from './directions.mjs';
 import { gateTarget } from './ask-record.mjs';
-import { ROUNDS_MAX, addressed, agySetForm, checkSet, codexQuestionCount, codexSetForm, opencodeSetForm, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
+import { QUESTION_SET_REFUSALS, ROUNDS_MAX, addressed, agySetForm, checkSet, codexQuestionCount, codexSetForm, opencodeSetForm, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
 import { CODEX_ASK, REWORK_KINDS } from './interface-shapes.mjs';
 import { withStageGuards } from './stages.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
@@ -727,8 +727,9 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
   }
   const checked = checkSet(questions);
   if (!checked.ok) {
-    return refuse('gate-brief-questions-invalid',
-      `the question set cannot be asked: ${checked.errors.join('; ')}. Nothing was written. Correct the question set in the patch file and run the verb again`);
+    const message = `the question set cannot be asked: ${checked.errors.join('; ')}. Nothing was written. Correct the question set in the patch file and run the verb again`;
+    if (checked.code === QUESTION_SET_REFUSALS.triage) return refuse(QUESTION_SET_REFUSALS.triage, message);
+    return refuse('gate-brief-questions-invalid', message);
   }
   let set = checked.set;
   if (asking !== null) {
