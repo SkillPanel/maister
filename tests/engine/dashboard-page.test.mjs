@@ -360,7 +360,9 @@ test('the figures kept: the about strip, the phase rows and their pills, the rig
 test('the page loads dashboard.js and nothing else; neither file calls a network or stores anything; the data is read every five seconds', () => {
   assert.deepEqual(html.match(/<script\b[^>]*>/g), ['<script src="dashboard.js">']);
   assert.ok(html.includes('<script src="dashboard.js"></script>'));
-  assert.doesNotMatch(html, /<link\b|@import|url\(/);
+  assert.doesNotMatch(html, /<link\b(?! rel="icon" href="data:,">)|@import|url\(/);
+  assert.equal(html.match(/<link\b[^>]*>/g)?.length, 1, 'one link element: the empty icon');
+  assert.ok(html.includes('<title>Workflow dashboard</title>\n<link rel="icon" href="data:,">'), 'the empty icon, so a browser asks for no favicon');
   for (const [name, source] of [['dashboard.html', html], ['dashboard.js', script]]) {
     assert.doesNotMatch(source, /\bfetch\b|XMLHttpRequest|WebSocket|https?:\/\/|localStorage|sessionStorage|indexedDB|document\.cookie/, name);
   }
