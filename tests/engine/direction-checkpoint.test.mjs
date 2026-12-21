@@ -202,7 +202,7 @@ test('plain: every direction, a clickable row for the one that moves, the stop a
   assert.deepEqual(picker.options.map(option => option.id), [
     'choose-direction/calm', 'choose-direction/bold', 'choose-direction/split', 'make-clickable/bold', 'stop-design', 'more-details', 'more-directions',
   ]);
-  assert.equal(picker.options[0].label, 'Calm list — Calm list as the whole screen. Why recommended: Fewest steps for a first visit. (Recommended)');
+  assert.equal(picker.options[0].label, 'Calm list — Calm list as the whole screen. 1 screen. Why recommended: Fewest steps for a first visit. (Recommended)');
   const { oneOf } = picker.form.requestedSchema.properties.decision;
   assert.deepEqual(oneOf.map(each => each.const), picker.options.map(option => option.id));
   assert.equal(new Set(oneOf.map(each => each.title)).size, oneOf.length, 'labels are unique');
@@ -404,6 +404,9 @@ test('every drawn direction says how many screens it has, however long its line 
     assert.match(row.description, / 1 screen\.( Why recommended: |$)/, row.id);
     assert.ok(row.description.length <= 300, `${row.id}: ${row.description.length}`);
   }
+  const plain = pickerOf(run, { picker: 'plain' }).picker.options.filter(option => option.id.startsWith('choose-direction/'));
+  assert.equal(plain.length, 3);
+  for (const row of plain) assert.match(row.label, /\. 1 screen\.( Why recommended: |$| \(Recommended\)$)/, row.id);
 });
 
 test('every direction clickable: the round is no option, row, role or line any more', t => {

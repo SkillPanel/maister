@@ -2190,10 +2190,12 @@ function whyRecommended(direction) {
     ? `${WHY_RECOMMENDED}${sentenceOf(direction.reason)}` : '';
 }
 
-/** A direction's line on the labels-only picker, the recommended one's reason after it. */
+/** A direction's line on the labels-only picker, how many screens it was drawn as, then the recommended one's reason. */
 function plainLine(direction) {
   const why = whyRecommended(direction);
-  return why === '' ? direction.line : `${sentenceOf(direction.line)} ${why}`;
+  const count = direction.screens?.length ?? 0;
+  const drawn = count ? `${count} ${count === 1 ? 'screen' : 'screens'}.` : '';
+  return why === '' && drawn === '' ? direction.line : [sentenceOf(direction.line), drawn, why].filter(Boolean).join(' ');
 }
 
 /** The room a recommended direction's own words keep in its description, however long its reason runs. */
