@@ -78,7 +78,7 @@ const text = markup => markup.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').re
 test('the "Running" band: the count, the phase and its elapsed time, the group strip, the wave sentence and the plan', () => {
   const lead = band(page(), going());
   assert.match(lead, /data-band="running"/);
-  assert.match(text(lead), /^Running3 of 5 phases/);
+  assert.match(text(lead), /^Running2 of 5 phases · 1 skipped/);
   assert.ok(text(lead).includes('Implementationrunning for 1 h 12 min'), text(lead));
   assert.equal((lead.match(/<div class="strip db-groups">([\s\S]*?)<\/div>/)[1].match(/<i /g) || []).length, 12, 'one segment per group');
   assert.ok(text(lead).includes('Wave 4 of 7. Groups 7 and 10 are running side by side; group 6 was sent back at '), text(lead));
@@ -114,7 +114,7 @@ test('the "Needs you" band, and the checkpoint\'s own row; with no waiting key t
   data.waiting = { node: 'approval', title: 'Approve the design direction', question: 'Approve the direction, or send it back with a note?', since: at(6), read_first: [{ path: 'analysis/notes.md', href: null }, { path: 'implementation/implementation-plan.md', href: 'implementation/implementation-plan.html' }] };
   const lead = band(context, data);
   assert.match(lead, /class="band warn fs-lead db-band db-lead" data-band="needs-you"/);
-  assert.ok(text(lead).startsWith('Needs youApprove the design direction · waiting for 6 min · 3 of 5 phases'), text(lead));
+  assert.ok(text(lead).startsWith('Needs youApprove the design direction · waiting for 6 min · 2 of 5 phases · 1 skipped'), text(lead));
   assert.ok(lead.includes('<div class="t-title db-question">Approve the direction, or send it back with a note?</div>'));
   assert.ok(text(lead).includes('Read first Implementation plan ↗'), 'the first review file that has a page');
   assert.ok(lead.includes('<b>Answer in the terminal.</b>'));
@@ -136,7 +136,7 @@ test('the "Done" band: the phases, when it finished and how long it took, the ou
   data.pages[2].main = true;
   const lead = band(page(), data);
   assert.match(lead, /class="band ok fs-lead db-band db-lead" data-band="done"/);
-  assert.match(text(lead), /^Done5 of 5 phases · finished \d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2} · took 3 h(?!\d| \d)/);
+  assert.match(text(lead), /^Done4 of 5 phases · 1 skipped · finished \d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2} · took 3 h(?!\d| \d)/);
   assert.ok(lead.includes('<div class="t-sect db-outcome">The viewer is built manifest first.</div>'));
   assert.ok(text(lead).includes('Verificationpassed'));
   assert.ok(text(lead).includes('Test suite: ran and passed · 1 info · nothing to fix'), text(lead));
@@ -203,7 +203,7 @@ test('the "Stopped" band names a failed phase with its headline, else the checkp
   failed.phases[3].headline = 'Group 6 failed its tests twice.';
   const lead = band(context, failed);
   assert.match(lead, /class="band crit fs-lead db-band db-lead" data-band="stopped"/);
-  assert.ok(text(lead).startsWith('Stopped3 of 5 phases'));
+  assert.ok(text(lead).startsWith('Stopped2 of 5 phases · 1 skipped'));
   assert.ok(lead.includes('<span class="t-title">Implementation</span><span class="pill crit fs-r">failed</span>'));
   assert.ok(text(lead).includes('Group 6 failed its tests twice.'));
   const stopped = going();
@@ -324,7 +324,7 @@ test('the figures kept: the about strip, the phase rows and their pills, the rig
   const all = page().pageHtml(data, NOW);
   const plain = text(all);
   // The about strip: the description as a fold, the workflow's name, the status pill, the updated line, the path.
-  assert.ok(all.includes('<summary class="t-meta db-desc" title="open the whole description">Rework the viewer.\nManifest first.</summary>'));
+  assert.ok(all.includes('<summary class="t-meta" title="open the whole description">Description</summary><p class="t-meta db-desc">Rework the viewer.\nManifest first.</p></details>'));
   assert.ok(all.includes('<span class="t-meta">development</span><span class="pill acc">in progress</span><span class="t-meta db-updated" id="dbUpdated">updated 0 s ago</span><code class="fs-path">.maister/tasks/development/2026-12-02-viewer</code>'));
   // A phase row: its pills in order, its duration; a skipped row dim with its reason; a row not started.
   const row = page().phaseRow(data, data.phases[3], NOW);
@@ -482,4 +482,73 @@ test('the verification line for a run the project\'s rule scoped names the rule\
   const plain = text(page().pageHtml(data, NOW));
   assert.ok(plain.includes("Test suite: not run locally by the project's rule (CLAUDE.md); the full suite is owed to the project's CI on the pushed head"), plain);
   assert.ok(!plain.includes('Test suite: ran and passed'));
+});
+
+/** The opening checkpoint waiting: two phases not begun, the first a checkpoint. */
+function opening() {
+  const data = going();
+  data.task.description = 'Make the portal show the booking reference.';
+  data.phases = [phase('approve-dispatch', 'Approve dispatch', 'pending'), phase('fix', 'Fix booking reference', 'pending')];
+  data.pages = [{ kind: 'document', name: 'Implementation plan', href: 'implementation/implementation-plan.html', phase: 'approve-dispatch', written: true, changing: false }];
+  data.waiting = { node: 'approve-dispatch', title: 'Approve dispatch', question: 'Start the fix?', since: at(3), read_first: [] };
+  return data;
+}
+
+test('a stopped run counts only the completed phases and names the stopped apart; a finished run names its skipped one', () => {
+  const data = going();
+  data.task.status = 'stopped';
+  data.phases = [phase('a', 'A', 'completed'), phase('b', 'B', 'completed'), phase('c', 'C', 'skipped', { stopped: true }), phase('d', 'D', 'skipped', { stopped: true })];
+  assert.ok(text(page().leadBand(data, NOW)).includes('2 of 4 phases · 2 stopped'));
+  const card = text(page().phasesCard(data, NOW));
+  assert.ok(card.includes('2 of 4 · 2 stopped'), card);
+  assert.ok(page().phaseStrip(data.phases).includes('50%'));
+  data.phases[2].stopped = false;
+  assert.ok(text(page().phasesCard(data, NOW)).includes('2 of 4 · 1 skipped · 1 stopped'));
+});
+
+test('the opening checkpoint: titled band, the question, a Plan row, a waiting row, no decisions card and the description in its fold', () => {
+  const context = page();
+  const data = opening();
+  const lead = band(context, data);
+  assert.ok(text(lead).startsWith('Needs youApprove dispatch · waiting for 3 min · 0 of 2 phases'), text(lead));
+  assert.ok(lead.includes('<div class="t-title db-question">Start the fix?</div>'));
+  assert.ok(lead.includes('<span class="dim">Plan</span> <a href="implementation/implementation-plan.html"'));
+  assert.ok(lead.indexOf('Plan</span>') < lead.indexOf('Answer in the terminal.'));
+  const row = context.phaseRow(data, data.phases[0], NOW);
+  assert.ok(row.includes('waits for you') && !row.includes('not started'));
+  const all = context.pageHtml(data, NOW);
+  assert.ok(!all.includes('No decisions recorded yet') && !all.includes('db-dec'));
+  assert.ok(all.includes('<summary class="t-meta" title="open the whole description">Description</summary>'));
+  assert.equal(all.split('Make the portal show the booking reference.').length - 1, 1, 'the description only inside its fold');
+  assert.doesNotMatch(all, /<details class="db-descfold" open/);
+  data.waiting.title = '';
+  assert.ok(text(band(context, data)).startsWith('Needs youStart the fix? · waiting for'));
+  data.phases[0].status = 'completed';
+  data.phases[0].decisions = [{ decision: 'Go', by: 'operator' }];
+  assert.ok(context.pageHtml(data, NOW).includes('db-dec'), 'a phase has ended');
+});
+
+test('a gate\'s kept attempts draw as rows in the band and in the phase body; no request copy leaves the question link out; none draws no row', () => {
+  const context = page();
+  const data = opening();
+  data.phases[0] = phase('scope-approval', 'Scope approval', 'in_progress', { attempts: [{ attempt: 1, request: 'gates/attempts/scope-approval.1.request.txt', explainers: [{ href: 'gates/attempts/scope-approval.1.scope.explainer.html', name: 'Scope explained' }] }] });
+  data.waiting.node = 'scope-approval';
+  const lead = band(context, data);
+  const row = '<div class="db-kv t-read db-attempts"><span class="dim">First attempt</span> <a href="gates/attempts/scope-approval.1.scope.explainer.html" target="_blank" rel="noopener" class="db-link">Scope explained, as first shown</a> · <a href="gates/attempts/scope-approval.1.request.txt" target="_blank" rel="noopener" class="db-link">The first question</a></div>';
+  assert.ok(lead.includes(row), lead);
+  assert.ok(context.phaseBody(data, data.phases[0]).includes(row));
+  data.phases[0].attempts.push({ attempt: 2, request: null, explainers: [{ href: 'gates/attempts/scope-approval.2.scope.explainer.html', name: 'Scope explained' }] });
+  const second = band(context, data);
+  assert.ok(text(second).includes('Attempt 2 Scope explained, as shown at attempt 2'));
+  assert.ok(!text(second).includes('The question at attempt 2'));
+  data.phases[0].attempts = [];
+  assert.doesNotMatch(band(context, data), /db-attempts/);
+});
+
+test('the page says in one line after its placeholder that it needs a script, names no address and keeps its one script', () => {
+  const line = '<noscript><p class="db-empty t-meta">This page draws the run with a script, and scripts are off in this browser. Turn them on to see the run.</p></noscript>';
+  assert.equal(html.split(line).length - 1, 1);
+  assert.ok(html.indexOf('<div id="app">') < html.indexOf(line) && html.indexOf(line) < html.indexOf('<script src='));
+  assert.ok(html.indexOf(line) > html.indexOf('/* /family:styles */'), 'outside the family markers');
+  assert.equal(html.match(/<script\b/g).length, 1);
 });
