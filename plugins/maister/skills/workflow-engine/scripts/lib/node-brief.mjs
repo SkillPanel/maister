@@ -199,7 +199,7 @@ import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './suba
 import { BY_CONFIG, BY_WORKFLOW, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine, personShown } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
 import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
-import { agyAnswerLines, answerLines, callOf, codexAnswerLines, needsAnswerLines, opencodeAnswerLines } from './checkpoint.mjs';
+import { agyAnswerLines, answerLines, callOf, codexAnswerLines, needsAnswerLines, opencodeAnswerLines, optionOutcome } from './checkpoint.mjs';
 import { runRoot } from './resume-check.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
@@ -597,6 +597,7 @@ function contextOf({ doc, state, runDir, recorded, byId, current, warnings = [] 
     byId,
     inputs: inputsOf(doc),
     defaults: current.defaults,
+    display: current.display,
     status: new Map(Object.keys(recorded).filter(id => id !== HELD_APPROVAL).map(id => [id, entryOf(recorded, id).status ?? 'pending'])),
   };
 }
@@ -1235,7 +1236,35 @@ function explainerLines(node, context, explainer) {
     `explainer writer: ${writer.text} — the call that writes the page, as the \`${EXPLAINER_ROW}\` row says; its prompt carries the step's run-context and this check script as check_script${wait}`,
     ...writer.stop,
     `- check_script: ${CHECK_EXPLAINER}`,
+    ...answersLines(node, context),
   ];
+}
+
+/**
+ * The `- answers:` line of an explainer to write: the options of the gate the
+ * step feeds as `[{label, outcome}]`, in the order the pickers list them
+ * (continue, revise, stop), each label as the definition gives it and each
+ * outcome as the checkpoint states it, with no reason, which is unknown before
+ * the step closes. Of several gates fed, the first in graph order whose guard
+ * does not read false on the run's inputs; none when the step feeds no gate.
+ */
+function answersLines(node, context) {
+  const fed = gatesFed(node, context).find(each => {
+    const when = context.byId.get(each.id)?.when;
+    if (typeof when !== 'string') return true;
+    const read = evaluate(when, context);
+    return !read.ok || read.value;
+  });
+  if (!fed) return [];
+  const options = context.byId.get(fed.id).options;
+  const display = context.display ?? {};
+  const rank = { continue: 0, revise: 1, stop: 2 };
+  const answers = Object.entries(options)
+    .map(([id, option], at) => ({ id, effect: effectOf(option), at }))
+    .filter(each => Object.hasOwn(rank, each.effect))
+    .sort((left, right) => rank[left.effect] - rank[right.effect] || left.at - right.at)
+    .map(({ id, effect }) => ({ label: labelOf(display.option_labels, fed.id, id), outcome: optionOutcome(display, fed.id, id, effect) }));
+  return answers.length ? [`- answers: ${JSON.stringify(answers)}`] : [];
 }
 
 /** The agent that writes an explainer page, and the row that says how a step runs it. */
