@@ -146,6 +146,34 @@ test('post-compact reminder: it removes the compacted session\'s conventions and
   }
 });
 
+test('post-compact reminder: it removes the markers under the session\'s start folder and the payload\'s cwd both, with or without .maister/tasks', () => {
+  const start = fs.mkdtempSync(path.join(os.tmpdir(), 'maister hooks start '));
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'maister hooks cwd '));
+  try {
+    const markers = folder => ['abc.conventions', 'abc.sections'].map(file => path.join(folder, '.maister', 'display', 'sessions', file));
+    for (const folder of [start, cwd]) {
+      fs.mkdirSync(path.join(folder, '.maister', 'display', 'sessions'), { recursive: true });
+      for (const file of markers(folder)) fs.writeFileSync(file, '{}\n');
+    }
+    // The start folder holds no .maister/tasks, as a workspace root may not: no reminder, the markers removed all the same.
+    const result = hook(SOURCE, 'post-compact-reminder.mjs', { source: 'compact', cwd, session_id: 'abc' }, { CLAUDE_PROJECT_DIR: start });
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.stdout, '');
+    for (const file of [...markers(start), ...markers(cwd)]) assert.ok(!fs.existsSync(file), file);
+    // A folder with no .maister at all is left as it was.
+    const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'maister hooks bare '));
+    try {
+      assert.equal(hook(SOURCE, 'post-compact-reminder.mjs', { source: 'compact', cwd: bare, session_id: 'abc' }, { CLAUDE_PROJECT_DIR: '' }).code, 0);
+      assert.deepEqual(fs.readdirSync(bare), []);
+    } finally {
+      fs.rmSync(bare, { recursive: true, force: true });
+    }
+  } finally {
+    fs.rmSync(start, { recursive: true, force: true });
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 for (const [tree, dir, decisionOf] of [
   ['source', SOURCE, json => json?.hookSpecificOutput?.permissionDecision],
   ['variant', VARIANT, json => json?.permissionDecision],

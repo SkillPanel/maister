@@ -47,8 +47,9 @@
  * While a gate is pending the verb prints the section a resume of it reads
  * after the JSON. That section is most of the output, and a session that
  * answers several gates, or is given several lines at one, would hold a copy
- * per call. So on Claude Code the print is recorded beside the session's
- * pointer (`resumeSectionShown`, `markResumeSectionShown`), and a later check
+ * per call. So on Claude Code the print is recorded under the session's
+ * folder, the one its compaction hook clears, whatever checkout the run is in
+ * (`resumeSectionShown`, `markResumeSectionShown`), and a later check
  * of the same session prints `resumeSectionPointer`'s one line in its place.
  * The record outlives a resume, unlike the conventions marker this check
  * removes: a session resumed under its own id is given back what it was
@@ -65,7 +66,7 @@ import { drawRunPages } from './pages.mjs';
 import { stamp } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { isSetAside, runFolders } from '../../../../lib/run-dirs.mjs';
-import { forgetConventionsShown, markSectionShown, publishPointer, sectionShown } from './display-files.mjs';
+import { forgetConventionsShown, markSectionShown, publishPointer, sectionShown, sessionFolder } from './display-files.mjs';
 import { openRevision, unfoldedAnswer } from './revise.mjs';
 import { dueNext, reread } from './gate-brief.mjs';
 import { titleOf } from './display.mjs';
@@ -94,12 +95,12 @@ function quoted(file) {
 export const RESUME_SECTION = 'references/gates.md § Driver-suspended mode — resume';
 
 /** Whether this session was already printed the resuming section whole (`sectionShown`); false where no marker is kept. */
-export function resumeSectionShown({ root }) {
+export function resumeSectionShown({ root = sessionFolder() } = {}) {
   return sectionShown({ root, at: RESUME_SECTION }) === true;
 }
 
 /** Record the resuming section as printed whole in this session. Returns the warnings, one line each. */
-export function markResumeSectionShown({ root }) {
+export function markResumeSectionShown({ root = sessionFolder() } = {}) {
   return markSectionShown({ root, at: RESUME_SECTION })
     .map(({ file, code, message }) => `${file} was not written (${code}: ${message}); the resume check is unaffected`);
 }
@@ -279,7 +280,7 @@ export function resumeCheck({ state }) {
     ...publishPointer({ runDir: dir, root, now: stamp() })
       .map(({ file, code, message }) => `${file} was not written (${code}: ${message}); the resume check is unaffected`),
     // A resumed run's next brief prints the node conventions whole again.
-    ...forgetConventionsShown({ root })
+    ...forgetConventionsShown({ root: sessionFolder() })
       .map(({ file, code, message }) => `${file} was not removed (${code}: ${message}); the resume check is unaffected`),
   ];
   const redrawn = RUN_ENDED.has(task.status) ? null : redraw({ state, doc, dir, warnings });

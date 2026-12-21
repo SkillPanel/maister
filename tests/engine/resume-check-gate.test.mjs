@@ -542,9 +542,9 @@ function afterJson(stdout) {
   return stdout.slice(at + 2);
 }
 
-/** `resume-check` on `run` as the session `session` of the host `variable` names, on `engine`. */
-function resumed(run, session, { engine = ENGINE, variable = 'CLAUDE_CODE_SESSION_ID' } = {}) {
-  const result = runScript(engine, ['resume-check', `--state=${run.state}`, '--no-open'], undefined, session ? { [variable]: session } : {});
+/** `resume-check` on `run` as the session `session` of the host `variable` names, on `engine`, run from `cwd`, the session's folder (the run's project unless named). */
+function resumed(run, session, { engine = ENGINE, variable = 'CLAUDE_CODE_SESSION_ID', cwd = run.root } = {}) {
+  const result = runScript(engine, ['resume-check', `--state=${run.state}`, '--no-open'], undefined, session ? { [variable]: session } : {}, cwd);
   assert.equal(result.code, 0, result.stderr);
   return result;
 }
@@ -581,7 +581,7 @@ test('resume-check gate: a session is printed the resuming section whole once, a
 test('resume-check gate: the marker follows the host\'s own session id, never MAISTER_SESSION_ID', t => {
   const run = suspended(scratch(t));
   const env = { CLAUDE_CODE_SESSION_ID: 'own-session', MAISTER_SESSION_ID: 'handed-session' };
-  const first = runScript(ENGINE, ['resume-check', `--state=${run.state}`, '--no-open'], undefined, env);
+  const first = runScript(ENGINE, ['resume-check', `--state=${run.state}`, '--no-open'], undefined, env, run.root);
   assert.equal(first.code, 0, first.stderr);
   assert.ok(fs.existsSync(sectionMarker(run, 'own-session')));
   assert.ok(!fs.existsSync(sectionMarker(run, 'handed-session')));
@@ -644,4 +644,76 @@ test('resume-check gate: a marker that cannot be written is one warning, and the
     assert.equal(warnings.length, 1, result.stderr);
     assert.match(warnings[0], /^warning: \.maister\/display\/sessions\/session-one\.sections was not written \(display-[a-z-]+: .+\); the resume check is unaffected$/);
   }
+});
+
+// ---------------------------------------------------------------------------
+// the markers sit under the session's folder, the one its compaction hook clears
+// ---------------------------------------------------------------------------
+
+/** A session folder apart from the run's checkout, holding `.maister` and no `.maister/tasks`, as a workspace root may. */
+function sessionFolder(t) {
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'maister session ')));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(folder, '.maister'));
+  return folder;
+}
+
+test('resume-check gate: a session started in another folder than the run\'s checkout keeps its marker there, and a compaction prints the section whole again', t => {
+  const run = suspended(scratch(t));
+  const folder = sessionFolder(t);
+  const marker = path.join(folder, '.maister/display/sessions/session-one.sections');
+
+  assert.ok(afterJson(resumed(run, 'session-one', { cwd: folder }).stdout).startsWith(`${RESUME_HEADING}\n`), 'the first check prints the section whole');
+  assert.ok(fs.existsSync(marker), 'the marker sits under the session\'s folder');
+  assert.ok(!fs.existsSync(sectionMarker(run, 'session-one')), 'and not under the run\'s checkout');
+  assert.ok(fs.existsSync(path.join(run.root, '.maister/display/sessions/session-one.json')), 'the pointer stays under the run\'s checkout');
+  assert.equal(afterJson(resumed(run, 'session-one', { cwd: folder }).stdout), `${pointerTo(ENGINE)}\n`, 'the next check points at that print');
+
+  // The hook knows the session's start folder and not the run; its payload's cwd is the run's checkout here.
+  const compacted = runScript(POST_COMPACT, [], { source: 'compact', session_id: 'session-one', cwd: run.root }, { CLAUDE_PROJECT_DIR: folder });
+  assert.equal(compacted.code, 0, compacted.stderr);
+  assert.equal(compacted.stdout, '', 'a folder with no .maister/tasks gets no reminder');
+  assert.ok(!fs.existsSync(marker), 'the hook removed the marker all the same');
+
+  assert.ok(afterJson(resumed(run, 'session-one', { cwd: folder }).stdout).startsWith(`${RESUME_HEADING}\n`), 'the first check after the compaction prints the section whole');
+  assert.equal(afterJson(resumed(run, 'session-one', { cwd: folder }).stdout), `${pointerTo(ENGINE)}\n`);
+});
+
+test('resume-check gate: a session folder with no .maister keeps no marker, so every check prints the section whole and nothing is created there', t => {
+  const run = suspended(scratch(t));
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'maister bare ')));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  for (let i = 0; i < 2; i += 1) {
+    const result = resumed(run, 'session-one', { cwd: folder });
+    assert.ok(afterJson(result.stdout).startsWith(`${RESUME_HEADING}\n`), `check ${i + 1} prints the section whole`);
+    assert.equal(result.stderr, '');
+  }
+  assert.deepEqual(fs.readdirSync(folder), [], 'nothing written in the folder');
+  assert.ok(!fs.existsSync(sectionMarker(run, 'session-one')), 'nor beside the run\'s pointer');
+});
+
+test('node-brief: the conventions marker sits under the session\'s folder too, and the compaction there prints the rows whole again', t => {
+  const run = suspended(scratch(t));
+  const folder = sessionFolder(t);
+  const marker = path.join(folder, '.maister/display/sessions/session-one.conventions');
+  const brief = () => {
+    const result = runScript(ENGINE, ['node-brief', `--state=${run.state}`, '--node=specification'], undefined, { CLAUDE_CODE_SESSION_ID: 'session-one' }, folder);
+    assert.equal(result.code, 0, result.stderr);
+    return result.stdout.slice(0, result.stdout.indexOf('\n\n')).split('\n');
+  };
+  const whole = lines => lines.some(line => line.startsWith('convention (feeds a checkpoint): '));
+  assert.ok(whole(brief()), 'the first brief prints the rows whole');
+  assert.ok(fs.existsSync(marker), 'the marker sits under the session\'s folder');
+  assert.ok(!fs.existsSync(path.join(run.root, '.maister/display/sessions/session-one.conventions')), 'and not under the run\'s checkout');
+  assert.ok(!whole(brief()), 'the next brief names them');
+
+  const compacted = runScript(POST_COMPACT, [], { source: 'compact', session_id: 'session-one', cwd: folder }, { CLAUDE_PROJECT_DIR: folder });
+  assert.equal(compacted.code, 0, compacted.stderr);
+  assert.ok(!fs.existsSync(marker), 'the hook removed it');
+  assert.ok(whole(brief()), 'the first brief after the compaction prints the rows whole');
+
+  // A resume from the same folder clears it there as well.
+  assert.ok(!whole(brief()));
+  resumed(run, 'session-one', { cwd: folder });
+  assert.ok(whole(brief()), 'the first brief after a resume prints the rows whole');
 });

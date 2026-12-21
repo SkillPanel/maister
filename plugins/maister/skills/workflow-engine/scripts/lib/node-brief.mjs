@@ -197,10 +197,9 @@ import { CHOICE_WORDS, GATE_FAMILY, HELD_APPROVAL, declaredClarificationIds, dec
 import { CLASSES, ceilingOf, gateFamilies, loadPolicy, questionFamilies } from './policy.mjs';
 import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './subagents.mjs';
 import { BY_CONFIG, BY_WORKFLOW, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine, personShown } from './items.mjs';
-import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
+import { conventionsShown, markConventionsShown, publishBrief, publishNext, sessionFolder } from './display-files.mjs';
 import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
 import { agyAnswerLines, answerLines, callOf, codexAnswerLines, needsAnswerLines, opencodeAnswerLines, optionOutcome } from './checkpoint.mjs';
-import { runRoot } from './resume-check.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { rowSuffix } from './reference.mjs';
@@ -355,8 +354,8 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
   const table = conventionsOf();
   if (table === null) warnings.push(`node-brief-conventions-unread: ${CONVENTIONS_FILE}`);
   // The rows this session was already shown whole; null prints every one whole.
-  const root = runRoot(doc, runDir);
-  const shown = table === null ? null : conventionsShown({ root });
+  // The marker sits under the session's folder, which its compaction hook clears.
+  const shown = table === null ? null : conventionsShown({ root: sessionFolder() });
   const printedWhole = new Set();
 
   const nodes = current.graph?.nodes ?? [];
@@ -405,7 +404,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
   }
   lines.unshift(ENGINE_SKILL_LINE, COMMANDS_LINE, FILES_LINE);
   // A marker that cannot be written only means the next brief prints the rows whole again.
-  if (shown !== null && printedWhole.size) markConventionsShown({ root, rows: new Set([...shown, ...printedWhole]) });
+  if (shown !== null && printedWhole.size) markConventionsShown({ root: sessionFolder(), rows: new Set([...shown, ...printedWhole]) });
   lines.push('');
   let skip = null;
   if (resolved === null) {

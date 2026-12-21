@@ -523,7 +523,7 @@ test('display: the pointer and the conventions marker are named by the host\'s o
     const { patch } = freezePatch({ definition: DEVELOPMENT, inputs: { task_description: 'Add a page' } });
     const frozen = verb(['write-state', `--state=${run.state}`], patch, env);
     assert.equal(frozen.code, 0, frozen.stderr);
-    const brief = verb(['node-brief', `--state=${run.state}`, '--node=gap-analysis'], undefined, env);
+    const brief = verb(['node-brief', `--state=${run.state}`, '--node=gap-analysis'], undefined, env, run.root);
     assert.equal(brief.code, 0, brief.stderr);
     const sessions = path.join(run.root, '.maister/display/sessions');
     assert.deepEqual(fs.readdirSync(sessions).filter(name => name !== '.gitignore').sort(), [`${OWN_ID}.conventions`, `${OWN_ID}.json`], label);

@@ -6,15 +6,19 @@
  * a project that holds `.maister/tasks`, and says nothing otherwise. The
  * project is the host's CLAUDE_PROJECT_DIR, else the payload's `cwd`.
  *
- * Its one write: in such a project it removes the session's two markers of
- * what it was printed whole (`display-files.mjs` in the workflow engine names
- * them): `.maister/display/sessions/<session_id>.conventions`, which
+ * Its one write: it removes the session's two markers of what it was printed
+ * whole (`display-files.mjs` in the workflow engine names them):
+ * `.maister/display/sessions/<session_id>.conventions`, which
  * `node-brief` keeps, so the first brief after the compaction prints the node
  * conventions whole again, and `<session_id>.sections` beside it, which
  * `resume-check` keeps, so the first check after the compaction prints the
- * section a waiting gate's resume reads whole again. A payload with no usable
- * session id, or a marker that cannot be removed, changes nothing else: the
- * reminder still prints.
+ * section a waiting gate's resume reads whole again. The engine keeps them
+ * under the folder its calls run from, so they are removed under the session's
+ * start folder (CLAUDE_PROJECT_DIR) and under the payload's `cwd` both, whether
+ * or not either holds `.maister/tasks`: a session started at a workspace root
+ * drives a run in a checkout below it, and its markers sit where it started.
+ * A payload with no usable session id, or a marker that cannot be removed,
+ * changes nothing else: the reminder still prints.
  *
  * The reminder names the workflow engine skill by its absolute path, read from
  * where this script sits, as the session-start reminder names the plugin root:
@@ -42,8 +46,10 @@ const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
 const payload = readPayload();
 const project = projectDir(payload);
+for (const folder of new Set([project, typeof payload.cwd === 'string' ? payload.cwd : ''])) {
+  if (folder) forgetShown(folder, payload.session_id);
+}
 if (project && isDirectory(path.join(project, '.maister', 'tasks'))) {
-  forgetShown(project, payload.session_id);
   process.stdout.write(`${JSON.stringify({
     systemMessage: SYSTEM_MESSAGE,
     hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: CONTEXT },
