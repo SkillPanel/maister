@@ -309,6 +309,12 @@ or not at all (*A missing page*).
 The engine skill's *Recording an outcome* holds what a node records; here is what the writer
 checks.
 
+**Which status a step takes.** A step is `completed` once its self-check passes, after a re-drive
+if it took one (the `every step` row); a false guard records it `skipped`, which satisfies
+`needs`; a hard failure with no operator path is `failed`, and `run-complete` ends the run
+`RUN-FAILED`; a spent budget is the `has a budget` row's. Any path a summary lists beyond the
+declarations, and a non-null `.html` beside it, is checked on disk too.
+
 **A node is recorded only with one of eight statuses, and only if the run froze it.** The
 statuses are `pending`, `running`, `waiting`, `suspended`, `completed`, `skipped`, `failed` and
 `stopped`. Any other status is refused with `state-node-status-unknown`, including the summary

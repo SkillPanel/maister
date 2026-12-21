@@ -442,7 +442,8 @@ A `workflow:` target resolves by the lookup of § 1. **Without `dir:`** it start
 own task directory beside this run's, its own frozen graph — and the node waits for it and adopts
 its outcome (§ 13.1). **With `dir:`** it keeps its dispatch meaning and hands the work to a member
 repository instead. One key tells the two apart, and a node cannot do both. A target found nowhere
-warns, as above.
+warns, as above. A dispatch goes through the umbrella runtime's `envelope` verb, which opens the
+dispatch's ledger entry itself; a run never writes `create-entry` for a dispatch.
 
 ## 6. Gates
 

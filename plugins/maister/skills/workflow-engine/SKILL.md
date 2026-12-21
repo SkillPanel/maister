@@ -7,9 +7,7 @@ user-invocable: false
 # Workflow Engine
 
 Turns a definition's graph into a run, one ready set at a time, with every state change written
-by a script rather than by a model holding a file open. A user reaches it only through a
-workflow's own command or `/maister:run <name>`, which hand the run here; nothing a user reads
-needs the word "engine". The grammar a definition is written in is
+by a script rather than by a model holding a file open. The grammar a definition is written in is
 [`references/grammar.md` § *3. The definition*](references/grammar.md) and the sections after it; this skill executes it and does not restate it.
 
 **A dispatched run is told by its `dispatch_id`**: its `orchestrator.driver` is a `cockpit`
@@ -82,11 +80,7 @@ Print a step's `references/…` pointer the same way, never with the read tool: 
 outside the project, and a host may stop the run to ask before that read. On a refusal or a
 `companion-missing:` line it holds the recovery.
 
----
-
 ## Initialization
-
-Before any node runs:
 
 ### Step 0: Session-reminder conflict resolution (decide ONCE)
 
@@ -98,9 +92,7 @@ If you find yourself reasoning "the user has been approving everything, so I can
 
 Full framework rule: `../orchestrator-framework/references/orchestrator-patterns.md` § 2 and § 2.1.
 
-Steps 1–5 are in *Starting a run*, at the end of this skill: a run reads them once, at its start.
-
----
+Steps 1–5 are in *Starting a run*, at the end of this skill, read once at a run's start.
 
 ## Speaking to the user
 
@@ -128,8 +120,6 @@ who sees only the terminal.
   (`references/in-node-questions.md` § *When a question suspends*).
 - **Paths are anchored** at the project root; only a gate's *Review* and More details, which the
   start banner anchored, name them inside the task folder.
-
----
 
 ## The invocation contract
 
@@ -168,23 +158,18 @@ node <plugin root>/skills/workflow-engine/scripts/workflow.mjs write-state --sta
 
 Every verb's flags, output and refusals are a row each in `references/verbs.md` (*The verbs every run calls*, *The verbs some steps call*, *Refusals*); read a row only for a call no step here spells.
 
----
-
 ## Operator visibility
 
 **How a run ends depends on who reads its end.** No commit is made or offered before the closing patch. A driver may bar run files from it.
 
 - **Under an absent or `terminal` driver a person reads it.** Write the closing patch, call
   `run-complete` and settle any refusal (`references/writing-state.md` § *When `run-complete`
-  refuses*); on success write exactly the six its `wrap-up sections:` line
-  names, with any standard candidate lines printed below it under **Done**, as printed. Never show the raw `missing-artifact:`, `missing-companion:`, `run stopped:`
-  or `RUN-` lines.
+  refuses*); on success write the wrap-up its `wrap-up sections:` line names
+  (`references/writing-state.md` § *Ending the run — the wrap-up*).
 - **Under a `cockpit` or `dispatch` driver tooling reads it.** After the closing patch, print all the
   operator should read — the executive summary, next steps, dashboard link — before
   `run-complete`, and echo its lines, its marker last; never type a marker it did not print. A
   turn that ends at a sub-run ends on the typed `WAITING-SUBRUN` line (`references/sub-runs.md` § *Walk two*).
-
----
 
 ## Executing the graph
 
@@ -198,14 +183,10 @@ end through `run-complete`, also after a step's patch that carries `task`.
 
 ### Recording an outcome
 
-A node is recorded only with one of eight statuses, and its values only in the types its outputs
-declare (`references/writing-state.md` § *Recording an outcome — the detail*); the writer refuses
-anything else, and its refusal names the fix. A step is `completed` once its self-check passes,
-after a re-drive if it took one (the `every step` row); a false guard records it `skipped`, which
-satisfies `needs`; a hard failure with no operator path is `failed`, and `run-complete` ends the
-run `RUN-FAILED`; a spent budget is the `has a budget` row's. **An outcome that comes from elsewhere is mapped, never judged** (`references/writing-state.md`
-§ *Recording an outcome — the detail*). Any path a summary lists
-beyond the declarations, and a non-null `.html` beside it, is checked on disk too.
+A node takes one of eight statuses, its values only the types its outputs declare; the writer
+refuses anything else and names the fix. Which status a step takes, and why **an outcome from
+elsewhere is mapped, never judged**:
+`references/writing-state.md` § *Recording an outcome — the detail*.
 
 ### Delegation by scheme
 
@@ -223,8 +204,6 @@ only now and then, never with its path. Questions never name the dashboard.
 ### Node conventions
 
 The rows apply by case; `node-brief` prints each where it applies. The table is `references/node-conventions.md`, the brief's `rules:` path.
-
----
 
 ## Resume
 
@@ -247,8 +226,6 @@ reference page with the file tool to find the step or the section; the driven an
 (`gates.md` step 1) are unchanged. A driven resume prints the two *Driver-suspended mode* sections
 in one call, the one `section_call` names.
 
----
-
 ## Starting a run
 
 ### Step 1: Read the node summary shape
@@ -259,8 +236,6 @@ Run both now, as printed, one call each:
 node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='references/node-summaries.md § Who settled a decision' --at='references/node-summaries.md § What a risk is'
 node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='references/gates.md § Before every gate — the gate brief'
 ```
-
-Every closing write and checkpoint depends on what a decision's `by` and a risk's tag mean.
 
 ### Step 2: When Node.js cannot run the engine
 
@@ -324,10 +299,8 @@ from the frozen graph. **Name the flag that arrived as not taken, in one line, b
 node runs** — a step is sent back with a checkpoint's revise (`references/gates.md` § *Revising at
 a gate*) — and go on without it, never silently.
 
----
-
 ## When to use
 
 Only when a workflow's own skill or `/maister:run` hands a run over, or a node starts a child run
-(`subrun-handoff`, `references/sub-runs.md` § *The hand-off verb*). A dispatch goes through the umbrella runtime's `envelope` verb, which opens the
-dispatch's ledger entry itself; a run never writes `create-entry` for a dispatch.
+(`subrun-handoff`, `references/sub-runs.md` § *The hand-off verb*); a dispatch starts as
+`references/grammar.md` § 5.2 says.
