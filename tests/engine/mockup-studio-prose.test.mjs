@@ -167,16 +167,19 @@ test('a close names the grounding pack uncommitted only after git status lists a
 });
 
 // A mockup of a screen the product already has starts from that screen: the
-// turn refreshes a pack stale for it, adds a missing reference, draws from the
-// reference and compares against it. Each rule is written once.
+// turn draws on a stale page as it is and names it, adds a missing reference,
+// draws from the reference and compares against it. Each rule is written once.
 
-test('a turn that changes an existing screen refreshes a pack stale for it, starts from its reference and compares against it', () => {
+test('a turn that changes an existing screen draws on its stale page as it is, starts from its reference and compares against it', () => {
   const read = file => fs.readFileSync(path.join(PLUGIN, file), 'utf8').replace(/\r\n/g, '\n').replace(/\s+/g, ' ');
   const skill = read('skills/mockup-studio/SKILL.md');
   assert.match(skill, /with `--existing=<names>`, the existing screens the turn changes, comma-separated, when step 1 found any/);
-  assert.match(skill, /`stale`, with `existing\.stale` true: the pack is stale for a screen this turn changes, so it is refreshed for those screens before anything is drawn, .* with the same `--existing`, `--narrow` and no question: only the stale pages of those screens are drawn again/);
-  assert.match(skill, /Only the case above draws a recorded page again/);
-  assert.match(skill, /A session that cannot dispatch an agent never refreshes in its own place/);
+  assert.match(skill, /- `stale`: use it as it is and record it stale\. A turn never refreshes the pack/);
+  assert.ok(skill.includes('"Drew on stale reference pages: <their titles>; run /maister:mockup-studio --ground to check and refresh them."'), 'the note names the stale pages the turn drew on');
+  assert.ok(skill.includes('"<n> other reference pages are stale too."'), 'and counts the rest');
+  assert.ok(skill.includes('"The grounding pack is stale (<reasons>); run /maister:mockup-studio --ground to check and refresh it."'), 'a turn that drew on no stale page names the reasons');
+  assert.match(skill, /A `source-changed` refusal means a source of that page is already recorded and has changed since the seal: delete the page written for the screen and the pack's `\.reference\.json`, draw the screen from its source files as `reference-missing`/);
+  assert.doesNotMatch(skill, /existing\.stale` true|Only the case above draws a recorded page again|never refreshes in its own place/, 'the refresh row is gone');
   assert.ok(!skill.includes('A turn never rebuilds an existing pack'), 'the old rule is gone');
   assert.match(skill, /\*\*Every existing screen the turn changes gets a reference before it is drawn\.\*\*/);
   assert.match(skill, /A missing page is never a reason to draw a screen from its name alone/);
@@ -190,7 +193,8 @@ test('a turn that changes an existing screen refreshes a pack stale for it, star
   assert.ok(!skill.includes('AskUserQuestion'), 'a turn still asks nothing: a screen with no reference is recorded, never asked about');
 
   const pack = read('skills/mockup-studio/references/grounding-pack.md');
-  assert.match(pack, /It refreshes an existing pack in one case only: the pack is stale for an existing screen the turn changes/);
+  assert.match(pack, /It never refreshes an existing pack: a stale pack is used as it is, and the turn's notes name the stale pages it drew on/);
+  assert.match(pack, /\*\*Only `--ground` refreshes\.\*\* A mockup turn never draws a recorded page again/);
   assert.match(pack, /the `shell`, `theme`, `tokens` and `lockfile` sources back every screen/);
   assert.match(pack, /A changed string catalogue alone, or a source only other screens' references list, is stale for none of them/);
   assert.match(pack, /No recorded hash is taken again, so adding never makes a stale pack read fresh/);
@@ -198,8 +202,13 @@ test('a turn that changes an existing screen refreshes a pack stale for it, star
 
   const contract = read('skills/mockup-studio/references/turn-contract.md');
   for (const code of ['reference-file-missing', 'reference-file-malformed', 'pack-unsealed', 'source-changed']) {
-    assert.match(contract, new RegExp(`\\| \`${code}\` \\| \`ground-add\` \\|`), `the refusal table has ${code}`);
+    assert.match(contract, new RegExp(`\\| \`${code}\` \\| \`ground-add\`( \\||, )`), `the refusal table has ${code}`);
   }
+  for (const code of ['check-file-missing', 'check-answers-malformed', 'diff-outdated']) {
+    assert.match(contract, new RegExp(`\\| \`${code}\` \\| \`ground-reseal\` \\|`), `the refusal table has ${code}`);
+  }
+  assert.match(contract, /\| `pack-unsealed` \| `ground-add`, `ground-diff` \|/);
+  assert.match(contract, /`base_stale` `true` on a changed screen whose reference was stale when it was drawn/);
   assert.match(read('agents/ascii-mockup-generator.md'), /\*\*A screen that changes an existing screen starts from that screen\.\*\* Read its reference page from References/);
   assert.match(read('agents/grounding-pack-builder.md'), /A recorded page keeps its slug and a new one gets a slug made from its name/);
 });
@@ -277,7 +286,7 @@ test('a phone version is drawn on a request or for a responsive product, as a sc
   assert.match(contract, /it carries no key that says so: a phone screen is one another screen names\. A screen with no `phone` has no phone design/);
   assert.match(contract, /a carried screen keeps its `phone`, and loses it when the turn drops the screen it names/);
   assert.match(contract, /The key is the same in an ASCII version\. A written version has no screens, so a `phone` is ignored with them, and a prototype's scenes name none/);
-  assert.match(contract, /`\{slug, title, changed, restyled\?, live\?, behaviour\?, existing\?, base\?, phone\?, page\?, notes\?, captures\?\}`/);
+  assert.match(contract, /`\{slug, title, changed, restyled\?, live\?, behaviour\?, existing\?, base\?, base_stale\?, phone\?, page\?, notes\?, captures\?\}`/);
   assert.match(contract, /\| `phone-unknown` \| `finish` \| A sent screen's `phone` names the screen itself, or a slug the version does not hold/);
   assert.match(contract, /\| `slug-invalid` \| `finish` \| A slug in `screens`, `drop` or `scope`, or a screen's `phone`, is not a slug/);
   assert.match(contract, /a bare page: the screen alone inside `#mockup-container`, with no title bar, tabs, annotations or script element, and an empty `#still` element before the container/);
@@ -725,6 +734,60 @@ test('the drawing agent carries the three sentences after its title, declares on
   assert.match(flat, /`\.draw\/<group>\.json` last/);
   assert.match(flat, /and run no shell command/);
   assert.match(flat, /You never write `\.turn\.json`, `style\.css` or another group's files/);
+});
+
+// A pack's pages read stale whenever a source's bytes change. A turn draws on
+// them as they are; only --ground checks whether the change shows, through the
+// change checker, before it draws a page again.
+test('the change checker carries the three sentences after its title, declares only name, description and color, and writes only its answers', () => {
+  const text = lf(fs.readFileSync(path.join(PLUGIN, 'agents/grounding-change-checker.md'), 'utf8'));
+  const [, frontmatter, body] = text.split(/^---$/m);
+  assert.deepEqual(frontmatter.trim().split('\n').map(line => line.split(':')[0]), ['name', 'description', 'color']);
+  assert.match(frontmatter, /^name: grounding-change-checker$/m);
+  assert.match(frontmatter, /^description: .*--ground.*never chosen for a task on its own/m);
+  const lines = body.trim().split('\n').filter(line => line !== '');
+  assert.match(lines[0], /^# /, 'the title comes first');
+  assert.deepEqual(lines.slice(1, 4), ['CONTAINMENT', 'SCRATCH', 'SEARCH'].map(makeSentence), 'the three sentences follow the title, byte-identical');
+  const flat = text.replace(/\s+/g, ' ');
+  assert.match(flat, /\*\*Write `<pack>\/\.checks\/<group>\.json`\*\*/);
+  assert.match(flat, /`visible: true` whenever you are unsure/);
+  assert.match(flat, /You run no script verb, dispatch no agent, and edit no page, no source and no `grounding\.json`/);
+});
+
+test('--ground checks the stale pages before it plans, and the skill dispatches the checker as it does the builder', () => {
+  const skill = lf(fs.readFileSync(SKILL, 'utf8')).replace(/\s+/g, ' ');
+  assert.match(skill, /dispatch the `maister:grounding-change-checker` agent with the Task tool, one per group `ground-diff` prints and at most four at once, with the model and effort `node <plugin root>\/skills\/workflow-engine\/scripts\/workflow\.mjs dispatch-model --agent=maister:grounding-change-checker --host=claude` prints/);
+  assert.match(skill, /`turn\.mjs ground-reseal` takes the pages whose change does not show as current again, with no redraw; `--all` skips the check/);
+  const pack = fs.readFileSync(path.join(PLUGIN, 'skills/mockup-studio/references/grounding-pack.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(pack, /1\. \*\*Check the stale pages first\.\*\* .* Run `turn\.mjs ground-diff --pack=<pack> --root=<project root>`/);
+  assert.ok(pack.indexOf('**Check the stale pages first.**') < pack.indexOf('2. Take the plan:'), 'the check comes before the plan');
+  assert.ok(pack.includes('"Re-sealed <pages>: their changes do not show on them."'), 'the close names the re-sealed pages');
+  assert.match(pack, /\*\*A re-seal\.\*\* `ground-reseal` takes again the hashes of the pages the check answered not visible/);
+  assert.match(pack, /`last_build\.resealed`/);
+});
+
+test('no shipped file says a mockup turn refreshes the pack or draws a stale page again first', () => {
+  const files = [];
+  const walk = dir => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(md|yml|json)$/.test(entry.name)) files.push(full);
+    }
+  };
+  walk(PLUGIN);
+  const gone = [
+    /mockup that changes (one|it|that screen|one of (those|these) screens) draws (it|its page)( again)?/i,
+    /turn that changes (its|that|one of those) screens? draws (it|its page)/i,
+    /refreshed for those screens before anything is drawn/i,
+    /a mockup turn whose pack is stale/i,
+    /refreshes (a|the) pack stale for/i,
+    /after refreshing a pack stale for the turn/i,
+  ];
+  for (const file of files) {
+    const text = fs.readFileSync(file, 'utf8').replace(/\s+/g, ' ');
+    for (const pattern of gone) assert.doesNotMatch(text, pattern, `${path.relative(ROOT, file)} says ${pattern}`);
+  }
 });
 
 test('step 4 fans the groups out to drawing agents in the foreground, one host-marked passage per host, and the references and docs follow', () => {

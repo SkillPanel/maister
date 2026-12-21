@@ -673,11 +673,20 @@ test('logic: a page that stops listing a logic module stays fresh through later 
   assert.deepEqual([status.status, status.existing.stale, status.plan.kind], ['fresh', false, 'none']);
 });
 
-test('a mockup turn draws again only the stale page of the screen it changes, with one agent', t => {
+test('--ground --yes for one screen draws again only its stale page, with one agent', t => {
   const where = built(t);
   for (const file of ['src/a.tsx', 'src/c.tsx']) fs.writeFileSync(path.join(where.root, file), 'changed\n');
   const { plan } = ground(where, 'ground-clear', ['--plan', '--narrow', '--existing=A']).json;
   assert.deepEqual([plan.kind, plan.redraw.map(each => each.slug), plan.agents, plan.kept], ['refresh', ['a'], 1, 2]);
+});
+
+test('a mockup turn draws nothing in a stale pack: its Ground step neither clears, draws nor seals, and names the stale pages it drew on', () => {
+  const raw = fs.readFileSync(path.join(ROOT, 'plugins/maister/skills/mockup-studio/SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
+  const step = raw.slice(raw.indexOf('2. **Ground.**'), raw.indexOf('3. **Begin.**')).replace(/\s+/g, ' ');
+  assert.ok(step.length > 0, 'the skill carries the Ground step');
+  for (const verb of ['ground-clear', 'ground-seal', 'ground-frame', 'grounding-pack-builder', '--narrow']) assert.ok(!step.includes(verb), `the Ground step names no ${verb}`);
+  assert.match(step, /- `stale`: use it as it is and record it stale\. A turn never refreshes the pack/);
+  assert.match(step, /When `existing\.stale_pages` names pages, the screens the turn changes are drawn on them as they were sealed/);
 });
 
 /**

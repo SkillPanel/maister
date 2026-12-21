@@ -191,6 +191,7 @@ subagents:
     test-suite-runner: { tier: light }
     html-companion-writer: { tier: light }
     question-reader: { tier: light }
+    grounding-change-checker: { tier: light }
     # the reviewers: deep on Claude Code, Codex and agy, standard on Copilot, which bills its deep model 15x;
     # your session's model on opencode
     spec-conformance-review: { tier: { claude: deep, copilot: standard, codex: deep, agy: deep } }

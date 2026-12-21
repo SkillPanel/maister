@@ -171,6 +171,7 @@ export const SHIPPED = Object.freeze({
     'test-suite-runner': { tier: 'light' },
     'html-companion-writer': { tier: 'light' },
     'question-reader': { tier: 'light' },
+    'grounding-change-checker': { tier: 'light' },
     Explore: { tier: 'light' },
     'spec-conformance-review': { tier: { claude: 'deep', copilot: 'standard', codex: 'deep', agy: 'deep' } },
     'code-risk-review': { tier: { claude: 'deep', copilot: 'standard', codex: 'deep', agy: 'deep' } },

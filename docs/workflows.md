@@ -184,8 +184,8 @@ again, and adds the ones you choose; one seen in two runs or more is recommended
 [Standards](standards.md).
 
 **The grounding pack.** A run never redraws the project's mockup grounding pack for its own change.
-When the change leaves a reference page out of date, the closing message names it in one line, and
-the next mockup that changes that screen draws its page again. See [Mockups](mockups.md).
+When the change leaves a reference page out of date, the closing message names it in one line;
+`/maister:mockup-studio --ground` checks and refreshes it. See [Mockups](mockups.md).
 
 ---
 

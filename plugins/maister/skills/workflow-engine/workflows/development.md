@@ -987,8 +987,9 @@ than retried.
 5. **Name the mockup references the change left out of date, and draw none.**
    Mockups start from the project's grounding pack, which holds a page per
    existing screen and the files it was drawn from. This step only reads: the run
-   never refreshes the pack, since a mockup that changes one of those screens draws
-   its page again first, and no other page is worth drawing before one needs it.
+   never refreshes the pack, since a mockup turn draws on a stale page as it is,
+   and only a person's own grounding check, which first asks of each page whether
+   its change shows on it, draws one again.
    Run
    `node <plugin root>/skills/mockup-studio/scripts/turn.mjs ground-status --pack=<project root>/.maister/docs/design-context --root=<project root> --state=<task path>/orchestrator-state.yml`.
    Take the files in `touched`, the recorded ones this run changed, that are also
@@ -999,8 +1000,8 @@ than retried.
    `references` whose `stale` is true and whose `sources` name a file that is
    left, or "every page" when one is the app's frame or theme, which every page shows.
    - **Pages out of date**: this node's summary records one line, "Mockup
-     references out of date: `<pages>` (`<changed files>`). The next mockup that
-     changes one of these screens draws its page again."
+     references out of date: `<pages>` (`<changed files>`). Mockups draw on them as
+     they are until the grounding pack is checked and refreshed."
    - **Otherwise** — no pack (`missing`), nothing in `touched`, no page left, or a
      refusal: nothing about the pack goes into the summary, the commit message or
      the close, and no risk is recorded.
