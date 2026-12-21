@@ -75,7 +75,7 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     is the summary's first sentence.
   - **`stories`**, a list of one-line strings, is what the node drafted for the person to
     confirm by going on. Every surface lists them under "Stories to confirm", ahead of the
-    risks, whichever closed node wrote them. 
+    risks, whichever closed node wrote them. A node with none leaves it out.
   - **Nothing earlier is restated.** Before writing `decisions` and `risks`, read what
     `prior-context` prints and leave out each decision or risk an earlier node already holds,
     including an artifact's own Key Decisions that carry an earlier choice forward. A node that
@@ -162,7 +162,7 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   with `--ask`
 -->
   — and only after the closing write (the patch carrying the node's summary and its `completed` status)
-  has returned successfully. Never issue the two in parallel: a brief that reads the state
+  has succeeded. Never issue the two in parallel: a brief that reads the state
   before the write lands is refused for a summary that is about to exist. Its output is what the
   user is asked. Never write a gate question by hand.
 <!-- claude-code -->
@@ -214,7 +214,7 @@ What a gate asks is built by the engine, never written by hand. The engine reads
 - **`delivery-scope-invalid`**: a delivery scope this gate would approve breaks its shape — the
   file was rewritten after its step closed, or the step closed before the closing write checked
   it. The closing write's exemptions hold here too: a sanctioned absence, a `workflow:` step. One
-  line per problem names the key and what to write instead. Nothing is written or asked. Rewrite the file as the lines say, then run the verb again.
+  line per problem names the key and what to write instead. Nothing is written or asked. Rewrite the file as the lines say, then run the verb again; never ask the gate meanwhile.
 - **`gate-brief-unknown-node` or `gate-brief-not-a-gate`**: the `--node` argument is wrong;
   correct it. Nothing is written. A question a node asks inside itself is not a gate: it is
   briefed from its question set (`references/in-node-questions.md` § *In-node questions*).
@@ -280,14 +280,14 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   the one gate a driven session composes its request for, from those two fields alone: each option
   is its `id` and a `label`, and `gate-request` adds what choosing it does.
 - **`gate-brief-no-directions`**: the gate's continue takes a mark, and its decision areas file
-  is missing, stale or invalid, or holds no area marked `directions`. Nothing is written and
-  nothing is asked, in any form. When a revise of this run re-runs the step that writes the file,
+  is missing, stale or invalid, or holds no area marked `directions`. Nothing is written or asked, in
+  any form. When a revise of this run re-runs the step that writes the file,
   the message names it: run that `gate-revise` first. The step checks the file while it re-runs,
   with `area-brief --check`, which is refused at the gate. When none does, as in a run frozen
   before its definition declared directions, finish the run on the plugin version that started it,
   or start a new run from its documents: the person chooses.
 - **A `gate-brief-graph-drift` warning** means the definition changed since the freeze. Relay
-  the warning as it is. The brief still renders, *Next* says the next node is unknown, and the
+  it as it is. The brief still renders, *Next* says the next node is unknown, and the
   gate is still asked, unless refused as above. A `gate-brief-needs-unknown` warning beside it
   says the summary is the nearest recorded one, because what the gate closes is unknown; relay it
   too. The run keeps the graph it froze; the ways on are in `writing-state.md` § *When a write is refused*,
@@ -297,9 +297,8 @@ What a gate asks is built by the engine, never written by hand. The engine reads
 other node back to the previous gate that recorded a summary, an overlay's included, their
 decisions and risks pooled and tagged with the node that recorded them. A `stop` risk from any
 of them makes the stop option the recommended one. One exception: when a node the gate needs
-asked the decision areas of a node behind it, that node's `open` risks are left out. They were
-written before any answer, and the asking node's own risks, written after the answers, say what
-is still open. A matter one node left `open` and a later one tags `later` in the same words is
+asked the decision areas of a node behind it, that node's `open` risks are left out. They predate
+the answers; the asking node's own risks say what is still open. A matter one node left `open` and a later one tags `later` in the same words is
 shown once, as the later node reads it (`references/node-summaries.md` § *What a risk is*). A summary further back never stands in for
 the closing node's own, and neither does a skipped node: without one, the brief is refused
 `gate-brief-no-summary` — unless a held choice is why the gate is asked (`references/in-node-questions.md` § *When the policy classes a question*), when
@@ -314,7 +313,7 @@ checkpoint the verb builds, the reason one line: the closing step's own when its
 named the option — that reason also rides on the option, as `reason` — else generated from what
 is open and where the option leads, else none at a checkpoint that closes no step. The request marks that option alone. The one checkpoint
 that marks none is the one that withholds its continue (*`recommends`*, above), and it carries
-the reason why.
+the reason.
 
 **What the checkpoint shows is the verb's to compose.** The one-line ask (`<what finished> Ready
 to go on?`, about the work approved, never where the run goes), the glance the question
