@@ -1540,3 +1540,153 @@ test('host answers: More details lists them after the decided block and before Y
   assert.equal(choicesLine(checkpoint), 'You made 2 choices, all as recommended.', 'host answers are not the user\'s choices');
   assert.match(panelOfCheckpoint(checkpoint).glance.find(line => line.startsWith('Held: ')) ?? '', /Decided: 5/, 'the decided count includes them');
 });
+
+// ---------------------------------------------------------------------------
+// option outcomes: what each answer leads to, never the step that runs next
+// ---------------------------------------------------------------------------
+
+const REVIEW_LOOP = path.join(FIXTURES, 'definitions/revise.yml');
+
+/** The node titles of the review loop and the sample, which no outcome, description or engine reason may hold. */
+const LOOP_TITLES = ['Draft', 'Figures', 'Review', 'Side note', 'Publish', 'Review approval', 'Final approval'];
+const SAMPLE_TITLES = ['Scope analysis', 'Approve the scope', 'Implementation', 'Research'];
+
+/** Whether `text` names one of `titles`, as written or lower-cased: no option sentence names a step. */
+function namesStep(text, titles) {
+  return titles.some(title => new RegExp(`\\b${title}\\b`, 'i').test(text));
+}
+
+/** The review loop with `lines` added under its display block, written beside its prose in a scratch directory. */
+function reviewLoopWith(t, lines) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-outcomes-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const text = fs.readFileSync(REVIEW_LOOP, 'utf8');
+  fs.writeFileSync(path.join(dir, 'revise.yml'), `${text.trimEnd()}\n${lines.map(line => `  ${line}`).join('\n')}\n`);
+  fs.copyFileSync(path.join(FIXTURES, 'definitions/revise.md'), path.join(dir, 'revise.md'));
+  return path.join(dir, 'revise.yml');
+}
+
+/** The review loop at its first gate: the draft, figures skipped, the side note and the review recorded. */
+function atReviewGate(t, { lines = [], draft = {}, review = {}, orchestrator = null } = {}) {
+  const run = scratch(t);
+  freeze(run, { definition: lines.length ? reviewLoopWith(t, lines) : REVIEW_LOOP });
+  if (orchestrator) write(run, { orchestrator });
+  write(run, {
+    nodes: { draft: { status: 'completed', values: { needs_figures: false } } },
+    node_summaries: { draft: { summary: 'Drafted the guide.', risks: [], ...draft } },
+  });
+  write(run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
+  write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed the draft.', risks: [], ...review } } });
+  return run;
+}
+
+/** The review loop at its last gate, whose continue ends the run. */
+function atFinalGate(t, { publish = [], ...options } = {}) {
+  const run = atReviewGate(t, options);
+  write(run, { nodes: { 'review-approval': { status: 'completed' } }, node_summaries: { 'review-approval': { decisions: [{ option: 'publish-draft' }] } } });
+  write(run, { nodes: { publish: { status: 'completed' } }, node_summaries: { publish: { summary: 'Published the guide.', risks: publish } } });
+  return run;
+}
+
+const SENT_BACK = 'Sends the draft back with your note for a fresh pass, then asks you again.';
+
+test('outcome: a gate the definition gives no sentence shows the three defaults, and no option sentence names a step', t => {
+  const run = atReviewGate(t);
+  const checkpoint = checkpointOf(run, 'review-approval');
+  const byEffect = Object.fromEntries(checkpoint.options.map(option => [option.effect, option]));
+  assert.equal(byEffect.continue.outcome, 'Approves this and goes on.');
+  assert.equal(byEffect.revise.outcome, 'Sends it back with your note, then asks you again.');
+  assert.equal(byEffect.stop.outcome, 'Ends the run here.');
+  assert.equal(byEffect.revise.consequence, byEffect.revise.outcome, 'a first revise adds nothing to its outcome');
+  for (const option of checkpoint.options) {
+    assert.ok(!namesStep(option.outcome, LOOP_TITLES), option.outcome);
+    assert.ok(!namesStep(option.consequence, LOOP_TITLES), option.consequence);
+    assert.doesNotMatch(option.consequence, /^(Runs|Re-runs|Waits on) /);
+  }
+  assert.deepEqual(byEffect.revise.reruns.map(each => each.node), ['draft', 'figures', 'review'], 'what a revise re-runs stays on the option as data');
+  assert.deepEqual(byEffect.revise.revision, { n: 1, max: 10 });
+  const rich = pickerOf(run, 'review-approval', 'rich').options;
+  for (const option of rich.filter(each => each.id !== 'more-details')) {
+    assert.ok(!namesStep(option.description, ['Figures', 'Review', 'Publish', 'Side note']), option.description);
+  }
+  assert.equal(rich.find(option => option.id === 'send-back').description, 'Sends it back with your note, then asks you again.');
+});
+
+test('outcome: a definition sentence is shown word for word on the checkpoint, both pickers, the request and the note question', t => {
+  const run = atReviewGate(t, { lines: ['option_outcomes:', '  review-approval:', `    send-back: "${SENT_BACK}"`] });
+  const own = checkpointOf(run, 'review-approval').options.find(option => option.id === 'send-back');
+  assert.equal(own.outcome, SENT_BACK);
+  assert.equal(own.consequence, SENT_BACK);
+  const json = JSON.parse(gateBrief(run, 'review-approval', '--json').stdout);
+  assert.equal(json.options.find(option => option.id === 'send-back').description, SENT_BACK);
+  const rich = pickerOf(run, 'review-approval', 'rich').options.find(option => option.id === 'send-back');
+  assert.equal(rich.description, SENT_BACK);
+  assert.ok(rich.note_question.question.startsWith(`What should change? ${SENT_BACK}`), rich.note_question.question);
+  const plain = pickerOf(run, 'review-approval', 'plain').options.find(option => option.id === 'send-back');
+  assert.ok(plain.label.includes(SENT_BACK), plain.label);
+  assert.ok(plain.note_question.question.startsWith(`What should change? ${SENT_BACK}`), plain.note_question.question);
+  const request = JSON.parse(gateBrief(run, 'review-approval', '--request').stdout);
+  assert.equal(request.options.find(option => option.id === 'send-back').description, SENT_BACK);
+  assert.equal(request.context.checkpoint.options.find(option => option.id === 'send-back').outcome, SENT_BACK);
+  assert.equal(checkpointOf(run, 'review-approval').options.find(option => option.id === 'publish-draft').outcome, 'Approves this and goes on.',
+    'an option the definition gives no sentence keeps its default');
+});
+
+test('outcome: the closing step\'s reason rides on the continue it recommended, and on no other option', t => {
+  const run = atReviewGate(t, { review: { recommends: { option: 'publish-draft', reason: 'the draft reads clean' } } });
+  const checkpoint = checkpointOf(run, 'review-approval');
+  const [chosen, ...others] = checkpoint.options;
+  assert.equal(chosen.id, 'publish-draft');
+  assert.equal(chosen.consequence, 'Approves this and goes on. The draft reads clean.');
+  assert.equal(chosen.reason, 'the draft reads clean');
+  assert.equal(checkpoint.recommended.reason, 'the draft reads clean', 'a reason the closing step gave is shown as given');
+  for (const option of others) assert.doesNotMatch(option.consequence, /reads clean/i);
+});
+
+test('outcome: a revise asked a second time says so after its outcome, and its note question reads the same', t => {
+  const run = atReviewGate(t);
+  const sent = verb(['gate-revise', `--state=${run.state}`, '--node=review-approval', '--option=send-back'], { note: 'Tighten it' });
+  assert.equal(sent.code, 0, sent.stderr);
+  write(run, { nodes: { draft: { status: 'completed', values: { needs_figures: false } } } });
+  write(run, { nodes: { figures: { status: 'skipped' } } });
+  write(run, { nodes: { review: { status: 'completed' } } });
+  const revise = checkpointOf(run, 'review-approval').options.find(option => option.id === 'send-back');
+  assert.equal(revise.outcome, 'Sends it back with your note, then asks you again.');
+  assert.equal(revise.consequence, 'Sends it back with your note, then asks you again. Asked again once so far at this checkpoint.');
+  const rich = pickerOf(run, 'review-approval', 'rich').options.find(option => option.id === 'send-back');
+  assert.ok(rich.note_question.question.startsWith('What should change? Sends it back with your note, then asks you again. Asked again once so far at this checkpoint.'),
+    rich.note_question.question);
+});
+
+test('outcome: the run\'s last continue finishes the run, and a child run\'s ends it with its parent going on', t => {
+  const last = checkpointOf(atFinalGate(t), 'final-approval');
+  assert.equal(last.options.find(option => option.effect === 'continue').outcome, 'Approves this and finishes the run.');
+  const child = atFinalGate(t, { orchestrator: { parent: { run: '.maister/tasks/development/2026-01-04-book-club', node: 'notes' } } });
+  const nested = checkpointOf(child, 'final-approval');
+  assert.equal(nested.options.find(option => option.effect === 'continue').outcome, 'Approves this and ends this run; book club goes on.');
+  assert.equal(nested.options.find(option => option.effect === 'stop').outcome, 'Stops this run and book club; nothing further runs.');
+});
+
+test('outcome: a stop counts the later phases it leaves unrun, naming none', t => {
+  const run = scratch(t);
+  freeze(run);
+  write(run, { nodes: { analysis: { status: 'completed' } }, node_summaries: { analysis: { summary: 'Scoped the change.' } } });
+  const stop = pickerOf(run, 'approval', 'rich').options.find(option => option.id === 'stop-here');
+  assert.match(stop.description, /Not run: 2 later phases\./);
+  assert.ok(!namesStep(stop.description, SAMPLE_TITLES), stop.description);
+});
+
+test('outcome: the engine\'s own reason says going on, never the next step\'s title', t => {
+  const reasonAt = risks => {
+    const run = scratch(t);
+    freeze(run);
+    write(run, { nodes: { analysis: { status: 'completed' } }, node_summaries: { analysis: { summary: 'Scoped the change.', risks } } });
+    return checkpointOf(run, 'approval').recommended.reason;
+  };
+  assert.equal(reasonAt([]), 'nothing open blocks going on');
+  assert.equal(reasonAt(['open: the corpus is thin']), 'the open item does not block going on');
+  assert.equal(reasonAt(['open: the corpus is thin', 'open: the cache is cold', 'open: the docs lag']), 'none of the 3 open items blocks going on');
+  for (const reason of [reasonAt([]), reasonAt(['open: one'])]) assert.ok(!namesStep(reason, SAMPLE_TITLES), reason);
+  assert.equal(checkpointOf(atFinalGate(t, { publish: ['open: the corpus is thin'] }), 'final-approval').recommended.reason,
+    'the open item does not block finishing the run');
+});

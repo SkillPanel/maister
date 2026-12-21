@@ -13,7 +13,6 @@ const glanceOf = shown => shown.question.split('\n').slice(0, -1);
 
 /** The ask a rich picker's question closes on: its last line. */
 const askOf = shown => shown.question.split('\n').at(-1);
-import { NOTHING_YET } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 import { pageCurrent } from '../../plugins/maister/skills/workflow-engine/scripts/lib/pages.mjs';
 import { ASK_RECORD, NOTE_LINE, NO_OPTIONS_LINE, QUESTION_LINE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/ask-record.mjs';
 
@@ -2794,4 +2793,143 @@ test('rework: a gate request never carries the key', t => {
   const run = closingNoStep(atApproval(t, null));
   const request = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=approval', '--request']).stdout);
   assert.equal(Object.hasOwn(request, 'rework'), false);
+});
+
+// ---------------------------------------------------------------------------
+// the driven summary: the closing text alone, cut at a whole sentence
+// ---------------------------------------------------------------------------
+
+/** What no driven summary carries: the lines a driver reads off the checkpoint instead. */
+const DRIVEN_ONLY = ['revise: ', 'reruns=', 'revision=', 'Recommended: ', 'Run: ', 'Dashboard: ', 'Next: ', 'Next (', ' more characters', '(+'];
+
+test('driven summary: a gate with a revise on a run with a dashboard carries the closing text alone', t => {
+  const run = atReview(t);
+  assert.ok(fs.existsSync(path.join(run.dir, 'dashboard.html')), 'the run has its dashboard');
+  const driven = oneline(run, 'review-approval');
+  assert.equal(driven.code, 0, driven.stderr);
+  for (const token of DRIVEN_ONLY) assert.ok(!driven.stdout.includes(token), `${token} in ${driven.stdout}`);
+  assert.match(driven.stdout, /^Review: Reviewed the draft\. Draft: Drafted the guide\. · Risks: /);
+
+  const request = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=review-approval', '--request']).stdout);
+  for (const token of DRIVEN_ONLY) assert.ok(!request.context.summary.includes(token), `${token} in ${request.context.summary}`);
+  assert.equal(request.context.checkpoint.run.dir, run.dir);
+  assert.equal(request.context.checkpoint.run.dashboard, path.join(run.dir, 'dashboard.html'));
+  assert.equal(request.options.filter(option => option.recommended).length, 1);
+  const revise = request.context.checkpoint.options.find(option => option.id === 'send-back');
+  assert.deepEqual(revise.revision, { n: 1, max: 10 }, 'the revise keeps its count as data');
+  assert.ok(revise.reruns.length > 0);
+});
+
+test('driven summary: one over the budget ends at its last whole sentence, its first sentences unchanged', t => {
+  const run = atApproval(t, { ...LONG, decisions: [], risks: [] });
+  const driven = oneline(run, 'approval').stdout.trimEnd();
+  assert.ok(driven.length <= BUDGET, `${driven.length} characters`);
+  assert.match(driven, /[.!?]$/);
+  assert.ok(LONG.summary.startsWith(driven), 'the kept text is the summary\'s opening, unchanged');
+  assert.ok(driven.startsWith('Sentence 0 restates a decision carried forward from an earlier node. Sentence 1 '));
+  for (const token of DRIVEN_ONLY) assert.ok(!driven.includes(token), token);
+});
+
+test('driven summary: a first sentence longer than the room is cut at its last word and ends with an ellipsis', t => {
+  const summary = Array.from({ length: 400 }, (_, index) => `word${index}`).join(' ');
+  const run = atApproval(t, { ...LONG, summary, decisions: [], risks: [] });
+  const driven = oneline(run, 'approval').stdout.trimEnd();
+  assert.ok(driven.length <= BUDGET, `${driven.length} characters`);
+  assert.match(driven, /^word0 word1 .* word\d+…$/);
+  assert.ok(summary.startsWith(driven.slice(0, -1)), 'cut at a word, nothing added but the ellipsis');
+});
+
+test('driven summary: the plain brief keeps its Next and Review lines', t => {
+  const run = atReview(t);
+  onDisk(run, 'outputs/draft.md');
+  const lines = brief(run, 'review-approval').stdout.trimEnd().split('\n');
+  assert.match(lines.at(-2), /^Next: /);
+  assert.match(lines.at(-1), /^Review: /);
+});
+
+test('driven summary: the closing checkpoint held-approval carries no Next line either', t => {
+  const run = scratch(t);
+  const send = patch => {
+    const result = runScript(QUESTIONS.engine, ['write-state', `--state=${run.state}`], patch);
+    assert.equal(result.code, 0, result.stderr);
+  };
+  send(freezePatch({ definition: path.join(FIXTURES, 'definitions/held-closing.yml'), orchestrator: { options: { ceiling: 'advice' }, driver: DISPATCH } }).patch);
+  send({ nodes: { outline: { status: 'completed' } }, node_summaries: { outline: { summary: 'Outlined.' } } });
+  send({ nodes: { 'outline-approval': { status: 'completed' } }, node_summaries: { 'outline-approval': { decisions: [{ option: 'continue-past-outline' }] } } });
+  send({ nodes: { choosing: { status: 'running' } } });
+  send({ node_summaries: { choosing: { question_set: { questions: [{ id: 'held-question', question: 'Which finish?', options: [{ id: 'a', label: 'A', recommended: true }, { id: 'b', label: 'B' }], triage: APPROVE }] } } } });
+  send({ nodes: { choosing: { status: 'completed', values: { wants_audit: false } }, audit: { status: 'skipped' } }, node_summaries: { choosing: { summary: 'Chose.' } } });
+  send({ nodes: { tidy: { status: 'completed' }, closing: { status: 'running' } }, node_summaries: { tidy: { summary: 'Tidied.' } } });
+  send({ orchestrator: { driver: { kind: 'terminal' } } });
+  const driven = runScript(QUESTIONS.engine, ['gate-brief', `--state=${run.state}`, '--node=held-approval', '--oneline']);
+  assert.equal(driven.code, 0, driven.stderr);
+  for (const token of DRIVEN_ONLY) assert.ok(!driven.stdout.includes(token), `${token} in ${driven.stdout}`);
+  const request = JSON.parse(runScript(QUESTIONS.engine, ['gate-brief', `--state=${run.state}`, '--node=held-approval', '--request']).stdout);
+  for (const token of DRIVEN_ONLY) assert.ok(!request.context.summary.includes(token), `${token} in ${request.context.summary}`);
+  assert.equal(request.options.find(option => option.effect === 'continue').description.startsWith('Approves this and finishes the run.'), true);
+});
+
+// ---------------------------------------------------------------------------
+// the opening checkpoint: its question and options alone, unless the definition says more
+// ---------------------------------------------------------------------------
+
+const HEAD_GATE = path.join(FIXTURES, 'definitions/head-gate.yml');
+
+/** The head-gate fixture with `lines` added under its display block, frozen with nothing run. */
+function atOpening(t, lines = []) {
+  const run = scratch(t);
+  let definition = HEAD_GATE;
+  if (lines.length) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-opening-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    definition = path.join(dir, 'head-gate.yml');
+    fs.writeFileSync(definition, `${fs.readFileSync(HEAD_GATE, 'utf8').trimEnd()}\n${lines.map(line => `  ${line}`).join('\n')}\n`);
+    const prose = HEAD_GATE.replace(/\.yml$/, '.md');
+    if (fs.existsSync(prose)) fs.copyFileSync(prose, path.join(dir, 'head-gate.md'));
+  }
+  freeze(run, { definition });
+  return run;
+}
+
+/** Every form of the opening checkpoint `start`, as text. */
+function openingForms(run) {
+  const flags = [[], ['--oneline'], ['--json'], ['--json', '--picker=plain'], ['--checkpoint'], ['--request']];
+  return flags.map(each => {
+    const result = verb(['gate-brief', `--state=${run.state}`, '--node=start', ...each]);
+    assert.equal(result.code, 0, `${each.join(' ')}: ${result.stderr}`);
+    return result.stdout;
+  });
+}
+
+test('opening checkpoint: with no entry of its own it says nothing has run and claims no checked work', t => {
+  const run = atOpening(t);
+  for (const text of openingForms(run)) {
+    assert.doesNotMatch(text, /Nothing to report yet|nothing has run yet/);
+  }
+  const checkpoint = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=start', '--checkpoint']).stdout);
+  assert.equal(checkpoint.headline, null);
+  assert.deepEqual(checkpoint.closed, []);
+  assert.equal(checkpoint.recommended.option, 'dispatch');
+  assert.equal(checkpoint.recommended.reason, null);
+  const continued = checkpoint.options.find(option => option.effect === 'continue');
+  assert.equal(continued.consequence, 'Approves this and goes on.', 'no reason sentence rides on the recommended continue');
+  const request = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=start', '--request']).stdout);
+  assert.equal(request.context.summary, '');
+  const plain = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=start', '--json', '--picker=plain']).stdout);
+  assert.doesNotMatch(plain.question, /^Done: /m);
+  assert.doesNotMatch(briefOf(verb(['gate-brief', `--state=${run.state}`, '--node=start']).stdout), /^Done: /m);
+});
+
+test('opening checkpoint: the definition\'s headline and reason are the ones shown', t => {
+  const headline = 'The plan is ready to be dispatched to the team.';
+  const reason = 'the plan was approved before this run started';
+  const run = atOpening(t, ['opening_checkpoints:', '  start:', `    headline: "${headline}"`, `    reason: "${reason}"`]);
+  const checkpoint = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=start', '--checkpoint']).stdout);
+  assert.equal(checkpoint.headline, headline);
+  assert.deepEqual(checkpoint.closed, []);
+  assert.equal(checkpoint.recommended.reason, reason);
+  const request = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=start', '--request']).stdout);
+  assert.equal(request.context.summary, headline);
+  const plain = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=start', '--json', '--picker=plain']).stdout);
+  assert.equal(plain.question.split('\n')[0], `Done: ${headline}`);
 });

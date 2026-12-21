@@ -46,7 +46,7 @@ import path from 'node:path';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 import { CODEX_ASK, OPENCODE_ASK, REQUEST_SUGGESTION, keysOf } from './interface-shapes.mjs';
 import { answerPatch, classWords, hostLabel, questionShown, riskText } from './items.mjs';
-import { fittedHeader } from './display.mjs';
+import { fittedHeader, outcomeOf } from './display.mjs';
 
 /**
  * Most characters of a question on the picker with descriptions. Claude Code
@@ -183,6 +183,42 @@ const QUESTION_SHARES = { title: 2, questions: 2 };
 // ---------------------------------------------------------------------------
 // the pieces every layout shares
 // ---------------------------------------------------------------------------
+
+/**
+ * What an answer leads to when the definition gives no sentence for it, by
+ * the option's effect and where the run then stands. None names a step: the
+ * person reads what the answer does for them, and the checkpoint keeps what
+ * re-runs as data.
+ */
+export const OUTCOMES = Object.freeze({
+  continue: 'Approves this and goes on.',
+  finishes: 'Approves this and finishes the run.',
+  waits: 'Approves this; the run then waits for other work still running.',
+  revise: 'Sends it back with your note, then asks you again.',
+  round: 'Sends it back, then asks you again.',
+  stop: 'Ends the run here.',
+});
+
+/**
+ * The one sentence saying what choosing `option` of `gate` leads to: the
+ * definition's `display.option_outcomes.<gate>.<option>` word for word when
+ * it gives one, else the default for `effect` (`OUTCOMES`). `end` says the run
+ * ends after a continue, `waiting` that it then waits on work outside this
+ * stretch, `parent` names the workflow that started this run (a continue that
+ * ends it lets the parent go on; a stop stops it too), and `note: false` marks
+ * a revise that asks no note, as a drawing round. `display` is the merged
+ * display block (`displayOf`), or nothing.
+ */
+export function optionOutcome(display, gate, option, effect, { end = false, waiting = false, parent = null, note = true } = {}) {
+  const given = outcomeOf(display ?? {}, gate, option);
+  if (typeof given === 'string' && given !== '') return given;
+  const named = typeof parent === 'string' && parent !== '' ? lowered(parent) : null;
+  if (effect === 'revise') return note ? OUTCOMES.revise : OUTCOMES.round;
+  if (effect === 'stop') return named ? `Stops this run and ${named}; nothing further runs.` : OUTCOMES.stop;
+  if (waiting) return OUTCOMES.waits;
+  if (end) return named ? `Approves this and ends this run; ${named} goes on.` : OUTCOMES.finishes;
+  return OUTCOMES.continue;
+}
 
 /**
  * What a continue does to the choices held for approval (`checkpoint.held`),
@@ -640,7 +676,8 @@ function keptPath(checkpoint, keep) {
 
 /**
  * What choosing stop does, as the sentences of its description: why, when it
- * is recommended; what it ends; what stays; what does not run.
+ * is recommended; what it ends; what stays; how many later phases do not run,
+ * counted and never named.
  */
 function stopSentences(checkpoint, option) {
   const out = [];
@@ -652,10 +689,8 @@ function stopSentences(checkpoint, option) {
   if (checkpoint.run?.dashboard) kept.push('the dashboard');
   if (kept.length) out.push(`Kept: ${andList(kept)}.`);
   const notRun = option.not_run;
-  if (notRun?.next) {
-    const later = notRun.remaining > 1 ? ` and ${notRun.remaining - 1} later ${notRun.remaining - 1 === 1 ? 'phase' : 'phases'}` : '';
-    out.push(`Not run: ${lowered(notRun.next)}${later}.`);
-  }
+  const unrun = Math.max(Number.isInteger(notRun?.remaining) ? notRun.remaining : 0, notRun?.next ? 1 : 0);
+  if (unrun > 0) out.push(`Not run: ${unrun} later ${unrun === 1 ? 'phase' : 'phases'}.`);
   return out;
 }
 
@@ -663,19 +698,18 @@ function stopSentences(checkpoint, option) {
 function revisedSoFar(revision) {
   const done = (revision?.n ?? 1) - 1;
   if (done < 1) return '';
-  return ` Asked again ${done === 1 ? 'once' : `${done} times`} so far here.`;
+  return ` Asked again ${done === 1 ? 'once' : `${done} times`} so far at this checkpoint.`;
 }
 
-/** What a revise re-runs, and how often this checkpoint has been asked again. */
+/** What a revise leads to, its outcome, and how often this checkpoint has been asked again. */
 function rerunsLine(option) {
-  const names = andList((option.reruns ?? []).map(each => each.title));
-  return `Re-runs: ${names || 'the earlier phases'}, then asks this checkpoint again.${revisedSoFar(option.revision)}`;
+  return `${option.outcome ?? OUTCOMES.revise}${revisedSoFar(option.revision)}`;
 }
 
 /**
  * The question a revise asks next, before anything is written: what should
- * change, with what re-runs and how often this checkpoint has sent the run
- * back, so the user deciding on a note knows what it costs. The suggestions
+ * change, with what the answer leads to and how often this checkpoint has
+ * sent the run back, so the user deciding on a note knows what it costs. The suggestions
  * are offered, never recommended and never pre-chosen: a user who came to type
  * a note should not have to untick one first. Where options carry a
  * description, the label is the short form and the description the rest;
@@ -1239,11 +1273,11 @@ function fittedQuestion(checkpoint, room) {
 
 /**
  * An option's description on the picker that shows them: what choosing it
- * does, in whole sentences within `DESCRIPTION_MAX`. A continue says where it
- * goes and, when recommended, why (what it approves is on its label). A
- * revise says what it re-runs and how often the run has come back here, as
+ * does, in whole sentences within `DESCRIPTION_MAX`. A continue says what it
+ * leads to and, when recommended, why (what it approves is on its label). A
+ * revise says what it leads to and how often the run has come back here, as
  * its consequence does. A stop says why when recommended, what it ends,
- * what stays and what does not run.
+ * what stays and how many phases do not run.
  */
 function describedText(checkpoint, option) {
   let sentences;
@@ -1254,7 +1288,7 @@ function describedText(checkpoint, option) {
     const carried = reason && String(option.consequence ?? '').toLowerCase().includes(reason.replace(/[.!?]+$/, '').toLowerCase());
     if (reason && !carried) sentences.push(`${WHY_RECOMMENDED}${sentenceOf(reason)}`);
   } else if (option.effect === 'revise') {
-    // The consequence names what re-runs and how often this checkpoint has sent the run back.
+    // The consequence says what the answer leads to and how often this checkpoint has sent the run back.
     sentences = [option.consequence ? sentenceOf(option.consequence) : rerunsLine(option)];
   } else {
     sentences = stopSentences(checkpoint, option);
@@ -1814,13 +1848,8 @@ function plainTitle(checkpoint, option) {
     const label = approvingLabel(checkpoint, option);
     return option.reason ? `${label} — ${reasonText(option.reason)}` : label;
   }
-  if (option.effect === 'revise') {
-    // "it" only when the label already names the one node that re-runs:
-    // "Revise the decisions — re-runs it" hid that the decision areas are asked again.
-    const names = (option.reruns ?? []).map(each => lowered(each.title));
-    const own = names.length === 1 && option.label.toLowerCase().includes(names[0].toLowerCase());
-    return `${option.label} — re-runs ${own ? 'it' : andList(names)} with your note`;
-  }
+  // A revise says what it leads to, in its outcome's own words.
+  if (option.effect === 'revise') return `${option.label} — ${option.outcome ?? OUTCOMES.revise}`;
   const why = option.recommended ? stopReason(checkpoint) : '';
   return `${option.label} — ${why ? reasonText(why) : 'keeps everything written so far'}`;
 }
@@ -2221,10 +2250,9 @@ function directionText(direction) {
   return [line, drawn].filter(Boolean).join(' ');
 }
 
-/** What a drawing round does, with no note asked: what it re-runs, then that the gate is asked again. */
+/** What a drawing round leads to, its outcome; one asked with no note sends it back and asks again. */
 function reviseText(option) {
-  const names = (option.reruns ?? []).map(each => lowered(each.title));
-  return `re-runs ${names.length ? andList(names) : 'the earlier steps'}, then asks this again`;
+  return option.outcome ?? OUTCOMES.round;
 }
 
 /**
