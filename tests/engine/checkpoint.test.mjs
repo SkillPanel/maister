@@ -1694,3 +1694,30 @@ test('outcome: the engine\'s own reason says going on, never the next step\'s ti
   assert.equal(checkpointOf(atFinalGate(t, { publish: ['open: the corpus is thin'] }), 'final-approval').recommended.reason,
     'the open item does not block finishing the run');
 });
+
+test('outcome: a driver\'s request carries each outcome alone, and no node title', t => {
+  const run = atReviewGate(t);
+  const request = JSON.parse(gateBrief(run, 'review-approval', '--request').stdout);
+  const stop = request.context.checkpoint.options.find(option => option.effect === 'stop');
+  assert.equal(stop.consequence, 'Ends the run here.', 'the request carries the outcome alone; the later-phase count is the picker\'s');
+  assert.equal(stop.outcome, 'Ends the run here.');
+  for (const option of request.context.checkpoint.options) {
+    assert.equal(typeof option.outcome, 'string', option.id);
+    assert.ok(!namesStep(option.consequence, LOOP_TITLES), option.consequence);
+  }
+});
+
+test('outcome: a driven summary of a gate holds no Next, Recommended or Run line, and the plain brief keeps its Next line', t => {
+  const run = atReviewGate(t);
+  const request = JSON.parse(gateBrief(run, 'review-approval', '--request').stdout);
+  assert.doesNotMatch(request.context.summary, /^(Next|Recommended|Run):|revise: |reruns=|\(\+/m);
+  assert.equal(request.context.checkpoint.options.filter(option => option.recommended).length, 1);
+  assert.match(gateBrief(run, 'review-approval').stdout, /^Next:/m);
+});
+
+test('outcome: a stop that ends a run with nothing after it names no later phases', t => {
+  const run = atFinalGate(t);
+  const stop = checkpointOf(run, 'final-approval').options.find(option => option.effect === 'stop');
+  assert.doesNotMatch(stop.consequence, /Not run: [1-9]/);
+  assert.ok(!namesStep(stop.consequence, LOOP_TITLES), stop.consequence);
+});

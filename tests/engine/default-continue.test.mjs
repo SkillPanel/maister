@@ -94,13 +94,13 @@ test('a continued gate shows the Review line its question would have carried: wh
   const { run: declared } = frozen(t);
   files(declared, ['work-log.md', 'test-suite-results.md']);
   built(declared);
-  assert.ok(brief(declared, 'build-approval').includes([`${SAY_TAKEN}${LINE}, so you were not asked. Review: ${WORK_LOG}, ${PLAN}`, 'next: '].join('\n')));
+  assert.ok(brief(declared, 'build-approval').includes([`${SAY_TAKEN}${LINE}, so you were not asked. Review: ${PLAN}, ${WORK_LOG}`, 'next: '].join('\n')));
   assert.equal(readState(declared).node_summaries['build-approval'].headline, LINE, 'the recorded headline names no file');
 
   const { run: registered } = frozen(t);
   files(registered, ['work-log.md', 'test-suite-results.md']);
   built(registered, { summary: { artifacts: [{ path: 'implementation/work-log.md', role: 'primary' }, { path: 'implementation/test-suite-results.md', role: 'review' }] } });
-  assert.ok(brief(registered, 'build-approval').includes([`${SAY_TAKEN}${LINE}, so you were not asked. Review: ${WORK_LOG}, ${SUITE}, ${PLAN}`, 'next: '].join('\n')));
+  assert.ok(brief(registered, 'build-approval').includes([`${SAY_TAKEN}${LINE}, so you were not asked. Review: ${PLAN}, ${WORK_LOG}, ${SUITE}`, 'next: '].join('\n')));
 });
 
 test("a gate the project's config continues shows its Review line too, and write-state --next prints the same lines", t => {
@@ -110,7 +110,7 @@ test("a gate the project's config continues shows its Review line too, and write
   fs.writeFileSync(path.join(run.dir, 'implementation', 'implementation-plan.md'), DONE_PLAN);
   const result = verb(['write-state', `--state=${run.state}`, '--next'], { nodes: { build: { status: 'completed' } }, node_summaries: { build: { summary: 'Both groups landed.' } } });
   assert.equal(result.code, 0, result.stderr);
-  assert.ok(result.stdout.includes([`${SAY_TAKEN}Implementation approved by the project's config, so you were not asked. Review: ${WORK_LOG}, ${PLAN}`, 'next: '].join('\n')), result.stdout);
+  assert.ok(result.stdout.includes([`${SAY_TAKEN}Implementation approved by the project's config, so you were not asked. Review: ${PLAN}, ${WORK_LOG}`, 'next: '].join('\n')), result.stdout);
 });
 
 test('a gate asked after all carries no second Review line above its question', t => {

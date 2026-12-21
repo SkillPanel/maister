@@ -14,6 +14,9 @@ import {
 } from '../../plugins/maister/skills/mockup-studio/scripts/lib/shapes.mjs';
 import { mockupsJson } from '../../plugins/maister/skills/mockup-studio/scripts/lib/render.mjs';
 
+/** The one empty-icon line every mockup page's head carries; any other link is refused. */
+const ICON_LINK = '<link rel="icon" href="data:,">';
+
 // The mockup studio's folder verbs, run as a child process the way the skill
 // runs them: `turn.mjs begin` allocates a version folder, the turn writes its
 // `.turn.json` input file there, and `turn.mjs finish` renders and publishes.
@@ -358,14 +361,14 @@ test('pages and the gallery escape titles and keep replacement patterns in conte
   assert.match(gallery, /a &lt;b&gt;note&lt;\/b&gt;/);
   assert.doesNotMatch(gallery, /\.\.\/v001\//, 'no other version is linked');
   assert.match(gallery, /<li><a href="odd\.html">&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/a> — Changed<\/li>/, 'the screen is a plain link in the list, its title escaped');
-  assert.doesNotMatch(gallery, /<link\b|<script\b[^>]*\bsrc=/, 'the gallery loads nothing from outside');
+  assert.doesNotMatch(gallery.replace(ICON_LINK, ''), /<link\b|<script\b[^>]*\bsrc=/, 'the gallery loads nothing from outside');
 
   const page = fs.readFileSync(path.join(where.versions, 'v002', 'odd.html'), 'utf8');
   assert.doesNotMatch(page, /<script>alert/);
   assert.match(page, /<main id="mockup-container"><style>p::after\{content:"\$&"\}<\/style>\s*<div id="mockup-content"><p>costs \$& and \$1 and \$'<\/p><\/div>/);
   assert.doesNotMatch(page, /alert\(2\)|<script\b/, 'a page draws no annotation and holds no script');
   assert.match(page, /<title>&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/title>/, 'the title is escaped');
-  assert.doesNotMatch(page, /href="/, 'a page carries no navigation and no gallery link');
+  assert.doesNotMatch(page.replace(ICON_LINK, ''), /href="/, 'a page carries no navigation and no gallery link');
   assert.doesNotMatch(page, /\{\{[A-Z]+\}\}/, 'no placeholder is left');
 
   const mockups = readJson(path.join(where.out, '.mockups.json'));
@@ -1094,7 +1097,7 @@ test('a first written round publishes scope.md as the version, its rendered page
   assert.match(page, /<section id="in-scope">/);
   assert.match(page, /href="scope\.md"/);
   assert.doesNotMatch(page, /sections changed/, 'no earlier scope, no change count');
-  assert.doesNotMatch(page, /<script\b|<link\b|src=/, 'self-contained, no script');
+  assert.doesNotMatch(page.replace(ICON_LINK, ''), /<script\b|<link\b|src=/, 'self-contained, no script');
 });
 
 test('a written round against a written one gets the earlier scope from begin and accepts honest marks', t => {

@@ -6,7 +6,7 @@ import path from 'node:path';
 
 import { ROOT, SAMPLE, verb } from '../helpers.mjs';
 import { GUARD_OPERATORS, guardOperands, guardTerms } from '../../plugins/maister/skills/workflow-engine/scripts/lib/graph.mjs';
-import { evaluate, reach, walk } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
+import { evaluate, walk } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 import { render } from '../../plugins/maister/skills/workflow-engine/scripts/lib/diagram.mjs';
 
 // A guard joins references with `&&` and `||`, `&&` binding tighter, with no
@@ -226,10 +226,6 @@ test('each way on from a three-way split runs exactly one approval and skips the
   };
   const recorded = { intake: { status: 'completed', values: { deep: false, kind: 'x' } } };
   for (const [option, [sets, runs]] of Object.entries(ways)) {
-    const reached = reach({ graph, recorded, gate: 'ship-choice', sets });
-    assert.deepEqual(reached.runs, [runs], option);
-    assert.deepEqual(reached.skips.sort(), ['local-approval', 'pr-approval', 'push-approval'].filter(id => id !== runs), option);
-    assert.deepEqual(reached.later, [], option);
     const walked = walk({ graph, recorded, gate: 'ship-choice', sets });
     assert.equal(walked.next, runs, option);
   }
@@ -258,9 +254,8 @@ test('a guard whose && reads a skipped node is skipped on the walk, and its nega
     intake: { status: 'completed', values: { deep: false, kind: 'x' } },
     'deep-dive': { status: 'skipped' },
   };
-  const reached = reach({ graph, recorded, gate: 'ship-choice', sets: { push: true, pr: false } });
-  assert.ok(reached.skips.includes('follow-up'), JSON.stringify(reached));
-  assert.ok(reached.runs.includes('plain'), JSON.stringify(reached));
+  const walked = walk({ graph, recorded, gate: 'ship-choice', sets: { push: true, pr: false } });
+  assert.equal(walked.next, 'plain', 'the guard reading a skipped node is false, its negation true');
 });
 
 // ---------------------------------------------------------------------------

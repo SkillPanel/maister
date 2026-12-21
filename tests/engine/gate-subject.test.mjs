@@ -58,13 +58,13 @@ test('subject: the specification gate names the specification, and the request c
   assert.equal(Object.hasOwn(request, 'subject'), false, 'the request\'s own keys are unchanged');
 });
 
-test('subject: a gate whose stretch declares no subject key carries no subject', t => {
+test('subject: a gate whose stretch declares no subject key takes the document its definition names', t => {
   const run = scratch(t);
   walkTo(run, DEVELOPMENT, 'gap-approval', 'gap-analysis', {
     'gap-analysis': { status: 'completed', values: { has_reproducible_defect: false, mockups_needed: false, risk_level: 'low' } },
   });
   onDisk(run, 'analysis/gap-analysis.md');
-  assert.equal(Object.hasOwn(gateBrief(run, 'gap-approval', '--checkpoint'), 'subject'), false);
+  assert.equal(gateBrief(run, 'gap-approval', '--checkpoint').subject.path, 'analysis/gap-analysis.md', 'the entry under display.subjects names it');
 });
 
 test('subject: a declared subject that is not on disk is no subject', t => {

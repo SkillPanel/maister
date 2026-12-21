@@ -132,7 +132,7 @@ function checkpointOf(run) {
 const inFolder = each => each.path.startsWith(`${MOCKUPS}/`);
 const page = slug => `${MOCKUPS}/${slug}.html`;
 /** The checkpoint's entries inside the mockup folder, as `[path, label]`. */
-const sketchesOf = checkpoint => checkpoint.review.filter(inFolder).map(each => [each.path, each.label]);
+const sketchesOf = checkpoint => checkpoint.review.filter(inFolder).filter(each => each.path !== `${MOCKUPS}/`).map(each => [each.path, each.label]);
 
 test('the list names each chosen sketch by its area and alternative after the documents, and neither the folder, its gallery nor a folder subject', t => {
   const run = atGate(t);
@@ -204,6 +204,7 @@ test('with no recorded areas, a stale areas file or no chosen page on disk, the 
     const checkpoint = checkpointOf(run);
     assert.deepEqual(checkpoint.subject, { path: `${MOCKUPS}/`, kind: 'mockups' });
     assert.deepEqual(sketchesOf(checkpoint), [[GALLERY, 'Sketch gallery']]);
+    assert.equal(checkpoint.review[0].path, `${MOCKUPS}/`, 'a folder subject leads the list as one entry ending in a slash');
   }
 });
 
@@ -211,7 +212,7 @@ test('a later step of the same gate that drew into the folder: the final screens
   for (const pages of [[...STORAGE_PAGES, ...SCREEN_PAGES], []]) {
     const checkpoint = checkpointOf(atGate(t, { pages, screensAfter: 'completed' }));
     assert.deepEqual(checkpoint.subject, { path: `${MOCKUPS}/`, kind: 'mockups' });
-    assert.deepEqual(checkpoint.review.filter(inFolder).map(each => each.path), [GALLERY]);
+    assert.deepEqual(checkpoint.review.filter(inFolder).map(each => each.path), [`${MOCKUPS}/`, GALLERY], 'the folder subject leads, the gallery follows');
   }
   const skipped = checkpointOf(atGate(t, { screensAfter: 'skipped' }));
   assert.deepEqual(sketchesOf(skipped).map(([file]) => file), [page('storage-same-db'), page('sharing-screen-dialog')], 'a skipped step drew nothing');
