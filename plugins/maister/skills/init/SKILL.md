@@ -23,7 +23,7 @@ Initialize `.maister/docs/` with intelligent project analysis and meaningful doc
 | 7 | Validate | Validating initialization |
 | 8 | Discover coding standards | Discovering coding standards |
 
-**Task Tracking**: Before Phase 1, use `TaskCreate` for all phases (pending), then set sequential dependencies with `TaskUpdate addBlockedBy`. At each phase: `TaskUpdate` to `in_progress` → execute → `TaskUpdate` to `completed`. If skipped, mark skipped phases as `completed` with `metadata: {skipped: true}`. On the update path, Phases 2–8 are skipped and its six steps are tracked the same way instead.
+**Task Tracking**: If the session has a task list, before Phase 1 add an item for each phase (pending), each one after the phase before it where the list takes dependencies. At each phase: mark its item in progress → execute → mark it completed. Mark a skipped phase's item completed and note it as skipped. On the update path, Phases 2–8 are skipped and its six steps are tracked the same way instead.
 
 ---
 
