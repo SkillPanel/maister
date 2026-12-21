@@ -80,12 +80,14 @@ test('product design: the brief leads the review list and the brief step leads t
   assert.equal(checkpoint.subject.path, 'outputs/product-brief.md');
   assert.equal(checkpoint.subject.kind, 'brief');
   assert.equal(checkpoint.review[0].path, 'outputs/product-brief.md');
+  assert.ok(checkpoint.review[1].path.startsWith('analysis/mockups/'), 'the screens the gate also asks to approve follow the brief');
   assert.ok(checkpoint.review.length <= 3, 'the cap of three holds with the subject inserted');
   assert.equal(checkpoint.headline, 'The brief step is done.');
   assert.deepEqual(Object.keys(checkpoint.subject).sort(), ['kind', 'path']);
 
   const plain = plainOf(run, 'brief-approval');
   assert.match(plain, /^Review: \S*outputs\/product-brief\.md/m, 'the plain Review: line opens with the brief');
+  assert.match(plain, /^Review: \S*outputs\/product-brief\.md [^\n]*?, \S*analysis\/mockups\//m, 'the plain Review: line names the screens after the brief');
   assert.ok(plain.indexOf('The brief step finished') >= 0 && plain.indexOf('The brief step finished') < plain.indexOf('The convergence step finished'), 'the brief step speaks first');
 });
 

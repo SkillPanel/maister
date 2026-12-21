@@ -389,7 +389,9 @@ names it first; otherwise the kinds decide, in precedence order — `delivery-sc
 (`plan`), `mockups` (`mockups`) — and the first a closing node declares with a literal path on
 disk is the subject. An entry of `display.subjects` that is none of those gives its artifact key
 as the kind. `path` is run-relative, in the form `review` uses, a folder ending in `/`. It leads
-the review list, its step's headline is the *Done* line, and a reader meets an unknown kind with
+the review list; with a `display.subjects` pick, each other step of the stretch the gate needs
+directly keeps its first entry after it, so `brief-approval` names the brief, then the screens.
+Its step's headline is the *Done* line, and a reader meets an unknown kind with
 a link to the path. Absent, no subject is named. The request carries it inside
 `context.checkpoint` only.
 

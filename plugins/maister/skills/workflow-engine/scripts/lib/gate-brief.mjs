@@ -1572,8 +1572,12 @@ function reviewFiles(doc, runDir, ids, byId, drawnDirections = null, subject = n
   // page only when it is what the phase produced, so a closing write that sent
   // no roles still names its report.
   const rank = file => (file.declared ? REVIEW_RANK.declared : REVIEW_RANK[file.role ?? (file.html ? 'primary' : 'other')] ?? REVIEW_RANK.other);
-  const capped = listed.map((file, index) => ({ file, index }))
-    .sort((a, b) => rank(a.file) - rank(b.file) || a.index - b.index)
+  const ranked = listed.map((file, index) => ({ file, index }))
+    .sort((a, b) => rank(a.file) - rank(b.file) || a.index - b.index);
+  // Beside the subject, each other step the gate needs keeps its first entry:
+  // a gate that asks to approve the brief and the screens names both.
+  const kept = (subject?.beside ?? []).map(id => ranked.find(each => each.file.id === id)).filter(Boolean);
+  const capped = [...kept, ...ranked.filter(each => !kept.includes(each))]
     .slice(0, REVIEW_MAX)
     .map(({ file: { id: _id, declared: _declared, ...file } }) => file);
   if (chosen !== null) return [...capped.filter(each => !chosen.entries.some(page => page.file === each.file)), ...chosen.entries];
@@ -1604,14 +1608,19 @@ function withSubjectFirst(files, subject, runDir, isFile) {
 }
 
 /**
- * The subject of the gate `gate`, `{path, kind, node?}` or null: the definition's
+ * The subject of the gate `gate`, `{path, kind, node?, beside?}` or null: the definition's
  * own pick (`display.subjects`, a node of the stretch whose declared output is on
  * disk) first, else the first output kind a closing node declares
  * (`subjectOf`). The folder the chosen sketches came from is no subject: the
- * review list names the sketches, and the folder holds the rest too.
+ * review list names the sketches, and the folder holds the rest too. A picked
+ * subject's `beside` lists the other steps of the stretch the gate needs
+ * directly, whose first entries the review list keeps after it.
  */
 function subjectOfGate({ doc, runDir, display, gate, ids, byId }) {
-  const named = subjectByRef({ ref: subjectRefOf(display, gate), ids, byId, runDir });
+  const picked = subjectByRef({ ref: subjectRefOf(display, gate), ids, byId, runDir });
+  const needs = byId.get(gate)?.needs;
+  const beside = picked === null || !Array.isArray(needs) ? [] : needs.filter(id => id !== picked.node && ids.includes(id));
+  const named = picked === null || !beside.length ? picked : { ...picked, beside };
   const declared = named ?? subjectOf({ ids, byId, runDir });
   if (declared === null) return null;
   const sketched = chosenSketches(doc, runDir, ids, byId);

@@ -980,7 +980,7 @@ test('brief-approval: change-screens-and-brief reopens the rule cards with the m
   for (const id of ['specification', 'screens', 'brief']) assert.equal(statusOf(written, id), 'completed', id);
 });
 
-test('brief-approval: its labels and header, the review naming the brief it approves first and the delivery scope, and change-brief re-runs the brief alone', t => {
+test('brief-approval: its labels and header, the review naming the brief it approves first and the screens beside it, and change-brief re-runs the brief alone', t => {
   const run = atBriefApproval(t);
   for (const file of ['outputs/product-brief.md', 'analysis/mockups/index.html']) {
     fs.mkdirSync(path.dirname(path.join(run.dir, file)), { recursive: true });
@@ -997,10 +997,9 @@ test('brief-approval: its labels and header, the review naming the brief it appr
   const review = rich.brief.split('\n').find(line => line.startsWith('Review:'));
   assert.ok(review, rich.brief);
   // The brief leads the review: the definition names it the gate's subject. The
-  // delivery scope the closing write checked is still named; the mockups
-  // folder gives way to the cap of three once the brief is put first.
-  assert.match(review, /^Review: \S*outputs\/product-brief\.md, /);
-  assert.match(review, /outputs\/delivery-scope\.yml/);
+  // screens the gate needs beside the brief follow it, so the line names both
+  // things the question asks to approve within the cap of three.
+  assert.match(review, /^Review: \S*outputs\/product-brief\.md, \S*analysis\/mockups\/, /);
   assert.equal(checkpointOf(run, 'brief-approval').subject.path, 'outputs/product-brief.md');
 
   const result = revise(run, 'brief-approval', 'change-brief', 'Tighten the scope section');
