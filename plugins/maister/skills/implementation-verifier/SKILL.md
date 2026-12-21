@@ -117,8 +117,8 @@ or `inline`:
   `write-state` of `{"orchestrator": {"options": {"delegation": {"mode": "inline", "reason":
   "<the reason, one line>"}}}}`. Then `runner-step` says `inline`.
 - **`inline`** — the run keeps its loop in the main session (its delegation is `inline`, with
-  the reason printed). Print the runner's file, by its own headings, in the two calls one print
-  each holds — `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § Verification Runner' --at='agents/verification-runner.md § Inputs' --at='agents/verification-runner.md § Where to start' --at='agents/verification-runner.md § A verification cycle'`, then `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § The fix pass' --at='agents/verification-runner.md § Ending a dispatch' --at='agents/verification-runner.md § In the main session'` — never with the file-read tool and never into a scratch copy: the
+  the reason printed). Print the runner's file, by its own headings, in the three calls one print
+  each holds — `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § Verification Runner' --at='agents/verification-runner.md § Inputs' --at='agents/verification-runner.md § Where to start'`, then `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § A verification cycle'`, then `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § The fix pass' --at='agents/verification-runner.md § Ending a dispatch' --at='agents/verification-runner.md § In the main session'` — never with the file-read tool and never into a scratch copy: the
   plugin sits outside the project. Follow its procedure here, from § *Where to start* with `resume`
   as the files say, asking where the runner would hand back a decision — today's loop, one step
   at a time. **Every review, the test suite and every fix is still a subagent call**: what moves
