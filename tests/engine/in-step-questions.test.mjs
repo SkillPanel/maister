@@ -188,13 +188,13 @@ test('request: a recommendation read from a label mark or a "Recommended:" descr
 test('request: --checkpoint prints the same checkpoint, and the set may name its own ask, headline and triage', t => {
   const run = running(t);
   const set = { ask: 'Two choices the analysis left open', headline: 'Answer both to continue.', questions: questionSet().questions.slice(0, 2) };
-  set.questions[0].triage = { mode: 'consult' };
+  set.questions[0].triage = { version: 1, class: 'consult' };
   const result = brief(run, set, '--checkpoint');
   assert.equal(result.code, 0, result.stderr);
   const checkpoint = JSON.parse(result.stdout);
   assert.equal(checkpoint.ask, set.ask);
   assert.equal(checkpoint.headline, set.headline);
-  assert.deepEqual(checkpoint.questions[0].triage, { mode: 'consult' }, 'triage is reserved and passed through');
+  assert.deepEqual(checkpoint.questions[0].triage, { version: 1, class: 'consult' }, 'a triage with a class is passed through as written');
   assert.deepEqual(checkpoint.progress, { node: 1, nodes_total: 4 });
 });
 

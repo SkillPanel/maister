@@ -201,7 +201,11 @@ asking, sort the decisions in the order engine `references/in-node-questions.md`
 `settled`, and any decision the code, a project standard or an earlier answer
 already decides, is recorded as settled and never asked. A decision the
 analyzer marked `addressee: technical` keeps the mark on its question (engine
-`references/in-node-questions.md` § *A technical choice*). A scope decision that
+`references/in-node-questions.md` § *A technical choice*). A decision's `id` is its
+question's `id`, never its `triage`: a triage is the object engine
+`references/in-node-questions.md` § *When the policy classes a question*
+describes, and a scope decision carries one only as that section's stricter
+reading. A scope decision that
 is a choice the analysis already marked is asked under that choice's name and in
 its words, and once answered the gap analysis says it under Key Decisions, never
 as a marked line (engine `references/in-node-questions.md` § *A product choice

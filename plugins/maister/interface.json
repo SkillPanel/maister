@@ -1629,6 +1629,7 @@
           "gate-temp-exists",
           "gate-unwritable",
           "move-base-no-base",
+          "question-triage-invalid",
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
@@ -1734,6 +1735,7 @@
           "gate-brief-unknown-node",
           "gate-brief-value-missing",
           "gate-guard-false",
+          "question-triage-invalid",
           "state-choice-unknown",
           "state-unreadable"
         ]
@@ -1781,6 +1783,7 @@
           "gate-brief-value-missing",
           "gate-guard-false",
           "gate-request-unavailable",
+          "question-triage-invalid",
           "state-choice-unknown",
           "state-unreadable"
         ]
@@ -1799,6 +1802,7 @@
           "gate-temp-exists",
           "gate-unwritable",
           "move-base-no-base",
+          "question-triage-invalid",
           "revise-budget-exhausted",
           "revise-gate-not-current",
           "revise-not-a-gate",
@@ -1888,6 +1892,7 @@
           "move-base-no-base",
           "plan-duplicate-group",
           "plan-unreadable",
+          "question-triage-invalid",
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
@@ -2006,6 +2011,7 @@
           "move-base-not-ancestor",
           "move-base-not-in-head",
           "move-base-state-unreadable",
+          "question-triage-invalid",
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
@@ -2081,6 +2087,7 @@
           "node-brief-not-a-run",
           "node-brief-state-unreadable",
           "node-brief-unknown-node",
+          "question-triage-invalid",
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
@@ -2258,6 +2265,7 @@
           "state"
         ],
         "refusals": [
+          "question-triage-invalid",
           "runner-result-invalid",
           "runner-result-not-running",
           "runner-result-state-unreadable",
@@ -2272,6 +2280,7 @@
           "state"
         ],
         "refusals": [
+          "question-triage-invalid",
           "runner-step-not-running",
           "runner-step-state-unreadable",
           "runner-step-unknown-node"
@@ -2301,6 +2310,7 @@
           "gate-temp-exists",
           "gate-unwritable",
           "move-base-no-base",
+          "question-triage-invalid",
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
@@ -2441,6 +2451,7 @@
           "gate-temp-exists",
           "gate-unwritable",
           "move-base-no-base",
+          "question-triage-invalid",
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
@@ -2521,6 +2532,7 @@
           "gate-temp-exists",
           "gate-unwritable",
           "move-base-no-base",
+          "question-triage-invalid",
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
@@ -3401,7 +3413,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.12",
+  "interface_version": "3.13",
   "mcp": {
     "servers": [],
     "tools": [
