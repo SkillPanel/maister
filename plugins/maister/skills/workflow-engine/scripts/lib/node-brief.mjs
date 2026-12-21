@@ -1263,12 +1263,19 @@ function answersLines(node, context) {
   const rank = { continue: 0, revise: 1, stop: 2 };
   // The facts the checkpoint's own default sentences read, found as the gate
   // brief finds them: the parent a stop also ends, and where each continue
-  // leads once this step and the gate have completed.
+  // leads once the gate has completed. The checkpoint is asked only once every
+  // step it needs has ended, so each one not ended yet — this step and any
+  // other still pending — reads as completed.
   const parent = parentOf(context.doc, context.runDir)?.name ?? null;
+  const done = {};
+  for (const id of new Set([node, ...needsClosure(fed.id, context.byId)])) {
+    const entry = entryOf(context.recorded, id);
+    if (!NODE_ENDED.has(entry.status)) done[id] = { ...entry, status: 'completed' };
+  }
   const facts = (id, effect) => {
     if (effect === 'stop') return { parent };
     if (effect !== 'continue') return {};
-    const recorded = { ...context.recorded, [node]: { ...entryOf(context.recorded, node), status: 'completed' } };
+    const recorded = { ...context.recorded, ...done };
     const sets = isPlainObject(options[id]) && isPlainObject(options[id].sets) ? options[id].sets : null;
     const way = walk({ graph: { nodes: [...context.byId.values()] }, recorded, gate: fed.id, inputs: context.inputs, defaults: context.defaults, sets });
     if (!way.ok) return { parent };
@@ -1281,6 +1288,20 @@ function answersLines(node, context) {
     .sort((left, right) => rank[left.effect] - rank[right.effect] || left.at - right.at)
     .map(({ id, effect }) => ({ label: labelOf(display.option_labels, fed.id, id), outcome: optionOutcome(display, fed.id, id, effect, facts(id, effect)) }));
   return answers.length ? [`- answers: ${JSON.stringify(answers)}`] : [];
+}
+
+/** Every node `gate` needs, directly or through another need. */
+function needsClosure(gate, byId) {
+  const seen = new Set();
+  const queue = [...(Array.isArray(byId.get(gate)?.needs) ? byId.get(gate).needs : [])];
+  while (queue.length) {
+    const id = queue.shift();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const need = byId.get(id)?.needs;
+    queue.push(...(Array.isArray(need) ? need : []));
+  }
+  return seen;
 }
 
 /** The agent that writes an explainer page, and the row that says how a step runs it. */

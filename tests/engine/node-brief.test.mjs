@@ -2047,6 +2047,57 @@ test('node-brief: the explainer\'s answers say what the checkpoint\'s own option
   ]);
 });
 
+/**
+ * A definition whose checkpoint needs two steps, the explainer's and another
+ * still pending when the explainer is briefed, and whose next step names that
+ * other step in its own needs again.
+ */
+function repeatedNeedDefinition(t) {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'node-brief-repeat-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'repeated-need.yml');
+  fs.writeFileSync(file, `name: repeated-need
+version: 1
+nodes:
+  draft:
+    uses: direct:draft
+    needs: []
+    outputs:
+      artifacts:
+        draft: analysis/draft.md
+        explainer: analysis/draft-explainer.html
+  notes:
+    uses: direct:notes
+    needs: []
+  draft-approval:
+    type: gate
+    needs: [draft, notes]
+    ask: "Approve the draft?"
+    options:
+      approve-draft: continue
+      revise-draft: {effect: revise, reruns: draft}
+      stop-here: stop
+  publish:
+    uses: direct:publish
+    needs: [draft-approval, notes]
+`);
+  fs.writeFileSync(path.join(dir, 'repeated-need.md'), '# Repeated need\n\n## draft\n\nWrite the draft.\n\n## notes\n\nWrite the notes.\n\n## publish\n\nPublish it.\n');
+  return file;
+}
+
+test('node-brief: the explainer\'s continue answer reads every step the checkpoint needs as done, as the checkpoint does', t => {
+  const run = scratch(t, { type: 'repeated-need', name: '2026-12-21-repeat' });
+  freeze(run, { definition: repeatedNeedDefinition(t), orchestrator: { options: { html_output: true } } });
+  const brief = nodeBrief(run.state, 'draft');
+  assert.equal(brief.code, 0, brief.stderr);
+  const answers = answersOf(brief.stdout);
+  assert.ok(Array.isArray(answers), brief.stdout);
+  write(run, { nodes: { draft: { status: 'completed' }, notes: { status: 'completed' } }, node_summaries: { draft: { summary: 'Drafted.' }, notes: { summary: 'Noted.' } } });
+  const asked = verb(['gate-brief', `--state=${run.state}`, '--node=draft-approval', '--ask', '--picker=rich']);
+  assert.equal(asked.code, 0, asked.stderr);
+  for (const each of answers) assert.ok(asked.stdout.includes(each.outcome), `${each.outcome}\n${asked.stdout}`);
+});
+
 /** The options of one gate in a built-in definition, as written. */
 function YAML_OPTIONS(file, gate) {
   const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
