@@ -373,9 +373,10 @@ the panel an editor extension draws above the question. With no form, the brief 
 
 `--checkpoint` prints the **checkpoint**, the one structured object every other form projects
 from, as JSON: `{version, kind, node, gate_kind?, header, ask, headline, progress, next, subject?, review,
-closed, fixes, held?, decisions, risks, recommended, evidence?, options, approves, run,
+closed, fixes, held?, decisions, risks, recommended, evidence?, more_artifacts?, options, approves, run,
 truncated}` — `gate_kind` present only when the definition declares the gate's kind, `subject` present only when the gate approves a known output, `held` only when a
-choice waits for approval, `closed` the steps the gate closes (`{node, title, headline,
+choice waits for approval, `more_artifacts` only when a gate whose definition picks its subject
+has a file a driver needs past the review list (the delivery scope at `brief-approval`), `closed` the steps the gate closes (`{node, title, headline,
 summary}`, with `skipped: true` on one a guard skipped, which never titles the panel),
 `decisions` grouped by who settled them,
 `risks` by tag (a `later` item with the `step` that settles it and its `step_title`, an `open` one with the `option` and `note` it named), and each option carrying its `outcome`, one sentence of what the answer leads to (the definition's `display.option_outcomes`, else the engine's own for the option's effect), and its `consequence`, the outcome followed by the closing step's reason on the option it recommended and, on a revise, how often the checkpoint has sent the run back (a continue that sets gate values
@@ -516,7 +517,9 @@ default; a multi-select is an array — and the patch file is deleted once print
 needed for that: it is asked in session.
 
 `--request` prints the whole driven gate request as JSON: `{node, kind, question, context:
-{summary, artifacts, checkpoint}, options, multi_select}`, then `evidence` — the files the
+{summary, artifacts, checkpoint}, options, multi_select}` — `artifacts` the review list's paths
+followed by the checkpoint's `more_artifacts`, files a driver gets that the `Review:` line a person
+reads does not name — then `evidence` — the files the
 recommendation rests on, repository-relative: every file the closing nodes registered that is on
 disk, logs left out, at most ten, the checkpoint carrying the same list; absent when there is
 none — then `ceiling`, the run's autonomy ceiling (`approve`, `advice` or `decide`), present only
