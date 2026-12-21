@@ -306,3 +306,14 @@ test('attempts: a gate with kept copies lists them in attempt order; a gate with
   assert.equal(phases.find(phase => phase.id === 'approval').gate, null);
   assert.doesNotMatch(fs.readFileSync(path.join(run.dir, 'gates', 'index.yml'), 'utf8'), /attempts|request\.txt/);
 });
+
+test('attempts: the closing checkpoint\'s kept copies go beside the phases, on no phase; none carries no key', t => {
+  const run = menuRun(t);
+  write(run, {});
+  assert.equal(Object.hasOwn(readDashboard(run), 'closing_attempts'), false);
+  put(run, 'gates/attempts/held-approval.1.request.txt', 'version: 1\n');
+  write(run, {});
+  const data = readDashboard(run);
+  assert.deepEqual(data.closing_attempts, [{ attempt: 1, request: 'gates/attempts/held-approval.1.request.txt', explainers: [] }]);
+  for (const phase of data.phases) assert.equal(Object.hasOwn(phase, 'attempts'), false, phase.id);
+});

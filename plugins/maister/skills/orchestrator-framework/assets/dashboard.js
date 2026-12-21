@@ -720,6 +720,11 @@ function attemptRows(ph) {
   }).join("");
 }
 
+/* The closing checkpoint's kept attempts, which no phase carries: the same rows, in the band that ends the run or waits at it. */
+function closingRows(d) {
+  return attemptRows({ attempts: d.closing_attempts });
+}
+
 function band(kind, tone, label, meta, body) {
   return '<div class="band' + (tone ? " " + tone : "") + ' fs-lead db-band db-lead" data-band="' + kind + '">' +
     '<div class="fs-hd"><span class="over">' + label + '</span>' + (meta ? '<span class="t-meta fs-r">' + meta + '</span>' : "") + '</div>' + body + '</div>';
@@ -752,7 +757,7 @@ function leadBand(d, now) {
           (stopAnswer(at) ? '<p class="t-body">Answered: <b>' + esc(stopAnswer(at)) + '</b></p>' : "");
       }
     }
-    return band("stopped", "crit", "Stopped", count, body + resultsRow(d, "Written"));
+    return band("stopped", "crit", "Stopped", count, body + closingRows(d) + resultsRow(d, "Written"));
   }
   if (t.status === "completed") {
     const ended = phases.map(p => stampOf(p.completed)).filter(at => at !== null);
@@ -765,6 +770,7 @@ function leadBand(d, now) {
     return band("done", "ok", "Done", meta.join(" · "),
       (outcome ? '<div class="t-sect db-outcome">' + esc(outcome.headline) + '</div>' : "") +
       verificationLine(d.verification) +
+      closingRows(d) +
       mainResult(d));
   }
   const waiting = d.waiting && typeof d.waiting === "object" ? d.waiting : null;
@@ -778,7 +784,7 @@ function leadBand(d, now) {
       '<div class="t-title db-question">' + esc(waiting.question) + '</div>' + phaseStrip(phases) +
       (first ? '<div class="db-kv t-read"><span class="dim">Read first</span> ' + pageLink(first.href, named) + '</div>' : "") +
       (plan && (!first || plan.href !== first.href) ? '<div class="db-kv t-read"><span class="dim">Plan</span> ' + pageLink(plan.href, plan.name) + '</div>' : "") +
-      attemptRows(waitingPhase) +
+      (waitingPhase ? attemptRows(waitingPhase) : closingRows(d)) +
       '<p class="t-read db-answer"><b>Answer in the terminal.</b></p>');
   }
   const running = phases.find(p => p.status === "in_progress");
@@ -1158,9 +1164,9 @@ function byPhase(items, line) {
 
 function decisionsCard(d) {
   const phases = phasesOf(d);
-  if (!phases.some(isEnded)) return "";
   const all = [];
   for (const ph of phases) for (const x of list(ph.decisions)) all.push({ ph, x });
+  if (!all.length && !phases.some(isEnded)) return "";
   const counted = all.filter(item => !item.x.earlier);
   const byYou = counted.filter(item => item.x.by === "operator").length;
   let body;

@@ -528,6 +528,33 @@ test('the opening checkpoint: titled band, the question, a Plan row, a waiting r
   assert.ok(context.pageHtml(data, NOW).includes('db-dec'), 'a phase has ended');
 });
 
+test('the decisions card shows a decision recorded before any phase has ended', () => {
+  const context = page();
+  const data = opening();
+  data.waiting = null;
+  data.phases[0].status = 'in_progress';
+  data.phases[0].decisions = [{ decision: 'Keep the reference short', by: 'operator' }];
+  const all = context.pageHtml(data, NOW);
+  assert.ok(all.includes('db-dec') && text(all).includes('Keep the reference short'));
+  assert.ok(!all.includes('No decisions recorded yet'));
+});
+
+test('the closing checkpoint\'s kept attempts draw in the band that waits at it and in the band that ends the run', () => {
+  const context = page();
+  const data = opening();
+  data.closing_attempts = [{ attempt: 1, request: 'gates/attempts/held-approval.1.request.txt', explainers: [] }];
+  const row = '<div class="db-kv t-read db-attempts"><span class="dim">First attempt</span> <a href="gates/attempts/held-approval.1.request.txt" target="_blank" rel="noopener" class="db-link">The first question</a></div>';
+  assert.ok(!band(context, data).includes(row), 'a phase checkpoint waits: its own rows only');
+  data.waiting = { node: 'held-approval', title: 'Approve the held choices', question: 'Approve them?', since: at(3), read_first: [] };
+  assert.ok(band(context, data).includes(row));
+  data.waiting = null;
+  data.task.status = 'completed';
+  data.phases.forEach(ph => { ph.status = 'completed'; });
+  assert.ok(band(context, data).includes(row));
+  delete data.closing_attempts;
+  assert.doesNotMatch(band(context, data), /db-attempts/);
+});
+
 test('a gate\'s kept attempts draw as rows in the band and in the phase body; no request copy leaves the question link out; none draws no row', () => {
   const context = page();
   const data = opening();
