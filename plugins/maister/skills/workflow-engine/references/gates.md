@@ -1357,7 +1357,8 @@ earlier summary and lists it as `node_summaries.<id>`. A gate's own summary stay
 the revise decision. The gate's decisions keep every
 revise, and a later answer at the gate is added after them, never over them. The request and each
 explainer of the stretch are first copied under `gates/attempts/`, and the dashboard links the
-copies beside the step.
+copies beside the step; the closing checkpoint `held-approval`, which is no phase, has its copies
+linked from its band, the one that waits at it or ends the run.
 
 **A ceiling, not a budget.** A revise the user chooses is theirs to make as often as they want;
 the engine holds only a safety ceiling of ten per gate, against a runaway loop. At the ceiling
