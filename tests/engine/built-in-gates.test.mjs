@@ -196,6 +196,56 @@ test('development: the verification gate sends the run back into the fixes with 
   assert.match(context.stdout, /Note: Add a loading state to the export/);
 });
 
+/** A development run at the browser-check gate, the browser checks chosen and summarized with `summary`. */
+function atBrowserGate(t, summary) {
+  const { run } = atGate(t, 'development', 'e2e-approval', { task_description: 'Add a settings page' });
+  write(run, {
+    nodes: { 'verification-options': { values: { user_docs_enabled: false } } },
+    node_summaries: {
+      'verification-approval': { decisions: [{ option: 'continue-to-browser-checks' }] },
+      'e2e-verification': { status: 'completed', headline: 'Browser checks fail: 4 of 5 scenarios pass.', summary: 'One scenario fails.', ...summary },
+    },
+  });
+  return run;
+}
+
+const MUST_FIX = {
+  risks: [{ risk: 'Saving the settings page loses the time zone.', tag: 'open', change: 'keep the time zone on save', option: 'fix-browser-findings', note: 'Keep the time zone when the settings page saves' }],
+  recommends: { option: 'fix-browser-findings', reason: 'One finding must be fixed before merge' },
+};
+
+test('development: the browser-check gate sends its findings into the verification fix loop, then the browser checks run again', t => {
+  const gate = resolved('development').nodes.find(node => node.id === 'e2e-approval');
+  assert.deepEqual(gate.options['fix-browser-findings'], { effect: 'revise', reruns: 'verification' });
+  assert.deepEqual(gate.options['revise-browser-checks'], { effect: 'revise', reruns: 'e2e-verification' });
+
+  const run = atBrowserGate(t, MUST_FIX);
+  const checkpoint = gateForm(run, 'e2e-approval', '--checkpoint');
+  const label = id => checkpoint.options.find(option => option.id === id).label;
+  assert.equal(label('fix-browser-findings'), 'Fix what the browser checks found');
+  assert.equal(label('revise-browser-checks'), 'Run the browser checks again');
+  const fix = checkpoint.options.find(option => option.id === 'fix-browser-findings');
+  assert.deepEqual(fix.suggestions.map(each => each.note), ['Keep the time zone when the settings page saves']);
+  assert.equal(checkpoint.recommended.option, 'fix-browser-findings', 'an open must-fix finding recommends the fix, not Continue');
+
+  const result = revise(run, 'e2e-approval', 'fix-browser-findings', 'Keep the time zone when the settings page saves');
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /^revised: e2e-approval reruns=verification revision=1\/10 reset=verification,verification-approval,e2e-verification,e2e-approval$/m);
+  // The fix loop reads the browser checks' findings and the note from the run's prior context.
+  const context = verb(['prior-context', `--state=${run.state}`, '--node=verification']);
+  assert.equal(context.code, 0, context.stderr);
+  assert.match(context.stdout, /## Revision requested — e2e-approval/);
+  assert.match(context.stdout, /Option: `fix-browser-findings` — Fix what the browser checks found/);
+  assert.match(context.stdout, /Note: Keep the time zone when the settings page saves/);
+  assert.match(context.stdout, /### e2e-verification/);
+  assert.match(context.stdout, /keep the time zone on save/);
+});
+
+test('development: with no must-fix finding the browser-check gate leans to Continue', t => {
+  const run = atBrowserGate(t, { risks: [] });
+  assert.equal(gateForm(run, 'e2e-approval', '--checkpoint').recommended.option, 'continue-past-e2e');
+});
+
 test('migration and performance: the closing gates of the work steps each send the run back to their step with the note', t => {
   // What switches the guarded stretch on: the issues the verification found.
   const issues = { nodes: { verification: { values: { issues_to_resolve: true } } } };

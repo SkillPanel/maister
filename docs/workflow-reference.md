@@ -120,6 +120,7 @@ Taken without asking when the step it closes ended clean, recorded `by: workflow
 **`e2e-approval`** (kind `verification-approval`) asks: "E2E verification complete. Continue?"
 
 - `continue-past-e2e`: continue
+- `fix-browser-findings`: revise: sends the run back to `verification`
 - `revise-browser-checks`: revise: sends the run back to `e2e-verification`
 - `stop-development`: stop: ends the run
 
