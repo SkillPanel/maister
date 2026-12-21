@@ -14,7 +14,10 @@
  *   - `host`: the tool found nobody there to answer;
  *   - `none`: anything else — an empty answer, skipped, cancelled, accepted
  *     with no values, a failed call, a text it does not know.
- * The engine's state writer reads the note; this hook only writes it.
+ * The engine's state writer reads the note; this hook only writes it. A
+ * payload whose call carries no question form (`questionShaped`) writes
+ * nothing: Copilot starts this hook after any tool's failed call, and a failed
+ * patch right after a person's answer must leave that answer's note as it is.
  *
  * It looks for runs under the project root — the nearest folder at or above
  * the session's working directory that holds `.maister/tasks` — and ties the
@@ -110,6 +113,18 @@ function argumentsOf(input) {
   const args = input?.tool_input ?? input?.toolArgs;
   if (typeof args === 'string') return JSON.parse(args);
   return args;
+}
+
+/**
+ * Is this payload a question tool's? Its call is an object holding a `message`
+ * or a `requestedSchema`, which every question call carries and no other tool's
+ * call does (a patch, a command, a search). Judged by shape, never by the tool's
+ * name.
+ */
+function questionShaped(input, call) {
+  if (input?.tool_input === undefined && input?.toolArgs === undefined) return true;
+  return call !== null && typeof call === 'object' && !Array.isArray(call)
+    && (typeof call.message === 'string' || (call.requestedSchema !== null && typeof call.requestedSchema === 'object'));
 }
 
 /** The options a property offers, as ids. */
@@ -690,6 +705,10 @@ function main() {
     if ((typeof agent !== 'string' || agent === '') && (!codex || result !== null)) {
       let call = null;
       try { call = argumentsOf(input); } catch { /* a call it cannot read is a free-form one */ }
+      // Copilot also starts this hook after another tool's failed call, whatever the
+      // matcher says: a call that carries no question form is no question, and its
+      // failure must not replace the note of the question before it.
+      if (!codex && !opencode && !questionShaped(input, call)) return;
       const root = projectRoot(typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd());
       const note = codex || opencode ? null : noteOf(input, call);
       for (const run of tiedRuns(root, call, Date.now())) {

@@ -228,15 +228,20 @@ export function clip(text, max) {
 
 /**
  * A recommendation's reason as a labels-only title carries it: whole when it
- * fits `REASON_MAX`, else the sentences that fit, else cut at a word. A cut at
- * a fixed width took the last few words of a one-line reason; More details
- * carries the reason whole.
+ * fits `REASON_MAX`, else the sentences that fit, else up to the last clause
+ * boundary that fits (a semicolon, a colon, a spaced dash or a comma) when at
+ * least half the room is kept, else whole. It is never cut inside a phrase or
+ * a word, and carries no ellipsis; More details carries the reason whole.
  */
 function reasonText(text) {
   if (text.length <= REASON_MAX) return text;
   const ends = [...text.slice(0, REASON_MAX).matchAll(/[.!?](?=\s)/g)]
     .filter(end => !ABBREVIATION.test(text.slice(0, end.index)));
-  return ends.length ? text.slice(0, ends.at(-1).index + 1) : clip(text, REASON_MAX);
+  if (ends.length) return text.slice(0, ends.at(-1).index + 1);
+  const clauses = [...text.slice(0, REASON_MAX).matchAll(/[;:,]| — /g)]
+    .map(each => text.slice(0, each.index).replace(/[\s.,;:!?—–-]+$/, ''))
+    .filter(kept => kept.length >= REASON_MAX / 2);
+  return clauses.length ? clauses.at(-1) : text;
 }
 
 /** `text` as a sentence of its own: a capital first letter and a closing stop. */
@@ -2190,10 +2195,12 @@ function whyRecommended(direction) {
     ? `${WHY_RECOMMENDED}${sentenceOf(direction.reason)}` : '';
 }
 
-/** A direction's line on the labels-only picker, the recommended one's reason after it. */
+/** A direction's line on the labels-only picker, how many screens it was drawn as, then the recommended one's reason. */
 function plainLine(direction) {
   const why = whyRecommended(direction);
-  return why === '' ? direction.line : `${sentenceOf(direction.line)} ${why}`;
+  const count = direction.screens?.length ?? 0;
+  const drawn = count ? `${count} ${count === 1 ? 'screen' : 'screens'}.` : '';
+  return why === '' && drawn === '' ? direction.line : [sentenceOf(direction.line), drawn, why].filter(Boolean).join(' ');
 }
 
 /** The room a recommended direction's own words keep in its description, however long its reason runs. */

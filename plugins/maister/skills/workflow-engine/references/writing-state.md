@@ -139,6 +139,12 @@ never refusals — the write lands and the exit code does not move:
   or a finding moved to `summary`, a choice asked or kept as an `open` risk
   (`references/in-node-questions.md`, *A fact is what no answer would change*). A host's pick, an
   item the writer classed and one the step already holds are not counted.
+- **`choice-answer-unnamed:<node>`** — the write completed a step whose documents mark a choice it
+  added as open, while the step's summary holds a person's answer that names no choice it marks,
+  by `question_id` or by the question's words. The choice stays open and the next checkpoint asks
+  it; the warning names each one. If that answer settles one, send it again with `question_id`
+  set to the choice's name (`references/in-node-questions.md` § *A product choice left open*);
+  otherwise leave it open.
 
 A `note:` line says the write dropped something the patch sent and landed without it. Beside the
 clock fields, `policy_hash` and `task.base_commit`, the writer drops, each with its note: an

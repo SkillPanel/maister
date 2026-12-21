@@ -1984,7 +1984,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (patch.nodes && runDir !== null) settleNeeds(doc, patch.nodes, out.before, runDir, now, out, graphOf);
   if (patch.nodes && runDir !== null) assertDelegates(doc, out.before, runDir, graphOf);
   if (patch.nodes && runDir !== null) assertDeliveryScope(doc, out.before, runDir, graphOf, notes);
-  if (patch.nodes && runDir !== null) liftChoices(doc, out.before, runDir, changed, notes);
+  if (patch.nodes && runDir !== null) liftChoices(doc, out.before, runDir, changed, notes, writeWarnings);
   // The document as it now stands, parsed once for the passes below and again
   // only after a pass that changed it.
   let typed = null;
@@ -5414,8 +5414,14 @@ function documentChoiceNames(doc, runDir, nodeId) {
  * run already holds a person's answer to is added as answered, and one left
  * open as left open (`settlements`). A step with no summary, a missing or unreadable document
  * and a definition that cannot be read add nothing, and the write lands.
+ *
+ * A step that gets an open choice this way while its summary holds a person's
+ * answer that names no choice its documents mark, by `question_id` or by the
+ * question's words, gets one `choice-answer-unnamed:<node>` warning naming
+ * each choice left open (`unnamedAnswerWarning`): the answer may be the one the
+ * step asked in its own words. The choices stay open either way.
  */
-function liftChoices(doc, before, runDir, changed, notes) {
+function liftChoices(doc, before, runDir, changed, notes, writeWarnings = []) {
   try {
     const typed = typedOf(doc);
     const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
@@ -5433,10 +5439,16 @@ function liftChoices(doc, before, runDir, changed, notes) {
       const answered = (Array.isArray(summary.decisions) ? summary.decisions : [])
         .filter(item => (decisionOf(item)?.by ?? item?.by) === 'operator');
       let added = false;
+      // What the step's documents mark, by name and by words, and the choices this write leaves open.
+      const markedNames = new Set();
+      const markedKeys = new Set();
+      const leftOpen = [];
       for (const each of documentsOf(id)) {
         if (each.kind !== 'document') continue;
         for (const choice of readDocument(each.text).choices) {
           const name = knownName(known, choice);
+          markedNames.add(name).add(choice.choice);
+          markedKeys.add(choiceKey(choice.question));
           if (choice.tag !== 'open' || names.has(name) || names.has(choice.choice)) continue;
           const key = choiceKey(choice.question);
           const person = answered.some(item => item.question_id === name || item.question_id === choice.choice || choiceKey(decisionOf(item)?.question) === key);
@@ -5447,18 +5459,39 @@ function liftChoices(doc, before, runDir, changed, notes) {
           const stored = { risk: choice.question, tag: 'open', ways: choice.ways, choice: name };
           const settlement = settle(name, [choice.question], choice.ways, [id], [choice.choice]);
           risks.push(settlement === null ? stored : settledChoice(stored, settlement));
+          if (settlement === null) leftOpen.push({ question: choice.question, name });
           notes.push(settlement === null ? `added to ${id}'s open items the choice "${choice.question}", marked in ${each.path}`
             : `${each.path} repeats the choice "${choice.question}", ${settledWords(settlement)} in node_summaries.${id}.risks`);
           added = true;
         }
       }
       if (!added) continue;
+      const unnamed = answered.some(item => !markedNames.has(item.question_id) && !markedKeys.has(choiceKey(decisionOf(item)?.question)));
+      if (leftOpen.length && unnamed) {
+        const warning = unnamedAnswerWarning(id, leftOpen);
+        if (!writeWarnings.some(each => each.startsWith(`choice-answer-unnamed:${id} `))) writeWarnings.push(warning);
+      }
       doc.set(['node_summaries', id], block(id, { ...structuredClone(summary), risks }, 2));
       if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
     }
   } catch {
     // A document or definition that cannot be read adds nothing.
   }
+}
+
+/**
+ * The warning for a step whose person's answer names no choice its documents
+ * mark, while `open` — `{question, name}` each — stay open: it names each one,
+ * and how the answer settles it.
+ */
+function unnamedAnswerWarning(node, open) {
+  const listed = open.map(({ question, name }) => `"${question}" (choice: ${name})`);
+  const them = listed.length > 1 ? `the choices ${listed.slice(0, -1).join(', ')} and ${listed.at(-1)} stay open` : `the choice ${listed[0]} stays open`;
+  const settles = open.length > 1
+    ? 'If that answer settles one, send the answer again with its question_id set to the choice\'s name'
+    : `If that answer settles it, send the answer again with question_id: ${open[0].name}`;
+  return `choice-answer-unnamed:${node} — ${node} recorded a person's answer that names no choice its documents mark, so ${them}. `
+    + `${settles}; otherwise leave ${open.length > 1 ? 'them' : 'it'} open, and the next checkpoint asks ${open.length > 1 ? 'them' : 'it'}`;
 }
 
 /**
