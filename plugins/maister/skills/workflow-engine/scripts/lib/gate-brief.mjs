@@ -1285,13 +1285,16 @@ function withDirections(checkpoint, found, gateNode) {
   return Object.fromEntries(Object.entries({ ...checkpoint, options }).flatMap(([key, value]) => (key === 'approves' ? [[key, value], ['directions', block]] : [[key, value]])));
 }
 
-/** The most redrawn screens a *Done* sentence names before it counts the rest. */
-const REDRAWN_NAMED = 2;
-
-/** The first names of a list as one phrase, the rest counted. */
+/**
+ * A list of screens as one phrase of a *Done* sentence: every name while the
+ * names joined fit within `HEADLINE_MAX` characters, and otherwise as many as
+ * fit (one at the least) followed by the rest counted.
+ */
 function fewNamed(names) {
-  const rest = names.length - REDRAWN_NAMED;
-  return andList(rest > 0 ? [...names.slice(0, REDRAWN_NAMED), `${rest} more`] : names);
+  if (andList(names).length <= HEADLINE_MAX) return andList(names);
+  let named = 1;
+  while (named + 1 < names.length && andList([...names.slice(0, named + 1), `${names.length - named - 1} more`]).length <= HEADLINE_MAX) named += 1;
+  return andList([...names.slice(0, named), `${names.length - named} more`]);
 }
 
 /** What the gate's last drawing round produced (`lastRoundOf`), as the *Done* sentence of the question asked again. */
