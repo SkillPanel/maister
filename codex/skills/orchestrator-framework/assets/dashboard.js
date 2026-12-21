@@ -601,7 +601,14 @@ function elapsed(since, now) {
 
 function phasesOf(d) { return list(d && d.phases); }
 function isEnded(ph) { return ph.status === "completed" || ph.status === "skipped" || ph.status === "failed"; }
-function doneCount(phases) { return phases.filter(p => p.status === "completed" || p.status === "skipped").length; }
+function doneCount(phases) { return phases.filter(p => p.status === "completed").length; }
+/* The count of phases: those completed of the whole, then the skipped and the stopped (a stopped phase reaches the page as skipped with stopped: true). */
+function countText(phases, unit) {
+  const stopped = phases.filter(p => p.status === "skipped" && p.stopped === true).length;
+  const skipped = phases.filter(p => p.status === "skipped").length - stopped;
+  return doneCount(phases) + " of " + phases.length + (unit ? " " + unit : "") +
+    (skipped ? " · " + skipped + " skipped" : "") + (stopped ? " · " + stopped + " stopped" : "");
+}
 function phaseName(d, id) { const ph = phasesOf(d).find(p => p.id === id); return ph ? (ph.name || ph.id) : id; }
 function pagesOf(d) { return list(d && d.pages).filter(p => p && typeof p === "object" && typeof p.href === "string"); }
 function pageAt(d, suffix) { return pagesOf(d).find(p => p.written && p.href.split("#")[0].endsWith(suffix)) || null; }
@@ -674,8 +681,7 @@ function coveredBy(d, ph, a) {
 /* ===== the lead band ===== */
 
 function phaseStrip(phases) {
-  const done = doneCount(phases);
-  const pct = phases.length ? Math.round(done / phases.length * 100) : 0;
+  const pct = phases.length ? Math.round(doneCount(phases) / phases.length * 100) : 0;
   const cells = phases.map(p => '<i class="' + ({ completed: "ok", skipped: "skip", in_progress: "run", failed: "crit" }[p.status] || "") + '"></i>').join("");
   return '<div class="strip" title="' + pct + '% of phases">' + cells + '<span class="t-meta db-pct">' + pct + '%</span></div>';
 }
@@ -703,6 +709,22 @@ function waveParts(d, ph) {
   return strip + '<p class="t-body">' + lead + text + count + (plan ? pageLink(plan.href, plan.name) : "") + '</p>';
 }
 
+/* A gate's kept attempts: one row each, the first attempt's explainers and question, then the later ones. */
+function attemptRows(ph) {
+  return list(ph && ph.attempts).filter(a => a && typeof a === "object").map(a => {
+    const first = a.attempt === 1;
+    const links = list(a.explainers).filter(x => x && x.href).map(x =>
+      aLink(x.href, esc(x.name || "Explainer") + (first ? ", as first shown" : ", as shown at attempt " + esc(a.attempt)), "db-link"));
+    if (a.request) links.push(aLink(a.request, first ? "The first question" : "The question at attempt " + esc(a.attempt), "db-link"));
+    return '<div class="db-kv t-read db-attempts"><span class="dim">' + (first ? "First attempt" : "Attempt " + esc(a.attempt)) + '</span> ' + links.join(" · ") + '</div>';
+  }).join("");
+}
+
+/* The closing checkpoint's kept attempts, which no phase carries: the same rows, in the band that ends the run or waits at it. */
+function closingRows(d) {
+  return attemptRows({ attempts: d.closing_attempts });
+}
+
 function band(kind, tone, label, meta, body) {
   return '<div class="band' + (tone ? " " + tone : "") + ' fs-lead db-band db-lead" data-band="' + kind + '">' +
     '<div class="fs-hd"><span class="over">' + label + '</span>' + (meta ? '<span class="t-meta fs-r">' + meta + '</span>' : "") + '</div>' + body + '</div>';
@@ -720,8 +742,7 @@ function leadBand(d, now) {
   const t = d.task || {};
   const phases = phasesOf(d);
   const total = phases.length;
-  const done = doneCount(phases);
-  const count = done + " of " + total + " phases";
+  const count = countText(phases, "phases");
   if (t.status === "stopped" || t.status === "failed") {
     const failed = phases.find(p => p.status === "failed");
     let body = "";
@@ -736,29 +757,34 @@ function leadBand(d, now) {
           (stopAnswer(at) ? '<p class="t-body">Answered: <b>' + esc(stopAnswer(at)) + '</b></p>' : "");
       }
     }
-    return band("stopped", "crit", "Stopped", count, body + resultsRow(d, "Written"));
+    return band("stopped", "crit", "Stopped", count, body + closingRows(d) + resultsRow(d, "Written"));
   }
   if (t.status === "completed") {
     const ended = phases.map(p => stampOf(p.completed)).filter(at => at !== null);
     const begun = phases.map(p => stampOf(p.started)).filter(at => at !== null);
     const last = ended.length ? Math.max.apply(null, ended) : null;
-    const meta = [total + " of " + total + " phases"];
+    const meta = [count];
     if (last !== null) meta.push("finished " + esc(fmtWhen(new Date(last).toISOString())));
     if (last !== null && begun.length) meta.push("took " + esc(fmtSpan(last - Math.min.apply(null, begun))));
     const outcome = phases.filter(p => p.status === "completed" && p.headline).pop();
     return band("done", "ok", "Done", meta.join(" · "),
       (outcome ? '<div class="t-sect db-outcome">' + esc(outcome.headline) + '</div>' : "") +
       verificationLine(d.verification) +
+      closingRows(d) +
       mainResult(d));
   }
   const waiting = d.waiting && typeof d.waiting === "object" ? d.waiting : null;
   if (waiting) {
     const first = list(waiting.read_first).find(entry => entry && entry.href);
+    const plan = pageAt(d, "implementation-plan.html");
+    const waitingPhase = phases.find(p => p.id === waiting.node);
     const named = first ? (pagesOf(d).find(p => p.href === first.href) || { name: fileName(first.path || first.href) }).name : null;
     return band("needs-you", "warn", "Needs you",
-      esc(waiting.title || waiting.node) + " · waiting for " + elapsed(waiting.since, now) + " · " + count,
+      esc(waiting.title || waiting.question) + " · waiting for " + elapsed(waiting.since, now) + " · " + count,
       '<div class="t-title db-question">' + esc(waiting.question) + '</div>' + phaseStrip(phases) +
       (first ? '<div class="db-kv t-read"><span class="dim">Read first</span> ' + pageLink(first.href, named) + '</div>' : "") +
+      (plan && (!first || plan.href !== first.href) ? '<div class="db-kv t-read"><span class="dim">Plan</span> ' + pageLink(plan.href, plan.name) + '</div>' : "") +
+      (waitingPhase ? attemptRows(waitingPhase) : closingRows(d)) +
       '<p class="t-read db-answer"><b>Answer in the terminal.</b></p>');
   }
   const running = phases.find(p => p.status === "in_progress");
@@ -791,7 +817,7 @@ function aboutStrip(d, now) {
   const t = d.task || {};
   const status = t.status || "pending";
   return '<div class="db-about">' +
-    (t.description ? '<details class="db-descfold"' + (descOpen ? " open" : "") + '><summary class="t-meta db-desc" title="open the whole description">' + esc(t.description) + '</summary></details>' : "") +
+    (t.description ? '<details class="db-descfold"' + (descOpen ? " open" : "") + '><summary class="t-meta" title="open the whole description">Description</summary><p class="t-meta db-desc">' + esc(t.description) + '</p></details>' : "") +
     '<span class="t-meta">' + esc(t.type || "workflow") + '</span>' +
     '<span class="pill' + (STATUS_TONE[status] ? " " + STATUS_TONE[status] : "") + '">' + esc(String(status).replace(/_/g, " ")) + '</span>' +
     '<span class="t-meta db-updated" id="dbUpdated">' + esc(updatedText(d, now)) + '</span>' +
@@ -851,7 +877,8 @@ function phaseBody(d, ph) {
       mock.map(p => '<div class="db-line t-body">' + pageLink(p.href, p.name) + '</div>').join("") +
       absent.map(x => '<div class="db-line t-body dim">' + esc(fileName(x.path || x.artifact)) + ' — not produced: ' + esc(x.reason) + '</div>').join("") : "") +
     (notes.length ? '<div class="over">Skipped and sent-back groups</div>' + notes.map(n => '<div class="db-line t-body"><b>' + esc(n.kind) + '</b> — ' + esc(n.text) + '</div>').join("") : "") +
-    (ph.gate ? '<div class="db-line t-body">Checkpoint: ' + esc(ph.gate.question || "") + (ph.gate.answer ? ' → <b>' + esc(ph.gate.answer) + '</b>' : "") + '</div>' : "");
+    (ph.gate ? '<div class="db-line t-body">Checkpoint: ' + esc(ph.gate.question || "") + (ph.gate.answer ? ' → <b>' + esc(ph.gate.answer) + '</b>' : "") + '</div>' : "") +
+    attemptRows(ph);
 }
 
 /* A skipped phase's line: "Skipped" or "Stopped" and its reason, or the reason alone when it already opens with that word. */
@@ -877,7 +904,7 @@ function phaseRow(d, ph, now) {
     : st === "skipped" ? skipLine(ph)
     : (ph.headline || "");
   const hasBody = decsNow || list(ph.decisions).length || risks || fixes || arts || list(ph.absent).length || ph.gate || progressNotes(ph).length ||
-    (ph.summary && st !== "skipped") || ph.headline || waitingHere;
+    (ph.summary && st !== "skipped") || ph.headline || waitingHere || list(ph.attempts).length;
   const tags = st === "pending" && !waitingHere ? '<span class="db-tags">not started</span>' :
     '<span class="db-tags">' +
       (waitingHere ? '<span class="pill warn">waits for you</span>' : "") +
@@ -905,7 +932,7 @@ function phaseRow(d, ph, now) {
 function phasesCard(d, now) {
   const phases = phasesOf(d);
   if (!phases.length) return '<div class="card db-phases"><div class="fs-hd"><span class="over">Phases</span></div><div class="db-line t-body dim">No phases reported yet.</div></div>';
-  return '<div class="card db-phases"><div class="fs-hd"><span class="over">Phases</span><span class="t-meta fs-r">' + doneCount(phases) + ' of ' + phases.length + '</span>' +
+  return '<div class="card db-phases"><div class="fs-hd"><span class="over">Phases</span><span class="t-meta fs-r">' + esc(countText(phases)) + '</span>' +
     '<span class="db-tools"><button type="button" class="ctl plain" data-act="expand">Expand all</button><button type="button" class="ctl plain" data-act="collapse">Collapse all</button></span></div>' +
     '<div class="db-rows">' + phaseRows(d, phases, now) + '</div></div>';
 }
@@ -1139,6 +1166,7 @@ function decisionsCard(d) {
   const phases = phasesOf(d);
   const all = [];
   for (const ph of phases) for (const x of list(ph.decisions)) all.push({ ph, x });
+  if (!all.length && !phases.some(isEnded)) return "";
   const counted = all.filter(item => !item.x.earlier);
   const byYou = counted.filter(item => item.x.by === "operator").length;
   let body;

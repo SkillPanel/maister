@@ -210,7 +210,11 @@ screen's styles are the rules of the version stylesheet its page can use: a rule
 every selector of its list names a class or id the page does not hold (the template's own ids, and
 `phone` on a phone screen's page, always count as held), and every other item is kept. A screen is
 changed when it is new, or its title, markup or styles differ, so a stylesheet change that reaches a
-sent screen changes it; for ASCII, every sent screen is changed. In an html sketch a carried screen
+sent screen changes it; for ASCII, every sent screen is changed. In a clickable version, whose
+screens the working page renders, a screen is changed only when it is new or its title or its content
+differs — the visible text and the values of its `alt`, `placeholder`, `value`, `aria-label` and
+`title` attributes, with tags, `<style>` and `<script>` bodies, comments, classes, inline styles and the
+shape of the whitespace left out — and one whose markup or styles alone differ is `restyled`. In an html sketch a carried screen
 keeps its markup and takes the rules of the version stylesheet it can use, keeping as it was any
 rule of its own the stylesheet no longer defines; when a rule it can use was added or changed it is
 `restyled`, and stays unchanged. An empty result is refused, never an empty `screens` list on its own.
@@ -331,7 +335,7 @@ written by `finish` alone.
 | `areas` | list | no | the decision areas, as the turn file sends them, with each option's screens; never carried, but for a clickable version whose turn sent none, which holds those of the version it links to |
 | `reuse` | list of strings | no | the version's reuse hints; carried from the version built on when the turn sends none |
 | `clickable` | object | no | `{version, area, option}`: on a clickable version, the version, area and option it makes clickable; never on any other |
-| `screens` | list | yes | `{slug, title, changed, restyled?, live?, behaviour?, existing?, base?, phone?, page?, notes?, captures?}`; `restyled` is `true` on a carried screen the version stylesheet restyled, and on a clickable version's screen whose styles alone differ, its picture taken again, and absent otherwise; `page` is `<slug>.html`, present when the page is bare; `notes` the screen's notes line; `captures` a list of `{width, file}`, one entry, 390 when another screen names this one as `phone` and else 1280, the file `captures/<slug>-<width>.png`; `live` is `prototype.html#<slug>`; `existing` the product's screen the screen changes and `base` the reference it was built from, kept at `base/<base>.html`; `phone` the slug of the screen's phone version, another screen of this list; empty for a written version |
+| `screens` | list | yes | `{slug, title, changed, restyled?, live?, behaviour?, existing?, base?, phone?, page?, notes?, captures?}`; `restyled` is `true` on a carried screen the version stylesheet restyled, and on a clickable version's screen whose content is the same and whose markup or styles differ, its picture taken again, and absent otherwise; `page` is `<slug>.html`, present when the page is bare; `notes` the screen's notes line; `captures` a list of `{width, file}`, one entry, 390 when another screen names this one as `phone` and else 1280, the file `captures/<slug>-<width>.png`; `live` is `prototype.html#<slug>`; `existing` the product's screen the screen changes and `base` the reference it was built from, kept at `base/<base>.html`; `phone` the slug of the screen's phone version, another screen of this list; empty for a written version |
 | `sections` | list | no | a written version's sections, `{slug, title, items, added, removed, changed}`, the last four a count each, in the order of the scope |
 | `grounding_digest` | string or null | yes | null when there was no pack, and for a written version |
 | `grounding_stale` | boolean | yes | |

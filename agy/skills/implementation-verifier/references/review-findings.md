@@ -238,7 +238,9 @@ your prompt names issue ids (also in `recheck.by_reviewer[<your stem>]`).
 - **Answer every id you were handed.** An id you leave out stays open, with a note that you did
   not answer it.
 - **A new finding outside the fix diff** is moved aside by the merge as out of scope: reported,
-  never counted. Do not pad the list.
+  never counted. Do not pad the list. The test-suite runner is the exception: every failing test
+  and check of its run is a finding wherever it sits, and counts in the cycle it fails unless the
+  base fails it the same way.
 - **The markdown.** Write the re-check as `<your report's name>-recheck-<cycle>.md` beside your
   report path. The full report from the earlier cycle stays as it is.
 

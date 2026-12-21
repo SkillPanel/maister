@@ -290,8 +290,10 @@ does next. A caller's step closes after it, never between the two.
      `{version, area, option}` in its manifest and its index entry, and refuses
      `turn-file-malformed` a link with no prototype, no `against` or no such option. The exported
      screens keep their slugs from `against`, and with them their phone screens; a turn that sends
-     no `areas` keeps `against`'s groups. A screen the working page restyled without changing its
-     title or its markup is marked restyled, never changed, and each keeps its notes line. A clickable
+     no `areas` keeps `against`'s groups. A screen the working page renders with the same title and the same
+     content — its visible text and the values of its `alt`, `placeholder`, `value`, `aria-label`
+     and `title` attributes, whatever its tags, classes and styles — is marked restyled when its
+     markup or styles differ, never changed, and each keeps its notes line. A clickable
      version never moves the index's `latest` and refreshes no flat view: the shell shows it only
      beside its option, and the next turn builds on `latest` unless it names another. A
      clickable turn that falls back to a sketch leaves `clickable` out of `.turn.json`, and its

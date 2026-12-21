@@ -112,7 +112,7 @@ import { alwaysAskOf, autoContinued, continuedByDefault, frozenWorkflowConfig } 
 import { projectProfile } from './project-profile.mjs';
 import { baseAtFreeze } from './git-tree.mjs';
 import { CONTEXT_SHAPES } from './context-shapes.mjs';
-import { CHOICES_OPTION, GATE_MARK, MARK_PIN, REQUIREMENT_CHECK, REQUIREMENT_RESULT, REQUIREMENT_RESULTS, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_CHECK_KEYS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_VERIFICATION_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
+import { CHOICES_OPTION, GATE_MARK, MARK_PIN, OUTCOME_TITLE_MAX, REQUIREMENT_CHECK, REQUIREMENT_RESULT, REQUIREMENT_RESULTS, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_CHECK_KEYS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_VERIFICATION_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
 import { directionsOf } from './directions.mjs';
 import { groupKey, groupSlug, groupValue } from './group-id.mjs';
 import { readApplied } from './standards-applied.mjs';
@@ -962,9 +962,11 @@ function project(state, text, now, changed, warnings) {
 function viewOf(doc, runDir) {
   const definition = definitionOf(doc, runDir);
   const executor = dashboard.executorNodeOf(definition) ?? fallbackExecutor(doc);
-  return {
+  const display = displayOfRun(doc, runDir);
+  const pages = pagesOfRun({ doc, runDir, executor });
+  const view = {
     state: doc,
-    display: displayOfRun(doc, runDir),
+    display,
     gates: gateRequests(runDir),
     progress: progressOf(doc, definition, runDir),
     declared: declaredOf(doc, definition, runDir),
@@ -972,8 +974,102 @@ function viewOf(doc, runDir) {
     executor,
     place: { runDir, root: projectRootOf(runDir) },
     companionsOff: companionsOffOf(doc, runDir),
-    pages: pagesOfRun({ doc, runDir, executor }),
+    pages,
+    attempts: attemptsOf(runDir, pages),
   };
+  const waiting = pendingWaiting(doc, runDir, display);
+  if (waiting !== undefined) view.waiting = waiting;
+  return view;
+}
+
+/**
+ * The checkpoint a driver's request waits on, as the dashboard's `waiting`
+ * record `{node, title, question, since, read_first}`, or undefined: while
+ * `orchestrator.gate_pending` names a node whose request file
+ * `gates/<node>.request.yml` reads `kind: gate` and is open as the shared
+ * reader judges it (`unansweredRequests`), so the dashboard and the gate
+ * index never disagree. `title` is the gate's definition title, else the
+ * question; `since` the marker's; `read_first` up to three of the request's
+ * `context.artifacts`, each with its page.
+ */
+function pendingWaiting(doc, runDir, display) {
+  const pending = isPlainObject(doc.orchestrator) ? doc.orchestrator.gate_pending : null;
+  if (!isPlainObject(pending) || typeof pending.node !== 'string' || pending.node === '') return undefined;
+  const node = pending.node;
+  let open;
+  try {
+    open = unansweredRequests(runDir);
+  } catch {
+    return undefined;
+  }
+  if (!open.includes(node)) return undefined;
+  let request;
+  try {
+    request = parseState(fs.readFileSync(path.join(runDir, 'gates', `${node}${REQUEST_SUFFIX}`), 'utf8'));
+  } catch {
+    return undefined;
+  }
+  if (!isPlainObject(request) || request.kind !== 'gate') return undefined;
+  const question = typeof request.question === 'string' ? request.question : '';
+  const context = isPlainObject(request.context) ? request.context : {};
+  const files = Array.isArray(context.artifacts) ? context.artifacts : [];
+  return {
+    node,
+    title: waitingTitle(display, node, question),
+    question,
+    since: typeof pending.since === 'string' ? pending.since : canonical.stamp(),
+    read_first: files
+      .filter(file => typeof file === 'string' && file !== '')
+      .slice(0, READ_FIRST_MAX)
+      .map(file => ({ path: file, href: pageOfFile(runDir, file) })),
+  };
+}
+
+/** A waiting checkpoint's title: the gate's definition title, else its question; never the node id. */
+function waitingTitle(display, node, question) {
+  const titles = isPlainObject(display) && isPlainObject(display.titles) ? display.titles : {};
+  return Object.hasOwn(titles, node) && typeof titles[node] === 'string' && titles[node] !== '' ? titles[node] : question;
+}
+
+/** The copies a revise keeps under `gates/attempts/` (`keepAttempt` in `revise.mjs`), by their two name shapes. */
+const ATTEMPT_REQUEST = /^([^.]+)\.(\d+)\.request\.txt$/;
+const ATTEMPT_EXPLAINER = /^([^.]+)\.(\d+)\.([^.]+)\.explainer\.html$/;
+
+/**
+ * The attempts each gate's revises kept, by gate: `[{attempt, request,
+ * explainers}]` in attempt order, `request` the copy's run-relative path or
+ * null, `explainers` `[{href, name}]`, `name` the one the run's pages give
+ * that step's explainer, else "Explainer". `{}` when nothing was kept.
+ */
+function attemptsOf(runDir, pages) {
+  const attempts = Object.create(null);
+  let names;
+  try {
+    names = fs.readdirSync(path.join(runDir, 'gates', 'attempts'));
+  } catch {
+    return attempts;
+  }
+  const entryOf = (gate, n) => {
+    const list = attempts[gate] ?? (attempts[gate] = []);
+    let entry = list.find(each => each.attempt === n);
+    if (!entry) list.push(entry = { attempt: n, request: null, explainers: [] });
+    return entry;
+  };
+  const nameOf = step => {
+    const page = (Array.isArray(pages) ? pages : []).find(each => each.kind === 'explainer' && each.phase === step);
+    return page && typeof page.name === 'string' ? page.name : 'Explainer';
+  };
+  for (const name of names.sort()) {
+    const request = ATTEMPT_REQUEST.exec(name);
+    if (request) {
+      entryOf(request[1], Number(request[2])).request = `gates/attempts/${name}`;
+      continue;
+    }
+    const explainer = ATTEMPT_EXPLAINER.exec(name);
+    if (explainer) entryOf(explainer[1], Number(explainer[2])).explainers.push({ href: `gates/attempts/${name}`, name: nameOf(explainer[3]) });
+  }
+  for (const list of Object.values(attempts)) list.sort((a, b) => a.attempt - b.attempt);
+  return attempts;
 }
 
 /** `dashboard-data.js` written from `view`, through its temp file. */
@@ -1010,7 +1106,12 @@ export function projectRun({ state, waiting = undefined }) {
     const doc = parseState(fs.readFileSync(state, 'utf8'));
     if (!htmlOutput(doc)) return [];
     const view = viewOf(doc, runDir);
-    if (typeof waiting === 'function') view.waiting = waiting(runDir, doc);
+    // A driver's request that waits gives `waiting` already (`pendingWaiting`);
+    // a published panel's record, when there is one, is the one kept.
+    if (typeof waiting === 'function') {
+      const panel = waiting(runDir, doc, view);
+      if (panel !== undefined) view.waiting = panel;
+    }
     publishData(runDir, view, canonical.stamp());
     return [];
   } catch (err) {
@@ -1025,17 +1126,20 @@ const READ_FIRST_MAX = 3;
  * The projection again, with the checkpoint that waits for an answer: run
  * directly after a checkpoint's panel is published, it reads the panel
  * (`display/next.json`) and, when the panel's `kind` is `gate`, writes the
- * data with `waiting` — `{node, title, question, since, read_first}`. `since`
+ * data with `waiting` — `{node, title, question, since, read_first}`. `title`
+ * is the gate's definition title, else the panel's question, never the node id
+ * or the panel's header. `since`
  * is kept from the data on disk when that already waits on the same node;
  * `read_first` is up to three of the panel's review files, each with its page,
  * `href` null when it has none. No state is written, and a state write's
  * projection never carries the key, so the write that records the answer
- * clears it. Returns the warnings; it catches everything.
+ * clears it — unless a driver's request still waits under the pending marker
+ * (`pendingWaiting`). Returns the warnings; it catches everything.
  */
 export function reprojectWaiting({ state }) {
   return projectRun({
     state,
-    waiting: (runDir) => {
+    waiting: (runDir, doc, view) => {
       const panel = JSON.parse(fs.readFileSync(path.join(runDir, DISPLAY_DIR, NEXT_PANEL), 'utf8'));
       if (!isPlainObject(panel) || panel.kind !== 'gate' || typeof panel.node !== 'string') return undefined;
       const review = Array.isArray(panel.parts) ? panel.parts.find(part => isPlainObject(part) && part.key === 'review') : null;
@@ -1046,7 +1150,7 @@ export function reprojectWaiting({ state }) {
         .map(file => ({ path: file.path, href: pageOfFile(runDir, file.path) }));
       return {
         node: panel.node,
-        title: typeof panel.header === 'string' ? panel.header : panel.node,
+        title: waitingTitle(view.display, panel.node, typeof panel.question === 'string' ? panel.question : ''),
         question: typeof panel.question === 'string' ? panel.question : '',
         since: waitingSince(runDir, panel.node) ?? canonical.stamp(),
         read_first,
@@ -1984,7 +2088,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (patch.nodes && runDir !== null) settleNeeds(doc, patch.nodes, out.before, runDir, now, out, graphOf);
   if (patch.nodes && runDir !== null) assertDelegates(doc, out.before, runDir, graphOf);
   if (patch.nodes && runDir !== null) assertDeliveryScope(doc, out.before, runDir, graphOf, notes);
-  if (patch.nodes && runDir !== null) liftChoices(doc, out.before, runDir, changed, notes);
+  if (patch.nodes && runDir !== null) liftChoices(doc, out.before, runDir, changed, notes, writeWarnings);
   // The document as it now stands, parsed once for the passes below and again
   // only after a pass that changed it.
   let typed = null;
@@ -5414,8 +5518,14 @@ function documentChoiceNames(doc, runDir, nodeId) {
  * run already holds a person's answer to is added as answered, and one left
  * open as left open (`settlements`). A step with no summary, a missing or unreadable document
  * and a definition that cannot be read add nothing, and the write lands.
+ *
+ * A step that gets an open choice this way while its summary holds a person's
+ * answer that names no choice its documents mark, by `question_id` or by the
+ * question's words, gets one `choice-answer-unnamed:<node>` warning naming
+ * each choice left open (`unnamedAnswerWarning`): the answer may be the one the
+ * step asked in its own words. The choices stay open either way.
  */
-function liftChoices(doc, before, runDir, changed, notes) {
+function liftChoices(doc, before, runDir, changed, notes, writeWarnings = []) {
   try {
     const typed = typedOf(doc);
     const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
@@ -5433,10 +5543,16 @@ function liftChoices(doc, before, runDir, changed, notes) {
       const answered = (Array.isArray(summary.decisions) ? summary.decisions : [])
         .filter(item => (decisionOf(item)?.by ?? item?.by) === 'operator');
       let added = false;
+      // What the step's documents mark, by name and by words, and the choices this write leaves open.
+      const markedNames = new Set();
+      const markedKeys = new Set();
+      const leftOpen = [];
       for (const each of documentsOf(id)) {
         if (each.kind !== 'document') continue;
         for (const choice of readDocument(each.text).choices) {
           const name = knownName(known, choice);
+          markedNames.add(name).add(choice.choice);
+          markedKeys.add(choiceKey(choice.question));
           if (choice.tag !== 'open' || names.has(name) || names.has(choice.choice)) continue;
           const key = choiceKey(choice.question);
           const person = answered.some(item => item.question_id === name || item.question_id === choice.choice || choiceKey(decisionOf(item)?.question) === key);
@@ -5447,18 +5563,39 @@ function liftChoices(doc, before, runDir, changed, notes) {
           const stored = { risk: choice.question, tag: 'open', ways: choice.ways, choice: name };
           const settlement = settle(name, [choice.question], choice.ways, [id], [choice.choice]);
           risks.push(settlement === null ? stored : settledChoice(stored, settlement));
+          if (settlement === null) leftOpen.push({ question: choice.question, name });
           notes.push(settlement === null ? `added to ${id}'s open items the choice "${choice.question}", marked in ${each.path}`
             : `${each.path} repeats the choice "${choice.question}", ${settledWords(settlement)} in node_summaries.${id}.risks`);
           added = true;
         }
       }
       if (!added) continue;
+      const unnamed = answered.some(item => !markedNames.has(item.question_id) && !markedKeys.has(choiceKey(decisionOf(item)?.question)));
+      if (leftOpen.length && unnamed) {
+        const warning = unnamedAnswerWarning(id, leftOpen);
+        if (!writeWarnings.some(each => each.startsWith(`choice-answer-unnamed:${id} `))) writeWarnings.push(warning);
+      }
       doc.set(['node_summaries', id], block(id, { ...structuredClone(summary), risks }, 2));
       if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
     }
   } catch {
     // A document or definition that cannot be read adds nothing.
   }
+}
+
+/**
+ * The warning for a step whose person's answer names no choice its documents
+ * mark, while `open` — `{question, name}` each — stay open: it names each one,
+ * and how the answer settles it.
+ */
+function unnamedAnswerWarning(node, open) {
+  const listed = open.map(({ question, name }) => `"${question}" (choice: ${name})`);
+  const them = listed.length > 1 ? `the choices ${listed.slice(0, -1).join(', ')} and ${listed.at(-1)} stay open` : `the choice ${listed[0]} stays open`;
+  const settles = open.length > 1
+    ? 'If that answer settles one, send the answer again with its question_id set to the choice\'s name'
+    : `If that answer settles it, send the answer again with question_id: ${open[0].name}`;
+  return `choice-answer-unnamed:${node} — ${node} recorded a person's answer that names no choice its documents mark, so ${them}. `
+    + `${settles}; otherwise leave ${open.length > 1 ? 'them' : 'it'} open, and the next checkpoint asks ${open.length > 1 ? 'them' : 'it'}`;
 }
 
 /**
@@ -5480,6 +5617,14 @@ function assertItems(at, entry) {
     const headline = entry.headline;
     if (typeof headline !== 'string' || headline.trim() === '' || /[\r\n]/.test(headline) || [...headline].length > HEADLINE_MAX) {
       refuse('headline', headline, `one non-empty sentence on one line, at most ${HEADLINE_MAX} characters`);
+    }
+  }
+  // Unlike a headline, an outcome title is never fitted: it is a name a driver
+  // shows as written, so one that spans lines or runs long is refused.
+  if (Object.hasOwn(entry, 'outcome_title')) {
+    const title = entry.outcome_title;
+    if (typeof title !== 'string' || title.trim() === '' || /[\r\n]/.test(title) || [...title].length > OUTCOME_TITLE_MAX) {
+      refuse('outcome_title', title, `a plain name of the outcome on one line, at most ${OUTCOME_TITLE_MAX} characters`);
     }
   }
   if (Array.isArray(entry.decisions)) {
@@ -5913,7 +6058,7 @@ function assertNoPatchedPicks(doc, patch) {
   if (id === undefined) return;
   throw new Refusal('state-choices-answer-in-patch',
     `the patch sends node_summaries.${id}.answer, an answer to open choices, and such an answer is never sent in a patch. Nothing was written. `
-    + `Fold the driver's answer with editor tools instead: the answer block in gates/${id}${REQUEST_SUFFIX} in place of its answer: null, `
+    + `Record the driver's answer with gate-answer instead, never by hand: the answer block in gates/${id}${REQUEST_SUFFIX} in place of its answer: null, `
     + `the same block, whole, as node_summaries.${id}.answer, the checkpoint's line under workflow.nodes set to status: pending with attempt and asked_again each one higher, `
     + 'gate_pending: null last, then run the re-validation write, write-state --next with {} '
     + "(references/gates.md, the checkpoint answered with picks under Driver-suspended mode — resume)");

@@ -141,7 +141,7 @@ model and effort the brief's `explainer writer:` line prints. Context for the
 explainer writer: `page_path`, the
 absolute path of `outputs/research-explainer.html`; `sources`, the absolute
 paths of the report, the synthesis and the findings folder;
-`stage: foundation`; `report_suite`, the run's pages that exist, as `{label, href}`
+`stage: foundation`; `answers` as the brief prints it; `report_suite`, the run's pages that exist, as `{label, href}`
 entries relative to `outputs/`, the report by its `.html` page or by its `.md`
 when that page was not written; `check_script`, the absolute path of
 `${MAISTER_PLUGIN_ROOT}/skills/orchestrator-framework/scripts/check-explainer.mjs`;

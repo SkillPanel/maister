@@ -46,7 +46,8 @@ One designed page built from several finished documents, with no markdown twin. 
 2. charts for numbers, as HTML bars or SVG drawn to scale, each value written as text beside its mark;
 3. a to-scale timeline for an incident, times as text;
 4. the options side by side as columns against the same real cases as rows, with the recommended or chosen column marked;
-5. the decisions with worked cases, or the recommendations with worked cases when nothing was decided. Each decision is a card with its badge, a worked case a source states and its own evidence link.
+5. the decisions with worked cases, or the recommendations with worked cases when nothing was decided. Each decision is a card with its badge, a worked case a source states and its own evidence link;
+6. when the caller gives the checkpoint's answers, one `<aside class="answers" id="answers">` last, outside the sections, with an `<h2 id="what-each-answer-leads-to">` and one list item per answer, its label in `<b>` and its outcome after a dash, word for word, and no evidence link.
 
 **Evidence links.** Every block is a `<section>` that opens with an `<h2>` and holds at least one `<a class="evidence" href="<page>#<heading id>">`. The answer header holds one as well. The href is a relative path to a page of the suite, with the id of the heading that holds the evidence.
 

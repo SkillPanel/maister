@@ -24,9 +24,11 @@
  * says so. Only when no node carries a summary does it refuse.
  *
  * A gate that closes no step — its needs name none, as the gate a run opens
- * with — is briefed like any other, from an empty stretch: its *Done* line is
- * `NOTHING_YET`, it recommends the continue any gate without a named one
- * does, and the reason says nothing has run yet.
+ * with — is briefed like any other, from an empty stretch: it shows its
+ * question and options alone, and recommends the continue any gate without a
+ * named one does, with no reason. The definition's
+ * `display.opening_checkpoints.<gate>` may give it a headline, its *Done*
+ * line and driven summary, and the recommendation's reason.
  *
  * The refusals, split by who can fix them. Three are fixed by a state write, and
  * their message carries the patch: `gate-brief-no-summary`,
@@ -91,18 +93,22 @@
  * `labels`, since that tool returns labels and the engine records ids. Both mark
  * the recommended label, keep every option's id, and add "More details" — the
  * request for the full brief, never an answer — while the tool has a slot free.
- * `--oneline` is the driven form a gate request carries, and it is the shape a
- * cockpit and a driver read: every line of the brief, `Recommended: <id>` and
- * the `Run: … · Dashboard: …` line included, folded onto one line.
+ * `--oneline` is the driven form, the summary a gate request carries: the
+ * closing text alone — the summary, the held choices, the stories, the fixes,
+ * the decisions and the risks — folded onto one line, then the owed-suite
+ * sentence when a suite is owed to CI. It names no next step, no option and no
+ * run directory: a driver reads those off the request's checkpoint.
  *
  * The budget. A picker cuts a question off at about 2,000 characters, and what
  * it cut was the tail — the risks, `Next:` and the ask. So the brief keeps
- * inside `BUDGET`, trimming the summary, the fixes, the decisions and the risks with a
- * pointer to the dashboard — or to the state file, when the run has no
- * dashboard or its viewer is missing — and never its closing lines: `Next:`,
- * and in the driven form `Recommended:` and the run line. A summary drawn from
- * several nodes is trimmed node by node, each keeping its share, so no node the
- * gate closes is trimmed out of the brief whole.
+ * inside `BUDGET`, trimming the summary, the fixes, the decisions and the
+ * risks, and never its closing lines (`Next:` and `Review:` in the plain form,
+ * the owed-suite sentence in both). The plain form points at the dashboard —
+ * or at the state file, when the run has no dashboard or its viewer is
+ * missing — for what it trimmed; the driven form ends each cut at its last
+ * whole sentence and leaves no pointer. A summary drawn from several nodes is
+ * trimmed node by node, each keeping its share, so no node the gate closes is
+ * trimmed out of the brief whole.
  *
  * The guard evaluation and the ready-set simulation live here and nowhere else:
  * `walk` for a gate's `Next:` line, `atClose` for what a completed run still owes.
@@ -156,9 +162,9 @@ import { pathToFileURL } from 'node:url';
 import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, areasNeedOf, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, markingContinueOf, nodeKindIn, resolve, reviseStretch, skipGuardAsks, turnOptionsOf } from './graph.mjs';
-import { displayOf, gateKindOf, headerOf, humanize, labelOf, partAskOf, titleOf } from './display.mjs';
+import { displayOf, gateKindOf, headerOf, humanize, labelOf, openingOf, partAskOf, subjectRefOf, titleOf } from './display.mjs';
 import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, companionsOfRun, definitionPathOf, documentsOfRun, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
-import { CHOICE_HEADER, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, opencodeGateForm, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
+import { CHOICE_HEADER, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, BY_WORKFLOW, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
@@ -176,7 +182,7 @@ import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 // The note question's call, for `gate-brief --ask --note`: the verb loads this module alone.
 export { noteForm } from './checkpoint.mjs';
 import { checkCites, checkEvidence, checkSketches, citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
-import { subjectKey, subjectOf } from './gate-subject.mjs';
+import { subjectByRef, subjectKey, subjectOf } from './gate-subject.mjs';
 import { readDocument } from './document-opening.mjs';
 import { choicesAt, holdsUnrecordedPicks, picksAt, runChoices } from './open-choices.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
@@ -209,7 +215,7 @@ export function driftClause(workflow) {
   return ` — no verb re-freezes: put back ${source ?? 'the definition the state\'s workflow.source names'} or start a new run; never revert a person\'s edit unasked`;
 }
 
-/** The drift form of the Next line, and the recommendation when no option is known. */
+/** The drift form of the plain Next line. */
 const NEXT_UNKNOWN = 'Next: unknown — the definition changed since the freeze';
 
 /**
@@ -217,11 +223,6 @@ const NEXT_UNKNOWN = 'Next: unknown — the definition changed since the freeze'
  * words: the refusal itself never reaches the question, only the run's record.
  */
 export const NO_GRAPH_RISK = 'Asked without its checkpoint summary: the workflow definition could not be read and no earlier step recorded one';
-/**
- * What a checkpoint that closes no step reports as done: its needs name none
- * and nothing before it recorded a summary, as the gate a run opens with.
- */
-export const NOTHING_YET = 'Nothing to report yet: this checkpoint is asked before the steps it starts.';
 const RECOMMENDED_UNKNOWN = 'the continue option';
 
 /**
@@ -357,7 +358,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const { direct: candidates, stretch } = closingCandidates(recorded, byId, node);
   let closing;
   // Whether the gate closes no step and reports none: the recommendation's
-  // reason then says nothing has run, never that work was checked.
+  // reason is then the definition's own, or none, never that work was checked.
   let unreported = false;
   if (candidates.length) {
     // A gate asked while choices are held is briefed even when every node it
@@ -382,7 +383,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
       // and name no step: a checkpoint asked before any step it closes, as the
       // gate a run opens with. It has nothing to report and everything else a
       // gate has, so it is briefed like any other, from an empty stretch.
-      closing = nothingYet(node);
+      closing = nothingYet(node, current.display);
       unreported = true;
     } else if (!closing) {
       // Nothing to brief from and no options to offer: the definition does
@@ -446,7 +447,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
     defaults: current.defaults,
     heldBy: [...new Set(held.map(each => each.node))],
   };
-  const revisions = revisionsOf(doc, recorded, byId, node, options, titles, guards);
+  const revisions = revisionsOf(doc, recorded, byId, node, options, titles, guards, current.display);
   for (const revise of revisions.options) {
     revise.suggestions = [...redoSuggestions(picks, revise.id), ...revise.suggestions].slice(0, SUGGESTIONS_MAX);
   }
@@ -494,6 +495,9 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const recommended = asking === 'past' && choices.length ? null
     : leaning.settling?.option ?? recommend(options, closing.risks, preferred, leaning.advised, leaning.withheld);
   const ids = candidates.length ? [...candidates, ...stretch] : [closing.id];
+  // The document the gate asks to approve leads: its review entry, and the step that made it in the *Done* line.
+  const subject = subjectOfGate({ doc, runDir, display: current.display, gate: node, ids, byId });
+  closing = ledBySubject(closing, subject);
   // What a gate the run would continue by itself reads before it is
   // continued (node-brief): the option recommended and its effect, whether the
   // recommendation is withheld or a closing node recorded a stop risk, how many
@@ -521,7 +525,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         held: held.length,
         drift: Boolean(current.drift),
         closing: closing.id,
-        review: reviewLine(doc, runDir, ids, byId),
+        review: reviewLine(doc, runDir, ids, byId, null, subject),
         titles: current.display.titles,
       },
       errors: [],
@@ -561,16 +565,9 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   // A suite the project's rule kept out of local runs: every form says once that it is owed to CI.
   const owedLine = owed === null ? [] : [owedSentence(owed)];
 
-  // The driven form: one flow-safe line, the shape every driver and cockpit
-  // has always read, kept as the fallback beside the checkpoint.
-  const onelineText = () => {
-    const next = !walked ? [NEXT_UNKNOWN]
-      : several ? [...walks].map(([id, each]) => nextLine(each, titles).replace(/^Next:/, `Next (${id}):`))
-        : [nextLine(walked, titles)];
-    const offered = revisions.spent ? [] : revisions.options.map(each => `revise: ${each.id} reruns=${each.reruns} revision=${revisions.revision}/${REVISION_CEILING}`);
-    const tail = [...next, ...owedLine, ...offered, `Recommended: ${recommended ?? NO_RECOMMENDATION}`, runLine(doc, runDir)];
-    return fit(closing, DRIVEN, tail, pointerOf(doc, runDir), held);
-  };
+  // The driven form: one flow-safe line, the closing text alone, which a
+  // gate request carries as its summary beside the checkpoint.
+  const onelineText = () => fit(closing, DRIVEN, owedLine, placeOf(doc, runDir), held);
 
   const gateId = id => isGate(recorded, byId, id);
   // The autonomy policy, read once and only when a form needs it: what it
@@ -590,7 +587,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
     doc, runDir, node, recorded, byId, titles, display: current.display, closing, ids, gateNode, options, walked, walks, recommended, preferred, revisions, gateId, held, choices, picks, ...leaning, owed, unreported, drawn,
     graph: current.drift ? null : graph, defaults: current.defaults, parent: parentOf(doc, runDir),
     approves: policyOf().matches ? policyOf().approves : [],
-  }), directions, gateNode));
+  }), directions, gateNode, current.display));
   // Every form carries the panel an editor extension draws above the question,
   // whichever form was asked for: a gate may be asked from any of them. The
   // panel is display only, so one that cannot be built costs the brief nothing.
@@ -611,7 +608,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         : [readableNext(walked, titles, gateId)];
     const spent = revisions.spent && revisions.options.length ? CEILING_REACHED : '';
     next[next.length - 1] = `${next.at(-1)}${spent}`;
-    const review = reviewLine(doc, runDir, ids, byId, drawn);
+    const review = reviewLine(doc, runDir, ids, byId, drawn, subject);
     const text = fit(closing, READABLE, [...next, ...owedLine, ...(review ? [review] : [])], placeOf(doc, runDir), held);
     return { ok: true, text, panel, errors: [], warnings };
   }
@@ -1028,7 +1025,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
         reruns: option.reruns,
         work,
         history: revisedSoFar(derived.revision),
-        description: `Re-run ${andList(work.map(id => titleOf(titles, id)))} with your note, then ask again.${revisedSoFar(derived.revision)}`,
+        description: `${optionOutcome(current.display, HELD_APPROVAL, option.id, 'revise')}${revisedSoFar(derived.revision)}`,
         suggestions: [...choosing, ...redoSuggestions(picks, option.id), ...suggestionsFor(sources, [...work].reverse(), recorded)].slice(0, SUGGESTIONS_MAX),
       };
     }),
@@ -1066,11 +1063,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
     header: HELD_HEADER,
     progress: { ...built.progress, checkpoint: gates, checkpoints_max: gates },
     recommended: { option: recommended, reason },
-    options: built.options.map(option => {
-      if (option.effect === 'continue') return { ...option, consequence: `${sentenceOf(`${approvesHeld(held)}, then finishes the run`)}${notRecommended(recommended, leaning.withheld)}` };
-      if (option.effect === 'stop') return { ...option, consequence: HELD_STOP, not_run: { next: null, remaining: 0 } };
-      return option;
-    }),
+    options: built.options.map(option => (option.effect === 'stop' ? { ...option, consequence: HELD_STOP, not_run: { next: null, remaining: 0 } } : option)),
   };
 
   let panel = null;
@@ -1079,12 +1072,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
   } catch {
     panel = null;
   }
-  const next = nextLine(walked, titles);
-  if (form === 'oneline') {
-    const offered = revisions.spent ? [] : revisions.options.map(each => `revise: ${each.id} reruns=${each.reruns} revision=${revisions.revision}/${REVISION_CEILING}`);
-    const tail = [next, ...offered, `Recommended: ${recommended ?? NO_RECOMMENDATION}`, runLine(doc, runDir)];
-    return { ok: true, text: fit(closing, DRIVEN, tail, pointerOf(doc, runDir), held), panel, errors: [], warnings };
-  }
+  if (form === 'oneline') return { ok: true, text: fit(closing, DRIVEN, [], placeOf(doc, runDir), held), panel, errors: [], warnings };
   if (form === 'plain') {
     const review = reviewLine(doc, runDir, ids, byId);
     const tail = [`${readableNext(walked, titles, gateId)}${derived.spent ? CEILING_REACHED : ''}`, ...(review ? [review] : [])];
@@ -1100,7 +1088,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
         `--reask=${reask} is not a revise option this checkpoint offers (${revises.length ? revises.join(', ') : 'it offers none'}); `
         + 'correct the --reask argument to the revise the operator chose — no state write fixes this', warnings);
     }
-    const oneline = fit(closing, DRIVEN, [next, `Recommended: ${recommended ?? NO_RECOMMENDATION}`, runLine(doc, runDir)], pointerOf(doc, runDir), held);
+    const oneline = fit(closing, DRIVEN, [], placeOf(doc, runDir), held);
     const request = requestOf(checkpoint, oneline.trimEnd(), asked, saidToDriver({ doc, closing, choices, headline: checkpoint.headline, ids, byId, runDir, explanations }));
     const { policy, hash, warnings: refused } = loadPolicy();
     for (const message of refused) warnings.push({ code: 'policy-refused', message });
@@ -1264,7 +1252,7 @@ function directionTexts(spent, remarks = []) {
  * no option, nor is a clickable round once every drawn direction has its page.
  * Any other checkpoint as it is.
  */
-function withDirections(checkpoint, found, gateNode) {
+function withDirections(checkpoint, found, gateNode, display = {}) {
   if (found === null) return checkpoint;
   const turns = turnOptionsOf(gateNode);
   const offered = new Set(checkpoint.options.map(option => option.id));
@@ -1273,7 +1261,12 @@ function withDirections(checkpoint, found, gateNode) {
   const roles = Object.fromEntries(Object.entries(found.roles).filter(([role, id]) => role === 'mark' || (offered.has(id) && (role !== 'clickable' || still.length > 0))));
   const unoffered = new Set([turns.clickable, turns.comment].filter(id => id && !Object.values(roles).includes(id)));
   const options = checkpoint.options.filter(option => !unoffered.has(option.id)).map(option => {
-    if (option.id === roles.more) return { ...option, suggestions: [{ label: MORE_NOTE, description: MORE_NOTE, note: MORE_NOTE, recommended: false }] };
+    if (option.id === roles.more) {
+      // A drawing round asks no note, and its outcome says so.
+      const outcome = optionOutcome(display, checkpoint.node, option.id, 'revise', { note: false });
+      const rest = typeof option.consequence === 'string' && typeof option.outcome === 'string' ? option.consequence.slice(option.outcome.length) : '';
+      return { ...option, outcome, consequence: `${outcome}${rest}`, suggestions: [{ label: MORE_NOTE, description: MORE_NOTE, note: MORE_NOTE, recommended: false }] };
+    }
     if (option.id === roles.clickable) {
       return { ...option, suggestions: still.slice(0, SUGGESTIONS_MAX).map(direction => ({ label: clickableRow(direction.title), description: direction.line, note: clickableNote(direction), recommended: false })) };
     }
@@ -1285,13 +1278,16 @@ function withDirections(checkpoint, found, gateNode) {
   return Object.fromEntries(Object.entries({ ...checkpoint, options }).flatMap(([key, value]) => (key === 'approves' ? [[key, value], ['directions', block]] : [[key, value]])));
 }
 
-/** The most redrawn screens a *Done* sentence names before it counts the rest. */
-const REDRAWN_NAMED = 2;
-
-/** The first names of a list as one phrase, the rest counted. */
+/**
+ * A list of screens as one phrase of a *Done* sentence: every name while the
+ * names joined fit within `HEADLINE_MAX` characters, and otherwise as many as
+ * fit (one at the least) followed by the rest counted.
+ */
 function fewNamed(names) {
-  const rest = names.length - REDRAWN_NAMED;
-  return andList(rest > 0 ? [...names.slice(0, REDRAWN_NAMED), `${rest} more`] : names);
+  if (andList(names).length <= HEADLINE_MAX) return andList(names);
+  let named = 1;
+  while (named + 1 < names.length && andList([...names.slice(0, named + 1), `${names.length - named - 1} more`]).length <= HEADLINE_MAX) named += 1;
+  return andList([...names.slice(0, named), `${names.length - named} more`]);
 }
 
 /** What the gate's last drawing round produced (`lastRoundOf`), as the *Done* sentence of the question asked again. */
@@ -1433,13 +1429,14 @@ const REVIEW_MAX = 3;
  * hard to read, and the dashboard is already open in the browser. A file is
  * named only when it exists, by its path from the
  * project root, so the user can open it as printed. The registered artifacts
- * of a node's summary come first; a node that registered none is read off the
- * declared outputs of the definition. A folder is named once, with a trailing
+ * of a node's summary come first, then the declared output files it left out;
+ * a node that registered none is read off the declared outputs of the
+ * definition. A folder is named once, with a trailing
  * `/`, when none of its files is named on its own; a folder holding one file
  * is named as that file.
  */
-function reviewLine(doc, runDir, ids, byId, drawn = null) {
-  const files = reviewFiles(doc, runDir, ids, byId, drawn);
+function reviewLine(doc, runDir, ids, byId, drawn = null, subject = null) {
+  const files = reviewFiles(doc, runDir, ids, byId, drawn, subject);
   if (!files.length) return null;
   const root = projectRootOf(runDir);
   // Written with `/` on every platform, as every other path the brief names.
@@ -1456,9 +1453,11 @@ function reviewLine(doc, runDir, ids, byId, drawn = null) {
 /**
  * The files a gate's closing nodes wrote that are on disk, at most
  * `REVIEW_MAX` and the primary ones first, as `{file, html, label, role}` with absolute paths. The
- * registered artifacts of a node's summary come first; a node that registered
- * none is read off the declared outputs of the definition. An artifact
- * registered as evidence or a log is no document to review.
+ * registered artifacts of a node's summary come first, then each declared
+ * output file on disk it did not register, ranked after every registered one
+ * and never a declared folder; a node that registered none is read off the
+ * declared outputs of the definition. An artifact registered as evidence or a
+ * log is no document to review.
  *
  * A registered or declared folder is one entry, `folder: true`, labelled as
  * registered or else by the count of the files in it: a step that drew its screens into a folder and
@@ -1482,7 +1481,7 @@ function reviewLine(doc, runDir, ids, byId, drawn = null) {
  * marking gate names its directions' pages the same way, `drawn`
  * (`directionPages`).
  */
-function reviewFiles(doc, runDir, ids, byId, drawnDirections = null) {
+function reviewFiles(doc, runDir, ids, byId, drawnDirections = null, subject = null) {
   const isFile = file => {
     try {
       return fs.statSync(file).isFile();
@@ -1513,11 +1512,15 @@ function reviewFiles(doc, runDir, ids, byId, drawnDirections = null) {
       ...(page !== null && stale(file, page) ? { stale: true } : {}),
     };
   };
-  const add = (id, relative, html, label = null, role = null) => {
+  const add = (id, relative, html, label = null, role = null, filesOnly = false) => {
     if (typeof relative !== 'string' || relative === '' || relative.includes('${')) return;
     if (role === 'evidence' || role === 'log') return;
     const file = path.resolve(runDir, relative);
     if (files.some(each => each.file === file)) return;
+    if (filesOnly) {
+      if (isFile(file)) files.push({ ...entryOf(id, file, html, label, role), declared: true });
+      return;
+    }
     if (!isFile(file)) {
       const held = filesIn(file);
       const sole = soleOf(held);
@@ -1539,11 +1542,15 @@ function reviewFiles(doc, runDir, ids, byId, drawnDirections = null) {
   };
   for (const id of ids) {
     const registered = sources.flatMap(source => source(id));
+    const declared = byId.get(id)?.outputs?.artifacts;
     if (registered.length) {
       for (const artifact of registered) add(id, artifact.path, artifact.html, artifact.label, artifact.role);
+      // A declared file the summary left out is still the step's output, such
+      // as the test suite's results: named after what was registered, never
+      // a declared folder, which the summary's own entries stand for.
+      if (isPlainObject(declared)) for (const relative of Object.values(declared)) add(id, relative, null, null, null, true);
       continue;
     }
-    const declared = byId.get(id)?.outputs?.artifacts;
     if (isPlainObject(declared)) for (const relative of Object.values(declared)) add(id, relative, null);
   }
   // A folder holding a file named on its own gives way to that file; the
@@ -1567,12 +1574,74 @@ function reviewFiles(doc, runDir, ids, byId, drawnDirections = null) {
   // is the deliverable when its HTML page is beside it: a document owes its own
   // page only when it is what the phase produced, so a closing write that sent
   // no roles still names its report.
-  const rank = file => REVIEW_RANK[file.role ?? (file.html ? 'primary' : 'other')] ?? REVIEW_RANK.other;
-  const capped = listed.map((file, index) => ({ file, index }))
-    .sort((a, b) => rank(a.file) - rank(b.file) || a.index - b.index)
+  const rank = file => (file.declared ? REVIEW_RANK.declared : REVIEW_RANK[file.role ?? (file.html ? 'primary' : 'other')] ?? REVIEW_RANK.other);
+  const ranked = listed.map((file, index) => ({ file, index }))
+    .sort((a, b) => rank(a.file) - rank(b.file) || a.index - b.index);
+  // Beside the subject, each other step the gate needs keeps its first entry:
+  // a gate that asks to approve the brief and the screens names both.
+  const kept = (subject?.beside ?? []).map(id => ranked.find(each => each.file.id === id)).filter(Boolean);
+  const capped = [...kept, ...ranked.filter(each => !kept.includes(each))]
     .slice(0, REVIEW_MAX)
-    .map(({ file: { id: _id, ...file } }) => file);
-  return chosen === null ? capped : [...capped.filter(each => !chosen.entries.some(page => page.file === each.file)), ...chosen.entries];
+    .map(({ file: { id: _id, declared: _declared, ...file } }) => file);
+  if (chosen !== null) return [...capped.filter(each => !chosen.entries.some(page => page.file === each.file)), ...chosen.entries];
+  return withSubjectFirst(capped, subject, runDir, isFile);
+}
+
+/**
+ * `files` with the gate's subject first: its own entry moved up when the list
+ * names it, else inserted, the list's last entry giving way when the cap of
+ * `REVIEW_MAX` had no room. A folder subject leads as one entry; the files in
+ * it that the list names stay after it.
+ */
+function withSubjectFirst(files, subject, runDir, isFile) {
+  if (subject === null) return files;
+  const folder = subject.path.endsWith('/');
+  const file = path.resolve(runDir, folder ? subject.path.slice(0, -1) : subject.path);
+  const own = files.find(each => each.file === file);
+  if (own !== undefined) return [own, ...files.filter(each => each !== own)];
+  const page = folder ? null : file.replace(/\.md$/, '.html');
+  const entry = {
+    file,
+    html: page !== null && page !== file && isFile(page) ? page : null,
+    label: null,
+    role: 'primary',
+    ...(folder ? { folder: true } : {}),
+  };
+  return [entry, ...files].slice(0, Math.max(REVIEW_MAX, 1));
+}
+
+/**
+ * The subject of the gate `gate`, `{path, kind, node?, beside?}` or null: the definition's
+ * own pick (`display.subjects`, a node of the stretch whose declared output is on
+ * disk) first, else the first output kind a closing node declares
+ * (`subjectOf`). The folder the chosen sketches came from is no subject: the
+ * review list names the sketches, and the folder holds the rest too. A picked
+ * subject's `beside` lists the other steps of the stretch the gate needs
+ * directly, whose first entries the review list keeps after it.
+ */
+function subjectOfGate({ doc, runDir, display, gate, ids, byId }) {
+  const picked = subjectByRef({ ref: subjectRefOf(display, gate), ids, byId, runDir });
+  const needs = byId.get(gate)?.needs;
+  const beside = picked === null || !Array.isArray(needs) ? [] : needs.filter(id => id !== picked.node && ids.includes(id));
+  const named = picked === null || !beside.length ? picked : { ...picked, beside };
+  const declared = named ?? subjectOf({ ids, byId, runDir });
+  if (declared === null) return null;
+  const sketched = chosenSketches(doc, runDir, ids, byId);
+  return sketched !== null && path.resolve(runDir, declared.path) === sketched.folder ? null : declared;
+}
+
+/**
+ * The stretch led by the step that made the gate's subject, its entry first, when
+ * that step closed with a summary and was not skipped: its headline is then the
+ * *Done* line and the driven summary opens on it. Unchanged otherwise.
+ */
+function ledBySubject(closing, subject) {
+  if (subject?.node === undefined || closing.id === subject.node) return closing;
+  const lead = closing.entries.find(entry => entry.id === subject.node && !entry.skipped);
+  if (lead === undefined) return closing;
+  const entries = [lead, ...closing.entries.filter(entry => entry !== lead)];
+  const sections = [closing.sections[closing.entries.indexOf(lead)], ...closing.sections.filter((_each, index) => closing.entries[index] !== lead)];
+  return { ...closing, id: lead.id, entries, sections };
 }
 
 /** Between the names of the sketches one ASCII document holds, in its label. */
@@ -1802,7 +1871,7 @@ function evidenceFiles(doc, runDir, ids) {
 }
 
 /** The order the `Review:` line names files in: the document a phase produced, then its companions. */
-const REVIEW_RANK = { primary: 0, review: 1, other: 2 };
+const REVIEW_RANK = { primary: 0, review: 1, other: 2, declared: 3 };
 
 /**
  * Each source of registered artifacts as a function of a node id to its
@@ -1816,19 +1885,21 @@ function artifactSources(doc) {
 
 /**
  * The gate's revise options as the brief offers them: `{revision, spent,
- * options[{id, reruns, description, suggestions}]}`. `revision` is the one the
+ * options[{id, reruns, work, history, description, suggestions}]}`, the
+ * description the option's outcome (`optionOutcome`, from `display`) with how
+ * often this checkpoint was asked again. `revision` is the one the
  * next revise would be — the gate's attempt, less the times it was only asked
  * again (`revisionAttempt`) — and `spent` says the ceiling is
- * reached, which drops every revise option from the picker and the driven form.
+ * reached, which drops every revise option from the checkpoint and the pickers.
  *
  * Where each option sends the run is read from the gate's node line, which the
  * freeze recorded, and only failing that from the re-read definition; the
- * stretch is walked over the frozen edges, the way `gate-revise` walks it. The
- * description names the nodes of it that will run again: the verb resets every
+ * stretch is walked over the frozen edges, the way `gate-revise` walks it.
+ * `work` lists the nodes of it that will run again: the verb resets every
  * one, but a node a guard will skip again is not work the operator is sending
  * the run back for, so it is left out (`skippedAgain`).
  */
-function revisionsOf(doc, recorded, byId, gate, options, titles, guards) {
+function revisionsOf(doc, recorded, byId, gate, options, titles, guards, display = {}) {
   const entry = entryOf(recorded, gate);
   const frozen = isPlainObject(entry.reruns) ? entry.reruns : null;
   const targets = {};
@@ -1849,14 +1920,12 @@ function revisionsOf(doc, recorded, byId, gate, options, titles, guards) {
     // A held choice survives the revise only when its node is outside the stretch.
     const judged = guards && { ...guards, held: (guards.heldBy ?? []).some(owner => !stretch.includes(owner)) };
     const work = stretch.filter(each => !isGate(recorded, byId, each) && !skippedAgain(each, stretch, judged));
-    const names = andList(work.map(each => titleOf(titles, each)));
-    const earlier = earlierElsewhere(doc, recorded, gate, reruns, titles);
     return {
       id,
       reruns,
       work,
-      history: `${revisedSoFar(revision)}${earlier}`,
-      description: `Re-run ${names} with your note, then ask again.${revisedSoFar(revision)}${earlier}`,
+      history: revisedSoFar(revision),
+      description: `${optionOutcome(display, gate, id, 'revise')}${revisedSoFar(revision)}`,
       suggestions: suggestionsFor(sources, [...work].reverse(), recorded, Object.keys(targets).filter(other => other !== id)),
     };
   });
@@ -2004,30 +2073,6 @@ function revisedSoFar(revision) {
   const done = revision - 1;
   if (done < 1) return '';
   return ` Asked again ${done === 1 ? 'once' : `${done} times`} so far at this checkpoint.`;
-}
-
-/**
- * A sentence naming the revises of the same node chosen at other gates, or ''.
- * Each gate counts its own revisions, so without it a document revised at its
- * own checkpoint reads as never revised at the next one.
- */
-function earlierElsewhere(doc, recorded, gate, reruns, titles) {
-  const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
-  const where = [];
-  let count = 0;
-  // The frozen gates, then the reserved closing checkpoint, read from its
-  // summary whether or not a driven run recorded a status entry for it.
-  const gates = [...frozenIds(recorded).filter(id => entryOf(recorded, id).kind === 'gate'), HELD_APPROVAL];
-  for (const id of gates) {
-    if (id === gate) continue;
-    const decisions = isPlainObject(summaries[id]) && Array.isArray(summaries[id].decisions) ? summaries[id].decisions : [];
-    const here = decisions.filter(decision => isPlainObject(decision) && decision.reruns === reruns && Object.hasOwn(decision, 'attempt')).length;
-    if (!here) continue;
-    count += here;
-    where.push(titleOf(titles, id));
-  }
-  if (!count) return '';
-  return ` ${titleOf(titles, reruns)} was already revised ${count === 1 ? 'once' : `${count} times`} at ${andList(where)}.`;
 }
 
 /**
@@ -2366,24 +2411,9 @@ function hasViewer(doc, runDir) {
   return htmlOutput(doc) && fs.existsSync(path.join(runDir, 'dashboard.html'));
 }
 
-/** Where a trimmed brief sends the reader for the rest: the dashboard, or the state file without one. */
-function pointerOf(doc, runDir) {
-  return `see ${placeOf(doc, runDir)}`;
-}
-
 /** The place itself, which the plain form names after "more in". */
 function placeOf(doc, runDir) {
   return hasViewer(doc, runDir) ? 'the dashboard' : "the run's state file";
-}
-
-/**
- * Where the run lives and where its dashboard is — the brief's last line. With
- * `html_output` off it says there is none; with the viewer missing it names the
- * run alone.
- */
-function runLine(doc, runDir) {
-  if (!htmlOutput(doc)) return `Run: ${runDir} · Dashboard: none (html_output is false)`;
-  return hasViewer(doc, runDir) ? `Run: ${runDir} · Dashboard: ${path.join(runDir, 'dashboard.html')}` : `Run: ${runDir}`;
 }
 
 function entryOf(recorded, id) {
@@ -2464,14 +2494,16 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
   };
   const next = nextOf(walked);
 
-  const reviewed = reviewFiles(doc, runDir, ids, byId, drawn);
+  // The subject leads the review list; the folder the chosen sketches came from is no subject.
+  const subject = subjectOfGate({ doc, runDir, display, gate: node, ids, byId });
+  const reviewed = reviewFiles(doc, runDir, ids, byId, drawn, subject);
   const relative = file => path.relative(runDir, file).split(path.sep).join('/');
-  // A subject that is the folder the chosen sketches came from is not named:
-  // the review list names what is asked about, and the folder holds the rest too.
-  const sketched = chosenSketches(doc, runDir, ids, byId);
-  const declaredSubject = subjectOf({ ids, byId, runDir });
-  const subject = declaredSubject !== null && sketched !== null && path.resolve(runDir, declaredSubject.path) === sketched.folder ? null : declaredSubject;
   const review = reviewed.map(each => ({ path: `${relative(each.file)}${each.folder ? '/' : ''}`, label: each.label, html: each.html ? relative(each.html) : null, role: each.role }));
+  // A subject the definition picked over the engine's own rule leaves the
+  // rule's subject, such as a delivery scope beside a brief, off a review list
+  // the picked steps fill: a driver still reads it among the request's files.
+  const ruled = subject?.node === undefined ? null : subjectOf({ ids, byId, runDir });
+  const more = ruled === null || review.some(each => each.path === ruled.path) ? [] : [ruled.path];
 
   // Fixed, decided and open: the fixes in the order they were made, the rest
   // grouped by who settled them and by what they are.
@@ -2602,14 +2634,10 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
       const sets = isPlainObject(option) && isPlainObject(option.sets) ? { ...option.sets } : null;
       const own = sets && walks.has(id) ? nextOf(walks.get(id)) : next;
       base.label = continueLabel(base.label, own, parent);
-      let consequence = 'Continues the run.';
-      if (own?.waiting) consequence = `Waits on ${andList(own.waiting.map(each => each.title))}.`;
-      else if (own?.end) consequence = parent ? `Ends this ${lowered(humanize(workflowName(doc)))} run; ${parentGoesOn(parent)}.` : 'Finishes the run.';
-      else if (own?.title) consequence = `Runs ${lowered(own.title)} next.`;
-      // A continue that sets the gate's values says what those values turn
-      // off and what they leave to a later checkpoint, so two continues that
-      // land on the same next step still read apart.
-      if (sets && graph) consequence = withReach(consequence, reach({ graph, recorded, gate: node, inputs: inputsOf(doc), defaults, sets }), own, title, gateId);
+      // What the answer leads to, never the step that runs next: the
+      // definition's sentence, else the default for where the run then stands.
+      const outcome = optionOutcome(display, node, id, 'continue', { end: own?.end === true, waiting: Boolean(own?.waiting?.length), parent: parent?.name ?? null });
+      let consequence = outcome;
       // The reason a closing node recommended this continue rides on the
       // option, so either picker shows why it is the one marked.
       const why = base.recommended && preferred?.option === id ? preferred.reason : null;
@@ -2618,7 +2646,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
       consequence = `${consequence}${notRecommended(recommended, withheld)}`;
       // A continue approves every choice held for approval, and says so.
       if (held.length) consequence = `${consequence} ${sentenceOf(approvesHeld(held))}`;
-      return [{ ...base, consequence, ...(why ? { reason: why } : {}), ...(sets ? { sets, next: own } : {}) }];
+      return [{ ...base, outcome, consequence, ...(why ? { reason: why } : {}), ...(sets ? { sets, next: own } : {}) }];
     }
     if (effect === 'revise') {
       if (revisions.spent || !revise.has(id)) return [];
@@ -2628,9 +2656,11 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
       // consequence and on the option, as a continue's does, so every surface
       // shows why it is the one marked.
       const why = base.recommended && advised?.option === id ? advised.reason : null;
+      const outcome = optionOutcome(display, node, id, 'revise');
       return [{
         ...base,
-        consequence: `Re-runs ${andList(reruns.map(each => each.title))} with your note, then asks this again.${history}${rejectsHeld(held, work)}${why ? ` ${sentenceOf(why)}` : ''}`,
+        outcome,
+        consequence: `${outcome}${why ? ` ${sentenceOf(why)}` : ''}${rejectsHeld(held, work)}${history}`,
         ...(why ? { reason: why } : {}),
         reruns,
         revision: { n: revisions.revision, max: REVISION_CEILING },
@@ -2640,10 +2670,12 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     // A stop under a parent stops the parent too: the label and the
     // consequence name it, so it never reads as ending this run alone.
     if (parent && base.label === STOP_HERE) base.label = `Stop ${lowered(parent.name)} here (nothing further runs)`;
+    const outcome = optionOutcome(display, node, id, 'stop', { parent: parent?.name ?? null });
     return [{
       ...base,
       effect: 'stop',
-      consequence: parent ? `Stops this run and ${lowered(parent.name)}; nothing further runs.` : 'Ends the run here.',
+      outcome,
+      consequence: outcome,
       keeps,
       not_run: { next: next?.title ?? (later.length ? title(later[0]) : null), remaining: later.length },
     }];
@@ -2665,10 +2697,13 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     // The reason argues for the option it stands beside: an open item is one
     // nothing marked as blocking — a blocking one recommends the stop — so it
     // is counted as going on with the run, never as a case for another option.
+    // It names no step: the run's end is "finishing the run", and anything
+    // else "going on". A checkpoint asked before any step it closes claims no
+    // checked work: its reason is the definition's own, or none.
     const chosen = listed.find(option => option.recommended);
     const way = chosen?.next ?? next;
-    const onto = way?.title ? lowered(way.title) : way?.end && !parent ? 'finishing the run' : 'going on';
-    if (unreported) reason = `nothing has run yet, so nothing stands against ${onto}`;
+    const onto = way?.end && !parent ? 'finishing the run' : 'going on';
+    if (unreported) reason = openingOf(display, node)?.reason ?? null;
     else if (risks.open.length === 1) reason = `the open item does not block ${onto}`;
     else if (risks.open.length) reason = `none of the ${risks.open.length} open items blocks ${onto}`;
     else if (way?.title) reason = `nothing open blocks ${onto}`;
@@ -2690,9 +2725,10 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     headline: headline || null,
     progress: { checkpoint: gates.indexOf(node) + 1, checkpoints_max: gates.length, node: Math.min(at + 1, order.length), nodes_total: order.length },
     next,
-    ...subjectKey(subject),
+    ...subjectKey(subject === null ? null : { path: subject.path, kind: subject.kind }),
     review,
-    closed: closing.entries.map(entry => ({ node: entry.id, title: title(entry.id), headline: entry.skipped ? null : entryHeadline(entry) || null, summary: entry.summary, ...(entry.stories?.length ? { stories: entry.stories } : {}), ...(entry.skipped ? { skipped: true } : {}) })),
+    ...(more.length ? { more_artifacts: more } : {}),
+    closed: unreported ? [] : closing.entries.map(entry => ({ node: entry.id, title: title(entry.id), headline: entry.skipped ? null : entryHeadline(entry) || null, summary: entry.summary, ...(entry.stories?.length ? { stories: entry.stories } : {}), ...(entry.skipped ? { skipped: true } : {}) })),
     fixes,
     ...(held.length ? { held } : {}),
     decisions,
@@ -2820,7 +2856,7 @@ const STOP_HERE = 'Stop here';
  * read, a definition that drifted or a walk that needs the child's values
  * leaves the name alone. Null for a run with no parent.
  */
-function parentOf(doc, runDir) {
+export function parentOf(doc, runDir) {
   const link = isPlainObject(doc.orchestrator) ? doc.orchestrator.parent : null;
   if (!isPlainObject(link) || typeof link.run !== 'string' || link.run === '' || typeof link.node !== 'string') return null;
   const dir = path.join(projectRootOf(runDir, link), ...link.run.split('/'));
@@ -2849,13 +2885,6 @@ function parentOf(doc, runDir) {
 function parentStep(parent) {
   if (parent.next) return `continue to ${lowered(parent.next)}`;
   return parent.ends ? `finish ${lowered(parent.name)}` : `return to ${lowered(parent.name)}`;
-}
-
-/** What the parent does once this run ends: `<parent> continues to <next>`, `… finishes` or `… goes on`. */
-function parentGoesOn(parent) {
-  const name = lowered(parent.name);
-  if (parent.next) return `${name} continues to ${lowered(parent.next)}`;
-  return parent.ends ? `${name} finishes` : `${name} goes on`;
 }
 
 /** The run's workflow name, `run` without one. */
@@ -3188,11 +3217,13 @@ function closingNode(doc, candidates) {
 
 /**
  * The empty stretch of a gate that closes no step, under the gate's own id:
- * one section saying there is nothing to report, and nothing fixed, decided or
- * open.
+ * the headline the definition gives it (`display.opening_checkpoints`) as its
+ * one section, else nothing, and nothing fixed, decided or open.
  */
-function nothingYet(gate) {
-  return closingOf({ id: gate, summary: NOTHING_YET, headline: null, fixes: [], decisions: [], risks: [], stories: [] });
+function nothingYet(gate, display) {
+  const given = openingOf(display, gate)?.headline;
+  const headline = typeof given === 'string' && given.trim() !== '' ? given.trim() : null;
+  return closingOf({ id: gate, summary: headline ?? '', headline, fixes: [], decisions: [], risks: [], stories: [] });
 }
 
 /** One node's summary as the renderer draws it: a single section, untitled. */
@@ -3342,68 +3373,6 @@ function falseGuard(when, context) {
 }
 
 /**
- * What a continue's values decide downstream of `gate`: `{runs, skips, later}`,
- * the ids of the nodes whose guard reads one of the gate's values, in resolved
- * order — `runs` those it turns on, `skips` those it turns off, `later` those
- * whose guard also reads a value no one has recorded yet, a later gate's most
- * often. Walked as `walk` walks, over the whole downstream rather than to the
- * first ready node: a node that runs, or whose guard cannot be read yet, is
- * simulated completed so the nodes behind it are judged too. A node whose
- * guard reads none of the gate's values is passed over as it falls, and listed
- * nowhere: what an input or another step decides is not this answer's doing.
- */
-export function reach({ graph, recorded: held, gate, inputs = {}, defaults = {}, sets = null }) {
-  const nodes = (graph?.nodes ?? []).filter(entry => entry.id !== HELD_APPROVAL);
-  const byId = new Map(nodes.map(entry => [entry.id, entry]));
-  const downstream = downstreamOf(nodes, gate);
-  const recorded = isPlainObject(sets) ? { ...held, [gate]: { ...entryOf(held, gate), values: { ...sets } } } : held;
-  const status = new Map();
-  for (const entry of nodes) status.set(entry.id, entryOf(recorded, entry.id).status ?? 'pending');
-  status.set(gate, 'completed');
-  const reads = entry => typeof entry.when === 'string'
-    && guardOperands(entry.when).some(operand => operand.replace(/^!/, '').startsWith(`\${${gate}.values.`));
-  const out = { runs: [], skips: [], later: [] };
-  for (;;) {
-    const ready = nodes.find(entry => downstream.has(entry.id)
-      && status.get(entry.id) === 'pending'
-      && readinessOf(entry, status) !== 'waiting');
-    if (!ready) return out;
-    if (readinessOf(ready, status) === 'skip') {
-      status.set(ready.id, 'skipped');
-      continue;
-    }
-    let verdict = true;
-    if (typeof ready.when === 'string' && !skipGuardAsks(ready, nodeKindIn(byId))) {
-      const guard = evaluate(ready.when, { byId, recorded, status, inputs, defaults });
-      verdict = guard.ok ? guard.value : null;
-    }
-    status.set(ready.id, verdict === false ? 'skipped' : 'completed');
-    if (reads(ready)) out[verdict === true ? 'runs' : verdict === false ? 'skips' : 'later'].push(ready.id);
-  }
-}
-
-/**
- * A continue's consequence with what its values decide (`reach`): the steps it
- * skips lead, the step after a gate it lands on follows, and the steps left to
- * a later checkpoint close — `Skips solution brainstorming; runs high-level
- * design next.` Gates are left out of every list: the approval of work follows
- * the work.
- */
-function withReach(consequence, reached, own, title, gateId) {
-  const tasks = ids => ids.filter(id => !gateId(id)).map(id => lowered(title(id)));
-  const skips = tasks(reached.skips);
-  const later = tasks(reached.later);
-  let text = consequence.replace(/\.$/, '');
-  if (own?.node && gateId(own.node)) {
-    const then = tasks(reached.runs)[0];
-    if (then) text = `${text}, then ${then}`;
-  }
-  if (skips.length) text = `Skips ${andList(skips)}; ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
-  if (later.length) text = `${text}; ${andList(later)} ${later.length === 1 ? 'is' : 'are'} decided at a later checkpoint`;
-  return `${text}.`;
-}
-
-/**
  * What the downstream nodes still pending wait on, once nothing downstream is
  * ready: every unmet need that is not itself one of those pending nodes — a
  * parallel branch outside the gate's reach, most often. Empty when nothing
@@ -3539,19 +3508,6 @@ function evaluateReference(operand, when, { byId, recorded, status, inputs, defa
         + `a node's values map is replaced whole on patch, so send the recorded values with the missing key through write-state — ${patch} — and run gate-brief again`,
     }],
   };
-}
-
-/**
- * The driven form's `Next:` line, naming each node by its title: the line is
- * read by the operator, and nothing parses it back. The ids stay everywhere a
- * write or an answer is keyed — the refusals' patches and the `Recommended:`
- * option.
- */
-function nextLine({ next, skipped, waiting = [] }, titles) {
-  const name = id => titleOf(titles, id);
-  const suffix = skipped.length ? ` — skipped: ${skipped.map(name).join(', ')}` : '';
-  if (next === null && waiting.length) return `Next: waiting on ${waiting.map(name).join(', ')}${suffix}`;
-  return `Next: ${next == null ? 'end of run' : name(next)}${suffix}`;
 }
 
 /**
@@ -4028,9 +3984,6 @@ function picksUnrecorded(state, node, doc) {
     + `Run write-state --state=${shellPath(path.resolve(state))} --next with {} as the patch file's body, then do what it prints`);
 }
 
-/** The driven line's word for a gate that recommends no option. */
-const NO_RECOMMENDATION = 'none';
-
 /** The verifier the built-in workflows run their verification loop under. */
 const VERIFIER_USES = 'skill:implementation-verifier';
 
@@ -4241,32 +4194,10 @@ function headline(text) {
   return clip(text.slice(0, end).trimEnd(), HEADLINE_MAX);
 }
 
-/** The pointer the driven form leaves where something was trimmed. */
-function more(count, where, unit = '') {
-  return `(+${count} more${unit ? ` ${unit}` : ''} — ${where})`;
-}
-
 /** `text` cut short, never inside a surrogate pair. */
 function sliced(text, room) {
   const cut = text.slice(0, room);
   return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
-}
-
-/**
- * `text` cut to at most `max` characters at a word, the cut named with the
- * exact count it removed — the driven form's cut. When `max` leaves no room
- * for the note beside some of the text, nothing is kept at all: the note alone
- * would overrun the budget it is there to keep.
- */
-function shorten(text, max, where) {
-  if (text.length <= max) return text;
-  // Sized for the largest count it could report, so the real one never makes it longer.
-  const room = max - ` … ${more(text.length, where, 'characters')}`.length;
-  if (room <= 0) return '';
-  const cut = sliced(text, room);
-  const word = cut.lastIndexOf(' ');
-  const kept = (word > room / 2 ? cut.slice(0, word) : cut).trimEnd();
-  return `${kept} … ${more(text.length - kept.length, where, 'characters')}`;
 }
 
 /**
@@ -4291,11 +4222,33 @@ function toSentence(text, max, where) {
 }
 
 /**
- * How each form draws and trims. The driven form is the shape a cockpit and a
- * driver have always read and is kept as it was: every list item whole, the stop
- * risk moved first only when trimming starts, and each cut counted. The plain
- * form shows at most `LIST_CAP` of each list, each item by its headline, with
- * the stop risk always first, and says where the rest is.
+ * `text` cut to at most `max` characters at the end of its last whole sentence
+ * within them — the stop of an abbreviation ends none — with nothing added;
+ * when not even its first sentence fits, at its last word within them, ended
+ * with "…". The driven form's cut, which leaves no pointer: a driver reads
+ * the summary as sentences.
+ */
+function toWholeSentence(text, max) {
+  if (text.length <= max) return text;
+  if (max < 2) return '';
+  let end = -1;
+  for (const match of text.matchAll(SENTENCE_END)) {
+    const at = match.index + match[0].length;
+    if (at > max) break;
+    if (!ABBREVIATION.test(text.slice(0, match.index))) end = at;
+  }
+  if (end > 0) return text.slice(0, end);
+  const room = sliced(text, max - 1);
+  const word = room.lastIndexOf(' ');
+  return `${(word > 0 ? room.slice(0, word) : room).trimEnd()}…`;
+}
+
+/**
+ * How each form draws and trims. The driven form is the shape a driver reads:
+ * every list item whole, the stop risk moved first only when trimming starts,
+ * and each cut ending at a whole sentence, with no pointer where something was
+ * dropped. The plain form shows at most `LIST_CAP` of each list, each item by
+ * its headline, with the stop risk always first, and says where the rest is.
  */
 const DRIVEN = {
   // Each item says what it is, so a reader of the one line can tell a choice
@@ -4318,8 +4271,8 @@ const DRIVEN = {
   },
   cap: Infinity,
   stopFirst: false,
-  cut: shorten,
-  pointer: (count, where) => more(count, where),
+  cut: toWholeSentence,
+  pointer: () => null,
   render: renderOneline,
 };
 const READABLE = {
@@ -4498,8 +4451,8 @@ function renderPlain({ summary, held, stories, fixes, decisions, risks, tail }) 
 }
 
 /**
- * The driven form: one line a gate request's `context.summary` can carry. The
- * held choices lead, then the risks come ahead of the fixes and the decisions, as at the glance: they are
+ * The driven form: one line a gate request's `context.summary` can carry, and
+ * nothing when the gate has nothing to report. The held choices lead, then the risks come ahead of the fixes and the decisions, as at the glance: they are
  * what a reader weighs before answering. The request writer refuses a newline
  * or a double quote in a flow scalar, so every line break folds to a space and
  * every `"` becomes `'`.
@@ -4513,6 +4466,6 @@ function renderOneline({ summary, held, stories, fixes, decisions, risks, tail }
   if (all(fixes).length) sections.push(`Fixed by the run: ${all(fixes).join('; ')}`);
   if (all(decisions).length) sections.push(`Decisions: ${all(decisions).join('; ')}`);
   sections.push(...tail);
-  const line = sections.join(' · ').replace(/\s*[\r\n]+\s*/g, ' ').replace(/"/g, "'").trim();
+  const line = sections.filter(text => text !== '').join(' · ').replace(/\s*[\r\n]+\s*/g, ' ').replace(/"/g, "'").trim();
   return `${line}\n`;
 }

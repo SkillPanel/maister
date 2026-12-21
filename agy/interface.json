@@ -1160,6 +1160,13 @@
             "question"
           ]
         },
+        "more_artifacts": {
+          "items": {
+            "type": "string"
+          },
+          "required": false,
+          "type": "array"
+        },
         "next": {
           "required": true,
           "type": "object|null"
@@ -1673,6 +1680,16 @@
           "state-workflow-without-nodes",
           "state-workflow-without-task",
           "value-not-flow-safe"
+        ]
+      },
+      "gate-answer": {
+        "flags": [
+          "answer-file",
+          "node",
+          "state"
+        ],
+        "refusals": [
+          "gate-answer-unavailable"
         ]
       },
       "gate-brief": {
@@ -3148,7 +3165,10 @@
       "headers",
       "part_asks",
       "gate_kinds",
-      "main_result"
+      "main_result",
+      "option_outcomes",
+      "opening_checkpoints",
+      "subjects"
     ],
     "gate_kinds": [
       "scope-approval",
@@ -3377,7 +3397,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.9",
+  "interface_version": "2.10",
   "mcp": {
     "servers": [],
     "tools": [
@@ -5217,6 +5237,15 @@
         "required": false,
         "type": "string|null"
       }
+    },
+    "summary_outcome": {
+      "keys": {
+        "outcome_title": {
+          "required": false,
+          "type": "string"
+        }
+      },
+      "max": 80
     },
     "summary_risk": {
       "keys": {

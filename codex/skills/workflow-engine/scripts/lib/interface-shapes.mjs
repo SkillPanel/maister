@@ -436,6 +436,9 @@ export const CHECKPOINT_KEYS = {
     next: { type: 'object|null', required: true },
     subject: { type: 'object', required: false, keys: CHECKPOINT_SUBJECT },
     review: { type: 'array', required: true },
+    // The files a request carries after the review list's: the subject the
+    // engine's own rule names when the definition picked another.
+    more_artifacts: paths(false),
     closed: { type: 'array', required: true },
     fixes: { type: 'array', required: true },
     held: { type: 'array', required: false },
@@ -508,6 +511,19 @@ export const GATE_TRIAGE = {
  */
 export const SUMMARY_GATE_KEYS = {
   gate_family: { type: 'string|null', required: false },
+};
+
+/** The most characters an outcome title holds. */
+export const OUTCOME_TITLE_MAX = 80;
+
+/**
+ * The run's outcome named for a person, on the summary of the step that first
+ * reads and shapes the request: a plain name in the request's language, one
+ * line of at most `OUTCOME_TITLE_MAX` characters, written once. A driver takes
+ * the first one in graph order.
+ */
+export const SUMMARY_OUTCOME_KEYS = {
+  outcome_title: { type: 'string', required: false },
 };
 
 /**

@@ -1,6 +1,6 @@
 %% generated from the workflow definition — regenerate, do not edit
 %% workflow: development
-%% graph_hash: sha256:63830fff377e72b93ae8ebbec45fbf7f7d89ecdcff0a588bc1927665cc974f80
+%% graph_hash: sha256:59ce3841398fa29dc590758550cbe62e66ef706ad416773f21181cfc7eb47fae
 
 flowchart TD
   n_intake["Intake<br/>intake<br/>direct:intake"]
@@ -24,7 +24,7 @@ flowchart TD
   n_verification["Verification<br/>verification<br/>skill:implementation-verifier"]
   n_verification_approval{{"Approve verification<br/>verification-approval<br/>gate<br/>Verification complete. Continue?<br/>continue-past-verification: continue, continue-to-browser-checks: continue, fix-findings: revise → verification, stop-development: stop"}}
   n_e2e_verification{"Browser checks<br/>e2e-verification<br/>agent:e2e-test-verifier<br/>when: ${verification-approval.values.browser_tests_enabled}"}
-  n_e2e_approval{{"Approve browser checks<br/>e2e-approval<br/>gate<br/>E2E verification complete. Continue?<br/>continue-past-e2e: continue, revise-browser-checks: revise → e2e-verification, stop-development: stop<br/>when: ${verification-approval.values.browser_tests_enabled}"}}
+  n_e2e_approval{{"Approve browser checks<br/>e2e-approval<br/>gate<br/>E2E verification complete. Continue?<br/>continue-past-e2e: continue, fix-browser-findings: revise → verification, revise-browser-checks: revise → e2e-verification, stop-development: stop<br/>when: ${verification-approval.values.browser_tests_enabled}"}}
   n_user_docs{"User documentation<br/>user-docs<br/>agent:user-docs-generator<br/>when: ${verification-options.values.user_docs_enabled}"}
   n_docs_approval{{"Approve documentation<br/>docs-approval<br/>gate<br/>Documentation complete. Continue to finalization?<br/>continue-to-finalization: continue, revise-documentation: revise → user-docs, stop-development: stop<br/>when: ${verification-options.values.user_docs_enabled}"}}
   n_finalization["Finalization<br/>finalization<br/>direct:finalization"]

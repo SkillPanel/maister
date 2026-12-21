@@ -781,7 +781,7 @@ is the usual case for "Change the screens and brief".
 6. **Write the product explainer**, `outputs/product-explainer.html`, the page that
    goes to stakeholders, as the `writes an explainer` row says, when the brief's
    `explainer:` line names it: one page answering "What are we building, what did
-   we decide, and why?", `stage: convergence`, `decisions` the chosen direction with
+   we decide, and why?", `stage: convergence`, `answers` as the brief prints it, `decisions` the chosen direction with
    who chose it, named as the brief names them, without an `@` before the name, and
    each remark in the person's words, the chosen approach per rule
    area and the ideas deferred, as `analysis/design-decisions.md` records them, and,

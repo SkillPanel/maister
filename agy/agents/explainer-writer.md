@@ -34,6 +34,7 @@ You write exactly one page, at `page_path`, and change no other file: the suite'
 | `question` | Caller, optional | The question the page answers, shown above its headline; the answer header answers it, in the sources' terms. Absent, the page asks the question the sources answer |
 | `stage` | Caller | How the page closes, as the table below says |
 | `decisions` | Caller, for `convergence` and `design` | The decisions taken, as text: the chosen approach per area, the chosen direction with who chose it and what they remarked when there is one, and the ideas deferred. Its figures trace through the decisions file among `sources`, which you pass to the check like any other source |
+| `answers` | Caller, when the step feeds a checkpoint | The checkpoint's answers as `[{label, outcome}]`, shown word for word |
 | `report_suite` | Caller | The suite's pages as `[{label, href}]`, hrefs relative to `page_path`'s directory, this page marked current under its own label (`Explainer` when none is given). It is the pages the evidence links may point into. A document whose page was not written appears by its `.md` |
 | `check_script` | Caller | Absolute path of the explainer check. When absent, it is `<plugin root>/skills/orchestrator-framework/scripts/check-explainer.mjs` |
 | `check_findings` | Caller, on a re-dispatch only | The findings of the caller's own run of the check on the page you wrote before |
@@ -128,6 +129,10 @@ When the sources compare options, set them side by side as columns, with the sam
 ### Decision cards
 
 The closing block follows `stage`. Each card holds a badge (Recommended, Decided, Deferred, Open, Not confirmed, or the design's own), the decision in one line, a worked case and its own evidence link. At `convergence` and `design` the decisions come from `decisions`; a card's evidence link points at the suite page section that discussed that area or records that decision, and its figures trace through the decisions file among the sources. A card for a chosen direction names who chose it, by the name `decisions` gives and without an `@` before the name — the page is passed on, and an `@` would notify that account — and quotes each remark given with it, as `decisions` words them. When `report_suite` lists a clickable page, the same card links it, by its relative path, in words that say what it is ("Click through the chosen direction"): a plain link, never an `a.evidence`, since that page has no heading to point at.
+
+### Answers block
+
+When `answers` is given, close the page with one `<aside class="answers" id="answers">` after the stage's closing block, outside the sections. It holds `<h2 id="what-each-answer-leads-to">What each answer leads to</h2>` and a list with one `<li><b><label></b> — <outcome></li>` per answer, in the order given, each label and outcome copied word for word and no word added. It carries no evidence link and no figure of its own. When `answers` is absent, write no such block.
 
 ### Style
 

@@ -49,8 +49,8 @@ needs the earlier phases, pasted unedited — whole, never a path or an earlier 
 
 **Every state change goes through `write-state`** — never an editor tool on
 `orchestrator-state.yml` or the dashboard files, not even when a verb fails: a model-written file
-drifts out of canonical shape. The one exception
-is answering a pending gate (`references/gates.md` § *Driver-suspended mode — resume*); the patch
+drifts out of canonical shape. Answer a pending gate with
+`gate-answer` (`references/gates.md` § *Driver-suspended mode — resume*); the patch
 vocabulary is `references/writing-state.md` § *Recording an outcome — the detail*.
 
 **Print what a `rules:` line names** before acting, with the `reference` verb:

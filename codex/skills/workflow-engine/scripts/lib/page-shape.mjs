@@ -13,9 +13,9 @@
  * The specification, the feature specification, the design decisions and the
  * implementation plan have rules (`readSpecification`, `readDesignDecisions`
  * and `readPlanGroups` hold them); every other kind departs from nothing.
- * Heading names are matched without regard to case. An id is one to three
- * letters and an optional hyphen, both optional, then digits, with dotted
- * parts allowed (`7`, `R10.1`, `FR-1`).
+ * Heading names are matched without regard to case. An id is letter groups
+ * of one to three letters, each but the last followed by a hyphen, then digits,
+ * with dotted parts allowed (`7`, `R10.1`, `FR-1`, `R-MED-1`).
  */
 
 import { headingsOf } from './markdown.mjs';
@@ -26,8 +26,8 @@ import { listOf } from './planned-waves.mjs';
 /** The kinds a document's file name gives it. */
 export const SHAPE_KINDS = Object.freeze(['spec', 'feature-spec', 'design-decisions', 'implementation-plan', 'document']);
 
-/** A requirement's id: one to three letters and an optional hyphen, both optional, then digits, dotted parts allowed. */
-export const ID = /^(?:[A-Za-z]{1,3}-?)?\d+(?:\.\d+)*$/;
+/** A requirement's id: letter groups of one to three letters, each but the last followed by a hyphen and the last one's hyphen optional, then digits, dotted parts allowed. */
+export const ID = /^(?:[A-Za-z]{1,3}-)*(?:[A-Za-z]{1,3}-?)?\d+(?:\.\d+)*$/;
 
 const STORY_HEADING = /^(user-story-([a-z0-9-]+)) \(((?:confirmed|drafted)[^)]*)\)$/i;
 const ACTION = /^\*\*Action:?\*\*:?\s*/i;

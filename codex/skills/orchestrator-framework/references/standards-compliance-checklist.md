@@ -18,13 +18,13 @@ The project's standards live under `.maister/docs/`.
 
 Fold the matched standards into the work itself: reference the governing standard where it shapes
 a step, and include a **`## Standards Compliance Checklist`** section — one checkbox per
-applicable guideline the implementation must satisfy, each annotated with its source file:
+applicable guideline the implementation must satisfy, in words a person can check:
 
 ```markdown
 ## Standards Compliance Checklist
 
-- [ ] List endpoints are paged with a maximum size (from `standards/backend/api.md`)
-- [ ] New queries load related rows without N+1 (from `standards/data/queries.md`)
+- [ ] List endpoints are paged with a maximum size
+- [ ] New queries load related rows without N+1
 ```
 
 A guideline that does not apply to this task gets no checkbox. Where the work has a plan, the
@@ -34,7 +34,7 @@ checklist (or the no-standards note below).
 ## When there are no standards
 
 If `.maister/docs/INDEX.md` does not exist, work normally and note, in the plan or the summary:
-"No Maister standards found. Consider running `$maister:init`."
+"No project standards were found."
 
 ## Verifying the checklist
 
@@ -42,5 +42,4 @@ After implementing, go through the checklist and verify each item — mark it pa
 report it. Address any failure before marking the task complete.
 
 Where no plan carried the checklist ahead of the work, the same per-item form — pass or fail per
-applicable guideline, each annotated with its source file — is reported in the summary, beside
-what changed and the tests run.
+applicable guideline — is reported in the summary, beside what changed and the tests run.

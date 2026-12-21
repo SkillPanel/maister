@@ -197,6 +197,30 @@ display:
     direction-approval: direction-approval
     brief-approval:     design-approval
 
+  # What each continue or revise option does, said in one sentence the
+  # checkpoint prints under the option; a stop reads "Ends the run here."
+  option_outcomes:
+    problem-approval:
+      brief-with-screens: "Accepts the problem; the run ends with a design brief and its screens."
+      brief-with-spec: "Accepts the problem; the run ends with a design brief, its screens and a feature description to build from."
+      correct-scope: "Sends the scope back with your note, then asks you again."
+      revise-problem: "Sends the problem and personas back with your note, then asks you again."
+      use-quick-design: "Ends this run, so you can settle the question with a quick design instead."
+    direction-approval:
+      choose-direction: "Builds the rest of the design on the direction you name."
+      more-directions: "Draws other directions to choose from, then asks you again."
+      make-clickable: "Makes the direction you name clickable, then asks you again."
+      comment-on-screen: "Redraws the screen you comment on, then asks you again."
+    brief-approval:
+      approve-brief: "Approves the brief and its screens as what to build; the run then closes."
+      change-screens-and-brief: "Sends the screens and the brief back with your note, then asks you again."
+      change-brief: "Sends the brief alone back with your note, then asks you again."
+
+  # The step and artifact key a checkpoint leads its review list with, per gate.
+  subjects:
+    problem-approval: problem.problem_statement
+    brief-approval: brief.brief
+
 # The markdown artifacts that owe an HTML companion beside them, per node.
 # Read beside the graph, not part of it: the block moves no graph hash.
 html_companions:

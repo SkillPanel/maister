@@ -110,7 +110,7 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     holds a node that ran the verification loop and `verification_context.suite_run` is
     `not_run`, or is not recorded for that node's current attempt, the brief marks no option, and
     each continue's consequence says why. The checkpoint then carries `recommended: {option:
-    null, reason}`, the driven line reads `Recommended: none`, and no picker marks an option.
+    null, reason}`, and no option is marked.
     `scoped_by_rule`, a rule the project wrote down, recommends as usual, and each continue's
     consequence says in one sentence that the full suite was not run locally by that rule, names
     its file, and owes the full suite to the project's CI on the pushed head.
@@ -157,7 +157,7 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   --node=<gate>` in its place when a driver suspends on it, and when the gate is asked in session
   with `--ask`
   — and only after the closing write (the patch carrying the node's summary and its `completed` status)
-  has returned successfully. Never issue the two in parallel: a brief that reads the state
+  has succeeded. Never issue the two in parallel: a brief that reads the state
   before the write lands is refused for a summary that is about to exist. Its output is what the
   user is asked. Never write a gate question by hand.
   A due gate asked in session needs no call of its own: the brief the closing write's `--next`
@@ -179,7 +179,7 @@ What a gate asks is built by the engine, never written by hand. The engine reads
 - **`delivery-scope-invalid`**: a delivery scope this gate would approve breaks its shape — the
   file was rewritten after its step closed, or the step closed before the closing write checked
   it. The closing write's exemptions hold here too: a sanctioned absence, a `workflow:` step. One
-  line per problem names the key and what to write instead. Nothing is written and nothing is asked. Rewrite the file as the lines say, then run the verb again; never ask the gate meanwhile.
+  line per problem names the key and what to write instead. Nothing is written or asked. Rewrite the file as the lines say, then run the verb again; never ask the gate meanwhile.
 - **`gate-brief-unknown-node` or `gate-brief-not-a-gate`**: the `--node` argument is wrong;
   correct it. Nothing is written. A question a node asks inside itself is not a gate: it is
   briefed from its question set (`references/in-node-questions.md` § *In-node questions*).
@@ -202,11 +202,11 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   options and its id unchanged, one `--ask` each.
 - **`gate-brief-rounds-spent`**: the node has had three question sets answered in this attempt —
   its first request and two follow-up rounds (`references/in-node-questions.md` § *When a
-  question suspends*). Nothing is written and nothing is asked. Do not suspend: take the default
+  question suspends*). Nothing is written or asked. Do not suspend: take the default
   each question's *Without question sets* line names, record it `by: default`, and carry on.
 - **`gate-brief-not-reopened`**: the node's last round was answered with a change, and the
   follow-up asks again a question already answered in this attempt that its `reopened` list does
-  not name; the message names the ids. Nothing is written and nothing is asked. Drop those
+  not name; the message names the ids. Nothing is written or asked. Drop those
   questions from the set, or list under `reopened` each one the change reopened, and run the verb
   again; a question never answered in the attempt needs no listing.
 - **`gate-brief-questions-invalid` for `reopened`**: the list names an id that is no question of
@@ -229,7 +229,7 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   file and run the verb again. It also refuses a set lacking an id the classing write left to
   ask: send the same set the writer classed.
 - **`gate-brief-nothing-to-ask`**: the writer settled every question in the set (`references/in-node-questions.md` § *When the policy
-  classes a question*). Nothing was written and nothing is asked. Carry on with the node: the
+  classes a question*). Nothing was written or asked. Carry on with the node: the
   settled answers are on its summary.
 - **`gate-brief-nothing-held`**: `--node=held-approval` in a form other than the plain one, and
   nothing is held for approval. Nothing was written. The plain brief is no refusal here: it prints
@@ -245,14 +245,14 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   the one gate a driven session composes its request for, from those two fields alone: each option
   is its `id` and a `label`, and `gate-request` adds what choosing it does.
 - **`gate-brief-no-directions`**: the gate's continue takes a mark, and its decision areas file
-  is missing, stale or invalid, or holds no area marked `directions`. Nothing is written and
-  nothing is asked, in any form. When a revise of this run re-runs the step that writes the file,
+  is missing, stale or invalid, or holds no area marked `directions`. Nothing is written or asked, in
+  any form. When a revise of this run re-runs the step that writes the file,
   the message names it: run that `gate-revise` first. The step checks the file while it re-runs,
   with `area-brief --check`, which is refused at the gate. When none does, as in a run frozen
   before its definition declared directions, finish the run on the plugin version that started it,
   or start a new run from its documents: the person chooses.
 - **A `gate-brief-graph-drift` warning** means the definition changed since the freeze. Relay
-  the warning as it is. The brief still renders, *Next* says the next node is unknown, and the
+  it as it is. The brief still renders, *Next* says the next node is unknown, and the
   gate is still asked, unless refused as above. A `gate-brief-needs-unknown` warning beside it
   says the summary is the nearest recorded one, because what the gate closes is unknown; relay it
   too. The run keeps the graph it froze; the ways on are in `writing-state.md` § *When a write is refused*,
@@ -262,30 +262,28 @@ What a gate asks is built by the engine, never written by hand. The engine reads
 other node back to the previous gate that recorded a summary, an overlay's included, their
 decisions and risks pooled and tagged with the node that recorded them. A `stop` risk from any
 of them makes the stop option the recommended one. One exception: when a node the gate needs
-asked the decision areas of a node behind it, that node's `open` risks are left out. They were
-written before any answer, and the asking node's own risks, written after the answers, say what
-is still open. A matter one node left `open` and a later one tags `later` in the same words is
+asked the decision areas of a node behind it, that node's `open` risks are left out. They predate
+the answers; the asking node's own risks say what is still open. A matter one node left `open` and a later one tags `later` in the same words is
 shown once, as the later node reads it (`references/node-summaries.md` § *What a risk is*). A summary further back never stands in for
 the closing node's own, and neither does a skipped node: without one, the brief is refused
 `gate-brief-no-summary` — unless a held choice is why the gate is asked (`references/in-node-questions.md` § *When the policy classes a question*), when
 its *Done* reads `Skipped.` and the held choices lead.
 
 **A checkpoint that closes no step is briefed like any other.** Its needs name none — the gate a
-run opens with — and nothing before it recorded a summary, so its *Done* line says there is
-nothing to report yet. Everything else is a gate's own: the options with what each does, *Next*,
-and a recommended continue whose reason says nothing has run yet.
+run opens with — and nothing before it recorded a summary, so it shows its question and options
+alone, with a *Done* line and a reason only where `display.opening_checkpoints` gives them.
 
 **Every checkpoint says what it recommends and why.** `recommended` is `{option, reason}` on every
 checkpoint the verb builds, the reason one line: the closing step's own when its `recommends`
 named the option — that reason also rides on the option, as `reason` — else generated from what
-is open and where the option leads. The request marks that option alone. The one checkpoint
+is open and where the option leads, else none at a checkpoint that closes no step. The request marks that option alone. The one checkpoint
 that marks none is the one that withholds its continue (*`recommends`*, above), and it carries
-the reason why.
+the reason.
 
 **What the checkpoint shows is the verb's to compose.** The one-line ask (`<what finished> Ready
 to go on?`, about the work approved, never where the run goes), the glance the question
 carries above it — *Done*, *Found* (the closed step's `summary`, left out when *Done* was drawn from
-it), *Next*, *Review*, stories to confirm, open risks, a count of what a later step handles, fixes, decisions and the user's own choices, every item whole
+it), *Next*, *Review* with the approved document first, stories to confirm, open risks, a count of what a later step handles, fixes, decisions and the user's own choices, every item whole
 and those that do not fit counted toward More details —
 what each option does, More details, and the held choices, which lead every surface
 whenever one waits, are all selected, ordered and trimmed by `gate-brief`. Relay them as they
@@ -340,22 +338,26 @@ the panel an editor extension draws above the question. With no form, the brief 
 
 `--checkpoint` prints the **checkpoint**, the one structured object every other form projects
 from, as JSON: `{version, kind, node, gate_kind?, header, ask, headline, progress, next, subject?, review,
-closed, fixes, held?, decisions, risks, recommended, evidence?, options, approves, run,
+closed, fixes, held?, decisions, risks, recommended, evidence?, more_artifacts?, options, approves, run,
 truncated}` — `gate_kind` present only when the definition declares the gate's kind, `subject` present only when the gate approves a known output, `held` only when a
-choice waits for approval, `closed` the steps the gate closes (`{node, title, headline,
+choice waits for approval, `more_artifacts` only when a gate whose definition picks its subject
+has a file a driver needs past the review list (the delivery scope at `brief-approval`), `closed` the steps the gate closes (`{node, title, headline,
 summary}`, with `skipped: true` on one a guard skipped, which never titles the panel),
 `decisions` grouped by who settled them,
-`risks` by tag (a `later` item with the `step` that settles it and its `step_title`, an `open` one with the `option` and `note` it named), and each option carrying its `consequence` (a continue that sets gate values
+`risks` by tag (a `later` item with the `step` that settles it and its `step_title`, an `open` one with the `option` and `note` it named), and each option carrying its `outcome`, one sentence of what the answer leads to (the definition's `display.option_outcomes`, else the engine's own for the option's effect), and its `consequence`, the outcome followed by the closing step's reason on the option it recommended and, on a revise, how often the checkpoint has sent the run back (a continue that sets gate values
 also its `sets` and `next`, a revise its `reruns`, `revision` and `suggestions`, a stop its
 `keeps` and `not_run`).
 
 `subject` is `{path, kind}`: the one output the gate asks to approve, read off the declared
-output keys of the nodes it closes, never off a file name. The kinds are a closed list, in
-precedence order — `delivery-scope` (key `delivery_scope`), `report` (`report`), `brief` (`brief`),
-`specification` (`spec`), `plan` (`plan`), `mockups` (`mockups`) — and the first a closing
-node declares with a literal path on disk is the subject. `path` is run-relative, in the form
-`review` uses, a folder ending in `/`. A reader leads with it, and meets an unknown kind with a
-link to the path. Absent, no subject is named. The request carries it inside
+output keys of the nodes it closes, never off a file name. The definition's `display.subjects`
+names it first; otherwise the kinds decide, in precedence order — `delivery-scope` (key
+`delivery_scope`), `report` (`report`), `brief` (`brief`), `specification` (`spec`), `plan`
+(`plan`), `mockups` (`mockups`) — and the first a closing node declares with a literal path on
+disk is the subject. An entry of `display.subjects` whose artifact key is none of those is of kind `report`. `path` is run-relative, in the form `review` uses, a folder ending in `/`. It leads
+the review list; with a `display.subjects` pick, each other step of the stretch the gate needs
+directly keeps its first entry after it, so `brief-approval` names the brief, then the screens.
+Its step's headline is the *Done* line, and a reader meets an unknown kind with
+a link to the path. Absent, no subject is named. The request carries it inside
 `context.checkpoint` only.
 
 **A review file's page is the one the engine drew.** Each document in `review` names its page
@@ -422,7 +424,9 @@ default; a multi-select is an array — and the patch file is deleted once print
 needed for that: it is asked in session.
 
 `--request` prints the whole driven gate request as JSON: `{node, kind, question, context:
-{summary, artifacts, checkpoint}, options, multi_select}`, then `evidence` — the files the
+{summary, artifacts, checkpoint}, options, multi_select}` — `artifacts` the review list's paths
+followed by the checkpoint's `more_artifacts`, files a driver gets that the `Review:` line a person
+reads does not name — then `evidence` — the files the
 recommendation rests on, repository-relative: every file the closing nodes registered that is on
 disk, logs left out, at most ten, the checkpoint carrying the same list; absent when there is
 none — then `ceiling`, the run's autonomy ceiling (`approve`, `advice` or `decide`), present only
@@ -432,7 +436,7 @@ its `proposed` the one a closing step's `gate_family` named), each revise sugges
 `{label, note, recommended}`; with `--reask=<revise option>` its question opens with a sentence
 saying that option needs a note, every option still offered — the request a driven revise that
 came without its note is asked again with (*Revising at a gate*), never beside `--patch-file`.
-`--oneline` is that request's one-line summary, within the same budget.
+`--oneline` is that request's summary: the closing text alone, ending at a whole sentence within the same budget.
 
 **Open product choices.** A choice a step marked in its document and nobody has answered
 (`references/node-summaries.md` § *Open product choices*) is read from the steps the checkpoint
@@ -450,7 +454,9 @@ the choice asked first in session, `explanations`, a map from a choice's name to
 a driver. An explanation too long for the question in session is shortened there, and an
 `explanation-shortened` warning says how much is shown: write a shorter one and run the call again.
 With no unanswered choice the flag does nothing, and without it the rule decides:
-nothing is recommended while a choice is open, unless a `stop` risk recommends the stop. A
+nothing is recommended while a choice is open, unless a `stop` risk recommends the stop. A session
+never skips a question the engine owes and never records picks for the person: only the person's
+answer, or a driver's, settles a choice. A
 checkpoint whose choices a driver has answered is refused `gate-brief-not-askable` until a write has
 recorded that answer: run the re-validation write with `--next`, as the message spells it, and do what it
 prints.
@@ -709,10 +715,11 @@ waiting node and takes the same path. That path is one call, `subrun-handoff` wi
 the line's `--at` (`references/sub-runs.md` § *The hand-off verb*): it reads
 the child, adopts it and starts the next child, or says the node still waits.
 
-While the gate is pending a host may deny the engine's shell calls, so the decision is recorded with
-editor tools, on the files this step writes and no others — the one sanctioned exception to
-"never edit state with an editor tool", lasting until the marker is null and ending with an
-immediate re-validation through the writer.
+While the gate is pending a host may deny the engine's shell calls but `gate-answer`, so the decision
+is recorded by that one call, `gate-answer --state=<state> --node=<node> --answer-file=<the answer file>`,
+on the files this step names and no others, then re-validated through the writer. Never edit the request file or the
+state by hand. **When it answers `gate-answer-unavailable`,** stop with
+`RUN-FAILED: gate-answer-unavailable` and never take a default answer.
 
 1. Read the request file and the state with read-only tools; those are answered before any
    state is read.
@@ -723,18 +730,17 @@ immediate re-validation through the writer.
    answered once. Still set, and the line's option differs from an `answer` block already in the
    request or from the answer file the fold copies → print `GATE-INVALID: <reason>`, naming both,
    write nothing, stay suspended. A line never overrides what is written.
-4. Otherwise record, **in this order**: the `answer:` block in `gates/<node>.request.yml`,
+4. Otherwise run `gate-answer`. It records, **in this order**: the `answer:` block in `gates/<node>.request.yml`,
    **in place of its `answer: null` line**, never beside it — the answer file's `answer` block
    copied whole, **less `grants`**, a stray key from an older driver — then `node_summaries.<node>`, its answer flat (`answer: "<option id>"`), never that block, and the node's `status: completed`, then
    **`gate_pending: null` last** — clearing the marker first would end the suspension before
-   the decision was recorded. Every text value typed into the summary is double-quoted, as the
-   writer spells it: `headline: "Approved: continue to close-out."`, and a person's own words
-   in the copied answer block keep the quotes the answer file gives them. A plain value holding
-   `: ` is a nested mapping to a YAML parser, which then cannot read the file.
+   the decision was recorded. Every text value in the summary is double-quoted, as the writer
+   spells it (`headline: "Approved: continue to close-out."`), and a person's own words keep the
+   quotes the answer file gives them: a plain value holding `: ` is a nested mapping to YAML.
 5. The very next action is the **re-validation write**: `write-state --state=<state> --next` with
    `{}` as the patch file's body (engine § *The invocation contract*), described as
    re-validating the recorded answer. Not a no-op: the writer reads
-   back the file the editor tools wrote, self-checks it and re-publishes it, recording what the
+   back the files `gate-answer` wrote, self-checks them and re-publishes it, recording what the
    answer implies — a person's answer its `by: operator` and label, the gate's values, the
    provenance keys and a direction's mark copied from the request's answer block, and under a
    classifying policy the triage and settlement items — and regenerating `gates/index.yml`. It also
@@ -770,7 +776,7 @@ the same way, with three differences, because the node asked from inside its wor
    A request carrying `rework` takes `answer.rework: {note}` and leaves questions unanswered,
    `answer.option` then absent or `rework`. A request without it answered with `rework` →
    `GATE-INVALID: <reason>`, nothing written, still suspended.
-2. **Record, in this order:** the answer block, whole **less `grants`**, in
+2. **`gate-answer` records, in this order:** the answer block, whole **less `grants`**, in
    `gates/<node>.request.yml` in place of its `answer: null`; then the node's `status` back to **`running`** — never
    `completed`; then `gate_pending: null` last. Then the empty-patch re-validation, as in step 5, with `--next`. The node is `running` again, so nothing more is printed.
 3. **Then record the answers through the writer**: send
@@ -786,7 +792,7 @@ A refusal at step 3 is `state-question-answer-invalid` or `state-rework-not-offe
 answer with `option: choices` and, beside it, `picks` (a choice's name to a way id, or
 `{other: "<words>"}`) and `ask_first` (names to explain before they are answered); one of the two
 is required, and a checkpoint with a real option named `choices` is answered by it when neither is
-there. Fold it, with editor tools, in this order:
+there. `gate-answer` folds it in this order:
 
 1. **Check:** every name is one of the request's `choices`, every way one it has, `picks` or
    `ask_first` is not empty, no name is in both, and no `ask_first` stands beside another option.
@@ -1049,7 +1055,10 @@ attempt found (`references/writing-state.md` § *Writing state*). The one except
 the stretch, not a gate, that is then recorded `skipped` with no summary: the writer drops its
 earlier summary and lists it as `node_summaries.<id>`. A gate's own summary stays, for it holds
 the revise decision. The gate's decisions keep every
-revise, and a later answer at the gate is added after them, never over them.
+revise, and a later answer at the gate is added after them, never over them. The request and each
+explainer of the stretch are first copied under `gates/attempts/`, and the dashboard links the
+copies beside the step; the closing checkpoint `held-approval`, which is no phase, has its copies
+linked from its band, the one that waits at it or ends the run.
 
 **A ceiling, not a budget.** A revise the user chooses is theirs to make as often as they want;
 the engine holds only a safety ceiling of ten per gate, against a runaway loop. At the ceiling

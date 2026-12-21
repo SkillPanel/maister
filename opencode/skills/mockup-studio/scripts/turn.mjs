@@ -348,6 +348,7 @@ import {
   referenceStates, referencesOf, staleFor, touchedSince,
 } from './lib/grounding.mjs';
 import { rewriteIndex } from './lib/index-rows.mjs';
+import { screenContent } from './lib/screen-content.mjs';
 import { shellBrowser } from './lib/browser-probe.mjs';
 import { checkCaptures, planCaptures } from './lib/captures.mjs';
 import { filterStyles, joinStyles, markupNames, markupProblem, overrideKeys, replaceRegion, restyle, styleDrift, usesKey } from './lib/assemble.mjs';
@@ -725,16 +726,19 @@ function plan(flags, where, subdir, index, version) {
   }
 
   // 5. Changed: new, or its title, markup or styles differ from the screen it replaces.
-  // In a clickable version, whose working page brings styles of its own, a
-  // screen that differs in its styles alone is restyled: the direction it
-  // makes clickable is the one the person was shown.
+  // A clickable version's screens are rendered by its working page, which
+  // brings markup and styles of its own: there a screen is changed only when
+  // its title or its content (`screenContent`) differs, and one whose markup
+  // or styles alone differ is restyled, since the direction it makes
+  // clickable is the one the person was shown.
   for (const screen of sentScreens) {
     const prior = before.get(screen.slug);
+    const html = screen.html ?? '';
     const redrawn = format === 'ascii'
       || !prior
       || prior.title !== screen.title
-      || prior.html !== (screen.html ?? '');
-    const restyled = !redrawn && prior.css !== (screen.css ?? '');
+      || (clickable ? screenContent(prior.html) !== screenContent(html) : prior.html !== html);
+    const restyled = !redrawn && (prior.html !== html || prior.css !== (screen.css ?? ''));
     screen.changed = redrawn || (restyled && !clickable);
     if (restyled && clickable) screen.restyled = true;
   }

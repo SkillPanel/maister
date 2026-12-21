@@ -60,7 +60,7 @@ import { fileURLToPath } from 'node:url';
 
 import { KNOWN_VERSION, isNewerVersion, nodeOf, readDefinition } from './definition.mjs';
 import { DOCUMENT_KINDS, isArtifactKey, isMarkdown } from './companions.mjs';
-import { GATE_KINDS, HEADER_MAX, ICON_HINTS, PART_REFERENCE, isHeader, isPartAsk, isResultRef, isTitle, resultRefParts } from './display.mjs';
+import { GATE_KINDS, HEADER_MAX, ICON_HINTS, OPENING_HEADLINE_MAX, OPENING_REASON_MAX, OUTCOME_MAX, PART_REFERENCE, isHeader, isOpening, isOutcome, isPartAsk, isResultRef, isSubjectRef, isTitle, resultRefParts } from './display.mjs';
 import { HOSTS } from './interface-shapes.mjs';
 import { SHARED_BLOCKS, contextKeyOf, knownContextKey } from './context-shapes.mjs';
 import { ENGINE_DECIDER, checkStageBlock, checkStageGraph, foldStages, stageLayers } from './stages.mjs';
@@ -216,7 +216,7 @@ const TUNABLE = ['with', 'provider'];
 const DEFINITION_KEYS = ['name', 'version', 'description', 'inputs', 'outputs', 'display', 'nodes', 'html_companions', 'document_kinds', 'brief', 'chain_only', 'changes_code', 'auto_continue', 'driven_auto_continue', 'always_ask', 'stages'];
 const OVERLAY_KEYS = ['extends', 'version', 'disable', 'tune', 'add', 'profiles', 'display', 'html_companions', 'document_kinds', 'brief', 'subagents', 'changes_code', 'stages'];
 const PROFILE_KEYS = ['disable', 'tune', 'add', 'display', 'html_companions', 'document_kinds', 'brief', 'subagents', 'changes_code'];
-export const DISPLAY_KEYS = ['icons', 'titles', 'option_labels', 'headers', 'part_asks', 'gate_kinds', 'main_result'];
+export const DISPLAY_KEYS = ['icons', 'titles', 'option_labels', 'headers', 'part_asks', 'gate_kinds', 'main_result', 'option_outcomes', 'opening_checkpoints', 'subjects'];
 
 /**
  * The keys of one node's entry in the top-level `brief:` block: what the node's
@@ -363,6 +363,11 @@ const WARN = {
   titleUnknownNode: (path, node) => `title-unknown-node:${path}:${node}`,
   labelUnknownNode: (path, node) => `option-label-unknown-node:${path}:${node}`,
   labelUnknownOption: (path, node) => `option-label-unknown-option:${path}:${node}`,
+  outcomeUnknownNode: (path, node) => `option-outcome-unknown-node:${path}:${node}`,
+  outcomeUnknownOption: (path, node) => `option-outcome-unknown-option:${path}:${node}`,
+  openingClosesSteps: (path, node) => `opening-checkpoint-closes-steps:${path}:${node}`,
+  subjectUnknownNode: (path, node) => `subject-unknown-node:${path}:${node}`,
+  subjectUnknownArtifact: (path, node) => `subject-unknown-artifact:${path}:${node}`,
   headerUnknownNode: (path, node) => `header-unknown-node:${path}:${node}`,
   partAskUnknownNode: (path, node) => `part-ask-unknown-node:${path}:${node}`,
   resultUnknownNode: (path, node) => `main-result-unknown-node:${path}:${node}`,
@@ -2401,6 +2406,49 @@ function checkDisplayValues(display, file, prefix, errors) {
       }
     }
   }
+  // An option's outcome sentence: one line, 1 to OUTCOME_MAX characters, ending in a full stop, ! or ?.
+  const outcomes = display.option_outcomes;
+  if (outcomes !== undefined && outcomes !== null && !isMap(outcomes)) {
+    fail(errors, file, `${at}.option_outcomes`,
+      `display.option_outcomes is a mapping of gate id to a mapping of option id to a sentence; ${describe(outcomes)} is not`);
+  } else {
+    for (const [gate, options] of Object.entries(outcomes ?? {})) {
+      if (!isMap(options)) {
+        fail(errors, file, `${at}.option_outcomes.${gate}`,
+          `display.option_outcomes.${gate} is a mapping of option id to a sentence; ${describe(options)} is not`, gate);
+        continue;
+      }
+      for (const [option, text] of Object.entries(options)) {
+        if (isOutcome(text)) continue;
+        fail(errors, file, `${at}.option_outcomes.${gate}.${option}`,
+          `an option outcome is one sentence on one line of 1 to ${OUTCOME_MAX} characters, ending in ".", "!" or "?"; `
+          + `${typeof text === 'string' ? JSON.stringify(text) : describe(text)} is not`, gate);
+      }
+    }
+  }
+  const openings = display.opening_checkpoints;
+  if (openings !== undefined && openings !== null && !isMap(openings)) {
+    fail(errors, file, `${at}.opening_checkpoints`,
+      `display.opening_checkpoints is a mapping of gate id to {headline, reason}; ${describe(openings)} is not`);
+  } else {
+    for (const [gate, entry] of Object.entries(openings ?? {})) {
+      if (isOpening(entry)) continue;
+      fail(errors, file, `${at}.opening_checkpoints.${gate}`,
+        `an opening checkpoint holds only headline (one line, at most ${OPENING_HEADLINE_MAX} characters) and reason (one line, at most ${OPENING_REASON_MAX} characters); `
+        + `${describe(entry)} is not`, gate);
+    }
+  }
+  const subjects = display.subjects;
+  if (subjects !== undefined && subjects !== null && !isMap(subjects)) {
+    fail(errors, file, `${at}.subjects`,
+      `display.subjects is a mapping of gate id to <node>.<artifact key>; ${describe(subjects)} is not`);
+  } else {
+    for (const [gate, ref] of Object.entries(subjects ?? {})) {
+      if (isSubjectRef(ref)) continue;
+      fail(errors, file, `${at}.subjects.${gate}`,
+        `a subject is a node id and one of its artifact keys joined by a dot (spec-approval's specification.spec); ${typeof ref === 'string' ? JSON.stringify(ref) : describe(ref)} is not`, gate);
+    }
+  }
   // A part ask is the one question that carries a value of the run: the name
   // of the part it builds, and nothing else, which would reach the person as typed.
   const partAsks = display.part_asks;
@@ -2503,6 +2551,46 @@ function checkDisplayNodes({ prefix, block }, nodes, warnings) {
       }
     }
   }
+  if (isMap(block.option_outcomes)) {
+    for (const [gate, options] of Object.entries(block.option_outcomes)) {
+      const node = gateOf(gate);
+      if (!node) {
+        warnings.push(WARN.outcomeUnknownNode(`${prefix}display.option_outcomes.${gate}`, gate));
+        continue;
+      }
+      if (!isMap(options) || !isMap(node.options)) continue;
+      for (const option of Object.keys(options)) {
+        if (!Object.hasOwn(node.options, option)) {
+          warnings.push(WARN.outcomeUnknownOption(`${prefix}display.option_outcomes.${gate}.${option}`, gate));
+        }
+      }
+    }
+  }
+  if (isMap(block.opening_checkpoints)) {
+    for (const [gate, entry] of Object.entries(block.opening_checkpoints)) {
+      const node = gateOf(gate);
+      if (!node || !isOpening(entry)) continue;
+      const needs = Array.isArray(node.needs) ? node.needs : [];
+      // A step is any node but a gate: a gate that waits on gates alone closes nothing.
+      if (needs.some(id => nodes.has(id) && nodes.get(id)?.type !== 'gate')) {
+        warnings.push(WARN.openingClosesSteps(`${prefix}display.opening_checkpoints.${gate}`, gate));
+      }
+    }
+  }
+  if (isMap(block.subjects)) {
+    for (const [gate, ref] of Object.entries(block.subjects)) {
+      if (!isSubjectRef(ref) || !gateOf(gate)) continue;
+      const { node, key } = resultRefParts(ref);
+      const at = `${prefix}display.subjects.${gate}`;
+      if (!nodes.has(node)) {
+        warnings.push(WARN.subjectUnknownNode(at, node));
+        continue;
+      }
+      const outputs = nodes.get(node)?.outputs;
+      const artifacts = isMap(outputs) && isMap(outputs.artifacts) ? outputs.artifacts : {};
+      if (!Object.hasOwn(artifacts, key)) warnings.push(WARN.subjectUnknownArtifact(at, node));
+    }
+  }
   if (isMap(block.headers)) {
     for (const gate of Object.keys(block.headers)) {
       if (!gateOf(gate)) warnings.push(WARN.headerUnknownNode(`${prefix}display.headers.${gate}`, gate));
@@ -2552,14 +2640,17 @@ function checkResultNodes({ prefix, block }, nodes, removed, warnings) {
  * that trims it. The error names the file whose block carries the key.
  */
 function checkGateKindNodes({ file, prefix, block }, nodes, removed, errors) {
-  if (!isMap(block) || !isMap(block.gate_kinds)) return;
-  for (const gate of Object.keys(block.gate_kinds)) {
-    const dotted = `${prefix}display.gate_kinds.${gate}`;
-    if (!nodes.has(gate)) {
-      if (!removed.has(gate)) fail(errors, file, dotted,
-        `gate_kinds names "${gate}", which no node declares; a kind belongs to a gate of this definition`, gate);
-    } else if (nodes.get(gate)?.type !== 'gate') {
-      fail(errors, file, dotted, `gate_kinds names "${gate}", which is not a gate; only a gate has a kind`, gate);
+  if (!isMap(block)) return;
+  for (const [key, what] of [['gate_kinds', 'a kind'], ['opening_checkpoints', 'an opening checkpoint'], ['subjects', 'a subject']]) {
+    if (!isMap(block[key])) continue;
+    for (const gate of Object.keys(block[key])) {
+      const dotted = `${prefix}display.${key}.${gate}`;
+      if (!nodes.has(gate)) {
+        if (!removed.has(gate)) fail(errors, file, dotted,
+          `${key} names "${gate}", which no node declares; ${what} belongs to a gate of this definition`, gate);
+      } else if (nodes.get(gate)?.type !== 'gate') {
+        fail(errors, file, dotted, `${key} names "${gate}", which is not a gate; only a gate has ${what}`, gate);
+      }
     }
   }
 }

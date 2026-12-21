@@ -179,7 +179,7 @@ import { fileURLToPath } from 'node:url';
 
 import { parse, isPlainObject } from './state-read.mjs';
 import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, listableGate, listedContinueOf, markingContinueOf, nodeKindIn, plainContinueOf, pluginRoot, proseSection, readerRows, sectionNameOf } from './graph.mjs';
-import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, readinessOf, reread } from './gate-brief.mjs';
+import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, parentOf, readinessOf, reread, walk } from './gate-brief.mjs';
 import { gateKindOf, headerOf, labelOf, titleOf } from './display.mjs';
 import { preparedKinds } from './gate-preparation.mjs';
 import { attemptOf, companionsOfRun, documentsOfRun, explainerState, frozenAlwaysAsk, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
@@ -199,7 +199,7 @@ import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './suba
 import { BY_CONFIG, BY_WORKFLOW, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine, personShown } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext } from './display-files.mjs';
 import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
-import { agyAnswerLines, answerLines, callOf, codexAnswerLines, needsAnswerLines, opencodeAnswerLines } from './checkpoint.mjs';
+import { agyAnswerLines, answerLines, callOf, codexAnswerLines, needsAnswerLines, opencodeAnswerLines, optionOutcome } from './checkpoint.mjs';
 import { runRoot } from './resume-check.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
@@ -597,6 +597,7 @@ function contextOf({ doc, state, runDir, recorded, byId, current, warnings = [] 
     byId,
     inputs: inputsOf(doc),
     defaults: current.defaults,
+    display: current.display,
     status: new Map(Object.keys(recorded).filter(id => id !== HELD_APPROVAL).map(id => [id, entryOf(recorded, id).status ?? 'pending'])),
   };
 }
@@ -1235,7 +1236,72 @@ function explainerLines(node, context, explainer) {
     `explainer writer: ${writer.text} — the call that writes the page, as the \`${EXPLAINER_ROW}\` row says; its prompt carries the step's run-context and this check script as check_script${wait}`,
     ...writer.stop,
     `- check_script: ${CHECK_EXPLAINER}`,
+    ...answersLines(node, context),
   ];
+}
+
+/**
+ * The `- answers:` line of an explainer to write: the options of the gate the
+ * step feeds as `[{label, outcome}]`, in the order the pickers list them
+ * (continue, revise, stop), each label as the definition gives it and each
+ * outcome as the checkpoint states it — where the run ends or waits, and the
+ * parent a stop also ends, read as the gate brief reads them — with no reason,
+ * which is unknown before the step closes. Of several gates fed, the first in
+ * graph order whose guard does not read false on the run's inputs; none when
+ * the step feeds no gate.
+ */
+function answersLines(node, context) {
+  const fed = gatesFed(node, context).find(each => {
+    const when = context.byId.get(each.id)?.when;
+    if (typeof when !== 'string') return true;
+    const read = evaluate(when, context);
+    return !read.ok || read.value;
+  });
+  if (!fed) return [];
+  const options = context.byId.get(fed.id).options;
+  const display = context.display ?? {};
+  const rank = { continue: 0, revise: 1, stop: 2 };
+  // The facts the checkpoint's own default sentences read, found as the gate
+  // brief finds them: the parent a stop also ends, and where each continue
+  // leads once the gate has completed. The checkpoint is asked only once every
+  // step it needs has ended, so each one not ended yet — this step and any
+  // other still pending — reads as completed.
+  const parent = parentOf(context.doc, context.runDir)?.name ?? null;
+  const done = {};
+  for (const id of new Set([node, ...needsClosure(fed.id, context.byId)])) {
+    const entry = entryOf(context.recorded, id);
+    if (!NODE_ENDED.has(entry.status)) done[id] = { ...entry, status: 'completed' };
+  }
+  const facts = (id, effect) => {
+    if (effect === 'stop') return { parent };
+    if (effect !== 'continue') return {};
+    const recorded = { ...context.recorded, ...done };
+    const sets = isPlainObject(options[id]) && isPlainObject(options[id].sets) ? options[id].sets : null;
+    const way = walk({ graph: { nodes: [...context.byId.values()] }, recorded, gate: fed.id, inputs: context.inputs, defaults: context.defaults, sets });
+    if (!way.ok) return { parent };
+    const waiting = way.next === null && (way.waiting ?? []).length > 0;
+    return { end: way.next === null && !waiting, waiting, parent };
+  };
+  const answers = Object.entries(options)
+    .map(([id, option], at) => ({ id, effect: effectOf(option), at }))
+    .filter(each => Object.hasOwn(rank, each.effect))
+    .sort((left, right) => rank[left.effect] - rank[right.effect] || left.at - right.at)
+    .map(({ id, effect }) => ({ label: labelOf(display.option_labels, fed.id, id), outcome: optionOutcome(display, fed.id, id, effect, facts(id, effect)) }));
+  return answers.length ? [`- answers: ${JSON.stringify(answers)}`] : [];
+}
+
+/** Every node `gate` needs, directly or through another need. */
+function needsClosure(gate, byId) {
+  const seen = new Set();
+  const queue = [...(Array.isArray(byId.get(gate)?.needs) ? byId.get(gate).needs : [])];
+  while (queue.length) {
+    const id = queue.shift();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const need = byId.get(id)?.needs;
+    queue.push(...(Array.isArray(need) ? need : []));
+  }
+  return seen;
 }
 
 /** The agent that writes an explainer page, and the row that says how a step runs it. */

@@ -148,6 +148,36 @@ display:
     verification-approval:  verification-approval
     resolution-approval:    verification-approval
 
+  # What each continue or revise option does, said in one sentence the
+  # checkpoint prints under the option; a stop reads "Ends the run here."
+  option_outcomes:
+    gap-approval:
+      continue-to-specification: "Accepts the target state as planned; the run goes on to write down what changes."
+      revise-gap-analysis: "Sends the gaps back with your note, then asks you again."
+    specification-approval:
+      continue-to-planning: "Approves what the migration changes; the run goes on to plan it in steps."
+      revise-specification: "Sends the specification back with your note, then asks you again."
+    planning-approval:
+      continue-to-execution: "Approves the plan; the run goes on to carry out the migration."
+      revise-plan: "Sends the plan back with your note, then asks you again."
+    execution-approval:
+      continue-to-verification: "Accepts the migrated code; the run goes on to check that it still works."
+      revise-execution: "Sends the migration changes back with your note, then asks you again."
+    verification-approval:
+      continue-to-issue-resolution: "Accepts these results and goes on to resolve any issue they found."
+      revise-verification: "Checks the migration again with your note, then asks you again."
+    resolution-approval:
+      continue-to-documentation: "Accepts how the issues were resolved; the run goes on to write up the migration."
+      revise-resolution: "Sends the issue fixes back with your note, then asks you again."
+
+  # The step and artifact key a checkpoint leads its review list with, per gate.
+  subjects:
+    gap-approval: gap-analysis.target_state
+    specification-approval: specification.spec
+    planning-approval: planning.plan
+    execution-approval: execution.work_log
+    verification-approval: verification.report
+
 # The markdown artifacts that owe an HTML companion beside them, per node.
 # Read beside the graph, not part of it: the block moves no graph hash.
 html_companions:
@@ -300,6 +330,8 @@ nodes:
     outputs:
       artifacts:
         work_log: implementation/work-log.md
+        # The suite run at the end of the step, named at its approval.
+        test_results: implementation/test-suite-results.md
 
   execution-approval:
     type: gate
@@ -322,6 +354,8 @@ nodes:
     outputs:
       artifacts:
         report: verification/implementation-verification.md
+        # The suite run of the latest cycle, named at the step's approval.
+        test_results: verification/test-suite-results.md
         # Always written after the verifier returns, which is why it is
         # declared: the four migration-specific checks are recorded there as
         # ran, passed, failed or not applicable.

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Workflow dashboard</title>
+<link rel="icon" href="data:,">
 <!--
   The workflow dashboard: a static plugin asset, copied into each run directory with dashboard.js
   when the run starts. dashboard.js reads dashboard-data.js beside it (window.MAISTER_DATA) with no
@@ -485,6 +486,7 @@ body.fam { margin:0; min-height:100vh; }
 </head>
 <body class="fam">
 <div id="app"><p class="db-empty t-meta">Waiting for <code>dashboard-data.js</code>…</p></div>
+<noscript><p class="db-empty t-meta">This page draws the run with a script, and scripts are off in this browser. Turn them on to see the run.</p></noscript>
 <script src="dashboard.js"></script>
 </body>
 </html>

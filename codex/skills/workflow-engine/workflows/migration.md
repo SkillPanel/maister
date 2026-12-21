@@ -297,7 +297,7 @@ compatibility and rollback test results and the data integrity status in
 `summary`. **Tag each blocker by what it is**: a critical issue still open is
 an `open` risk with the fix as its `change`; a breaking change the
 specification chose is a `tradeoff` risk; an issue that predates the migration
-is a `followup` risk. **When the verdict failed and nothing in it is fixable,
+is a `followup` risk; each `carried_risks` entry of `verification/findings.json`, a reviewer's operational concern no issue hands the gate, is an `open` risk, its `title` the risk and its `suggestion` the `change`, unless a decision of this step settles it with a reason. **When the verdict failed and nothing in it is fixable,
 add a `stop` risk** saying why. Unchecked work recommends no way on
 (the engine's `references/gates.md` § *Before every gate — the gate brief*): each done-when line of the task the
 verification could not confirm with evidence is an `open` risk naming it, and

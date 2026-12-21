@@ -379,7 +379,7 @@ the pre-fix state rather than leaving a side file to carry the truth.
 **Summary.** The `headline` — the verdict, what was fixed and what is left; the
 total issues found, how many were fixed and how many remain by severity in
 `summary`. The fixes follow the fix loop (`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § The fix pass'` prints it) and the risks what it
-hands the gate (the engine's `references/gates.md` § *Before every gate — the gate brief*). When the loop ended undecided, the go-on choice is
+hands the gate (the engine's `references/gates.md` § *Before every gate — the gate brief*); each `carried_risks` entry of `verification/findings.json`, a reviewer's operational concern no issue hands the gate, is an `open` risk, its `title` the risk and its `suggestion` the `change`, unless a decision of this step settles it with a reason. When the loop ended undecided, the go-on choice is
 recorded as not taken (the engine's `references/in-node-questions.md` § *Findings that need a decision*)
 and `recommends` is `{option: null, reason}`.
 Unchecked work recommends no way on (the engine's `references/gates.md` § *Before every gate — the gate brief*): each done-when line of the

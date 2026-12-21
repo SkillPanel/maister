@@ -202,7 +202,9 @@ reviewers' shared contract is
    take the `requirements` list out of that file, say so in the report and merge again, which
    keeps the last recorded list. Read the counts, every
    issue and `failures` from `verification/findings.json`, never from the replies. `not_reported`
-   stays open; `out_of_scope` is listed, never counted.
+   stays open; `out_of_scope` is listed, never counted. `carried_risks` lists the reviewers'
+   operational concerns no issue hands the gate; the report names each, and the node records them
+   as open risks.
 10. **The verdict.** It reads `failures`: `introduced`, the failing tests and checks that are the
     change's — the base passes them, nobody could establish the base, or the run set out to fix
     them — and `on_base`, those the base fails the same way.

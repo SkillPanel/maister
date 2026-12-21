@@ -221,7 +221,8 @@ display:
       stop-development: "Stop here"
     e2e-approval:
       continue-past-e2e: "Continue"
-      revise-browser-checks: "Revise the browser checks"
+      fix-browser-findings: "Fix what the browser checks found"
+      revise-browser-checks: "Run the browser checks again"
       stop-development: "Stop here"
     docs-approval:
       continue-to-finalization: "Continue to the final summary"
@@ -253,6 +254,55 @@ display:
     verification-approval:     verification-approval
     e2e-approval:              verification-approval
     docs-approval:             documentation-approval
+
+  # What each continue or revise option does, said in one sentence the
+  # checkpoint prints under the option; a stop reads "Ends the run here."
+  option_outcomes:
+    gap-approval:
+      continue-past-analysis: "Accepts the gaps as found; the run goes on to settle what to build."
+      revise-gap-analysis: "Sends the gaps back with your note, then asks you again."
+    tdd-red-approval:
+      continue-past-tdd-red: "Accepts the failing test as proof of the fault; the run goes on toward the fix."
+      revise-failing-test: "Sends the test back with your note, then asks you again."
+    mockup-approval:
+      continue-to-specification: "Takes these screens as the look to build; the run goes on to write down what to build."
+      revise-mockups: "Sends the screens back with your note for a new version, then asks you again."
+    specification-approval:
+      continue-to-planning: "Approves what will be built; the run goes on to plan the work in steps."
+      revise-specification: "Sends the specification back with your note, then asks you again."
+    planning-approval:
+      continue-to-implementation: "Approves the plan; the run goes on to make the change, step by step."
+      revise-plan: "Sends the plan back with your note, then asks you again."
+    planning-approval-publish:
+      continue-to-implementation: "Approves the plan; the run goes on to make the change, step by step."
+      revise-plan: "Sends the plan back with your note, then asks you again."
+    implementation-approval:
+      continue-past-implementation: "Accepts the change as made; the run goes on to check it."
+      revise-implementation: "Sends the change back with your note to be reworked, then asks you again."
+    verification-approval:
+      continue-to-browser-checks: "Accepts these results and has the change tried in a browser."
+      continue-past-verification: "Accepts these results without trying the change in a browser."
+      fix-findings: "Sends the findings back with your note to be fixed and checked again, then asks you again."
+    e2e-approval:
+      continue-past-e2e: "Accepts what the browser showed and goes on."
+      fix-browser-findings: "Sends what the browser checks found to be fixed, with your note; the change is checked again before you are asked again."
+      revise-browser-checks: "Sends the browser checks back with your note, then asks you again."
+    docs-approval:
+      continue-to-finalization: "Accepts the user documentation; the run goes on to its final summary."
+      revise-documentation: "Sends the documentation back with your note, then asks you again."
+
+  # The step and artifact key a checkpoint leads its review list with, per gate.
+  subjects:
+    gap-approval: gap-analysis.gap
+    tdd-red-approval: tdd-red.red_gate
+    mockup-approval: ui-mockups.mockups
+    specification-approval: specification.spec
+    planning-approval: planning.plan
+    planning-approval-publish: planning.plan
+    implementation-approval: implementation.work_log
+    verification-approval: verification.report
+    e2e-approval: e2e-verification.e2e
+    docs-approval: user-docs.guide
 
 # The markdown artifacts that owe an HTML companion beside them, per node.
 # Read beside the graph, not part of it: the block moves no graph hash.
@@ -525,6 +575,8 @@ nodes:
     outputs:
       artifacts:
         work_log: implementation/work-log.md
+        # The suite run at the end of the step, named at its approval.
+        test_results: implementation/test-suite-results.md
 
   implementation-approval:
     type: gate
@@ -570,6 +622,8 @@ nodes:
     outputs:
       artifacts:
         report: verification/implementation-verification.md
+        # The suite run of the latest cycle, named at the step's approval.
+        test_results: verification/test-suite-results.md
 
   verification-approval:
     type: gate
@@ -608,6 +662,10 @@ nodes:
     ask: "E2E verification complete. Continue?"
     options:
       continue-past-e2e: continue
+      # Into the verification fix loop: it fixes what the browser checks found,
+      # then the browser checks run again on the fixed code.
+      fix-browser-findings: {effect: revise, reruns: verification}
+      # The checks themselves were wrong or incomplete: only they run again.
       revise-browser-checks: {effect: revise, reruns: e2e-verification}
       stop-development: stop
 

@@ -775,7 +775,9 @@ marked — asks it the same way: under the choice's name, which `prior-context` 
 line in each of its documents into the decided wording: the line leaves Open Questions / Risks and the
 answer stands under Key Decisions. An answer at a step that holds or marks the choice and names exactly
 one of its ways settles it as well, so the checkpoint after the step never asks it again; a document
-that still marks it gets one warning to say the answer.
+that still marks it gets one warning to say the answer. A step that marks a choice and asks about it
+in the same step records the answer under the choice's name, whatever words it asked in; when it
+cannot tell the name, the write's `choice-answer-unnamed` warning prints it.
 
 An agent that cannot ask says so in its result, and its step asks. Where nobody can be asked, the
 step takes no default and settles nothing by itself: it leaves the choice open and writes what it

@@ -37,14 +37,18 @@
  * plus `state-unreadable`
  * and any refusal of the writer itself, passed through.
  *
- * Pure but for the one write: no stdio. Returns what `writeState` returns, and
+ * Before that write, once every refusal check has passed, the attempt being
+ * answered is kept under `gates/attempts/` (`keepAttempt`): the request and
+ * the stretch's explainers as they were, which the reset is about to replace.
+ *
+ * Pure but for the copies and the one write: no stdio. Returns what `writeState` returns, and
  * `revision` beside it on success. Zero dependencies, `node:` builtins only.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse, isPlainObject } from './state-read.mjs';
-import { answerVia, attemptOf, drivenAnswerOf, operatorName, writeState } from './state.mjs';
+import { answerVia, attemptOf, drivenAnswerOf, explainerState, operatorName, writeState } from './state.mjs';
 import { downstreamOf, reviseStretch } from './graph.mjs';
 import { atClose, heldApprovalBefore } from './gate-brief.mjs';
 import {
@@ -152,9 +156,10 @@ export function gateRevise({ state, node, option, input }) {
     nodes: Object.fromEntries(stretch.map(id => [id, { status: 'pending' }])),
     node_summaries: { [node]: summary },
   };
+  const uncopied = keepAttempt({ runDir: path.dirname(path.resolve(state)), doc, gate: node, attempt, stretch });
   const result = writeState({ state, patch, regress: new Set(stretch) });
   if (!result.ok) return result;
-  return { ...withWarnings(result, warnings), revision: { gate: node, option, reruns, revision: attempt, ceiling: REVISION_CEILING, reset: stretch } };
+  return { ...withWarnings(result, [...warnings, ...uncopied]), revision: { gate: node, option, reruns, revision: attempt, ceiling: REVISION_CEILING, reset: stretch } };
 }
 
 /**
@@ -361,9 +366,62 @@ function heldApprovalRevise({ state, option, input }) {
   if (isPlainObject(doc.task) && doc.task.status === 'completed') patch.task = { status: 'in_progress' };
   if (pending !== null) patch.orchestrator = { gate_pending: null };
 
+  const uncopied = keepAttempt({ runDir, doc, gate: HELD_APPROVAL, attempt: revision, stretch });
   const result = writeState({ state, patch, regress: new Set(resets) });
   if (!result.ok) return result;
-  return { ...withWarnings(result, warnings), revision: { gate: HELD_APPROVAL, option, reruns, revision, ceiling: REVISION_CEILING, reset: stretch } };
+  return { ...withWarnings(result, [...warnings, ...uncopied]), revision: { gate: HELD_APPROVAL, option, reruns, revision, ceiling: REVISION_CEILING, reset: stretch } };
+}
+
+/** Where a revise keeps the attempt it answers, under the run directory. */
+const ATTEMPTS_DIR = 'gates/attempts';
+
+/**
+ * Keep the attempt `gate` is answered at, before the reset replaces it: the
+ * gate's request file, when one is on disk, byte for byte as
+ * `gates/attempts/<gate>.<attempt>.request.txt`, and each step of `stretch`
+ * whose declared explainer is on (`explainerState`) and on disk as
+ * `gates/attempts/<gate>.<attempt>.<step>.explainer.html`. A run asked in the
+ * terminal writes no request file, so only its explainers are kept. No copy
+ * ends in `.request.yml`, so no reader of live requests takes one for a
+ * request. A copy already on disk is never overwritten. Returns one
+ * `revise-attempt-uncopied: <file>: <reason>` warning per copy that could not
+ * be written; the revise goes on.
+ */
+export function keepAttempt({ runDir, doc, gate, attempt, stretch }) {
+  const copies = [];
+  const request = path.join(runDir, 'gates', `${gate}.request.yml`);
+  if (isFile(request)) copies.push({ from: request, name: `${gate}.${attempt}.request.txt` });
+  for (const step of stretch) {
+    const explainer = explainerState(doc, runDir, step);
+    if (explainer === null || explainer.off) continue;
+    const page = path.resolve(runDir, explainer.path);
+    if (isFile(page)) copies.push({ from: page, name: `${gate}.${attempt}.${step}.explainer.html` });
+  }
+  if (!copies.length) return [];
+  const dir = path.join(runDir, ...ATTEMPTS_DIR.split('/'));
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+  } catch {
+    // Each copy below fails on its own and says so.
+  }
+  const warnings = [];
+  for (const { from, name } of copies) {
+    try {
+      fs.copyFileSync(from, path.join(dir, name), fs.constants.COPYFILE_EXCL);
+    } catch (err) {
+      if (err && err.code === 'EEXIST') continue;
+      warnings.push(`revise-attempt-uncopied: ${ATTEMPTS_DIR}/${name}: ${err && err.message ? err.message : String(err)}`);
+    }
+  }
+  return warnings;
+}
+
+function isFile(file) {
+  try {
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
 }
 
 /** `result` with `warnings` after its own write warnings, each a line `warning:` opens. */
