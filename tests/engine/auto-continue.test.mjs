@@ -541,28 +541,29 @@ function designed(t, { config = null, driver = null } = {}) {
 /** The width the scope step takes without asking: the value, and the fact naming what settles it. */
 const LET_IT_DECIDE = { decision: 'First look: let it decide', by: 'run', rationale: 'No width was given, so it is left to decide.' };
 
-/** The scope step and the problem closed, nothing left open, the problem recommending `outcome`. */
-function scoped(run, { outcome = 'brief-with-spec', width = LET_IT_DECIDE, value = 'decide' } = {}) {
+/** The scope step and the problem closed, nothing left open, the problem recording `withSpec`. */
+function scoped(run, { withSpec = true, width = LET_IT_DECIDE, value = 'decide' } = {}) {
   const intake = send(run, delegating({
     nodes: { intake: { status: 'completed', values: { draws: true, first_look: value } } },
     node_summaries: { intake: { summary: 'A calendar screen to share; the first look is left to decide, as no width was given.', decisions: [width], absent: { research_context: 'No research task was named.', work_context: 'No context pack was named, or it could not be read.' } } },
   }, run));
   assert.equal(intake.code, 0, intake.stderr);
-  const problem = send(run, { nodes: { problem: { status: 'completed' } }, node_summaries: { problem: { summary: 'Guests cannot see free times.', recommends: { option: outcome, reason: 'Several screens and rules.' } } } });
+  const problem = send(run, { nodes: { problem: { status: 'completed', values: { with_spec: withSpec } } }, node_summaries: { problem: { summary: 'Guests cannot see free times; several screens and rules, so a feature specification is written.' } } });
   assert.equal(problem.code, 0, problem.stderr);
 }
 
-test('product design: under a dispatch driver the scope passes by itself on the problem\'s recommendation, the width a by: run fact, with_spec stamped', t => {
+test('product design: under a dispatch driver the scope passes by itself on its one continue, the width a by: run fact, with_spec the problem\'s own', t => {
   const run = designed(t, { driver: DISPATCH });
   assert.deepEqual(readState(run).orchestrator.options.workflow_config, { auto_continue: ['problem-approval'], by_default: ['problem-approval'] });
   assert.ok(brief(run, 'intake').split('\n').includes('passes by itself: problem-approval'));
   scoped(run);
   const out = brief(run, 'problem-approval');
-  assert.match(out, /^decided: problem-approval — brief-with-spec, by the workflow's default on a clean end/m);
-  assert.ok(out.includes('The scope checkpoint passed by itself: A brief with a feature specification, recommended with nothing open'), out);
+  assert.match(out, /^decided: problem-approval — approve-problem, by the workflow's default on a clean end/m);
+  assert.ok(out.includes('The problem approved: it ended clean, so you were not asked.'), out);
   const state = readState(run);
   assert.equal(state.workflow.nodes['problem-approval'].status, 'completed');
-  assert.deepEqual(state.workflow.nodes['problem-approval'].values, { with_spec: true });
+  assert.equal(state.workflow.nodes['problem-approval'].values, undefined);
+  assert.equal(state.workflow.nodes.problem.values.with_spec, true);
   assert.equal(state.workflow.nodes.intake.values.first_look, 'decide');
   assert.deepEqual(state.node_summaries.intake.decisions.map(each => each.by), ['run']);
   // The direction and brief checkpoints are never frozen to pass.
@@ -581,7 +582,7 @@ test('product design: in a terminal the scope step\'s brief says the scope passe
   assert.ok(brief(listed, 'intake').split('\n').includes('passes by itself: problem-approval'), 'no width question: let it decide stands');
   scoped(listed);
   const out = brief(listed, 'problem-approval');
-  assert.match(out, /^decided: problem-approval — brief-with-spec, by the project's config/m);
+  assert.match(out, /^decided: problem-approval — approve-problem, by the project's config/m);
   assert.equal(readState(listed).node_summaries['problem-approval'].decisions[0].by, 'config');
 });
 

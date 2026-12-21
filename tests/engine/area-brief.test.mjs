@@ -1567,7 +1567,7 @@ test('sketches: under a driver an investigation, chosen or worded, is held under
       alternatives: { status: 'completed', values: { visual_areas: true } },
       sketches: { status: 'completed' },
     },
-    node_summaries: { 'problem-approval': { decisions: [{ option: 'brief-with-screens' }] } },
+    node_summaries: { 'problem-approval': { decisions: [{ option: 'approve-problem' }] } },
   });
   const requestOf = flags => {
     const set = setOf(run, flags);

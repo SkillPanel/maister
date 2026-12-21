@@ -636,7 +636,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
     }
     return { ok: true, request, panel, errors: [], warnings };
   }
-  const shape = each => (each.directions ? directionPicker(each, picker === 'plain' ? 'plain' : 'rich', directionTexts(revisions.spent, remarksOf(doc, node)))
+  const shape = each => (each.directions ? directionPicker(each, picker === 'plain' ? 'plain' : 'rich', directionTexts(revisions.spent, remarksOf(doc, node), revisions.reopens))
     : picker === 'plain' ? plainPicker(each) : richHeldPicker(each, options));
   // The plain profile's header titles a form property, which has no length
   // limit and shows a cut word as written: it takes the gate's own title, what
@@ -1227,8 +1227,8 @@ function remarksOf(doc, node) {
     .map(item => item.decision.trim());
 }
 
-/** The fixed words a direction picker adds, from the areas module, whether the gate's revises are spent, and the remarks it holds. */
-function directionTexts(spent, remarks = []) {
+/** The fixed words a direction picker adds, from the areas module, whether the gate's revises are spent, the remarks it holds and the revises that reopen a skipped checkpoint. */
+function directionTexts(spent, remarks = [], reopens = []) {
   return {
     more_note: MORE_NOTE,
     clickable_line: CLICKABLE_LINE,
@@ -1239,6 +1239,7 @@ function directionTexts(spent, remarks = []) {
     clickable_note: clickableNote,
     spent,
     remarks,
+    reopens,
   };
 }
 
@@ -1898,7 +1899,9 @@ function artifactSources(doc) {
  * stretch is walked over the frozen edges, the way `gate-revise` walks it.
  * `work` lists the nodes of it that will run again: the verb resets every
  * one, but a node a guard will skip again is not work the operator is sending
- * the run back for, so it is left out (`skippedAgain`).
+ * the run back for, so it is left out (`skippedAgain`). `reopens` lists the
+ * revises whose stretch holds a checkpoint this run skipped: the only way back
+ * to a step nobody was asked about, which a direction picker keeps listed.
  */
 function revisionsOf(doc, recorded, byId, gate, options, titles, guards, display = {}) {
   const entry = entryOf(recorded, gate);
@@ -1916,8 +1919,10 @@ function revisionsOf(doc, recorded, byId, gate, options, titles, guards, display
   const revision = revisionAttempt(entry);
   const ids = frozenIds(recorded).length ? frozenIds(recorded) : [...byId.keys()];
   const sources = summarySources(doc);
+  const reopens = [];
   const revise = Object.entries(targets).map(([id, reruns]) => {
     const stretch = reviseStretch({ ids, needsOf: each => needsOf(recorded, byId, each), reruns, gate });
+    if (stretch.some(each => each !== gate && isGate(recorded, byId, each) && entryOf(recorded, each).status === 'skipped')) reopens.push(id);
     // A held choice survives the revise only when its node is outside the stretch.
     const judged = guards && { ...guards, held: (guards.heldBy ?? []).some(owner => !stretch.includes(owner)) };
     const work = stretch.filter(each => !isGate(recorded, byId, each) && !skippedAgain(each, stretch, judged));
@@ -1930,7 +1935,7 @@ function revisionsOf(doc, recorded, byId, gate, options, titles, guards, display
       suggestions: suggestionsFor(sources, [...work].reverse(), recorded, Object.keys(targets).filter(other => other !== id)),
     };
   });
-  return { revision, spent: revision > REVISION_CEILING, options: revise };
+  return { revision, spent: revision > REVISION_CEILING, options: revise, reopens };
 }
 
 /**

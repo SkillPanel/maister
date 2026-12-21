@@ -16,7 +16,6 @@ import { ENGINE_DIR, FIXTURES, delegating, freeze, readState, scratch, verb, wri
 
 const RESEARCH = path.join(ENGINE_DIR, 'workflows/research.yml');
 const DEVELOPMENT = path.join(ENGINE_DIR, 'workflows/development.yml');
-const PRODUCT_DESIGN = path.join(ENGINE_DIR, 'workflows/product-design.yml');
 const OPTIONAL_STEP = path.join(FIXTURES, 'definitions/optional-step.yml');
 
 /** The patch a refusal or a warning spells for `gate`'s answer. */
@@ -127,7 +126,6 @@ for (const [name, definition, inputs, gate, option] of [
   ['research', RESEARCH, { question: 'Which store?' }, 'foundation-approval', 'continue-to-design'],
   ['research', RESEARCH, { question: 'Which store?' }, 'convergence-approval', 'finish-without-design'],
   ['development', DEVELOPMENT, { task_description: 'Add a field.' }, 'verification-approval', 'continue-past-verification'],
-  ['product-design', PRODUCT_DESIGN, { task_description: 'A notes page.' }, 'problem-approval', 'brief-with-spec'],
 ]) {
   test(`built-in ${name}: ${gate} sets values from its answer, and refuses that answer on its node entry`, t => {
     const run = scratch(t, { type: name, name: '2026-10-08-gate-answer-shape' });
@@ -141,7 +139,7 @@ for (const [name, definition, inputs, gate, option] of [
 }
 
 test('no built-in gate that sets values is left out of the cases above', () => {
-  const covered = { research: ['convergence-approval', 'foundation-approval'], development: ['verification-approval'], 'product-design': ['problem-approval'] };
+  const covered = { research: ['convergence-approval', 'foundation-approval'], development: ['verification-approval'] };
   for (const file of fs.readdirSync(path.join(ENGINE_DIR, 'workflows')).filter(each => each.endsWith('.yml'))) {
     const resolved = verb(['resolve', `--definition=${path.join(ENGINE_DIR, 'workflows', file)}`]);
     assert.equal(resolved.code, 0, resolved.stderr);

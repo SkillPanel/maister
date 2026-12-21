@@ -179,6 +179,61 @@ test('a recommended stop and a recommended revise each take the last direction s
   assert.ok(closing(advised).includes('Split view'));
 });
 
+/**
+ * The definition with a scope step and a scope check before the brainstorm, the
+ * check skipped when the `approved` input is true, and a revise on the marking
+ * gate back to the scope.
+ */
+const SCOPED = DEFINITION
+  .replace('version: 1\n', 'version: 1\ninputs:\n  approved: {type: bool, required: false, default: false}\n')
+  .replace('      stop-design: "Stop here"\n', '      back-to-scope: "The problem is wrong · correct the scope"\n      stop-design: "Stop here"\n')
+  .replace('nodes:\n  alternatives:\n    uses: direct:alternatives\n    needs: []\n',
+    'nodes:\n  scope:\n    uses: direct:scope\n    needs: []\n  scope-check:\n    type: gate\n    needs: [scope]\n    when: "!${inputs.approved}"\n    ask: "Is this the right problem?"\n    options:\n      approve-scope: continue\n      stop-scope: stop\n  alternatives:\n    uses: direct:alternatives\n    needs: [scope-check]\n')
+  .replace('      comment-on-screen: {effect: revise, reruns: sketches, turn: comment}\n      stop-design: stop\n',
+    '      comment-on-screen: {effect: revise, reruns: sketches, turn: comment}\n      back-to-scope: {effect: revise, reruns: scope}\n      stop-design: stop\n');
+
+/** A run of `SCOPED` at the marking gate, three directions drawn, the scope check skipped by its input or approved. */
+function scopedRun(t, { approved }) {
+  const run = scratch(t, { type: 'product-design', name: '2026-12-15-directions' });
+  const defs = path.join(run.root, 'defs');
+  fs.mkdirSync(defs, { recursive: true });
+  const definition = path.join(defs, 'acme.yml');
+  assert.notEqual(SCOPED, DEFINITION);
+  fs.writeFileSync(definition, SCOPED);
+  fs.writeFileSync(path.join(defs, 'acme.md'), `${PROSE}\n## \`scope\`\n\nPropose it.\n`);
+  freeze(run, { definition, inputs: { approved } });
+  write(run, { nodes: { scope: { status: 'completed' } }, node_summaries: { scope: { summary: 'The scope.' } } });
+  if (approved) write(run, { nodes: { 'scope-check': { status: 'skipped' } } });
+  else write(run, { nodes: { 'scope-check': { status: 'completed' } }, node_summaries: { 'scope-check': { decisions: [{ option: 'approve-scope' }] } } });
+  fs.mkdirSync(path.join(run.dir, 'analysis'), { recursive: true });
+  const markdown = '# Directions\n\nThe directions, whole.\n';
+  fs.writeFileSync(path.join(run.dir, ALTERNATIVES), markdown);
+  const doc = areasDoc(3);
+  doc.source.sha256 = createHash('sha256').update(markdown).digest('hex');
+  fs.writeFileSync(path.join(run.dir, AREAS), `${JSON.stringify(doc, null, 2)}\n`);
+  write(run, { nodes: { alternatives: { status: 'completed' } }, node_summaries: { alternatives: { summary: 'The directions are written.' } } });
+  write(run, { nodes: { sketches: { status: 'completed' } }, node_summaries: { sketches: { summary: 'The directions are written as text.' } } });
+  return run;
+}
+
+test('a revise back past a checkpoint this run skipped keeps a row on the rich picker, a direction named in its place; asked, it stays named', t => {
+  const skipped = pickerOf(scopedRun(t, { approved: true })).picker;
+  assert.ok(labels(skipped).includes('The problem is wrong · correct the scope'), JSON.stringify(labels(skipped)));
+  assert.equal(labels(skipped).filter(label => ['Calm list', 'Bold board', 'Split view'].some(title => label.startsWith(title))).length, 2, JSON.stringify(labels(skipped)));
+  assert.equal(labels(skipped).at(-1), 'Show me other directions');
+  assert.ok(closing(skipped).includes('Also offered, not listed: Split view'), closing(skipped));
+  assert.doesNotMatch(closing(skipped), /correct the scope/);
+  assert.ok(skipped.options.find(option => option.id === 'back-to-scope').note_question, 'the revise asks its note');
+
+  const asked = pickerOf(scopedRun(t, { approved: false })).picker;
+  assert.ok(!labels(asked).includes('The problem is wrong · correct the scope'), JSON.stringify(labels(asked)));
+  assert.match(closing(asked), /Also offered, not listed:[^\n]*The problem is wrong · correct the scope/);
+
+  // The plain picker lists every row either way.
+  const plain = pickerOf(scopedRun(t, { approved: false }), { picker: 'plain' }).picker;
+  assert.ok(plain.options.some(option => option.id === 'back-to-scope'));
+});
+
 test('answer lines: a direction row writes its mark, the more and clickable rows their fixed notes through gate-revise, one typed line in words', t => {
   const run = directionRun(t, { count: 2 });
   const out = verb(['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--ask', '--picker=rich']);

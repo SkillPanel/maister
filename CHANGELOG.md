@@ -8,6 +8,19 @@ in flight.
 
 ### What's new
 
+- **Product design's first checkpoint asks only whether this is the right problem.** It offers "Yes,
+  design for this problem", correcting the scope, revising the problem, or "Settle one small design
+  question instead". Whether a feature specification is written is no longer asked: the problem step
+  decides it from the scope, or from a parent run asking for one, and says so in plain words. A
+  parent that already approved the problem skips the checkpoint and the first-look question, and the
+  direction checkpoint keeps "The problem is wrong · correct the scope" listed, with the problem
+  statement and the personas on its review list.
+- **For drivers: product design's checkpoints.** `problem-approval` no longer offers
+  `brief-with-screens` or `brief-with-spec`: its one continue is `approve-problem`, beside
+  `correct-scope`, `revise-problem` and the `use-quick-design` stop, and it sets no value; the
+  outcome is the `problem` step's `with_spec` value. The definition's new `problem_approved` input
+  skips `problem-approval`, which is then recorded skipped and never requested. `direction-approval`
+  offers `correct-scope` (a revise that re-runs from the intake).
 - **Each answer at a checkpoint says what it leads to.** An option no longer names the next step's
   title ("Runs handoff next."); it says what the answer does for you, such as "Sends the
   specification back with your note, then asks you again."
@@ -371,6 +384,9 @@ in flight.
 
 ### Breaking changes
 
+- **Product design's scope options `brief-with-screens` and `brief-with-spec` are gone.** A driver
+  or a project config that answers `problem-approval` with either id answers `approve-problem`
+  instead; a parent that wants the feature specification passes `specification: true`.
 - **Development no longer publishes.** `--publish` is still accepted and only says it does nothing: a run commits nothing, and committing, pushing and opening a pull request are your own steps, which your CLI's permissions decide. The plan has one checkpoint again, and `--part=NAME` makes its question name the part.
 - **Gate options no longer grant anything.** A `grants:` line on a gate option in your own workflow is ignored, with one warning: grants no longer do anything; publishing is up to your CLI's permissions.
 - **For drivers: interface 3.0.** The checkpoint no longer carries `grants`. The gate request carries `ceiling` (`approve`, `advice` or `decide`) just before `triage` when the run has a ceiling. A driver that requires `checkpoint.grants` must stop requiring it, and records a publish itself; nothing in a run pushes.
