@@ -215,18 +215,18 @@ one runs on, on Claude Code, on GitHub Copilot CLI, on Codex, on the Antigravity
 
 | Agents | Claude Code | Copilot CLI | Codex | Antigravity CLI | opencode |
 |---|---|---|---|---|---|
-| The clerical agents (project analysis, task classification, the test-suite runner, the agent that draws a page on request, the question reader) and the codebase scouts Maister starts (`Explore`) | `light` tier: a lightweight model on high effort | `light` | `light` | `light` | `inherit` |
-| The docs operator and the standards scanner | your session's model | `standard` | your session's model | your session's model | `inherit` |
-| The three reviewers and the specification audit | `deep` | `standard` | `deep` | `deep` | `inherit` |
-| Implementers | the tier the plan gives each task group, up to `deep` | the same, up to `standard` | the same, up to `deep` | the same, up to `deep` | the same, on your session's model |
+| The clerical agents (project analysis, task classification, the test-suite runner, the agent that draws a page on request, the question reader) and the codebase scouts Maister starts (`Explore`) | `light` tier: a lightweight model on high effort | `light` | `light` | `inherit` | `inherit` |
+| The docs operator and the standards scanner | your session's model | `standard` | your session's model | `inherit` | `inherit` |
+| The three reviewers and the specification audit | `deep` | `standard` | `deep` | `inherit` | `inherit` |
+| Implementers | the tier the plan gives each task group, up to `deep` | the same, up to `standard` | the same, up to `deep` | the same, on your session's model | the same, on your session's model |
 | The fixes the verification fix loop makes, and the implementation and verification runners | your session's model | your session's model | your session's model | your session's model | `inherit` |
 | Every other agent | your session's model | your session's model | your session's model | your session's model | `inherit` |
 
 Copilot bills its deep model at 15 times the standard rate, which is why the reviewers and
 implementers stop at `standard` there. On Codex the tiers are `gpt-6-luna` (`light`),
-`gpt-6.2-sol` (`standard`) and `gpt-6.2-astra` (`deep`). On the Antigravity CLI they are the tier
-words `flash_lite` (`light`), `flash` (`standard`) and `pro` (`deep`), and no agent call carries an
-effort. No tier names an opencode model: every opencode cell is `inherit` until you set one.
+`gpt-6.2-sol` (`standard`) and `gpt-6.2-astra` (`deep`). No tier names an Antigravity CLI or an
+opencode model: every `agy` and `opencode` cell is `inherit` until you set one, and no agent call
+on either carries an effort.
 
 `/maister:init` writes these defaults into `.maister/config.yml` as a `subagents` block you can
 edit. It adds the block to a file that has none and leaves an existing block alone. In a codebase
@@ -239,17 +239,17 @@ starts are outside it.
 ```yaml
 subagents:
   tiers:
-    light:    { claude: haiku,  copilot: claude-haiku-5.5,  codex: gpt-6-luna,    agy: flash_lite, opencode: inherit, effort: high }
-    standard: { claude: sonnet, copilot: claude-sonnet-5.5, codex: gpt-6.2-sol,   agy: flash,      opencode: inherit }
-    deep:     { claude: opus,   copilot: claude-opus-5.5,   codex: gpt-6.2-astra, agy: pro,        opencode: inherit, premium: true }
+    light:    { claude: haiku,  copilot: claude-haiku-5.5,  codex: gpt-6-luna,    agy: inherit,    opencode: inherit, effort: high }
+    standard: { claude: sonnet, copilot: claude-sonnet-5.5, codex: gpt-6.2-sol,   agy: inherit,    opencode: inherit }
+    deep:     { claude: opus,   copilot: claude-opus-5.5,   codex: gpt-6.2-astra, agy: inherit,    opencode: inherit, premium: true }
   agents:
     Explore: { tier: light }
-    spec-conformance-review: { tier: { claude: deep, copilot: standard, codex: deep, agy: deep } }
+    spec-conformance-review: { tier: { claude: deep, copilot: standard, codex: deep } }
     task-group-implementer:
       choose: by-plan-tier
       allowed: [light, standard, deep]
       unassessed: standard
-      ceiling: { claude: deep, copilot: standard, codex: deep, agy: deep }
+      ceiling: { claude: deep, copilot: standard, codex: deep }
       # budget: { deep: 3 }
   workflows:
     research:
@@ -266,8 +266,8 @@ This is a shortened copy of what init writes; init's file lists every agent it a
   `/model` lists it; mark one billed above one request with `premium: true`. A `codex` cell is a
   model id as Codex's `/model` lists it, such as `gpt-6.2-sol`; a Claude Code alias there is
   refused. A rung the block gives no `codex` cell keeps Maister's own Codex model, and on Codex
-  the effort travels on each agent call as `reasoning_effort`. An `agy` cell is a tier word,
-  `flash_lite`, `flash` or `pro`, or `inherit`; the Antigravity CLI takes no effort, so a rung
+  the effort travels on each agent call as `reasoning_effort`. An `agy` cell is `inherit` (the default) or a
+  tier word, `flash_lite`, `flash` or `pro`; the Antigravity CLI takes no effort, so a rung
   there carries none, and a Claude Code alias there is refused. An `opencode` cell is `inherit` (the default) or `provider/model` with an optional `#variant`, such as `openrouter/qwen3-coder#high`; the variant is the only effort opencode takes, and a Claude Code alias or a bare model id there is refused. `inherit`, in a cell
   or as an entry's `model`, means your session's model: the agent call carries no model, and the
   agent runs on the session's. On Copilot, a call to one of Copilot's built-in agents, such as

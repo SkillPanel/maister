@@ -178,25 +178,25 @@ The `subagents` block holds maister's built-in values, written out so the team s
 # A run freezes this block when it starts, so an edit applies to the next run.
 subagents:
   tiers:                       # the ladder; a task group's planner tier picks a rung
-    light:    { claude: haiku,  copilot: claude-haiku-5.5,  codex: gpt-6-luna,    agy: flash_lite, opencode: inherit, effort: high }
-    standard: { claude: sonnet, copilot: claude-sonnet-5.5, codex: gpt-6.2-sol,   agy: flash,      opencode: inherit }
-    deep:     { claude: opus,   copilot: claude-opus-5.5,   codex: gpt-6.2-astra, agy: pro,        opencode: inherit, premium: true }  # Copilot bills it 15x
+    light:    { claude: haiku,  copilot: claude-haiku-5.5,  codex: gpt-6-luna,    agy: inherit,    opencode: inherit, effort: high }
+    standard: { claude: sonnet, copilot: claude-sonnet-5.5, codex: gpt-6.2-sol,   agy: inherit,    opencode: inherit }
+    deep:     { claude: opus,   copilot: claude-opus-5.5,   codex: gpt-6.2-astra, agy: inherit,    opencode: inherit, premium: true }  # Copilot bills it 15x
   agents:
     Explore: { tier: light }   # the codebase scouts maister starts
     project-analyzer: { tier: light }
     # the docs operator and the standards scans: standard on Copilot, your session's model on every other host
-    docs-operator: { tier: { claude: inherit, copilot: standard, codex: inherit, agy: inherit } }
-    standards-scanner: { tier: { claude: inherit, copilot: standard, codex: inherit, agy: inherit } }
+    docs-operator: { tier: { claude: inherit, copilot: standard, codex: inherit } }
+    standards-scanner: { tier: { claude: inherit, copilot: standard, codex: inherit } }
     task-classifier: { tier: light }
     test-suite-runner: { tier: light }
     html-companion-writer: { tier: light }
     question-reader: { tier: light }
-    # the reviewers: deep on Claude Code, Codex and agy, standard on Copilot, which bills its deep model 15x;
-    # your session's model on opencode
-    spec-conformance-review: { tier: { claude: deep, copilot: standard, codex: deep, agy: deep } }
-    code-risk-review: { tier: { claude: deep, copilot: standard, codex: deep, agy: deep } }
-    simplicity-review: { tier: { claude: deep, copilot: standard, codex: deep, agy: deep } }
-    spec-auditor: { tier: { claude: deep, copilot: standard, codex: deep, agy: deep } }
+    # the reviewers: deep on Claude Code and Codex, standard on Copilot, which bills its deep model 15x;
+    # your session's model on agy and opencode
+    spec-conformance-review: { tier: { claude: deep, copilot: standard, codex: deep } }
+    code-risk-review: { tier: { claude: deep, copilot: standard, codex: deep } }
+    simplicity-review: { tier: { claude: deep, copilot: standard, codex: deep } }
+    spec-auditor: { tier: { claude: deep, copilot: standard, codex: deep } }
     task-group-implementer:
       choose: by-plan-tier     # each task group on the cheapest model for its planner tier
       allowed: [light, standard, deep]
@@ -205,7 +205,6 @@ subagents:
         claude: deep
         copilot: standard      # Copilot bills its deep model 15x
         codex: deep
-        agy: deep
       # budget: { deep: 3 }    # cap the groups a run sends to a rung: a fourth deep group asks first
   workflows:                   # the verification fix loops' fixes run on your session's model
     development: { nodes: { verification: { agents: { task-group-implementer: { model: inherit } } } } }
@@ -218,7 +217,7 @@ subagents:
   # default: { tier: standard }  # every agent no entry names, here or in maister's own table
 # Copilot cells are model ids as /model lists them; Claude cells are haiku, sonnet, opus or fable;
 # Codex cells are model ids; agy cells are flash_lite, flash or pro; opencode cells are
-# provider/model, with an optional #variant, and every rung is inherit there until you set one;
+# provider/model, with an optional #variant; every agy and opencode rung is inherit until you set one;
 # inherit, in a cell or as an entry's model, is your session's model.
 # effort is low, medium, high, xhigh or max; inherit sends none. An entry's own effort beats its rung's.
 # agy and opencode take no effort: there a call carries the model alone.
