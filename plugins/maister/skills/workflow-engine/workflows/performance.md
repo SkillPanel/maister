@@ -397,8 +397,10 @@ suite ran the gate reads from `verification_context.suite_run` itself.
 **Re-run.** The gate's `fix-findings` sent the run back, and its note says what
 to fix first. Hand the note to the verifier word for word, as its `note`: the
 loop applies what it names as fixes the person chose, none asked about, a risky
-one included, then verifies the whole change again, with a fresh attempt's
-budget of re-checks. Ask again only what the note reopened or added; a finding
+one included, then re-checks the fix alone, the tests and the reviews it
+concerns over the fix diff, with a fresh attempt's budget of re-checks; a fix
+that is large or reaches beyond the files it was handed is verified in full
+instead. Ask again only what the note reopened or added; a finding
 the person accepted stays accepted unless the note reopens it. Say in the
 summary what the note's fixes changed.
 

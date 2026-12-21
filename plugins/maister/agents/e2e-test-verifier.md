@@ -34,7 +34,9 @@ Prove the implementation works from the user's perspective: turn the spec's user
 | `design_context_path` | Orchestrator (optional) | Path to `analysis/design-context/` when mockups are present. Triggers visual-fidelity comparison (Step 7) and writes `verification/visual-fidelity.md`. |
 | `browser_tools` | Orchestrator (optional) | Absolute path of the browser tools reference |
 | `import_command` | Orchestrator (optional) | The command that brings files into `verification/screenshots/`, to which one `--from=<path>` per file is added (screenshot collection below) |
-| `note` | Orchestrator (optional) | The person's note when the checkpoint after these checks sent them back: run the scenarios it names or adds first, then the whole set again, and write the reports again in place |
+| `report` | Orchestrator (optional) | Path to the verification report; after a fix, its Fix & Re-Verification History names the files the fix changed |
+| `after_fix` | Orchestrator (optional) | `true` when the run comes back after fixing what these checks found: re-run as *Re-running the checks* (step 2) says |
+| `note` | Orchestrator (optional) | The person's note when the checkpoint after these checks sent the run back: re-run as *Re-running the checks* (step 2) says, and write the reports again in place |
 
 **CRITICAL**: Always use `task_path` as the root for ALL file writes. Save report to `{task_path}/verification/e2e-verification-report.md`, screenshots to `{task_path}/verification/screenshots/` (mockup captures to `{task_path}/verification/screenshots/mockups/`), visual fidelity report to `{task_path}/verification/visual-fidelity.md` (when design_context_path provided). NEVER write to project-level directories.
 
@@ -90,6 +92,24 @@ Prove the implementation works from the user's perspective: turn the spec's user
 **Execution Order**: Start with happy paths (validates core functionality), then error handling (validates robustness), then edge cases (validates boundaries), finally integration (validates complete workflows)
 
 **Output**: Organized test plan with categorized scenarios
+
+#### Re-running the checks
+
+With `after_fix` or a `note`, an earlier run's report is at the save location: read it first,
+and re-run only what the change since it can have moved, never the whole set by default:
+
+- every scenario that failed, and every one that could not be staged (blocked);
+- every scenario the note names or adds;
+- after a fix, every scenario whose screens or code the fixed files touch — the files the
+  verification report's Fix & Re-Verification History lists as changed.
+
+Re-run the whole set only when the fixed files include shared code — a shared component, the
+routing, the data layer — that any scenario may pass through, or when the note asks for it;
+§8 then says so and names the shared files. A scenario not re-run keeps its earlier block in §4,
+with one line under its heading: `**Re-run**: not re-run — <why>` (it passed before, and nothing
+the fix changed reaches it). §3 counts the whole set, the carried results by their earlier status,
+so its arithmetic still holds; §8 lists the scenarios that ran again, each with its reason, and
+those carried. Nothing is left out silently.
 
 ---
 

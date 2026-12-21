@@ -69,12 +69,19 @@ stop. Do no review yourself.
 ## Where to start
 
 - `resume: fresh` — a full verification as cycle 1, or the next cycle number when the run's
-  `verification/` already holds briefs (`review-brief` picks the number). With a `note`, the
-  person asked at the gate for a fix before going on: first apply what the note names as a fix
-  pass of chosen fixes (§ *The fix pass*) — a person chose them, so a risky one is applied and
-  none is asked about — then run the full cycle, its cycle entry write setting
-  `reverify_count: 0`: the budget of automatic re-checks is counted per attempt, and this is a
-  new one.
+  `verification/` already holds briefs (`review-brief` picks the number). With a `note`, a later
+  checkpoint — this node's gate, or the browser checks after it — sent the run back to fix
+  something first: apply what the note names as a fix pass of chosen fixes (§ *The fix pass*) —
+  a person chose them, so a risky one is applied and none is asked about — then run a **late
+  re-check**, not a full cycle: a cycle whose brief is `review-brief --recheck=fix
+  --fix-scope=<every file the fix batches were handed>`, adding `--fixed-issues=<ids>` for the
+  numbered issues of `findings.json` the note names. It sends the tests and the reviews the
+  brief's `recheck.by_reviewer` names — spec conformance and code risk always, and the owner of
+  each numbered issue — over the fix diff alone. The brief comes back full when the fix is
+  large or reaches beyond its scope (`recheck_widened` says which), and a refused
+  `review-brief-no-previous` means no earlier cycle to measure from: either way run the full
+  cycle. Its cycle entry write sets `reverify_count: 0`: the budget of automatic re-checks is
+  counted per attempt, and this is a new one.
 - `resume: auto` — continue from the files. Read `verification_context` and
   `verification/findings.json`. When the recorded cycle has a verdict (`last_status` set) and
   `fixes: on`, go to the fix pass on those findings; otherwise run that cycle again from its
@@ -109,7 +116,10 @@ reviewers' shared contract is
    `implementation/work-log.md` exist. If one is missing, record a `failed` verdict whose report
    says which, and end.
 2. **The review brief.** `review-brief --state=<state>`, adding `--recheck=<tests-only|reviews>
-   --fixed-issues=<ids>` on a re-check. It prints the brief's path. A `warning: review-brief-…`
+   --fixed-issues=<ids>` on a re-check, or the late re-check's `--recheck=fix --fix-scope=<files>`
+   (§ *Where to start*). It prints the brief's path. A `warning: review-brief-recheck-widened`
+   line says the re-check became a full cycle and why; the brief's `recheck_widened` keeps it
+   for the report. A `warning: review-brief-…`
    line names a part it could not fill; the reviews fall back for that part alone.
    `warning: review-brief-snapshot-objects` says the repository refused the snapshot's objects and
    the brief names the run's folder holding them, `snapshot_objects`: a git command of yours that
@@ -160,7 +170,9 @@ reviewers' shared contract is
 
    On a re-check the brief's `recheck.by_reviewer` names, by findings-file stem, the issues each
    review answers: send only those reviews, with `mode: recheck` and their ids, and list only
-   them in `chosen`. Under `recheck: tests-only` no review is sent and this step writes nothing.
+   them in `chosen`. Under `recheck: fix` a review may be named with no ids: send it too, with
+   `mode: recheck`; it looks for defects in the fix diff alone. Under `recheck: tests-only` no
+   review is sent and this step writes nothing.
 7. **As each review returns**, record it done: one `verification_context.reviews` write with
    `done` holding every review returned so far, `chosen` unchanged. One write per return, never
    batched — the status line moves review by review. When the output its record names is missing,
@@ -219,7 +231,9 @@ reviewers' shared contract is
     screen; report-only, never part of the verdict), the overall assessment, the issues by their
     `findings.json` numbers, recommendations and the checklist. After any fix, a **Fix &
     Re-Verification History** section: each issue → fix → re-check outcome with its one-line
-    evidence. Re-check notes stay side files; they never replace the canonical report. A process an
+    evidence, and for each re-check cycle which tests and reviews ran and why, and the files the
+    fix changed (the brief's `fix.files`). A re-check that became a full cycle says so with the
+    reason its brief's `recheck_widened` gives; no review is left out without a line saying why. Re-check notes stay side files; they never replace the canonical report. A process an
     agent's reply named as started and not stopped is one line under Open Questions / Risks: what
     it runs, its pid and port, and which agent left it.
 12. **Cycle record write.** `verification_context` with `last_status` the verdict and
@@ -240,7 +254,9 @@ budget of two automatic re-checks, when to stop and hand a decision back, and th
   --record=fix-<cycle>-<n>:verification/fix-reports/fix-<cycle>-<n>.md,…`, one per batch — then
   send the batches to `maister:task-group-implementer` in one message, each prompt a fix brief, its
   `report_path` that output: the
-  issues by number with their evidence and suggested change, the files it may touch, the
+  issues by number with their evidence and suggested change (a fix a note names, by the note's
+  words and the evidence it points to), the files it may touch — their tests included, the scope a
+  late re-check names — the
   standards the code risk review checked against, and "fix these, run the affected tests, write your
   report to `report_path` before you hand back, and report each fix as `{finding, change}`". Their `model` and `effort` are what `node
   <plugin_root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model

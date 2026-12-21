@@ -26,7 +26,8 @@ From the node that invoked this skill, or the defaults:
   migration).
 - **`hold`** — finding categories the loop never fixes (migration: `data-integrity`).
 - **`note`** — the person's note, when the gate after the node sent the run back to fix
-  something first (development's `verification`); absent otherwise.
+  something first (development's `verification`); absent otherwise. The fix it names is
+  re-checked over its own diff, and in full only when it is large (the runner's § *Where to start*).
 
 **Standalone** (no `orchestrator-state.yml` at the task path): there is no run, so no runner and
 no state. Follow the runner's procedure here, in the main session, as its § *In the main session*
