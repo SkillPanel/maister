@@ -383,13 +383,12 @@ summary}`, with `skipped: true` on one a guard skipped, which never titles the p
 also its `sets` and `next`, a revise its `reruns`, `revision` and `suggestions`, a stop its
 `keeps` and `not_run`).
 
-`subject` is `{path, kind, key?}`: the one output the gate asks to approve, read off the declared
+`subject` is `{path, kind}`: the one output the gate asks to approve, read off the declared
 output keys of the nodes it closes, never off a file name. The definition's `display.subjects`
 names it first; otherwise the kinds decide, in precedence order — `delivery-scope` (key
 `delivery_scope`), `report` (`report`), `brief` (`brief`), `specification` (`spec`), `plan`
 (`plan`), `mockups` (`mockups`) — and the first a closing node declares with a literal path on
-disk is the subject. An entry of `display.subjects` whose artifact key is none of those is of kind `report`,
-the key in `key`. `path` is run-relative, in the form `review` uses, a folder ending in `/`. It leads
+disk is the subject. An entry of `display.subjects` whose artifact key is none of those is of kind `report`. `path` is run-relative, in the form `review` uses, a folder ending in `/`. It leads
 the review list; with a `display.subjects` pick, each other step of the stretch the gate needs
 directly keeps its first entry after it, so `brief-approval` names the brief, then the screens.
 Its step's headline is the *Done* line, and a reader meets an unknown kind with

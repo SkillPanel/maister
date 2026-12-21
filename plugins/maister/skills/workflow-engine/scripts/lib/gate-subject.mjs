@@ -15,7 +15,7 @@
  * `review` paths take, a folder ending in `/`. Nothing found is no key: absent
  * reads as "no subject named", and a reader falls back to its own reading of
  * the review list. A definition's own pick (`subjectByRef`) of a key with no
- * kind reads as a `report`, the key in `key`, so every kind is on the list.
+ * kind reads as a `report`, so every kind is on the list.
  *
  * One subject is found here and not named by the checkpoint: the folder a
  * gate's chosen sketches were drawn in (`chosenSketches` in `gate-brief.mjs`),
@@ -61,8 +61,8 @@ export function subjectOf({ ids, byId, runDir }) {
  * The subject a definition names for a gate, `ref` being `<node>.<artifact key>`
  * (`subjectRefOf`): `{path, kind, node}` when that node is one `ids` names and
  * its declared output is on disk, else null. The kind is the one `SUBJECT_KINDS`
- * gives the key. A key with no kind of its own reads as a `report`, the key
- * itself in `key`, so the kind is always one of the closed list a reader knows.
+ * gives the key. A key with no kind of its own reads as a `report`, so the
+ * kind is always one of the closed list a reader knows.
  */
 export function subjectByRef({ ref, ids, byId, runDir }) {
   if (typeof ref !== 'string') return null;
@@ -73,8 +73,7 @@ export function subjectByRef({ ref, ids, byId, runDir }) {
   if (!ids.includes(node)) return null;
   const found = placed(byId.get(node)?.outputs?.artifacts, key, runDir);
   if (found === null) return null;
-  const known = SUBJECT_KINDS.find(each => each.key === key);
-  return known ? { path: found, kind: known.kind, node } : { path: found, kind: 'report', key, node };
+  return { path: found, kind: SUBJECT_KINDS.find(each => each.key === key)?.kind ?? 'report', node };
 }
 
 /** The run-relative path of the output `key` of `declared` when it is a literal one on disk inside the run, else null. */

@@ -107,8 +107,8 @@ test('every built-in gate with a subject entry leads its review list and its Don
       assert.equal(checkpoint.subject?.path, expected, `${name}/${gate}: subject`);
       assert.ok(INTERFACE.checkpoint.subject_kinds.includes(checkpoint.subject.kind), `${name}/${gate}: kind ${checkpoint.subject.kind} is one the interface lists`);
       const known = SUBJECT_KINDS.find(each => each.key === key);
-      assert.deepEqual(checkpoint.subject, known ? { path: expected, kind: known.kind } : { path: expected, kind: 'report', key },
-        `${name}/${gate}: a key with no kind reads as a report and carries the key`);
+      assert.deepEqual(checkpoint.subject, { path: expected, kind: known ? known.kind : 'report' },
+        `${name}/${gate}: a key with no kind reads as a report, and the subject is its path and kind only`);
       const printed = verb(['gate-brief', `--state=${run.state}`, `--node=${gate}`, '--checkpoint']);
       assert.deepEqual(JSON.parse(printed.stdout).subject, checkpoint.subject, `${name}/${gate}: the request carries the checkpoint's subject`);
       assert.equal(checkpoint.review[0].path, expected, `${name}/${gate}: review list opens on the subject`);

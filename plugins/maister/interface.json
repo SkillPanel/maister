@@ -1409,10 +1409,6 @@
         },
         "subject": {
           "keys": {
-            "key": {
-              "required": false,
-              "type": "string"
-            },
             "kind": {
               "required": true,
               "type": "string"
@@ -3405,7 +3401,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.13",
+  "interface_version": "3.12",
   "mcp": {
     "servers": [],
     "tools": [

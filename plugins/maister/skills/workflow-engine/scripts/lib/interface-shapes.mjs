@@ -338,15 +338,10 @@ export function canonicalKeys(object) {
   return { value, renamed };
 }
 
-/**
- * A gate's subject: the one output the gate asks to approve. Its kinds are
- * `SUBJECT_KINDS`; `key` is the output key a definition's pick names when that
- * key has no kind of its own, the subject then of kind `report`.
- */
+/** A gate's subject: the one output the gate asks to approve. Its kinds are `SUBJECT_KINDS`. */
 export const CHECKPOINT_SUBJECT = {
   path: text,
   kind: text,
-  key: optionalText,
 };
 
 /** One risk of a gate checkpoint: what could go wrong, the change that would resolve it, and the step that recorded it. */

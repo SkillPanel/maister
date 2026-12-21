@@ -65,12 +65,13 @@ test('subject: a gate whose stretch declares no subject key takes the document i
   });
   onDisk(run, 'analysis/gap-analysis.md');
   const checkpoint = gateBrief(run, 'gap-approval', '--checkpoint');
-  assert.deepEqual(checkpoint.subject, { path: 'analysis/gap-analysis.md', kind: 'report', key: 'gap' },
-    'the entry under display.subjects names it; its key has no kind, so it reads as a report and carries the key');
+  assert.deepEqual(checkpoint.subject, { path: 'analysis/gap-analysis.md', kind: 'report' },
+    'the entry under display.subjects names it; its key has no kind, so it reads as a report');
+  assert.equal(Object.hasOwn(checkpoint.subject, 'key'), false, 'no key field reaches the checkpoint');
   assert.deepEqual(gateBrief(run, 'gap-approval', '--request').context.checkpoint.subject, checkpoint.subject);
 });
 
-test('subject: a pick of a key with no kind reads as a report with the key; a pick of a known key has no key field', t => {
+test('subject: a pick of a key with no kind reads as a report; a pick of a known key takes its kind', t => {
   const run = scratch(t);
   onDisk(run, 'analysis/gap-analysis.md');
   onDisk(run, 'implementation/spec.md');
@@ -80,7 +81,7 @@ test('subject: a pick of a key with no kind reads as a report with the key; a pi
   ]);
   const ids = ['gap-analysis', 'specification'];
   assert.deepEqual(subjectByRef({ ref: 'gap-analysis.gap', ids, byId, runDir: run.dir }),
-    { path: 'analysis/gap-analysis.md', kind: 'report', key: 'gap', node: 'gap-analysis' });
+    { path: 'analysis/gap-analysis.md', kind: 'report', node: 'gap-analysis' });
   assert.deepEqual(subjectByRef({ ref: 'specification.spec', ids, byId, runDir: run.dir }),
     { path: 'implementation/spec.md', kind: 'specification', node: 'specification' });
 });

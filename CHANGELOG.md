@@ -29,15 +29,14 @@ in flight.
   again".
 - **A requirement id with several letter groups, such as R-MED-1, is accepted by the plan check.**
 - **Mockup pages and the dashboard no longer ask the browser for a missing icon.**
-- **For drivers: interface 3.13.** A definition's `display` block may hold `option_outcomes` (a
+- **For drivers: interface 3.12.** A definition's `display` block may hold `option_outcomes` (a
   sentence per option of what the answer leads to, carried as each checkpoint option's `outcome`),
   `opening_checkpoints` (the headline and reason of a checkpoint asked before anything runs) and
   `subjects` (the document a checkpoint asks to approve). A gate checkpoint may carry
   `more_artifacts`, files the request's `context.artifacts` lists after the review list, such as the
   delivery scope at the product brief checkpoint. A checkpoint's `subject` that `subjects` picks
-  by an output key with no kind of its own reads `kind: report`, the key in its new `key` field,
-  so every subject's kind is one of `subject_kinds`. The driven one-line summary is the closing
-  text alone. Keys added only.
+  by an output key with no kind of its own reads `kind: report`, so every subject's kind is one of
+  `subject_kinds`. The driven one-line summary is the closing text alone. Keys added only.
 - **A run started without a title is refused at its first write.** The engine says to send the task's
   title and description, and writes nothing, instead of starting a run a driver cannot list.
 - **An open product choice is asked before anything recommends approval.** A checkpoint offers each
