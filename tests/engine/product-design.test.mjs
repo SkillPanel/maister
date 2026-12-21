@@ -1001,6 +1001,14 @@ test('brief-approval: its labels and header, the review naming the brief it appr
   // things the question asks to approve within the cap of three.
   assert.match(review, /^Review: \S*outputs\/product-brief\.md, \S*analysis\/mockups\/, /);
   assert.equal(checkpointOf(run, 'brief-approval').subject.path, 'outputs/product-brief.md');
+  // A driver still reads the delivery scope the brief step wrote from the
+  // request's artifacts, though the Review line has no room left for it.
+  assert.doesNotMatch(review, /delivery-scope\.yml/);
+  const request = verb(['gate-brief', `--state=${run.state}`, '--node=brief-approval', '--request']);
+  assert.equal(request.code, 0, request.stderr);
+  const { artifacts } = JSON.parse(request.stdout).context;
+  assert.deepEqual(artifacts.slice(0, 2), ['outputs/product-brief.md', 'analysis/mockups/']);
+  assert.ok(artifacts.includes('outputs/delivery-scope.yml'), artifacts.join(', '));
 
   const result = revise(run, 'brief-approval', 'change-brief', 'Tighten the scope section');
   assert.equal(result.code, 0, result.stderr);

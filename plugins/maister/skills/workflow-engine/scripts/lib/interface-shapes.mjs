@@ -436,6 +436,9 @@ export const CHECKPOINT_KEYS = {
     next: { type: 'object|null', required: true },
     subject: { type: 'object', required: false, keys: CHECKPOINT_SUBJECT },
     review: { type: 'array', required: true },
+    // The files a request carries after the review list's: the subject the
+    // engine's own rule names when the definition picked another.
+    more_artifacts: paths(false),
     closed: { type: 'array', required: true },
     fixes: { type: 'array', required: true },
     held: { type: 'array', required: false },

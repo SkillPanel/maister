@@ -2391,7 +2391,8 @@ function typedReading(directions, gate) {
  * The gate request a driver suspends on, whole: the question is the ask; the
  * options carry their labels, what each does, the recommendation and a revise's
  * suggestions; `context.summary` is the one-line form older readers take and
- * must keep getting; `context.artifacts` the files to review; and
+ * must keep getting; `context.artifacts` the files to review, then the
+ * checkpoint's `more_artifacts`; and
  * `context.checkpoint` the object itself, kept with the request so the gate's
  * history shows what was asked. `evidence`, when the checkpoint names any, repeats the files its
  * recommendation rests on, and `gate_kind`, when the definition declares one,
@@ -2417,7 +2418,7 @@ export function requestOf(checkpoint, summary, reask = null, said = {}) {
     ...(said.choices?.length ? { choices: said.choices } : {}),
     context: {
       summary,
-      artifacts: (checkpoint.review ?? []).map(each => each.path),
+      artifacts: [...(checkpoint.review ?? []).map(each => each.path), ...(checkpoint.more_artifacts ?? [])],
       checkpoint,
     },
     options: ordered(checkpoint).map(option => ({

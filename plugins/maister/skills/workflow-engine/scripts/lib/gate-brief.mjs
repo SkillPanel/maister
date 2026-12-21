@@ -2496,6 +2496,11 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
   const reviewed = reviewFiles(doc, runDir, ids, byId, drawn, subject);
   const relative = file => path.relative(runDir, file).split(path.sep).join('/');
   const review = reviewed.map(each => ({ path: `${relative(each.file)}${each.folder ? '/' : ''}`, label: each.label, html: each.html ? relative(each.html) : null, role: each.role }));
+  // A subject the definition picked over the engine's own rule leaves the
+  // rule's subject, such as a delivery scope beside a brief, off a review list
+  // the picked steps fill: a driver still reads it among the request's files.
+  const ruled = subject?.node === undefined ? null : subjectOf({ ids, byId, runDir });
+  const more = ruled === null || review.some(each => each.path === ruled.path) ? [] : [ruled.path];
 
   // Fixed, decided and open: the fixes in the order they were made, the rest
   // grouped by who settled them and by what they are.
@@ -2719,6 +2724,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     next,
     ...subjectKey(subject === null ? null : { path: subject.path, kind: subject.kind }),
     review,
+    ...(more.length ? { more_artifacts: more } : {}),
     closed: unreported ? [] : closing.entries.map(entry => ({ node: entry.id, title: title(entry.id), headline: entry.skipped ? null : entryHeadline(entry) || null, summary: entry.summary, ...(entry.stories?.length ? { stories: entry.stories } : {}), ...(entry.skipped ? { skipped: true } : {}) })),
     fixes,
     ...(held.length ? { held } : {}),

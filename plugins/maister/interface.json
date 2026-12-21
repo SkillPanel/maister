@@ -1160,6 +1160,13 @@
             "question"
           ]
         },
+        "more_artifacts": {
+          "items": {
+            "type": "string"
+          },
+          "required": false,
+          "type": "array"
+        },
         "next": {
           "required": true,
           "type": "object|null"
@@ -3394,7 +3401,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.11",
+  "interface_version": "3.12",
   "mcp": {
     "servers": [],
     "tools": [
