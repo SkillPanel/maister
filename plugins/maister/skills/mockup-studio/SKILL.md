@@ -18,7 +18,7 @@ sketch, the version stylesheet and a file per screen; for a prototype, `vNNN/pro
 gallery, write every manifest and index, refresh the flat view, and write the shell that lists every version with its data. Every shape a script writes is
 in `<plugin root>/skills/mockup-studio/references/turn-contract.md` § *Layout*, § *The input file*, § *The written scope* and § *The files a turn writes*.
 
-The skill runs in the main agent: it dispatches the ASCII agent and, to refresh a stale grounding
+The skill runs in the main agent: it dispatches the ASCII agent and, to build a missing grounding
 pack, the pack builders, and its look pass drives whatever browser tool the session has. So does `finish`, which opens the gallery (step 6): no subagent runs
 it, and the ASCII agent only writes its document.
 
@@ -114,24 +114,17 @@ does next. A caller's step closes after it, never between the two.
      or the turn looks like: a project with little or no UI yet, a sketch, a small scope or a
      throwaway comparison is no reason to skip the build. The pack then holds what the codebase
      offers, however little, and a reference page for each existing screen the turn changes.
-   - `stale`, with `existing.stale` true: the pack is stale for a screen this turn changes, so it
-     is refreshed for those screens before anything is drawn, as `references/grounding-pack.md`
-     § *Refreshing the pack* says, with the same `--existing`, `--narrow` and no question: only
-     the stale pages of those screens are drawn again, after the frame and its `ground-frame`
-     check when a frame source changed. A turn never draws every page for a frame change: a page
-     it does not draw stays marked stale for a later `--ground`. A plan that is `full` for another
-     reason (an older schema, an unfinished build) is said in one line before it starts:
-     "Redrawing the whole grounding pack (<why>): <pages> reference pages with <agents> drawing
-     agents." Then run `ground-status` again and use the pack it reports. The note is "Refreshed
-     the grounding pack at `<path>` for <the screens> (<the changed sources>); commit it so later
-     turns and machines reuse it." A session that cannot dispatch an agent never refreshes in its
-     own place: it takes the next row, and draws each existing screen a changed source backs as
-     `reference-missing` (step 4).
-   - `stale` in any other way: use it as it is, record it stale, and add the note "The grounding
-     pack is stale (<reasons>); run /maister:mockup-studio --ground to refresh it." Only the case
-     above draws a recorded page again.
+   - `stale`: use it as it is and record it stale. A turn never refreshes the pack: a source's
+     bytes change far more often than what a page shows, and only `--ground` checks which of its
+     changes show before it draws a page again. When `existing.stale_pages` names pages, the screens
+     the turn changes are drawn on them as they were sealed, and the note is "Drew on stale
+     reference pages: <their titles>; run /maister:mockup-studio --ground to check and refresh
+     them.", with "<n> other reference pages are stale too." after it when the pack has stale
+     pages the turn did not draw on. When the turn drew on no stale page, the note is "The
+     grounding pack is stale (<reasons>); run /maister:mockup-studio --ground to check and
+     refresh it."
    - `fresh` (also with `schema-newer` alone): use it.
-   - Building or refreshing was tried and failed, or `grounding-malformed`: draw from the codebase
+   - Building was tried and failed, or `grounding-malformed`: draw from the codebase
      alone, with the degraded code `grounding-unavailable` and a null digest; for a malformed
      pack, the note says to run `--ground`.
      A turn that did not try to build a missing pack never records
@@ -148,8 +141,11 @@ does next. A caller's step closes after it, never between the two.
    find the files that produce it in the project and add its page to the pack, as
    `references/grounding-pack.md` § *Adding one reference* says, under a slug made from its name.
    The note is "Added the reference `<slug>` to the grounding pack; commit it." A `source-changed`
-   refusal means the pack is stale for the screen after all: refresh as above, once. A screen
-   that cannot be found in the project, cannot be harvested, or whose page the pack still refuses
+   refusal means a source of that page is already recorded and has changed since the seal: delete
+   the page written for the screen and the pack's `.reference.json`, draw the screen from its source files as `reference-missing`,
+   and add the note "Drew <the screen> without a reference page: a source it shares with the pack
+   changed since the seal; run /maister:mockup-studio --ground, then add the page on a later
+   turn." A screen that cannot be found in the project, cannot be harvested, or whose page the pack still refuses
    gets no page and is `reference-missing`. A missing page is never a reason to draw a screen from
    its name alone. The digest the turn records is the pack's last: the one `ground-add` printed,
    when it added a page.
@@ -428,8 +424,9 @@ does next. A caller's step closes after it, never between the two.
    with its references when only some were.
 6. **Publish.** `turn.mjs finish --task-path=<task_path> --subdir=<output_subdir> --version=<vNNN>`,
    with `--index=analysis/design-context/INDEX.md` when `emit_index_rows` is true,
-   `--record=<record>` when `record` is set and `--pack=<project root>/<grounding>` when the turn
-   uses a pack. It publishes the version, refreshes the flat view, writes the shell and its data,
+   `--record=<record>` when `record` is set and `--pack=<project root>/<grounding>` with
+   `--root=<project root>` when the turn uses a pack. A changed screen drawn on a stale reference
+   page records `base_stale`, and the gallery names that page in the screen's notes. It publishes the version, refreshes the flat view, writes the shell and its data,
    `viewer-data.js` and `index.html`, in the folder's root, for every format; a preview writes
    neither. It then writes the rows and the record, and prints the turn result with a `values` block.
    Publishing an HTML version, it also prints `pictures.due`, the pictures the version declares:
@@ -537,7 +534,7 @@ waits. The codes are a closed set:
 | `render-failed` | any other `frames.mjs` refusal | as above |
 | `grounding-unavailable` | no usable pack, and building one was tried and failed | pages drawn from the codebase alone; a null grounding digest |
 | `incomplete` | not every screen the note asked for could be drawn | the screens that were drawn |
-| `reference-missing` | a screen changes an existing screen and was drawn without a current reference of it: the screen could not be found or harvested, or the pack was stale for it and could not be rebuilt | the screen as drawn, with `existing` and no `base`; the notes name it, and the notes panel of the shell says it is not from the current screen |
+| `reference-missing` | a screen changes an existing screen and was drawn without a current reference of it: the screen could not be found or harvested, or its page could not be added to a pack whose shared source changed since the seal | the screen as drawn, with `existing` and no `base`; the notes name it, and the notes panel of the shell says it is not from the current screen |
 
 ### The no-Node path
 
@@ -575,7 +572,7 @@ unavailable, so the folder's shell was not refreshed and does not list `<version
 | `--turn "<note>" --task=<dir>`, `<dir>` any other workflow's task directory (development, product-design, quick-design's `design/`) | An inline turn on `<dir>/<--subdir, or analysis/mockups>/`, whether or not a version exists there (none means `v001`), with `fidelity` passed only when `--fidelity` is given. No run state, no dashboard, no `turn-result.json`, no INDEX rows: the turn belongs to that workflow's own record |
 | `--turn "<note>"` from inside a task directory whose `<subdir>/versions/index.json` exists | The same as `--task=<that directory>`: a recorded turn N+1 for a `mockup-studio` record folder, an inline turn for any other |
 | `/maister:mockup-studio "<text>"` | Read as `--turn "<text>"` |
-| `/maister:mockup-studio --ground` | Makes sure the grounding pack has current references: it draws again only the pages whose sources changed, adds the ones that are missing, and leaves every fresh page as it was sealed; nothing to draw is its whole close. It redraws the whole pack only with `--all`, or when the tokens or the shell changed, the frame drawn again differs from the sealed one and the person chose every page, and names the pages and agents before it starts. Flags: `--screens=<names>`, these references only; `--all`, everything, or with `--screens` those pages even when fresh; `--yes`, never ask, and draw only the pages whose own files changed: when the tokens or the shell changed, the other pages are marked stale and the close counts them. Follow `references/grounding-pack.md` § *The ground entry*, which holds the one question. The drawing runs in fresh agents, at most four at once: dispatch the `maister:grounding-pack-builder` agent with the Task tool, with the model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:grounding-pack-builder --host=claude` prints, in the foreground as step 4 dispatches a drawer, and a prompt that carries only the inputs that agent names — nothing this session saw of the old pack. This session neither reads nor writes the pack's files itself, and touches no task folder. A workflow step or a driver that runs it passes `--yes`, takes the close as its result and handles the commit itself |
+| `/maister:mockup-studio --ground` | Makes sure the grounding pack has current references: it draws again only the pages whose sources changed, adds the ones that are missing, and leaves every fresh page as it was sealed; nothing to draw is its whole close. It redraws the whole pack only with `--all`, or when the tokens or the shell changed, the frame drawn again differs from the sealed one and the person chose every page, and names the pages and agents before it starts. Flags: `--screens=<names>`, these references only; `--all`, everything, or with `--screens` those pages even when fresh; `--yes`, never ask, and draw only the pages whose own files changed: when the tokens or the shell changed, the other pages are marked stale and the close counts them. Follow `references/grounding-pack.md` § *The ground entry*, which holds the one question. Before it plans, it checks the stale pages: `turn.mjs ground-diff` writes the change of each one's sources, fresh agents answer whether that change could show on the page — dispatch the `maister:grounding-change-checker` agent with the Task tool, one per group `ground-diff` prints and at most four at once, with the model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:grounding-change-checker --host=claude` prints, in the foreground — and `turn.mjs ground-reseal` takes the pages whose change does not show as current again, with no redraw; `--all` skips the check, and a session that cannot dispatch an agent skips it too. The drawing runs in fresh agents, at most four at once: dispatch the `maister:grounding-pack-builder` agent with the Task tool, with the model and effort `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=maister:grounding-pack-builder --host=claude` prints, in the foreground as step 4 dispatches a drawer, and a prompt that carries only the inputs that agent names — nothing this session saw of the old pack. This session neither reads nor writes the pack's files itself, and touches no task folder. A workflow step or a driver that runs it passes `--yes`, takes the close as its result and handles the commit itself |
 | `/maister:mockup-studio --capture` | Runs the pictures step (step 7) for one published HTML version, with flags `--task=<dir>`, `--subdir=<rel>`, `--version=<vNNN>` (default: the latest), `--screens=<slug>,<slug>` and `--retake` (with `--screens`, to take the named pictures again whether or not their files are there): the plan call, each picture taken with the session's browser tool, the check call, then the pictures lines of the closing words as its close. It changes no page and no manifest |
 | `/maister:mockup-studio --shell` | Runs the `shell` verb, `turn.mjs shell --task-path=<dir> --subdir=<rel>`, on a folder a turn has published into, with flags `--task=<dir>` and `--subdir=<rel>`: it writes the folder's `viewer-data.js` and `index.html` and no other file, which gives a folder of older versions its shell. The close is "Wrote the shell for `<folder>`: open `<folder>/<subdir>/index.html`." |
 | `/maister:mockup-studio --view` | Starts the local server for the folder, or reuses the one running for it (`references/visual-companion.md`), with flags `--task=<dir>`, `--subdir=<rel>` and `--stop`, and closes with its address; with `--stop`, ends it. The close is "The mockups of `<folder>` are served at `<url>`. The server ends by itself when idle; stop it with `/maister:mockup-studio --view --stop --task=<folder>`." When the folder holds no `index.html` it adds "This folder has no shell yet, so the address opens its latest version; run `/maister:mockup-studio --shell --task=<folder>` to add it." The close of `--view --stop` is "Stopped the local server for `<folder>`." or "No local server was running for `<folder>`." `--view` writes nothing but the server's own pid file |
@@ -607,7 +604,7 @@ pack is never repeated without that check: the person may have committed it sinc
   the slug from the note.
 - The legacy `.maister/tasks/mockups/` is a folder run readers skip. Nothing new is written there.
 - The skill writes nothing outside the target folder, the INDEX file (`emit_index_rows`), the
-  grounding pack (when a turn builds it, refreshes it or adds a reference to it, or `--ground`) and, in node mode with `record` set,
+  grounding pack (when a turn builds it or adds a reference to it, or `--ground`) and, in node mode with `record` set,
   `turn-result.json` in the run folder. A browser tool's snapshots, logs and look-only
   screenshots from the look pass go to the scratch directory `scratch-dir` makes, which git
   ignores, never elsewhere in the project.
@@ -662,6 +659,6 @@ Print a section of these with `node <plugin root>/skills/workflow-engine/scripts
 |---|---|---|---|
 | `drawing.md` | Step 4, an HTML sketch | *What style.css holds*, *The order of writing* | The version stylesheet and the files of an HTML sketch, and the order they are written in |
 | `turn-contract.md` | Steps 3–4; the no-Node path; a refusal | *The input file*, *The written scope*; *Layout*, *The files a turn writes*; *Refusals* § the code | The folder layout, `.turn.json`, the written scope's grammar and check, every file's keys, one refusal table with recoveries |
-| `grounding-pack.md` | Step 2; `--ground` | *The per-turn read*; on `missing`, *What the pack holds*, *What to harvest*, *Building afresh* and *Sealing*; for a pack stale for the turn's screens and for `--ground`, *Refreshing the pack*; for an existing screen with no reference, *What to harvest* and *Adding one reference* | What the pack holds, how it is built and sealed, how one reference is added, the per-turn read |
+| `grounding-pack.md` | Step 2; `--ground` | *The per-turn read*; on `missing`, *What the pack holds*, *What to harvest*, *Building afresh* and *Sealing*; for `--ground`, *The ground entry* and *Refreshing the pack*; for an existing screen with no reference, *What to harvest* and *Adding one reference* | What the pack holds, how it is built and sealed, how one reference is added, the per-turn read |
 | `prototype-page.md` | Step 4, prototype fidelity | *What the page is*, *The two scripts*, *How the stills are made* | The prototype page contract and how its scenes become screens |
 | `visual-companion.md` | Step 5 or 7, when `file://` is not available; `--view` | *Starting and stopping*; *A viewer left behind* on a refusal | The read-only local server: who starts it, start, stop, reuse |

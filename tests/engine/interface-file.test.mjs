@@ -677,6 +677,7 @@ test('the file is at interface version 3.13, the gate checkpoint\'s grants remov
   assert.deepEqual(INTERFACE.state.verification_suite.runs, ['passed', 'failed', 'skipped', 'scoped_by_rule', 'not_run'], 'a run the project\'s rule scoped is a suite result of its own');
   assert.deepEqual(Object.keys(INTERFACE.state.verification_suite.rule.keys), ['file', 'rule'], 'beside it, the rule\'s file and text');
   assert.ok(INTERFACE.agents.includes('mockup-screen-drawer'), 'the agents list names the mockup drawing agent');
+  assert.ok(INTERFACE.agents.includes('grounding-change-checker'), 'the agents list names the agent that checks whether a stale reference page shows its sources\' change');
   for (const [verb, code] of [['review-brief', 'review-brief-git-unavailable'], ['move-base', 'move-base-git-unavailable'], ['update-branch-result', 'update-branch-result-git-unavailable']]) {
     assert.ok(INTERFACE.engine.verbs[verb].refusals.includes(code), `${verb} refuses a git that could not be started as ${code}`);
   }
@@ -700,7 +701,11 @@ test('the file is at interface version 3.13, the gate checkpoint\'s grants remov
   assert.equal(INTERFACE.mockup_studio.grounding.keys.references.required, false, 'a pack sealed before references were recorded still reads');
   assert.equal(INTERFACE.mockup_studio.grounding.schema_version, 1, 'the additions raise no schema version');
   assert.equal(INTERFACE.mockup_studio.grounding.keys.last_build.required, false, 'a pack records what its last seal drew, and one sealed before still reads');
-  assert.deepEqual(Object.keys(INTERFACE.mockup_studio.grounding.keys.last_build.keys).sort(), ['added', 'at', 'dropped', 'frame', 'frame_compared', 'kept', 'kind', 'left_stale', 'redrawn', 'strings', 'why']);
+  assert.deepEqual(Object.keys(INTERFACE.mockup_studio.grounding.keys.last_build.keys).sort(), ['added', 'at', 'dropped', 'frame', 'frame_compared', 'kept', 'kind', 'left_stale', 'redrawn', 'resealed', 'strings', 'why']);
+  assert.ok(INTERFACE.mockup_studio.grounding.keys.last_build.keys.kind.values.includes('reseal'), 'a re-seal with no redraw is a build record of its own');
+  assert.equal(INTERFACE.mockup_studio.grounding.keys.last_build.keys.resealed.required, false, 'a pack sealed before re-seals existed still reads');
+  assert.deepEqual(INTERFACE.mockup_studio.verbs['ground-diff'].flags, ['pack', 'root', 'existing'], 'ground-diff takes the diffs of the stale pages, scoped like ground-status');
+  assert.deepEqual(Object.keys(INTERFACE.mockup_studio.verbs['ground-reseal'].refusals).sort(), ['check-answers-malformed', 'check-file-missing', 'diff-outdated', 'pack-unsealed'], 'ground-reseal refuses answers it cannot trust');
   assert.equal(INTERFACE.mockup_studio.grounding.keys.last_build.keys.redrawn.items.keys.sources.required, false, 'a redrawn page names its changed files, and a pack sealed before still reads');
   const status = INTERFACE.mockup_studio.verbs['ground-status'];
   assert.deepEqual(status.switches, ['all'], 'ground-status takes --all');

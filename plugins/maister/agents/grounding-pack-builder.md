@@ -1,6 +1,6 @@
 ---
 name: grounding-pack-builder
-description: Draws one part of a project's mockup-studio grounding pack, its frame or one group of reference pages, in a session that never saw the old pages. Dispatched by the studio's --ground and by a mockup turn whose pack is stale for a screen it changes, never chosen for a task on its own.
+description: Draws one part of a project's mockup-studio grounding pack, its frame or one group of reference pages, in a session that never saw the old pages. Dispatched by the studio's --ground, and by a mockup turn only to build a pack the project lacks, never chosen for a task on its own.
 color: cyan
 ---
 

@@ -70,6 +70,7 @@ function readData(where) {
   vm.runInNewContext(text, sandbox);
   const data = JSON.parse(JSON.stringify(sandbox.window.MAISTER_MOCKUPS));
   assert.deepEqual(departures(data, { type: 'object', keys: VIEWER_DATA }, 'data'), [], 'the declared shape');
+  assert.equal(data.ground_command, '/maister:mockup-studio --ground', 'how a person types --ground on this host');
   return data;
 }
 

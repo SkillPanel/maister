@@ -322,13 +322,14 @@ test('status matches the existing screens a turn names by name, slug, title or s
     unmatched: ['Billing'],
     stale: false,
     sources: [],
+    stale_pages: [],
   });
   assert.deepEqual(existing(where, 'The outcome page').existing.matched, [{ name: 'The outcome page', reference: 'outcome-page' }]);
 
   const none = project(t);
   const { plan: named, ...missing } = existing(none, 'New outcome');
   const { plan: _plan, ...bare } = ground(none, 'ground-status').json;
-  assert.deepEqual(missing, { ...bare, existing: { matched: [], unmatched: ['New outcome'], stale: false, sources: [] } });
+  assert.deepEqual(missing, { ...bare, existing: { matched: [], unmatched: ['New outcome'], stale: false, sources: [], stale_pages: [] } });
   assert.deepEqual(named.add, [{ name: 'New outcome', why: 'missing' }], 'a first build draws the named screen too');
 });
 
@@ -342,10 +343,12 @@ test('a stale pack is stale for a turn only when a changed source backs a screen
     assert.deepEqual(mine.existing.stale, true);
     assert.deepEqual(mine.existing.sources, ['src/outcomes/new.html']);
     assert.deepEqual(mine.references.map(each => each.stale), [true, false]);
+    assert.deepEqual(mine.existing.stale_pages, ['new-outcome'], 'the stale page the turn draws on is named');
+    assert.deepEqual(existing(where, 'New outcome,Outcome page,src/outcomes/new.html').existing.stale_pages, ['new-outcome'], 'each stale page once, a fresh one never');
 
     const other = existing(where, 'Outcome page');
     assert.equal(other.status, 'stale', 'the pack is stale all the same');
-    assert.deepEqual(other.existing, { matched: [{ name: 'Outcome page', reference: 'outcome-page' }], unmatched: [], stale: false, sources: [] });
+    assert.deepEqual(other.existing, { matched: [{ name: 'Outcome page', reference: 'outcome-page' }], unmatched: [], stale: false, sources: [], stale_pages: [] });
     assert.equal(existing(where, 'Billing').existing.stale, false, 'a screen the pack has no reference for is not backed by another screen\'s source');
   });
 
@@ -356,6 +359,7 @@ test('a stale pack is stale for a turn only when a changed source backs a screen
       const asked = existing(where, name);
       assert.deepEqual(asked.reasons, ['source-gone']);
       assert.deepEqual([asked.existing.stale, asked.existing.sources], [true, ['src/outcomes/field.html']], name);
+      assert.equal(asked.existing.stale_pages.length, 1, name);
     }
   });
 
@@ -376,7 +380,7 @@ test('a stale pack is stale for a turn only when a changed source backs a screen
   await t.test('a turn that changes no existing screen is never the reason to rebuild, and an older schema always is', () => {
     const where = screens(t);
     where.file('src/layout.html', '<header>App, renamed</header>\n');
-    assert.deepEqual(existing(where, ' , ').existing, { matched: [], unmatched: [], stale: false, sources: [] });
+    assert.deepEqual(existing(where, ' , ').existing, { matched: [], unmatched: [], stale: false, sources: [], stale_pages: [] });
     const old = screens(t);
     fs.writeFileSync(path.join(old.pack, 'grounding.json'), JSON.stringify({ ...old.grounding(), schema_version: 0 }));
     assert.equal(existing(old, 'New outcome').existing.stale, true);
@@ -471,7 +475,7 @@ test('ground-add refuses what it cannot add, writes nothing and keeps its input'
   await t.test('a source that is not there, and one the pack records with other content', () => {
     refused(add(where, { ...BILLING, sources: ['src/nope.html'] }), 'source-missing');
     where.file('src/outcomes/field.html', '<input required>\n');
-    refused(add(where, { ...BILLING, sources: ['src/billing.html', 'src/outcomes/field.html'] }), 'source-changed', /refresh the pack/);
+    refused(add(where, { ...BILLING, sources: ['src/billing.html', 'src/outcomes/field.html'] }), 'source-changed', /drawn without its reference this turn: run \/maister:mockup-studio --ground, which checks or redraws the pack/);
     where.file('src/outcomes/field.html', '<input>\n');
   });
 

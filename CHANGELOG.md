@@ -21,6 +21,20 @@ in flight.
   outcome is the `problem` step's `with_spec` value. The definition's new `problem_approved` input
   skips `problem-approval`, which is then recorded skipped and never requested. `direction-approval`
   offers `correct-scope` (a revise that re-runs from the intake).
+- **A mockup turn no longer refreshes a stale grounding pack.** It draws on the reference pages as
+  they were sealed, records the pack stale, and names the stale pages it drew on in its notes and in
+  each such screen's notes panel in the shell, with a count of the others; run
+  `/maister:mockup-studio --ground` to check and refresh them. A missing pack is still built, and a
+  missing page still added.
+- **`--ground` checks each stale page before it redraws it.** A small, fast agent reads the page beside
+  the change to its files since the pack was sealed; a page whose change cannot show on it (logic,
+  tests, comments, types) is taken as current again with no redraw, and the closing line names it as
+  re-sealed. A page whose sealed content git no longer holds is drawn again as before, and `--all`
+  skips the check.
+- **For drivers: interface 3.13.** Two mockup-studio verbs, `ground-diff` and `ground-reseal`, with
+  their refusals; `last_build` may be of the kind `reseal` and carry `resealed`; `ground-status`'s
+  `existing` may carry `stale_pages`; a manifest screen may carry `base_stale`; `finish` takes
+  `--root`. Keys added only.
 - **Each answer at a checkpoint says what it leads to.** An option no longer names the next step's
   title ("Runs handoff next."); it says what the answer does for you, such as "Sends the
   specification back with your note, then asks you again."
