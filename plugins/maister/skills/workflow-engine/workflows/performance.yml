@@ -132,6 +132,33 @@ display:
     implementation-approval: code-approval
     verification-approval:   verification-approval
 
+  # What each continue or revise option does, said in one sentence the
+  # checkpoint prints under the option; a stop reads "Ends the run here."
+  option_outcomes:
+    bottleneck-approval:
+      continue-to-specification: "Accepts the bottlenecks as found; the run goes on to write down what to change."
+      revise-analysis: "Sends the bottleneck findings back with your note, then asks you again."
+    specification-approval:
+      continue-to-planning: "Approves what will change; the run goes on to plan the work in steps."
+      revise-specification: "Sends the specification back with your note, then asks you again."
+    planning-approval:
+      continue-to-implementation: "Approves the plan; the run goes on to make the change, step by step."
+      revise-plan: "Sends the plan back with your note, then asks you again."
+    implementation-approval:
+      continue-to-verification-options: "Accepts the change as made; you then choose how it is checked."
+      revise-implementation: "Sends the change back with your note to be reworked, then asks you again."
+    verification-approval:
+      continue-to-finalization: "Accepts these results; the run goes on to its final summary."
+      fix-findings: "Sends the findings back with your note to be fixed and checked again, then asks you again."
+
+  # The step and artifact key a checkpoint leads its review list with, per gate.
+  subjects:
+    bottleneck-approval: bottleneck-analysis.performance_analysis
+    specification-approval: specification.spec
+    planning-approval: planning.plan
+    implementation-approval: implementation.work_log
+    verification-approval: verification.report
+
 # The markdown artifacts that owe an HTML companion beside them, per node.
 # Read beside the graph, not part of it: the block moves no graph hash.
 html_companions:
