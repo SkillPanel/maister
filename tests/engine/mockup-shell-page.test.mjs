@@ -240,7 +240,7 @@ test('the page reads its data file and, with a run, the run\'s data file, names 
   assert.deepEqual(scripts.filter(attrs => /\bsrc\s*=/.test(attrs)), ['src="viewer-data.js"'], 'one script element loads the data file');
   assert.match(html, /el\.src = run\.data;/, 'the run\'s data file is read by one script element the page adds, only when the data names a run');
   const forbidden = [
-    ['a link element', /<link\b/i],
+    ['a link element', /<link\b(?! rel="icon" href="data:,">)/i],
     ['an object', /<object\b/i],
     ['an embed', /<embed\b/i],
     ['an @import', /@import/i],
@@ -674,4 +674,11 @@ test('a clickable version: out of the version picker, and a Clickable line under
   // With no latest the start falls back to the last version that is not a clickable one.
   assert.equal(latestEntry({ latest: null, versions: [grouped(), clickableOf('v004', 'single-list')] }).version, 'v003');
   assert.match(html, /'Clickable'/, 'the page names the line');
+});
+
+test('a mockup page loads nothing but its empty icon: a stylesheet link is refused, the icon line is not', () => {
+  const link = /<link\b(?! rel="icon" href="data:,">)/i;
+  assert.ok(link.test('<link rel="stylesheet" href="theme.css">'), 'another link is refused');
+  assert.ok(link.test('<link rel="icon" href="favicon.ico">'), 'an icon from a file is refused');
+  assert.ok(!link.test('<link rel="icon" href="data:,">'), 'the empty icon is allowed');
 });

@@ -144,7 +144,7 @@ Left out: [what is not covered; leave the line out when nothing is]
 ## Core Requirements
 | Id | Requirement | Serves | Settled in |
 |---|---|---|---|
-| [an id: a number, or one to three letters and an optional hyphen before it, dotted parts allowed (`3`, `R2.1`, `FR-1`); the requirements.md id when it has one in that form] | [one sentence: the user-facing capability] | [`all`, or story ids separated by commas, with or without `user-story-`] | [headings of this document separated by semicolons, usually under Technical Approach; empty when none] |
+| [an id: a number, or letter groups of one to three letters joined by hyphens, an optional hyphen before the number, dotted parts allowed (`3`, `R2.1`, `FR-1`, `R-MED-1`); the requirements.md id when it has one in that form] | [one sentence: the user-facing capability] | [`all`, or story ids separated by commas, with or without `user-story-`] | [headings of this document separated by semicolons, usually under Technical Approach; empty when none] |
 
 [The table is the first block under the heading, one row per requirement, and the only table there. A requirement that needs more than a sentence also has a third-level heading `### Requirement <id>` after the table holding the rest. No priority column or word anywhere]
 
