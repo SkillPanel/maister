@@ -1569,6 +1569,43 @@ test('finish --pack warns of a sent screen named as a reference of the pack that
   });
 });
 
+// A turn never redraws the pack: it draws on the reference pages as they are,
+// and a changed screen drawn on one that is stale says so in its manifest
+// (`base_stale`) and in one line of the gallery.
+
+test('finish --pack marks a changed screen drawn on a stale reference page, and the gallery names those pages', async t => {
+  const where = project(t);
+  const pack = packWith(where, OUTCOMES);
+  fs.writeFileSync(path.join(where.root, 'src', 'new-outcome.html'), '<main>New outcome, changed</main>\n');
+  const screens = [
+    { slug: 'goal', title: 'Goal on the form', existing: 'New outcome', base: 'new-outcome', html: '<p>goal</p>' },
+    { slug: 'page', title: 'The page', existing: 'The outcome page', base: 'outcome-page', html: '<p>page</p>' },
+  ];
+  const line = 'Drawn on reference pages that may be out of date: New outcome. Run /maister:mockup-studio --ground to check them.';
+
+  await t.test('the stale one is marked, the fresh one is not, with --root given or taken from the working directory', () => {
+    for (const [at, finish] of [[`--pack=${pack}`], [`--pack=${pack}`, `--root=${where.root}`]].entries()) {
+      const drawn = screens.map(screen => ({ ...screen, html: `${screen.html}<!-- ${at} -->` }));
+      const done = wholeTurn(where, { screens: drawn }, { begin: [`--pack=${pack}`], finish });
+      const manifest = readJson(path.join(where.versions, done.version, 'manifest.json'));
+      assert.deepEqual(departures(manifest, { type: 'object', keys: MANIFEST_KEYS }), []);
+      assert.deepEqual(manifest.screens.map(screen => [screen.slug, screen.base_stale]), [['goal', true], ['page', undefined]]);
+      const gallery = fs.readFileSync(path.join(where.versions, done.version, 'index.html'), 'utf8');
+      assert.equal(gallery.split(line).length - 1, 1, 'one header line names the stale page');
+    }
+  });
+
+  await t.test('a carried screen is not marked, and a turn with no pack marks nothing', () => {
+    const next = wholeTurn(where, { screens: [{ slug: 'page', title: 'The page', existing: 'The outcome page', base: 'outcome-page', html: '<p>page, again</p>' }] },
+      { finish: [`--pack=${pack}`] });
+    const manifest = readJson(path.join(where.versions, next.version, 'manifest.json'));
+    assert.deepEqual(manifest.screens.map(screen => [screen.slug, screen.changed, screen.base_stale]), [['goal', false, undefined], ['page', true, undefined]]);
+    assert.doesNotMatch(fs.readFileSync(path.join(where.versions, next.version, 'index.html'), 'utf8'), /may be out of date/);
+    const bare = wholeTurn(where, { screens: [screens[0]] });
+    assert.equal(readJson(path.join(where.versions, bare.version, 'manifest.json')).screens.find(screen => screen.slug === 'goal').base_stale, undefined);
+  });
+});
+
 test('finish --pack keeps a copy of the reference each screen was built from, carries it over, and refuses a base the pack does not record', async t => {
   const where = project(t);
   const pack = packWith(where, OUTCOMES);

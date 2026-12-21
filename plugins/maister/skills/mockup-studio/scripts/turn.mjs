@@ -6,7 +6,7 @@
  *                                   [--pack=<dir>] [--existing=<name>,<name>] [--record=<abs path>]
  *   node <path to this file> finish --task-path=<dir> [--subdir=<rel>] --version=<vNNN>
  *                                   [--preview] [--index=<rel to task path>] [--record=<abs path>]
- *                                   [--pack=<dir>]
+ *                                   [--pack=<dir>] [--root=<project root>]
  *
  * Exec form, no shebang, zero dependencies, `node:` builtins only, Node >= 20.
  * `--subdir` defaults to `analysis/mockups`; it is relative to the task path
@@ -68,7 +68,8 @@
  *   node <path to this file> ground-frame  --pack=<dir> [--root=<project root>]
  *   node <path to this file> ground-status --pack=<dir> [--root=<project root>] [--state=<run state>] [--existing=<names>] [--all]
  *   node <path to this file> ground-ask    --pack=<dir> [--root=<project root>] [--existing=<names>] [--all]
- *                                          [--existing=<name>,<name>]
+ *   node <path to this file> ground-diff   --pack=<dir> [--root=<project root>] [--existing=<names>]
+ *   node <path to this file> ground-reseal --pack=<dir> [--root=<project root>]
  *
  * Between `begin` and `finish`, the turn writes its input file, `versions/<vNNN>/.turn.json`
  * (the `TURN_FILE` shape in `lib/shapes.mjs`), with its own file tool — and,
@@ -132,7 +133,11 @@
  * `{code: "existing-missing", screens, references: [{screen, reference}]}`:
  * it draws a screen the product has and records none. The match is the one
  * `begin` makes for a named screen, never a likeness. `warnings` is printed
- * only, never recorded.
+ * only, never recorded. With `--pack` and a pack it can read, a changed
+ * screen whose `base` the pack holds stale against the project at `--root`
+ * (default the working directory) is marked `base_stale` in the manifest, and
+ * the gallery names those reference pages in one header line: a turn draws on
+ * the pack as it is, and `--ground` checks or redraws it.
  *
  * A sent screen may name its phone version (`phone`): the slug of another
  * screen of the same version, drawn at a phone's width. It goes to the
@@ -217,10 +222,11 @@
  * `{slug, title, sources, stale}`, stale when one of its own sources changed or
  * went. With `--existing`, the comma-separated names of the existing screens a
  * turn changes, it also prints `existing`: `{matched: [{name, reference}],
- * unmatched: [name], stale, sources}`, where `sources` are the changed or gone
+ * unmatched: [name], stale, sources, stale_pages}`, where `sources` are the changed or gone
  * sources that back a matched screen (its reference's own, and the shell,
- * theme, tokens and lockfile sources, which back every screen) and `stale` is
- * whether there is one, or the pack's schema is older than the plugin's.
+ * theme, tokens and lockfile sources, which back every screen), `stale` is
+ * whether there is one, or the pack's schema is older than the plugin's, and
+ * `stale_pages` the matched references that are stale.
  *
  * Every `ground-status` also prints `plan` (`GROUND_PLAN`, worked out by
  * `groundPlan` in `lib/grounding.mjs`): what `--ground` would draw, scoped to
@@ -250,8 +256,43 @@
  * `grounding.json` or with a build under way (`pack-unsealed`), a slug the
  * pack already records or a page that is not there
  * (`reference-file-malformed`), and a source the pack records with other
- * content (`source-changed`): that pack is stale for the screen, and is
- * rebuilt, not added to.
+ * content (`source-changed`): that pack is stale for the screen, which the
+ * turn draws without its reference; `--ground` checks or redraws the pack, and
+ * a later turn adds the page.
+ *
+ * `ground-diff` and `ground-reseal` are the check `--ground` makes before it
+ * redraws. `ground-diff` refuses a pack with no `grounding.json` or with a
+ * build under way (`pack-unsealed`), removes any check an earlier call left,
+ * and for each stale page whose change is its own screen sources alone
+ * (`checkablePages`; only the pages `--existing` names, when given) writes
+ * `<pack>/.diffs/<slug>.diff`: per changed source, git's diff, with no index,
+ * between the content the source was sealed with (`git cat-file`) and the
+ * file now, both read as text the way the hashes read it, the headers naming
+ * the source. It records which hashes each diff was taken between in
+ * `<pack>/.diff-check.json` (`DIFF_CHECK_FILE`) and prints `{ok, pages:
+ * [{slug, title, page, diff, lines}], unchecked: [{slug, why}], groups: [{id,
+ * pages}], agents}`: the pages to check, split into at most `MAX_DRAWERS`
+ * groups `check-1`, `check-2`, …, one checking agent each, and every other
+ * stale page with why it is drawn again unchecked (`UNCHECKED_REASONS`: a
+ * frame, a page or a source a diff cannot speak for, a binary file, a sealed
+ * content git does not hold, or more than `DIFF_LINE_CAP` lines). With no page
+ * to check it writes nothing. Each checking agent writes
+ * `<pack>/.checks/<group>.json` (`CHECK_ANSWERS_FILE`).
+ *
+ * `ground-reseal` reads the check (`check-file-missing` when there is none) and
+ * every answers file (`check-answers-malformed` when one is not its shape or
+ * answers for a page the check did not take). A page answered `visible: false`
+ * has the sources of its diff hashed again, so it reads fresh with no redraw,
+ * and any other page that lists one of them is marked behind it
+ * (`stale_sources`); a page answered visible, or not answered, stays stale.
+ * Every source of a re-sealed page must still read as its diff was taken, or
+ * the call is refused `diff-outdated`. It writes `grounding.json` with the
+ * digest taken again and a `last_build` of kind `reseal` that lists the
+ * re-sealed pages in `resealed`, merged with a re-seal already recorded, and
+ * which the next seal carries; then it deletes the check's files and prints
+ * `{ok, digest, resealed: [{slug, sources}], still_stale}`. The flags,
+ * refusal texts and printed keys of both are `SCRIPT_VERBS` in
+ * `lib/shapes.mjs`.
  *
  *   node <path to this file> capture --task-path=<dir> [--subdir=<rel>] [--version=<vNNN>]
  *                                    [--screens=<slug>,<slug>] --plan [--retake] | --check [--no-browser-tool | --browser-refused]
@@ -323,6 +364,9 @@
  *                  source-missing, source-changed, grounding-malformed, folder-unwritable
  *   ground-status  grounding-malformed, base-unknown
  *   ground-ask     ground-no-question
+ *   ground-diff    pack-unsealed, grounding-malformed, folder-unwritable
+ *   ground-reseal  pack-unsealed, check-file-missing, check-answers-malformed,
+ *                  diff-outdated, grounding-malformed, folder-unwritable
  *   capture        capture-version-unknown, capture-not-html, capture-undeclared,
  *                  capture-screen-unknown, capture-browser-tool-found, index-malformed,
  *                  folder-unwritable
@@ -330,6 +374,7 @@
  * Every write fault, the write primitives' included, is `folder-unwritable`.
  */
 
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -344,8 +389,8 @@ import { askText, printedAsk } from '../../workflow-engine/scripts/lib/ask-recor
 import { agyGateForm, callOf, codexGateForm, formOf, markedLabel, opencodeGateForm } from '../../workflow-engine/scripts/lib/checkpoint.mjs';
 import { parse as parseState } from '../../workflow-engine/scripts/lib/state-read.mjs';
 import {
-  GROUNDING_FILE, MAX_DRAWERS, PACK_WIDE_KINDS, compare, compareFrame, digestOf, frameRecord, frameStaleOf, groundPlan, hashSource, holdsStalePages, hashesPackage, inside, blobHash, matchReferences, packFiles, readGrounding,
-  referenceStates, referencesOf, staleFor, touchedSince,
+  GROUNDING_FILE, MAX_DRAWERS, PACK_WIDE_KINDS, checkablePages, compare, compareFrame, digestOf, frameRecord, frameStaleOf, groundPlan, groupUnits, hashSource, holdsStalePages, hashesPackage, inside, blobHash,
+  matchReferences, oldContent, packFiles, readGrounding, referenceStates, referencesOf, reseal, staleFor, touchedSince,
 } from './lib/grounding.mjs';
 import { rewriteIndex } from './lib/index-rows.mjs';
 import { screenContent } from './lib/screen-content.mjs';
@@ -355,7 +400,7 @@ import { filterStyles, joinStyles, markupNames, markupProblem, overrideKeys, rep
 import { mockupsJson, renderGallery, renderPage, renderScope } from './lib/render.mjs';
 import { viewerData, viewerDataScript } from './lib/viewer-data.mjs';
 import {
-  CAPTURE, FRAMES_FILE, FRAME_SHAPE, GROUNDING_SCHEMA_VERSION, GROUP_FILE, LAYOUT, PHONE_WIDTH, REFERENCE_FILE, SCRIPT_VERBS, SOURCES_FILE, SOURCES_PART, TURN_FILE, WORKFLOW_NAME,
+  CAPTURE, CHECK_ANSWERS_FILE, CHECK_ANSWERS_SHAPE, DIFF_CHECK_FILE, DIFF_LINE_CAP, FRAMES_FILE, FRAME_SHAPE, GROUNDING_SCHEMA_VERSION, GROUP_FILE, LAYOUT, PHONE_WIDTH, REFERENCE_FILE, SCRIPT_VERBS, SOURCES_FILE, SOURCES_PART, TURN_FILE, WORKFLOW_NAME,
   departures,
 } from './lib/shapes.mjs';
 import { assertSlug, isSlug, resolveSlugs } from './lib/slugs.mjs';
@@ -375,17 +420,19 @@ const DRAW_DIR = '.draw';
 
 const VERBS = {
   begin: { values: ['task-path', 'subdir', 'against', 'pack', 'existing', 'record'], switches: [] },
-  finish: { values: ['task-path', 'subdir', 'version', 'index', 'record', 'pack'], switches: ['preview'] },
+  finish: { values: ['task-path', 'subdir', 'version', 'index', 'record', 'pack', 'root'], switches: ['preview'] },
   'ground-clear': { values: ['pack', 'root', 'existing'], switches: ['plan', 'all', 'narrow'] },
   'ground-frame': { values: ['pack', 'root'], switches: [] },
   'ground-seal': { values: ['pack', 'root'], switches: [] },
   'ground-add': { values: ['pack', 'root'], switches: [] },
   'ground-status': { values: SCRIPT_VERBS['ground-status'].flags, switches: SCRIPT_VERBS['ground-status'].switches },
   'ground-ask': { values: SCRIPT_VERBS['ground-ask'].flags, switches: SCRIPT_VERBS['ground-ask'].switches },
+  'ground-diff': { values: SCRIPT_VERBS['ground-diff'].flags, switches: SCRIPT_VERBS['ground-diff'].switches },
+  'ground-reseal': { values: SCRIPT_VERBS['ground-reseal'].flags, switches: SCRIPT_VERBS['ground-reseal'].switches },
   capture: { values: SCRIPT_VERBS.capture.flags, switches: SCRIPT_VERBS.capture.switches },
   shell: { values: SCRIPT_VERBS.shell.flags, switches: SCRIPT_VERBS.shell.switches },
 };
-const GROUND_VERBS = ['ground-clear', 'ground-frame', 'ground-seal', 'ground-add', 'ground-status', 'ground-ask'];
+const GROUND_VERBS = ['ground-clear', 'ground-frame', 'ground-seal', 'ground-add', 'ground-status', 'ground-ask', 'ground-diff', 'ground-reseal'];
 
 /** The start marker `ground-clear` writes and a successful `ground-seal` removes. */
 const BUILD_MARKER = '.build-started';
@@ -394,6 +441,11 @@ const PACK_IGNORE = '.gitignore';
 const PACK_IGNORED = [BUILD_MARKER, '.sources.json', '.sources/'];
 /** The folder of the drawing agents' input files, one `<group>.json` each (`SOURCES_PART`). */
 const SOURCES_PARTS = '.sources';
+/** The check's scratch: the diffs `ground-diff` takes, what it took them against, and each checking agent's answers. */
+const DIFFS_DIR = '.diffs';
+const DIFF_CHECK = '.diff-check.json';
+const CHECKS_DIR = '.checks';
+const CHECK_IGNORED = [`${DIFFS_DIR}/`, DIFF_CHECK, `${CHECKS_DIR}/`];
 /** The input of `ground-add`, which a refused add leaves behind. */
 const REFERENCE_INPUT = '.reference.json';
 /** Where the pack keeps its reference pages. */
@@ -746,6 +798,13 @@ function plan(flags, where, subdir, index, version) {
   // 6. The references kept, the areas and the warnings.
   const pack = packOf(flags);
   const kept = baseCopies(pack, where, against, turnInput.file, sent, resolved, labels);
+  // A changed screen drawn on a reference page that is stale says so: the
+  // turn draws on the pack as it is, and --ground checks or redraws it.
+  const staleBases = staleReferences(pack, flags);
+  for (const screen of resolved) {
+    if (screen.changed && screen.base && staleBases.has(screen.base)) screen.base_stale = true;
+    else delete screen.base_stale;
+  }
   const grouped = clickable && turnFile.areas === undefined
     ? linkedAreas(previous.manifest, resolved)
     : areasOf(turnFile, turnInput.file, version, resolved, previous.manifest);
@@ -782,6 +841,7 @@ function plan(flags, where, subdir, index, version) {
       ...(screen.behaviour?.length ? { behaviour: screen.behaviour } : {}),
       ...(screen.existing ? { existing: screen.existing } : {}),
       ...(screen.base ? { base: screen.base } : {}),
+      ...(screen.base_stale ? { base_stale: true } : {}),
       ...(screen.phone ? { phone: screen.phone } : {}),
       ...(format === 'html' ? pictured(screen.slug, phones) : {}),
       ...((!screen.live || clickable) && foldNotes(screen.notes) ? { notes: foldNotes(screen.notes) } : {}),
@@ -967,6 +1027,17 @@ function packOf(flags) {
     if (!(err instanceof Refusal)) throw err;
     return { dir, document: null };
   }
+}
+
+/**
+ * The slugs of the references the pack holds stale against the project at
+ * `--root` (default the working directory): none without a pack, or with one
+ * that cannot be read.
+ */
+function staleReferences(pack, flags) {
+  if (!pack?.document) return new Set();
+  const root = path.resolve(flags.root ?? process.cwd());
+  return new Set(referenceStates(pack.document, compare(root, pack.document)).filter(each => each.stale).map(each => each.slug));
 }
 
 /**
@@ -2162,6 +2233,12 @@ function recordImages(root, listed) {
   return images;
 }
 
+/**
+ * The pages re-sealed with no redraw since the previous build, as the record
+ * a seal carries: those of a `reseal` record the pack holds, none otherwise.
+ */
+const resealedSince = before => (before?.last_build?.kind === 'reseal' && before.last_build.resealed?.length ? { resealed: before.last_build.resealed } : {});
+
 /** Seal a whole build: the pack must have been cleared for it, and written since. */
 function sealFull({ pack, root, merged, plan, before, check }) {
   const sources = [];
@@ -2206,6 +2283,7 @@ function sealFull({ pack, root, merged, plan, before, check }) {
     strings: true,
     kept: 0,
     ...check,
+    ...resealedSince(before),
   };
   return {
     grounding: {
@@ -2351,6 +2429,7 @@ function sealRefresh({ pack, root, merged, plan, before, check }) {
     strings: Boolean(plan.strings),
     kept: plan.kept,
     ...(plan.frame_check ? { ...(check ?? { frame: 'changed' }), left_stale: underOld ? references.filter(each => each.frame_stale === true).map(each => each.slug) : [] } : {}),
+    ...resealedSince(before),
   };
   const { digest: _old, last_build: _last, references: _references, sources: _sources, images: _images, frame: _frame, ...kept } = before;
   // A frame drawn again records its facts, or none when it recorded none; a refresh that left the frame keeps its record.
@@ -2425,7 +2504,7 @@ function groundAdd(flags) {
       sources.push({ path: rel, hash: now.hash, kind: 'screen' });
     } else if (now === null || now.hash !== known.hash) {
       throw new Refusal('source-changed',
-        `${rel} is a source the pack already records, and it has changed since the pack was sealed, so the pack is stale for the screen this page pictures. Nothing was written and the input file is kept; refresh the pack for this screen with --ground, which draws the page from the sources as they are now.`);
+        `${rel} is a source the pack already records, and it has changed since the pack was sealed, so the pack is stale for the screen this page pictures. Nothing was written and the input file is kept; the screen is drawn without its reference this turn: run ${commandPrefix()}mockup-studio --ground, which checks or redraws the pack, then add the page on a later turn.`);
     }
     if (!backing.includes(rel)) backing.push(rel);
   }
@@ -2504,7 +2583,7 @@ function groundStatus(flags) {
     return {
       ok: true, status: 'missing', pack, digest: null, schema_version: null,
       plugin_schema_version: GROUNDING_SCHEMA_VERSION, reasons: [], changed: [], gone: [], references: [],
-      ...(names === null ? {} : { existing: { matched: [], unmatched: names, stale: false, sources: [] } }), ...run, plan,
+      ...(names === null ? {} : { existing: { matched: [], unmatched: names, stale: false, sources: [], stale_pages: [] } }), ...run, plan,
     };
   }
   const reasons = [];
@@ -2620,8 +2699,268 @@ function existingScreens(document, moved, reasons, names) {
   const sources = names.length ? staleFor(document, moved, matched.map(each => each.reference)) : [];
   const underOld = new Set(frameStaleOf(document));
   const frameStale = matched.some(each => underOld.has(each.reference));
-  return { matched, unmatched, stale: sources.length > 0 || frameStale || (names.length > 0 && reasons.includes('schema-older')), sources };
+  const stalePages = new Set(referenceStates(document, moved).filter(each => each.stale).map(each => each.slug));
+  return {
+    matched, unmatched, stale: sources.length > 0 || frameStale || (names.length > 0 && reasons.includes('schema-older')), sources,
+    stale_pages: [...new Set(matched.map(each => each.reference))].filter(slug => stalePages.has(slug)),
+  };
 }
+
+// ---------------------------------------------------------------- the check before a redraw
+
+/** A refusal text of `SCRIPT_VERBS[verb]`, its placeholders filled. */
+const refusalText = (verb, code, fill) => Object.entries(fill).reduce((message, [key, value]) => message.replaceAll(`<${key}>`, value), SCRIPT_VERBS[verb].refusals[code]);
+
+/** The sealed pack, refused `pack-unsealed` when it has no `grounding.json` or a build is under way. */
+function sealedPack(verb, pack) {
+  const document = readGrounding(pack);
+  if (document === null || markedAt(path.join(pack, BUILD_MARKER)) !== null) {
+    throw new Refusal('pack-unsealed', refusalText(verb, 'pack-unsealed', {
+      pack, why: document === null ? `holds no ${GROUNDING_FILE}` : 'has a build under way that was never sealed',
+    }));
+  }
+  return document;
+}
+
+/** Remove the check's scratch: the diffs, what they were taken against, and the answers. */
+function clearCheck(pack, then) {
+  try {
+    for (const rel of [DIFFS_DIR, DIFF_CHECK, CHECKS_DIR]) fs.rmSync(path.join(pack, rel), { recursive: true, force: true });
+  } catch (err) {
+    throw new Refusal('folder-unwritable', `${pack} could not be cleared of the check's files (${err.message}). ${then}`);
+  }
+}
+
+/** Text bytes as `contentHash` reads them: CRLF as LF. */
+const asText = bytes => Buffer.from(bytes.toString('latin1').replace(/\r\n/g, '\n'), 'latin1');
+
+/**
+ * The diff of one source between its sealed content and the file now, its
+ * headers naming the source's path: `{diff}`, or `{why}` when it cannot be
+ * shown as text (`binary`, `no-old-content`). Both sides are written under
+ * `work` and compared by git with no index, so no repository is needed for
+ * the comparison itself.
+ */
+function sourceDiff(root, work, at, source) {
+  const before = oldContent(root, source.sealed);
+  if (before === null) return { why: 'no-old-content' };
+  let now;
+  try {
+    now = fs.readFileSync(path.join(root, source.path));
+  } catch {
+    return { why: 'no-old-content' };
+  }
+  if (before.includes(0) || now.includes(0)) return { why: 'binary' };
+  const names = [`${at}-old`, `${at}-new`];
+  fs.writeFileSync(path.join(work, names[0]), asText(before));
+  fs.writeFileSync(path.join(work, names[1]), asText(now));
+  const out = spawnSync('git', ['diff', '--no-index', '--no-color', '--no-ext-diff', '-U3', '--src-prefix=a/', '--dst-prefix=b/', '--', names[0], names[1]],
+    { cwd: work, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (out.error || (out.status !== 0 && out.status !== 1)) return { why: 'no-old-content' };
+  if (/^Binary files /m.test(out.stdout)) return { why: 'binary' };
+  const lines = out.stdout.split('\n');
+  const named = lines.map(line => {
+    if (line === `diff --git a/${names[0]} b/${names[1]}`) return `diff --git a/${source.path} b/${source.path}`;
+    if (line === `--- a/${names[0]}`) return `--- a/${source.path}`;
+    if (line === `+++ b/${names[1]}`) return `+++ b/${source.path}`;
+    return line;
+  });
+  return { diff: named.join('\n') };
+}
+
+/**
+ * Take the diffs a check before a redraw reads. Every stale page whose change
+ * is its own screen sources alone (`checkablePages`; only those `--existing`
+ * names, when given) gets `<pack>/.diffs/<slug>.diff`, the diff of each of
+ * those sources between the content it was sealed with, which git holds, and
+ * the file now; `.diff-check.json` records which hashes each diff was taken
+ * between, which `ground-reseal` holds the answers to. A page whose diff
+ * cannot be taken, or runs over `DIFF_LINE_CAP` lines, is left unchecked with
+ * its reason and is drawn again as before. The pages are split into groups,
+ * one checking agent each, at most `MAX_DRAWERS`. Any check left from an
+ * earlier call is removed first; with no page to check, nothing is written.
+ */
+function groundDiff(flags) {
+  const { pack, root } = groundDirs(flags);
+  const document = sealedPack('ground-diff', pack);
+  const then = 'Nothing was decided; make the pack folder writable and run ground-diff again.';
+  clearCheck(pack, then);
+  const { checkable, unchecked } = checkablePages(document, root, compare(root, document), existingOf(flags));
+  const work = path.join(pack, DIFFS_DIR, '.work');
+  const pages = [];
+  const taken = [];
+  try {
+    if (checkable.length) fs.mkdirSync(work, { recursive: true });
+    for (const page of checkable) {
+      const parts = [];
+      let why = null;
+      for (const [at, source] of page.sources.entries()) {
+        const one = sourceDiff(root, work, at, source);
+        if (one.why) {
+          why = one.why;
+          break;
+        }
+        parts.push(one.diff.replace(/\n*$/, '\n'));
+      }
+      const text = why === null ? parts.join('') : '';
+      const lines = text === '' ? 0 : text.split('\n').length - 1;
+      if (why === null && lines > DIFF_LINE_CAP) why = 'too-large';
+      if (why !== null) {
+        unchecked.push({ slug: page.slug, why });
+        continue;
+      }
+      const diff = path.join(pack, DIFFS_DIR, `${page.slug}.diff`);
+      put(diff, text);
+      pages.push({ slug: page.slug, title: page.title, page: referencePage(pack, page.slug), diff, lines });
+      taken.push({ slug: page.slug, sources: page.sources });
+    }
+    fs.rmSync(work, { recursive: true, force: true });
+    if (pages.length) {
+      ignoreScratch(pack, CHECK_IGNORED);
+      put(path.join(pack, DIFF_CHECK), json({ at: stamp(), pages: taken }));
+    } else {
+      fs.rmSync(path.join(pack, DIFFS_DIR), { recursive: true, force: true });
+    }
+  } catch (err) {
+    const why = err instanceof Refusal ? err.message.replace(/^[a-z-]+: /, '') : err.message;
+    throw new Refusal('folder-unwritable', `${why}. ${then}`);
+  }
+  const order = new Map(referencesOf(document).map((each, at) => [each.slug, at]));
+  unchecked.sort((a, b) => order.get(a.slug) - order.get(b.slug));
+  const groups = groupUnits(pages.map((page, order) => ({ page: page.slug, weight: Math.max(1, page.lines), order })))
+    .map((units, at) => ({ id: `check-${at + 1}`, pages: units.map(unit => unit.page) }));
+  return { ok: true, pages, unchecked, groups, agents: groups.length };
+}
+
+/** A check's file that `ground-reseal` cannot read. */
+class MalformedAnswers extends Refusal {
+  constructor(message) {
+    super('check-answers-malformed', message);
+  }
+}
+
+/** One of the check's files read and held to its shape, or `check-answers-malformed` naming it. */
+function readCheckFile(file, name, shape, hint = '') {
+  const Usage = class extends MalformedAnswers {
+    constructor(why) {
+      const own = why.startsWith(`${file} `) ? `it ${why.slice(file.length + 1)}` : why;
+      super(refusalText('ground-reseal', 'check-answers-malformed', { file, why: `${own}${hint}` }));
+    }
+  };
+  try {
+    return readBuildInput({ file, name, shape }, Usage).document;
+  } catch (err) {
+    if (err instanceof MalformedAnswers || !(err instanceof Refusal)) throw err;
+    throw new Usage(err.message.replace(/^[a-z-]+: /, ''));
+  }
+}
+
+/**
+ * Re-seal the pages a check found their change does not show on. It reads
+ * `.diff-check.json` and every `.checks/<group>.json`: a page answered
+ * `visible: false` has the sources its diff showed hashed again, so it reads
+ * fresh with no redraw; a page answered visible, or not answered at all, is
+ * left stale for `--ground` to draw. A source taken again that another page
+ * lists marks that page behind it (`reseal`). Every source of a re-sealed page
+ * must still read as its diff was taken, both the sealed hash and the hash
+ * now, or the answers are refused `diff-outdated`. The record is a `reseal`
+ * `last_build`, merged with one already there, and the check's files are
+ * deleted.
+ */
+function groundReseal(flags) {
+  const { pack, root } = groundDirs(flags);
+  const document = sealedPack('ground-reseal', pack);
+  const checkFile = path.join(pack, DIFF_CHECK);
+  if (!fs.lstatSync(checkFile, { throwIfNoEntry: false })) {
+    throw new Refusal('check-file-missing', refusalText('ground-reseal', 'check-file-missing', { file: checkFile }));
+  }
+  const check = readCheckFile(checkFile, DIFF_CHECK, DIFF_CHECK_FILE);
+  const checked = new Map(check.pages.map(each => [each.slug, each]));
+  const answersDir = path.join(pack, CHECKS_DIR);
+  let names = [];
+  try {
+    if (fs.lstatSync(answersDir).isDirectory()) names = fs.readdirSync(answersDir).filter(name => name.endsWith('.json')).sort();
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw new MalformedAnswers(refusalText('ground-reseal', 'check-answers-malformed', { file: answersDir, why: `it could not be read (${err.message})` }));
+  }
+  const visible = new Map();
+  for (const name of names) {
+    const file = path.join(answersDir, name);
+    const answers = readCheckFile(file, `${CHECKS_DIR}/${name}`, CHECK_ANSWERS_FILE, `. ${CHECK_ANSWERS_SHAPE}`);
+    for (const answer of answers.pages) {
+      if (!checked.has(answer.slug)) {
+        throw new MalformedAnswers(refusalText('ground-reseal', 'check-answers-malformed', {
+          file, why: `it answers for "${answer.slug}", a page ground-diff did not take a diff for (it took ${[...checked.keys()].join(', ') || 'none'}). ${CHECK_ANSWERS_SHAPE}`,
+        }));
+      }
+      // Two answers for one page: visible wins, since a redraw is the safe side.
+      visible.set(answer.slug, (visible.get(answer.slug) ?? false) || answer.visible);
+    }
+  }
+  const hidden = check.pages.filter(each => visible.get(each.slug) === false);
+  const sealedOf = new Map(document.sources.map(each => [each.path, each]));
+  const outdated = new Set();
+  for (const page of hidden) {
+    const reference = referencesOf(document).find(each => each.slug === page.slug);
+    if (reference === undefined) {
+      for (const source of page.sources) outdated.add(source.path);
+      continue;
+    }
+    for (const source of page.sources) {
+      const recorded = sealedOf.get(source.path);
+      const now = recorded === undefined ? null : hashSource(root, recorded);
+      if (recorded?.hash !== source.sealed || now?.hash !== source.now) outdated.add(source.path);
+    }
+  }
+  if (outdated.size) throw new Refusal('diff-outdated', refusalText('ground-reseal', 'diff-outdated', { sources: [...outdated].join(', ') }));
+
+  const answerFiles = names.map(name => path.join(answersDir, name));
+  const done = () => {
+    clearCheck(pack, 'The pack is as the re-seal left it; delete the check\'s files from the pack folder by hand and never commit them.');
+  };
+  if (!hidden.length) {
+    for (const file of [checkFile, ...answerFiles]) consume(file);
+    done();
+    return { ok: true, digest: document.digest, resealed: [], still_stale: staleSlugs(root, document) };
+  }
+  const resealed = hidden.map(each => ({ slug: each.slug, sources: each.sources.map(source => source.path) }));
+  const { sources, references } = reseal(document, root, resealed);
+  const digest = digestOf({ schema: document.schema_version, sources, images: document.images, pack });
+  const earlier = document.last_build?.kind === 'reseal' ? document.last_build.resealed ?? [] : [];
+  const merged = [...earlier.map(each => ({ slug: each.slug, sources: [...each.sources] }))];
+  for (const each of resealed) {
+    const there = merged.find(other => other.slug === each.slug);
+    if (there) there.sources = [...new Set([...there.sources, ...each.sources])];
+    else merged.push(each);
+  }
+  const lastBuild = {
+    at: stamp(),
+    kind: 'reseal',
+    why: [],
+    redrawn: [],
+    added: [],
+    dropped: [],
+    strings: false,
+    kept: references.length - resealed.length,
+    resealed: merged,
+  };
+  const { digest: _old, last_build: _last, references: _references, sources: _sources, ...kept } = document;
+  const grounding = { ...kept, sources, references, last_build: lastBuild, digest };
+  try {
+    put(path.join(pack, GROUNDING_FILE), json(grounding));
+  } catch (err) {
+    if (err instanceof Refusal && err.code === 'folder-unwritable') {
+      throw new Refusal('folder-unwritable', `${err.message.replace(/^[a-z-]+: /, '')}. Nothing was written and the check's files are kept; make the pack folder writable and run ground-reseal again.`);
+    }
+    throw err;
+  }
+  for (const file of [checkFile, ...answerFiles]) consume(file);
+  done();
+  return { ok: true, digest, resealed, still_stale: staleSlugs(root, grounding) };
+}
+
+/** The slugs of the references stale against the project now. */
+const staleSlugs = (root, document) => referenceStates(document, compare(root, document)).filter(each => each.stale).map(each => each.slug);
 
 // ---------------------------------------------------------------- capture
 
@@ -2676,11 +3015,14 @@ async function main() {
     parsed = parseArgs(process.argv.slice(2));
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
-    process.stderr.write(`turn: ${error.message}\nusage: node turn.mjs begin|finish|capture|shell --task-path=<dir> | ground-clear|ground-seal|ground-add|ground-status|ground-ask --pack=<dir> [flags]\n`);
+    process.stderr.write(`turn: ${error.message}\nusage: node turn.mjs begin|finish|capture|shell --task-path=<dir> | ground-clear|ground-frame|ground-seal|ground-add|ground-status|ground-ask|ground-diff|ground-reseal --pack=<dir> [flags]\n`);
     return EXIT.INTERNAL;
   }
   try {
-    const handlers = { begin, finish, 'ground-clear': groundClear, 'ground-frame': groundFrame, 'ground-seal': groundSeal, 'ground-add': groundAdd, 'ground-status': groundStatus, 'ground-ask': groundAsk, capture, shell };
+    const handlers = {
+      begin, finish, 'ground-clear': groundClear, 'ground-frame': groundFrame, 'ground-seal': groundSeal, 'ground-add': groundAdd,
+      'ground-status': groundStatus, 'ground-ask': groundAsk, 'ground-diff': groundDiff, 'ground-reseal': groundReseal, capture, shell,
+    };
     const result = await handlers[parsed.verb](parsed.flags);
     // `ground-ask` prints the question tool's call as it is passed on, not a result.
     process.stdout.write(parsed.verb === 'ground-ask' ? result.printed : json(result));

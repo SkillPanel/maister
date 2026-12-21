@@ -8,6 +8,7 @@
     "e2e-test-verifier",
     "explainer-writer",
     "gap-analyzer",
+    "grounding-change-checker",
     "grounding-pack-builder",
     "html-companion-writer",
     "implementation-planner",
@@ -3401,7 +3402,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.12",
+  "interface_version": "3.13",
   "mcp": {
     "servers": [],
     "tools": [
@@ -3557,7 +3558,8 @@
               "type": "string",
               "values": [
                 "refresh",
-                "full"
+                "full",
+                "reseal"
               ]
             },
             "left_stale": {
@@ -3595,6 +3597,26 @@
                 "type": "object"
               },
               "required": true,
+              "type": "array"
+            },
+            "resealed": {
+              "items": {
+                "keys": {
+                  "slug": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "sources": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "required": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "required": false,
               "type": "array"
             },
             "strings": {
@@ -3965,6 +3987,10 @@
             "base": {
               "required": false,
               "type": "string"
+            },
+            "base_stale": {
+              "required": false,
+              "type": "boolean"
             },
             "behaviour": {
               "items": {
@@ -4510,6 +4536,160 @@
           "all"
         ]
       },
+      "ground-diff": {
+        "flags": [
+          "pack",
+          "root",
+          "existing"
+        ],
+        "other_refusals": [
+          "grounding-malformed",
+          "folder-unwritable"
+        ],
+        "refusals": {
+          "pack-unsealed": "<pack> <why>, so there is no sealed page to check. Nothing was written; build the pack and seal it with --ground, then run ground-diff again."
+        },
+        "result": {
+          "agents": {
+            "required": true,
+            "type": "integer"
+          },
+          "groups": {
+            "items": {
+              "keys": {
+                "id": {
+                  "required": true,
+                  "type": "string"
+                },
+                "pages": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "required": true,
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "ok": {
+            "required": true,
+            "type": "boolean"
+          },
+          "pages": {
+            "items": {
+              "keys": {
+                "diff": {
+                  "required": true,
+                  "type": "string"
+                },
+                "lines": {
+                  "required": true,
+                  "type": "integer"
+                },
+                "page": {
+                  "required": true,
+                  "type": "string"
+                },
+                "slug": {
+                  "required": true,
+                  "type": "string"
+                },
+                "title": {
+                  "required": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "unchecked": {
+            "items": {
+              "keys": {
+                "slug": {
+                  "required": true,
+                  "type": "string"
+                },
+                "why": {
+                  "required": true,
+                  "type": "string",
+                  "values": [
+                    "frame-stale",
+                    "page-stale",
+                    "source-gone",
+                    "not-own-source",
+                    "binary",
+                    "no-old-content",
+                    "too-large"
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          }
+        },
+        "switches": []
+      },
+      "ground-reseal": {
+        "flags": [
+          "pack",
+          "root"
+        ],
+        "other_refusals": [
+          "grounding-malformed",
+          "folder-unwritable"
+        ],
+        "refusals": {
+          "check-answers-malformed": "<file> cannot be read as a check's answers: <why>. Nothing was written and the check's files are kept; correct the file and run ground-reseal again.",
+          "check-file-missing": "<file> does not exist, so no diff was taken for the answers to speak of. Nothing was written; run ground-diff, have each group's pages checked, and run ground-reseal again.",
+          "diff-outdated": "<sources> no longer read as they did when the diffs were taken, so the answers speak of a change that is not the one there now. Nothing was written; run ground-diff again, have the pages checked again, and run ground-reseal.",
+          "pack-unsealed": "<pack> <why>, so there is no sealed pack to re-seal. Nothing was written and the check's files are kept; build the pack and seal it with --ground, then run ground-diff again."
+        },
+        "result": {
+          "digest": {
+            "required": true,
+            "type": "string"
+          },
+          "ok": {
+            "required": true,
+            "type": "boolean"
+          },
+          "resealed": {
+            "items": {
+              "keys": {
+                "slug": {
+                  "required": true,
+                  "type": "string"
+                },
+                "sources": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "required": true,
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "required": true,
+            "type": "array"
+          },
+          "still_stale": {
+            "items": {
+              "type": "string"
+            },
+            "required": true,
+            "type": "array"
+          }
+        },
+        "switches": []
+      },
       "ground-status": {
         "flags": [
           "pack",
@@ -4567,6 +4747,13 @@
               "stale": {
                 "required": true,
                 "type": "boolean"
+              },
+              "stale_pages": {
+                "items": {
+                  "type": "string"
+                },
+                "required": false,
+                "type": "array"
               },
               "unmatched": {
                 "items": {
