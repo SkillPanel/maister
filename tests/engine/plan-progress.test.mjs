@@ -223,6 +223,20 @@ test('a plan that names its cases: they add no boxes, and a ticked "No tests" st
   assert.deepEqual(doneBy(ticked), [true, true, true]);
 });
 
+test('group-done: a line saying a case is not tested stays as written, its step is ticked and the group is done', t => {
+  const run = planned(t);
+  const line = '  - Not tested: the queue is full: no test can start the queue; checked by a manual run: refused';
+  fs.writeFileSync(run.plan, PLAN.replace('- [ ] 1.2', `  - the queue is full: refused\n${line}\n- [ ] 1.2`));
+  waveStart(run, 1, '1');
+  // The runner's own note of a send-back is no heading, so the wave is still found.
+  fs.appendFileSync(run.log, '\nGroup 1 sent back for: the queue is full\n');
+  const { code, report, stderr } = groupDone(run, '1', 'Group 1 notes.');
+  assert.equal(code, 0, stderr);
+  assert.equal(report.groups[0].wave, 1);
+  assert.ok(read(run.plan).includes(`- [x] 1.1 Write the parser tests\n  - the queue is full: refused\n${line}\n- [x] 1.2`));
+  assert.equal(progress(run).groups[0].state, 'done');
+});
+
 test('group-done: several groups of one wave, returned one at a time, leave the siblings running', t => {
   const run = planned(t);
   waveStart(run, 1, '1,3');

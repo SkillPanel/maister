@@ -343,6 +343,18 @@ test('a run nobody can ask takes the defaults at once, or the classing write whe
   assert.deepEqual(stepOf(run), { next: 'dispatch', resume: { pass: 1, decisions_file: 'implementation/decisions-1.json' } });
   assert.equal(JSON.parse(read(path.join(run.impl, 'decisions-1.json'))).answers[0].answer, 'Apply the suggested fix');
 
+  // A question that names its default takes that option, not the recommended one.
+  const named = implementing(t, { orchestrator: { driver: { kind: 'dispatch' } } });
+  openLog(named);
+  const file = placeQuestions(named);
+  const set = JSON.parse(read(path.join(named.dir, file)));
+  set.questions[0].default = 'undo';
+  fs.writeFileSync(path.join(named.dir, file), JSON.stringify(set));
+  assert.equal(record(named, needs(file)).code, 0);
+  assert.equal(stepOf(named).next, 'dispatch');
+  assert.deepEqual(JSON.parse(read(path.join(named.impl, 'decisions-1.json'))).answers,
+    [{ id: `${NODE}-group-3`, answer: 'Undo this group\'s changes', by: 'default' }]);
+
   // The freeze records whether the run's policy classes questions; no patch sets it.
   const classing = implementing(t, { orchestrator: { driver: { kind: 'dispatch' } } });
   fs.writeFileSync(classing.state, read(classing.state).replace(/^orchestrator:\n/m, 'orchestrator:\n  classes_questions: true\n'));

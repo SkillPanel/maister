@@ -228,7 +228,7 @@ Adapt specification depth and focus based on `task_characteristics` from the gap
 - Focus on: exact behavior change, regression prevention
 - Shorter spec: Goal + Core Requirements + Technical Approach + Success Criteria
 - Skip: User Stories, Visual Design, Reusable Components (unless relevant)
-- Testing emphasis: reproduction test + regression tests
+- Testing emphasis: one test that fails because of the defect, existing behavior preserved
 
 ### When `modifies_existing_code` is true
 - Focus on: user journey integration, backward compatibility
