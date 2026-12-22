@@ -53,7 +53,8 @@
 # intake's. `brief-approval` needs `screens` beside `brief` for the same reason.
 # `direction-approval` needs `problem` so its review list carries the problem
 # statement and the personas beside the directions, which its `correct-scope`
-# points at. It needs `alternatives` directly, beside `sketches`: its
+# points at: a step such a gate needs keeps every document it wrote on the list.
+# It needs `alternatives` directly, beside `sketches`: its
 # directions are the areas file's direction area, found through the one direct
 # need that declares that file, and a skipped `sketches` still satisfies its
 # need. `convergence` needs `alternatives` directly too, because `area-brief`

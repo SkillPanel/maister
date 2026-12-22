@@ -14,7 +14,7 @@ in flight.
   decides it from the scope, or from a parent run asking for one, and says so in plain words. A
   parent that already approved the problem skips the checkpoint and the first-look question, and the
   direction checkpoint keeps "The problem is wrong · correct the scope" listed, with the problem
-  statement and the personas on its review list.
+  statement and the personas always on its review list, after the alternatives and before the scope.
 - **For drivers: product design's checkpoints.** `problem-approval` no longer offers
   `brief-with-screens` or `brief-with-spec`: its one continue is `approve-problem`, beside
   `correct-scope`, `revise-problem` and the `use-quick-design` stop, and it sets no value; the
@@ -31,6 +31,9 @@ in flight.
   tests, comments, types) is taken as current again with no redraw, and the closing line names it as
   re-sealed. A page whose sealed content git no longer holds is drawn again as before, and `--all`
   skips the check.
+- **A page `--ground` redraws takes its strings along.** When the visible copy of a redrawn page
+  changed, its entries in the pack's strings file are updated with it, so later mockups no longer
+  read the old labels, and the pack's `last_build.strings` is true for that build.
 - **A question's triage must be an object.** A session that sends a question's triage as a plain
   word, such as a decision's id, is refused with the shape to send instead, so a driver never reads
   past the question.

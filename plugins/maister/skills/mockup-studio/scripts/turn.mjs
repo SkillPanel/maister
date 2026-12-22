@@ -239,7 +239,9 @@
  * refresh plan the seal requires every planned page drawn since the clear or
  * dropped, refuses a reference the plan does not draw, hashes again only the
  * sources of the pages drawn (and the i18n sources when the strings were),
- * and keeps every other hash as sealed. Every seal records `last_build` in
+ * and keeps every other hash as sealed. A strings file written since the clear,
+ * with a page whose copy changed, counts as strings drawn.
+ * Every seal records `last_build` in
  * `grounding.json` and prints it as `build`, with `stale`, the pages still
  * out of date after it. `ground-ask` prints the question
  * tool's call for the one question `--ground` asks a person, before a full
@@ -2302,7 +2304,8 @@ function sealFull({ pack, root, merged, plan, before, check }) {
  * stays as it was sealed, so a refresh never makes a page it did not draw
  * read fresh. A narrow refresh draws no page for sharing a source, so it
  * records on each page it keeps the sources it hashed again under it
- * (`stale_sources`).
+ * (`stale_sources`). `last_build.strings` is true when the plan drew the
+ * strings or a drawing agent updated a file of theirs with its page.
  */
 function sealRefresh({ pack, root, merged, plan, before, check }) {
   if (before === null) {
@@ -2329,10 +2332,9 @@ function sealRefresh({ pack, root, merged, plan, before, check }) {
   const undone = [...planned].filter(slug => !drawn.has(slug) && !dropped.includes(slug));
   const stale = [...drawn].filter(slug => (fs.statSync(referencePage(pack, slug), { throwIfNoEntry: false })?.mtimeMs ?? Infinity) < started)
     .map(slug => `reference/${slug}.html`);
-  if (plan.strings) {
-    const old = packFiles(pack).filter(rel => rel.startsWith('strings/') && fs.statSync(path.join(pack, rel)).mtimeMs < started);
-    stale.push(...old);
-  }
+  const stringsFiles = packFiles(pack).filter(rel => rel.startsWith('strings/'));
+  const oldStrings = stringsFiles.filter(rel => fs.statSync(path.join(pack, rel)).mtimeMs < started);
+  if (plan.strings) stale.push(...oldStrings);
   if (plan.frame_check) {
     stale.push(...FRAME_FILES.filter(rel => (fs.statSync(path.join(pack, rel), { throwIfNoEntry: false })?.mtimeMs ?? -Infinity) < started));
   }
@@ -2426,7 +2428,7 @@ function sealRefresh({ pack, root, merged, plan, before, check }) {
     redrawn: fresh.filter(each => planned.has(each.slug)).map(({ slug }) => ({ slug, why: planOf.get(slug).why, sources: planOf.get(slug).sources })),
     added: fresh.filter(each => !recorded.some(reference => reference.slug === each.slug)).map(each => each.slug),
     dropped,
-    strings: Boolean(plan.strings),
+    strings: Boolean(plan.strings) || oldStrings.length < stringsFiles.length,
     kept: plan.kept,
     ...(plan.frame_check ? { ...(check ?? { frame: 'changed' }), left_stale: underOld ? references.filter(each => each.frame_stale === true).map(each => each.slug) : [] } : {}),
     ...resealedSince(before),

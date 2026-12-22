@@ -503,7 +503,8 @@ export const GROUND_PLAN = {
  * full rebuild or a refresh and why (`FULL_REASONS`, empty for a refresh), the
  * references drawn again with their reason and the changed or gone sources of
  * their own (absent in a pack sealed before they were kept), the ones added and dropped by
- * slug, whether the strings were drawn, and how many references were kept as
+ * slug, whether the strings were drawn again or updated with a page, and how
+ * many references were kept as
  * they were sealed. `frame` is the frame check's outcome when one ran,
  * `frame_compared` the parts of the frame it compared — empty when the pack
  * held nothing to compare them with, which counts as the same — and

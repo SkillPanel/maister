@@ -377,6 +377,17 @@ test('refresh: the builder agent draws its own part, never reads the old pages, 
   assert.match(text, /never commit/);
 });
 
+test('refresh: the agent that redraws a page updates that page\'s strings, and no others', () => {
+  const builder = fs.readFileSync(path.join(ROOT, 'plugins/maister/agents/grounding-pack-builder.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(builder, /`strings\/` may still hold the old copy of a page you redraw: the page's copy comes from its sources/);
+  assert.match(builder, /\*\*A redrawn page's strings follow it\.\*\* When the copy you drew differs from that page's entries in `strings\/`, update those entries/);
+  assert.match(builder, /Read the file again just before each edit and change only those lines, never the whole file/);
+  assert.doesNotMatch(builder, /`strings\/`, which are current/);
+  const pack = prose('references/grounding-pack.md');
+  assert.match(pack, /\*\*The strings follow a redrawn page\.\*\* .* the agent that redraws a page also updates that page's entries there, and no others/);
+  assert.match(pack, /\*\*Strings in `last_build`\.\*\* `strings` is true when the build drew the strings again or updated them with a redrawn page/);
+});
+
 const MARKER = '.build-started';
 function clear(project) {
   const result = run(TURN, ['ground-clear', `--pack=${path.join(project.root, PACK)}`], undefined, {}, project.root);

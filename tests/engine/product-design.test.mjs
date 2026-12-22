@@ -190,11 +190,11 @@ function answer(run, gate, option) {
  * problem recorded `with_spec` (`withSpec`), and the problem's summary is the
  * default one with `problem` laid over it.
  */
-function atProblemApproval(t, { draws = true, withSpec = false, inputs = {}, problem = {}, driver = null, engine = null } = {}) {
+function atProblemApproval(t, { draws = true, withSpec = false, inputs = {}, intake = {}, problem = {}, driver = null, engine = null } = {}) {
   const run = freshRun(t, inputs, driver, engine);
   walk(run, {
     nodes: { intake: { status: 'completed', values: { draws } } },
-    node_summaries: { intake: { summary: 'An enhancement with a UI.', absent: { research_context: 'no research task was named', work_context: 'no context pack was named' } } },
+    node_summaries: { intake: { summary: 'An enhancement with a UI.', absent: { research_context: 'no research task was named', work_context: 'no context pack was named' }, ...intake } },
   });
   walk(run, {
     nodes: { problem: { status: 'completed', values: { with_spec: withSpec } } },
@@ -218,10 +218,10 @@ function atProblemApproval(t, { draws = true, withSpec = false, inputs = {}, pro
  * before the brainstorm closes, to put more files in its folder.
  */
 function atDirectionApproval(t, {
-  draws = true, inputs = {}, problem = {}, withSpec = false, visualAreas = true, driver = null, engine = null,
+  draws = true, inputs = {}, intake = {}, problem = {}, withSpec = false, visualAreas = true, driver = null, engine = null,
   alternatives = {}, sketches = {}, drawn = null,
 } = {}) {
-  const run = atProblemApproval(t, { draws, withSpec, inputs, problem, driver, engine });
+  const run = atProblemApproval(t, { draws, withSpec, inputs, intake, problem, driver, engine });
   placeDirections(run, { drawn: draws });
   drawn?.(run);
   if (inputs.problem_approved === true) walk(run, { nodes: { 'problem-approval': { status: 'skipped' } } });
@@ -972,6 +972,38 @@ test('direction-approval: its review list carries the problem statement and the 
   const review = text.split('\n').find(line => line.startsWith('Review:')) ?? '';
   assert.match(review, /analysis\/problem-statement\.md/, text);
   assert.match(review, /analysis\/personas\.md/, text);
+});
+
+test('direction-approval: a step that registers several documents keeps them all on the review list, past the cap of three', t => {
+  // The roles a run registers: every file but the personas is a deliverable.
+  const documents = ['analysis/alternatives.md', 'analysis/problem-statement.md', 'analysis/personas.md', 'analysis/scope.md'];
+  const at = ({ asked, draws }) => {
+    const run = atDirectionApproval(t, {
+      draws,
+      inputs: asked ? {} : { problem_approved: true },
+      intake: { artifacts: [{ path: 'analysis/scope.md', role: 'primary' }] },
+      problem: { artifacts: [{ path: 'analysis/problem-statement.md', role: 'primary' }, { path: 'analysis/personas.md', role: 'review' }] },
+      alternatives: { artifacts: [{ path: 'analysis/alternatives.md', role: 'primary' }] },
+    });
+    for (const file of documents.filter(each => each !== 'analysis/alternatives.md')) fs.writeFileSync(path.join(run.dir, file), '# written\n');
+    return run;
+  };
+  for (const asked of [false, true]) {
+    for (const draws of [true, false]) {
+      const what = `asked ${asked}, drawn ${draws}`;
+      const run = at({ asked, draws });
+      const listed = [...documents, ...(draws ? [`${MOCKUPS}/versions/v001/index.html`] : [])];
+      const checkpoint = checkpointOf(run, 'direction-approval');
+      assert.deepEqual(checkpoint.review.map(each => each.path), listed, what);
+      const text = verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval']).stdout;
+      const review = text.split('\n').find(line => line.startsWith('Review:')) ?? '';
+      const places = listed.map(file => review.indexOf(file));
+      assert.ok(places.every((place, index) => place > (places[index - 1] ?? 0)), `${what}: ${review}`);
+      const request = verb(['gate-brief', `--state=${run.state}`, '--node=direction-approval', '--request']);
+      assert.equal(request.code, 0, request.stderr);
+      assert.deepEqual(JSON.parse(request.stdout).context.artifacts.slice(0, listed.length), listed, what);
+    }
+  }
 });
 
 test('direction-approval: its header and question, the directions as rows, recommended first, and "Show me other directions" last', t => {

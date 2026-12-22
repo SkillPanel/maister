@@ -395,6 +395,11 @@ Its step's headline is the *Done* line, and a reader meets an unknown kind with
 a link to the path. Absent, no subject is named. The request carries it inside
 `context.checkpoint` only.
 
+**A gate asked from its directions lists more documents.** The step that wrote the directions leads
+its review list, and each other step the gate needs directly keeps all its documents there, in one
+of the list's three places. So `direction-approval` names the alternatives, the problem statement,
+the personas and the scope, then the drawn directions.
+
 **A review file's page is the one the engine drew.** Each document in `review` names its page
 when one is on disk. The engine draws a declared document's page at every state write and
 writes it only when its text changed, so a drawn page older than its markdown is no fault. A
