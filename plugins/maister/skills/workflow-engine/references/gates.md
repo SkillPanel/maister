@@ -1072,7 +1072,7 @@ there. `gate-answer` folds it in this order:
    `ask_first` is not empty, no name is in both, and no `ask_first` stands beside another option.
    Else `GATE-INVALID: <reason>`, nothing written. Fold `picks` beside another option as that
    option alone, the block whole in both places, the line `status: completed` and step 4 skipped:
-   the write records both.
+   the write records both. A revise's `gate-revise` comes after step 5's write.
 2. The answer block in the request file, in place of its `answer: null`.
 3. The same block, whole, as `node_summaries.<gate>.answer`, every text value quoted.
 4. The gate's line under `workflow.nodes` in one edit: `status: pending`, `attempt` one higher,
@@ -1084,7 +1084,7 @@ That write turns the block into picks with the driver's name, time and provenanc
 any later write does the same, so a session that ends in between loses nothing. It prints the
 lines of *Terminal mode* after a pick, and for `ask_first` one `explain: <question>` line per name
 and one explained `gate-request` call for them all (`explanations` in the patch file), in place of the
-brief. Correct the documents only now: a host may refuse other writes while the marker is set. A choice in neither list
+brief. Correct the documents only now. A choice in neither list
 stays unanswered and is in the next request. A second identical line answers
 `GATE-ALREADY-ANSWERED`; a re-drive reads `choices_owed`, corrects, then briefs the
 gate. The revision number and the ceiling of ten revises read `attempt` less `asked_again`, which is
@@ -1345,7 +1345,8 @@ the `suggestions`, as `gate-brief --request` wrote them into the request. The an
 request — `gates/<node>.answer.<operator>.yml`, under `answer.note`. Read it with the read-only
 tools, fold the answer exactly as *Driver-suspended mode — resume* says, run the empty-patch
 re-validation, then write `{"note", "answered_by", "at"}` — `at` the `GATE-ANSWER` stamp — to the
-patch file and run `gate-revise`. It recognises the answer the fold recorded and completes it in
+patch file and run `gate-revise`. **Keep that order**: the re-validation records the answer and any
+`picks` sent beside the change, and a `gate-revise` before it is refused. It recognises the answer the fold recorded and completes it in
 place. A note the fold kept on the decision is taken when the patch file carries none. Who answered,
 when and by which route are the driver's answer's own, read from the request's answer block (or the
 one answer file beside it) when the patch file leaves them out; a patch value that differs from the
@@ -1419,7 +1420,7 @@ holding a sub-run, a missing note.
 | `revise-not-a-gate` | `--node` names no node of the run, or a node that is not a gate. Nothing was written. Correct `--node` to the gate the operator answered and run the verb again; no state write fixes this. |
 | `revise-option-unknown` | `--option` is not one of the gate's revise options — its own, and a `revise-<node>` for a step holding a choice while it offers one (*For a held choice*); the message lists them. Nothing was written. Correct the id — the option's id, never its label. A continue or a stop is recorded as an ordinary answer (*Terminal mode*), not through this verb. |
 | `revise-note-missing` | The patch file carries no note, an empty one, or an `at` that is not a UTC timestamp. Nothing was written and the patch file is kept. Put the note the operator gave — the chosen suggestions and anything typed — into it, send the answer's own stamp or no `at` at all, and run the verb again. |
-| `revise-gate-not-current` | The gate is not the question the run is asking: something it waits on has not ended, it is already answered, a revise already reset it, or a driver's answer is still awaited. Nothing was written. Do not repeat the call; take the ready set from the state and ask the gate the run is actually at. A second call after a revise that landed is refused this way, which is what makes it safe. |
+| `revise-gate-not-current` | The gate is not the question the run is asking: something it waits on has not ended, it is already answered, a revise already reset it, or a driver's answer is still awaited. Nothing was written. When the message says the answer is in the state file but not recorded yet, run the `write-state --next` with `{}` it names, then this call again. Otherwise do not repeat the call; take the ready set from the state and ask the gate the run is actually at. A second call after a revise that landed is refused this way, which is what makes it safe. |
 | `revise-budget-exhausted` | The gate has reached its safety ceiling of ten revisions: no revises are left at this checkpoint. Nothing was written. Ask it again with its continue and stop options only; the brief no longer offers the revise, and the user decides between going on and stopping. |
 | `revise-stretch-has-subrun` | The stretch holds a `workflow:` node that has started, whose child run would be adopted rather than run again; one still `pending` or `skipped` has no child and is reset with the rest. Nothing was written. At a frozen gate, validation refuses such a definition, so a run reaching this was frozen from one edited by hand: ask the gate again with continue and stop, and report the message. At `held-approval`, the held choice came before a sub-run that has run: approve it or stop. |
 | any `state-*` code | The reset reached the writer and was refused; the writer's table (`references/writing-state.md` § *When a write is refused*) says what each means. Nothing was written. |

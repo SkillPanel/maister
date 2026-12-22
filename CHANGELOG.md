@@ -8,6 +8,11 @@ in flight.
 
 ### What's new
 
+- **A change can carry answers to open choices.** When you send a step back and also choose a way for an
+  open question, the choice is recorded as your answer, the change sends the step back, and the step
+  that runs again reads your choice as settled. It asks again only when it changes the question.
+- **After you ask for a change, the run no longer names the next step.** The write that records your
+  answer says that the change comes first.
 - **Product design's first checkpoint asks only whether this is the right problem.** It offers "Yes,
   design for this problem", correcting the scope, revising the problem, or "Settle one small design
   question instead". Whether a feature specification is written is no longer asked: the problem step

@@ -705,7 +705,7 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
       const patchFile = shellPath(path.join(path.dirname(path.resolve(state)), '.state-patch.json'));
       result.explain = out.explain.map(({ gate, choices }) => ({ gate, lines: explainLines(choices, { target: gateTarget(state, gate), patchFile }) }));
     }
-    const next = nextCheck(text, path.dirname(path.resolve(state)), before);
+    const next = nextCheck(text, state, before, picked.length > 0);
     if (next !== null) result.next = next;
     return result;
   } catch (err) {
@@ -7939,7 +7939,9 @@ function documentCheck(text, runDir, before) {
  * The write-state `next:` check: on a write that completed or skipped a node,
  * the node due next as `{id, title}`, `{id: null}` when only the closing patch
  * is left, `{id: null, unanswered}` when the step due waits on a gate's
- * missing answer (`answeredNext`), or null — no node ended here, or nothing is
+ * missing answer (`answeredNext`), `{id: null, revise}` when a checkpoint this
+ * write closed, or any on a write that recorded a pick (`picked`), was answered
+ * with a change not applied yet (`reviseAnswered`), or null — no node ended here, or nothing is
  * due yet and the run is not done (`dueNext`). Read from the committed text
  * and the definition only.
  *
@@ -7950,18 +7952,43 @@ function documentCheck(text, runDir, before) {
  * Never a refusal and never a failure of the write: a state or definition that
  * cannot be read yields null.
  */
-function nextCheck(text, runDir, before) {
+function nextCheck(text, state, before, picked = false) {
   try {
+    const runDir = path.dirname(path.resolve(state));
     const doc = parseState(text);
     const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
     const ended = Object.keys(nodes).filter(id => isPlainObject(nodes[id])
       && (nodes[id].status === 'completed' || nodes[id].status === 'skipped') && before[id] !== nodes[id].status);
+    const revise = reviseAnswered(doc, state, picked ? [...Object.keys(nodes), HELD_APPROVAL] : ended);
+    if (revise !== null) return { id: null, revise };
     if (!ended.length) return null;
     const stop = stopAnswered(doc, runDir, ended);
     return stop === null ? answeredNext({ doc, runDir }) : { id: null, stop };
   } catch {
     return null;
   }
+}
+
+/**
+ * The checkpoint of `gates` answered with a revise that `gate-revise` has not
+ * applied, as `{gate, option, line}`, or null; `line` is the whole `next:` line.
+ * No step is offered then: the walk would go past the checkpoint as if the
+ * change had been a continue.
+ */
+function reviseAnswered(doc, state, gates) {
+  const nodes = isPlainObject(doc.workflow?.nodes) ? doc.workflow.nodes : {};
+  for (const gate of gates) {
+    const summary = isPlainObject(doc.node_summaries) && Object.hasOwn(doc.node_summaries, gate) ? doc.node_summaries[gate] : null;
+    const latest = gateAnswer(isPlainObject(summary) ? summary.decisions : null);
+    if (!isPlainObject(latest) || typeof latest.option !== 'string' || Object.hasOwn(latest, 'attempt')) continue;
+    const { option } = latest;
+    const node = Object.hasOwn(nodes, gate) && isPlainObject(nodes[gate]) ? nodes[gate] : {};
+    const sendsBack = gate === HELD_APPROVAL ? heldApprovalOptions(doc).revises.some(each => each.id === option)
+      : node.kind === 'gate' && node.status === 'completed'
+        && ((isPlainObject(node.reruns) && Object.hasOwn(node.reruns, option)) || gateHeldRevises(doc, gate).some(each => each.id === option));
+    if (sendsBack) return { gate, option, line: `next: gate-revise ${gateTarget(state, gate)} --option=${option} with the note — before anything else runs` };
+  }
+  return null;
 }
 
 /**

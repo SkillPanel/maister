@@ -119,6 +119,8 @@ export function gateRevise({ state, node, option, input }) {
 
   const { answer, note, refusal } = noteOf(input, folded ? latest.note : null);
   if (refusal) return refusal;
+  const unrecorded = notRecorded({ doc, state, node, option });
+  if (unrecorded) return unrecorded;
   const why = notCurrent(doc, recorded, entry, node, gate, folded);
   if (why) {
     return refuse('revise-gate-not-current',
@@ -178,6 +180,20 @@ function notCurrent(doc, recorded, entry, node, gate, folded) {
   const status = String(gate.status ?? 'pending');
   if (ASKING.has(status) || folded) return null;
   return `it is recorded ${status}`;
+}
+
+/**
+ * The refusal of a revise whose own answer a driver's fold left on the
+ * checkpoint and no write has recorded yet, or null: the write that records it
+ * comes first, since it also records the answers to open choices sent with it.
+ * While the request still waits, `notCurrent` says so instead.
+ */
+function notRecorded({ doc, state, node, option }) {
+  if (isPlainObject(doc.orchestrator) && isPlainObject(doc.orchestrator.gate_pending)) return null;
+  if (unfoldedOf(doc, node)?.option !== option) return null;
+  return refuse('revise-gate-not-current',
+    `the answer at ${node} is in the state file but not recorded yet: the write that records it is missing. Nothing was written. `
+    + `Run write-state --state=${state} --next with {} first, which records the answer and any answers to open choices sent with it, then run this gate-revise again`);
 }
 
 /**
@@ -320,6 +336,8 @@ function heldApprovalRevise({ state, option, input }) {
 
   const { answer, note, refusal } = noteOf(input, folded ? latest.note : null);
   if (refusal) return refusal;
+  const unrecorded = notRecorded({ doc, state, node: HELD_APPROVAL, option });
+  if (unrecorded) return unrecorded;
   const pending = isPlainObject(doc.orchestrator) && isPlainObject(doc.orchestrator.gate_pending) ? doc.orchestrator.gate_pending : null;
   const runDir = path.dirname(path.resolve(state));
   const { owed } = atClose({ doc, runDir });

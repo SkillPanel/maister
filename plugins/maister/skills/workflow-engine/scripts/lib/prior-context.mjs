@@ -272,7 +272,8 @@ function section(field, items, always, heldNote = () => '', node = null, choiceN
  * one gives its name, which a step asks under; a left-open one adds where it
  * was gone past and that no step settles it; an answered one gives the way
  * chosen, and the note of a revise applied at the same checkpoint after the
- * pick, which stands where the two differ.
+ * pick, which stands where the two differ; a note sent in the pick's own answer
+ * is no later one (`sameAnswer`).
  */
 function choiceNotes(doc) {
   // Every name a choice goes by, so a copy recorded under another name reads as it.
@@ -296,9 +297,20 @@ function laterNote(doc, choice) {
   const entry = isPlainObject(doc.node_summaries?.[choice.at]) ? doc.node_summaries[choice.at] : null;
   const given = String(choice.item?.at ?? '');
   const revises = listOf(entry?.decisions).filter(item => isPlainObject(item) && typeof item.option === 'string'
-    && Object.hasOwn(item, 'attempt') && typeof item.note === 'string' && scalarText(item.note) !== '' && String(item.at ?? '') >= given);
+    && Object.hasOwn(item, 'attempt') && typeof item.note === 'string' && scalarText(item.note) !== '' && String(item.at ?? '') >= given
+    && !sameAnswer(item, choice.item));
   const latest = revises.reduce((held, next) => (held === undefined || String(next.at ?? '') >= String(held.at ?? '') ? next : held), undefined);
   return latest === undefined ? null : scalarText(latest.note);
+}
+
+/**
+ * Whether a revise and a pick came in one answer a driver sent: the same
+ * stamp, person and route. Its note then stands beside the pick, not after it.
+ * Two answers given in the terminal may share a stamp, so there they never do.
+ */
+function sameAnswer(revise, pick) {
+  return typeof revise.via === 'string' && revise.via !== 'terminal' && typeof revise.at === 'string'
+    && ['at', 'via', 'answered_by'].every(key => revise[key] === pick?.[key]);
 }
 
 /** The state file every decision's record is in, by its name in the task directory. */

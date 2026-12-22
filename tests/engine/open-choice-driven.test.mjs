@@ -434,8 +434,8 @@ test('after a drawing round and a pick, the question still names what the round 
   assert.equal(again.context.checkpoint.headline, headline);
 });
 
-test('the closing checkpoint folds the same way: the pick recorded, the other choice explained, then its continue approves what is held', t => {
-  const held = 'held-approval';
+/** A dispatched run at its closing checkpoint: a held choice of `choosing`, and an open product choice on it and on `tidy`. */
+function atClosing(t) {
   const engine = suspendingEngine(t, { policy: JSON.parse(fs.readFileSync(path.join(FIXTURES, 'policy/questions.json'), 'utf8')) });
   const run = scratch(t);
   const send = patch => write(engine, run, patch);
@@ -447,7 +447,12 @@ test('the closing checkpoint folds the same way: the pick recorded, the other ch
   send({ node_summaries: { choosing: { question_set: { questions: [{ id: 'choosing-choice', question: 'Which finish?', options, triage: { version: 1, class: 'approve', family: 'area-family' } }] } } } });
   send({ nodes: { choosing: { status: 'completed', values: { wants_audit: false } }, audit: { status: 'skipped' } }, node_summaries: { choosing: { summary: 'Chose.', risks: [CHOICE] } } });
   send({ nodes: { tidy: { status: 'completed' }, closing: { status: 'running' } }, node_summaries: { tidy: { summary: 'Tidied.', risks: [SECOND_CHOICE] } } });
+  return { engine, run };
+}
 
+test('the closing checkpoint folds the same way: the pick recorded, the other choice explained, then its continue approves what is held', t => {
+  const held = 'held-approval';
+  const { engine, run } = atClosing(t);
   const request = suspend(engine, run, { gate: held });
   const [one, two] = request.choices.map(each => each.choice);
   fold(run, request, picksBlock({ [one]: 'way-2' }, { ask_first: [two] }), { gate: held });
@@ -466,6 +471,34 @@ test('the closing checkpoint folds the same way: the pick recorded, the other ch
   assert.ok(items.some(item => item.question_id === 'choosing-choice' && item.answered_by === WHO.answered_by), 'the held choice is approved');
   assert.deepEqual(items.filter(item => item.left_open).map(item => item.choice), [two]);
   assert.deepEqual(recorded(run, held).map(([name]) => name), [one]);
+});
+
+test('a pick beside a change at the closing checkpoint is recorded the same way', t => {
+  const held = 'held-approval';
+  const { engine, run } = atClosing(t);
+  const request = suspend(engine, run, { gate: held });
+  const [one, two] = request.choices.map(each => each.choice);
+  const block = { option: 'revise-choosing', picks: { [one]: 'way-2' }, note: 'Take the other finish.', ...WHO };
+  assert.equal(refusedBefore(request, block), null);
+  for (const step of [2, 3]) STEPS[step](run, block, held);
+  edit(run.state, text => text.replace(new RegExp(`^( {4}${held}: \\{.*status: )\\w+`, 'm'), '$1completed'));
+  STEPS[5](run);
+  const early = reviseWith(engine, run, { gate: held, option: 'revise-choosing', note: block.note });
+  assert.equal(early.code, 1, early.stdout);
+  assert.match(early.stderr, /^revise-gate-not-current: the answer at held-approval is in the state file but not recorded yet/);
+
+  assert.match(revalidate(engine, run).stdout, /^next: gate-revise --state=\S+ --node=held-approval --option=revise-choosing with the note/m);
+  const sent = reviseWith(engine, run, { gate: held, option: 'revise-choosing', note: block.note });
+  assert.equal(sent.code, 0, sent.stderr);
+  assert.deepEqual(recorded(run, held), [[one, 'way-2', 'No']]);
+  const items = readState(run).node_summaries[held].decisions;
+  assert.deepEqual(items.filter(item => Object.hasOwn(item, 'option')).map(item => [item.option, item.attempt, item.note]), [['revise-choosing', 1, block.note]]);
+  assert.deepEqual(items.filter(item => item.left_open), []);
+  assert.deepEqual(runChoices(readState(run)).map(each => [each.choice, each.state]), [[one, 'answered'], [two, 'unanswered']]);
+  assert.equal(entryAt(run, 'choosing').status, 'pending');
+  const text = priorOf(engine, run);
+  assert.ok(text.includes(`${CHOICE} — answered: No\n`), text);
+  assert.match(text, /^Note: Take the other finish\.$/m);
 });
 
 test('a block that breaks its shape is refused with nothing written, and a real option named choices is answered by it', t => {
@@ -593,6 +626,70 @@ test('picks beside another option folded by all five steps, the line left pendin
   const brief = runScript(engine, ['gate-brief', `--state=${run.state}`, `--node=${GATE}`]);
   assert.equal(brief.code, 1, brief.stdout);
   assert.match(brief.stderr, /^gate-brief-already-answered: .*\(publish-draft\)/, 'the checkpoint is not a question still to ask');
+});
+
+// ---------------------------------------------------------------------------
+// answers beside a change
+// ---------------------------------------------------------------------------
+
+const priorOf = (engine, run) => call(engine, ['prior-context', `--state=${run.state}`]).stdout;
+const reviseWith = (engine, run, { gate = GATE, option, note = 'Shorten the intro.' }) =>
+  runScript(engine, ['gate-revise', `--state=${run.state}`, `--node=${gate}`, `--option=${option}`], { note, answered_by: WHO.answered_by, at: WHO.at });
+
+test('a pick beside a change: the pick is an answer, the change is the revise, and the reworked step reads the pick as settled', t => {
+  const engine = suspendingEngine(t);
+  for (const linePending of [false, true]) {
+    const run = driven(t, engine);
+    const request = suspend(engine, run);
+    const [one, two, three] = namesOf(run);
+    const block = { option: 'send-back', picks: { [one]: 'way-1' }, note: 'Shorten the intro.', ...WHO };
+    assert.equal(refusedBefore(request, block), null, 'the session takes it');
+    for (const step of linePending ? [2, 3, 4] : [2, 3]) STEPS[step](run, block, GATE);
+    if (!linePending) statusLine(run, 'completed');
+    STEPS[5](run);
+
+    // The write that records the answer comes first, and the refusal names it.
+    const before = fs.readFileSync(run.state, 'utf8');
+    const early = reviseWith(engine, run, { option: 'send-back' });
+    assert.equal(early.code, 1, early.stdout);
+    assert.match(early.stderr, /^revise-gate-not-current: the answer at review-approval is in the state file but not recorded yet.*Run write-state --state=\S+ --next with \{\} first/);
+    assert.equal(fs.readFileSync(run.state, 'utf8'), before);
+
+    const { stdout } = revalidate(engine, run);
+    assert.doesNotMatch(stdout, /^## /m, 'no step is briefed before the reset');
+    assert.deepEqual(stdout.split('\n').filter(line => line.startsWith('next: ')),
+      [`next: gate-revise --state=${run.state} --node=${GATE} --option=send-back with the note — before anything else runs`]);
+    const sent = reviseWith(engine, run, { option: 'send-back' });
+    assert.equal(sent.code, 0, sent.stderr);
+
+    assert.deepEqual(recorded(run), [[one, 'way-1', 'Yes']]);
+    const items = readState(run).node_summaries[GATE].decisions;
+    const revises = items.filter(item => Object.hasOwn(item, 'option'));
+    assert.deepEqual(revises.map(item => [item.option, item.attempt, item.reruns, item.note, item.answered_by, item.at]),
+      [['send-back', 1, 'draft', 'Shorten the intro.', WHO.answered_by, WHO.at]]);
+    assert.ok(items.every(item => item.left_open !== true), 'a change goes past no choice');
+    assert.deepEqual(runChoices(readState(run)).map(each => each.state), ['answered', 'unanswered', 'unanswered']);
+    assert.equal(entryAt(run, 'draft').status, 'pending');
+
+    // The step that runs again is told the answer, and the note as the change, not as something that overrules it.
+    const text = priorOf(engine, run);
+    assert.ok(text.includes(`${CHOICE} — answered: Yes\n`), text);
+    assert.doesNotMatch(text, /the later note stands/);
+    assert.match(text, /^Note: Shorten the intro\.$/m);
+
+    // Raised again in the same words it stays settled; asked differently it is a new question.
+    const changed = 'Can a reserved book join the reading queue?';
+    write(engine, run, {
+      nodes: { draft: { status: 'completed', values: { needs_figures: false } } },
+      node_summaries: { draft: { summary: 'Drafted again.', risks: [CHOICE, SECOND_CHOICE, THIRD_CHOICE, `Your choice: ${changed} → Yes | No`] } },
+    });
+    if (entryAt(run, 'figures').status !== 'skipped') write(engine, run, { nodes: { figures: { status: 'skipped' } } });
+    if (entryAt(run, 'side-note').status !== 'completed') write(engine, run, { nodes: { 'side-note': { status: 'completed' } } });
+    write(engine, run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed again.' } } });
+    assert.deepEqual(suspend(engine, run).choices.map(each => each.question), [SECOND, THIRD, changed]);
+    assert.equal(namesOf(run)[1], two);
+    assert.equal(namesOf(run)[2], three);
+  }
 });
 
 /** The three ways a fold goes wrong: the block it leaves, the status its line is given, what the writer calls the fault. */
