@@ -4,15 +4,21 @@
 `make test PART=2/4` runs one part, as CI does; `ci-parts.test.mjs` holds the workflow to running every part.
 
 Each test drives `plugins/maister/skills/workflow-engine/scripts/workflow.mjs` the way a workflow
-driver does: one verb per child process, the patch or request as JSON on stdin (`patch-file.test.mjs`
+driver does: one verb per call, the patch or request as JSON on stdin (`patch-file.test.mjs`
 holds the patch-file route to the same results), and assertions on
 the exit code, stdout, stderr and the files left behind. Only the dashboard normalizers
 (`issueOf`, `artifactOf`, `decisionOf`, `deriveProgress`) are imported directly.
+Most calls run in a worker thread that keeps the engine's modules loaded, since loading them is most
+of what a short verb costs; the rest get a process each. `in-process-calls.test.mjs` runs every verb
+both ways and holds them to the same result. `MAISTER_TEST_SPAWN=1` gives every call a process: use
+it when a test fails and the worker is in doubt.
 `quoted-values.test.mjs` sends summaries and decisions holding escaped quotes, backslashes and
 control characters through `write-state`, and reads them back with the engine's reader, plus
 20,000 seeded random values parsed in process.
 
 - `helpers.mjs` — the scratch project (`<tmp>/.maister/tasks/<type>/<name>/`), the verb runner, the freeze.
+- `warm-engine.mjs` — which engine calls run in the worker, and why the others do not;
+  `warm-engine-worker.mjs` is the worker.
 - `fixtures/definitions/` — a small definition covering a direct node, a gate, the plan executor and a
   `workflow:` sub-run node, plus one the validator rejects. `closing.yml`, its sub-run child
   `closing-child.yml` and `closing.overlay.yml` carry the guards, `on:` edges and declared artifacts

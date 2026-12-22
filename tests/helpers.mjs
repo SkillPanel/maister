@@ -1,11 +1,13 @@
 /**
  * Shared scaffolding for the engine verb tests.
  *
- * Every verb runs the way a driver runs it — `node workflow.mjs <verb>` in a
- * child process, the patch or request on stdin — so what is asserted is the
- * verb's contract (exit code, stdout, stderr, the files it leaves), never a
- * module's internals. Each test works in its own scratch copy under the OS
- * temp directory; the committed fixtures are never written to.
+ * Every verb runs the way a driver runs it — `node workflow.mjs <verb>`, the
+ * patch or request on stdin — so what is asserted is the verb's contract (exit
+ * code, stdout, stderr, the files it leaves), never a module's internals. Most
+ * calls run in a worker that keeps the engine's modules loaded, the rest in a
+ * process each; `warm-engine.mjs` says which, and a test cannot tell. Each test
+ * works in its own scratch copy under the OS temp directory; the committed
+ * fixtures are never written to.
  */
 
 import assert from 'node:assert/strict';
@@ -20,6 +22,7 @@ import { parse } from '../plugins/maister/skills/workflow-engine/scripts/lib/sta
 import { OWN_SESSION_VARIABLES } from '../plugins/maister/skills/workflow-engine/scripts/lib/interface-shapes.mjs';
 import { isContextBlock } from '../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 import { projectRootOf } from '../plugins/maister/lib/run-dirs.mjs';
+import { keepWarm, warmCall } from './warm-engine.mjs';
 import { unmetNeeds } from '../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 
 // A test that calls the engine in process runs in this one, whose cwd is this
@@ -45,6 +48,7 @@ process.env.MAISTER_NO_NPX_PROBE = '1';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const ENGINE_DIR = path.join(ROOT, 'plugins/maister/skills/workflow-engine');
 export const ENGINE = path.join(ENGINE_DIR, 'scripts/workflow.mjs');
+keepWarm(ENGINE);
 export const FIXTURES = path.join(ROOT, 'tests/fixtures');
 export const SAMPLE = path.join(FIXTURES, 'definitions/sample.yml');
 export const DECLARED = path.join(FIXTURES, 'definitions/declared-outputs.yml');
@@ -91,6 +95,12 @@ export function bashPath() {
   return 'bash';
 }
 
+/** A build's root, its engine kept warm: no test writes to a build it was given. */
+function built(root) {
+  keepWarm(path.join(root, 'skills/workflow-engine/scripts/workflow.mjs'));
+  return root;
+}
+
 /** The Copilot CLI build `variantRoot` returns, once made or found. */
 let variant = null;
 
@@ -112,7 +122,7 @@ export function variantRoot() {
     if (!fs.existsSync(path.join(given, '.claude-plugin/plugin.json'))) {
       throw new Error(`MAISTER_TEST_VARIANT=${given} holds no .claude-plugin/plugin.json; it names no Copilot CLI build`);
     }
-    variant = fs.realpathSync(given);
+    variant = built(fs.realpathSync(given));
     return variant;
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-variant-'));
@@ -122,7 +132,7 @@ export function variantRoot() {
   const result = spawnSync(bashPath(), [slash(path.join(ROOT, 'platforms/copilot-cli/build.sh')), '--out', slash(out)], { encoding: 'utf8' });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`the Copilot CLI build exited ${result.status}: ${result.stderr}`);
-  variant = fs.realpathSync(out);
+  variant = built(fs.realpathSync(out));
   return variant;
 }
 
@@ -145,7 +155,7 @@ export function codexRoot() {
     if (!fs.existsSync(path.join(given, '.codex-plugin/plugin.json'))) {
       throw new Error(`MAISTER_TEST_CODEX_VARIANT=${given} holds no .codex-plugin/plugin.json; it names no Codex build`);
     }
-    codexVariant = fs.realpathSync(given);
+    codexVariant = built(fs.realpathSync(given));
     return codexVariant;
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-codex-'));
@@ -155,7 +165,7 @@ export function codexRoot() {
   const result = spawnSync(bashPath(), [slash(path.join(ROOT, 'platforms/codex/build.sh')), '--out', slash(out)], { encoding: 'utf8' });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`the Codex build exited ${result.status}: ${result.stderr}`);
-  codexVariant = fs.realpathSync(out);
+  codexVariant = built(fs.realpathSync(out));
   return codexVariant;
 }
 
@@ -183,7 +193,7 @@ export function agyRoot() {
     if (!fs.existsSync(path.join(given, 'plugin.json')) || !fs.existsSync(path.join(given, 'hooks.json'))) {
       throw new Error(`MAISTER_TEST_AGY_VARIANT=${given} holds no root plugin.json and hooks.json; it names no Antigravity CLI build`);
     }
-    agyVariant = fs.realpathSync(given);
+    agyVariant = built(fs.realpathSync(given));
     return agyVariant;
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-agy-'));
@@ -193,7 +203,7 @@ export function agyRoot() {
   const result = spawnSync(bashPath(), [slash(path.join(ROOT, 'platforms/agy/build.sh')), '--out', slash(out)], { encoding: 'utf8' });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`the Antigravity CLI build exited ${result.status}: ${result.stderr}`);
-  agyVariant = fs.realpathSync(out);
+  agyVariant = built(fs.realpathSync(out));
   return agyVariant;
 }
 
@@ -221,7 +231,7 @@ export function opencodeRoot() {
     if (!fs.existsSync(path.join(given, 'package.json'))) {
       throw new Error(`MAISTER_TEST_OPENCODE_VARIANT=${given} holds no package.json; it names no opencode build`);
     }
-    opencodeVariant = fs.realpathSync(given);
+    opencodeVariant = built(fs.realpathSync(given));
     return opencodeVariant;
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maister-opencode-'));
@@ -231,7 +241,7 @@ export function opencodeRoot() {
   const result = spawnSync(bashPath(), [slash(path.join(ROOT, 'platforms/opencode/build.sh')), '--out', slash(out)], { encoding: 'utf8' });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`the opencode build exited ${result.status}: ${result.stderr}`);
-  opencodeVariant = fs.realpathSync(out);
+  opencodeVariant = built(fs.realpathSync(out));
   return opencodeVariant;
 }
 
@@ -276,20 +286,25 @@ export const GUARD_FAILS = {
 };
 
 /**
- * Run a Node script as a child with the isolated environment: the hooks' tests
- * use it too. With no `cwd` named, an engine call about a run (`--state=`) runs
+ * Run a Node script with the isolated environment, an engine call warm when it
+ * can be (`warm-engine.mjs`) and anything else as a child: the hooks' tests use
+ * it too. With no `cwd` named, an engine call about a run (`--state=`) runs
  * from that run's checkout, the ordinary session in its own project: a session
  * keeps its pointer and markers by the folder its calls run from, so one left in
  * this repository would write them into its `.maister`.
  */
 export function run(script, args, stdin, env = {}, cwd = undefined) {
   const input = stdin === undefined ? '' : typeof stdin === 'string' ? stdin : JSON.stringify(stdin);
+  const childEnv = isolated(env);
+  const folder = cwd ?? checkoutOf(args);
+  const late = () => new Error(`${path.basename(script)} ${args.join(' ')} did not exit within ${CHILD_TIMEOUT_MS} ms and was killed`);
+  const warm = warmCall({ script, args, input, env: childEnv, own: Object.keys(env), cwd: folder, timeout: CHILD_TIMEOUT_MS });
+  if (warm?.timedOut) throw late();
+  if (warm !== null) return warm;
   // A child that never exits fails its test instead of holding the whole suite:
   // no verb takes anywhere near this long.
-  const result = spawnSync(process.execPath, [script, ...args], { input, encoding: 'utf8', env: isolated(env), cwd: cwd ?? checkoutOf(args), timeout: CHILD_TIMEOUT_MS, killSignal: 'SIGKILL' });
-  if (result.error?.code === 'ETIMEDOUT') {
-    throw new Error(`${path.basename(script)} ${args.join(' ')} did not exit within ${CHILD_TIMEOUT_MS} ms and was killed`);
-  }
+  const result = spawnSync(process.execPath, [script, ...args], { input, encoding: 'utf8', env: childEnv, cwd: folder, timeout: CHILD_TIMEOUT_MS, killSignal: 'SIGKILL' });
+  if (result.error?.code === 'ETIMEDOUT') throw late();
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
@@ -549,7 +564,9 @@ function copyPlugin(policy, from = path.join(ROOT, 'plugins/maister')) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, typeof policy === 'string' ? policy : `${JSON.stringify(policy, null, 2)}\n`);
   }
-  return { root, engine: path.join(engineDir, 'scripts/workflow.mjs') };
+  const engine = path.join(engineDir, 'scripts/workflow.mjs');
+  keepWarm(engine, plugin);
+  return { root, engine };
 }
 
 /**
