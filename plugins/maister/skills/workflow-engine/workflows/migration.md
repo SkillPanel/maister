@@ -218,8 +218,8 @@ True runs one task group at a time instead of parallel waves.
 **The waves run in the executor's hand-off**: it hands them to the
 implementation runner when the run records `nested` delegation, and runs them
 here otherwise. Either way this node asks only the decisions the waves hand
-back — a group that failed after its escalation, a skipped test step, a wave
-past the model budget — and its summary comes from the summary the hand-off
+back — a group that failed after its escalation, a planned case left untested, a
+wave past the model budget — and its summary comes from the summary the hand-off
 returns. A summary whose `stopped` is set is a stop: record it as one.
 
 After the skill returns, run the engine's `sync-plan` verb once,

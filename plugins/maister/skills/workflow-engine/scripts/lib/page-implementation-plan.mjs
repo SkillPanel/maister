@@ -321,14 +321,15 @@ function compose({ blocks, markdown = '', summary, others, preamble = [], option
       : '';
 
     const stepItems = group.steps.map(step => {
+      const said = html => (step.cases.length ? `<div class="tg-tx">${html}${blocksHtml(step.cases, options)}</div>` : `<span class="tg-tx">${html}</span>`);
       if (step.task === 'struck') {
         const found = /^([\s\S]*?)\s*SKIPPED:\s*([\s\S]+)$/.exec(step.text);
         const what = found ? found[1].trim() : step.text;
         const reason = found ? found[2].trim() : '';
-        return `<li class="skipped"><span class="tg-mk"><span class="tg-box" data-mark="struck">–</span><span>${escapeHtml(step.label)}</span></span><span class="tg-tx">${what ? `<span class="tg-what">${inlineHtml(what, options)}</span>` : ''}<span class="t-meta">Skipped: ${inlineHtml(reason, options)}</span></span></li>`;
+        return `<li class="skipped"><span class="tg-mk"><span class="tg-box" data-mark="struck">–</span><span>${escapeHtml(step.label)}</span></span>${said(`${what ? `<span class="tg-what">${inlineHtml(what, options)}</span>` : ''}<span class="t-meta">Skipped: ${inlineHtml(reason, options)}</span>`)}</li>`;
       }
       const box = step.task === 'done' ? '<span class="tg-box ok" data-mark="done">☑</span>' : '<span class="tg-box" data-mark="open">☐</span>';
-      return `<li><span class="tg-mk">${box}<span>${escapeHtml(step.label)}</span></span><span class="tg-tx">${inlineHtml(step.text, options)}</span></li>`;
+      return `<li><span class="tg-mk">${box}<span>${escapeHtml(step.label)}</span></span>${said(inlineHtml(step.text, options))}</li>`;
     });
     const stepsHtml = `<div><div class="over">Steps ${group.steps.length}</div><ul class="tg-steps">${stepItems.join('')}</ul></div>`;
 

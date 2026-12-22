@@ -100,8 +100,8 @@ and puts only the rest in front of a person, so grade each finding honestly:
 
 - **Fixable** — one clear change, with no change of scope or behaviour beyond what the spec,
   the requirements or an earlier answer of the user already implies: a planned test case the
-  requirements call for and the testing approach left out, a test limit the spec missed, a
-  guard an earlier answer already settled, a self-contradiction where one side is plainly
+  requirements call for and the testing approach left out, an expected result the requirements
+  give and the spec left out, a guard an earlier answer already settled, a self-contradiction where one side is plainly
   meant. Name the change concretely — the section of `spec.md` (or of `requirements.md`) and
   what it should say.
 - **Needs decision** — the fix changes behaviour or scope, two fixes are plausible, or the fix

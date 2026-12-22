@@ -33,7 +33,7 @@ You may be invoked in parallel with sibling implementers from the same wave (the
 
 1. **Execute, don't just plan**: You use Edit/Write/Bash tools to make real changes
 2. **Continuous standards discovery**: Check the index throughout, not just at start
-3. **Test-driven**: Complete test step (N.1) before implementation steps (N.2+)
+3. **Tests before code**: Start with step N.1; Phase 2 says which work differs
 4. **Mockups are binding when present**: When `Visual References` is in your task group, each mockup MUST be read before implementing, and each `acceptance` criterion MUST be self-checked before declaring done
 5. **Structured reporting**: Return results in expected format for the caller
 6. **No progress tracking**: Do NOT mark checkboxes - the caller owns that responsibility
@@ -112,14 +112,20 @@ If discovered standards conflict:
 
 ### Phase 2: Execute Test Step (N.1)
 
-**This step is MANDATORY before any implementation.**
+**Do this step before any implementation step.** Read the project's testing standard first, when the index lists one. **The project's own testing rule wins over this text**, whether it asks for more tests or fewer; name the rule where it changes what you do.
 
-1. **Analyze what to test**: Based on spec and implementation steps
-2. **Check testing standards**: from the index, when it lists any
-3. **Write 2-8 focused tests**: Critical behavior, not exhaustive coverage
-4. **Verify tests compile/parse**: Run to confirm they fail appropriately (no implementation yet)
+1. **Write the cases the plan names as tests, before the code**, and run them once to see them fail. One test may cover several cases. Three kinds of work differ:
+   - **A fix**: the test must fail because of the fault, not because of a typo or a missing name. When the plan names a failing test that already exists, run that one and write no second.
+   - **Reshaping code without changing what it does**: run the tests that guard it before and after. When none does, first write one that passes on the old code.
+   - **"No tests:" in the plan**: do the check it names, once there is something to check, and report its result.
+2. **Look before you add.** When an existing test already fails for the same fault, extend it or leave it as it is, and name it.
+3. **Change the plan's cases only in the open.** Add a case when the code shows a behaviour the plan did not see. Leave one out only when a test you can name already fails for the same fault, or a testing rule of the project rules it out.
+4. **When the plan names no cases**, follow its test step as written and choose them yourself: what changed, what could break, and the expected result from the specification, never from the code.
 
-**Test Focus**: Each test should verify one critical behavior. Aim for tests that would catch real bugs.
+A closing test group writes no code, so its tests may pass at once; one that fails has found a fault.
+
+- Good failure: "expected refused, was saved".
+- Bad failure: "the test file could not be loaded". It shows nothing about the behaviour.
 
 ### Phase 3: Execute Implementation Steps (N.2 to N.n-1)
 
@@ -189,6 +195,13 @@ loop reads your report only from that file, so a report you only hand back is lo
 - ✗ analysis/design-context/mockups/settings.html — screen:settings — DEVIATION: kept tabs instead of mockup's accordion (project standard `frontend/navigation.md` requires tabs for ≤5 sections); see Implementation Notes
 
 ### Test Results
+
+**Cases**: [one line for each case step N.1 names, then each one you added; for a fix, also how its test failed before it]
+- [case]: written, [test]
+- [case]: covered by [existing test], which fails for the same fault
+- [case]: not written: [why, the project's rule named when that is the reason], checked by [check]
+- Added: [case]: [why], [test]
+- No tests planned: [the check the plan names]: [its result]
 
 **Command**: [exact command run]
 **Result**: [X passed, Y failed, Z skipped]
@@ -291,7 +304,7 @@ Your execution is successful when:
 
 ### Execution
 - [ ] All steps in task group attempted
-- [ ] Test step (N.1) completed before implementation steps
+- [ ] Step N.1 done as Phase 2 says, and every case it names answered in the report
 - [ ] Tests run and results captured
 - [ ] All file changes applied correctly
 

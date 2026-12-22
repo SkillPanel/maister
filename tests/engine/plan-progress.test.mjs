@@ -211,6 +211,18 @@ test('the layout the planner writes counts the same boxes for every group, its c
   }
 });
 
+test('a plan that names its cases: they add no boxes, and a ticked "No tests" step leaves its group done, not skipped', () => {
+  const plan = read(path.join(FIXTURES, 'pages/plan/plan-with-cases.md'));
+  const stepsOf = text => deriveProgress(text, '').groups.map(each => [each.group, each.state]);
+  assert.deepEqual(stepsOf(plan), [[1, 'to_run'], [2, 'to_run'], ['M.1', 'to_run']]);
+  // Only the boxes are ticked: a case that counted as one would hold its group open.
+  const ticked = plan.replace(/- \[ \] /g, '- [x] ');
+  assert.equal(ticked.match(/- \[x\] /g).length, 11, 'three group lines and eight steps');
+  assert.deepEqual(stepsOf(ticked), [[1, 'done'], [2, 'done'], ['M.1', 'done']]);
+  assert.deepEqual(stepsOf(ticked.replace('- [x] 2.1 No tests: text only;', '- [ ] 2.1 No tests: text only;'))[1], [2, 'to_run'], 'its box counts like any other');
+  assert.deepEqual(doneBy(ticked), [true, true, true]);
+});
+
 test('group-done: several groups of one wave, returned one at a time, leave the siblings running', t => {
   const run = planned(t);
   waveStart(run, 1, '1,3');

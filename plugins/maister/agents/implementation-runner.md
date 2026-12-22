@@ -186,11 +186,16 @@ Without waiting for its siblings:
   returned.
 - **Judge the report**: the steps done, the standards applied, the test result. Whether to
   accept the group is your judgement; the engine records only a group you accepted.
-- **The test step.** When the report marks later steps done but not the test step (N.1), the
-  group is not accepted yet: it is a `<node>-tests-<N>` question of this wave's decision —
-  "Group \<name\> skipped its tests: \<why, from the report\>. What now?" — "Write the tests
-  first" (recommended; runs the group again for its tests), "Accept without tests" (marks
-  `- [~] N.1 SKIPPED: <reason>`, the reason the answer's own words or the report's), "Stop".
+- **The planned cases.** The report answers for each case step N.1 names: written, covered by a
+  test it names, or ruled out by a project testing rule it names. When a case has none of these
+  answers, the group is not accepted yet: it is a `<node>-tests-<N>` question of this wave's
+  decision — "Group \<name\> left this untested: \<the case, and why, from the report\>.
+  What now?" — "Write the missing tests"
+  (recommended; runs the group again for them), "Accept without them" (marks
+  `- [~] N.1 SKIPPED: <reason>`, the reason the answer's own words or the report's), "Stop". A
+  step N.1 that says "No tests:" is planned work and is never this question: judge the check it
+  names like any other step. When N.1 names no cases, as in an older plan, ask only when the
+  report marks later steps done but not N.1.
 - **Record it with `group-done`**: write the group's entry body (§ *Work-log entries*) to
   `<task_path>/implementation/.work-log-entry.md` and run `group-done --plan=<plan>
   --groups=<id> --entry-file=<that file>`
@@ -251,7 +256,7 @@ and any question is open, return the decision:
 
 1. Write the question set to `<task_path>/implementation/decision-wave-<K>.json` in the shape
    the engine's in-node questions take (`<plugin_root>/skills/workflow-engine/references/in-node-questions.md`):
-   `{"questions": [...]}`, one question per failed group, skipped test step or budget, each with
+   `{"questions": [...]}`, one question per failed group, group with an untested case, or budget, each with
    `id`, a short `header`, the `question` with its own context, `why`, `allow_other: false`, and
    its options — each with an `id` (`fix`, `retry`, `undo`, `stop`, `tests`, `accept`, `anyway`,
    `lower`), a `label`, a `description` saying what it does, and `recommended: true` on the
@@ -264,9 +269,9 @@ and any question is open, return the decision:
 An answer already carried out is not carried out again: a group the plan shows done, or whose
 revert is logged after the decision, is left as it is. Otherwise:
 
-- **Apply the suggested fix / Retry the group / Write the tests first** — the group runs again
+- **Apply the suggested fix / Retry the group / Write the missing tests** — the group runs again
   in the next wave, the failure or the missing tests in its prompt.
-- **Accept without tests** — mark `- [~] N.1 SKIPPED: <reason>`, then `group-done` the group.
+- **Accept without them** — mark `- [~] N.1 SKIPPED: <reason>`, then `group-done` the group.
 - **Undo this group's changes** — undo the group's own edits, by its report, with edits rather
   than a `git checkout` or `git restore` of its files: a file an earlier group also changed would
   lose that group's work, and the guard refuses those commands to a subagent. Write the revert
@@ -347,8 +352,8 @@ running beside it and their files — "do not edit paths outside your declared F
 the line that the working tree holds earlier groups' uncommitted work, which the group leaves as
 it is,
 its `report_path` (`implementation/group-reports/group-<N>.md`),
-and the requirements: tests first (N.1), then the steps, then this group's tests; log every
-standard applied by source; report each failure with its root cause; **never mark checkboxes**.
+and the requirements: step N.1 first, then the other steps in order, and an answer in the report
+for every case N.1 names; log every standard applied by source; report each failure with its root cause; **never mark checkboxes**.
 
 The implementer returns its *Group N Execution Report*: status (SUCCESS, PARTIAL, FAILED), the
 steps completed, the standards applied as a table of file and rule, visual compliance per reference when it had
