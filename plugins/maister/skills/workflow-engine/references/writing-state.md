@@ -147,6 +147,9 @@ never refusals — the write lands and the exit code does not move:
   otherwise leave it open.
 - **`choice-way-bare:<node>`** — an open choice has a way that does not say what it changes, so the
   person would choose between bare names. Write it in the document and send `risks` again.
+- **`choice-left-out:<node>`** — a step that ran again closed with `risks` that leave out a choice nobody
+  answered. It was kept and is still asked. The line says how to answer it, reword it, or close one
+  that no longer matters (`references/node-summaries.md` § *Open product choices*).
 - **`choice-already-picked`** — an answer taken from a change's note was left out: the person picked an
   answer to that choice beside the change, and the pick stands. Nothing to do.
 - **`answer-not-the-persons:<node>`** — an answer sent as a person's proves no person gave it, so it is

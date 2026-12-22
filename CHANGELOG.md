@@ -37,6 +37,10 @@ in flight.
   shows you gave it, the run still records it as its own, or as the host's, and now prints a warning:
   which question, on which step, and what is missing. For a choice settled in a change's note the warning
   holds the corrected record.
+- **An open choice is not lost when a step runs again.** A choice you have not answered stays open when
+  the step leaves it out of its open items, also when it took the line out of its document, and a
+  warning names it. A step closes one that no longer matters by listing it as work for later or as an
+  accepted trade-off.
 - **After you ask for a change, the run no longer names the next step.** The write that records your
   answer says that the change comes first.
 - **Product design's first checkpoint asks only whether this is the right problem.** It offers "Yes,

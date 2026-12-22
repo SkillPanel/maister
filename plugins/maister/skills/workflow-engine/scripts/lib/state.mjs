@@ -654,7 +654,7 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     // judged; `noteUse`: what of a person's note this write relied on (`assertPersonAnswered`);
     // `picks`: the answers to open choices this write newly records (`sentPicks`), and `explain`
     // the choices a driver's answer asks about first, `{gate, choices}` (`explainFirst`).
-    const out = { changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [] };
+    const out = { changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [], leftOut: [] };
     const answeredBefore = answeredChoices(doc.text());
     for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped, requirementResults)) allowed.add(key);
     const text = doc.text();
@@ -2167,6 +2167,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   leaveChoicesOpen(doc, fresh, graphOf, changed, runDir);
   if (regress !== null) clearRedo(doc, regress, changed);
   reconcileChoices(doc, changed, notes);
+  warnLeftOut(doc, out.leftOut, writeWarnings);
   for (const key of TOP_LEVEL_BLOCKS) {
     if (!Object.hasOwn(patch, key)) continue;
     applyTopLevel(doc, key, key === 'verification_context' ? withAttempt(doc, patch[key], notes) : patch[key], changed);
@@ -5202,12 +5203,12 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       entry.risks = entry.risks.map((risk, index) => offeredOption(risk, index, key, graphOf(), classing?.notes));
     }
     if (Object.hasOwn(entry, 'risks')) {
-      // A step that runs again and closes in this write keeps a held choice only
-      // while its documents or its list still carry it.
+      // A step that runs again and closes in this write may leave out a choice
+      // already answered; one still open is kept, and warned of (`warnLeftOut`).
       const closing = classing !== null && runDir !== null && nodePatch?.[key]?.status === 'completed'
         && classing.out?.before?.[key] !== 'completed' && attemptOf((recorded ??= recordedNodes(doc))[key]) >= 2;
       const kept = leftOutChoices(entry.risks, key, heldOf(key)?.risks, classing?.notes,
-        closing ? () => documentChoiceNames(doc, runDir, key) : null);
+        closing ? { marked: documentChoiceNames(doc, runDir, key), leftOut: classing.out.leftOut } : null);
       if (kept.length) entry.risks = [...(Array.isArray(entry.risks) ? entry.risks : []), ...kept];
     }
     if (Array.isArray(entry.decisions) && entry.decisions.some(isConfigDecision)) {
@@ -5553,17 +5554,41 @@ function withHeldWays(item, at, held, notes) {
  * The choices this step holds that the sent `risks` leave out, to stand after
  * the items sent: a choice is the person's to settle, and a list rewritten
  * without it settles nothing. An item of the same name under any tag counts as
- * the choice sent.
+ * the choice sent. `closing` is null, or, for a step that ran again and closes
+ * in this write, `{marked, leftOut}`: the names its documents mark, and a list.
+ * There an answered choice no document marks is let go, since its answer stands
+ * on the record, and an open one no document marks is added to `leftOut` as
+ * `{node, choice, question}` in place of its note.
  */
-function leftOutChoices(risks, node, held, notes, inDocuments = null) {
+function leftOutChoices(risks, node, held, notes, closing = null) {
   const kept = choicesIn(held);
   if (kept.length === 0) return [];
   const sent = new Set((Array.isArray(risks) ? risks : []).flatMap(choiceNamesOf));
-  const marked = inDocuments === null ? null : inDocuments();
-  return kept.filter(({ item, read }) => !sent.has(read.choice) && (marked === null || choiceNamesOf(item).some(name => marked.has(name)))).map(({ item, read }) => {
-    notes?.push(`kept the choice "${read.risk}" in node_summaries.${node}.risks, which this write left out`);
-    return storedChoice(item, read, read.tag);
+  return kept.filter(({ read }) => !sent.has(read.choice)).flatMap(({ item, read }) => {
+    const dropped = closing !== null && !choiceNamesOf(item).some(name => closing.marked.has(name));
+    if (dropped && Object.hasOwn(item, 'answer')) return [];
+    if (dropped && item.left_open !== true) closing.leftOut.push({ node, choice: read.choice, question: read.risk });
+    else notes?.push(`kept the choice "${read.risk}" in node_summaries.${node}.risks, which this write left out`);
+    return [storedChoice(item, read, read.tag)];
   });
+}
+
+/**
+ * One `choice-left-out` warning for each choice in `leftOut` (`leftOutChoices`)
+ * that nothing in this write answered: it was kept, and how the step answers,
+ * rewords or closes it. A choice several steps left out is named once.
+ */
+function warnLeftOut(doc, leftOut, writeWarnings) {
+  if (leftOut.length === 0) return;
+  const open = new Set(runChoices(typedOf(doc)).filter(each => each.state === 'unanswered').flatMap(each => [each.choice, ...each.names]));
+  const told = new Set();
+  for (const { node, choice, question } of leftOut) {
+    if (!open.has(choice) || told.has(choice)) continue;
+    told.add(choice);
+    writeWarnings.push(`choice-left-out:${node} — node_summaries.${node}.risks leaves out the choice "${question}", which nobody has answered, so it is kept and still asked. `
+      + `If the person answered it, record their answer with question_id: ${choice}. If its question was reworded, send the new wording with choice: ${choice}. `
+      + `If it no longer matters, send ${JSON.stringify({ risk: question, tag: 'followup', choice })}, or tag it tradeoff where the work already settled it`);
+  }
 }
 
 /** The names of the choices the step's documents of kind `document` mark; empty when none can be read. */

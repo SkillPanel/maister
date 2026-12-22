@@ -448,3 +448,22 @@ test('words the note does not say hand back a record to fill in, and an answer t
   assert.deepEqual(turnedOf(driven.close([other])), []);
   assert.equal(turnedOf(driven.close([{ ...other, answer: 'Warm' }])).length, 1, 'another answer is another item');
 });
+
+test('risks rewritten without the open choices lose none, with the half-filled answer or without it, on either host', t => {
+  for (const [host, driver] of [['claude', null], ['claude', 'cockpit'], ['copilot', 'cockpit']]) {
+    for (const decisions of [[], [{ decision: `${QUESTION} No`, by: 'operator', question: QUESTION, answer: 'No', choice: NAME }]]) {
+      const { run, engine, on } = choiceInNote(t, { host, driver });
+      const result = call(['write-state', `--state=${run.state}`], {
+        nodes: { draft: { status: 'completed', values: { needs_figures: false } } },
+        node_summaries: { draft: { summary: 'Again.', risks: [{ risk: 'No phone yet', tag: 'open' }], decisions, change_replies: [{ line: 1, result: 'done' }, { line: 2, result: 'done' }] } },
+      }, engine);
+      const at = `${host}, ${driver ?? 'terminal'}, ${decisions.length} sent`;
+      const answered = driver === null && decisions.length === 1;
+      assert.deepEqual(warnings(result).filter(line => line.startsWith('choice-left-out:draft')).map(line => /"([^"]+)"/.exec(line)[1]), answered ? [SECOND] : [QUESTION, SECOND], at);
+      assert.equal(turnedOf(result).length, driver !== null && decisions.length === 1 ? 1 : 0, at);
+      on();
+      const open = JSON.parse(call(['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--checkpoint'], undefined, engine).stdout).risks.open.map(each => each.risk);
+      assert.deepEqual(open.filter(risk => risk !== 'No phone yet'), answered ? [SECOND] : [QUESTION, SECOND], `${at}: still asked`);
+    }
+  }
+});
