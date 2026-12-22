@@ -18,16 +18,16 @@ in flight.
   shows each group's cases under its test step. A change you ask for at the implementation checkpoint
   is planned the same way.
 - **A fix gets a test that fails because of the fault,** or a stated reason why no test can reach it.
-  The plan says what the code does today instead. This now covers faults found in the final review, and the plan of a bug fix uses the failing test
-  already written instead of asking for a second one. `/maister:quick-bugfix` takes a check before and
-  after the fix when no test can reach the bug.
+  The plan says what the code does today instead. This now covers faults found in the final review,
+  and the plan of a bug fix uses the failing test already written instead of asking for a second one.
+  `/maister:quick-bugfix` takes a check before and after the fix when no test can reach the bug.
 - **A planned case with no test is never dropped silently.** When no test can reach a case, the work says
   why and what it checked instead. When it gives no such answer, it is sent back once, and you are asked
   about the case by name only when it is still open. A run nobody can ask goes on without the test.
   Each case left without a test is marked "Not tested" in the plan and listed as an open problem at the
   next checkpoint; the rest of its test step counts as done. When a later group tests the case after
-  all, the plan names that test instead and the case is no longer an open problem. You are no longer asked about a group whose
-  plan says it has no tests.
+  all, the plan names that test instead and the case is no longer an open problem. You are no longer
+  asked about a group whose plan says it has no tests.
 - **Your project's own testing rule wins** over the built-in one, whether it asks for more tests or fewer.
 - **The simplicity review names needless tests.** It is a line in the report, never a question, and
   says which other test covers the same thing; nothing is removed unless you choose it.
