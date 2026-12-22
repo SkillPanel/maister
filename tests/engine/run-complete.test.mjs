@@ -899,8 +899,12 @@ test('run-complete: the wrap-up line names the six sections writing-state.md lab
 
 const CANDIDATES = path.join(ENGINE_DIR, '..', 'standards-update', 'scripts', 'candidates.mjs');
 
-/** The store script's verb for `run`, its tasks folder named, so the store is the scratch project's. */
-const candidates = (run, verbName) => runScript(CANDIDATES, [verbName, `--run=${run.dir}`, `--tasks=${path.join(run.root, '.maister', 'tasks')}`]);
+/**
+ * The store script's verb for `run`, its tasks folder named, so the store is the
+ * scratch project's, and from the run's checkout, as `complete` runs: it names
+ * the store relative to that folder.
+ */
+const candidates = (run, verbName) => runScript(CANDIDATES, [verbName, `--run=${run.dir}`, `--tasks=${path.join(run.root, '.maister', 'tasks')}`], undefined, {}, run.root);
 
 /** Write `doc` as the run's candidates file and file it in the project's store, as finalization does. */
 function filedCandidates(run, doc) {

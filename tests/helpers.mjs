@@ -293,11 +293,18 @@ export function run(script, args, stdin, env = {}, cwd = undefined) {
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
-/** The checkout of the run an engine call's `--state=` names, or undefined when it names none on disk. */
+/** Windows starts no process in a folder whose path is about this long or longer. */
+const WINDOWS_CWD_MAX = 240;
+
+/**
+ * The checkout of the run an engine call's `--state=` names, or undefined when
+ * it names none on disk, or one Windows cannot start a process in.
+ */
 function checkoutOf(args) {
   const state = args.find(arg => String(arg).startsWith('--state='))?.slice('--state='.length);
   if (!state || !path.isAbsolute(state)) return undefined;
   const root = projectRootOf(path.dirname(state));
+  if (process.platform === 'win32' && root.length >= WINDOWS_CWD_MAX) return undefined;
   return fs.existsSync(root) ? root : undefined;
 }
 
