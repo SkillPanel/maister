@@ -61,10 +61,7 @@ function sentBack(t, { option = 'revise-browser-checks', note = 'please look onc
   const run = gitScratch(t, FILES, { name: '2026-12-01-status-filter' });
   const graph = freeze(run, { definition: DEVELOPMENT, inputs: { task_description: 'Add a status filter' } });
   if (briefed) {
-    reviewed(run);
-    // The first review was over long before the answer, not in the same second.
-    const file = path.join(run.dir, 'verification/review-brief-1.json');
-    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), built_at: '2026-12-01T09:00:00Z' }));
+    reviewedLongAgo(run);
   }
   const nodes = {};
   for (const node of graph.nodes) {
@@ -88,6 +85,13 @@ function reviewed(run) {
     const result = verb([name, `--state=${run.state}`]);
     assert.equal(result.code, 0, `${name}: ${result.stderr}`);
   }
+}
+
+/** The first review cycle, over long before any answer: the engine's times are whole seconds, and a test can answer within the same one. */
+function reviewedLongAgo(run) {
+  reviewed(run);
+  const file = path.join(run.dir, 'verification/review-brief-1.json');
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), built_at: '2026-12-01T09:00:00Z' }));
 }
 
 /** A run whose fix, after `fix-browser-findings`, changed `files`, its review cycle recorded. */
@@ -223,7 +227,7 @@ test('changed files that cannot be measured run the whole set, never a narrow on
 function checked(t, { edits = {}, report = reportText(SCENARIOS), git = true } = {}) {
   const run = git ? gitScratch(t, FILES, { name: '2026-12-01-status-filter' }) : scratch(t, { name: '2026-12-01-status-filter' });
   const graph = freeze(run, { definition: DEVELOPMENT, inputs: { task_description: 'Add a status filter' } });
-  if (git) reviewed(run);
+  if (git) reviewedLongAgo(run);
   const nodes = {};
   for (const node of graph.nodes) {
     if (node.id === 'e2e-verification') break;
