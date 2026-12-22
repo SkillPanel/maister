@@ -1762,6 +1762,7 @@
           "gate-prepare-kind-unlisted",
           "gate-prepare-not-a-gate",
           "gate-prepare-not-frozen",
+          "gate-prepare-step-not-running",
           "gate-prepare-unavailable",
           "state-unreadable"
         ]
@@ -2671,6 +2672,46 @@
       }
     }
   },
+  "gate_prepare": {
+    "call_keys": {
+      "at": {
+        "required": true,
+        "type": "string",
+        "values": [
+          "gate",
+          "step"
+        ]
+      },
+      "check": {
+        "required": true,
+        "type": "boolean"
+      },
+      "node": {
+        "required": true,
+        "type": "string"
+      },
+      "state": {
+        "required": true,
+        "type": "string"
+      }
+    },
+    "list_keys": {
+      "gate_kinds": {
+        "items": {
+          "type": "string"
+        },
+        "required": false,
+        "type": "array"
+      },
+      "steps": {
+        "items": {
+          "type": "string"
+        },
+        "required": false,
+        "type": "array"
+      }
+    }
+  },
   "gate_request": {
     "aliases": {
       "multiSelect": "multi_select"
@@ -3425,7 +3466,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.13",
+  "interface_version": "3.14",
   "mcp": {
     "servers": [],
     "tools": [

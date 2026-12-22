@@ -9,7 +9,8 @@ import { ENGINE, agyRoot, codexRoot, freeze, freezePatch, opencodeRoot, run, scr
 // preparation of an edition before a gate): the brief of an asked gate whose declared kind
 // the edition lists in lib/gate-prepare.json prints a `prepare it:` line before
 // its call, on every driver; the `gate-prepare` verb runs the edition's module,
-// and is refused by name in an edition that ships none.
+// and is refused by name in an edition that ships none. The same list may name
+// steps, whose brief prints the line before its closing patch.
 
 const DEFINITION = [
   'name: notes', 'version: 1', 'description: "Drafts release notes and has them approved."',
@@ -269,5 +270,162 @@ test('gate-prepare: every host build prints the line before its plain call, runs
     assert.equal(refused.code, 1, `${host}: ${refused.stderr}`);
     assert.match(refused.stderr, /^gate-prepare-not-a-gate: /m, host);
     assert.equal(refused.stdout, '', `${host}: the module never ran`);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// a listed step, prepared before it closes
+// ---------------------------------------------------------------------------
+
+/** A stand-in preparer that prints which of the two it was called for. */
+const AT_PREPARER = `export function gatePrepare({ state, node, check, at }) {
+  if (check) return { ok: false, lines: [], warnings: [], errors: [{ message: 'stand-in-check-failed: nothing was prepared for ' + node }] };
+  return { ok: true, lines: ['prepared: ' + node + ' at ' + at], warnings: [], errors: [] };
+}
+`;
+
+const stepEngine = (t, { list = { steps: ['draft'] }, module = AT_PREPARER, ...rest } = {}) =>
+  preparingEngine(t, { list: typeof list === 'string' ? list : JSON.stringify(list), module, ...rest });
+const stepLine = (state, node) => `prepare it: gate-prepare --state=${state} --node=${node}, before the closing patch that completes the step: do what it prints, then write the patch`;
+
+/** A run of the `notes` workflow with its first step, `draft`, running. */
+function atDraft(t, options = {}) {
+  const sample = atApprove(t, options);
+  write(sample, { nodes: { draft: { status: 'running' } } });
+  return sample;
+}
+
+test('gate-prepare: a listed step prints the line right above its closing patch, and an unlisted one prints none', t => {
+  const sample = atDraft(t);
+  const briefed = brief(stepEngine(t), sample.state, 'draft');
+  assert.equal(briefed.code, 0, briefed.stderr);
+  const lines = linesOf(briefed.stdout);
+  const at = lines.indexOf(stepLine(sample.state, 'draft'));
+  assert.ok(at >= 0, briefed.stdout);
+  assert.match(lines[at + 1], /^closing patch /);
+  assert.equal(lines.filter(line => line.startsWith('prepare it:')).length, 1);
+
+  const plain = brief(ENGINE, sample.state, 'draft');
+  const unlisted = brief(stepEngine(t, { list: { steps: ['publish'] } }), sample.state, 'draft');
+  const kindsOnly = brief(preparingEngine(t), sample.state, 'draft');
+  for (const each of [plain, unlisted, kindsOnly]) {
+    assert.equal(each.code, 0, each.stderr);
+    assert.match(each.stdout, /^closing patch /m);
+    assert.ok(!each.stdout.includes('prepare it:'), each.stdout);
+  }
+});
+
+test('gate-prepare: a listed step that ended, and a listed step a child run closes, print no line', t => {
+  const engine = stepEngine(t, { list: { steps: ['draft', 'publish'] } });
+  const ended = atApprove(t);
+  const briefed = brief(engine, ended.state, 'draft');
+  assert.equal(briefed.code, 0, briefed.stderr);
+  assert.ok(!briefed.stdout.includes('prepare it:'), briefed.stdout);
+
+  const nested = atApprove(t, { definition: DEFINITION.map(line => line.replace('uses: "direct:publish"', 'uses: "workflow:research", with: {question: "What changed?"}')) });
+  const child = brief(engine, nested.state, 'publish');
+  assert.equal(child.code, 0, child.stderr);
+  assert.match(child.stdout, /^runs: workflow:research /m);
+  assert.ok(!child.stdout.includes('prepare it:'), child.stdout);
+});
+
+test('gate-prepare: the verb runs the module for a listed running step and says which it is, and a gate stays a gate', t => {
+  const engine = stepEngine(t, { list: { gate_kinds: ['code-approval'], steps: ['draft'] } });
+  const sample = atDraft(t);
+  const prepared = run(engine, ['gate-prepare', `--state=${sample.state}`, '--node=draft']);
+  assert.equal(prepared.code, 0, prepared.stderr);
+  assert.equal(prepared.stdout, 'prepared: draft at step\n');
+
+  const checked = run(engine, ['gate-prepare', `--state=${sample.state}`, '--node=draft', '--check']);
+  assert.equal(checked.code, 1);
+  assert.match(checked.stderr, /^stand-in-check-failed: nothing was prepared for draft$/m);
+
+  const gate = run(engine, ['gate-prepare', `--state=${atApprove(t).state}`, '--node=approve']);
+  assert.equal(gate.code, 0, gate.stderr);
+  assert.equal(gate.stdout, 'prepared: approve at gate\n');
+});
+
+test('gate-prepare: the verb refuses a step the edition does not list, and a listed one that is not running, before the module sees it', t => {
+  const engine = stepEngine(t, { list: { steps: ['draft', 'publish'] } });
+  const sample = atApprove(t);
+  const other = stepEngine(t, { list: { steps: ['publish'] } });
+  const running = atDraft(t);
+  const cases = [
+    [other, running, 'draft', /^gate-prepare-not-a-gate: --node=draft is a step, not a gate, and this edition does not list it among the steps it prepares\./m],
+    [engine, sample, 'draft', /^gate-prepare-step-not-running: .*it is completed\. Nothing was run$/m],
+    [engine, sample, 'publish', /^gate-prepare-step-not-running: .*it is pending\. Nothing was run$/m],
+  ];
+  for (const [from, { state, dir }, node, refusal] of cases) {
+    const before = snapshot(dir);
+    const refused = run(from, ['gate-prepare', `--state=${state}`, `--node=${node}`]);
+    assert.equal(refused.code, 1, refused.stderr);
+    assert.match(refused.stderr, refusal);
+    assert.equal(refused.stdout, '', 'the module never ran');
+    assert.deepEqual(snapshot(dir), before, 'nothing written');
+  }
+});
+
+test('gate-prepare: a list of steps alone prepares no gate', t => {
+  const engine = stepEngine(t);
+  const sample = atApprove(t);
+  const briefed = brief(engine, sample.state, 'approve');
+  assert.equal(briefed.code, 0, briefed.stderr);
+  assert.ok(!briefed.stdout.includes('prepare it:'), briefed.stdout);
+  assert.doesNotMatch(`${briefed.stdout}${briefed.stderr}`, /gate-prepare-unreadable/);
+  const refused = run(engine, ['gate-prepare', `--state=${sample.state}`, '--node=approve']);
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /^gate-prepare-kind-unlisted: .*does not list code-approval/m);
+});
+
+test('gate-prepare: a list of steps that cannot be used is one warning, and the step is closed with no preparation', t => {
+  const broken = [
+    [{ list: { gate_kinds: ['code-approval'], steps: 'draft' } }, /steps is a list of node ids/],
+    [{ list: { steps: [1] } }, /steps is a list of node ids/],
+    [{ list: {} }, /gate_kinds is a list of kinds/],
+    [{ module: false }, /lists steps, but gate-prepare\.mjs is not beside it/],
+  ];
+  for (const [options, reason] of broken) {
+    const sample = atDraft(t);
+    const briefed = brief(stepEngine(t, options), sample.state, 'draft');
+    assert.equal(briefed.code, 0, briefed.stderr);
+    assert.ok(!briefed.stdout.includes('prepare it:'), briefed.stdout);
+    assert.match(briefed.stdout, /^closing patch /m);
+    const warned = `${briefed.stdout}${briefed.stderr}`.split('\n').filter(line => line.includes('node-brief-gate-prepare-unreadable: '));
+    assert.equal(warned.length, 1, `${reason}: ${warned.join(' | ')}`);
+    assert.match(warned[0], reason);
+    assert.match(warned[0], /no preparation is run before this step closes$/);
+  }
+});
+
+test('gate-prepare: a module that fails for a step is one named refusal, and the step still closes', t => {
+  for (const module of ["export function gatePrepare() { throw new Error('stand-in broke'); }\n", 'export function gatePrepare() { return null; }\n']) {
+    const sample = atDraft(t);
+    const before = snapshot(sample.dir);
+    const failed = run(stepEngine(t, { module }), ['gate-prepare', `--state=${sample.state}`, '--node=draft']);
+    assert.equal(failed.code, 1, failed.stderr);
+    assert.match(failed.stderr, /^gate-prepare-failed: .*write the step's closing patch as its brief says, with no preparation$/m);
+    assert.deepEqual(snapshot(sample.dir), before, 'nothing written');
+    write(sample, { nodes: { draft: { status: 'completed' } }, node_summaries: { draft: { summary: 'Drafted the notes again.' } } });
+  }
+});
+
+test('gate-prepare: the open edition answers a step as it answers a gate', { skip: fs.existsSync(PREPARE_MODULE) && 'this edition carries the module' }, t => {
+  const sample = atDraft(t);
+  const refused = verb(['gate-prepare', `--state=${sample.state}`, '--node=draft']);
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /^gate-prepare-unavailable: /m);
+  assert.equal(refused.stdout, '');
+});
+
+test('gate-prepare: every host build prints a listed step\'s line and runs the module for it', t => {
+  for (const [host, root] of [['copilot', variantRoot], ['codex', codexRoot], ['agy', agyRoot], ['opencode', opencodeRoot]]) {
+    const engine = stepEngine(t, { from: root() });
+    const sample = atDraft(t);
+    const briefed = brief(engine, sample.state, 'draft');
+    assert.equal(briefed.code, 0, `${host}: ${briefed.stderr}`);
+    assert.ok(linesOf(briefed.stdout).includes(stepLine(sample.state, 'draft')), `${host}: ${briefed.stdout}`);
+    const prepared = run(engine, ['gate-prepare', `--state=${sample.state}`, '--node=draft']);
+    assert.equal(prepared.code, 0, `${host}: ${prepared.stderr}`);
+    assert.equal(prepared.stdout, 'prepared: draft at step\n', host);
   }
 });

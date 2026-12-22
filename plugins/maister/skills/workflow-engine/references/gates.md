@@ -330,8 +330,13 @@ An edition may prepare some kinds of gate before they are asked, for example by 
 session write material the person reads beside the question. It ships two files beside the
 engine's modules in `scripts/lib/`: `gate-prepare.json`, an object whose `gate_kinds` lists the
 kinds it prepares (`references/grammar.md` § 3.1), and `gate-prepare.mjs`, whose
-`gatePrepare({state, node, check})` returns `{ok, lines, warnings, errors}`. An edition without
+`gatePrepare({state, node, check, at})` returns `{ok, lines, warnings, errors}`. An edition without
 them prepares no gate, and nothing below happens.
+
+The same preparation can run before a step closes. The object's `steps` lists those steps by node
+id, in whatever workflow has one of that name; either key may be left out, never both. `at` tells
+the module which it was called for, `gate` or `step`. What follows for a gate holds for a listed
+step, with its closing patch in place of the question.
 
 - **A brief that prints `prepare it: gate-prepare --state=<state> --node=<gate>, before the call
   below: do what it prints, then ask or request the gate` is run in that order**: run the call,
@@ -341,6 +346,11 @@ them prepares no gate, and nothing below happens.
   on every driver, and only for a gate that waits to be asked and whose declared kind the file
   lists: never for a gate the configuration continues or its guard skips, one already answered
   or requested, or `held-approval`.
+- **A step's brief that prints `prepare it: gate-prepare --state=<state> --node=<step>, before the
+  closing patch that completes the step: do what it prints, then write the patch`** has it run once
+  the step's work is done, and only when the step completes: a step that fails, stops or is skipped
+  is closed without it. The line stands above the `closing patch` line of a listed step that has
+  not ended, so never on a `workflow:` or dispatched step, which its child's outcome closes.
 - **Preparation decides nothing.** It never changes how a gate is classed or who may answer it,
   and the engine records nothing about it: what it writes stays in the
   run folder, the edition's to keep, and running it again is safe. A revise gives the gate a new
@@ -350,17 +360,20 @@ them prepares no gate, and nothing below happens.
 - **`gate-prepare-failed`** means the edition's preparation failed: its module could not be
   loaded, threw, or answered no object. Unlike a `--check` refusal, it names nothing to fix
   first: nothing counts as prepared, and the gate is asked or requested as its brief says, with
-  no preparation. A broken edition never stops a gate. The engine sets no time limit on the
+  no preparation; a step is closed the same way. A broken edition never stops a gate or a step. The engine sets no time limit on the
   module; a preparation that never returns is the edition's to bound.
 - **`gate-prepare-unavailable`** means this edition prepares no gate: ask or request the gate as
   its brief says.
 - **`gate-prepare-not-frozen`, `gate-prepare-not-a-gate` and `gate-prepare-kind-unlisted`** mean
   the call named no gate the edition prepares: a state that is not a frozen run, a node the run
-  did not record as a gate, or a gate whose declared kind the edition does not list. The engine
+  did not record as a gate, a step the edition does not list, or a gate whose declared kind it does
+  not list. **`gate-prepare-step-not-running`** means a listed step was named before it started or
+  after it ended. The engine
   checks these before the edition's module sees the call; correct the arguments to the ones the
-  brief printed, or ask or request the gate as its brief says.
+  brief printed, or ask or request the gate, or close the step, as its brief says.
 - **`node-brief-gate-prepare-unreadable`** is a warning: the edition's list could not be read, or
-  it lists kinds with no `gate-prepare.mjs` beside it, and the gate is asked with no preparation.
+  it lists kinds or steps with no `gate-prepare.mjs` beside it, and the gate is asked, or the step
+  closed, with no preparation.
 
 ## The gate-brief forms
 
