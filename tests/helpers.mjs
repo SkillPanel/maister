@@ -49,6 +49,7 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 export const ENGINE_DIR = path.join(ROOT, 'plugins/maister/skills/workflow-engine');
 export const ENGINE = path.join(ENGINE_DIR, 'scripts/workflow.mjs');
 keepWarm(ENGINE);
+keepWarm(path.join(ROOT, 'plugins/maister/skills/mockup-studio/scripts/turn.mjs'));
 export const FIXTURES = path.join(ROOT, 'tests/fixtures');
 export const SAMPLE = path.join(FIXTURES, 'definitions/sample.yml');
 export const DECLARED = path.join(FIXTURES, 'definitions/declared-outputs.yml');
