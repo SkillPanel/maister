@@ -23,7 +23,6 @@ in flight.
   fault; nothing is removed unless you choose it.
 - **New built-in testing rule: Test Every Fix.** New projects get it. In an existing project, run
   `/maister:standards-update --built-in` to be offered it; it also reaches the quick commands.
-
 - **A change can carry answers to open choices.** When you send a step back and also choose a way for an
   open question, the choice is recorded as your answer, the change sends the step back, and the step
   that runs again reads your choice as settled. It asks again only when it changes the question.
