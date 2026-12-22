@@ -427,6 +427,9 @@ in flight.
   they ran on. Its list of scenarios now says that changes since those checks were not measured, and
   the run's summary passes that on instead of reading as if no file had changed. Which scenarios run
   again is as before; ask for all of them in your note when you want them all.
+- **The docs show how to put your own build step in place of development's.** Disabling
+  `implementation` alone is refused, because its checkpoint and three later steps still name it. The
+  extending guide now has an overlay to copy that disables both and points the three at your step.
 
 ### Breaking changes
 

@@ -450,6 +450,36 @@ The step's section in the prose companion has it make the engine calls that reco
 the run's state whether the full test suite ran: its checkpoint recommends no way on until it does. A
 workflow has one step per role, and a step on the two built-in skills has its role already.
 
+**Putting your own build step in place of development's.** Disabling `implementation` is not enough:
+the checkpoint after it, `implementation-approval`, can send the run back to it, and `tdd-green`,
+`verification` and `finalization` read its work log. An overlay cannot change a checkpoint's options,
+so disable that checkpoint too, and point the three steps at your step's work log:
+
+```yaml
+# .maister/workflows/development.overlay.yml
+extends: builtin:development
+version: 1
+disable: [implementation, implementation-approval]
+add:
+  build:
+    uses: direct:build
+    role: implement
+    needs: [planning-approval]
+    before: [tdd-green]
+    with: {plan: "${planning.artifacts.plan}"}
+    outputs:
+      artifacts: {work_log: implementation/work-log.md}
+tune:
+  tdd-green: {with: {work_log: "${build.artifacts.work_log}"}}
+  verification: {with: {work_log: "${build.artifacts.work_log}"}}
+  finalization: {with: {work_log: "${build.artifacts.work_log}"}}
+```
+
+What the step does goes under a `` ## `build` `` heading in `development.overlay.md` beside it. The
+check reports no errors; its warnings name the titles, labels and exposed output of the two steps you
+removed, and nothing is missing from the run because of them. To be asked after the build, add a
+checkpoint of your own that needs `build` and has `before: [tdd-green]`.
+
 **One full test run instead of two.** The step ends with the full test suite. When a step on
 `skill:implementation-verifier` comes straight after it, with no checkpoint between and no `when:`,
 that step runs the suite on the same code, so the closing run is left out and the work log says

@@ -404,6 +404,11 @@ its skill, is an error, so an overlay that brings its own `verify` step to a bui
 built-in's. So is a role on a step with `workflow:` or `dir:`, whose run keeps its own record, and
 one the step's skill contradicts. Like `uses`, a role cannot be tuned.
 
+Disabling the built-in's step is not all of it. A checkpoint that re-runs that step is disabled too,
+since an overlay cannot change a gate's options, and each step that reads its artifacts is tuned to
+read the new step's. For a build step in `development`: disable `implementation` and
+`implementation-approval`, and tune `with.work_log` on `tdd-green`, `verification` and `finalization`.
+
 **Order.** Execution follows the ready set, not the file. Among nodes ready at once, the frozen
 order breaks the tie by id, and the order `needs` lists its entries in carries no meaning. A cycle
 in `needs` is an error that prints the cycle.

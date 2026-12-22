@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { ENGINE_DIR, FIXTURES, SAMPLE, verb } from '../helpers.mjs';
+import { ENGINE_DIR, FIXTURES, ROOT, SAMPLE, verb } from '../helpers.mjs';
 
 // What an overlay may do to a built-in graph, and what it is refused: the
 // operations are read on the resolved graph, so each test validates or
@@ -450,4 +450,35 @@ test('tune.provider takes each host, codex included, and refuses a name that is 
   }
   const overlay = overlayFile(t, ['extends: sample.yml', 'tune:', '  analysis: {provider: otherhost}'], 'sample.overlay.yml');
   assert.ok(providerError(run('validate', SAMPLE, [overlay]).report, 'otherhost'));
+});
+
+// ---------------------------------------------------------------------------
+// the documented example: a build step of the project's own in development
+// ---------------------------------------------------------------------------
+
+const TO_TUNE = ['tdd-green', 'verification', 'finalization'];
+
+test('the example that replaces development\'s build step validates as the docs print it', t => {
+  const docs = fs.readFileSync(path.join(ROOT, 'docs/extending.md'), 'utf8').replace(/\r\n/g, '\n');
+  const example = [...docs.matchAll(/^```yaml\n([\s\S]*?)^```$/gm)].map(match => match[1]).filter(text => /^disable: \[implementation\b/m.test(text));
+  assert.equal(example.length, 1);
+  const overlay = overlayFile(t, example[0].trimEnd().split('\n'));
+  fs.writeFileSync(overlay.replace(/\.yml$/, '.md'), '# Own build\n\n## `build`\n\nBuild it.\n');
+
+  const { code, report } = run('validate', DEVELOPMENT, [overlay]);
+  assert.deepEqual([code, report.errors], [0, []]);
+  assert.deepEqual(report.warnings.filter(warning => !/:implementation(?:-approval)?$/.test(warning)), [], 'only the names of the two removed steps are warned of');
+  const graph = run('resolve', DEVELOPMENT, [overlay]).report;
+  assert.ok(needsOf(graph, 'tdd-green').includes('build'));
+  const readers = graph.nodes.filter(node => node.with?.work_log !== undefined);
+  assert.deepEqual(readers.map(node => [node.id, node.with.work_log]), TO_TUNE.map(id => [id, '${build.artifacts.work_log}']));
+});
+
+test('disabling only development\'s build step is refused at each place the docs and the grammar name', t => {
+  const { code, report } = run('validate', DEVELOPMENT, [overlayFile(t, ['extends: builtin:development', 'version: 1', 'disable: [implementation]'])]);
+  assert.equal(code, 1);
+  assert.deepEqual(report.errors.map(error => error.path), [
+    'nodes.implementation-approval.options.revise-implementation.reruns', ...TO_TUNE.map(id => `nodes.${id}.with.work_log`)]);
+  const grammar = fs.readFileSync(path.join(ENGINE_DIR, 'references/grammar.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(grammar.includes(`disable \`implementation\` and \`implementation-approval\`, and tune \`with.work_log\` on ${TO_TUNE.map(id => `\`${id}\``).join(', ').replace(/, ([^,]*)$/, ' and $1')}`));
 });
