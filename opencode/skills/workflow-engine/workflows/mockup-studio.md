@@ -60,8 +60,9 @@ driver there is no outbox, and the skill's closing message is what the user
 gets instead.
 
 **Writes.** The sanctioned writes outside the run folder: the target
-`<task_path>/<output_subdir>/`, and the grounding pack when the turn built it,
-rebuilt it or added a reference to it.
+`<task_path>/<output_subdir>/`, and the grounding pack when the turn built it
+or added a reference to it. A turn never refreshes a stale pack: it draws on
+its pages as they are, and its notes name the stale pages it drew on.
 
 **Summary.** The headline names the version and what it holds, then the page
 to open: for example "v003 of the mockups — 2 of 5 screens changed: the board
@@ -85,6 +86,6 @@ picture in the gallery and the check's reason, and names
 `/maister:mockup-studio --capture` as the way to take them. The count of
 pictures taken and copied never goes into `summary`, and no other reason is
 given for a missing picture.
-The note to commit the grounding pack, and the note to run `--ground`, go in
-as `followup` — the commit note only when `git status --porcelain -- <grounding>`
+The note to commit the grounding pack, and the note to run `--ground`, which
+names the stale reference pages the turn drew on, go in as `followup` — the commit note only when `git status --porcelain -- <grounding>`
 lists a path under the pack now, never carried over from an earlier turn.

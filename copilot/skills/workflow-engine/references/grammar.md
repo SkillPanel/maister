@@ -442,7 +442,8 @@ A `workflow:` target resolves by the lookup of § 1. **Without `dir:`** it start
 own task directory beside this run's, its own frozen graph — and the node waits for it and adopts
 its outcome (§ 13.1). **With `dir:`** it keeps its dispatch meaning and hands the work to a member
 repository instead. One key tells the two apart, and a node cannot do both. A target found nowhere
-warns, as above.
+warns, as above. A dispatch goes through the umbrella runtime's `envelope` verb, which opens the
+dispatch's ledger entry itself; a run never writes `create-entry` for a dispatch.
 
 ## 6. Gates
 
@@ -920,11 +921,11 @@ overlay's over the project's, and any entry naming an agent, the shipped table's
 over every `default`. The shipped table puts the clerical agents and `Explore` on `light`, whose
 cell carries `effort: high`, and `task-group-implementer` on the planner's tier (`choose:
 by-plan-tier` over the whole ladder, `unassessed: standard`, `ceiling: {claude: deep, copilot:
-standard, codex: deep, agy: deep}`, no `budget`), except in the built-in fix-loop nodes — development's and
+standard, codex: deep}`, no `budget`), except in the built-in fix-loop nodes — development's and
 performance's `verification`, migration's `issue-resolution` — where it has `model: inherit`;
-the three verification reviewers and `spec-auditor` on `tier: {claude: deep, copilot: standard, codex: deep, agy: deep}`;
+the three verification reviewers and `spec-auditor` on `tier: {claude: deep, copilot: standard, codex: deep}`;
 every other agent inherits. A `ceiling` is a rung or a rung per host, and a host it does not
-name has the top rung. A tier cell takes `codex` beside `claude` and `copilot`: a model id (`light` is `gpt-6-luna`, `standard` `gpt-6.2-sol`, `deep` `gpt-6.2-astra`) or `inherit`, and a project block that names no `codex` keeps the shipped values. A tier cell takes `agy` too, a tier word the Antigravity CLI names its models by (`light` is `flash_lite`, `standard` `flash`, `deep` `pro`) or `inherit`, never a Claude Code alias; a project block that names no `agy` keeps those. A tier cell takes `opencode` too: `provider/model` with an optional `#variant`, the only effort opencode takes, or `inherit`, never a Claude Code alias or a bare model id; the shipped table names no `opencode` cell, so an agent on opencode runs on the session's model until a project sets one. An entry's `tier` is a rung, `inherit`, or one of them per host; an entry
+name has the top rung. A tier cell takes `codex` beside `claude` and `copilot`: a model id (`light` is `gpt-6-luna`, `standard` `gpt-6.2-sol`, `deep` `gpt-6.2-astra`) or `inherit`, and a project block that names no `codex` keeps the shipped values. A tier cell takes `agy` too, a tier word the Antigravity CLI names its models by (`flash_lite`, `flash` or `pro`) or `inherit`, never a Claude Code alias; the shipped table names no `agy` cell, so an agent on the Antigravity CLI runs on the session's model until a project sets one. A tier cell takes `opencode` too: `provider/model` with an optional `#variant`, the only effort opencode takes, or `inherit`, never a Claude Code alias or a bare model id; the shipped table names no `opencode` cell, so an agent on opencode runs on the session's model until a project sets one. An entry's `tier` is a rung, `inherit`, or one of them per host; an entry
 whose per-host `tier` does not name the host is passed over there, as a pinned `model` is on
 Copilot, on Codex, on the Antigravity CLI and on opencode, and the next level answers. `inherit` in a `claude`, `copilot`, `codex`, `agy` or `opencode` cell or an entry's `model` is the
 session's model: it prints as `omit`, and is never refused as an alias nor counted as premium. A rung's effort applies to whatever runs on it unless the

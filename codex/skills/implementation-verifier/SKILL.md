@@ -26,7 +26,8 @@ From the node that invoked this skill, or the defaults:
   migration).
 - **`hold`** — finding categories the loop never fixes (migration: `data-integrity`).
 - **`note`** — the person's note, when the gate after the node sent the run back to fix
-  something first (development's `verification`); absent otherwise.
+  something first (development's `verification`); absent otherwise. The fix it names is
+  re-checked over its own diff, and in full only when it is large (the runner's § *Where to start*).
 
 **Standalone** (no `orchestrator-state.yml` at the task path): there is no run, so no runner and
 no state. Follow the runner's procedure here, in the main session, as its § *In the main session*
@@ -113,8 +114,8 @@ or `inline`:
   `write-state` of `{"orchestrator": {"options": {"delegation": {"mode": "inline", "reason":
   "<the reason, one line>"}}}}`. Then `runner-step` says `inline`.
 - **`inline`** — the run keeps its loop in the main session (its delegation is `inline`, with
-  the reason printed). Print the runner's file, by its own headings, in the two calls one print
-  each holds — `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § Verification Runner' --at='agents/verification-runner.md § Inputs' --at='agents/verification-runner.md § Where to start' --at='agents/verification-runner.md § A verification cycle'`, then `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § The fix pass' --at='agents/verification-runner.md § Ending a dispatch' --at='agents/verification-runner.md § In the main session'` — never with the file-read tool and never into a scratch copy: the
+  the reason printed). Print the runner's file, by its own headings, in the three calls one print
+  each holds — `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § Verification Runner' --at='agents/verification-runner.md § Inputs' --at='agents/verification-runner.md § Where to start'`, then `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § A verification cycle'`, then `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § The fix pass' --at='agents/verification-runner.md § Ending a dispatch' --at='agents/verification-runner.md § In the main session'` — never with the file-read tool and never into a scratch copy: the
   plugin sits outside the project. Follow its procedure here, from § *Where to start* with `resume`
   as the files say, asking where the runner would hand back a decision — today's loop, one step
   at a time. **Every review, the test suite and every fix is still a subagent call**: what moves

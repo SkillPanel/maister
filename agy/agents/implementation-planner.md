@@ -273,22 +273,22 @@ Once `implementation-plan.md` is written, run `node <plugin root>/skills/workflo
 
 ---
 
-### Phase 4.5: Create Task Group Items
+### Phase 4.5: Add Task Group Items
 
-After writing the implementation plan file, create structured task items for group-level tracking:
+After writing the implementation plan file, if the session has a task list, add one item per task group for group-level tracking; with none, skip this phase, since the plan's checkboxes are the record:
 
-1. For each task group, call `TaskCreate`:
-   - `subject`: "Group N: [Layer Name]" (e.g., "Group 1: Database Layer")
-   - `description`: Acceptance criteria + step count + dependency info
-   - `activeForm`: "Implementing [Layer Name]"
+1. For each task group, one item:
+   - its subject: "Group N: [Layer Name]" (e.g., "Group 1: Database Layer")
+   - its description: acceptance criteria + step count + dependency info
+   - while it runs: "Implementing [Layer Name]"
 
-2. Set dependencies with `TaskUpdate addBlockedBy` mirroring the plan's dependency chain:
+2. Where the list takes dependencies, mirror the plan's dependency chain:
    - Database → API → Frontend (matches `Dependencies:` field in each group)
    - All implementation groups → Test Review & Gap Analysis (if present)
 
-**Why both markdown AND Task system?**
+**Why both markdown AND the task list?**
 - Markdown checkboxes = step-level tracking (N.1, N.2, etc.) + resume source of truth
-- Task system = group-level visibility with dependencies, timing, ownership
+- The task list = group-level visibility with dependencies
 - They complement each other at different granularity levels
 
 ---
@@ -375,10 +375,10 @@ Before completing, verify:
 | `implementation/implementation-plan.md` | Complete implementation plan |
 | `implementation/visual-coverage.md` | Coverage matrix (only when `analysis/design-context/INDEX.md` exists) |
 
-### Task Items Created
+### Task-list items
 
-- One `TaskCreate` per task group
-- Dependencies set via `TaskUpdate addBlockedBy`
+- When the session has a task list: one item per task group
+- Its dependencies mirroring the plan's, where the list takes them
 
 ### Structured Result (returned to orchestrator)
 

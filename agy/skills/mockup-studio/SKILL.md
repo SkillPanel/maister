@@ -28,7 +28,7 @@ sketch, the version stylesheet and a file per screen; for a prototype, `vNNN/pro
 gallery, write every manifest and index, refresh the flat view, and write the shell that lists every version with its data. Every shape a script writes is
 in `<plugin root>/skills/mockup-studio/references/turn-contract.md` § *Layout*, § *The input file*, § *The written scope* and § *The files a turn writes*.
 
-The skill runs in the main agent: it dispatches the ASCII agent and, to refresh a stale grounding
+The skill runs in the main agent: it dispatches the ASCII agent and, to build a missing grounding
 pack, the pack builders, and its look pass drives whatever browser tool the session has. So does `finish`, which opens the gallery (step 6): no subagent runs
 it, and the ASCII agent only writes its document.
 
@@ -128,6 +128,6 @@ Print a section of these with `node <plugin root>/skills/workflow-engine/scripts
 |---|---|---|---|
 | `drawing.md` | Step 4, an HTML sketch | *What style.css holds*, *The order of writing* | The version stylesheet and the files of an HTML sketch, and the order they are written in |
 | `turn-contract.md` | Steps 3–4; the no-Node path; a refusal | *The input file*, *The written scope*; *Layout*, *The files a turn writes*; *Refusals* § the code | The folder layout, `.turn.json`, the written scope's grammar and check, every file's keys, one refusal table with recoveries |
-| `grounding-pack.md` | Step 2; `--ground` | *The per-turn read*; on `missing`, *What the pack holds*, *What to harvest*, *Building afresh* and *Sealing*; for a pack stale for the turn's screens and for `--ground`, *Refreshing the pack*; for an existing screen with no reference, *What to harvest* and *Adding one reference* | What the pack holds, how it is built and sealed, how one reference is added, the per-turn read |
+| `grounding-pack.md` | Step 2; `--ground` | *The per-turn read*; on `missing`, *What the pack holds*, *What to harvest*, *Building afresh* and *Sealing*; for `--ground`, *The ground entry* and *Refreshing the pack*; for an existing screen with no reference, *What to harvest* and *Adding one reference* | What the pack holds, how it is built and sealed, how one reference is added, the per-turn read |
 | `prototype-page.md` | Step 4, prototype fidelity | *What the page is*, *The two scripts*, *How the stills are made* | The prototype page contract and how its scenes become screens |
 | `visual-companion.md` | Step 5 or 7, when `file://` is not available; `--view` | *Starting and stopping*; *A viewer left behind* on a refusal | The read-only local server: who starts it, start, stop, reuse |

@@ -211,7 +211,8 @@ counts as the change's.
 ## Re-check mode
 
 A re-check cycle looks only at the fixes. You are in one when the brief's `mode` is `recheck` and
-your prompt names issue ids (also in `recheck.by_reviewer[<your stem>]`).
+your prompt names issue ids (also in `recheck.by_reviewer[<your stem>]`), or, under
+`recheck.kind: fix`, names you with none.
 
 **In:**
 - the ids, with each issue's severity, title and location (`recheck.issues`);
@@ -224,6 +225,11 @@ your prompt names issue ids (also in `recheck.by_reviewer[<your stem>]`).
   `residual`, with one line of evidence.
 - Look for new defects only in the lines the fix diff changed. A re-check is not a second full
   review.
+- Under `recheck.kind: fix` — a fix a later checkpoint sent back, such as what the browser checks
+  found — your list of ids may be empty: the fix answers findings no reviewer numbered. Answer
+  any ids you were handed and look for new defects in the fix diff as above; the spec
+  conformance review also checks that the behaviour those lines change matches the
+  specification.
 
 **Out:**
 

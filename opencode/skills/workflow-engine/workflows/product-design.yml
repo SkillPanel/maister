@@ -10,28 +10,33 @@
 # `screens`, `brief`), closed by `brief-approval`; and `completion`. Gates
 # serialize the run, so a wider fan-in would buy nothing.
 #
-# Three bools steer the route, and one recorded value sizes the first look:
+# Four bools steer the route, and one recorded value sizes the first look:
 # - The `specification` input: a parent or a driver asks for the specification
 #   outcome up front. It guards `specification`, joined by `||` to the next one.
-# - `with_spec`: what `problem-approval`'s two ways on set. It guards
-#   `specification`.
+# - `with_spec`: the `problem` step records whether the design calls for a
+#   feature specification, true whenever the input is. It guards `specification`.
+# - The `problem_approved` input: a parent that already approved the problem
+#   skips `problem-approval`, and the run goes from `problem` straight to the
+#   brainstorm.
 # - `draws`: the intake records whether the design has anything a person sees. It
 #   guards `sketches` and `screens`. With it false the directions are written
 #   whole as text, and the same checkpoint marks one.
 # - `first_look`: the width of version 1 (`decide`, `few`, `wide`), the input
-#   when one is given, else asked in a terminal or let to decide. The brainstorm
+#   when one is given, else asked in a terminal (never when the problem was
+#   approved upstream) or let to decide. The brainstorm
 #   and the drawing read it; it guards nothing.
 # `visual_areas` is still recorded by the brainstorm, and nothing reads it.
 #
 # `completion` is guarded on `embedded` as well: it exists only to tell an
 # operator the run is over, and a parent has its own ending.
 #
-# Guards sit on task nodes only, and all three gates are always asked unless a
-# list below lets one pass by itself. `problem-approval` decides the route, so
-# it could not be skipped.
+# One gate carries a guard: `problem-approval` is skipped when the
+# `problem_approved` input is true, as research guards its gates on an input. It
+# decides no route, so a skipped scope check leaves nothing unset. The other two
+# gates are always asked unless a list below lets one pass by itself.
 #
 # Who may pass a gate by itself. `driven_auto_continue` lets the scope pass
-# under a driver when nothing is open, on the continue `problem` recommends; a
+# under a driver when nothing is open, on its one continue; a
 # terminal run passes it only when the project's config lists it under
 # `auto_continue`, and a project keeps it asked under a driver by listing it
 # under `ask`. `direction-approval` never passes by itself, because its
@@ -46,7 +51,10 @@
 # `problem-approval` needs `intake` as well as `problem`, because the gate brief
 # renders the summary of a node the gate needs and the scope proposal is the
 # intake's. `brief-approval` needs `screens` beside `brief` for the same reason.
-# `direction-approval` needs `alternatives` directly, beside `sketches`: its
+# `direction-approval` needs `problem` so its review list carries the problem
+# statement and the personas beside the directions, which its `correct-scope`
+# points at: a step such a gate needs keeps every document it wrote on the list.
+# It needs `alternatives` directly, beside `sketches`: its
 # directions are the areas file's direction area, found through the one direct
 # need that declares that file, and a skipped `sketches` still satisfies its
 # need. `convergence` needs `alternatives` directly too, because `area-brief`
@@ -61,7 +69,9 @@
 # approval loop of its own. A gate is the one checkpoint that reaches the operator
 # in a terminal run and under a driver alike, and the revise note is the
 # correction. `correct-scope` re-runs the intake, which records `draws` afresh, so
-# a corrected scope switches the drawing on or off. At the direction checkpoint
+# a corrected scope switches the drawing on or off. The direction checkpoint
+# offers it too, the one way back to the scope when the scope check was skipped,
+# and keeps it listed then. At the direction checkpoint
 # `more-directions` re-runs the brainstorm and the drawing for two or three new
 # directions in the same list; `make-clickable` and `comment-on-screen` re-run
 # the drawing only, since nothing after the gate re-runs.
@@ -99,9 +109,11 @@ inputs:
   # whatever started the run; the intake copies it in as context.
   context: {type: path, required: false}
   # A parent or a driver sets this to ask for the specification outcome up front:
-  # the feature specification is written whichever way on is chosen. The first
-  # gate is still asked.
+  # the feature specification is written whatever the problem step decides.
   specification: {type: bool, required: false, default: false}
+  # A parent that already approved the problem sets this: the scope check is
+  # skipped and the first look's width is not asked. Nobody types it.
+  problem_approved: {type: bool, required: false, default: false}
   # "This run is a sub-run of another run." The engine supplies it at the child
   # freeze; an operator never types it. Its only effect here is the guard on
   # `completion`, which a parent has no use for.
@@ -158,7 +170,7 @@ display:
   titles:
     intake:             "Explore and propose the scope"
     problem:            "Problem and personas"
-    problem-approval:   "Approve the problem and choose the outcome"
+    problem-approval:   "Approve the problem"
     alternatives:       "Brainstorm alternatives"
     sketches:           "Draw the directions"
     direction-approval: "Choose the direction"
@@ -170,16 +182,16 @@ display:
     completion:         "Completion"
   option_labels:
     problem-approval:
-      brief-with-screens: "A design brief"
-      brief-with-spec: "A brief with a feature specification"
+      approve-problem: "Yes, design for this problem"
       correct-scope: "Correct the scope"
       revise-problem: "Revise the problem"
-      use-quick-design: "Use quick-design instead"
+      use-quick-design: "Settle one small design question instead"
     direction-approval:
       choose-direction: "Choose this direction"
       more-directions: "Show me other directions"
       make-clickable: "Make it clickable"
       comment-on-screen: "Comment on a screen"
+      correct-scope: "The problem is wrong · correct the scope"
       stop-design: "Stop here"
     brief-approval:
       approve-brief: "Approve the brief"
@@ -201,8 +213,7 @@ display:
   # checkpoint prints under the option; a stop reads "Ends the run here."
   option_outcomes:
     problem-approval:
-      brief-with-screens: "Accepts the problem; the run ends with a design brief and its screens."
-      brief-with-spec: "Accepts the problem; the run ends with a design brief, its screens and a feature description to build from."
+      approve-problem: "Accepts the problem and the personas; the run goes on to draw directions to choose from."
       correct-scope: "Sends the scope back with your note, then asks you again."
       revise-problem: "Sends the problem and personas back with your note, then asks you again."
       use-quick-design: "Ends this run, so you can settle the question with a quick design instead."
@@ -211,6 +222,7 @@ display:
       more-directions: "Draws other directions to choose from, then asks you again."
       make-clickable: "Makes the direction you name clickable, then asks you again."
       comment-on-screen: "Redraws the screen you comment on, then asks you again."
+      correct-scope: "Sends the scope back with your note; the problem and the directions are worked out again, then you are asked again."
     brief-approval:
       approve-brief: "Approves the brief and its screens as what to build; the run then closes."
       change-screens-and-brief: "Sends the screens and the brief back with your note, then asks you again."
@@ -240,14 +252,9 @@ document_kinds:
   brief: {brief: document}
 
 # What each node's brief prints beside its prose: a file it may leave unwritten,
-# its recovery budget, the agents it always dispatches and the continue an input
-# recommends. Read beside the graph, not part of it: the block moves no graph hash.
-# `problem` is the one node that recommends. With the `specification` input true
-# its flag recommends `brief-with-spec`; with it false the brief prints "the section
-# decides", and the section's summary always names the option. Left to itself the
-# engine would recommend the continue that turns on the most steps, which is the
-# specification whatever the signals say, and the scope passes by itself only on
-# a continue a step's recommendation names.
+# its recovery budget and the agents it always dispatches. Read beside the graph,
+# not part of it: the block moves no graph hash. No node recommends a continue:
+# every gate here has one.
 brief:
   intake:
     absent:
@@ -265,9 +272,6 @@ brief:
       - quick_design_question
   problem:
     budget: 1
-    recommends:
-      specification:
-        "true": brief-with-spec
   alternatives:
     budget: 2
   sketches:
@@ -323,14 +327,19 @@ nodes:
       artifacts:
         problem_statement: analysis/problem-statement.md
         personas: analysis/personas.md
+      values:
+        # Whether the design calls for a feature specification: true when the
+        # `specification` input is, or when the scope has several interacting
+        # screens or rules, or building follows at once.
+        with_spec: bool
 
   problem-approval:
     type: gate
     needs: [intake, problem]
-    ask: "The scope proposal, the problem and the personas are ready. Which outcome should this run produce?"
+    when: "!${inputs.problem_approved}"
+    ask: "Is this the right problem to design for?"
     options:
-      brief-with-screens: {effect: continue, sets: {with_spec: false}}
-      brief-with-spec: {effect: continue, sets: {with_spec: true}}
+      approve-problem: continue
       correct-scope: {effect: revise, reruns: intake}
       revise-problem: {effect: revise, reruns: problem}
       use-quick-design: stop
@@ -376,13 +385,14 @@ nodes:
 
   direction-approval:
     type: gate
-    needs: [alternatives, sketches]
+    needs: [problem, alternatives, sketches]
     ask: "Which direction should the brief build on?"
     options:
       choose-direction: {effect: continue, marks: direction}
       more-directions: {effect: revise, reruns: alternatives, turn: more}
       make-clickable: {effect: revise, reruns: sketches, turn: clickable}
       comment-on-screen: {effect: revise, reruns: sketches, turn: comment}
+      correct-scope: {effect: revise, reruns: intake}
       stop-design: stop
 
   convergence:
@@ -402,7 +412,7 @@ nodes:
   specification:
     uses: direct:specification
     needs: [convergence]
-    when: "${inputs.specification} || ${problem-approval.values.with_spec}"
+    when: "${inputs.specification} || ${problem.values.with_spec}"
     with:
       problem_statement: "${problem.artifacts.problem_statement}"
       personas: "${problem.artifacts.personas}"

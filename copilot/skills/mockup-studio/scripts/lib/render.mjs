@@ -32,6 +32,7 @@
  * Pure: no I/O. Zero dependencies, Node >= 20.
  */
 
+import { commandPrefix } from '../../../../lib/host.mjs';
 import { PHONE_WIDTH } from './shapes.mjs';
 
 const PLACEHOLDER = /\{\{(TITLE|BODY|CONTENT)\}\}/g;
@@ -101,6 +102,9 @@ function screenItem(screen) {
  * not return here; with scripts off, the page is a plain list of the
  * version's screens, each a link to its page, a phone version reached by its
  * screen's "Phone" link. No frame, no preview, no link to another version.
+ * A version holding a screen marked `base_stale` names, in one header line,
+ * the reference pages it was drawn on that may be out of date, and how a
+ * person checks them.
  */
 export function renderGallery({ version, note, screens, bases = [], handOver = false }) {
   const changedCount = screens.filter(screen => screen.changed).length;
@@ -108,6 +112,7 @@ export function renderGallery({ version, note, screens, bases = [], handOver = f
   const current = bases.map(each => `<a href="base/${escapeHtml(each.base)}.html">${escapeHtml(each.name)}</a>`).join(', ');
   const phones = phoneSlugs(screens);
   const items = screens.filter(screen => !phones.has(screen.slug)).map(screenItem);
+  const staleNames = [...new Set(screens.filter(screen => screen.base_stale === true).map(screen => screen.existing ?? screen.base))];
   return [
     '<!DOCTYPE html>',
     '<html lang="en">',
@@ -125,6 +130,9 @@ export function renderGallery({ version, note, screens, bases = [], handOver = f
     note ? `<p>${escapeHtml(note)}</p>` : '',
     `<p><a href="${escapeHtml(shell)}">Open all versions</a></p>`,
     current ? `<p>Current screens: ${current}</p>` : '',
+    staleNames.length
+      ? `<p>Drawn on reference pages that may be out of date: ${escapeHtml(staleNames.join(', '))}. Run ${escapeHtml(commandPrefix())}mockup-studio --ground to check them.</p>`
+      : '',
     '</header>',
     `<main class="screens"><ul>\n${items.join('\n')}\n</ul></main>`,
     '</body>',

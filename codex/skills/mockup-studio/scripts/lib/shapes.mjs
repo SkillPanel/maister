@@ -320,7 +320,9 @@ export const VERSIONS_INDEX_KEYS = {
  * screen of an html version whose styles the version stylesheet changed, its
  * markup as the version built on holds it; such a screen is not `changed`, and
  * its picture is taken again rather than copied. A clickable version marks a
- * screen it exported the same way when only its styles differ.
+ * screen it exported the same way when only its styles differ. `base_stale`,
+ * written only on a changed screen of a turn given its pack, says the
+ * reference page the screen was drawn on was stale when it was drawn.
  */
 const MANIFEST_SCREEN = {
   slug: text,
@@ -331,6 +333,7 @@ const MANIFEST_SCREEN = {
   behaviour: strings(false),
   existing: optionalText,
   base: optionalText,
+  base_stale: { type: 'boolean', required: false },
   phone: optionalText,
   page: optionalText,
   notes: optionalText,
@@ -500,15 +503,21 @@ export const GROUND_PLAN = {
  * full rebuild or a refresh and why (`FULL_REASONS`, empty for a refresh), the
  * references drawn again with their reason and the changed or gone sources of
  * their own (absent in a pack sealed before they were kept), the ones added and dropped by
- * slug, whether the strings were drawn, and how many references were kept as
+ * slug, whether the strings were drawn again or updated with a page, and how
+ * many references were kept as
  * they were sealed. `frame` is the frame check's outcome when one ran,
  * `frame_compared` the parts of the frame it compared — empty when the pack
  * held nothing to compare them with, which counts as the same — and
  * `left_stale` the references a narrow build kept under a changed frame.
+ * A `reseal` record is no build: `ground-reseal` took again the hashes of the
+ * pages a check found their change does not show on, and redrew nothing.
+ * `resealed` lists those pages with the sources taken again, every re-seal
+ * since the last build merged into it; the next seal carries it into its own
+ * record, so a build says which pages were re-sealed with no redraw before it.
  */
 const LAST_BUILD = {
   at: text,
-  kind: { type: 'string', required: true, values: ['refresh', 'full'] },
+  kind: { type: 'string', required: true, values: ['refresh', 'full', 'reseal'] },
   why: { type: 'array', required: true, items: { type: 'string', values: FULL_REASONS } },
   redrawn: { type: 'array', required: true, items: { type: 'object', keys: { slug: text, why: { type: 'string', required: true, values: PAGE_REASONS }, sources: strings(false) } } },
   added: strings(true),
@@ -518,6 +527,7 @@ const LAST_BUILD = {
   frame: { type: 'string', required: false, values: ['same', 'changed'] },
   frame_compared: { type: 'array', required: false, items: { type: 'string', values: ['values', 'shell'] } },
   left_stale: strings(false),
+  resealed: { type: 'array', required: false, items: { type: 'object', keys: { slug: text, sources: strings(true) } } },
 };
 
 /**
@@ -682,6 +692,43 @@ export const SOURCES_PART = {
 /** `<pack>/.reference.json`, read by `ground-add`: the one reference page a sealed pack gains. */
 export const REFERENCE_FILE = GROUNDING_REFERENCE;
 
+/** The most diff lines one page's check is given; a page whose diff is longer is drawn again unchecked. */
+export const DIFF_LINE_CAP = 1500;
+
+/**
+ * Why `ground-diff` leaves a stale page unchecked, so `--ground` draws it
+ * again as before: drawn under an older frame, left behind sources hashed for
+ * another page, a source of its own gone, a changed source of its own that is
+ * not a screen source, a binary source, a sealed content git does not hold,
+ * or a diff over `DIFF_LINE_CAP` lines.
+ */
+export const UNCHECKED_REASONS = ['frame-stale', 'page-stale', 'source-gone', 'not-own-source', 'binary', 'no-old-content', 'too-large'];
+
+/** One source of a checked page: its path, the hash the pack sealed and the hash its diff was taken against. */
+const CHECKED_SOURCE = { path: text, sealed: text, now: text };
+
+/**
+ * `<pack>/.diff-check.json`, written by `ground-diff` and read by
+ * `ground-reseal`: when the diffs were taken and, per checked page, the
+ * sources they show.
+ */
+export const DIFF_CHECK_FILE = {
+  at: text,
+  pages: { type: 'array', required: true, items: { type: 'object', keys: { slug: text, sources: { type: 'array', required: true, items: { type: 'object', keys: CHECKED_SOURCE } } } } },
+};
+
+/**
+ * `<pack>/.checks/<group>.json`, one per checking agent: for each page of its
+ * group whether any of the change could show on it (`visible`), with the
+ * reason in one line. A page with no answer counts as visible.
+ */
+export const CHECK_ANSWERS_FILE = {
+  pages: { type: 'array', required: true, items: { type: 'object', keys: { slug: text, visible: flag, why: optionalText } } },
+};
+
+/** The answers file in words, which a refusal of a malformed one carries. */
+export const CHECK_ANSWERS_SHAPE = 'Each answers file is {"pages": [{"slug": "<reference slug>", "visible": true, "why": "<one line>"}]}, one entry per page of its group';
+
 /** One picture a capture call names: its screen, its declared width and its file as the manifest spells it. */
 const PICTURE = { slug: text, width: count, file: text };
 
@@ -719,13 +766,29 @@ const PICTURE = { slug: text, width: count, file: text };
  * `plan` (`GROUND_PLAN`) of what `--ground` would draw — scoped to the
  * screens `--existing` names, and with `--all` a full rebuild, or the named
  * references whether stale or not. With `--state` it adds the run's `base` and
- * the sources the run `touched`; with `--existing`, `existing`. A driver reads
+ * the sources the run `touched`; with `--existing`, `existing`, whose
+ * `stale_pages` are the matched references that are stale. A driver reads
  * the plan before `--ground`, and `grounding.json`'s `last_build` after it.
  *
  * `ground-ask` prints the question tool's call a person running `--ground` is
  * asked before a full rebuild of a pack that is there, built from the same
  * plan, and refuses when the plan asks nothing. In its refusal `<kind>` is the
  * plan's kind.
+ *
+ * `ground-diff` takes, for each stale page whose change is its own screen
+ * sources alone (scoped to `--existing` when given), the diff between the
+ * content each source was sealed with, read from git, and the file now, writes
+ * it to `<pack>/.diffs/<slug>.diff` and the list of what it took to
+ * `<pack>/.diff-check.json` (`DIFF_CHECK_FILE`), and prints the pages to check
+ * in `groups`, one checking agent each. Every other stale page is in
+ * `unchecked` with its reason (`UNCHECKED_REASONS`) and is drawn again as
+ * before. `ground-reseal` reads the check and each group's answers
+ * (`CHECK_ANSWERS_FILE`), takes again the hashes of the pages answered not
+ * visible, records them in `last_build` as a `reseal` and deletes the check's
+ * files; `still_stale` is every page still stale after it. In the refusals
+ * `<pack>` is the absolute pack folder, `<why>` what the pack lacks or what is
+ * wrong with the file, `<file>` the file and `<sources>` the source paths,
+ * comma-joined.
  */
 export const SCRIPT_VERBS = {
   capture: {
@@ -817,11 +880,44 @@ export const SCRIPT_VERBS = {
           unmatched: strings(true),
           stale: flag,
           sources: strings(true),
+          stale_pages: strings(false),
         },
       },
       base: { type: 'string|null', required: false },
       touched: strings(false),
       plan: { type: 'object', required: true, keys: GROUND_PLAN },
+    },
+  },
+  'ground-diff': {
+    flags: ['pack', 'root', 'existing'],
+    switches: [],
+    refusals: {
+      'pack-unsealed': '<pack> <why>, so there is no sealed page to check. Nothing was written; build the pack and seal it with --ground, then run ground-diff again.',
+    },
+    other_refusals: ['grounding-malformed', 'folder-unwritable'],
+    result: {
+      ok: flag,
+      pages: { type: 'array', required: true, items: { type: 'object', keys: { slug: text, title: text, page: text, diff: text, lines: count } } },
+      unchecked: { type: 'array', required: true, items: { type: 'object', keys: { slug: text, why: { type: 'string', required: true, values: UNCHECKED_REASONS } } } },
+      groups: { type: 'array', required: true, items: { type: 'object', keys: { id: text, pages: strings(true) } } },
+      agents: count,
+    },
+  },
+  'ground-reseal': {
+    flags: ['pack', 'root'],
+    switches: [],
+    refusals: {
+      'pack-unsealed': '<pack> <why>, so there is no sealed pack to re-seal. Nothing was written and the check\'s files are kept; build the pack and seal it with --ground, then run ground-diff again.',
+      'check-file-missing': '<file> does not exist, so no diff was taken for the answers to speak of. Nothing was written; run ground-diff, have each group\'s pages checked, and run ground-reseal again.',
+      'check-answers-malformed': '<file> cannot be read as a check\'s answers: <why>. Nothing was written and the check\'s files are kept; correct the file and run ground-reseal again.',
+      'diff-outdated': '<sources> no longer read as they did when the diffs were taken, so the answers speak of a change that is not the one there now. Nothing was written; run ground-diff again, have the pages checked again, and run ground-reseal.',
+    },
+    other_refusals: ['grounding-malformed', 'folder-unwritable'],
+    result: {
+      ok: flag,
+      digest: text,
+      resealed: { type: 'array', required: true, items: { type: 'object', keys: { slug: text, sources: strings(true) } } },
+      still_stale: strings(true),
     },
   },
   'ground-ask': {
@@ -868,12 +964,15 @@ const VIEWER_VERSION = {
  * `run`, present only when the turn's run holds state with a workflow block and
  * HTML output not off, names the run's title and the addresses, relative to
  * the mockups folder, of its `dashboard.html` and `dashboard-data.js`.
+ * `ground_command` is how a person types the studio's `--ground` on this
+ * copy's host, which the notes panel names beside a stale reference page.
  */
 export const VIEWER_DATA = {
   written: text,
   latest: nullableText,
   versions: { type: 'array', required: true, items: { type: 'object', keys: VIEWER_VERSION } },
   run: { type: 'object', required: false, keys: { title: text, dashboard: text, data: text } },
+  ground_command: optionalText,
 };
 
 /**

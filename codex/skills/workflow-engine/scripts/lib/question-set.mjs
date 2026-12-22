@@ -33,11 +33,36 @@ import { attemptNumber, decisionOf, isHostAnswer, oneLine, provenanceOf } from '
 import { FAMILY_NAME } from './policy.mjs';
 
 /**
+ * The refusal a question-set check answers with when a fault has a code of its
+ * own: a carried `triage` that is not an object with a `class`. Every other
+ * fault keeps the caller's own code.
+ */
+export const QUESTION_SET_REFUSALS = { triage: 'question-triage-invalid' };
+
+/** How much of a refused triage value the refusal quotes. */
+const TRIAGE_QUOTE_CHARS = 60;
+
+/**
+ * Why a carried triage cannot be read, or null when it can: a plain object
+ * whose `class` is a non-empty string. A decision's id sent in its place is
+ * the fault this names.
+ */
+function triageFault(triage) {
+  if (isMap(triage) && typeof triage.class === 'string' && triage.class.trim() !== '') return null;
+  let quoted = JSON.stringify(triage) ?? String(triage);
+  if (quoted.length > TRIAGE_QUOTE_CHARS) quoted = `${quoted.slice(0, TRIAGE_QUOTE_CHARS - 1)}…`;
+  return `"triage" must be an object with a "class", {"version": 1, "class": "<class>"} as the engine's question rules give it, not ${quoted}; `
+    + 'a decision\'s id is never a triage: send the question with no "triage", or with that object';
+}
+
+/**
  * The keys a question may carry; any other is a typo the operator would never
  * see answered. `evidence`, `cites`, `sketches` and `gallery` are carried as
  * written and never refused here: the brief checks them against the disk
  * (`evidence.mjs`), and a path, cite or sketch it drops costs the question nothing. `family` is the policy family the node proposes for
  * the question, read only by the classing write (`question-triage.mjs`).
+ * `triage` is the stricter reading a step carries: checked here for its shape,
+ * an object with a `class` (`triageFault`), and classed by the same write.
  * `reader` is the verdict a second reader gave on that proposal: an object with
  * exactly `verdict` and `reason`, checked here and read only by the same write.
  * `addressee` says who the question is for when that is not the step's own
@@ -145,8 +170,9 @@ export function subjectOf(value) {
  * `{ok: true, set}` with every question normalised — `multi_select` false and
  * `allow_other` true unless said, `header` from the id, `default` the
  * recommended option (or options) — or `{ok: false, errors}`, each error naming
- * the question and the field. A key sent under an alias (`REQUEST_ALIASES`) is
- * read as the key it stands for.
+ * the question and the field, and `code` the refusal it has a code of its own
+ * for (`QUESTION_SET_REFUSALS`) when one of them is such a fault. A key sent
+ * under an alias (`REQUEST_ALIASES`) is read as the key it stands for.
  */
 export function checkSet(input) {
   const errors = [];
@@ -166,6 +192,7 @@ export function checkSet(input) {
   }
   const ids = new Set();
   const headerSources = [];
+  let triageRefused = false;
   const questions = input.questions.map((sent, index) => {
     const where = isMap(sent) && isText(sent.id) ? `question "${sent.id}"` : `questions[${index}]`;
     if (!isMap(sent)) {
@@ -187,6 +214,13 @@ export function checkSet(input) {
     }
     for (const key of ['multi_select', 'allow_other']) {
       if (Object.hasOwn(question, key) && typeof question[key] !== 'boolean') errors.push(`${where}: "${key}" must be true or false`);
+    }
+    if (Object.hasOwn(question, 'triage')) {
+      const fault = triageFault(question.triage);
+      if (fault) {
+        errors.push(`${where}: ${fault}`);
+        triageRefused = true;
+      }
     }
     if (Object.hasOwn(question, 'family') && !(typeof question.family === 'string' && FAMILY_NAME.test(question.family))) {
       errors.push(`${where}: "family" must be a family name: lowercase letters, digits and hyphens; whether the policy lists it for the question is checked at classing, where an unlisted name is noted, not refused`);
@@ -254,7 +288,7 @@ export function checkSet(input) {
       ...(Object.hasOwn(question, 'gallery') ? { gallery: question.gallery } : {}),
     };
   });
-  if (errors.length) return { ok: false, errors };
+  if (errors.length) return triageRefused ? { ok: false, errors, code: QUESTION_SET_REFUSALS.triage } : { ok: false, errors };
   // No two questions of one set read alike on their chips.
   distinctHeaders(headerSources, index => `Question ${index + 1}`).forEach((header, index) => { questions[index].header = header; });
   return { ok: true, set: { ask: input.ask ?? null, headline: input.headline ?? null, questions } };

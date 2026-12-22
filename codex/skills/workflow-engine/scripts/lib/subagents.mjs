@@ -153,34 +153,37 @@ const UNASSESSED = 'standard';
  * them, by having no entry: the verification runner judges what is fixable,
  * what is risky and what a re-check covers, and the implementation runner
  * whether a group's report is accepted and what a failure calls for, so both
- * run on the session's model, as the fix loops do. `init` writes the same values into a new `config.yml`, so keep
+ * run on the session's model, as the fix loops do. The table names no Antigravity CLI or opencode
+ * model, so every agent on those hosts runs on the session's model until a
+ * project sets a cell. `init` writes the same values into a new `config.yml`, so keep
  * the two in step.
  */
 export const SHIPPED = Object.freeze({
   tiers: {
-    light: { claude: 'haiku', copilot: 'claude-haiku-5.5', codex: 'gpt-6-luna', agy: 'flash_lite', effort: 'high' },
-    standard: { claude: 'sonnet', copilot: 'claude-sonnet-5.5', codex: 'gpt-6.2-sol', agy: 'flash' },
-    deep: { claude: 'opus', copilot: 'claude-opus-5.5', codex: 'gpt-6.2-astra', agy: 'pro' },
+    light: { claude: 'haiku', copilot: 'claude-haiku-5.5', codex: 'gpt-6-luna', effort: 'high' },
+    standard: { claude: 'sonnet', copilot: 'claude-sonnet-5.5', codex: 'gpt-6.2-sol' },
+    deep: { claude: 'opus', copilot: 'claude-opus-5.5', codex: 'gpt-6.2-astra' },
   },
   default: { tier: INHERIT },
   agents: {
     'project-analyzer': { tier: 'light' },
-    'docs-operator': { tier: { claude: INHERIT, copilot: 'standard', codex: INHERIT, agy: INHERIT } },
-    'standards-scanner': { tier: { claude: INHERIT, copilot: 'standard', codex: INHERIT, agy: INHERIT } },
+    'docs-operator': { tier: { claude: INHERIT, copilot: 'standard', codex: INHERIT } },
+    'standards-scanner': { tier: { claude: INHERIT, copilot: 'standard', codex: INHERIT } },
     'task-classifier': { tier: 'light' },
     'test-suite-runner': { tier: 'light' },
     'html-companion-writer': { tier: 'light' },
     'question-reader': { tier: 'light' },
+    'grounding-change-checker': { tier: 'light' },
     Explore: { tier: 'light' },
-    'spec-conformance-review': { tier: { claude: 'deep', copilot: 'standard', codex: 'deep', agy: 'deep' } },
-    'code-risk-review': { tier: { claude: 'deep', copilot: 'standard', codex: 'deep', agy: 'deep' } },
-    'simplicity-review': { tier: { claude: 'deep', copilot: 'standard', codex: 'deep', agy: 'deep' } },
-    'spec-auditor': { tier: { claude: 'deep', copilot: 'standard', codex: 'deep', agy: 'deep' } },
+    'spec-conformance-review': { tier: { claude: 'deep', copilot: 'standard', codex: 'deep' } },
+    'code-risk-review': { tier: { claude: 'deep', copilot: 'standard', codex: 'deep' } },
+    'simplicity-review': { tier: { claude: 'deep', copilot: 'standard', codex: 'deep' } },
+    'spec-auditor': { tier: { claude: 'deep', copilot: 'standard', codex: 'deep' } },
     'task-group-implementer': {
       choose: BY_PLAN_TIER,
       allowed: ['light', 'standard', 'deep'],
       unassessed: 'standard',
-      ceiling: { claude: 'deep', copilot: 'standard', codex: 'deep', agy: 'deep' },
+      ceiling: { claude: 'deep', copilot: 'standard', codex: 'deep' },
     },
   },
   workflows: {

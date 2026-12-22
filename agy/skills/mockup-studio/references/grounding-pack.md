@@ -10,14 +10,15 @@ for, add one (`ground-add`, *Adding one reference*); for pages whose sources cha
 (`--ground`, *Refreshing the pack*). Both leave every fresh page alone. The whole pack is drawn again
 only when its tokens or its shell really changed and a person chose every page — the frame is drawn
 again first and compared with the sealed one — when its schema is older than the plugin's, or when a
-person asks for it with `--all`. A mockup turn never draws every page for a frame change: it draws the frame and its own
-pages, and leaves the others marked stale.
+person asks for it with `--all`.
 
-A turn builds the pack when `ground-status` says `missing`. It refreshes an existing pack in one case
-only: the pack is stale for an existing screen the turn changes (*Staleness*), so the screen it would
-start from is no longer the product's. A pack stale in any other way is used as it is. A development
-run never refreshes the pack for its own change: its close names in one line the pages that change
-left out of date, and the next turn that changes one of those screens draws its page again.
+A turn builds the pack when `ground-status` says `missing`, and adds the page of a screen it has none
+for. It never refreshes an existing pack: a stale pack is used as it is, and the turn's notes name the
+stale pages it drew on. A page reads stale whenever a source's bytes change, and most changes never
+reach what the page shows, so a refresh drawn at every turn would cost far more than it gains. Only
+`--ground` refreshes, and it first asks of each stale page whether its change shows on it at all
+(*The ground entry*). A development run never refreshes the pack for its own change either: its close
+names in one line the pages that change left out of date.
 
 ---
 
@@ -166,6 +167,11 @@ copy put in its place — so no file the build wrote, the marker included, stays
 
 ## Refreshing the pack
 
+**Only `--ground` refreshes.** A mockup turn never draws a recorded page again: it draws on a stale
+page as it is and names it in its notes (*Staleness*). `--ground` checks the stale pages first
+(*The ground entry*), takes the ones whose change does not show as current again, and redraws the
+rest by the plan below.
+
 **The plan is data.** `ground-status` prints `plan`, what would be drawn and why, and writes nothing:
 `kind` (`none`, `refresh` or `full`), `redraw` (each page with the changed sources behind it), `add`
 (each named screen with no page), `strings`, `kept` (how many pages stay as sealed), `groups` (the
@@ -186,7 +192,7 @@ every three more, never more than four at once, the pages with the most sources 
 
 1. **Clear.** `turn.mjs ground-clear --plan --pack=<pack> --root=<project root>`, with the same
    `--existing` and `--all` the plan was taken with, and `--narrow` for a plan that must not widen
-   (a mockup turn's, `--ground --yes`, or the person's choice of only the stale pages). It works the plan out again, clears only what it
+   (`--ground --yes`, or the person's choice of only the stale pages). It works the plan out again, clears only what it
    draws, keeps it in the build marker and prints it. On `none` there is nothing more to do.
 2. **Draw.** Dispatch `grounding-pack-builder` agents, as the skill's `--ground` row says. When the
    plan's `frame` is true, one `frame` agent goes first and is waited for, since every page is drawn
@@ -207,6 +213,10 @@ every three more, never more than four at once, the pages with the most sources 
    keeps as drawn under the old frame (`frame_stale`), stale until a later `--ground` draws it.
    Then one `pages` agent for each entry of `groups`, all in one message. Each writes its own input file,
    `<pack>/.sources/<group id>.json`. A group that failed gets one fresh dispatch.
+   **The strings follow a redrawn page.** A page is often drawn again because its copy changed, and a
+   later turn takes its copy from `strings/`. So the agent that redraws a page also updates that page's
+   entries there, and no others, when what it drew says something else. An agent given the whole
+   strings to draw again writes them from the catalogue instead.
 3. **Seal** once every agent has returned: `turn.mjs ground-seal --pack=<pack> --root=<project root>`.
    After a refresh it refuses a planned page nobody drew or dropped (`pack-not-rebuilt`) and a page the
    plan does not draw (`sources-file-malformed`), takes again only the hashes of the pages drawn, and
@@ -220,15 +230,31 @@ A refresh that stops before its seal leaves the pages it cleared missing; runnin
 
 ### The ground entry
 
-1. Take the plan: `ground-status` with `--existing` from `--screens`, and `--all` when given.
-   `none`: close with "The grounding pack is current: <kept> references, nothing redrawn."
+1. **Check the stale pages first.** A stale page whose change does not show on it is taken as current
+   again, with no redraw. Run `turn.mjs ground-diff --pack=<pack> --root=<project root>`, with
+   `--existing` from `--screens`. It writes the git diff of each checkable page's changed sources,
+   from the blob the pack sealed to the file as it is now, and prints the pages, the `groups` and
+   how many `agents` to send. With no `pages` there is nothing to check: go on to the plan. Otherwise
+   dispatch one `grounding-change-checker` agent per group, at most four at once, as the skill's
+   `--ground` row says; each writes `<pack>/.checks/<group id>.json`. Then run
+   `turn.mjs ground-reseal --pack=<pack> --root=<project root>`: each page answered not visible has
+   its sources hashed again and reads fresh, and a page with no answer counts as visible. A
+   `diff-outdated` refusal means a source changed after the diff: run `ground-diff` again. A page
+   `ground-diff` leaves `unchecked` (its frame changed, a source is gone or belongs to the frame, the
+   change is binary or too large, or git no longer holds the sealed content) is redrawn as before.
+   `--all` skips this step and `--yes` runs it. A `pack-unsealed` refusal (no sealed pack, or a build
+   under way) skips it, since the plan draws that pack in full or finishes it; so does a session
+   that cannot dispatch an agent, which redraws as before.
+2. Take the plan: `ground-status` with `--existing` from `--screens`, and `--all` when given.
+   `none`: close with "The grounding pack is current: <kept> references, nothing redrawn.", after the
+   re-seal line and before the commit note when the check re-sealed pages (step 5).
    With `--yes`, go straight to the clear, with `--narrow` beside the same flags, and follow the plan
    it prints: every page whose own files changed (or, with names, those screens), the changed
    strings, and no more. On its `none`, close the same way when `ground-status` shows no page stale, and otherwise with "Nothing to
    redraw: <n> pages stay marked stale from an earlier change to the tokens or shell.", `<n>` the
    `references` whose `stale` is true. `--all`, or a pack that cannot be used as it is (missing,
    unreadable, unfinished, an older schema), is still drawn in full.
-2. **Ask once, before a full rebuild only.** When the plan's `asks` is true and the call carries no
+3. **Ask once, before a full rebuild only.** When the plan's `asks` is true and the call carries no
    `--yes`, run `turn.mjs ground-ask` with the same flags and ask what it prints with ask_question,
    its arguments passed exactly as printed. "Redraw everything" goes on; "Only what changed" drops
    `--all` and goes on with that plan; "Leave the pack as it is" closes, with nothing written. A
@@ -239,24 +265,25 @@ A refresh that stops before its seal leaves the pages it cleared missing; runnin
    in the same session too: its reasons and counts are those of the pack as it is now, so never
    repeat the question from an earlier print or from memory. `grounding-malformed` from `ground-status` is a full
    rebuild: go on from here.
-3. Clear, draw and seal, as above.
-4. Close from the seal's `build`, each redrawn page's changed files its `sources`: "Refreshed the grounding pack (digest `<first 8>`): redrew <pages>
+4. Clear, draw and seal, as above.
+5. Close from the seal's `build`, each redrawn page's changed files its `sources`: "Refreshed the grounding pack (digest `<first 8>`): redrew <pages>
    (<the changed sources>), added <pages>; <kept> kept as they were." or "Rebuilt the grounding pack
-   (digest `<first 8>`): <why>.", then the commit note. After a frame check the close adds one line:
+   (digest `<first 8>`): <why>.", then the commit note. When the check re-sealed pages, the close adds
+   "Re-sealed <pages>: their changes do not show on them." After a frame check the close adds one line:
    - `frame` `same`: "The tokens and shell were drawn again and match the sealed ones."
    - `frame` `same` with `frame_compared` empty: "The tokens and shell were drawn again. The pack held
      no separate record to compare them with, so no page was redrawn for them; if their look really
      changed, run /maister:mockup-studio --ground --all."
    - `frame` `changed` in a narrow build: "The tokens or shell changed: <n> pages not drawn again are
-     marked stale. A mockup that changes one draws it first; /maister:mockup-studio --ground --all
-     redraws everything.", `<n>` the pages in `left_stale`.
+     marked stale. A later /maister:mockup-studio --ground checks them;
+     /maister:mockup-studio --ground --all redraws everything.", `<n>` the pages in `left_stale`.
 
    After any other build whose seal prints pages in `stale`, it adds "<n> other pages are still out
    of date." On a failure, the close names it and says the pack may be partly drawn: run `--ground`
    again, or restore it from version control.
 
 **The question is this entry's alone.** A person typed the command, so a person answers. A turn, under
-any entry, asks nothing and goes straight to the clear. A workflow step or a driver that runs
+any entry, asks nothing and refreshes nothing. A workflow step or a driver that runs
 `--ground` has nobody to ask and passes `--yes`: the plan is then narrow, recorded in `last_build`,
 and never asked.
 
@@ -286,6 +313,17 @@ screen the project no longer has.
    `.sources.json` and the build marker. It prints the digest, the counts and
    `build`. A refusal keeps the input file; its
    recovery is in `turn-contract.md` § *Refusals*.
+
+**Strings in `last_build`.** `strings` is true when the build drew the strings again or updated them
+with a redrawn page: a file under `strings/` was written since the clear. An update with a page takes
+no i18n source's hash again, so a changed catalogue still reads stale.
+
+**A re-seal.** `ground-reseal` takes again the hashes of the pages the check answered not visible,
+and nothing else: no page is drawn and the frame is untouched. A source of such a page that another
+page lists goes into that page's `stale_sources`, so the other page stays stale until it is drawn.
+It writes `last_build` with the kind `reseal` and the pages in `resealed`, each with its sources; the
+next seal in the same pack carries them into its own `last_build.resealed`, so one record names what
+the run took again with no redraw beside what it drew.
 
 A hash is the file's git blob hash, so it matches what git records. A text file (one with no NUL
 byte) is hashed with its CRLF line endings read as LF, as git stores text, so a checkout that
@@ -324,10 +362,16 @@ others are now behind. A page it kept while the frame changed carries `frame_sta
 `grounding.json` (the reason `frame-stale`), and is redrawn with the reason `frame`, no source of its
 own behind it. A page it kept while a source of that page was hashed again for another one carries
 that source in `stale_sources` (the reason `page-stale`), and is redrawn with the reason `stale`.
-Either way `ground-status` prints the page as stale, a turn that changes its screen draws it again,
-and so does a person's later `--ground`; drawing it drops the mark. `--ground --yes` draws a page with
+Either way `ground-status` prints the page as stale, a person's later `--ground` draws it again, and
+drawing it drops the mark. `--ground --yes` draws a page with
 `stale_sources` again and leaves one that is only `frame_stale`, so calls nobody answers for never add
 up to a redraw of every page.
+
+**A stale page at a turn.** A turn draws on a stale page as it was sealed, records the pack stale,
+and names the page in its notes and in the screen's notes in the gallery (`base_stale`). Only
+`--ground` decides whether the page is out of date: it checks the diff of its sources before it
+draws anything, and a page whose sealed content git no longer holds cannot be checked and is drawn
+again.
 
 **What a run changed** is a separate question. With `--state=<run's orchestrator-state.yml>`,
 `ground-status` also prints `base`, the run's current base commit (`task.base_commit`: the commit the run started from, moved by `move-base` after a merge; null when
@@ -354,7 +398,8 @@ it has none for.
 What was sealed stays as it was sealed. No recorded hash is taken again, so adding never makes a
 stale pack read fresh. A reference the pack already has is never replaced this way, and a source
 the pack records with other content is refused (`source-changed`): the pack is then stale for this
-screen, which is a refresh's work, not an addition's. The session that adds may have read the pack:
+screen, which is `--ground`'s work, not an addition's. A turn draws that screen without a page, from
+its source files, and leaves the page to a later turn. The session that adds may have read the pack:
 there is no old page of this screen to remember. A full rebuild keeps what was added, since
 every recorded reference is drawn again. The refusals and their recoveries are in `turn-contract.md`
 § *Refusals*.
@@ -390,18 +435,17 @@ The scripts return codes only; the turn writes the sentences into `.turn.json`'s
 
 - after building a missing pack: "Built the grounding pack at `<path>`; commit it so later turns and
   machines reuse it."
-- with a stale pack: "The grounding pack is stale (<reasons>); run /maister:mockup-studio --ground to
-  refresh it." — the reasons in words: which sources changed or went, or that the pack's schema is
-  older than the plugin's;
-- after refreshing a pack stale for the turn's screens: "Refreshed the grounding pack at `<path>` for
-  <the screens> (<the changed sources>); commit it so later turns and machines reuse it." When its
-  frame check found the frame changed, the note adds "<n> other pages were drawn under the old
-  tokens or shell and are marked stale; run /maister:mockup-studio --ground to redraw them." Other
-  pages that share a changed source stay marked stale with no note: the next mockup that changes one
-  draws it. When the build's `frame_compared` is empty, the note adds "The pack held no separate
-  record of its tokens and shell to compare with, so no other page was marked stale; if their look
-  really changed, run /maister:mockup-studio --ground --all.";
+- after drawing on stale reference pages: "Drew on stale reference pages: <their titles>; run
+  /maister:mockup-studio --ground to check and refresh them.", followed by "<n> other reference pages
+  are stale too." when the pack has stale pages the turn did not draw on. Only the pages it drew on
+  are named; the rest are a count;
+- with a stale pack the turn drew on no stale page of: "The grounding pack is stale (<reasons>); run
+  /maister:mockup-studio --ground to check and refresh it." — the reasons in words: which sources
+  changed or went, or that the pack's schema is older than the plugin's;
 - after adding a reference: "Added the reference `<slug>` to the grounding pack; commit it."
+- after a `source-changed` refusal: "Drew <the screen> without a reference page: a source it shares
+  with the pack changed since the seal; run /maister:mockup-studio --ground, then add the page on a
+  later turn."
 
 The manifest records the digest and the staleness either way.
 

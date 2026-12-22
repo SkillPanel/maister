@@ -40,6 +40,14 @@
  * kept, for the part whose sources changed and no other. Only a difference
  * makes the rebuild full.
  *
+ * A fourth question is `--ground`'s before it redraws: does a page's change
+ * show on it at all. `checkablePages` names the stale pages whose change is
+ * their own screen sources alone, each with the hash sealed and the hash now;
+ * `oldContent` reads the sealed content back from git, so the change can be
+ * shown as a diff; and `reseal` takes again the hashes of the pages a reader
+ * found the change does not show on, marking every other page that lists one
+ * of those sources behind it (`stale_sources`).
+ *
  * Refusals owned: `source-missing` (a source or image is not a file, or the
  * lockfile does not hold the package), `grounding-malformed` (`grounding.json`
  * cannot be read as its shape), `base-unknown` (the base names no commit git
@@ -357,6 +365,23 @@ export const MAX_DRAWERS = 4;
 export const PAGES_PER_DRAWER = 3;
 
 /**
+ * Units of work split into at most `MAX_DRAWERS` groups, one agent each, a
+ * new group for every `PAGES_PER_DRAWER` units: heaviest first into the
+ * lightest group so far, each group then in the units' own order. A unit is
+ * `{weight, order, ...}`; each group is returned as its units.
+ */
+export function groupUnits(units) {
+  const count = Math.min(MAX_DRAWERS, Math.ceil(units.length / PAGES_PER_DRAWER));
+  const bins = Array.from({ length: count }, () => ({ load: 0, units: [] }));
+  for (const unit of [...units].sort((a, b) => b.weight - a.weight || a.order - b.order)) {
+    const lightest = bins.reduce((best, bin) => (bin.load < best.load ? bin : best), bins[0]);
+    lightest.load += unit.weight;
+    lightest.units.push(unit);
+  }
+  return bins.map(bin => bin.units.sort((a, b) => a.order - b.order));
+}
+
+/**
  * What `--ground` would draw, as data: the plan `ground-status` prints and
  * `ground-clear --plan` clears for.
  *
@@ -459,17 +484,8 @@ export function groundPlan(document, { changed = [], gone = [] } = {}, {
       ? [{ strings: true, weight: Math.max(1, (strings?.sources ?? [...kinds].filter(([, kind]) => kind === 'i18n')).length) }]
       : []),
   ].map((unit, order) => ({ ...unit, order }));
-  const count = Math.min(MAX_DRAWERS, Math.ceil(units.length / PAGES_PER_DRAWER));
-  const bins = Array.from({ length: count }, () => ({ load: 0, units: [] }));
-  for (const unit of [...units].sort((a, b) => b.weight - a.weight || a.order - b.order)) {
-    const lightest = bins.reduce((best, bin) => (bin.load < best.load ? bin : best), bins[0]);
-    lightest.load += unit.weight;
-    lightest.units.push(unit);
-  }
-  const groups = bins.map((bin, at) => {
-    const ordered = bin.units.sort((a, b) => a.order - b.order);
-    return { id: `pages-${at + 1}`, pages: ordered.filter(unit => unit.page !== undefined).map(unit => unit.page), strings: ordered.some(unit => unit.strings) };
-  });
+  const groups = groupUnits(units).map((ordered, at) => (
+    { id: `pages-${at + 1}`, pages: ordered.filter(unit => unit.page !== undefined).map(unit => unit.page), strings: ordered.some(unit => unit.strings) }));
   // What the check would turn into when the frame differs: the frame is then
   // already drawn, so only the pages groups are sent after it.
   const widened = frameCheck && !narrow
@@ -490,4 +506,79 @@ export function groundPlan(document, { changed = [], gone = [] } = {}, {
     narrow: narrow && kind === 'refresh',
     if_frame_differs: widened === null ? null : { pages: widened.redraw.length + widened.add.length, agents: widened.agents },
   };
+}
+
+/**
+ * The content git holds for blob `hash` in the project at `root`, or null when
+ * `root` is no git work tree or git has no blob of that hash: a source sealed
+ * while it was never committed or staged has no old content to compare.
+ */
+export function oldContent(root, hash) {
+  if (!/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(hash)) return null;
+  const type = spawnSync('git', ['cat-file', '-t', hash], { cwd: root, encoding: 'utf8' });
+  if (type.error || type.status !== 0 || type.stdout.trim() !== 'blob') return null;
+  const out = spawnSync('git', ['cat-file', 'blob', hash], { cwd: root, maxBuffer: 256 * 1024 * 1024 });
+  return out.error || out.status !== 0 ? null : out.stdout;
+}
+
+/**
+ * Of the stale references (only those `names` match, when given), the ones
+ * whose change a reader can check without drawing the page again:
+ * `{slug, title, sources: [{path, sealed, now}]}`, each source of its own that
+ * changed with the hash sealed and the hash now. Any other stale reference is
+ * `{slug, why}`: drawn under an older frame (`frame-stale`), left behind
+ * sources hashed again for another page (`page-stale`), a source of its own
+ * gone (`source-gone`), or a changed source of its own that is not a `screen`
+ * source (`not-own-source`) — the frame's sources go through the frame check,
+ * and a string catalogue backs the strings too.
+ */
+export function checkablePages(document, root, { changed, gone }, names = null) {
+  const moved = new Set([...changed, ...gone]);
+  const byPath = new Map(document.sources.map(each => [each.path, each]));
+  const scope = names === null ? null : new Set(matchReferences(document, names).matched.map(each => each.reference));
+  const checkable = [];
+  const unchecked = [];
+  for (const reference of referencesOf(document)) {
+    if (scope !== null && !scope.has(reference.slug)) continue;
+    const newer = newerThanPage(reference, moved);
+    if (reference.frame_stale !== true && newer.length === 0) continue;
+    let why = null;
+    if (reference.frame_stale === true) why = 'frame-stale';
+    else if (reference.stale_sources?.length) why = 'page-stale';
+    else if (newer.some(source => gone.includes(source))) why = 'source-gone';
+    else if (newer.some(source => byPath.get(source)?.kind !== 'screen')) why = 'not-own-source';
+    if (why !== null) {
+      unchecked.push({ slug: reference.slug, why });
+      continue;
+    }
+    const sources = newer.map(source => ({ path: source, sealed: byPath.get(source).hash, now: hashSource(root, byPath.get(source))?.hash ?? null }));
+    if (sources.some(each => each.now === null)) unchecked.push({ slug: reference.slug, why: 'source-gone' });
+    else checkable.push({ slug: reference.slug, title: reference.title, sources });
+  }
+  return { checkable, unchecked };
+}
+
+/**
+ * Take again the hashes of the pages a check found their change does not show
+ * on: `resealed` is `[{slug, sources}]`, each page with the paths of its
+ * checked sources. Each of those sources is hashed as it is now, so those
+ * pages read fresh; every other reference that lists one of them gets it in
+ * `stale_sources`, the way a narrow build marks a page it kept, so a page the
+ * change may show on stays stale until it is drawn again. Returns the new
+ * `sources` and `references`.
+ */
+export function reseal(document, root, resealed) {
+  const rehashed = new Set(resealed.flatMap(each => each.sources));
+  const pages = new Set(resealed.map(each => each.slug));
+  const sources = document.sources.map(each => {
+    if (!rehashed.has(each.path)) return { ...each };
+    const now = hashSource(root, each);
+    return { ...each, hash: now.hash, ...(now.version === undefined ? {} : { version: now.version }) };
+  });
+  const references = referencesOf(document).map(each => {
+    if (pages.has(each.slug)) return { ...each };
+    const behind = each.sources.filter(source => rehashed.has(source) || each.stale_sources?.includes(source));
+    return behind.length ? { ...each, stale_sources: behind } : { ...each };
+  });
+  return { sources, references };
 }

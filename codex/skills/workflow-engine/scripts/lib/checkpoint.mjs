@@ -2067,6 +2067,12 @@ const CODEX_NAMED_CLOSE = ' — choose None of the above and name one in its not
  * the version, the rows named in the question (`named`), the slugs of each
  * direction's screens and the clickable note's pattern.
  *
+ * A revise `texts.reopens` names — one whose re-run reaches a checkpoint this
+ * run skipped, so the only way back to a step nobody was asked about — keeps a
+ * row of its own in the `rich` profile as the recommended option does, taken
+ * from the direction rows before they are sized: the directions that no longer
+ * fit are named.
+ *
  * No two rows share a label: a direction whose title another row already
  * shows is told apart by its id (`rowTitles`). A plain row also carries its
  * label's two parts, `title` and `line`, which the hosts' forms take apart.
@@ -2084,6 +2090,8 @@ export function directionPicker(checkpoint, profile, texts) {
   const others = shown.options.filter(option => !turns.has(option.id));
   // A recommended option the direction rows and the more row do not stand for keeps a row of its own.
   const kept = shown.options.find(option => option.recommended && option.id !== roles.mark && option.id !== roles.more) ?? null;
+  // A revise back past a skipped checkpoint keeps a row too, unless it is the one kept already.
+  const reopening = others.filter(option => option !== kept && option.effect === 'revise' && (texts.reopens ?? []).includes(option.id));
   const stop = others.find(option => option.effect === 'stop') ?? null;
   const list = shown.directions.list;
   const marked = marking?.recommended === true;
@@ -2145,13 +2153,15 @@ export function directionPicker(checkpoint, profile, texts) {
   }
 
   const slots = PICKER_SLOTS.rich;
-  const shownDirections = list.slice(0, Math.min(RICH_DIRECTIONS, slots - moreRow.length - (kept ? 1 : 0)));
-  let room = slots - shownDirections.length - moreRow.length - (kept ? 1 : 0);
+  const reserved = moreRow.length + (kept ? 1 : 0) + reopening.length;
+  const shownDirections = list.slice(0, Math.max(1, Math.min(RICH_DIRECTIONS, slots - reserved)));
+  let room = slots - shownDirections.length - reserved;
   const middle = [];
   if (clickableFor.length && room > 0) {
     middle.push(clickableRow(clickableFor[0]));
     room -= 1;
   }
+  middle.push(...reopening.map(ownRow));
   if (kept) middle.push(ownRow(kept));
   else if (texts.spent && stop && room > 0) {
     middle.push(ownRow(stop));

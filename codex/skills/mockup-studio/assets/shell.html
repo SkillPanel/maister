@@ -1190,7 +1190,8 @@ function paneOf(entry, option, step, phone) {
  * `changed` and `new_screens`; the notes line, which on the Phone side is the
  * phone version's own when it has one, and the behaviour lines;
  * "Changes" naming `existing`, a link to the kept copy when `kept_bases`
- * lists its `base`, "Not from the current screen" when it names no `base`;
+ * lists its `base`, "Not from the current screen" when it names no `base`,
+ * and a line saying the reference page may be out of date when `base_stale`;
  * and about the version, its note and its reuse hints: null for a version
  * with neither, which gets no heading.
  */
@@ -1203,7 +1204,7 @@ function notesFor(entry, slug, phone) {
   const notes = narrow && typeof narrow.notes === 'string' && narrow.notes ? narrow.notes : typeof screen.notes === 'string' ? screen.notes : '';
   const kept = (entry.kept_bases || []).includes(screen.base);
   const changes = screen.existing
-    ? { name: screen.existing, href: screen.base && kept ? 'versions/' + entry.version + '/base/' + screen.base + '.html' : null, notCurrent: !screen.base }
+    ? { name: screen.existing, href: screen.base && kept ? 'versions/' + entry.version + '/base/' + screen.base + '.html' : null, notCurrent: !screen.base, stale: screen.base_stale === true }
     : null;
   const reuse = drawable(entry) && Array.isArray(entry.manifest.reuse) ? entry.manifest.reuse : [];
   const note = typeof entry.note === 'string' ? entry.note.trim() : '';
@@ -1721,6 +1722,11 @@ function drawPanel() {
   slot.innerHTML = '<aside class="panel" aria-label="Notes">' + head + '<div class="panel-b">' + body + '</div></aside>';
 }
 
+/** How a person types the studio's --ground on the host that wrote the data. */
+function groundCommand() {
+  return state.data && typeof state.data.ground_command === 'string' && state.data.ground_command ? state.data.ground_command : '/maister:mockup-studio --ground';
+}
+
 /** The panel's order: changed or new, the notes line, "Behaviour", "Changes", then "About <version>" with its note and "Reuse" when the version has either. */
 function notesHtml(notes) {
   const parts = [];
@@ -1732,7 +1738,8 @@ function notesHtml(notes) {
     const name = notes.changes.href
       ? '<a href="' + esc(notes.changes.href) + '" target="_blank" rel="noopener">' + esc(notes.changes.name) + '</a>'
       : esc(notes.changes.name);
-    parts.push('<div><div class="lab">Changes</div><p>' + name + '</p>' + (notes.changes.notCurrent ? '<p class="dim">Not from the current screen</p>' : '') + '</div>');
+    parts.push('<div><div class="lab">Changes</div><p>' + name + '</p>' + (notes.changes.notCurrent ? '<p class="dim">Not from the current screen</p>' : '')
+      + (notes.changes.stale ? '<p class="dim">This reference page may be out of date: run ' + esc(groundCommand()) + ' to check it.</p>' : '') + '</div>');
   }
   const about = notes.about;
   if (about) {

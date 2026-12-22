@@ -105,7 +105,7 @@ import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
 import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, attemptNumber, choiceKey, choiceName, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, markedChoice, oneLine, provenanceOf, questionShown, riskOf, withPersonActor, withProvenance } from './items.mjs';
-import { asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
+import { QUESTION_SET_REFUSALS, asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
 import { alwaysAskOf, autoContinued, continuedByDefault, frozenWorkflowConfig } from './workflow-config.mjs';
@@ -7211,8 +7211,10 @@ function withAskedTriage(prior, decisions, asked, attempt) {
  *
  * Refused `state-patch-invalid`, naming the fault, for a gate or a node that
  * is not running, a set `checkSet` rejects, and `reasons` naming another id or
- * carrying another key. A classed question naming no default is never
- * refused: it is left to ask, or held with no choice taken (`classSet`).
+ * carrying another key; a set whose fault has a code of its own
+ * (`QUESTION_SET_REFUSALS`, a triage that is not an object) is refused under
+ * that code. A classed question naming no default is never refused: it is
+ * left to ask, or held with no choice taken (`classSet`).
  *
  * It classes only when the run recorded `orchestrator.classes_questions` and
  * the policy loaded now has the hash the freeze recorded. Then each question
@@ -7231,8 +7233,8 @@ function withAskedTriage(prior, decisions, asked, attempt) {
  */
 function classQuestions(entry, node, { recorded, typedNow, held, runDir, writeWarnings, classing }) {
   const { question_set: set, reasons, ...rest } = entry;
-  const refuse = reason => new Refusal('state-patch-invalid',
-    `node_summaries.${node} cannot be classed: ${reason}. Nothing was written. Correct the question set or its reasons and send the write again`);
+  const refusal = reason => `node_summaries.${node} cannot be classed: ${reason}. Nothing was written. Correct the question set or its reasons and send the write again`;
+  const refuse = reason => new Refusal('state-patch-invalid', refusal(reason));
   if (set === undefined) throw refuse('"reasons" explain a question set, so they travel with node_summaries.' + `${node}.question_set in one write`);
   const own = Object.hasOwn(recorded, node) && isPlainObject(recorded[node]) ? recorded[node] : null;
   if (own === null) throw refuse(`${node} is no node of this run's frozen graph`);
@@ -7240,6 +7242,7 @@ function classQuestions(entry, node, { recorded, typedNow, held, runDir, writeWa
   const status = own.status === undefined || own.status === null ? 'pending' : String(own.status);
   if (status !== 'running') throw refuse(`${node} is ${JSON.stringify(status)}, and only a running node asks a question inside itself`);
   const checked = checkSet(set);
+  if (!checked.ok && checked.code === QUESTION_SET_REFUSALS.triage) throw new Refusal(QUESTION_SET_REFUSALS.triage, refusal(checked.errors.join('; ')));
   if (!checked.ok) throw refuse(checked.errors.join('; '));
 
   const typed = typedNow();

@@ -445,6 +445,14 @@ function refuse(code, message) {
  * and `resume-check`.
  */
 export function openRevision(doc) {
+  const open = openRevisionAt(doc);
+  if (open === null) return null;
+  const { at: _at, ...revision } = open;
+  return revision;
+}
+
+/** `openRevision` with `at`, the stamp of the answer that sent the run back (`''` when it has none), for a reader that asks what happened since. */
+export function openRevisionAt(doc) {
   const recorded = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
   const open = [];
   for (const [gate, entry] of Object.entries(recorded)) {
@@ -473,8 +481,7 @@ export function openRevision(doc) {
   const held = heldRevision(doc);
   if (held) open.push(held);
   if (!open.length) return null;
-  const { at: _at, ...latest } = open.reduce((a, b) => (b.at > a.at ? b : a));
-  return latest;
+  return open.reduce((a, b) => (b.at > a.at ? b : a));
 }
 
 /**

@@ -63,17 +63,16 @@ A checkpoint is the engine's gate, and no node runs an approval loop of its own.
 
 ### Checkpoint 1: The Scope Options (`problem-approval`)
 
-The person chooses what this run produces, or corrects what it is about. `problem`'s summary recommends from the signals: the task's length, the screens it names, the decisions it implies, greenfield or not.
+A plain scope check: is this the right problem to design for? The person confirms it or corrects what the run is about. What the run ends with is not asked: `problem` records whether a feature specification is written, from the signals (several interacting screens or rules, building to follow at once) or because the `specification` input asked for one, and its summary says which and why, in plain words, and whether screens are drawn. A parent that already approved the problem passes `problem_approved`, and this checkpoint is skipped.
 
 | Option | What it does | Recommended when |
 |---|---|---|
-| "A design brief" | Goes on, with no specification; screens are drawn when there is anything to see | The signals do not call for the specification |
-| "A brief with a feature specification" | Goes on, and writes the design-level specification | Several interacting screens or rules, a development run to follow at once, or the `specification` input is true |
+| "Yes, design for this problem" | Goes on to the brainstorm | Nothing calls for a correction |
 | "Correct the scope" | Re-runs `intake` from the note | Not recommended; each assumption's `change` is offered as a suggestion |
 | "Revise the problem" | Re-runs `problem` from the note | Not recommended; each drafted story's `change` is offered as a suggestion |
-| "Use quick-design instead" | Ends the run, its next step the quick-design command | The scope found one bounded question; a risk tagged `stop` carries it |
+| "Settle one small design question instead" | Ends the run, its next step the quick-design command | The scope found one bounded question; a risk tagged `stop` carries it |
 
-The reason says whether screens are drawn. When the intake found nothing a person sees, it says none are drawn on either outcome, and that the design settles behaviour, rules and wording. A picker that cannot list every option names the rest in the question, and they stay choosable: the engine decides which.
+Four options fit every picker's rows, so none is left to be named in the question. The direction checkpoint offers the scope correction again, "The problem is wrong · correct the scope", with the problem statement and the personas on its review list; when this checkpoint was skipped it is the way back to the scope, and the picker keeps it listed.
 
 ### Checkpoint 2: The Direction (`direction-approval`)
 

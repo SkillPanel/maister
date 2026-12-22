@@ -27,24 +27,17 @@ does next. A caller's step closes after it, never between the two.
      or the turn looks like: a project with little or no UI yet, a sketch, a small scope or a
      throwaway comparison is no reason to skip the build. The pack then holds what the codebase
      offers, however little, and a reference page for each existing screen the turn changes.
-   - `stale`, with `existing.stale` true: the pack is stale for a screen this turn changes, so it
-     is refreshed for those screens before anything is drawn, as `references/grounding-pack.md`
-     § *Refreshing the pack* says, with the same `--existing`, `--narrow` and no question: only
-     the stale pages of those screens are drawn again, after the frame and its `ground-frame`
-     check when a frame source changed. A turn never draws every page for a frame change: a page
-     it does not draw stays marked stale for a later `--ground`. A plan that is `full` for another
-     reason (an older schema, an unfinished build) is said in one line before it starts:
-     "Redrawing the whole grounding pack (<why>): <pages> reference pages with <agents> drawing
-     agents." Then run `ground-status` again and use the pack it reports. The note is "Refreshed
-     the grounding pack at `<path>` for <the screens> (<the changed sources>); commit it so later
-     turns and machines reuse it." A session that cannot dispatch an agent never refreshes in its
-     own place: it takes the next row, and draws each existing screen a changed source backs as
-     `reference-missing` (step 4).
-   - `stale` in any other way: use it as it is, record it stale, and add the note "The grounding
-     pack is stale (<reasons>); run /maister:mockup-studio --ground to refresh it." Only the case
-     above draws a recorded page again.
+   - `stale`: use it as it is and record it stale. A turn never refreshes the pack: a source's
+     bytes change far more often than what a page shows, and only `--ground` checks which of its
+     changes show before it draws a page again. When `existing.stale_pages` names pages, the screens
+     the turn changes are drawn on them as they were sealed, and the note is "Drew on stale
+     reference pages: <their titles>; run /maister:mockup-studio --ground to check and refresh
+     them.", with "<n> other reference pages are stale too." after it when the pack has stale
+     pages the turn did not draw on. When the turn drew on no stale page, the note is "The
+     grounding pack is stale (<reasons>); run /maister:mockup-studio --ground to check and
+     refresh it."
    - `fresh` (also with `schema-newer` alone): use it.
-   - Building or refreshing was tried and failed, or `grounding-malformed`: draw from the codebase
+   - Building was tried and failed, or `grounding-malformed`: draw from the codebase
      alone, with the degraded code `grounding-unavailable` and a null digest; for a malformed
      pack, the note says to run `--ground`.
      A turn that did not try to build a missing pack never records
@@ -61,8 +54,11 @@ does next. A caller's step closes after it, never between the two.
    find the files that produce it in the project and add its page to the pack, as
    `references/grounding-pack.md` § *Adding one reference* says, under a slug made from its name.
    The note is "Added the reference `<slug>` to the grounding pack; commit it." A `source-changed`
-   refusal means the pack is stale for the screen after all: refresh as above, once. A screen
-   that cannot be found in the project, cannot be harvested, or whose page the pack still refuses
+   refusal means a source of that page is already recorded and has changed since the seal: delete
+   the page written for the screen and the pack's `.reference.json`, draw the screen from its source files as `reference-missing`,
+   and add the note "Drew <the screen> without a reference page: a source it shares with the pack
+   changed since the seal; run /maister:mockup-studio --ground, then add the page on a later
+   turn." A screen that cannot be found in the project, cannot be harvested, or whose page the pack still refuses
    gets no page and is `reference-missing`. A missing page is never a reason to draw a screen from
    its name alone. The digest the turn records is the pack's last: the one `ground-add` printed,
    when it added a page.
@@ -321,8 +317,9 @@ does next. A caller's step closes after it, never between the two.
    with its references when only some were.
 6. **Publish.** `turn.mjs finish --task-path=<task_path> --subdir=<output_subdir> --version=<vNNN>`,
    with `--index=analysis/design-context/INDEX.md` when `emit_index_rows` is true,
-   `--record=<record>` when `record` is set and `--pack=<project root>/<grounding>` when the turn
-   uses a pack. It publishes the version, refreshes the flat view, writes the shell and its data,
+   `--record=<record>` when `record` is set and `--pack=<project root>/<grounding>` with
+   `--root=<project root>` when the turn uses a pack. A changed screen drawn on a stale reference
+   page records `base_stale`, and the gallery names that page in the screen's notes. It publishes the version, refreshes the flat view, writes the shell and its data,
    `viewer-data.js` and `index.html`, in the folder's root, for every format; a preview writes
    neither. It then writes the rows and the record, and prints the turn result with a `values` block.
    Publishing an HTML version, it also prints `pictures.due`, the pictures the version declares:
@@ -430,7 +427,7 @@ waits. The codes are a closed set:
 | `render-failed` | any other `frames.mjs` refusal | as above |
 | `grounding-unavailable` | no usable pack, and building one was tried and failed | pages drawn from the codebase alone; a null grounding digest |
 | `incomplete` | not every screen the note asked for could be drawn | the screens that were drawn |
-| `reference-missing` | a screen changes an existing screen and was drawn without a current reference of it: the screen could not be found or harvested, or the pack was stale for it and could not be rebuilt | the screen as drawn, with `existing` and no `base`; the notes name it, and the notes panel of the shell says it is not from the current screen |
+| `reference-missing` | a screen changes an existing screen and was drawn without a current reference of it: the screen could not be found or harvested, or its page could not be added to a pack whose shared source changed since the seal | the screen as drawn, with `existing` and no `base`; the notes name it, and the notes panel of the shell says it is not from the current screen |
 
 ### The no-Node path
 
