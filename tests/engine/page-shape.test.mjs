@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { FIXTURES, scratchTree, verb } from '../helpers.mjs';
-import { ID, SHAPE_KINDS, readSpecification, shapeOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/page-shape.mjs';
+import { ID, SHAPE_KINDS, readPlanGroups, readSpecification, shapeOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/page-shape.mjs';
 import { readMarkdown } from '../../plugins/maister/skills/workflow-engine/scripts/lib/markdown.mjs';
 
 // The shape check reports how a document departs from its kind's fixed shape.
@@ -130,6 +130,7 @@ test('each rule of the implementation plan prints "Task Group <id>" and the word
   const SERVES = '"Serves" as requirement ids separated by commas, or "None"';
   const CRITERIA = '"Acceptance Criteria" followed by a list';
   assert.deepEqual(shapeOf('implementation-plan', readMarkdown(plan('implementation-plan.md'))), []);
+  assert.deepEqual(shapeOf('implementation-plan', readMarkdown(plan('plan-with-cases.md'))), [], 'a plan that names its cases, or says "No tests", departs from nothing');
   const blocks = readMarkdown(plan('plan-departing.md'));
   const before = JSON.stringify(blocks);
   const departures = shapeOf('implementation-plan', blocks);
@@ -174,4 +175,27 @@ test('an id may carry several letter groups, each followed by a hyphen; a double
   for (const id of ['R-MED--1', 'R--MED-1', 'R-MED-', '-R-MED-1']) assert.ok(!ID.test(id), `${id} is not an id`);
   for (const id of ['FR1', 'FR-1', '3', 'R2.1']) assert.ok(ID.test(id), `${id} stays an id`);
   for (const id of ['ABCD-1', 'FR-1-2']) assert.ok(!ID.test(id), `${id} stays refused`);
+});
+
+test('the plain lists under a group\'s own first step are its cases, whatever the group is called; the lines under any other step are notes', () => {
+  const listed = list => list.items.map(item => item.blocks[0].text);
+  const groupOf = (id, steps) => readPlanGroups(readMarkdown(`### Task Group ${id}: One\n\n${steps}`)).groups[0];
+  const casesOf = group => Object.fromEntries(group.steps.map(step => [step.label, step.cases.flatMap(listed)]));
+  for (const id of ['1', '12', '2b', 'M', 'M.1', '2b.1', 'api-2']) {
+    const nested = groupOf(id, `- [ ] ${id}.0 Complete it\n  - [ ] ${id}.1 Tests\n    - a case\n    - another\n  - [ ] ${id}.2 Build it\n    - a detail\n`);
+    assert.deepEqual(casesOf(nested), { [`${id}.1`]: ['a case', 'another'], [`${id}.2`]: [] }, `${id}, under ${id}.0`);
+    assert.ok(JSON.stringify(nested.notes).includes('a detail') && !JSON.stringify(nested.notes).includes('a case'), id);
+    const flat = groupOf(id, `- [ ] ${id}.1 Tests\n  - a case\n- [ ] ${id}.2 Build it\n  - a detail\n`);
+    assert.deepEqual(casesOf(flat), { [`${id}.1`]: ['a case'], [`${id}.2`]: [] }, `${id}, with no ${id}.0`);
+  }
+  // The label is read against its own group: `M.1` is the first step of `M`, and none of `M.1`.
+  const other = groupOf('M.1', '- [ ] M.1 Prepare\n  - a detail\n- [ ] M.1.1 Tests\n  - a case\n');
+  assert.deepEqual(casesOf(other), { 'M.1': [], 'M.1.1': ['a case'] });
+  assert.ok(JSON.stringify(other.notes).includes('a detail'));
+  // A whole number is compared by value, as everywhere else in a plan.
+  assert.deepEqual(casesOf(groupOf('03', '- [ ] 3.1 Tests\n  - a case\n')), { 3.1: ['a case'] });
+  // Steps under the first step stay steps, their own lines stay notes, and the cases beside them stay cases.
+  const deeper = groupOf('1', '- [ ] 1.1 Tests\n  - a case\n\n  1. a numbered case\n\n  Said in words.\n\n  - [ ] 1.1.1 The first half\n    - a detail\n');
+  assert.deepEqual(casesOf(deeper), { 1.1: ['a case', 'a numbered case'], '1.1.1': [] });
+  assert.ok(JSON.stringify(deeper.notes).includes('Said in words.') && JSON.stringify(deeper.notes).includes('a detail'));
 });
