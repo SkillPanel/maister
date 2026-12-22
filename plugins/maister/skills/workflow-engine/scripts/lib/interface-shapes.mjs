@@ -434,7 +434,8 @@ export const CHECKPOINT_RISK = {
 /**
  * A risk still open: beside those keys, the gate option that settles it and the
  * note it would send, when the step named them. An unanswered product choice is
- * one whose `risk` is its question, with its `ways` and its name in `choice`.
+ * one whose `risk` is its question, with its `ways` and its name in `choice`:
+ * those two keys alone say an open point waits for an answer (`OPEN_NOTE`).
  */
 export const CHECKPOINT_OPEN_RISK = {
   ...CHECKPOINT_RISK,
@@ -443,6 +444,9 @@ export const CHECKPOINT_OPEN_RISK = {
   ways: ways(false),
   choice: optionalText,
 };
+
+/** How a reader tells an open point that waits for an answer from one that is only a note, as the interface file says it. */
+export const OPEN_NOTE = 'An open point that carries choice and ways needs an answer; any other open point is a note, and nothing waits on it.';
 
 /** A risk a later step of the run settles: beside those keys, that step by id and by title. */
 export const CHECKPOINT_LATER_RISK = {

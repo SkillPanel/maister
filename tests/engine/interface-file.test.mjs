@@ -638,6 +638,9 @@ test('the file is at interface version 3.15, the gate checkpoint\'s grants remov
     assert.deepEqual(keys.asked, { type: 'array', required: false, items: { type: 'object', keys: askedLine } }, 'the next checkpoint and its request carry each line asked');
     assert.deepEqual(keys.asked_more, { type: 'integer', required: false });
   }
+  assert.equal(INTERFACE.choices.open_note, 'An open point that carries choice and ways needs an answer; any other open point is a note, and nothing waits on it.');
+  const open = INTERFACE.checkpoint.keys.gate.risks.keys.open.items.keys;
+  assert.deepEqual([open.choice.required, open.ways.required], [false, false], 'the two keys the rule reads, and no flag beside them');
   assert.deepEqual(INTERFACE.gate_answer.note_limits, { lines: 20, line_chars: 1000 });
   assert.deepEqual([INTERFACE.state.summary_change.results, INTERFACE.state.summary_change.reason_max], [['done', 'partly', 'not_done'], 300]);
   assert.deepEqual(Object.keys(INTERFACE.state.summary_change.keys.change_replies.items.keys).sort(), ['gate', 'line', 'reason', 'result', 'revision']);

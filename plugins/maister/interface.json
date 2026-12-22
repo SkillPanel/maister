@@ -1537,6 +1537,7 @@
       "redo",
       "way"
     ],
+    "open_note": "An open point that carries choice and ways needs an answer; any other open point is a note, and nothing waits on it.",
     "owed": {
       "key": "choices_owed",
       "keys": [

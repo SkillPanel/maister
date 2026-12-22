@@ -551,7 +551,8 @@ came without its note is asked again with (*Revising at a gate*), never beside `
 **Open product choices.** A choice a step marked in its document and nobody has answered
 (`references/node-summaries.md` § *Open product choices*) is read from the steps the checkpoint
 closes, never from a document. The checkpoint lists it first under `risks.open` with its `ways` and
-`choice`, and the picks given there under `picks`; the request adds, each only when it has
+`choice`, and the picks given there under `picks`. **An open point with `choice` and `ways` needs an
+answer; any other open point is a note**, and nothing waits on it. The request adds, each only when it has
 something to say, `opening` (the first sentence of the checkpoint's document, else the step's
 headline), `first_risk` (the first risk that is no choice), `left_out` (the document's left-out
 line) and `choices`, `{choice, question, ways, node, explanation?}` in the order raised. Ways are
@@ -568,8 +569,7 @@ nothing is recommended while a choice is open, unless a `stop` risk recommends t
 never skips a question the engine owes and never records picks for the person: only the person's
 answer, or a driver's, settles a choice. A
 checkpoint whose choices a driver has answered is refused `gate-brief-not-askable` until a write has
-recorded that answer: run the re-validation write with `--next`, as the message spells it, and do what it
-prints.
+recorded that answer: run the re-validation write with `--next`, and do what it prints.
 
 With a question set (`references/in-node-questions.md` § *In-node questions*), `--checkpoint`
 prints a `kind: question` checkpoint and `--request` a `kind: question` request whose question

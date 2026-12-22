@@ -235,6 +235,7 @@ export async function describe(root) {
     documents: documentsOf(root, companions.DOCUMENT_KINDS, opening.warningLine),
     choices: {
       answer_option: shapes.CHOICES_OPTION,
+      open_note: shapes.OPEN_NOTE,
       decision_keys: DECISION_KEYS,
       owed: { verb: 'resume-check', key: 'choices_owed', keys: OWED_KEYS },
     },

@@ -18,12 +18,14 @@ in flight.
   not done", with the lines still open under it and all of them under More details. A line the step
   did not answer says so. Nothing you wrote is dropped: a long note is kept whole, and the checkpoint
   says how much it leaves out.
+- **It is written down which open points need an answer.** An open point that names a choice and its
+  ways needs one; any other open point is a note, and nothing waits on it.
 - **For drivers: interface 3.15.** A gate request and its checkpoint may carry `asked`, a list of
   `{line, text, result?, reason?}` in the order sent, with `result` one of `done`, `partly` and
   `not_done`, and `asked_more`, how many lines past the limit are not listed. An answer's `note` takes
   one point per line and no new key. `gate_answer.note_limits` gives the limits, 20 lines of 1000
   characters; `state.summary_change` declares the step's replies, `change_replies`, with reasons of at
-  most 300 characters. Keys added only.
+  most 300 characters; `choices.open_note` says which open points need an answer. Keys added only.
 - **A choice you settle in the note of a change counts as your answer.** It is recorded with your name
   and the time you sent the change, and is not asked again; a choice the note does not name stays
   open. In Copilot's terminal such an answer no longer reads as the host's own pick.
