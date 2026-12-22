@@ -44,6 +44,8 @@
  * What it holds, all paths of run files relative to the run directory and all
  * paths of code relative to the repository's top:
  *
+ *   built_at            when the brief was built, which places the cycle before
+ *                       or after an answer that sent the run back
  *   base, snapshot      the base commit (`base_moved_from` beside it, only when
  *                       it differs from the previous cycle's: that cycle is
  *                       then full, with `fix` null, even when a re-check was
@@ -106,6 +108,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { stamp } from '../../../../lib/canonical.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
 import { isSuiteRule, projectRootOf, runPlace } from './state.mjs';
 import { readPlan } from './plan-sync.mjs';
@@ -238,6 +241,7 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
   fs.mkdirSync(dir, { recursive: true });
   let brief = {
     cycle: number,
+    built_at: stamp(),
     mode: recheck === null ? 'full' : 'recheck',
     base: baseSha,
     ...(movedFrom === null ? {} : { base_moved_from: movedFrom }),

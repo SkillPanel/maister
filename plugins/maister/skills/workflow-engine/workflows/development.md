@@ -864,15 +864,17 @@ them ("Two findings must be fixed before merge"), and the gate recommends
 sending them into the verification fix loop rather than going on. With none,
 recommend nothing: the gate leans to its continue.
 
-**Re-run.** From `e2e-approval`'s `revise-browser-checks` the checks themselves
-were wrong or incomplete: hand the delegate the note word for word as its
-`note`; it re-runs the scenarios the note names or adds and those that failed
-or could not be staged, and writes its reports again in place. After
-`fix-browser-findings` the code changed under the checks: hand it
-`after_fix: true` and the person's note word for word as its `note`; it also
-re-runs the scenarios the fixed files touch, and the whole set only when the
-fix reached shared code. Say in the summary which scenarios ran again and
-why, what the note changed and which earlier failures now pass.
+**Re-run.** The engine decides which scenarios run again, never this session. Print
+the list just before the hand-off, from `revise-browser-checks`, where the checks
+themselves were wrong or incomplete, and from `fix-browser-findings`, where the code
+changed under them:
+`node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs browser-scenarios --state=<state> --node=e2e-verification`.
+Hand the delegate what it printed, whole, as its `rerun_set`, and the person's note
+word for word as its `note`. Beside the inputs this section names, add nothing to the
+prompt: no line on which scenarios to run, no reading of what the note means. A note
+that names no scenario needs no word from you; the list already answers it. The
+delegate writes its reports again in place. Say in the summary which scenarios ran
+again and why, what the note changed and which earlier failures now pass.
 
 **Budget.** None: a browser session that cannot be established is reported as
 a finding rather than retried blindly.

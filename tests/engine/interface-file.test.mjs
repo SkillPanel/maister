@@ -633,6 +633,7 @@ test('the file is at interface version 3.13, the gate checkpoint\'s grants remov
   for (const verb of ['gate-brief', 'gate-request', 'write-state']) {
     assert.ok(INTERFACE.engine.verbs[verb].refusals.includes('question-triage-invalid'), `${verb} refuses a question whose triage is not an object with a class`);
   }
+  assert.deepEqual(INTERFACE.engine.verbs['browser-scenarios'], { flags: ['node', 'state'], refusals: ['browser-scenarios-node-unknown', 'browser-scenarios-state-unreadable'] }, 'the browser scenarios of a re-run are worked out by one verb, which takes no note and no file list');
   assert.ok(INTERFACE.engine.verbs['review-brief'].flags.includes('fix-scope'), 'a re-check may name the files its fix was handed');
   assert.deepEqual(Object.keys(INTERFACE.checkpoint.keys.gate.subject.keys).sort(), ['kind', 'path'], 'a subject is its path and kind, nothing more');
   assert.deepEqual(INTERFACE.checkpoint.keys.gate.more_artifacts, { type: 'array', required: false, items: { type: 'string' } }, 'a gate checkpoint may name files its request carries after the review list');

@@ -39,16 +39,22 @@ in flight.
   past the question.
 - **A fix after the browser checks is checked narrowly.** Verification re-checks only what the fix
   changed, with the spec and code-risk reviews over the fix's own diff, and goes back to a full review
-  only when the fix is large or reaches files its findings did not name. The browser checks then
-  re-run the scenarios that failed or could not be staged, the ones your note names, and the ones the
-  fix touched, running the whole set only when it touched shared code. Both reports say what was run
+  only when the fix is large or reaches files its findings did not name. Both reports say what was run
   again and why.
+- **The engine decides which browser scenarios run again.** After a fix, or when you run the browser
+  checks again, it lists the scenarios that failed or could not be staged, the ones your note names,
+  and the ones whose files the fix changed. The whole set runs only with a stated reason: the list
+  came out empty, your note asks for all of them, or the fix changed shared code or a file no
+  scenario names. The browser report now records the files behind each scenario, so the first re-run
+  after a fix on an older report runs the whole set.
 - **For drivers: interface 3.13.** Two mockup-studio verbs, `ground-diff` and `ground-reseal`, with
   their refusals; `last_build` may be of the kind `reseal` and carry `resealed`; `ground-status`'s
   `existing` may carry `stale_pages`; a manifest screen may carry `base_stale`; `finish` takes
   `--root`. `gate-brief`, `gate-request` and `write-state` may refuse `question-triage-invalid`: a
   question's `triage` must be an object with a `class`. `review-brief` takes `--recheck=fix` with
-  `--fix-scope`, and its brief may carry `recheck_widened`. Keys added only.
+  `--fix-scope`, and its brief may carry `recheck_widened`; every brief carries `built_at`. A new
+  engine verb, `browser-scenarios`, prints the browser scenarios a re-run runs again, with two
+  refusals. Keys added only.
 - **Each answer at a checkpoint says what it leads to.** An option no longer names the next step's
   title ("Runs handoff next."); it says what the answer does for you, such as "Sends the
   specification back with your note, then asks you again."
