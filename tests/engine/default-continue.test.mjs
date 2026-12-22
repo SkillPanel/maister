@@ -137,6 +137,16 @@ test('a plan with a step not done, a step skipped, or no plan asks the gate', t 
   }
 });
 
+test('an unticked box in a closing section of the plan is no step left undone, and one among the groups still is', t => {
+  const checklist = '\n## Standards Checklist\n\n- [ ] Names are plain\n';
+  const { run } = frozen(t);
+  built(run, { plan: `${DONE_PLAN}${checklist}` });
+  assert.match(brief(run, 'build-approval'), /^decided: build-approval — continue-past-build, /m);
+  const { run: left } = frozen(t);
+  built(left, { plan: `${DONE_PLAN.replace('- [x] 1.2', '- [ ] 1.2')}${checklist}` });
+  assert.ok(asked(brief(left, 'build-approval'), 'the implementation plan has a step not done'));
+});
+
 test('an open risk on the implementation asks the gate', t => {
   const { run } = frozen(t);
   built(run, { summary: { risks: [{ risk: 'The flaky upload test failed once.', tag: 'open', change: 'make the upload test deterministic' }] } });

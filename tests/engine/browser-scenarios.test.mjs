@@ -98,6 +98,8 @@ function fixed(t, files, options = {}) {
   return run;
 }
 
+const UNMEASURED = 'Changes since the last browser checks were not measured: the code those checks ran on was not recorded, so files may have changed since.';
+
 function list(run) {
   const result = verb(['browser-scenarios', `--state=${run.state}`, '--node=e2e-verification']);
   assert.equal(result.code, 0, result.stderr);
@@ -116,6 +118,7 @@ test('failed and blocked scenarios run again, and the others are listed as not r
     'Not run again: 2 scenarios.',
     '- 4.1 The label reads "Show bookings" — passed, and the note does not name it',
     '- 4.3 Exporting keeps the chosen status — passed, and the note does not name it', '',
+    UNMEASURED, '',
   ].join('\n'));
   assert.deepEqual([again, rest], [[2, 4], [1, 3]]);
 });
@@ -132,6 +135,31 @@ test('with nothing failed and a note naming no scenario, the whole set runs and 
   const { line, again } = list(sentBack(t));
   assert.equal(line, 'Run again: the whole set, 4 scenarios — no scenario failed or was blocked, and the note names none.');
   assert.deepEqual(again, []);
+});
+
+test('the checks alone sent back with no record of the code they ran on say the changes were not measured, on both lists', t => {
+  const whole = sentBack(t);
+  put(whole, 'src/table.js', 'by hand\n');
+  assert.equal(list(whole).text, [
+    '## Browser scenarios to run again', '',
+    'Run again: the whole set, 4 scenarios — no scenario failed or was blocked, and the note names none.', '',
+    UNMEASURED, '',
+  ].join('\n'));
+  // An edit by hand on a scenario's file is not listed, and the list never reads as if there were none.
+  const some = sentBack(t, { note: 'look at 4.3 again' });
+  put(some, 'src/table.js', 'by hand\n');
+  const { text, again } = list(some);
+  assert.deepEqual(again, [3]);
+  assert.ok(text.endsWith(`\n\n${UNMEASURED}\n`), text);
+  assert.doesNotMatch(text, /src\/table\.js|no file/);
+});
+
+test('a list that measured the changes, or gives the reason it could not, does not end with that line', t => {
+  const run = checked(t);
+  sendBack(run, 'revise-browser-checks', 'please look once more before I approve');
+  assert.doesNotMatch(list(run).text, /were not measured/);
+  assert.doesNotMatch(list(fixed(t, ['src/label.js'])).text, /were not measured/);
+  assert.doesNotMatch(list(sentBack(t, { report: null })).text, /were not measured/);
 });
 
 test('a note asking for all of them runs the whole set, for that reason', t => {
@@ -400,6 +428,9 @@ test('the guide hands the printed list over beside the note and lets the session
   assert.match(section, /what it printed, whole, as its `rerun_set`, and the person's note word for word as its `note`/);
   assert.match(section, /add nothing to the prompt/);
   assert.doesNotMatch(section, /after_fix/);
+  // What the list does not know, the summary does not claim: the words quoted are the verb's own.
+  assert.ok(section.includes(`"${UNMEASURED.split(':')[0]}", the summary says so too`));
+  assert.match(section, /nothing changed only when the list reads "Changed since the last browser checks: no file"/);
 });
 
 test('the verifier takes the list as settled, and its report template writes the records the verb reads', () => {
@@ -407,6 +438,7 @@ test('the verifier takes the list as settled, and its report template writes the
   assert.match(agent, /\| `rerun_set` \|/);
   assert.match(agent.replace(/\s+/g, ' '), /re-run exactly those/);
   assert.match(agent, /\*\*Re-run\*\*: not re-run — <why>/);
+  assert.match(agent.replace(/\s+/g, ' '), /changes since the last checks were not measured, §8 repeats that sentence, and the report never says that the code is unchanged/);
   assert.doesNotMatch(agent, /after_fix/);
 
   const template = agent.slice(agent.indexOf('## 4. Verification Scenarios'), agent.indexOf('## 5. Discrepancies'));

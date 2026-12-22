@@ -422,6 +422,22 @@ in flight.
 - **A scratch file is never staged.** Each directory `scratch-dir` makes holds a `.gitignore` of
   its own that ignores everything in it, so a draft written there stays out of `git add -A` even
   when your `.maister/scratch/.gitignore` holds other lines.
+- **A browser re-run says when changes were not measured.** When you send only the browser checks
+  back in a run whose last checks ended on an earlier version, the engine has no record of the code
+  they ran on. Its list of scenarios now says that changes since those checks were not measured, and
+  the run's summary passes that on instead of reading as if no file had changed. Which scenarios run
+  again is as before; ask for all of them in your note when you want them all.
+- **The docs show how to put your own build step in place of development's.** Disabling
+  `implementation` alone is refused, because its checkpoint and three later steps still name it. The
+  extending guide now has an overlay to copy that disables both and points the three at your step.
+- **A verify step without its role now says its requirement results were not kept.** A step of your
+  own that merges review findings but declares no `role: verify` lost them without a word. The merge
+  now prints every warning of the state write it makes: this one, and a dashboard file that could not
+  be written.
+- **A checklist at the end of a plan no longer counts as steps of its last group.** A group now ends
+  at the next `## ` heading as well as the next `### ` one, so the boxes of a closing section, such as
+  a standards checklist, no longer keep the last group unfinished, are not ticked with it, and do not
+  stop a checkpoint from continuing by itself. A `## ` line inside a code block ends nothing.
 
 ### Breaking changes
 

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { deriveProgress } from '../../plugins/maister/skills/workflow-engine/scripts/lib/dashboard.mjs';
+import { readPlan } from '../../plugins/maister/skills/workflow-engine/scripts/lib/plan-sync.mjs';
 import { ENGINE_DIR, FIXTURES, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
 
 // `wave-start` and `group-done`: the implementation phase's bookkeeping, one
@@ -148,6 +149,66 @@ test('group-done: a plan section that is not a group keeps its boxes', t => {
   waveStart(run, 1, '3');
   groupDone(run, '3', 'Done.');
   assert.match(read(run.plan), /- \[ \] Not a step/);
+});
+
+test('group-done: a closing section of the plan is no part of the last group — it holds its boxes and does not hold the group open', t => {
+  const run = planned(t);
+  const closing = '\n## Standards Checklist\n\n- [ ] Names are plain\n- [ ] Errors are typed\n';
+  const plan = PLAN.slice(0, PLAN.indexOf('\n### Acceptance Criteria')) + closing;
+  fs.writeFileSync(run.plan, plan);
+  waveStart(run, 1, '3');
+  const { code, stderr } = groupDone(run, '3', '**Steps**: 3.1 completed\n');
+  assert.equal(code, 0, stderr);
+  assert.equal(read(run.plan), plan.replace('- [ ] 3.1', '- [x] 3.1'), 'its one step is ticked and the checklist is left');
+  assert.equal(progress(run).groups[2].state, 'done');
+  const again = waveStart(run, 2, '3');
+  assert.match(again.stderr, /^wave-start-group-done: /m, 'the verb reads the group as done too');
+});
+
+/** The marks each group holds, by the three readers of a plan: they agree, or the test fails. */
+function doneBy(plan) {
+  const states = deriveProgress(plan, '').groups;
+  const { groups } = readPlan(plan);
+  assert.deepEqual(states.map(each => each.state !== 'to_run'), [...groups.values()], 'the dashboard and the plan sync agree');
+  return [...groups.values()];
+}
+
+test('a group ends at a `## ` heading outside a fence, and a sample in a fence ends none', () => {
+  const plan = (body, second = '- [x] 2.1 Done\n') => `# Plan\n\n## Implementation Steps\n\n### Task Group 1: One\n${body}\n### Task Group 2: Two\n${second}`;
+  const open = '- [ ] 1.2 Left\n';
+  for (const [name, sample] of [
+    ['backticks', '```markdown\n## Heading\n```\n'],
+    ['tildes', '~~~\n## Heading\n~~~\n'],
+    ['a fence indented under its step', '    ```sh\n## comment\n    ```\n'],
+    ['a longer fence holding a shorter one', '````\n```\n## Heading\n```\n````\n'],
+    ['CRLF', '```\r\n## Heading\r\n```\r\n'],
+    ['inline code that opens a line', '```x``` is code\n'],
+    ['a deeper heading', '#### Notes\n'],
+  ]) assert.deepEqual(doneBy(plan(`- [x] 1.1 Done\n${sample}${open}`)), [false, true], name);
+  // After a fence has closed, a heading ends the group again.
+  assert.deepEqual(doneBy(plan(`- [x] 1.1 Done\n\`\`\`\nx\n\`\`\`\n\n## Later groups\n\n${open}`)), [true, true]);
+  assert.deepEqual(doneBy(plan('- [x] 1.1 Done\n', '- [x] 2.1 Done\n\n## Checklist\n\n- [ ] Names are plain\n')), [true, true]);
+});
+
+test('the layout the planner writes counts the same boxes for every group, its closing sections beside it', () => {
+  const agent = fs.readFileSync(path.join(ENGINE_DIR, '../../agents/implementation-planner.md'), 'utf8').replace(/\r\n/g, '\n');
+  const samples = [...agent.matchAll(/^```markdown\n([\s\S]*?)^```$/gm)].map(match => match[1]);
+  const groups = samples.filter(text => text.startsWith('### Task Group N:')).map((text, index) => text.replace(/\bN(?=[:.])/g, String(index + 1)));
+  const whole = samples.find(text => text.startsWith('# Implementation Plan:'));
+  assert.equal(groups.length, 2);
+  const plan = whole.replace('[All task groups with test-driven pattern]', groups.join('\n'));
+  assert.ok(plan.includes('## Execution Order') && plan.includes('## Standards Compliance'));
+  assert.deepEqual(doneBy(plan), [false, false]);
+  const ticked = text => text.replace(/- \[ \]/g, '- [x]');
+  assert.deepEqual(doneBy(plan.replace(groups[0], ticked(groups[0]))), [true, false]);
+  assert.deepEqual(doneBy(plan.replace(groups[0], ticked(groups[0])).replace(groups[1], ticked(groups[1]))), [true, true]);
+  // The last box of either group left open holds it open: no step is lost to a heading.
+  for (const [index, group] of groups.entries()) {
+    const boxes = ticked(group);
+    const last = boxes.lastIndexOf('- [x]');
+    const left = plan.replace(groups[1 - index], ticked(groups[1 - index])).replace(group, `${boxes.slice(0, last)}- [ ]${boxes.slice(last + 5)}`);
+    assert.deepEqual(doneBy(left), index === 0 ? [false, true] : [true, false]);
+  }
 });
 
 test('group-done: several groups of one wave, returned one at a time, leave the siblings running', t => {
