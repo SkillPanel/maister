@@ -678,6 +678,12 @@ test('a pick beside a change: the pick is an answer, the change is the revise, a
     assert.doesNotMatch(text, /the later note stands/);
     assert.match(text, linePending ? /^1\. Shorten the intro\.\n2\. Name the author\.$/m : /^Note: Shorten the intro\.$/m);
 
+    // The pick stands: a second record of that choice, taken from the note, is left out.
+    const second = write(engine, run, { node_summaries: { draft: { decisions: [{ decision: `${QUESTION} No`, by: 'operator', question_id: one, question: QUESTION, answer: 'No', attempt: 2, answered_by: WHO.answered_by, at: WHO.at }] } } });
+    assert.match(second.stderr, new RegExp(`^warning: choice-already-picked: an answer to ${one} on node_summaries\\.draft was left out`, 'm'));
+    assert.deepEqual(readState(run).node_summaries.draft.decisions, []);
+    assert.deepEqual(recorded(run), [[one, 'way-1', 'Yes']]);
+
     // Raised again in the same words it stays settled; asked differently it is a new question.
     const changed = 'Can a reserved book join the reading queue?';
     write(engine, run, {

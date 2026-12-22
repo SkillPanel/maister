@@ -47,7 +47,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { openRevision } from './revise.mjs';
 import { labelOf } from './display.mjs';
 import { reread } from './gate-brief.mjs';
-import { REPLIES } from './change-replies.mjs';
+import { REPLIES, sameAnswer } from './change-replies.mjs';
 import { PROVENANCE_KEYS, decisionOf, noteInline, noteLines, riskOf, riskTagText, riskText } from './items.mjs';
 import { approvalKey, isOpenHeld, outstandingHeld } from './question-triage.mjs';
 // What each open product choice of the run stands at, from the one module that says.
@@ -307,16 +307,6 @@ function laterNote(doc, choice) {
     && !sameAnswer(item, choice.item));
   const latest = revises.reduce((held, next) => (held === undefined || String(next.at ?? '') >= String(held.at ?? '') ? next : held), undefined);
   return latest === undefined ? null : noteInline(latest.note);
-}
-
-/**
- * Whether a revise and a pick came in one answer a driver sent: the same
- * stamp, person and route. Its note then stands beside the pick, not after it.
- * Two answers given in the terminal may share a stamp, so there they never do.
- */
-function sameAnswer(revise, pick) {
-  return typeof revise.via === 'string' && revise.via !== 'terminal' && typeof revise.at === 'string'
-    && ['at', 'via', 'answered_by'].every(key => revise[key] === pick?.[key]);
 }
 
 /** The state file every decision's record is in, by its name in the task directory. */

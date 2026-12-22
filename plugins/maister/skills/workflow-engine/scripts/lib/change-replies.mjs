@@ -14,7 +14,8 @@
 
 import { downstreamOf } from './graph.mjs';
 import { CHANGE_REASON_MAX, CHANGE_RESULTS, NOTE_LIMITS } from './interface-shapes.mjs';
-import { clipWords, noteLines, oneLine } from './items.mjs';
+import { clipWords, gateAnswer, noteLines, oneLine } from './items.mjs';
+import { knownChoices, knownName, picksAt } from './open-choices.mjs';
 import { HELD_APPROVAL } from './question-triage.mjs';
 import { openRevision } from './revise.mjs';
 import { isPlainObject } from './state-read.mjs';
@@ -44,6 +45,54 @@ function heldReplies(doc, node) {
   const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
   const held = Object.hasOwn(summaries, node) && isPlainObject(summaries[node]) ? summaries[node][REPLIES] : null;
   return Array.isArray(held) ? held.filter(isPlainObject) : [];
+}
+
+/**
+ * Whether a revise and a pick came in one answer a driver sent: the same
+ * stamp, person and route. Its note then stands beside the pick, not after it.
+ * Two answers given in the terminal may share a stamp, so there they never do.
+ */
+export function sameAnswer(revise, pick) {
+  return typeof revise.via === 'string' && revise.via !== 'terminal' && typeof revise.at === 'string'
+    && ['at', 'via', 'answered_by'].every(key => revise[key] === pick?.[key]);
+}
+
+/**
+ * How the writer takes `item`, a decision sent on `node`, as an answer the
+ * person gave in the note of the change that sends `node` back: `'note'` when
+ * it is one, `'picked'` when a pick of the same choice came beside that change,
+ * so it would be a second record, or null for any other item.
+ *
+ * It is one only with everything the revise proves: a choice the run knows as
+ * its `question_id`, no `option`, the step's current attempt, the person, the
+ * relayed person and the time of that revise, and an answer whose words stand
+ * in the note. The revise was held to a person's answer when it was recorded,
+ * so such an item needs no proof of its own.
+ */
+export function noteAnswer(doc, node, item) {
+  if (!isPlainObject(item) || item.by !== 'operator' || typeof item.question_id !== 'string' || Object.hasOwn(item, 'option')) return null;
+  const change = changeAskedOf(doc, node);
+  if (change === null || (item.attempt ?? 1) !== (doc.workflow.nodes[node].attempt ?? 1)) return null;
+  const known = knownChoices(doc);
+  if (!known.has(item.question_id)) return null;
+  const revise = gateAnswer(doc.node_summaries[change.gate].decisions);
+  if (!['answered_by', 'on_behalf_of', 'at'].every(key => (item[key] ?? null) === (revise[key] ?? null))) return null;
+  const name = knownName(known, { choice: item.question_id, question: item.question });
+  if (picksAt(doc, change.gate).some(pick => pick.choice === name && sameAnswer(revise, pick))) return 'picked';
+  const words = text => oneLine(text).replace(/\s+/g, ' ').toLowerCase();
+  return words(item.answer) !== '' && words(change.note).includes(words(item.answer)) ? 'note' : null;
+}
+
+/**
+ * `decisions` of `node` without what `noteAnswer` reads as a second record of
+ * a choice picked beside the change, each left out with a warning.
+ */
+export function withoutPicked(doc, node, decisions, warnings) {
+  return decisions.filter(item => {
+    if (noteAnswer(doc, node, item) !== 'picked') return true;
+    warnings.push(`choice-already-picked: an answer to ${item.question_id} on node_summaries.${node} was left out: the person picked an answer to that choice beside the change, and the pick stands`);
+    return false;
+  });
 }
 
 const listed = numbers => `${numbers.length === 1 ? 'line' : 'lines'} ${numbers.join(', ')}`;

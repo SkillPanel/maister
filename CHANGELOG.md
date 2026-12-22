@@ -24,6 +24,9 @@ in flight.
   one point per line and no new key. `gate_answer.note_limits` gives the limits, 20 lines of 1000
   characters; `state.summary_change` declares the step's replies, `change_replies`, with reasons of at
   most 300 characters. Keys added only.
+- **A choice you settle in the note of a change counts as your answer.** It is recorded with your name
+  and the time you sent the change, and is not asked again; a choice the note does not name stays
+  open. In Copilot's terminal such an answer no longer reads as the host's own pick.
 - **After you ask for a change, the run no longer names the next step.** The write that records your
   answer says that the change comes first.
 - **Product design's first checkpoint asks only whether this is the right problem.** It offers "Yes,

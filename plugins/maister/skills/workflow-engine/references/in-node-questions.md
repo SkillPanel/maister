@@ -998,6 +998,14 @@ that still marks it gets one warning to say the answer. A step that marks a choi
 in the same step records the answer under the choice's name, whatever words it asked in; when it
 cannot tell the name, the write's `choice-answer-unnamed` warning prints it.
 
+**A choice settled in a revise note** is recorded on the step the revise sent back, under the choice's
+name (`question_id`), `by: operator`, with the question's text, the note's own words as the `answer`,
+and the `answered_by`, `on_behalf_of` when it has one, and `at` of that revise, as the checkpoint's
+decision holds them. Give the step's current `attempt` and no `option`. Record it only when the note
+names the answer; otherwise leave the choice open and ask it. When the person also picked an answer to
+that choice beside the change, the pick stands: record nothing more. The line of the note still gets
+its reply (`references/node-summaries.md` § *Replies to a change*).
+
 An agent that cannot ask says so in its result, and its step asks. Where nobody can be asked, the
 step takes no default and settles nothing by itself: it leaves the choice open and writes what it
 assumed, so the next checkpoint or the wrap-up names it.

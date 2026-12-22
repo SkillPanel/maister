@@ -100,7 +100,7 @@ import { foldStages, resolveStages, stageLayers } from './stages.mjs';
 import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, listableGate, locateWorkflow, markingContinueOf, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
-import { repliesOwed, withReplies } from './change-replies.mjs';
+import { noteAnswer, repliesOwed, withReplies, withoutPicked } from './change-replies.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -5237,6 +5237,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       } else {
         via ??= answerVia(parseState(doc.text()));
         const prior = heldOf(key)?.decisions;
+        entry.decisions = withoutPicked(typedNow(), key, entry.decisions, writeWarnings);
         warnUnreasoned(key, entry.decisions, prior, writeWarnings);
         // Who answered the run's last question, when the Copilot build has a
         // report of it (`answerEvidence`): a pick no person gave is the host's.
@@ -5245,6 +5246,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
           ? runSettled(entry.decisions, via, prior)
           : hostSettled(entry.decisions, prior, {
             evidence,
+            fromNote: item => noteAnswer(typedNow(), key, item) === 'note',
             needsApproval: item => classes() && approvalClassed(item, key, typedNow(), runDir, classing.policyNow),
           });
         entry.decisions = stampAnswers(keepRounds(prior, keepProvenance(prior, keepAttempts(prior, settled, attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null)))), runDir, via);
@@ -6447,6 +6449,8 @@ function runSettled(decisions, via, prior = null) {
  * - one that gives the answer a held operator answer gave, matched the same
  *   way, in the current attempt or an earlier one, is kept: a person's answer
  *   sent again stays the person's;
+ * - one that records a choice the person settled in the note of the change
+ *   sending the step back (`fromNote`) is theirs, proven by that revise, and kept;
  * - one the note covers (`answerCovered`) is a person's, and kept;
  * - one `needsApproval` reads as approval-class is refused
  *   (`state-answer-needs-person`): a person must answer it;
@@ -6461,7 +6465,7 @@ function runSettled(decisions, via, prior = null) {
  * An answer block the writer folded gets no exemption of its own here. Items
  * already recorded as the run's, a host's included, are left as they are.
  */
-function hostSettled(decisions, prior, { evidence, needsApproval = () => false }) {
+function hostSettled(decisions, prior, { evidence, fromNote = () => false, needsApproval = () => false }) {
   if (!Array.isArray(decisions)) return decisions;
   const held = Array.isArray(prior) ? prior.filter(isPlainObject) : [];
   const heldLike = (item, isHeld) => held.find(other => isHeld(other) && other.question_id === item.question_id
@@ -6474,7 +6478,7 @@ function hostSettled(decisions, prior, { evidence, needsApproval = () => false }
       if (host) return host;
       if (heldLike(item, other => decisionOf(other)?.by === 'operator')) return item;
     }
-    if (answerCovered(evidence, { kind: 'step', questionId: item.question_id })) return item;
+    if (fromNote(item) || answerCovered(evidence, { kind: 'step', questionId: item.question_id })) return item;
     if (needsApproval(item)) {
       const read = decisionOf(item);
       const id = typeof item.question_id === 'string' && item.question_id !== '' ? item.question_id : JSON.stringify(read.question ?? read.decision);

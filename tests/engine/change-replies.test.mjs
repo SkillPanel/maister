@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE, FIXTURES, freeze, readDashboard, readState, run as runScript, scratch, suspendingEngine } from '../helpers.mjs';
+import { ENGINE, FIXTURES, codexEngine, freeze, readDashboard, readState, run as runScript, scratch, suspendingEngine, variantRoot } from '../helpers.mjs';
 import { asksForAll, namedIn } from '../../plugins/maister/skills/workflow-engine/scripts/lib/browser-scenarios.mjs';
 import { askedAt, longNote } from '../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs';
+import { runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 import { noteInline, noteLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
 
 // A change a person asks for is read line by line: the note keeps its lines,
@@ -267,4 +268,68 @@ test('a driven request carries the lines beside its choices, in the order sent, 
   ]);
   assert.deepEqual(request.context.checkpoint.asked, request.asked);
   assert.ok(fs.existsSync(run.state));
+});
+
+// ---------------------------------------------------------------------------
+// a choice settled in the note
+// ---------------------------------------------------------------------------
+
+const QUESTION = 'Can a book that is lent out join the reading queue?';
+const NAME = 'choice-can-a-book-that-is-lent-a9f51352';
+const CHOICES = [`Your choice: ${QUESTION} → Yes — it waits | No`, 'Your choice: Who may remove a book? → Its owner | Anyone'];
+const NOTE = 'No, never lent books.\nShorten it';
+const HOSTS = { claude: () => ENGINE, copilot: () => path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs'), codex: codexEngine };
+
+/** The review loop sent back with NOTE, its two choices open; `record` is the shape the guide gives for the first. */
+function choiceInNote(t, { host = 'claude', driver = null } = {}) {
+  const engine = HOSTS[host]();
+  const run = scratch(t);
+  freeze(run, { definition: REVISE, orchestrator: driver === null ? {} : { driver: { kind: driver, cwd: '/work' } } });
+  const send = patch => call(['write-state', `--state=${run.state}`], patch, engine);
+  const close = more => send({ nodes: { draft: { status: 'completed', values: { needs_figures: false } } }, node_summaries: { draft: { summary: 'Drafted.', risks: CHOICES, ...more } } });
+  const on = () => {
+    send({ nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
+    send({ nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.' } } });
+  };
+  close();
+  on();
+  const who = driver === null ? {} : { answered_by: 'dana', on_behalf_of: 'Ana', at: '2026-01-05T09:05:00Z', via: driver };
+  // The after-question hook's report of the note the person typed, which the revise uses up.
+  if (host !== 'claude' && driver === null) fs.writeFileSync(path.join(run.dir, '.ask.result.json'), JSON.stringify({ outcome: 'person', at: '2026-01-05T09:05:00Z', questions: ['note'], answers: { note: NOTE } }));
+  call(['gate-revise', `--state=${run.state}`, `--node=${GATE}`, '--option=send-back'], { note: NOTE, ...who }, engine);
+  const revised = readState(run).node_summaries[GATE].decisions.find(item => item.option === 'send-back');
+  const answer = 'No, never lent books.';
+  const record = {
+    decision: `${QUESTION} ${answer}`, by: 'operator', question_id: NAME, question: QUESTION, answer, attempt: 2,
+    answered_by: revised.answered_by, ...(revised.on_behalf_of ? { on_behalf_of: revised.on_behalf_of } : {}), at: revised.at,
+  };
+  const replies = [{ line: 1, result: 'done' }, { line: 2, result: 'done' }];
+  return { run, engine, record, on, close: (decisions, change = replies) => close({ decisions, change_replies: change }) };
+}
+
+const statesOf = run => runChoices(readState(run)).map(each => [each.state, each.answer]);
+
+test('a choice settled in the note is kept exactly as the guide records it and reads as settled, terminal and driven, on each host', t => {
+  for (const [host, driver] of [['claude', null], ['claude', 'cockpit'], ['claude', 'dispatch'], ['copilot', null], ['copilot', 'cockpit'], ['codex', null]]) {
+    const at = `${host}, ${driver ?? 'terminal'}`;
+    const { run, record, close, on, engine } = choiceInNote(t, { host, driver });
+    assert.deepEqual(codes(close([record])), [], at);
+    on();
+    assert.deepEqual(readState(run).node_summaries.draft.decisions, [record], `${at}: the revise's person and time, nothing stamped`);
+    assert.deepEqual(statesOf(run), [['answered', 'No'], ['unanswered', undefined]], at);
+    const checkpoint = JSON.parse(call(['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--checkpoint'], undefined, engine).stdout);
+    assert.deepEqual(checkpoint.risks.open.map(each => each.risk), ['Who may remove a book?'], `${at}: only the one the note does not name is asked`);
+    assert.deepEqual(checkpoint.asked.map(each => each.result), ['done', 'done'], `${at}: the line that settled it has its reply`);
+    assert.ok(call(['prior-context', `--state=${run.state}`], undefined, engine).stdout.includes(`${CHOICES[0]} — answered: No`), at);
+    assert.ok(JSON.stringify(readDashboard(run)).includes(`"risk":"${CHOICES[0]}","tag":"resolved","change":"answered: No"`), at);
+  }
+});
+
+test('on a host that reports who answered, only the exact record is the person\'s: anything the revise does not prove stays the host\'s', t => {
+  const { run, record, close } = choiceInNote(t, { host: 'copilot' });
+  for (const wrong of [{ answer: 'Yes' }, { at: '2026-01-05T10:00:00Z' }, { answered_by: 'someone-else' }, { question_id: 'queue' }, { on_behalf_of: 'Ana' }]) {
+    close([{ ...record, ...wrong }]);
+    const [kept] = readState(run).node_summaries.draft.decisions.slice(-1);
+    assert.deepEqual([kept.by, kept.actor], ['run', { kind: 'host', id: 'copilot' }], JSON.stringify(wrong));
+  }
 });
