@@ -422,6 +422,11 @@ in flight.
 - **A scratch file is never staged.** Each directory `scratch-dir` makes holds a `.gitignore` of
   its own that ignores everything in it, so a draft written there stays out of `git add -A` even
   when your `.maister/scratch/.gitignore` holds other lines.
+- **A browser re-run says when changes were not measured.** When you send only the browser checks
+  back in a run whose last checks ended on an earlier version, the engine has no record of the code
+  they ran on. Its list of scenarios now says that changes since those checks were not measured, and
+  the run's summary passes that on instead of reading as if no file had changed. Which scenarios run
+  again is as before; ask for all of them in your note when you want them all.
 
 ### Breaking changes
 
