@@ -152,8 +152,8 @@ never refusals — the write lands and the exit code does not move:
   that no longer matters (`references/node-summaries.md` § *Open product choices*).
 - **`choice-already-picked`** — an answer taken from a change's note was left out: the person picked an
   answer to that choice beside the change, and the pick stands. Nothing to do.
-- **`answer-not-the-persons:<node>`** — an answer sent as a person's proves no person gave it, so it is
-  recorded as the run's own, or the host's. The line says what is missing or differs. For a choice
+- **`answer-not-the-persons:<node>`** — an answer was sent as a person's with nothing to show that a
+  person gave it, so it is recorded as the run's own, or the host's. The line says what is missing or differs. For a choice
   settled in a change's note it prints the record to send, which then counts as the person's. For
   any other question, ask it, or send what the run settled as `by: run` with its `rationale`. An
   item the step already holds so is not warned of again.
