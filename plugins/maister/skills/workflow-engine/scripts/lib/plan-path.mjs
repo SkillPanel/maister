@@ -2,8 +2,8 @@
  * Which file is the run's implementation plan.
  *
  * Why this module exists. The plan was one fixed path, spelled out by every
- * reader, so a workflow with a plan of its own had to copy it there. A step
- * that runs the plan executor names its plan in `with.plan`; the brief that
+ * reader, so a workflow with a plan of its own had to copy it there. The step
+ * that builds the plan (`step-role.mjs`) names it in `with.plan`; the brief that
  * starts the step records it as `orchestrator.options.plan_path`, relative to
  * the run directory, and every reader takes it from here. Nothing is recorded
  * for the fixed path, so a run without the key has its plan where it always was.
@@ -19,9 +19,6 @@ export const DEFAULT_PLAN = 'implementation/implementation-plan.md';
 
 /** The key of `orchestrator.options` that holds a plan elsewhere. */
 export const PLAN_OPTION = 'plan_path';
-
-/** The skill a step runs its implementation plan under. */
-export const EXECUTOR_USES = 'skill:implementation-plan-executor';
 
 const isMap = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isLine = value => typeof value === 'string' && value.trim() !== '' && !/[\r\n\u2028\u2029]/.test(value);

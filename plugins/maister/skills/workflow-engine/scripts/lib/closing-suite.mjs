@@ -16,7 +16,8 @@
  * - the node after the executor in the graph's order is a step on the
  *   verifier that needs the executor and runs on its success. A checkpoint
  *   between them keeps the run: a person may stop there, and answers it from
- *   the suite's result;
+ *   the suite's result. So does a step that only declares `role: verify`:
+ *   the role does not say it runs the full suite;
  * - that step has no `when:` and no `dir:`, and has not run yet;
  * - every other node before it has ended, so nothing runs in between;
  * - `orchestrator.options.skip_test_suite` is not true;
@@ -31,7 +32,8 @@
  */
 
 import { isPlainObject } from './state-read.mjs';
-import { VERIFIER_USES, reread } from './gate-brief.mjs';
+import { reread } from './gate-brief.mjs';
+import { VERIFIER_USES } from './step-role.mjs';
 import { titleOf } from './display.mjs';
 
 /** The statuses of a node nothing more runs for. */

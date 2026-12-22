@@ -434,13 +434,17 @@ in flight.
 - **Your own workflow can build a plan at any path.** The implementation step reads the plan its
   `plan` input names, ticks its checkboxes there and shows its progress, and the verification
   reviews that file. Without the input the plan is `implementation/implementation-plan.md`, as before.
+- **A step of your own can be the build or the verify step.** `role: implement` or `role: verify` on a
+  step in your own workflow keeps the plan's groups and progress, or the requirement results, on it,
+  whatever the step runs. Without the key only the two built-in skills are recognised, as before.
 - **The full test suite no longer runs twice in a row.** When a verify step that is certain to run it
   comes straight after the implementation, the implementation leaves its closing run out and says so in the work
   log. A checkpoint, a condition or another step between the two keeps the run, so the built-in
   workflows run it as before.
 - **For drivers: interface 3.14.** The state may record `orchestrator.options.plan_path`, and
   `runner-step` for an implementation step may print `plan` and `closing_suite`. `wave-start`,
-  `group-done` and `sync-plan` take an optional `--state`. Keys and flags added only.
+  `group-done` and `sync-plan` take an optional `--state`. A node of a definition may carry `role`,
+  one of `grammar.step_roles`. Keys and flags added only.
 
 ### Upgrading
 

@@ -21,6 +21,7 @@ const SOURCES = {
   graph: path.join(ENGINE_DIR, 'scripts/lib/graph.mjs'),
   display: path.join(ENGINE_DIR, 'scripts/lib/display.mjs'),
   stages: path.join(ENGINE_DIR, 'scripts/lib/stages.mjs'),
+  roles: path.join(ENGINE_DIR, 'scripts/lib/step-role.mjs'),
 };
 
 // Array constants, by the module that owns them.
@@ -32,6 +33,7 @@ const ARRAYS = {
   ],
   display: ['ICON_HINTS', 'GATE_KINDS'],
   stages: ['STAGE_KEYS', 'STAGE_VALUES', 'PRESET_KEYS'],
+  roles: ['STEP_ROLES'],
 };
 
 // Object constants whose keys are the vocabulary: keys the grammar retired.

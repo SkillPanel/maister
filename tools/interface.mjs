@@ -157,6 +157,7 @@ export async function describe(root) {
   const stages = await load('lib/stages.mjs');
   const { CONTEXT_SHAPES } = await load('lib/context-shapes.mjs');
   const { SUBJECT_KINDS } = await load('lib/gate-subject.mjs');
+  const { STEP_ROLES } = await load('lib/step-role.mjs');
   const companions = await load('lib/companions.mjs');
   const opening = await load('lib/document-opening.mjs');
   const studio = await load('../../mockup-studio/scripts/lib/shapes.mjs');
@@ -219,6 +220,7 @@ export async function describe(root) {
       guard_operators: graph.GUARD_OPERATORS,
       display_keys: graph.DISPLAY_KEYS,
       brief_keys: graph.BRIEF_KEYS,
+      step_roles: STEP_ROLES,
       gate_kinds: display.GATE_KINDS,
       gate_kinds_read: shapes.GATE_KINDS_READ,
       part_reference: display.PART_REFERENCE,

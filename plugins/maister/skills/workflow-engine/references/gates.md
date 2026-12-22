@@ -107,8 +107,8 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     recommended; a `stop` risk still recommends stopping on a gate that offers a stop, and a
     gate whose revises are spent falls back to the continue. **A stretch whose verification did
     not run the test suite recommends no continue either**, whatever the summary names: when it
-    holds a node that ran the verification loop and `verification_context.suite_run` is
-    `not_run`, or is not recorded for that node's current attempt, the brief marks no option, and
+    holds a node that ran the verification loop or declares `role: verify`, and
+    `verification_context.suite_run` is `not_run`, or is not recorded for that node's current attempt, the brief marks no option, and
     each continue's consequence says why. The checkpoint then carries `recommended: {option:
     null, reason}`, and no option is marked.
     `scoped_by_rule`, a rule the project wrote down, recommends as usual, and each continue's

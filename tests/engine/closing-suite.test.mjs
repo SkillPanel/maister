@@ -80,6 +80,7 @@ for (const [label, after] of [
   ['no verify step follows', STEP],
   ['nothing follows', ''],
   ['the next step is no verifier', verify({ uses: 'direct:verification' })],
+  ['the next step only declares that it verifies', verify({ uses: 'direct:verification', extra: '    role: verify\n' })],
 ]) {
   test(`closing-suite: the run is kept when ${label}`, t => {
     assert.deepEqual(stepOf(building(t, after)), { next: 'dispatch', resume: 'fresh' });
