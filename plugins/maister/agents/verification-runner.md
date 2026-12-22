@@ -112,7 +112,8 @@ The loop's rules are § *The fix pass* below, and the issue shape is
 reviewers' shared contract is
 `<plugin_root>/skills/implementation-verifier/references/review-findings.md`.
 
-1. **Prerequisites.** `implementation/implementation-plan.md`, `implementation/spec.md` and
+1. **Prerequisites.** The plan (`implementation/implementation-plan.md`, or the
+   `orchestrator.options.plan_path` the state records), `implementation/spec.md` and
    `implementation/work-log.md` exist. If one is missing, record a `failed` verdict whose report
    says which, and end.
 2. **The review brief.** `review-brief --state=<state>`, adding `--recheck=<tests-only|reviews>

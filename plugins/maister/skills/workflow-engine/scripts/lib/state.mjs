@@ -137,6 +137,7 @@ import { RUN_ENDED } from './resume-check.mjs';
 // namespace form is deliberate: `canonical.stamp()` cannot be confused with the
 // local `stamp()` a few hundred lines down, which fills a node's clock fields.
 import * as canonical from '../../../../lib/canonical.mjs';
+import { planFileOf } from './plan-path.mjs';
 const { Refusal, flow } = canonical;
 
 /**
@@ -1733,7 +1734,7 @@ function gateRequests(runDir) {
  */
 function progressOf(doc, definition, runDir) {
   const progress = Object.create(null);
-  const plan = path.join(runDir, 'implementation', 'implementation-plan.md');
+  const plan = planFileOf(doc, runDir);
   const log = path.join(runDir, 'implementation', 'work-log.md');
   if (!isFile(plan) || !isFile(log)) return progress;
 

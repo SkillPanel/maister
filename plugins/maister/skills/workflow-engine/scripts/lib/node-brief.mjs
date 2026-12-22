@@ -130,7 +130,8 @@
  * row it no longer has in view. Without a session id, every row prints whole
  * on every brief.
  *
- * What it writes. The start of a step it briefs (`recordStart`), the
+ * What it writes. The start of a step it briefs, with the plan a step on the
+ * plan executor names (`planPatch`), the
  * session's conventions marker when it printed a row whole, and on every brief
  * it prints the run's `display/brief.json` stamp, the display's proof that a
  * brief was printed when no start was written. The brief is what
@@ -166,6 +167,8 @@
  * - `node-brief-start-unrecorded` — the state writer refused the step's start;
  *   the brief prints the refusal and its recovery where its `started:` line
  *   would be.
+ * - `node-brief-plan-path` — the plan input of a step that runs the
+ *   implementation plan names no file of the project; the fixed path stands.
  * - `node-brief-question-unbuilt` — a due gate's question could not be built
  *   (`gate-brief` refused it, a guard it cannot read for one); the brief
  *   prints the `ask it:` line in its place.
@@ -202,6 +205,7 @@ import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs'
 import { agyAnswerLines, answerLines, callOf, codexAnswerLines, needsAnswerLines, opencodeAnswerLines, optionOutcome } from './checkpoint.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
+import { DEFAULT_PLAN, EXECUTOR_USES, PLAN_OPTION, planPathOf, plannedPath } from './plan-path.mjs';
 import { rowSuffix } from './reference.mjs';
 import { UNDEFINED_AGENT, codexAgent, opencodeSubagent } from './dispatch-model.mjs';
 
@@ -385,7 +389,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
   // step, or one whose start was refused, is told the start is its own write.
   if (!gate && readyToStart(node, resolved, nodes, context)) {
     if (RECORDED_SCHEMES.includes(schemeOf(resolved))) {
-      const started = writeState({ state, patch: { nodes: { [node]: { status: 'running' } } } });
+      const started = writeState({ state, patch: { nodes: { [node]: { status: 'running' } }, ...planPatch(resolved, context) } });
       if (started.ok) lines.splice(2, 0, STARTED);
       else {
         warnings.push(`node-brief-start-unrecorded: ${started.errors.map(error => error.code).join(', ')}`);
@@ -448,6 +452,27 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
   // The display's proof that this call printed a brief, whether or not it started the node.
   warnings.push(...publishBrief({ runDir, node, title, kind: gate ? 'gate' : 'step' }).map(each => `${each.code}: ${each.file}: ${each.message}`));
   return { ok: true, text: `${lines.join('\n')}\n`, errors: [], warnings };
+}
+
+/**
+ * What the start of a step that runs the implementation plan records beside
+ * its status: the plan its `with.plan` names, as `orchestrator.options`'
+ * `plan_path`, which every reader of the plan takes (`plan-path.mjs`). Nothing
+ * when the run already reads that plan, so the fixed path is never recorded
+ * but to replace an earlier step's. A path that is not recorded yet, spans
+ * lines or leaves the project is a warning, and the fixed path stands.
+ */
+function planPatch(resolved, context) {
+  if (resolved.uses !== EXECUTOR_USES) return {};
+  const given = isPlainObject(resolved.with) ? resolved.with.plan : undefined;
+  let plan = DEFAULT_PLAN;
+  const value = given === undefined ? null : interpolate(given, context);
+  if (value !== null && value !== '') {
+    const read = typeof value === 'string' && !value.includes(NOT_RECORDED) ? plannedPath(value, context) : null;
+    if (read === null) context.warnings.push(`node-brief-plan-path: the plan input is ${shownLine(value)}, which names no file of the project; the plan stays ${DEFAULT_PLAN}`);
+    else plan = read;
+  }
+  return plan === planPathOf(context.doc) ? {} : { orchestrator: { options: { [PLAN_OPTION]: plan } } };
 }
 
 const STARTED = 'started: recorded running by this brief — the start needs no write of its own';

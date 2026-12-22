@@ -17,7 +17,11 @@ cannot, this skill runs the same procedure here.
 
 - **`node`** — the node running the waves: the invoking node, `implementation` by default;
   migration's `execution` names itself.
-- The plan at `implementation/implementation-plan.md` and the spec beside it. The node records
+- **The plan** — the step's `plan` input. The brief that starts the step records it in the run's
+  state, and `runner-step` prints it as `plan` when it is not at
+  `implementation/implementation-plan.md`, the default. The work log and the group reports stay in
+  the run's `implementation/` wherever the plan is. A standalone call may name its plan's path too.
+- The spec at `implementation/spec.md`. The node records
   its `sequential` input as `orchestrator.options.sequential` before invoking this skill; the
   loop reads that key.
 
@@ -49,8 +53,9 @@ or `inline`:
     runner in the background: the call returns at once, and the turn ends before the waves do.
     If a host starts it in the background anyway, wait for its completion notice — never run
     `runner-step` while it still runs, and never end the turn there;
-  - the prompt: `task_path`, `state`, `node`, `plugin_root` (the absolute path above), and
-    `resume` exactly as `runner-step` printed it.
+  - the prompt: `task_path`, `state`, `node`, `plugin_root` (the absolute path above),
+    `resume` exactly as `runner-step` printed it, and, only when it printed one, `plan_path`
+    (its `plan`).
 
   When the runner returns — its reply, or its completion notice when the host ran it in the
   background — run `runner-step` at once, whatever the reply says: it reads the result from disk,
@@ -101,7 +106,8 @@ or `inline`:
   the reason printed). Print the runner's file, by its own headings, in the two calls one print
   each holds — `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/implementation-runner.md § Implementation Runner' --at='agents/implementation-runner.md § Inputs' --at='agents/implementation-runner.md § Where to start' --at='agents/implementation-runner.md § Phase 1: Initialize' --at='agents/implementation-runner.md § Phase 2: The waves'`, then `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/implementation-runner.md § Phase 3: Finalize' --at='agents/implementation-runner.md § Standards discovery' --at='agents/implementation-runner.md § The prompt for an implementer' --at='agents/implementation-runner.md § Work-log entries' --at='agents/implementation-runner.md § Ending a dispatch' --at='agents/implementation-runner.md § In the main session'` — never with the file-read tool and never into a scratch copy: the
   plugin sits outside the project. Follow its procedure here, from § *Where to start* with `resume`
-  as the files say, asking where the runner would hand back a decision. **Every task group is
+  as the files say, asking where the runner would hand back a decision, with the printed
+  `plan` as its `plan_path`. **Every task group is
   still a `task-group-implementer` call**, and the suite run is still a subagent call: what moves into this session is the loop's bookkeeping, never a group's code.
 - **`close`** — the waves are done, and the plan and the work log say so. Return § *Structured
   output*, read from the printed `summary`, to the node. Do not complete the node: its status
@@ -115,7 +121,7 @@ files say where the waves stand.
 
 | Artifact | Condition |
 |----------|-----------|
-| `implementation/implementation-plan.md` | Its checkboxes ticked by `group-done`; the engine draws its page again at each wave start and group return |
+| The plan (`implementation/implementation-plan.md`, or the step's `plan` input) | Its checkboxes ticked by `group-done`; the engine draws its page again at each wave start and group return |
 | `implementation/work-log.md` | Always: the opening entry, each wave start and group return, reverts, the closing entry |
 | `implementation/test-suite-results.md` | The suite run, at the end |
 | `implementation/runner-result.json`, `decision-wave-<K>.json`, `decisions-<N>.json` | When the runner runs the waves: its last result, each decision's questions, and each decision's answers |

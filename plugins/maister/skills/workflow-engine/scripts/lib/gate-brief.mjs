@@ -189,6 +189,7 @@ import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope
 import { briefOfRun } from './brief.mjs';
 import { CHECKPOINT_KIND, CHECKPOINT_VERSION, OPTION_EFFECTS, REQUEST_ALIASES, canonicalKeys } from './interface-shapes.mjs';
 import { declaredIdOf, effectiveCeiling, loadPolicy, triageFor } from './policy.mjs';
+import { EXECUTOR_USES, planFileOf } from './plan-path.mjs';
 import { HELD_APPROVAL, REVISION_CEILING, declaredQuestionIds, declaredReworkIds, frozenIds, gateHeldRevises, gateTriage, heldApprovalBlockers, heldApprovalLabel, heldApprovalOptions, isHeld, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
 
 /** The warning `workflow.mjs` records for a format this build does not know. */
@@ -522,7 +523,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         open: closing.risks.filter(item => riskOf(item)?.tag === 'open').length,
         choices: choices.length,
         defaulted: closing.decisions.filter(item => decisionOf(item)?.by === 'default').length,
-        plan: closing.entries.some(entry => !entry.skipped && byId.get(entry.id)?.uses === EXECUTOR_USES) ? planLeft(runDir) : null,
+        plan: closing.entries.some(entry => !entry.skipped && byId.get(entry.id)?.uses === EXECUTOR_USES) ? planLeft(planFileOf(doc, runDir)) : null,
         held: held.length,
         drift: Boolean(current.drift),
         closing: closing.id,
@@ -4017,13 +4018,7 @@ function picksUnrecorded(state, node, doc) {
 }
 
 /** The verifier the built-in workflows run their verification loop under. */
-const VERIFIER_USES = 'skill:implementation-verifier';
-
-/** The skill the built-in workflows run their implementation plan under. */
-const EXECUTOR_USES = 'skill:implementation-plan-executor';
-
-/** The plan the executor ticks, where every reader of the run finds it. */
-const PLAN_FILE = path.join('implementation', 'implementation-plan.md');
+export const VERIFIER_USES = 'skill:implementation-verifier';
 
 /**
  * What the run's implementation plan leaves undone, `{open, skipped,
@@ -4031,10 +4026,10 @@ const PLAN_FILE = path.join('implementation', 'implementation-plan.md');
  * whether the plan could not be read, which a gate continued by itself reads
  * as not done.
  */
-function planLeft(runDir) {
+function planLeft(plan) {
   let text;
   try {
-    text = fs.readFileSync(path.join(runDir, PLAN_FILE), 'utf8');
+    text = fs.readFileSync(plan, 'utf8');
   } catch {
     return { open: 0, skipped: 0, unreadable: true };
   }

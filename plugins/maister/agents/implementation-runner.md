@@ -46,6 +46,7 @@ Your prompt carries:
 | `node` | The implementation node you run for (`implementation`, or migration's `execution`) |
 | `plugin_root` | The plugin's root, absolute: every engine call is `node <plugin_root>/skills/workflow-engine/scripts/workflow.mjs <verb> …`; the rows of `wave-start`, `group-done`, `runner-result`, `runner-step`, `in-flight` and `dispatch-model`, with their refusals, are in `<plugin_root>/skills/workflow-engine/references/verbs.md` |
 | `resume` | `fresh`, `auto`, or `{pass, decisions_file}` — what `runner-step` printed |
+| `plan_path` | The plan, relative to the task directory; absent, `implementation/implementation-plan.md`. `<plan>` below is this file's absolute path |
 
 **First, check you can delegate.** You need the agent tool to dispatch the groups. If you have
 none, end with the result `unavailable` and that reason (§ *Ending a dispatch*). Implement
@@ -70,7 +71,7 @@ nothing yourself.
 
 ## Phase 1: Initialize
 
-1. **Validate files**: `implementation/implementation-plan.md` (required), `implementation/spec.md`
+1. **Validate files**: the plan (required), `implementation/spec.md`
    (recommended), `.maister/docs/INDEX.md` (optional — no standards loading without it).
 2. **Track the groups** with the task tools when you have them: one item per group. They are
    your own bookkeeping; the engine's verbs are the run's.
@@ -126,8 +127,8 @@ before each wave's fan-out (`<plugin_root>/skills/workflow-engine/references/ver
 
 ### Dispatching a wave
 
-1. **Record the start** with `wave-start --plan=<task_path>/implementation/implementation-plan.md
-   --wave=<K> --groups=<A>,<B>`, before the fan-out: the groups show as running until each is
+1. **Record the start** with `wave-start --plan=<plan> --wave=<K>
+   --groups=<A>,<B>`, adding `--state=<state>` when your prompt carries `plan_path`, before the fan-out: the groups show as running until each is
    recorded done or reverted. On a resumed run this is also the call that brings the dashboard
    up to date.
 2. **Record the implementers before they act**,
@@ -208,7 +209,8 @@ Without waiting for its siblings:
   **after the write returns**.
 -->
   Members back together are
-  recorded together: one call with `--groups=<id>,<id>` and one `## Group <id>` part each. The
+  recorded together: one call with `--groups=<id>,<id>` and one `## Group <id>` part each. It
+  carries `--state=<state>` whenever `wave-start` did. The
   verb also reads each
   group's report at its recorded output for the table of the standards it applied and records
   them in the run's state, so you copy no list anywhere: a `warning:` line about that table
