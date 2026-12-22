@@ -270,6 +270,29 @@ test('refresh: changed strings are drawn again and their sources hashed again', 
   assert.equal(ground(where, 'ground-status').json.status, 'fresh');
 });
 
+test('refresh: strings updated with a redrawn page are recorded as drawn, with no catalogue hashed again', async t => {
+  const where = built(t);
+  const before = grounding(where);
+  fs.writeFileSync(path.join(where.root, 'src/c.tsx'), 'c with a new label\n');
+  const cleared = ground(where, 'ground-clear', ['--plan']);
+  assert.deepEqual([cleared.json.plan.strings, cleared.json.plan.groups], [null, [{ id: 'pages-1', pages: ['c'], strings: false }]]);
+  assert.equal(fs.readFileSync(path.join(where.pack, 'strings/en.md'), 'utf8'), 'Hello\n', 'the clear leaves the strings for the agent to update');
+  await new Promise(resolve => setTimeout(resolve, 20));
+  page(where, 'reference/c.html', '<p>c, a new label</p>\n');
+  page(where, 'strings/en.md', 'Hello\nA new label\n');
+  part(where, 'pages-1', { references: [{ slug: 'c', title: 'C', sources: ['src/c.tsx'] }] });
+  // The catalogue changes while the page is drawn: the update takes none of its content as current.
+  fs.writeFileSync(path.join(where.root, 'src/en.json'), '{"title": "Hi"}\n');
+  const sealed = ground(where, 'ground-seal');
+  assert.equal(sealed.code, 0, sealed.stdout + sealed.stderr);
+  assert.deepEqual([sealed.json.build.kind, sealed.json.build.redrawn.map(each => each.slug), sealed.json.build.strings, sealed.json.build.kept], ['refresh', ['c'], true, 2]);
+  const after = grounding(where);
+  assert.deepEqual(after.last_build, sealed.json.build);
+  assert.deepEqual(after.sources.find(each => each.path === 'src/en.json'), before.sources.find(each => each.path === 'src/en.json'));
+  const status = ground(where, 'ground-status').json;
+  assert.deepEqual([status.status, status.changed], ['stale', ['src/en.json']], 'only the catalogue is out of date');
+});
+
 test('clear --plan: nothing to draw clears nothing and starts no build', t => {
   const where = built(t);
   const cleared = ground(where, 'ground-clear', ['--plan']);

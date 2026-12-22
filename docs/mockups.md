@@ -304,13 +304,14 @@ a small, fast agent reads the page beside the change to its files since the pack
 answers whether that change could show on it. A page whose change cannot show (logic, tests,
 comments, types) is taken as current again with no redraw, and the closing line names it as
 re-sealed; when in doubt, the answer is that it shows. Then it draws again only the reference pages
-whose change shows, adds what is missing, leaves every other page as it was, and asks nothing. When
+whose change shows, updates those pages' copy in `strings/`, adds what is missing, leaves every
+other page as it was, and asks nothing. When
 everything is current it says so and draws nothing. A page git no longer holds the sealed content of
 cannot be checked and is drawn again; `--all` skips the check.
 
 | You run | What is drawn |
 |---|---|
-| `--ground` | The pages whose files changed, and your strings when they changed |
+| `--ground` | The pages whose files changed, with their copy in `strings/`, and all your strings when their files changed |
 | `--ground --screens=<names>` | Only these screens: the stale ones again, and a page for one that has none |
 | `--ground --screens=<names> --all` | These screens again, stale or not |
 | `--ground --all` | The whole pack |

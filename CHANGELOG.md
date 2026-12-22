@@ -31,6 +31,9 @@ in flight.
   tests, comments, types) is taken as current again with no redraw, and the closing line names it as
   re-sealed. A page whose sealed content git no longer holds is drawn again as before, and `--all`
   skips the check.
+- **A page `--ground` redraws takes its strings along.** When the visible copy of a redrawn page
+  changed, its entries in the pack's strings file are updated with it, so later mockups no longer
+  read the old labels, and the pack's `last_build.strings` is true for that build.
 - **A question's triage must be an object.** A session that sends a question's triage as a plain
   word, such as a decision's id, is refused with the shape to send instead, so a driver never reads
   past the question.

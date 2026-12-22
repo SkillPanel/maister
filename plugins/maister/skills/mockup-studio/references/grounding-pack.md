@@ -213,6 +213,10 @@ every three more, never more than four at once, the pages with the most sources 
    keeps as drawn under the old frame (`frame_stale`), stale until a later `--ground` draws it.
    Then one `pages` agent for each entry of `groups`, all in one message. Each writes its own input file,
    `<pack>/.sources/<group id>.json`. A group that failed gets one fresh dispatch.
+   **The strings follow a redrawn page.** A page is often drawn again because its copy changed, and a
+   later turn takes its copy from `strings/`. So the agent that redraws a page also updates that page's
+   entries there, and no others, when what it drew says something else. An agent given the whole
+   strings to draw again writes them from the catalogue instead.
 3. **Seal** once every agent has returned: `turn.mjs ground-seal --pack=<pack> --root=<project root>`.
    After a refresh it refuses a planned page nobody drew or dropped (`pack-not-rebuilt`) and a page the
    plan does not draw (`sources-file-malformed`), takes again only the hashes of the pages drawn, and
@@ -309,6 +313,10 @@ screen the project no longer has.
    `.sources.json` and the build marker. It prints the digest, the counts and
    `build`. A refusal keeps the input file; its
    recovery is in `turn-contract.md` § *Refusals*.
+
+**Strings in `last_build`.** `strings` is true when the build drew the strings again or updated them
+with a redrawn page: a file under `strings/` was written since the clear. An update with a page takes
+no i18n source's hash again, so a changed catalogue still reads stale.
 
 **A re-seal.** `ground-reseal` takes again the hashes of the pages the check answered not visible,
 and nothing else: no page is drawn and the frame is untouched. A source of such a page that another
