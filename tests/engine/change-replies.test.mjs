@@ -408,6 +408,7 @@ test('a half-filled answer from the note is never credited away in silence: the 
       assert.deepEqual(corrected, { ...whole, answer: 'No' }, at);
       assert.deepEqual(turnedOf(close([corrected])), [], at);
       assert.deepEqual([lastOf(run).by, lastOf(run).answered_by], ['operator', record.answered_by], at);
+      assert.equal(readState(run).node_summaries.draft.decisions.length, 1, `${at}: the half-filled copy gives way`);
       assert.deepEqual(statesOf(run)[0], ['answered', 'No'], at);
     }
   }

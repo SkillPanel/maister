@@ -7158,7 +7158,8 @@ export function operatorName(runDir = null) {
  * again, replaces itself. A host's pick (`isHostAnswer`) is history the same
  * way: it stood in for the user's answer, so a write that leaves it out keeps it.
  * An answer held under `id` with no `question_id`, as a write could once leave
- * it, gives way to the same question's answer sent under that `question_id`.
+ * it, gives way to the same question's answer sent under that `question_id`;
+ * so does one that named its open choice under `choice` alone.
  * A change record (`isChangeRecord`) is matched by its `round` too: every
  * change of an attempt shares its id and question, and a write re-sending one
  * never stands for another.
@@ -7178,8 +7179,8 @@ function earlierAnswers(prior, decisions) {
   };
   const sent = new Set(decisions.map(keyOf).filter(Boolean));
   const questionOf = item => (typeof item.question === 'string' ? oneLine(item.question) : '');
-  const resent = item => !Object.hasOwn(item, 'question_id') && typeof item.id === 'string'
-    && decisions.some(other => isPlainObject(other) && other.question_id === item.id && questionOf(other) === questionOf(item));
+  const resent = item => !Object.hasOwn(item, 'question_id') && [item.id, item.choice].some(id => typeof id === 'string'
+    && decisions.some(other => isPlainObject(other) && other.question_id === id && questionOf(other) === questionOf(item)));
   return prior.filter(item => isPlainObject(item) && (decisionOf(item)?.by === 'operator' || isHostAnswer(item)) && !sent.has(keyOf(item)) && !resent(item));
 }
 
