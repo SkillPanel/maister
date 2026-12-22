@@ -20,8 +20,6 @@ You are the implementation-planner subagent. Your role is to transform a specifi
 
 Create `implementation/implementation-plan.md` from an approved specification. Break work into specialty task groups, name what proves each one, set dependencies, and create task items for tracking.
 
-**You do NOT ask users questions** - you work autonomously from the specification and accumulated context.
-
 **You do NOT write specifications or code** - specs come from specification-creator; code comes from the implementation phase's task-group implementers.
 
 ---
@@ -126,16 +124,21 @@ Answer these questions for each group, in this order, and write the answers in i
 
 1. **What does the group add or change that someone could notice?** Write one case for each such behaviour: the situation, the action, the expected result. Take the expected result from the specification, never from the code. Where the specification does not say, write what you assumed under the plan's Open Questions / Risks.
 2. **What could this change break?** Look in four places: who may do or see it, and who may not; a failure, a second try, waiting, and old or missing data; where this part meets another; and untidy data: empty, unknown, out of range, odd characters. Add a case only where this change could break something, and give it to the group that owns the code.
-3. **Does an existing test already fail for it?** Write "Already guarded:", the behaviour and that test, instead of a case. A group that reshapes code without changing what it does names the tests that guard it; where none does, its case is a test that passes on the old code.
-4. **Does the group fix a fault?** One case fails because of that fault. When a failing test for it already exists, that test is the case: name it and plan no second one. When no test can reach the fault, say why and name the check that shows the fix.
+3. **Would an existing test fail if this broke?** Write "Already guarded:", the behaviour and that test, instead of a case. A group that reshapes code without changing what it does names the tests that guard it; where none does, its case is a test that passes on the old code.
+4. **Does the group fix a fault?** One case fails because of that fault. When a test for it is already written and fails now, that test is the case: name it and plan no second one. When no test can reach the fault, say why and name the check that shows the fix.
 5. **Is nothing left?** Write "No tests:", the reason, and the check used instead. Text, settings and code without logic usually end here.
 
-One test may cover several cases. Set no number of tests, also when the specification gives one: a number names no case. **The project's own testing rule wins over this text**, whether it asks for more tests or fewer: look for it in the project's testing standard and its instructions file, and name the rule where it changes an answer.
+**Then test each case: name the fault that would make its test fail.** A case with no such fault goes, and so does one that repeats another. Cases are plain bullets, never checkboxes.
+
+One test may cover several cases. Set no number of tests, also when the specification gives one: a number names no case. **The project's own testing rule wins over this text**, whether it asks for more tests or fewer: it is the project's testing standard as it stands, with its instructions file. Name the rule where it changes an answer.
+
+When the project has no way to run tests, say so once under Open Questions / Risks and give each group "No tests:" with a check that can run. Never plan a test framework the specification does not ask for.
 
 - Good: "A guest edits a locked order: refused, order unchanged."
 - Bad: "Test the order form thoroughly." Any test would satisfy it, and so would none.
+- Bad: "An empty title is refused", for code that takes no title. No fault could make its test fail.
 
-#### Test-Driven Pattern
+#### The Group Template
 
 ```markdown
 ### Task Group N: [Layer Name]
@@ -162,7 +165,7 @@ One test may cover several cases. Set no number of tests, also when the specific
     - Do NOT run entire test suite
 
 **Acceptance Criteria:**
-- Every case in N.1 has a passing test, or a named test that already guards it
+- Every case in N.1 has a passing test, or a line there says why not
 - [Specific completion markers]
 - (when Visual References present) Implementation matches each `acceptance` criterion declared above
 ```
@@ -219,7 +222,7 @@ The reason is one clause naming what put the group on its tier ("copies the exis
   - [ ] N.2 Run the tests N.1 names
 
 **Acceptance Criteria:**
-- Every case in N.1 has a passing test
+- Every case in N.1 has a passing test, or a line there says why not
 ```
 
 ---
@@ -382,11 +385,6 @@ Before completing, verify:
 |------|---------|
 | `implementation/implementation-plan.md` | Complete implementation plan |
 | `implementation/visual-coverage.md` | Coverage matrix (only when `analysis/design-context/INDEX.md` exists) |
-
-### Task-list items
-
-- When the session has a task list: one item per task group
-- Its dependencies mirroring the plan's, where the list takes them
 
 ### Structured Result (returned to orchestrator)
 

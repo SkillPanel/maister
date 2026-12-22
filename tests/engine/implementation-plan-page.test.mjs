@@ -196,6 +196,20 @@ test('a "No tests" step is one line like any other, ticked when done', () => {
   assert.match(done, /^<span class="over">Group 2 · done<\/span><\/div>/);
 });
 
+test('a case with no test is said under the ticked first step, whose group is done and not skipped', () => {
+  const line = '    - Not tested: The order fails to load: no test can reach the store; checked by a run with the store stopped: message shown\n';
+  const markdown = read('plan-with-cases.md').replace('  - [ ] 1.2 Refuse', `${line}  - [ ] 1.2 Refuse`).replace(/- \[ \] /g, '- [x] ');
+  const shown = plain(markdown);
+  const card = cardOf(shown, '1');
+  const step = /<li><span class="tg-mk"><span class="tg-box ok" data-mark="done">☑<\/span><span>1\.1<\/span><\/span><div class="tg-tx">Tests<ul class="[^"]*">([\s\S]*?)<\/ul><\/div><\/li>/.exec(card);
+  assert.ok(step, 'the step is ticked, with its lines under it');
+  assert.equal(step[1].match(/<li>/g).length, 5, 'the line is one of its own, after the four cases');
+  assert.ok(step[1].includes('Not tested: The order fails to load: no test can reach the store; checked by a run with the store stopped: message shown'));
+  assert.doesNotMatch(notesOf(card), /Not tested/);
+  assert.match(card, /^<span class="over">Group 1 · done<\/span><\/div>/);
+  assert.doesNotMatch(shown, /class="skipped"|steps? skipped/);
+});
+
 test('an older plan\'s line stands under its first step, and a first step left out keeps its cases', () => {
   const old = cardOf(body(draw('before')), '1');
   assert.match(old, /<span>1\.1<\/span><\/span><div class="tg-tx">Write 2 to 8 focused tests for the keys<ul class="[^"]*">\s*<li>Test only critical behaviours<\/li>\s*<\/ul><\/div><\/li>/);

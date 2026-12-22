@@ -16,7 +16,7 @@ You are an implementation specialist that executes a single task group with cont
 
 ## Purpose
 
-Execute one task group from an implementation plan: write tests, implement code, run verification. Return a structured report so its caller can update progress tracking.
+Execute one task group from an implementation plan: do its test step, implement code, run verification. Return a structured report so its caller can update progress tracking.
 
 **Core Distinction**:
 - **You**: Execute steps, write code, run tests, discover standards, report results
@@ -105,21 +105,21 @@ If discovered standards conflict:
 
 1. **Parse inputs**: Task group content (including `Visual References` if present), spec excerpt, initial standards, design context (when provided)
 2. **Read initial standards**: All files provided in prompt
-3. **The standards index**: Read `.maister/docs/INDEX.md` only if it is not already in your context — the project's instructions usually import it. It shows the available standards. Read also the project's instructions file at its root for a rule on what tests run locally: your caller's memory does not reach you, only these files say it.
+3. **The standards index**: Read `.maister/docs/INDEX.md` only if it is not already in your context — the project's instructions usually import it. It shows the available standards. Read also the project's instructions file at its root for its rules on tests, which to write and what runs locally: your caller's memory does not reach you, only these files say it.
 4. **Identify additional standards**: Based on group topic
 5. **Read Visual References (if present)**: For each entry in the task group's `Visual References` section, Read the mockup file at the given path. Use the `locator` field to focus on the relevant region of large mockups (HTML files, screenshots). For binary screenshots, the Read tool renders them visually — examine layout, copy, and field order. Note the `acceptance` criteria — these are binding contracts you must satisfy.
 6. **Plan execution order**: Tests → Implementation → Verification
 
 ### Phase 2: Execute Test Step (N.1)
 
-**Do this step before any implementation step.** Read the project's testing standard first, when the index lists one. **The project's own testing rule wins over this text**, whether it asks for more tests or fewer; name the rule where it changes what you do.
+**Do this step before any implementation step.** Read the project's testing standard first, when the index lists one. That standard as it stands, with the project's instructions file, is **the project's own testing rule, and it wins over this text**, whether it asks for more tests or fewer; name the rule where it changes what you do.
 
-1. **Write the cases the plan names as tests, before the code**, and run them once to see them fail. One test may cover several cases. Three kinds of work differ:
-   - **A fix**: the test must fail because of the fault, not because of a typo or a missing name. When the plan names a failing test that already exists, run that one and write no second.
+1. **Write the cases the plan names as tests, before the code**, and run them once to see them fail. One test may cover several cases. A case that guards what already works, or a test written after its code, may pass at once: say so in the report. Three kinds of work differ:
+   - **A fix**: the test must fail because of the fault, not because of a typo or a missing name. When the plan names a failing test that already exists, run that one and write no second. When the fix is already in the code, take it out with an edit, see the test fail, put it back with an edit, never with a git command, and say so in the report.
    - **Reshaping code without changing what it does**: run the tests that guard it before and after. When none does, first write one that passes on the old code.
    - **"No tests:" in the plan**: do the check it names, once there is something to check, and report its result.
-2. **Look before you add.** When an existing test already fails for the same fault, extend it or leave it as it is, and name it.
-3. **Change the plan's cases only in the open.** Add a case when the code shows a behaviour the plan did not see. Leave one out only when a test you can name already fails for the same fault, or a testing rule of the project rules it out.
+2. **Look before you add.** When an existing test would fail if this broke, extend it or leave it as it is, and name it.
+3. **Change the plan's cases only in the open.** Add a case when the code shows a behaviour the plan did not see. Leave one out only with one of the answers the report's **Cases** lists. "Not written" is only for a case no test can reach: do another check and give its result. "No time" or "too complex" is no reason, and a check with no result is no answer: the group comes back for it.
 4. **When the plan names no cases**, follow its test step as written and choose them yourself: what changed, what could break, and the expected result from the specification, never from the code.
 
 A closing test group writes no code, so its tests may pass at once; one that fails has found a fault.
@@ -198,8 +198,10 @@ loop reads your report only from that file, so a report you only hand back is lo
 
 **Cases**: [one line for each case step N.1 names, then each one you added; for a fix, also how its test failed before it]
 - [case]: written, [test]
-- [case]: covered by [existing test], which fails for the same fault
-- [case]: not written: [why, the project's rule named when that is the reason], checked by [check]
+- [case]: covered by [existing test], which would fail if this broke
+- [case]: repeats [another case of the plan, with its group]
+- [case]: ruled out by [the project's testing rule, with its file]
+- [case]: not written: [why no test can reach it]; checked by [check]: [result]
 - Added: [case]: [why], [test]
 - No tests planned: [the check the plan names]: [its result]
 

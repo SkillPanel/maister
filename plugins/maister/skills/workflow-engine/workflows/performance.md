@@ -285,16 +285,22 @@ the groups completed, the files changed and the incremental test results.
 
 **Summary.** The `headline` — the optimizations applied and the test result;
 the optimizations applied, the files changed, the test results from the
-incremental runs and the executor's model tally in `summary`; a known issue as an `open` risk with its
-`change`, and an item deferred on purpose as a `followup` risk.
+incremental runs and the executor's model tally in `summary`; each
+line of the closing entry's *Known open problems*, and any other known issue,
+as an `open` risk with its `change` (the full suite left to the project's CI
+by its own rule is a `followup`), and an item deferred on purpose as a `followup` risk.
 
 **Re-run.** The note asks for a change to the code the groups wrote. Make it
 as one more task group: before invoking the skill, append to
 `implementation/implementation-plan.md` a group `### Task Group R<n>: <the
-change>`, `n` counting this step's re-runs, its steps the change and the tests
-that prove it, and its `**Dependencies:**`, `**Files to Modify:**`,
-`**Tier:**`, `**Serves:**` and `**Acceptance Criteria:**` lines in the form
-the planner writes them. The criteria speak of this group's own edits ("this
+change>`, `n` counting this step's re-runs. Its first step, `R<n>.1 Tests`,
+names each case as a plain bullet: the situation, the action and the expected
+result. When the note reports a fault, one case fails because of that fault.
+When there is nothing to test, or no test can reach the fault, the step reads
+`R<n>.1 No tests: <reason>; checked by <check>` instead. The steps of the
+change follow, and the last one runs those tests or that check. Its
+`**Dependencies:**`, `**Files to Modify:**`, `**Tier:**`, `**Serves:**` and
+`**Acceptance Criteria:**` lines take the form the planner writes them in. The criteria speak of this group's own edits ("this
 group changes only `<files>`"), never of the working tree against the last
 commit: the earlier groups' work sits in that tree uncommitted. Never untick a
 finished group: the waves continue from the plan's checkboxes, so only the new

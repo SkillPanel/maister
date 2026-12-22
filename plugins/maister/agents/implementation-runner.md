@@ -186,16 +186,32 @@ Without waiting for its siblings:
   returned.
 - **Judge the report**: the steps done, the standards applied, the test result. Whether to
   accept the group is your judgement; the engine records only a group you accepted.
-- **The planned cases.** The report answers for each case step N.1 names: written, covered by a
-  test it names, or ruled out by a project testing rule it names. When a case has none of these
-  answers, the group is not accepted yet: it is a `<node>-tests-<N>` question of this wave's
-  decision — "Group \<name\> left this untested: \<the case, and why, from the report\>.
-  What now?" — "Write the missing tests"
-  (recommended; runs the group again for them), "Accept without them" (marks
-  `- [~] N.1 SKIPPED: <reason>`, the reason the answer's own words or the report's), "Stop". A
-  step N.1 that says "No tests:" is planned work and is never this question: judge the check it
-  names like any other step. When N.1 names no cases, as in an older plan, ask only when the
-  report marks later steps done but not N.1.
+- **The planned cases.** The report answers for each case step N.1 names, in one of these ways:
+  - written, with its test;
+  - covered by an existing test it names, which would fail if this broke;
+  - a repeat of another case of the plan, which it names;
+  - ruled out by a testing rule of the project, which it names;
+  - "not written: \<why no test can reach it\>; checked by \<check\>: \<result\>". A reason such as
+    "no time" or "too complex" does not count, nor does a check with no result. A check that
+    shows the case does not hold is a failure (§ *When a group fails*).
+
+  Then:
+  - **Every case has an answer that counts**: accept the group. For each "not written", first add
+    `- Not tested: <case>: <why>; checked by <check>: <result>` under step N.1, a plain bullet
+    after its cases, unless it is there already.
+  - **A case has none, for the first time**: send the group back once, at once and without asking,
+    on the same model. Its prompt names the case and carries the answers already given, since
+    recording the send clears the old report. Add the line `Group <N> sent back for: <case>` to
+    the work log: it says the one send-back is used.
+  - **The second report still leaves it open**: it is a `<node>-tests-<N>` question of this wave's
+    decision — "Group \<name\> left this untested: \<the case, and why, from the report\>.
+    What now?" — "Write the missing tests" (recommended; runs the group again for them), "Accept
+    without them", "Stop". Its `default` is `accept`: a run nobody can ask goes on with the case
+    marked as not tested, and never loops.
+
+  A step N.1 that says "No tests:" is planned work and is never this question: judge the check it
+  names like any other step. When N.1 names no cases, as in an older plan, the one gap is a report
+  that marks later steps done but not N.1.
 - **Record it with `group-done`**: write the group's entry body (§ *Work-log entries*) to
   `<task_path>/implementation/.work-log-entry.md` and run `group-done --plan=<plan>
   --groups=<id> --entry-file=<that file>`
@@ -247,7 +263,8 @@ A failing test after a group's own fixes is the same question, the test and its 
 
 **Bounded when nobody answers.** A group already retried on a default answer in this attempt —
 its decisions file says `by: default` — gets "Stop" as its question's default the next time, so
-a run nobody can ask never loops on one group.
+a run nobody can ask never loops on one group. The question about an untested case is not
+bounded this way: its default is always `accept`.
 
 ### Handing back a decision
 
@@ -260,9 +277,10 @@ and any question is open, return the decision:
    `id`, a short `header`, the `question` with its own context, `why`, `allow_other: false`, and
    its options — each with an `id` (`fix`, `retry`, `undo`, `stop`, `tests`, `accept`, `anyway`,
    `lower`), a `label`, a `description` saying what it does, and `recommended: true` on the
+   recommended one. `default` names the option taken when nobody answers, where it is not the
    recommended one.
-2. End with `needs_decision` (§ *Ending a dispatch*): kind `groups` for failures and skipped
-   tests, `budget` for a wave waiting on the budget, the file and the wave.
+2. End with `needs_decision` (§ *Ending a dispatch*): kind `groups` for failures and untested
+   cases, `budget` for a wave waiting on the budget, the file and the wave.
 
 ### Carrying out an answer
 
@@ -270,8 +288,12 @@ An answer already carried out is not carried out again: a group the plan shows d
 revert is logged after the decision, is left as it is. Otherwise:
 
 - **Apply the suggested fix / Retry the group / Write the missing tests** — the group runs again
-  in the next wave, the failure or the missing tests in its prompt.
-- **Accept without them** — mark `- [~] N.1 SKIPPED: <reason>`, then `group-done` the group.
+  in the next wave, its prompt carrying the failure, or the missing tests with the answers already
+  given.
+- **Accept without them** — add `- Not tested: <case>: <reason>` under step N.1, a plain bullet
+  after its cases, then `group-done` the group, which ticks the step. The reason is the answer's
+  own words, else the report's, else "no reason given". Only when N.1 names no cases, mark it
+  `- [~] N.1 SKIPPED: <reason>`.
 - **Undo this group's changes** — undo the group's own edits, by its report, with edits rather
   than a `git checkout` or `git restore` of its files: a file an earlier group also changed would
   lose that group's work, and the guard refuses those commands to a subagent. Write the revert
@@ -315,7 +337,8 @@ twice.
    opening line copied as written) or the sentence that it was left to the next step, the documents changed (or none), and the **Models** tally — groups per rung they finished
    on, e.g. `light 4, standard 2, deep 1, escalations 1`, or `host default for all N groups`.
    Then a **Known open problems** list, under that heading: what the groups reported or you saw
-   but nobody fixed — a test that fails or flakes only sometimes, a crash worked around, a check
+   but nobody fixed — each `Not tested:` line of the plan whose case no later group has tested,
+   a test that fails or flakes only sometimes, a crash worked around, a check
    not run, the full suite not run locally by the project's rule (its file) and owed to the
    project's CI, an environment not verified —
    one line each with where, or `none`. A suite left to the next step is not one: that step runs
@@ -380,8 +403,9 @@ opening, closing and revert entries are yours.
 
 **Never mark checkboxes, type these headings or read the clock for them yourself**, and never
 write a helper script for it: the verbs are the one way a group return or a wave start is
-recorded. The one mark you write by hand is a skipped step's `- [~] N.M SKIPPED: <reason>`,
-before the group's `group-done`. **Send no `write-state` call to redraw the dashboard**: each
+recorded. Two marks you write by hand, before the group's `group-done`:
+`- [~] N.M SKIPPED: <reason>` for a step nobody did, and a `- Not tested:` bullet for a case with
+no test. **Send no `write-state` call to redraw the dashboard**: each
 verb call already redraws it. Both verbs print JSON, are idempotent, and never block — a sync
 that fails is a `warning:` line and a line in the log.
 
