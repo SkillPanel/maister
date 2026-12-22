@@ -15,7 +15,7 @@
 import { downstreamOf } from './graph.mjs';
 import { CHANGE_REASON_MAX, CHANGE_RESULTS, NOTE_LIMITS } from './interface-shapes.mjs';
 import { clipWords, gateAnswer, noteLines, oneLine } from './items.mjs';
-import { knownChoices, knownName, picksAt } from './open-choices.mjs';
+import { knownChoices, knownName, picksAt, runChoices } from './open-choices.mjs';
 import { HELD_APPROVAL } from './question-triage.mjs';
 import { openRevision } from './revise.mjs';
 import { isPlainObject } from './state-read.mjs';
@@ -94,6 +94,30 @@ export function withoutPicked(doc, node, decisions, warnings) {
     warnings.push(`choice-already-picked: an answer to ${item.question_id} on node_summaries.${node} was left out: the person picked an answer to that choice beside the change, and the pick stands`);
     return false;
   });
+}
+
+/** What stands for the person's words in a record handed over to be filled in. */
+export const ANSWER_BLANK = '<answer>';
+
+/**
+ * The record of an answer the person gave to `choice` (`{choice, question}`) in
+ * the note of the change that sends `node` back, with everything `noteAnswer`
+ * asks of it but the words, which stand as `answer`; null when no change does.
+ */
+export function noteRecord(doc, node, { choice, question }, answer = ANSWER_BLANK) {
+  const change = changeAskedOf(doc, node);
+  if (change === null) return null;
+  const revise = gateAnswer(doc.node_summaries[change.gate].decisions);
+  const given = key => ((revise[key] ?? null) === null ? {} : { [key]: revise[key] });
+  return {
+    by: 'operator', question_id: choice, question, answer, attempt: Number(doc.workflow.nodes[node].attempt ?? 1),
+    ...given('answered_by'), ...given('on_behalf_of'), ...given('at'),
+  };
+}
+
+/** The choices still unanswered that the note of the change sending `node` back may settle; none when no change does. */
+export function choicesToSettle(doc, node) {
+  return changeAskedOf(doc, node) === null ? [] : runChoices(doc).filter(each => each.state === 'unanswered');
 }
 
 const listed = numbers => `${numbers.length === 1 ? 'line' : 'lines'} ${numbers.join(', ')}`;

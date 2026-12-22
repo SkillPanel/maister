@@ -194,7 +194,7 @@ import { explainerLine } from './run-context.mjs';
 import { contextPatch } from './context-shapes.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { openRevision } from './revise.mjs';
-import { REPLIES, changeAskedOf } from './change-replies.mjs';
+import { ANSWER_BLANK, REPLIES, changeAskedOf, choicesToSettle, noteRecord } from './change-replies.mjs';
 import { CHANGE_REASON_MAX, CHANGE_RESULTS } from './interface-shapes.mjs';
 import { directionTitle, directionsOf, markOf } from './directions.mjs';
 import { canAsk, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
@@ -1812,6 +1812,22 @@ function askedLines(node, doc) {
     `replies: record node_summaries.${node}.${REPLIES} on the closing write, one entry for ${change.lines.length === 1 ? 'the line' : `each of the ${change.lines.length} lines`} above: `
       + `{"line": 1, "result": "done"}; result is ${CHANGE_RESULTS.join(', ')}, the last two with a "reason" of at most ${CHANGE_REASON_MAX} characters; `
       + 'a line another step must do is not_done with that reason',
+    ...settledLines(node, doc),
+  ];
+}
+
+/**
+ * The record of a choice the person's note settles, ready to send, for each
+ * choice still open: whole for the first, then what differs for each other.
+ */
+function settledLines(node, doc) {
+  const [first, ...others] = choicesToSettle(doc, node);
+  if (first === undefined) return [];
+  return [
+    `settled in the note: only when a line above names the answer to an open choice, add its record to node_summaries.${node}.decisions on the closing write, `
+      + `${ANSWER_BLANK} replaced by the note's own words for it and the rest as printed; for a choice the note does not answer send none, and it stays open`,
+    `record: ${JSON.stringify(noteRecord(doc, node, first))}`,
+    ...others.map(({ choice, question }) => `or with: ${JSON.stringify({ question_id: choice, question })}`),
   ];
 }
 

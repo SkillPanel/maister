@@ -333,3 +333,45 @@ test('on a host that reports who answered, only the exact record is the person\'
     assert.deepEqual([kept.by, kept.actor], ['run', { kind: 'host', id: 'copilot' }], JSON.stringify(wrong));
   }
 });
+
+const SECOND = 'Who may remove a book?';
+const linesOf = (text, start) => text.split('\n').filter(line => line.startsWith(start));
+
+test('the brief hands over the record of a choice the note settles, and filled in with the note\'s words it settles it, terminal and driven', t => {
+  for (const [host, driver] of [['claude', null], ['claude', 'cockpit'], ['copilot', null], ['copilot', 'cockpit']]) {
+    const at = `${host}, ${driver ?? 'terminal'}`;
+    const { run, record, close, engine } = choiceInNote(t, { host, driver });
+    // The write first: the brief alone records the step started, and a write then names no next step.
+    const next = call(['write-state', `--state=${run.state}`, '--next'], {}, engine).stdout;
+    const brief = call(['node-brief', `--state=${run.state}`, '--node=draft'], undefined, engine).stdout;
+    for (const text of [brief, next]) {
+      assert.equal(linesOf(text, 'settled in the note: only when a line above names the answer').length, 1, `${at}: ${text}`);
+      assert.equal(linesOf(text, 'record: ').length, 1, at);
+      const others = linesOf(text, 'or with: ').map(line => JSON.parse(line.slice(9)));
+      assert.deepEqual(others.map(each => each.question), [SECOND], `${at}: the shared part is printed once`);
+    }
+    const printed = JSON.parse(linesOf(brief, 'record: ')[0].slice(8));
+    const { decision: _decision, ...expected } = record;
+    assert.deepEqual(printed, { ...expected, answer: '<answer>' }, at);
+
+    // What a delegate gets: it records nothing, so it returns the answer.
+    const prior = call(['prior-context', `--state=${run.state}`, '--node=draft'], undefined, engine).stdout;
+    assert.match(prior, /names the answer to an open choice above.*A delegate returns the choice's name and the note's own words/, at);
+
+    assert.deepEqual(codes(close([{ ...printed, answer: 'No, never lent books.' }])), [], at);
+    assert.deepEqual(statesOf(run), [['answered', 'No'], ['unanswered', undefined]], at);
+    const later = call(['node-brief', `--state=${run.state}`, '--node=draft'], undefined, engine).stdout;
+    assert.deepEqual(linesOf(later, 'or with: '), [], `${at}: a settled choice is offered no longer`);
+    assert.deepEqual(linesOf(later, 'record: ').map(line => JSON.parse(line.slice(8)).question), [SECOND], at);
+  }
+});
+
+test('with no choice open the brief hands over no record, and a step the change does not send back gets none', t => {
+  const plain = sentBack(t, NOTE);
+  const { run } = choiceInNote(t);
+  for (const [state, node] of [[plain.state, 'draft'], [run.state, 'review']]) {
+    const brief = call(['node-brief', `--state=${state}`, `--node=${node}`]).stdout;
+    assert.doesNotMatch(brief, /^(settled in the note|record|or with): /m);
+  }
+  assert.doesNotMatch(call(['prior-context', `--state=${plain.state}`]).stdout, /open choice above/);
+});
