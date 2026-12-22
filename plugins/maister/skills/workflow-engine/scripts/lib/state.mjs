@@ -100,6 +100,7 @@ import { foldStages, resolveStages, stageLayers } from './stages.mjs';
 import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, listableGate, locateWorkflow, markingContinueOf, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
+import { noteAnswer, repliesOwed, withReplies, withoutPicked } from './change-replies.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -705,7 +706,7 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
       const patchFile = shellPath(path.join(path.dirname(path.resolve(state)), '.state-patch.json'));
       result.explain = out.explain.map(({ gate, choices }) => ({ gate, lines: explainLines(choices, { target: gateTarget(state, gate), patchFile }) }));
     }
-    const next = nextCheck(text, path.dirname(path.resolve(state)), before);
+    const next = nextCheck(text, state, before, picked.length > 0);
     if (next !== null) result.next = next;
     return result;
   } catch (err) {
@@ -2119,7 +2120,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   const answeredAt = patch.node_summaries ? heldSummaries(doc) : {};
   if (patch.node_summaries) {
     const checked = requirementChecksOf(doc, patch.node_summaries, runDir, writeWarnings);
-    applySummaries(doc, withStandards(patch.node_summaries, runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
+    applySummaries(doc, withStandards(withReplies(typedOf(doc), patch.node_summaries, writeWarnings), runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
     if (checked.length) applyRequirementChecks(doc, checked, runDir, changed);
     intended.add('node_summaries');
   }
@@ -2158,6 +2159,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (runDir !== null && copyDrivenProvenance(doc, typedNow(), runDir, changed, judged, writeWarnings)) typed = null;
   if (patch.node_summaries && stampAnswerTimes(doc, typedNow(), patch.node_summaries, answeredAt, out.before, now, changed)) typed = null;
   if (stampGateValues(doc, typedNow(), patch, changed)) typed = null;
+  if (patch.nodes) writeWarnings.push(...repliesOwed(typedNow(), out.before));
   if (patch.nodes) warnAnswerMissing(typedNow(), patch.nodes, out.before, writeWarnings);
   if (runDir !== null && stampAnsweredIn(doc, typedNow(), out.before, graphOf, runDir, changed)) typed = null;
   judgeGates(doc, typedNow, judged, changed, writeWarnings, runDir);
@@ -5189,7 +5191,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     }
     assertItems(`node_summaries.${key}`, entry);
     if (Array.isArray(entry.risks) && entry.risks.length) {
-      entry.risks = sentChoices(entry.risks, key, heldOf(key)?.risks, typedNow, classing?.notes);
+      entry.risks = sentChoices(entry.risks, key, heldOf(key)?.risks, typedNow, classing?.notes, writeWarnings);
     }
     if (Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && risk.tag === 'later')) {
       // The typed document: the scan's node entries carry no `needs`.
@@ -5235,6 +5237,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       } else {
         via ??= answerVia(parseState(doc.text()));
         const prior = heldOf(key)?.decisions;
+        entry.decisions = withoutPicked(typedNow(), key, entry.decisions, writeWarnings);
         warnUnreasoned(key, entry.decisions, prior, writeWarnings);
         // Who answered the run's last question, when the Copilot build has a
         // report of it (`answerEvidence`): a pick no person gave is the host's.
@@ -5243,6 +5246,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
           ? runSettled(entry.decisions, via, prior)
           : hostSettled(entry.decisions, prior, {
             evidence,
+            fromNote: item => noteAnswer(typedNow(), key, item) === 'note',
             needsApproval: item => classes() && approvalClassed(item, key, typedNow(), runDir, classing.policyNow),
           });
         entry.decisions = stampAnswers(keepRounds(prior, keepProvenance(prior, keepAttempts(prior, settled, attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null)))), runDir, via);
@@ -5469,9 +5473,10 @@ function readsSettled(stored, settlement) {
  * `left_open` are the writer's and dropped, but for a `left_open` on a step that
  * ran a sub-run, whose choices were left open in the child. A choice this step
  * holds in `held`, sent back without its ways, keeps them: the ways are what
- * makes it one to ask.
+ * makes it one to ask. A way that does not say what it changes is warned of
+ * when the choice is first recorded or its ways change (`warnBareWays`).
  */
-function sentChoices(risks, node, held, typedNow, notes) {
+function sentChoices(risks, node, held, typedNow, notes, writeWarnings = []) {
   let names = null;
   let settle = null;
   return risks.map((sent, index) => {
@@ -5505,6 +5510,9 @@ function sentChoices(risks, node, held, typedNow, notes) {
       return settledChoice(stored, settlement);
     }
     const handedOver = typedNow().workflow?.nodes?.[node]?.kind === 'workflow';
+    // A child run warned of its own as it recorded them.
+    const same = (Array.isArray(held) ? held : []).map(riskOf).some(each => each?.choice === read.choice && sameValue(each.ways, read.ways));
+    if (!handedOver && !same) warnBareWays(node, read.risk, read.ways, writeWarnings);
     const claimed = CHOICE_WRITER_KEYS.filter(key => Object.hasOwn(stored, key) && !(handedOver && key === 'left_open' && stored.left_open === true));
     if (claimed.length) {
       for (const key of claimed) delete stored[key];
@@ -5513,6 +5521,17 @@ function sentChoices(risks, node, held, typedNow, notes) {
     }
     return stored;
   });
+}
+
+/**
+ * One `choice-way-bare` warning for an open choice with ways that do not say
+ * what they change: the person choosing sees only their names. The write lands.
+ */
+function warnBareWays(node, question, ways, writeWarnings) {
+  const bare = ways.filter(each => typeof each.brings !== 'string' || each.brings.trim() === '').map(each => JSON.stringify(each.way));
+  if (!bare.length) return;
+  writeWarnings.push(`choice-way-bare:${node} — the choice "${question}" does not say what ${bare.join(' and ')} ${bare.length === 1 ? 'changes' : 'change'}, so the person choosing sees only ${bare.length === 1 ? 'its name' : 'their names'}. `
+    + `Write it as "${CHOICE_FORM}" in the document, and send node_summaries.${node}.risks again with it`);
 }
 
 /** An item that is a choice this step holds, sent back without its ways, with them put back; any other item as sent. */
@@ -5615,7 +5634,10 @@ function liftChoices(doc, before, runDir, changed, notes, writeWarnings = []) {
           const stored = { risk: choice.question, tag: 'open', ways: choice.ways, choice: name };
           const settlement = settle(name, [choice.question], choice.ways, [id], [choice.choice]);
           risks.push(settlement === null ? stored : settledChoice(stored, settlement));
-          if (settlement === null) leftOpen.push({ question: choice.question, name });
+          if (settlement === null) {
+            leftOpen.push({ question: choice.question, name });
+            warnBareWays(id, choice.question, choice.ways, writeWarnings);
+          }
           notes.push(settlement === null ? `added to ${id}'s open items the choice "${choice.question}", marked in ${each.path}`
             : `${each.path} repeats the choice "${choice.question}", ${settledWords(settlement)} in node_summaries.${id}.risks`);
           added = true;
@@ -6445,6 +6467,8 @@ function runSettled(decisions, via, prior = null) {
  * - one that gives the answer a held operator answer gave, matched the same
  *   way, in the current attempt or an earlier one, is kept: a person's answer
  *   sent again stays the person's;
+ * - one that records a choice the person settled in the note of the change
+ *   sending the step back (`fromNote`) is theirs, proven by that revise, and kept;
  * - one the note covers (`answerCovered`) is a person's, and kept;
  * - one `needsApproval` reads as approval-class is refused
  *   (`state-answer-needs-person`): a person must answer it;
@@ -6459,7 +6483,7 @@ function runSettled(decisions, via, prior = null) {
  * An answer block the writer folded gets no exemption of its own here. Items
  * already recorded as the run's, a host's included, are left as they are.
  */
-function hostSettled(decisions, prior, { evidence, needsApproval = () => false }) {
+function hostSettled(decisions, prior, { evidence, fromNote = () => false, needsApproval = () => false }) {
   if (!Array.isArray(decisions)) return decisions;
   const held = Array.isArray(prior) ? prior.filter(isPlainObject) : [];
   const heldLike = (item, isHeld) => held.find(other => isHeld(other) && other.question_id === item.question_id
@@ -6472,7 +6496,7 @@ function hostSettled(decisions, prior, { evidence, needsApproval = () => false }
       if (host) return host;
       if (heldLike(item, other => decisionOf(other)?.by === 'operator')) return item;
     }
-    if (answerCovered(evidence, { kind: 'step', questionId: item.question_id })) return item;
+    if (fromNote(item) || answerCovered(evidence, { kind: 'step', questionId: item.question_id })) return item;
     if (needsApproval(item)) {
       const read = decisionOf(item);
       const id = typeof item.question_id === 'string' && item.question_id !== '' ? item.question_id : JSON.stringify(read.question ?? read.decision);
@@ -7939,7 +7963,9 @@ function documentCheck(text, runDir, before) {
  * The write-state `next:` check: on a write that completed or skipped a node,
  * the node due next as `{id, title}`, `{id: null}` when only the closing patch
  * is left, `{id: null, unanswered}` when the step due waits on a gate's
- * missing answer (`answeredNext`), or null — no node ended here, or nothing is
+ * missing answer (`answeredNext`), `{id: null, revise}` when a checkpoint this
+ * write closed, or any on a write that recorded a pick (`picked`), was answered
+ * with a change not applied yet (`reviseAnswered`), or null — no node ended here, or nothing is
  * due yet and the run is not done (`dueNext`). Read from the committed text
  * and the definition only.
  *
@@ -7950,18 +7976,43 @@ function documentCheck(text, runDir, before) {
  * Never a refusal and never a failure of the write: a state or definition that
  * cannot be read yields null.
  */
-function nextCheck(text, runDir, before) {
+function nextCheck(text, state, before, picked = false) {
   try {
+    const runDir = path.dirname(path.resolve(state));
     const doc = parseState(text);
     const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
     const ended = Object.keys(nodes).filter(id => isPlainObject(nodes[id])
       && (nodes[id].status === 'completed' || nodes[id].status === 'skipped') && before[id] !== nodes[id].status);
+    const revise = reviseAnswered(doc, state, picked ? [...Object.keys(nodes), HELD_APPROVAL] : ended);
+    if (revise !== null) return { id: null, revise };
     if (!ended.length) return null;
     const stop = stopAnswered(doc, runDir, ended);
     return stop === null ? answeredNext({ doc, runDir }) : { id: null, stop };
   } catch {
     return null;
   }
+}
+
+/**
+ * The checkpoint of `gates` answered with a revise that `gate-revise` has not
+ * applied, as `{gate, option, line}`, or null; `line` is the whole `next:` line.
+ * No step is offered then: the walk would go past the checkpoint as if the
+ * change had been a continue.
+ */
+function reviseAnswered(doc, state, gates) {
+  const nodes = isPlainObject(doc.workflow?.nodes) ? doc.workflow.nodes : {};
+  for (const gate of gates) {
+    const summary = isPlainObject(doc.node_summaries) && Object.hasOwn(doc.node_summaries, gate) ? doc.node_summaries[gate] : null;
+    const latest = gateAnswer(isPlainObject(summary) ? summary.decisions : null);
+    if (!isPlainObject(latest) || typeof latest.option !== 'string' || Object.hasOwn(latest, 'attempt')) continue;
+    const { option } = latest;
+    const node = Object.hasOwn(nodes, gate) && isPlainObject(nodes[gate]) ? nodes[gate] : {};
+    const sendsBack = gate === HELD_APPROVAL ? heldApprovalOptions(doc).revises.some(each => each.id === option)
+      : node.kind === 'gate' && node.status === 'completed'
+        && ((isPlainObject(node.reruns) && Object.hasOwn(node.reruns, option)) || gateHeldRevises(doc, gate).some(each => each.id === option));
+    if (sendsBack) return { gate, option, line: `next: gate-revise ${gateTarget(state, gate)} --option=${option} with the note — before anything else runs` };
+  }
+  return null;
 }
 
 /**

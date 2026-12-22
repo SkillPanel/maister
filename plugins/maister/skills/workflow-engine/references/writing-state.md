@@ -145,6 +145,13 @@ never refusals — the write lands and the exit code does not move:
   it; the warning names each one. If that answer settles one, send it again with `question_id`
   set to the choice's name (`references/in-node-questions.md` § *A product choice left open*);
   otherwise leave it open.
+- **`choice-way-bare:<node>`** — an open choice has a way that does not say what it changes, so the
+  person would choose between bare names. Write it in the document and send `risks` again.
+- **`choice-already-picked`** — an answer taken from a change's note was left out: the person picked an
+  answer to that choice beside the change, and the pick stands. Nothing to do.
+- **`change-reply-missing`** and the other `change-reply-*` — the step a person's change sent back left
+  a line without a reply, or sent one the writer left out or cut. The line names what is wrong: send
+  `change_replies` again for those lines (`references/node-summaries.md` § *Replies to a change*).
 
 A `note:` line says the write dropped something the patch sent and landed without it. Beside the
 clock fields, `policy_hash` and `task.base_commit`, the writer drops, each with its note: an

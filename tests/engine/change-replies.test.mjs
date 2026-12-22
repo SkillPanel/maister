@@ -1,0 +1,335 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { ENGINE, FIXTURES, codexEngine, freeze, readDashboard, readState, run as runScript, scratch, suspendingEngine, variantRoot } from '../helpers.mjs';
+import { asksForAll, namedIn } from '../../plugins/maister/skills/workflow-engine/scripts/lib/browser-scenarios.mjs';
+import { askedAt, longNote } from '../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs';
+import { runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
+import { noteInline, noteLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
+
+// A change a person asks for is read line by line: the note keeps its lines,
+// the step it sends back is asked each and replies to each, and the next
+// checkpoint shows both. The run is the review loop of `gate-revise.test.mjs`.
+
+const REVISE = path.join(FIXTURES, 'definitions/revise.yml');
+const GATE = 'review-approval';
+const THREE = 'Tighten the intro\n\n  Fix section 2  \r\nAdd a price list';
+
+function call(args, stdin, engine = ENGINE) {
+  const result = runScript(engine, args, stdin);
+  assert.equal(result.code, 0, result.stderr);
+  return result;
+}
+
+const lands = (run, patch) => call(['write-state', `--state=${run.state}`], patch);
+const revise = (run, note, { node = GATE, option = 'send-back' } = {}) =>
+  call(['gate-revise', `--state=${run.state}`, `--node=${node}`, `--option=${option}`], { note });
+const warnings = result => result.stderr.split('\n').filter(line => line.startsWith('warning: ')).map(line => line.slice(9));
+const codes = result => warnings(result).map(line => line.split(':')[0]).filter(code => code.startsWith('change-') || code.startsWith('revise-'));
+const checkpointOf = (run, node = GATE) => JSON.parse(call(['gate-brief', `--state=${run.state}`, `--node=${node}`, '--checkpoint']).stdout);
+const questionOf = (run, ...flags) => JSON.parse(call(['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--ask', '--picker=rich', ...flags]).stdout.split('\n\n').slice(1).join('\n\n')).questions[0].question;
+const repliesOf = (run, node = 'draft') => readState(run).node_summaries[node].change_replies;
+
+/** The draft completed, with `replies` when given. */
+function draft(run, replies, more = {}) {
+  return lands(run, {
+    nodes: { draft: { status: 'completed', values: { needs_figures: false } } },
+    node_summaries: { draft: { summary: 'Drafted the guide.', ...(replies === undefined ? {} : { change_replies: replies }), ...more } },
+  });
+}
+
+/** What stands between the draft and the checkpoint, completed. */
+function onToGate(run) {
+  lands(run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
+  return lands(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed the draft.' } } });
+}
+
+function atGate(t, orchestrator = {}) {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE, orchestrator });
+  draft(run);
+  onToGate(run);
+  return run;
+}
+
+function sentBack(t, note = THREE) {
+  const run = atGate(t);
+  revise(run, note);
+  return run;
+}
+
+const continues = (run, gate, option) => lands(run, { nodes: { [gate]: { status: 'completed' } }, node_summaries: { [gate]: { decisions: [{ option, answered_by: 'dana' }] } } });
+
+// ---------------------------------------------------------------------------
+// the lines
+// ---------------------------------------------------------------------------
+
+test('a note is its lines: trimmed, empty ones dropped, any line break, numbered only when there are several', () => {
+  assert.deepEqual(noteLines(THREE), ['Tighten the intro', 'Fix section 2', 'Add a price list']);
+  assert.deepEqual([noteLines(' \n\r\n'), noteLines(null), noteLines('a\rb')], [[], [], ['a', 'b']]);
+  assert.equal(noteInline('One point.'), 'One point.');
+  assert.equal(noteInline(THREE), '1. Tighten the intro 2. Fix section 2 3. Add a price list');
+});
+
+test('the record keeps the lines, and the steps that run again read them numbered', t => {
+  const run = sentBack(t);
+  assert.equal(readState(run).node_summaries[GATE].decisions[0].note, 'Tighten the intro\nFix section 2\nAdd a price list');
+  const text = call(['prior-context', `--state=${run.state}`]).stdout;
+  assert.ok(text.includes('Note, one point per line:\n1. Tighten the intro\n2. Fix section 2\n3. Add a price list\n\n`draft` replies to every line'), text);
+  const shown = JSON.stringify(readDashboard(run));
+  assert.ok(shown.includes('1. Tighten the intro 2. Fix section 2 3. Add a price list'));
+});
+
+test('a one-line note reads as it always did', t => {
+  const run = sentBack(t, 'Tighten the intro; fix section 2');
+  assert.equal(readState(run).node_summaries[GATE].decisions[0].note, 'Tighten the intro; fix section 2');
+  assert.match(call(['prior-context', `--state=${run.state}`]).stdout, /^Note: Tighten the intro; fix section 2$/m);
+});
+
+test('a note past the limits is recorded whole, warned of, and shown cut with what is left out counted', t => {
+  const run = atGate(t);
+  const long = 'x'.repeat(1500);
+  const note = [long, ...Array.from({ length: 22 }, (_, index) => `Point ${index + 2}`)].join('\n');
+  const result = revise(run, note);
+  assert.deepEqual(codes(result), ['revise-note-long']);
+  assert.match(result.stderr, /has 23 lines, and a checkpoint lists the first 20, and runs past 1000 characters in line 1,/);
+  assert.equal(readState(run).node_summaries[GATE].decisions[0].note, note);
+  const brief = call(['node-brief', `--state=${run.state}`, '--node=draft']).stdout;
+  assert.ok(brief.includes(`asked: 1. ${long}\n`) && brief.includes('asked: 23. Point 23\n'), 'the step is asked all of it');
+  draft(run, Array.from({ length: 23 }, (_, index) => ({ line: index + 1, result: 'done' })));
+  onToGate(run);
+  const { asked, asked_more: more } = checkpointOf(run);
+  assert.equal(asked.length, 20);
+  assert.equal(more, 3);
+  assert.ok(asked[0].text.length <= 1000);
+  const [, left] = /… \((\d+) more characters in the run's record\)$/.exec(asked[0].text);
+  assert.equal(asked[0].text.indexOf('…') + Number(left), 1500, 'what is shown and what is left out are the whole line');
+  assert.match(questionOf(run), /^You asked for 23 changes: 20 done, 3 not listed\.$/m);
+  assert.deepEqual(longNote(Array.from({ length: 20 }, () => 'y'.repeat(1000)).join('\n')), [], 'at the limits nothing is said');
+});
+
+test('the browser checks read a note line by line: a no on one line never reaches the next', () => {
+  assert.equal(asksForAll('The header is not\nrun all scenarios again'), true);
+  assert.equal(asksForAll('Do not run all scenarios again\nFix the header'), false);
+  const scenarios = [{ number: '1', title: 'Borrow a book' }, { number: '2', title: 'Return a book late' }, { number: '3', title: 'Search the shelf' }];
+  assert.deepEqual(namedIn('Fix the header\nScenario 2 again\nsearch the shelf', scenarios).map(each => each.number), ['2', '3']);
+});
+
+// ---------------------------------------------------------------------------
+// the replies
+// ---------------------------------------------------------------------------
+
+test('only the step sent back is asked, line by line, with how to reply', t => {
+  const run = sentBack(t);
+  const brief = call(['node-brief', `--state=${run.state}`, '--node=draft']).stdout;
+  assert.deepEqual(brief.split('\n').filter(line => line.startsWith('asked: ')), ['asked: 1. Tighten the intro', 'asked: 2. Fix section 2', 'asked: 3. Add a price list']);
+  assert.match(brief, /^replies: record node_summaries\.draft\.change_replies on the closing write, one entry for each of the 3 lines above/m);
+  const review = call(['node-brief', `--state=${run.state}`, '--node=review']).stdout;
+  assert.doesNotMatch(review, /^(asked|replies): /m);
+  const fresh = scratch(t);
+  freeze(fresh, { definition: REVISE });
+  assert.doesNotMatch(call(['node-brief', `--state=${fresh.state}`, '--node=draft']).stdout, /^(asked|replies): /m);
+});
+
+test('a reply to every line lands without a word, and the checkpoint asked again carries each', t => {
+  const run = sentBack(t);
+  const result = draft(run, [{ line: 1, result: 'done' }, { line: 3, result: 'not_done', reason: 'The review step writes the prices.' }, { line: 2, result: 'partly', reason: 'One table is left.' }]);
+  assert.deepEqual(codes(result), []);
+  onToGate(run);
+  const asked = [
+    { line: 1, text: 'Tighten the intro', result: 'done' },
+    { line: 2, text: 'Fix section 2', result: 'partly', reason: 'One table is left.' },
+    { line: 3, text: 'Add a price list', result: 'not_done', reason: 'The review step writes the prices.' },
+  ];
+  const checkpoint = checkpointOf(run);
+  assert.deepEqual(checkpoint.asked, asked);
+  assert.equal(Object.hasOwn(checkpoint, 'asked_more'), false);
+  const question = questionOf(run);
+  assert.ok(question.includes([
+    'You asked for 3 changes: 1 done, 1 partly done, 1 not done:',
+    '- Fix section 2: partly done — One table is left.',
+    '- Add a price list: not done — The review step writes the prices.',
+  ].join('\n')), question);
+  assert.ok(questionOf(run, '--details').includes('- 1. Tighten the intro — done\n- 2. Fix section 2 — partly done — One table is left.'));
+});
+
+test('a line with no reply is warned of when the step completes, and the checkpoint says so without filling it in', t => {
+  const run = sentBack(t);
+  const result = draft(run, [{ line: 2, result: 'done' }]);
+  assert.deepEqual(codes(result), ['change-reply-missing']);
+  assert.match(result.stderr, /draft completed with no reply to lines 1, 3 of the change asked at review-approval/);
+  assert.equal(repliesOf(run).length, 1);
+  // A later write may still send what was left out.
+  assert.deepEqual(codes(lands(run, { node_summaries: { draft: { change_replies: [{ line: 1, result: 'done' }] } } })), []);
+  onToGate(run);
+  assert.deepEqual(checkpointOf(run).asked.map(item => item.result), ['done', 'done', undefined]);
+  assert.match(questionOf(run), /^You asked for 3 changes: 2 done, 1 without a reply:\n- Add a price list: the step did not say$/m);
+
+  const silent = sentBack(t, 'One point');
+  assert.deepEqual(codes(draft(silent)), ['change-reply-missing'], 'a step that sends no summary key at all is told too');
+});
+
+test('a reply the writer cannot use is left out with a warning, a reason missing or too long is said, and no write is refused', t => {
+  const run = sentBack(t);
+  const result = draft(run, [
+    { line: 1, result: 'done' }, { line: 1, result: 'not_done', reason: 'no' }, { line: 9, result: 'done' }, 'all of it',
+    { line: 2, result: 'finished' }, { line: 3, result: 'not_done', reason: 'word '.repeat(100) },
+  ]);
+  assert.deepEqual(codes(result).sort(), ['change-reply-missing', 'change-reply-no-line', 'change-reply-no-line', 'change-reply-reason-long', 'change-reply-repeated', 'change-reply-result']);
+  const [first, third, ...rest] = repliesOf(run);
+  assert.deepEqual([first, rest], [{ line: 1, result: 'done', gate: GATE, revision: 1 }, []]);
+  assert.ok(third.reason.length <= 300 && third.reason.endsWith('word…'));
+  const bare = lands(run, { node_summaries: { draft: { change_replies: [{ line: 2, result: 'partly' }] } } });
+  assert.deepEqual(codes(bare), ['change-reply-reason-missing']);
+  assert.deepEqual(repliesOf(run).map(each => each.line), [1, 2, 3], 'kept, in line order');
+  assert.deepEqual(codes(lands(run, { node_summaries: { draft: { change_replies: 'done' } } })), ['change-reply-unread']);
+  assert.equal(repliesOf(run).length, 3);
+});
+
+test('a reply from another step, or with no change asked, is left out with a warning', t => {
+  const run = sentBack(t);
+  assert.deepEqual(codes(lands(run, { node_summaries: { review: { change_replies: [{ line: 1, result: 'done' }] } } })), ['change-reply-unasked']);
+  assert.equal(repliesOf(run, 'review'), undefined);
+  const fresh = scratch(t);
+  freeze(fresh, { definition: REVISE });
+  assert.deepEqual(codes(draft(fresh, [{ line: 1, result: 'done' }])), ['change-reply-unasked']);
+  onToGate(fresh);
+  const checkpoint = checkpointOf(fresh);
+  assert.equal(Object.hasOwn(checkpoint, 'asked') || Object.hasOwn(checkpoint, 'asked_more'), false, 'a run nobody sent back carries neither key');
+  assert.doesNotMatch(questionOf(fresh), /You asked for/);
+});
+
+test('a second change is answered afresh: a reply to the first is never read as one to it', t => {
+  const run = sentBack(t);
+  draft(run, [1, 2, 3].map(line => ({ line, result: 'done' })));
+  onToGate(run);
+  revise(run, 'Cut it by half\nName the author');
+  assert.deepEqual(codes(draft(run)), ['change-reply-missing']);
+  onToGate(run);
+  assert.deepEqual(checkpointOf(run).asked, [{ line: 1, text: 'Cut it by half' }, { line: 2, text: 'Name the author' }]);
+  lands(run, { node_summaries: { draft: { change_replies: [{ line: 2, result: 'done' }] } } });
+  assert.deepEqual(repliesOf(run), [{ line: 2, result: 'done', gate: GATE, revision: 2 }]);
+});
+
+// ---------------------------------------------------------------------------
+// which checkpoint carries it
+// ---------------------------------------------------------------------------
+
+test('a checkpoint on the way to the one that sent the run back carries the change, and so does that one', t => {
+  const run = atGate(t);
+  continues(run, GATE, 'publish-draft');
+  lands(run, { nodes: { publish: { status: 'completed' } }, node_summaries: { publish: { summary: 'Published.' } } });
+  revise(run, 'Use the new title\nAdd a date', { node: 'final-approval', option: 'redo-draft' });
+  draft(run, [{ line: 1, result: 'done' }, { line: 2, result: 'done' }]);
+  onToGate(run);
+  const asked = [{ line: 1, text: 'Use the new title', result: 'done' }, { line: 2, text: 'Add a date', result: 'done' }];
+  assert.deepEqual(checkpointOf(run).asked, asked);
+  assert.match(questionOf(run), /^You asked for 2 changes: 2 done\.$/m);
+  continues(run, GATE, 'publish-draft');
+  lands(run, { nodes: { publish: { status: 'completed' } }, node_summaries: { publish: { summary: 'Published again.' } } });
+  assert.deepEqual(checkpointOf(run, 'final-approval').asked, asked);
+});
+
+test('a skipped checkpoint hands the change to the next one, a branch beside it never carries it, and the closing one stands after all', () => {
+  const doc = status => ({
+    workflow: { nodes: {
+      a: { kind: 'direct', needs: [], status: 'completed' },
+      g: { kind: 'gate', needs: ['a'], status, reruns: { back: 'a' } },
+      side: { kind: 'gate', needs: ['a'], status: 'pending' },
+      next: { kind: 'gate', needs: ['g'], status: 'pending' },
+    } },
+    node_summaries: { g: { decisions: [{ option: 'back', by: 'operator', attempt: 1, reruns: 'a', note: 'x\ny', at: '2026-01-05T09:00:00Z' }] } },
+  });
+  assert.equal(askedAt(doc('pending'), 'g').asked.length, 2);
+  for (const gate of ['side', 'next', 'held-approval']) assert.equal(askedAt(doc('pending'), gate), null, gate);
+  assert.equal(askedAt(doc('skipped'), 'next').asked.length, 2);
+  assert.equal(askedAt(doc('skipped'), 'side'), null);
+  const passed = doc('skipped');
+  passed.workflow.nodes.next.status = 'completed';
+  assert.equal(askedAt(passed, 'held-approval'), null, 'the next one showed it already');
+});
+
+test('a driven request carries the lines beside its choices, in the order sent, as the checkpoint does', t => {
+  const engine = suspendingEngine(t);
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  draft(run);
+  onToGate(run);
+  revise(run, THREE);
+  draft(run, [{ line: 1, result: 'done' }, { line: 2, result: 'not_done', reason: 'The review step owns it.' }]);
+  onToGate(run);
+  const request = JSON.parse(call(['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--request'], undefined, engine).stdout);
+  assert.deepEqual(request.asked, [
+    { line: 1, text: 'Tighten the intro', result: 'done' },
+    { line: 2, text: 'Fix section 2', result: 'not_done', reason: 'The review step owns it.' },
+    { line: 3, text: 'Add a price list' },
+  ]);
+  assert.deepEqual(request.context.checkpoint.asked, request.asked);
+  assert.ok(fs.existsSync(run.state));
+});
+
+// ---------------------------------------------------------------------------
+// a choice settled in the note
+// ---------------------------------------------------------------------------
+
+const QUESTION = 'Can a book that is lent out join the reading queue?';
+const NAME = 'choice-can-a-book-that-is-lent-a9f51352';
+const CHOICES = [`Your choice: ${QUESTION} → Yes — it waits | No`, 'Your choice: Who may remove a book? → Its owner | Anyone'];
+const NOTE = 'No, never lent books.\nShorten it';
+const HOSTS = { claude: () => ENGINE, copilot: () => path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs'), codex: codexEngine };
+
+/** The review loop sent back with NOTE, its two choices open; `record` is the shape the guide gives for the first. */
+function choiceInNote(t, { host = 'claude', driver = null } = {}) {
+  const engine = HOSTS[host]();
+  const run = scratch(t);
+  freeze(run, { definition: REVISE, orchestrator: driver === null ? {} : { driver: { kind: driver, cwd: '/work' } } });
+  const send = patch => call(['write-state', `--state=${run.state}`], patch, engine);
+  const close = more => send({ nodes: { draft: { status: 'completed', values: { needs_figures: false } } }, node_summaries: { draft: { summary: 'Drafted.', risks: CHOICES, ...more } } });
+  const on = () => {
+    send({ nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
+    send({ nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.' } } });
+  };
+  close();
+  on();
+  const who = driver === null ? {} : { answered_by: 'dana', on_behalf_of: 'Ana', at: '2026-01-05T09:05:00Z', via: driver };
+  // The after-question hook's report of the note the person typed, which the revise uses up.
+  if (host !== 'claude' && driver === null) fs.writeFileSync(path.join(run.dir, '.ask.result.json'), JSON.stringify({ outcome: 'person', at: '2026-01-05T09:05:00Z', questions: ['note'], answers: { note: NOTE } }));
+  call(['gate-revise', `--state=${run.state}`, `--node=${GATE}`, '--option=send-back'], { note: NOTE, ...who }, engine);
+  const revised = readState(run).node_summaries[GATE].decisions.find(item => item.option === 'send-back');
+  const answer = 'No, never lent books.';
+  const record = {
+    decision: `${QUESTION} ${answer}`, by: 'operator', question_id: NAME, question: QUESTION, answer, attempt: 2,
+    answered_by: revised.answered_by, ...(revised.on_behalf_of ? { on_behalf_of: revised.on_behalf_of } : {}), at: revised.at,
+  };
+  const replies = [{ line: 1, result: 'done' }, { line: 2, result: 'done' }];
+  return { run, engine, record, on, close: (decisions, change = replies) => close({ decisions, change_replies: change }) };
+}
+
+const statesOf = run => runChoices(readState(run)).map(each => [each.state, each.answer]);
+
+test('a choice settled in the note is kept exactly as the guide records it and reads as settled, terminal and driven, on each host', t => {
+  for (const [host, driver] of [['claude', null], ['claude', 'cockpit'], ['claude', 'dispatch'], ['copilot', null], ['copilot', 'cockpit'], ['codex', null]]) {
+    const at = `${host}, ${driver ?? 'terminal'}`;
+    const { run, record, close, on, engine } = choiceInNote(t, { host, driver });
+    assert.deepEqual(codes(close([record])), [], at);
+    on();
+    assert.deepEqual(readState(run).node_summaries.draft.decisions, [record], `${at}: the revise's person and time, nothing stamped`);
+    assert.deepEqual(statesOf(run), [['answered', 'No'], ['unanswered', undefined]], at);
+    const checkpoint = JSON.parse(call(['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--checkpoint'], undefined, engine).stdout);
+    assert.deepEqual(checkpoint.risks.open.map(each => each.risk), ['Who may remove a book?'], `${at}: only the one the note does not name is asked`);
+    assert.deepEqual(checkpoint.asked.map(each => each.result), ['done', 'done'], `${at}: the line that settled it has its reply`);
+    assert.ok(call(['prior-context', `--state=${run.state}`], undefined, engine).stdout.includes(`${CHOICES[0]} — answered: No`), at);
+    assert.ok(JSON.stringify(readDashboard(run)).includes(`"risk":"${CHOICES[0]}","tag":"resolved","change":"answered: No"`), at);
+  }
+});
+
+test('on a host that reports who answered, only the exact record is the person\'s: anything the revise does not prove stays the host\'s', t => {
+  const { run, record, close } = choiceInNote(t, { host: 'copilot' });
+  for (const wrong of [{ answer: 'Yes' }, { at: '2026-01-05T10:00:00Z' }, { answered_by: 'someone-else' }, { question_id: 'queue' }, { on_behalf_of: 'Ana' }]) {
+    close([{ ...record, ...wrong }]);
+    const [kept] = readState(run).node_summaries.draft.decisions.slice(-1);
+    assert.deepEqual([kept.by, kept.actor], ['run', { kind: 'host', id: 'copilot' }], JSON.stringify(wrong));
+  }
+});

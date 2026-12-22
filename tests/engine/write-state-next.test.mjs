@@ -314,7 +314,7 @@ for (const [name, treeOf] of TREES) {
     const { withNext, without, walked, plain } = twinWrites(t, tree, atReviewGate, reviewAnswered('send-back'));
     assert.equal(withNext.code, 0, withNext.stderr);
     assert.deepEqual(withNext, without);
-    assert.ok(withNext.stdout.endsWith('\nnext: publish (Publish) — run node-brief for it\n'), withNext.stdout);
+    assert.match(withNext.stdout, /\nnext: gate-revise --state=\S+ --node=review-approval --option=send-back with the note — before anything else runs\n$/);
     assert.equal(statusOf(walked, 'publish'), 'pending', 'no brief recorded a start');
     assert.equal(fs.existsSync(path.join(walked.dir, 'display', 'brief.json')), false, 'no brief was published');
     assert.deepEqual(statuses(walked), statuses(plain));

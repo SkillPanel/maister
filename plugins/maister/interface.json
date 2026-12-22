@@ -1020,6 +1020,40 @@
           "required": true,
           "type": "string"
         },
+        "asked": {
+          "items": {
+            "keys": {
+              "line": {
+                "required": true,
+                "type": "integer"
+              },
+              "reason": {
+                "required": false,
+                "type": "string"
+              },
+              "result": {
+                "required": false,
+                "type": "string",
+                "values": [
+                  "done",
+                  "partly",
+                  "not_done"
+                ]
+              },
+              "text": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": false,
+          "type": "array"
+        },
+        "asked_more": {
+          "required": false,
+          "type": "integer"
+        },
         "closed": {
           "required": true,
           "type": "array"
@@ -1503,6 +1537,7 @@
       "redo",
       "way"
     ],
+    "open_note": "An open point that carries choice and ways needs an answer; any other open point is a note, and nothing waits on it.",
     "owed": {
       "key": "choices_owed",
       "keys": [
@@ -2700,6 +2735,10 @@
         "required": false,
         "type": "object"
       }
+    },
+    "note_limits": {
+      "line_chars": 1000,
+      "lines": 20
     }
   },
   "gate_prepare": {
@@ -2747,6 +2786,40 @@
       "multiSelect": "multi_select"
     },
     "keys": {
+      "asked": {
+        "items": {
+          "keys": {
+            "line": {
+              "required": true,
+              "type": "integer"
+            },
+            "reason": {
+              "required": false,
+              "type": "string"
+            },
+            "result": {
+              "required": false,
+              "type": "string",
+              "values": [
+                "done",
+                "partly",
+                "not_done"
+              ]
+            },
+            "text": {
+              "required": true,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "required": false,
+        "type": "array"
+      },
+      "asked_more": {
+        "required": false,
+        "type": "integer"
+      },
       "ceiling": {
         "required": false,
         "type": "string",
@@ -3500,7 +3573,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.14",
+  "interface_version": "3.15",
   "mcp": {
     "servers": [],
     "tools": [
@@ -5520,6 +5593,50 @@
       }
     },
     "schema_version": 1,
+    "summary_change": {
+      "keys": {
+        "change_replies": {
+          "items": {
+            "keys": {
+              "gate": {
+                "required": false,
+                "type": "string"
+              },
+              "line": {
+                "required": true,
+                "type": "integer"
+              },
+              "reason": {
+                "required": false,
+                "type": "string"
+              },
+              "result": {
+                "required": true,
+                "type": "string",
+                "values": [
+                  "done",
+                  "partly",
+                  "not_done"
+                ]
+              },
+              "revision": {
+                "required": false,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "required": false,
+          "type": "array"
+        }
+      },
+      "reason_max": 300,
+      "results": [
+        "done",
+        "partly",
+        "not_done"
+      ]
+    },
     "summary_gate_keys": {
       "gate_family": {
         "required": false,

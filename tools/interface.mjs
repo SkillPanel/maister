@@ -171,7 +171,7 @@ export async function describe(root) {
   return sorted({
     gate_request: { keys: declared(shapes.GATE_REQUEST), aliases: { ...shapes.REQUEST_ALIASES } },
     question_answer: { keys: declared(shapes.QUESTION_ANSWER) },
-    gate_answer: { keys: declared(shapes.GATE_ANSWER) },
+    gate_answer: { keys: declared(shapes.GATE_ANSWER), note_limits: { ...shapes.NOTE_LIMITS } },
     gate_prepare: { list_keys: declared(shapes.GATE_PREPARE_LIST), call_keys: declared(shapes.GATE_PREPARE_CALL) },
     checkpoint: {
       version: shapes.CHECKPOINT_VERSION,
@@ -212,6 +212,7 @@ export async function describe(root) {
         refs_note: shapes.REQUIREMENT_REFS_NOTE,
         check_keys: declared(shapes.SUMMARY_CHECK_KEYS),
       },
+      summary_change: { results: shapes.CHANGE_RESULTS, reason_max: shapes.CHANGE_REASON_MAX, keys: declared(shapes.SUMMARY_CHANGE_KEYS) },
       summary_risk: { tags: items.RISK_TAGS, keys: declared(shapes.SUMMARY_RISK) },
       verification_suite: { runs: shapes.SUITE_RUNS, rule: { keys: declared(shapes.SUITE_RULE) } },
       implementation_plan: { ...shapes.PLAN_LOCATION },
@@ -234,6 +235,7 @@ export async function describe(root) {
     documents: documentsOf(root, companions.DOCUMENT_KINDS, opening.warningLine),
     choices: {
       answer_option: shapes.CHOICES_OPTION,
+      open_note: shapes.OPEN_NOTE,
       decision_keys: DECISION_KEYS,
       owed: { verb: 'resume-check', key: 'choices_owed', keys: OWED_KEYS },
     },

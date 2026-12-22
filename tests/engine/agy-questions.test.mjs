@@ -210,7 +210,7 @@ test('gate builder: QUESTION_LINE.agy, one single-select question, the recommend
   assert.equal(agySignature({ message: 'a form' }), null);
 });
 
-test('note builder: two suggestions are one multi-select question, none recommended, with their note lines and the "; " rule; one suggestion is words to send, nothing recorded', async t => {
+test('note builder: two suggestions are one multi-select question, none recommended, with their note lines and the rule for the note; one suggestion is words to send, nothing recorded', async t => {
   const { NOTE_LINE, QUESTION_LINE } = await engineLib('ask-record.mjs');
   const run = atSpecGate(t);
   const { lines, call } = printed(gateAsk(run, '--note=revise-specification'));
@@ -227,7 +227,7 @@ test('note builder: two suggestions are one multi-select question, none recommen
   const [first] = question.options;
   assert.match(map.A1.labels[first], /Fold tag case on input/);
   assert.ok(lines.includes(`note ${JSON.stringify(first)}: ${map.A1.labels[first]}`));
-  assert.ok(lines.includes('the note: the notes chosen, joined by "; ", or the Write-in text'));
+  assert.ok(lines.includes('the note: each note chosen on a line of its own, or the Write-in text, its lines kept'));
   assert.ok(lines.some(line => line.startsWith('send it: gate-revise ')));
 
   const single = atSpecGate(t, { risks: 1 });

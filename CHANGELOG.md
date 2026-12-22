@@ -8,6 +8,32 @@ in flight.
 
 ### What's new
 
+- **A change can carry answers to open choices.** When you send a step back and also choose a way for an
+  open question, the choice is recorded as your answer, the change sends the step back, and the step
+  that runs again reads your choice as settled. It asks again only when it changes the question.
+- **A change you ask for is read line by line.** Write one point per line. The step that runs again is
+  asked every line and replies to each: done, partly or not done, with the reason. In the terminal,
+  each suggestion you choose is a line of its own.
+- **The next checkpoint says what became of your change,** such as "You asked for 3 changes: 2 done, 1
+  not done", with the lines still open under it and all of them under More details. A line the step
+  did not answer says so. Nothing you wrote is dropped: a long note is kept whole, and the checkpoint
+  says how much it leaves out.
+- **Each way of an open choice says what it changes.** Every built-in step writes it, so you choose
+  between results and not between names. A choice recorded without it is still asked, and the run
+  prints one warning naming the ways.
+- **It is written down which open points need an answer.** An open point that names a choice and its
+  ways needs one; any other open point is a note, and nothing waits on it.
+- **For drivers: interface 3.15.** A gate request and its checkpoint may carry `asked`, a list of
+  `{line, text, result?, reason?}` in the order sent, with `result` one of `done`, `partly` and
+  `not_done`, and `asked_more`, how many lines past the limit are not listed. An answer's `note` takes
+  one point per line and no new key. `gate_answer.note_limits` gives the limits, 20 lines of 1000
+  characters; `state.summary_change` declares the step's replies, `change_replies`, with reasons of at
+  most 300 characters; `choices.open_note` says which open points need an answer. Keys added only.
+- **A choice you settle in the note of a change counts as your answer.** It is recorded with your name
+  and the time you sent the change, and is not asked again; a choice the note does not name stays
+  open. In Copilot's terminal such an answer no longer reads as the host's own pick.
+- **After you ask for a change, the run no longer names the next step.** The write that records your
+  answer says that the change comes first.
 - **Product design's first checkpoint asks only whether this is the right problem.** It offers "Yes,
   design for this problem", correcting the scope, revising the problem, or "Settle one small design
   question instead". Whether a feature specification is written is no longer asked: the problem step
@@ -438,6 +464,9 @@ in flight.
   at the next `## ` heading as well as the next `### ` one, so the boxes of a closing section, such as
   a standards checklist, no longer keep the last group unfinished, are not ticked with it, and do not
   stop a checkpoint from continuing by itself. A `## ` line inside a code block ends nothing.
+- **A checkbox written between two plan groups keeps the plan open.** One in a `## ` section of prose
+  between two groups belongs to neither, so finishing a group does not tick it, and the checkpoint
+  after implementation asks while it is open.
 
 ### Breaking changes
 

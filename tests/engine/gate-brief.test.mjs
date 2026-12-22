@@ -1456,7 +1456,7 @@ test('a revise\'s note under the rich profile is the question tool\'s arguments 
     NOTE_LINE.call,
     'note "section 2 contradicts the summary": Address this in the re-run: section 2 contradicts the summary',
     'note "the intro repeats the title": Address this in the re-run: the intro repeats the title',
-    'the note: the notes of the options chosen, joined by "; ", then any text typed; nothing chosen and nothing typed is no note',
+    'the note: the note of each option chosen on a line of its own, then any text typed, its lines kept; nothing chosen and nothing typed is no note',
     sendLine(run),
   ]);
 });

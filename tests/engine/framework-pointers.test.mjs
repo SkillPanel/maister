@@ -187,7 +187,7 @@ test('how a risk reads is one rule in the node summaries reference, and the cont
 test('the summary contract gives the opening block, the plain example and the marked choice', () => {
   const contract = stubText().slice(stubText().indexOf('\n## 7. Artifact Summary Contract\n'));
   assert.match(contract, /\[what the person gets, in one plain sentence; then up to 4 lines of conclusions\]\nLeft out: \[what is not covered; leave the line out when nothing is\]/);
-  assert.match(contract, /- Your choice: \[question\]\? → \[way\] — \[what it brings\] \| \[way\] — \[what it brings\]/);
+  assert.match(contract, /- Your choice: \[question\]\? → \[way\] — \[what it changes\] \| \[way\] — \[what it changes\]/);
   assert.ok(contract.includes('The first sentence of the TL;DR says what the person gets, in plain words that make sense alone'));
   assert.match(contract, /Plain: "A lent book can be marked as back, and is then yours again with no borrower\."/);
   assert.match(contract, /Not: "Add `returnBook\(list, id\)` beside `lendBook` in `src\/books\.mjs`\."/);

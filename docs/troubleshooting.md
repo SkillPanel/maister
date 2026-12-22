@@ -156,7 +156,7 @@ warning names each fault.
 
 **Fix.** Correct the document once, or send it once to the step that wrote it. Nothing waits on the
 fix and the run does not stop: the document is not checked again until it is written again, after a
-revise for example. A choice written as `Your choice: <question>? → <way> | <way>` is asked at the
+revise for example. A choice written as `Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>` is asked at the
 next checkpoint. To stop a workflow of your own from being checked, remove its `document_kinds`
 entry for that step.
 

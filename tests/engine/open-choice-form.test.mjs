@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { FIXTURES, freeze, readState, scratch, verb, write } from '../helpers.mjs';
+import { FIXTURES, ROOT, freeze, readState, scratch, verb, write } from '../helpers.mjs';
 import { choiceName, parseChoice, riskOf, riskText } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
 import { QUESTION_ID } from '../../plugins/maister/skills/workflow-engine/scripts/lib/question-set.mjs';
 
@@ -100,7 +100,7 @@ test('a malformed choice stays the open risk it was, with one exact note, and th
   for (const [item, reason] of cases) {
     const { notes, risks } = recorded(run, ['open: thin corpus', item]);
     assert.deepEqual(notes, [`note: node_summaries.draft.risks[1] is marked as your choice but ${reason}; it is kept as an open risk. `
-      + 'Write it as "Your choice: <question>? → <way> | <way>"']);
+      + 'Write it as "Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>"']);
     assert.deepEqual(risks, ['open: thin corpus', item]);
     assert.equal(riskOf(item).tag, 'open');
     assert.ok(!Object.hasOwn(riskOf(item), 'ways'));
@@ -265,4 +265,44 @@ test('a missing or unreadable document adds nothing and the write lands', t => {
   fs.mkdirSync(path.join(unreadable.dir, 'outputs/draft.md'), { recursive: true });
   assert.deepEqual(notesOf(complete(unreadable)), []);
   assert.equal(readState(unreadable).nodes?.draft?.status ?? readState(unreadable).workflow.nodes.draft.status, 'completed');
+});
+
+test('a way that does not say what it changes is warned of once, sent or lifted from a document, and the write lands with the key left out', t => {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  const bare = result => result.stderr.split('\n').filter(line => line.startsWith('warning: choice-way-bare:'));
+  const send = risks => write(run, { node_summaries: { draft: { summary: 'Drafted.', risks } } });
+  const form = `Your choice: ${QUESTION} → Yes — it waits for its return | No`;
+  const first = bare(send([form, 'open: thin corpus']));
+  assert.equal(first.length, 1);
+  assert.ok(first[0].startsWith(`warning: choice-way-bare:draft — the choice "${QUESTION}" does not say what "No" changes, so the person choosing sees only its name.`), first[0]);
+  assert.deepEqual(readState(run).node_summaries.draft.risks[0].ways, [{ id: 'way-1', way: 'Yes', brings: 'it waits for its return' }, { id: 'way-2', way: 'No' }]);
+  assert.deepEqual(bare(send([form])), [], 'said once');
+  assert.deepEqual(bare(send([`Your choice: ${QUESTION} → Yes — it waits for its return | No — the reader sees it is lent out`])), []);
+  assert.equal(readState(run).node_summaries.draft.risks[0].ways[1].brings, 'the reader sees it is lent out', 'the mended form takes its place');
+
+  const lifted = lifting(t, '# Draft\n\n## TL;DR\nYou get a queue.\n\n## Open Questions / Risks\n- Your choice: Who may remove a book? → Its owner | Anyone\n');
+  const result = complete(lifted);
+  assert.match(bare(result).join('\n'), /does not say what "Its owner" and "Anyone" change, so the person choosing sees only their names/);
+});
+
+test('every place that shows the marked form shows what each way changes', () => {
+  const files = [];
+  const walk = dir => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(file);
+      else if (/\.(md|mjs)$/.test(entry.name)) files.push(file);
+    }
+  };
+  for (const dir of ['plugins/maister', 'docs']) walk(path.join(ROOT, dir));
+  let shown = 0;
+  for (const file of files) {
+    for (const [form] of fs.readFileSync(file, 'utf8').replace(/\n \* /g, ' ').matchAll(/Your choice: [<[][^`"']*?\?\s*→[^`"']*/g)) {
+      const ways = form.slice(form.indexOf('→') + 1).split('|');
+      shown += 1;
+      assert.ok(ways.length >= 2 && ways.every(way => / — /.test(way)), `${path.relative(ROOT, file)}: ${form}`);
+    }
+  }
+  assert.ok(shown >= 10, `${shown} forms read`);
 });

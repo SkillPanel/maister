@@ -19,7 +19,7 @@
  * they read one document one way. A heading inside a code block is no heading.
  */
 
-import { choiceKey, choiceName, firstSentence, markedChoice, oneLine } from './items.mjs';
+import { CHOICE_FORM, choiceKey, choiceName, firstSentence, markedChoice, oneLine } from './items.mjs';
 import { readMarkdown } from './markdown.mjs';
 import { sameHeading, sectionsOf } from './page.mjs';
 
@@ -233,7 +233,7 @@ export function itemFaults(read, context = {}) {
     if (after !== '' && steps.some(step => [step.id, step.id.replace(/-/g, ' '), step.title].some(name => name && mentions(after, name)))) continue;
     const key = riskKey(risk);
     if (recorded.some(one => alike(one, key) || alike(one, riskKey(first))) || closed.some(one => alike(one, key))) continue;
-    faults.push(`"${first}" reads like a choice nobody has made; write it as "Your choice: <question>? → <way> | <way>", or say which later step settles it`);
+    faults.push(`"${first}" reads like a choice nobody has made; write it as "${CHOICE_FORM}", or say which later step settles it`);
   }
   return faults;
 }
