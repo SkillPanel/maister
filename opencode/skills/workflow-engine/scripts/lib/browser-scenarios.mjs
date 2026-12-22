@@ -21,7 +21,9 @@
  *   tree was recorded has only the reviews' to go by, and only after a fix:
  *   the tree before the first review brief built after the answer
  *   (`built_at`, `previous_snapshot`), which an edit between that review and
- *   the checks is missing from.
+ *   the checks is missing from. Sent back for the checks alone, such a run has
+ *   no point to compare with, and the list says the changes were not measured
+ *   (`UNMEASURED`): silence read as "no code changed".
  *
  * The set: every scenario that failed, was blocked, has no readable result, is
  * named in the note, or whose files changed. The whole set instead, always with
@@ -68,6 +70,9 @@ const BY_FIX = {
   untouched: 'the fix changed none of its files and ',
 };
 
+/** What the list says when the run holds no point to measure from; `printed` ends the list with it. */
+const UNMEASURED = 'Changes since the last browser checks were not measured: the code those checks ran on was not recorded, so files may have changed since.';
+
 export function browserScenarios({ state, node }) {
   let doc;
   let raw;
@@ -103,7 +108,7 @@ export function browserScenarios({ state, node }) {
   for (const each of namedIn(note, scenarios)) reasons.get(each).push('named in the note');
   if (asksForAll(note)) why.push('the note asks for all of them');
 
-  let change = null;
+  let change = { ok: false, unmeasured: UNMEASURED };
   if (measured) {
     change = { ...changedSince({ runDir, from: checks === null ? beforeFix(runDir, open.at) : ranOn(checks) }), words };
     if (!change.ok) why.push(words.unmeasured(change.error));
@@ -137,7 +142,7 @@ function printed(lines, change) {
   if (change?.ok) {
     out.push('', `${change.words.heading}: ${change.files.length ? filesText(change.files.map(each => each.path)) : 'no file'}`);
     if (change.aside?.length) out.push(`Set aside, as they draw no screen: ${filesText(change.aside)}`);
-  }
+  } else if (change?.unmeasured) out.push('', change.unmeasured);
   return { ok: true, text: `${out.join('\n')}\n`, errors: [], warnings: [] };
 }
 

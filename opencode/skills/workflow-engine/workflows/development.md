@@ -874,7 +874,10 @@ word for word as its `note`. Beside the inputs this section names, add nothing t
 prompt: no line on which scenarios to run, no reading of what the note means. A note
 that names no scenario needs no word from you; the list already answers it. The
 delegate writes its reports again in place. Say in the summary which scenarios ran
-again and why, what the note changed and which earlier failures now pass.
+again and why, what the note changed and which earlier failures now pass. Of the code
+since the last checks, say only what the list says: when it ends with "Changes since
+the last browser checks were not measured", the summary says so too, and it says that
+nothing changed only when the list reads "Changed since the last browser checks: no file".
 
 **Budget.** None: a browser session that cannot be established is reported as
 a finding rather than retried blindly.

@@ -526,6 +526,20 @@ const WORKFLOW_CONTEXT = {
 // ---------------------------------------------------------------------------
 
 /**
+ * What a write that landed warns of, one text each, as a verb that writes on
+ * the way to its own result prints it behind `warning: `: a file not written
+ * (`warnings`), then the codes about the write's own record (`writeWarnings`).
+ * Empty for a refusal, whose errors are the caller's to report.
+ */
+export function warningsOf(result) {
+  if (!result?.ok) return [];
+  return [
+    ...(result.warnings ?? []).map(({ file, code, message }) => `${file ?? 'dashboard-data.js'} was not written (${code}: ${message}); the state write is unaffected`),
+    ...(result.writeWarnings ?? []),
+  ];
+}
+
+/**
  * Apply `patch` to the state file at `state`.
  *
  * Returns `{ok, changed, errors, warnings, ignored, undeclared, writeWarnings, notes, asking?}`. On a refusal `changed` is empty and

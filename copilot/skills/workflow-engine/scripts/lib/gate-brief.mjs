@@ -189,6 +189,7 @@ import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope
 import { briefOfRun } from './brief.mjs';
 import { CHECKPOINT_KIND, CHECKPOINT_VERSION, OPTION_EFFECTS, REQUEST_ALIASES, canonicalKeys } from './interface-shapes.mjs';
 import { declaredIdOf, effectiveCeiling, loadPolicy, triageFor } from './policy.mjs';
+import { withoutClosingSections } from './group-id.mjs';
 import { planFileOf } from './plan-path.mjs';
 import { roleOf } from './step-role.mjs';
 import { HELD_APPROVAL, REVISION_CEILING, declaredQuestionIds, declaredReworkIds, frozenIds, gateHeldRevises, gateTriage, heldApprovalBlockers, heldApprovalLabel, heldApprovalOptions, isHeld, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
@@ -4022,7 +4023,7 @@ function picksUnrecorded(state, node, doc) {
  * What the run's implementation plan leaves undone, `{open, skipped,
  * unreadable}`: its steps still unticked, its steps marked skipped, and
  * whether the plan could not be read, which a gate continued by itself reads
- * as not done.
+ * as not done. The boxes of a closing `## ` section are no steps of the plan.
  */
 function planLeft(plan) {
   let text;
@@ -4031,7 +4032,7 @@ function planLeft(plan) {
   } catch {
     return { open: 0, skipped: 0, unreadable: true };
   }
-  const marks = [...text.matchAll(CHECKBOX)].map(match => match[1]);
+  const marks = [...withoutClosingSections(text).matchAll(CHECKBOX)].map(match => match[1]);
   return { open: marks.filter(mark => mark === ' ').length, skipped: marks.filter(mark => mark === '~').length, unreadable: false };
 }
 

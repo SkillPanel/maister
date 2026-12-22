@@ -25,7 +25,7 @@ import path from 'node:path';
 import { parse, isPlainObject } from './state-read.mjs';
 import { dueNext, reread, skipWalk } from './gate-brief.mjs';
 import { frozenIds } from './question-triage.mjs';
-import { answeredNext, stopAnswered, writeState } from './state.mjs';
+import { answeredNext, stopAnswered, warningsOf, writeState } from './state.mjs';
 import { openRevision } from './revise.mjs';
 import { configContinue, nodeBrief } from './node-brief.mjs';
 
@@ -178,11 +178,5 @@ function todaysNext(read, runDir) {
   }
 }
 
-/** A skip write's own warnings, as whole `warning:` lines: a projection not written, a rule's warning code. */
-function writeWarnings(result) {
-  if (!result?.ok) return [];
-  return [
-    ...(result.warnings || []).map(warning => `warning: ${warning.file ?? 'dashboard-data.js'} was not written (${warning.code}: ${warning.message}); the state write is unaffected`),
-    ...(result.writeWarnings || []).map(code => `warning: ${code}`),
-  ];
-}
+/** A skip write's own warnings, as whole `warning:` lines. */
+const writeWarnings = result => warningsOf(result).map(text => `warning: ${text}`);

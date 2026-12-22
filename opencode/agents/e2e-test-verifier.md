@@ -95,8 +95,8 @@ Prove the implementation works from the user's perspective: turn the spec's user
 #### Re-running the checks
 
 With a `rerun_set`, an earlier run's report is usually at the save location: read it first. The
-engine worked the set out from that report, the person's note and the files changed since, so it is
-settled, and you neither widen nor narrow it:
+engine worked the set out from that report, the person's note and, when it could measure them, the
+files changed since, so it is settled, and you neither widen nor narrow it:
 
 - it lists scenarios: re-run exactly those, by their numbers;
 - it says the whole set: re-run every scenario, and give its reason in §8.
@@ -112,7 +112,10 @@ one back.
 A scenario not re-run keeps its earlier block in §4, with one line under its heading:
 `**Re-run**: not re-run — <why>`, the reason the list gives. §3 counts the whole set, the carried
 results by their earlier status, so its arithmetic still holds; §8 lists the scenarios that ran
-again, each with its reason, and those carried. Nothing is left out silently.
+again, each with its reason, and those carried. Nothing is left out silently. When the list ends by
+saying that the changes since the last checks were not measured, §8 repeats that sentence, and the
+report never says that the code is unchanged: a carried result is the earlier one, not proof that
+its screen still works.
 
 ---
 

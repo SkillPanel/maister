@@ -49,7 +49,7 @@ import * as items from './items.mjs';
 import { isChoicesAnswer, runChoices } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { HELD_APPROVAL, approvalKey, approvalsOf, frozenIds } from './question-triage.mjs';
-import { GROUP_HEADING, duplicateGroups, groupAlternation, groupIdsIn, groupKey, groupValue } from './group-id.mjs';
+import { GROUP_HEADING, duplicateGroups, groupAlternation, groupIdsIn, groupKey, groupValue, sectionBoundaries } from './group-id.mjs';
 import { planGroupsOf, plannedWaves } from './planned-waves.mjs';
 import { roleOf } from './step-role.mjs';
 
@@ -808,17 +808,6 @@ function nodeOfRole(definitionDoc, role) {
 export { GROUP_HEADING };
 
 /**
- * Any `### ` heading, which is where a group's section ends.
- *
- * A group runs from its own heading to the next one of these or to EOF, so the
- * `### Checks` and `### Acceptance Criteria` headings real plans carry inside a
- * group close that group's section as surely as the next group's heading does.
- * That is deliberate: those sections hold numbered lists and bullets, not step
- * checkboxes, and counting them as steps would make every group unfinished.
- */
-export const SECTION_HEADING = /^### /gm;
-
-/**
  * One step checkbox and its mark.
  *
  * Matches `- [ ] 6.1 Implement …`, `  - [x] 6.2 …` and `  - [~] 6.3 SKIPPED: …`
@@ -925,9 +914,9 @@ export function deriveProgress(planText, logText, options = {}) {
   if (duplicateGroups(ids).length) return null;
   const group = groupAlternation(ids);
 
-  // Every `### ` in the file, so a section's end is a lookup rather than a
-  // second scan per group.
-  const boundaries = [...plan.matchAll(SECTION_HEADING)].map(match => match.index);
+  // Every place a section can end, so its end is a lookup rather than a second
+  // scan per group.
+  const boundaries = sectionBoundaries(plan);
 
   let done = 0;
   const finished = new Map();

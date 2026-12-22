@@ -115,7 +115,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { isPlainObject, parse } from './state-read.mjs';
-import { assertRequirementResults, isSuiteRule, projectRootOf, writeState } from './state.mjs';
+import { assertRequirementResults, isSuiteRule, projectRootOf, warningsOf, writeState } from './state.mjs';
 import { findRepo, parseHunks, patch } from './git-tree.mjs';
 import { readMarkdown } from './markdown.mjs';
 import { MERGED_FILE, VERIFICATION, briefCycles, objectsOf, projectRootOfTask, readJson, writeJson } from './review-brief.mjs';
@@ -467,7 +467,9 @@ export function suiteRuleOf(tests) {
  * and the cycle's `suite_run` and `suite_rule` beside it. The writer merges
  * `verification_context` key by key, so the cycle's other keys —
  * `last_status`, `reviews`, `fixes_applied` — are left as they are. A refusal
- * is a warning, never the merge's failure.
+ * is a warning, never the merge's failure. What the writer warns of on a write
+ * that landed is the merge's warning too: a run with no step that verifies has
+ * its requirement results left out of the state, and says so only there.
  */
 function recordIssues(state, issuesFound, suiteRun, suiteRule, requirements, number, warnings) {
   let result;
@@ -481,6 +483,7 @@ function recordIssues(state, issuesFound, suiteRun, suiteRule, requirements, num
     warnings.push(`findings-merge-state-unwritten: ${result.errors.map(error => error.code).join(', ')}; `
       + `cycle ${number}'s issues_found, suite_run and suite_rule are not in the state, so the cycle record write carries them`);
   }
+  warnings.push(...warningsOf(result));
 }
 
 function runDirOf({ state, taskPath }) {

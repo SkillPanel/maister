@@ -40,6 +40,55 @@ export const GROUP_ID_RULE = 'each id letters, digits, dots and hyphens, startin
  */
 export const GROUP_HEADING = new RegExp(`^### Task Group (${GROUP_ID_PATTERN}):`, 'gm');
 
+/** Any `### ` heading, in a code fence or not. */
+const SECTION_HEADING = /^### /gm;
+
+/** Where each `## ` heading outside a code fence starts, in order. */
+function topHeadings(text) {
+  const found = [];
+  let fence = null;
+  let at = 0;
+  for (const line of text.split('\n')) {
+    const mark = /^\s*(`{3,}|~{3,})(.*)$/.exec(line.trimEnd());
+    if (fence !== null) {
+      if (mark && mark[1][0] === fence[0] && mark[1].length >= fence.length && mark[2] === '') fence = null;
+    } else if (mark && !(mark[1][0] === '`' && mark[2].includes('`'))) fence = mark[1];
+    else if (line.startsWith('## ')) found.push(at);
+    at += line.length + 1;
+  }
+  return found;
+}
+
+/**
+ * Where a group's section can end: the start of each `### ` heading and of each
+ * `## ` heading outside a code fence, in order.
+ *
+ * A group runs from its own heading to the next of these or to EOF. The
+ * `### Checks` and `### Acceptance Criteria` headings real plans carry inside a
+ * group close it as surely as the next group's heading does, and so does a
+ * closing `## ` section, such as a standards checklist, whose boxes are no steps
+ * of the last group. A `## ` line inside a fence is a sample, and ending there
+ * would drop the steps after it and read the group as done too early. A `### `
+ * line ends one inside a fence too, as it always has: no plan in flight may
+ * have a finished group turn unfinished over a sample.
+ */
+export function sectionBoundaries(text) {
+  return [...[...text.matchAll(SECTION_HEADING)].map(match => match.index), ...topHeadings(text)].sort((a, b) => a - b);
+}
+
+/**
+ * The plan's text without its `## ` sections that hold no group, whose boxes no
+ * finished group ticks; the whole text of a plan with no group heading.
+ */
+export function withoutClosingSections(text) {
+  const groups = [...text.matchAll(GROUP_HEADING)].map(match => match.index);
+  if (groups.length === 0) return text;
+  const starts = topHeadings(text);
+  const kept = starts.map((start, index) => [start, starts[index + 1] ?? text.length])
+    .filter(([start, end]) => groups.some(group => group > start && group < end));
+  return [[0, starts[0] ?? text.length], ...kept].map(([start, end]) => text.slice(start, end)).join('');
+}
+
 const WHOLE = /^\d+$/;
 
 /** The id groups are compared by: a whole number by value, any other id as written. */
