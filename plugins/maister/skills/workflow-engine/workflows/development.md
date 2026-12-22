@@ -630,7 +630,9 @@ continuing on a red suite.
 **Does.** Re-run the test `tdd-red` wrote and **confirm that it now passes**.
 Record the test file, the command and the passing output in
 `implementation/tdd-green-gate.md`, beside the failing output `tdd-red`
-recorded, so the two read as one piece of evidence.
+recorded, so the two read as one piece of evidence. When `tdd-red` recorded no
+failing test, run the test or the check the plan names for that fault, and
+record it, why there was no failing test, and its result in the same file.
 
 > **SELF-CHECK**: is this the same test, run the same way, as `tdd-red`
 > recorded? A different test passing proves nothing about the defect.
@@ -638,8 +640,9 @@ recorded, so the two read as one piece of evidence.
 **Summary.** The passing test has no approval of its own: its summary is part
 of the stretch `verification-approval` closes. The `headline` carries the
 red-to-green evidence ("The failing test for the empty-tag crash now passes:
-red before the fix, green after it"). In `summary`, the test, the command and
-the pair of outcomes. In `risks`, any other test the change turned red, or a
+red before the fix, green after it"), or, with no failing test recorded, what
+was checked instead and its result. In `summary`, the test or the check, the
+command and the outcomes. In `risks`, any other test the change turned red, or a
 doubt that the passing run exercises the defect, as `open`, its `change` the
 return to the implementation that would settle it.
 
