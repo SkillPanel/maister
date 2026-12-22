@@ -219,7 +219,7 @@ test('regeneration alone picks up a verb\'s new flag and a new state key, and st
 
 test('a removed verb steps the major version; a removed state key is refused until the state schema version moves', t => {
   const root = treeCopy(t);
-  edit(engineFile(root, 'workflow.mjs'), "  'sync-plan': { module: 'plan-sync.mjs', flags: ['plan'] },\n", '');
+  edit(engineFile(root, 'workflow.mjs'), "  'sync-plan': { module: 'plan-sync.mjs', flags: ['plan', 'state'] },\n", '');
   edit(engineFile(root, 'workflow.mjs'), "  'sync-plan': runSyncPlan,\n", '');
   assert.equal(run(GENERATOR, ['--root', root]).code, 0);
   const [major] = INTERFACE.interface_version.split('.').map(Number);
@@ -628,8 +628,17 @@ test('the file declares an html sketch\'s version stylesheet and its transient d
   assert.deepEqual(studio.layout.versions.transient, LAYOUT.versions.transient, 'published from the layout the scripts use');
 });
 
-test('the file is at interface version 3.13, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold, and the requirement results of a verification with their refusal, and a workflow\'s stages with the freeze\'s stage refusals, and the requirements a later step checked, and the line an option\'s gallery card shows, and the context keys with the brief entry keys, and the open choices of a checkpoint with the opening check, and the gate-answer verb with its refusal, and a summary\'s outcome title, and the option outcomes, the opening checkpoint\'s headline and reason, and the checkpoint subjects a definition\'s display block gives, and the files a gate request carries after its review list, and the refusal of a question\'s triage that is not an object', () => {
-  assert.equal(INTERFACE.interface_version, '3.13');
+test('the file is at interface version 3.14, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold, and the requirement results of a verification with their refusal, and a workflow\'s stages with the freeze\'s stage refusals, and the requirements a later step checked, and the line an option\'s gallery card shows, and the context keys with the brief entry keys, and the open choices of a checkpoint with the opening check, and the gate-answer verb with its refusal, and a summary\'s outcome title, and the option outcomes, the opening checkpoint\'s headline and reason, and the checkpoint subjects a definition\'s display block gives, and the files a gate request carries after its review list, and the refusal of a question\'s triage that is not an object, and where a run\'s plan is and what an implementation step\'s next move carries', () => {
+  assert.equal(INTERFACE.interface_version, '3.14');
+  assert.deepEqual(INTERFACE.state.implementation_plan, { option: 'plan_path', default: 'implementation/implementation-plan.md' }, 'a run may record a plan of its own');
+  for (const verb of ['group-done', 'sync-plan', 'wave-start']) assert.ok(INTERFACE.engine.verbs[verb].flags.includes('state'), `${verb} takes the run of a plan elsewhere`);
+  assert.deepEqual(INTERFACE.engine.runner_step, {
+    plan: { type: 'string', required: false },
+    closing_suite: {
+      type: 'object', required: false,
+      keys: { run: { type: 'boolean', required: true, values: [false] }, by: { type: 'string', required: true }, reason: { type: 'string', required: true } },
+    },
+  }, 'the two facts an implementation step may carry');
   for (const verb of ['gate-brief', 'gate-request', 'write-state']) {
     assert.ok(INTERFACE.engine.verbs[verb].refusals.includes('question-triage-invalid'), `${verb} refuses a question whose triage is not an object with a class`);
   }

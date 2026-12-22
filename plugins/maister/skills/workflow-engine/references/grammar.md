@@ -737,6 +737,12 @@ longer text becomes text, and a null there becomes empty. **Do not interpolate a
 node may have left null** into a node that still runs — have that node's prose read the value
 from state instead, where its absence is visible.
 
+**The plan executor's `plan` input.** A step that runs `skill:implementation-plan-executor` may
+name its plan in `with: {plan: …}`: an artifact reference, an input, or a path from the project
+root. The brief that starts the step records it, and the waves, the dashboard's progress and the
+review brief read that file; left out or null, they read `implementation/implementation-plan.md`.
+The work log and the group reports stay in the run's `implementation/`.
+
 **The sub-run join.** A `workflow:` node's own `with:` is interpolated first, and the result is
 what the child freezes as its inputs (W2, `references/sub-runs.md` § *Walk one*). Once the parent has adopted
 the child's outcome (W4), `${<node>.values.<key>}` is the value W4 copied onto the node, and

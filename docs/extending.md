@@ -428,6 +428,16 @@ target: one file stays correct under every variant of the plugin. Your own skill
 the host's rules for what they may do — a project-local agent has the tools its frontmatter grants,
 and a skill runs in the main session with everything that implies.
 
+**Running a plan of your own.** A step on `skill:implementation-plan-executor` builds the plan its
+`plan` input names: a file an earlier step wrote (`plan: "${plan.artifacts.plan}"`), an input, or a
+path from the project root. Without one it builds `implementation/implementation-plan.md` in the
+run's folder. The step's checkboxes are ticked in your file; its work log stays in the run's folder.
+
+**One full test run instead of two.** The step ends with the full test suite. When a step on
+`skill:implementation-verifier` comes straight after it, with no checkpoint between and no `when:`,
+that step runs the suite on the same code, so the closing run is left out and the work log says
+why. In every other case it runs. A project rule that narrows what runs locally keeps it too.
+
 ## Overlays and eject over the built-ins
 
 A workflow is resolved by name, first hit winning: an **eject** at
