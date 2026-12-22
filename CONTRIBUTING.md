@@ -19,7 +19,9 @@ author to date.
    Antigravity CLI variant lint (`tests/agy-variant-lint.mjs`) holds what only that build must
    hold: its root manifest and four hooks, the skill size cap and the `agy` passages.
 4. `make test` — run the engine verb suite (`tests/`). It builds its own copy of each variant
-   first. Needs Node 20 or newer and nothing installed.
+   first. Needs Node 20 or newer and nothing installed. `make test PART=2/4` runs the second of
+   four parts, each test file in exactly one of them (not on Node 20.0 or 20.2, which cannot
+   split).
 5. `make test-mod` — when you change `hooks/display.mjs` or its contract in `types/`: the
    Claude Code CLI validates the plugin and runs the hooks module's tests (`tests/mod/`).
    Skipped where the `claude` CLI is not installed.
@@ -55,6 +57,20 @@ should arrive with a test here that fails without it.
 To measure what a workflow run costs in model turns, tokens and time per step, use
 `tools/engine-turns.mjs` on the transcripts a run leaves: `tools/engine-turns.md` says how, and
 `tests/benchmark/` holds the story it is meant to run.
+
+## What CI runs
+
+`.github/workflows/test.yml` runs on each pull request and on a push to `master`, `beta` or
+`release/**`. The build, `make validate`, the clean-tree check and the shell smokes run once; the
+engine suite runs in parallel parts, 4 on Linux and 6 on Windows, and a failing part never stops
+the others. `all-passed` fails unless every one of those jobs and parts passed, so it is the check
+to read. Only a push to `master` or `beta` goes on to the notification and the publish.
+
+To change the number of parts, edit the `part` list of the `test` or `windows` job: the total is
+the list's length. `tests/engine/ci-parts.test.mjs` fails on a list with a gap.
+
+A test file's tests run one after another, so one slow file sets the least time its part can take.
+Split a slow test into several files, as `tests/engine/same-questions-*.test.mjs` are.
 
 ## Scope
 

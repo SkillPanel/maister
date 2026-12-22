@@ -1,6 +1,7 @@
 # Engine verb tests
 
 `make test` builds the Copilot CLI variant, then runs `node --test tests/engine/*.test.mjs` — Node 20 or newer, nothing installed.
+`make test PART=2/4` runs one part, as CI does; `ci-parts.test.mjs` holds the workflow to running every part.
 
 Each test drives `plugins/maister/skills/workflow-engine/scripts/workflow.mjs` the way a workflow
 driver does: one verb per child process, the patch or request as JSON on stdin (`patch-file.test.mjs`
@@ -53,6 +54,10 @@ control characters through `write-state`, and reads them back with the engine's 
   Its `analysis/decision-areas.json` is stamped with the SHA-256 of `analysis/alternatives.md`, so an
   edit to that file re-stamps it. Its `analysis/mockups/` holds the final screens' flat pages, empty,
   and `versions/index.json`, without the version folders.
+- `same-questions.mjs` — not a test: what every built-in asks under each driver, held to
+  `fixtures/asked-questions.json` and `fixtures/asked-questions-text.json`. One file per built-in,
+  `same-questions-<built-in>.test.mjs`, runs it, one test per driver; `same-questions.test.mjs` fails
+  when a built-in or a driver has none, and rewrites both snapshots under `SNAPSHOT_QUESTIONS=1`.
 - `fixtures/gates/` — answered request documents a test copies over the pending one. `question-set.request.yml`
   is a `kind: question` request as `gate-brief --request` builds it from a three-question set (a
   single choice, one with nothing recommended, a multi-select), with the fields the request writer
