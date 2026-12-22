@@ -1561,6 +1561,16 @@
           "area-brief-unknown-node"
         ]
       },
+      "browser-scenarios": {
+        "flags": [
+          "node",
+          "state"
+        ],
+        "refusals": [
+          "browser-scenarios-node-unknown",
+          "browser-scenarios-state-unreadable"
+        ]
+      },
       "diagram": {
         "flags": [
           "definition",

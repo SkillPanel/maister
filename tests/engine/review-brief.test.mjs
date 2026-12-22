@@ -445,7 +445,7 @@ test('review-brief: with no move, cycle 2 has no base_moved_from, keeps its fix 
   assert.equal(code, 0, stderr);
   assert.ok(!Object.hasOwn(json, 'base_moved_from'));
   assert.deepEqual(json.fix.files, ['src/app.mjs']);
-  assert.deepEqual(Object.keys(json), ['cycle', 'mode', 'base', 'snapshot', 'previous_snapshot', 'contract', 'changed', 'diffstat', 'excluded', 'fix', 'recheck', 'documents', 'plan', 'tests', 'checks', 'profile']);
+  assert.deepEqual(Object.keys(json), ['cycle', 'built_at', 'mode', 'base', 'snapshot', 'previous_snapshot', 'contract', 'changed', 'diffstat', 'excluded', 'fix', 'recheck', 'documents', 'plan', 'tests', 'checks', 'profile']);
 });
 
 test('review-brief: a run the project\'s rule scoped carries its rule, and the runner\'s result wins over a skip', t => {

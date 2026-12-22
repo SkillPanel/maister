@@ -230,6 +230,10 @@
                   `recheck_widened` and a `warning: review-brief-recheck-widened`;
                   a part it cannot fill is a
  *                  `warning:` line — writes only under the run's verification/
+ *   browser-scenarios --state, --node                    the browser scenarios
+ *                  a re-run runs again and why, from the last browser
+ *                  report, the note that sent the run back and the files a
+ *                  fix changed since — read-only
  *   findings-merge --state, or --task-path; optional --cycle  JSON on stdout
  *                  (the cycle's reviewer findings merged into findings.json,
  *                  its counts, the issues_found projection, suite_run and
@@ -478,6 +482,9 @@ const VERBS = {
   // base commit a run frozen before it was recorded lacks. The re-check pair
   // and `--refresh` are the cycle's other two moments.
   'review-brief': { module: 'review-brief.mjs', flags: ['state', 'task-path', 'base', 'cycle', 'recheck', 'fixed-issues', 'fix-scope', 'refresh'] },
+  // Which browser scenarios a re-run runs again. The note and the changed files
+  // are read from the run, never taken as flags: a caller has nothing to decide.
+  'browser-scenarios': { module: 'browser-scenarios.mjs', flags: ['state', 'node'] },
   // The cycle's reviewer findings merged into the run's one numbered list.
   'findings-merge': { module: 'findings-merge.mjs', flags: ['state', 'task-path', 'cycle'] },
   // The project profile `init` detected, written into the project's
@@ -542,6 +549,7 @@ const USAGE = {
   'draw-pages': '[--state=<orchestrator-state.yml>] [--file=<markdown document or explainer page>], at least one of them',
   'dispatch-model': `--agent=<name>[,<name>…] --host=<${hostsText()}> [--state=<orchestrator-state.yml> [--node=<node>]] [--tier=<light, standard or deep>]`,
   'review-brief': '(--state=<orchestrator-state.yml> | --task-path=<task directory> --base=<commit>) [--base=<commit>] [--cycle=<cycle number>] [--recheck=<tests-only or reviews> --fixed-issues=<id>[,<id>…] [--fix-scope=<path>[,<path>…]] | --recheck=fix --fix-scope=<path>[,<path>…] [--fixed-issues=<id>[,<id>…]] | --refresh]',
+  'browser-scenarios': '--state=<orchestrator-state.yml> --node=<the browser checks\' node>',
   'findings-merge': '(--state=<orchestrator-state.yml> | --task-path=<task directory>) [--cycle=<cycle number>]',
   'project-profile': '[--patch-file=.maister/.project-profile.json | the profile as JSON on stdin] [--fill]',
   'runner-result': '--state=<orchestrator-state.yml> --node=<node the runner ran for> [--runner=<verification or implementation>] [--patch-file=<result file> | the result as JSON on stdin]',
@@ -1823,7 +1831,16 @@ async function runNodeBrief(flags) {
   return reportContext(render({ state: flags.state, node: flags.node, rules: rulesOf('nodeBrief') }));
 }
 
-/** The shared report of the three context verbs. */
+/** `browser-scenarios` prints the list a delegate's prompt carries as it stands, like the context verbs. */
+async function runBrowserScenarios(flags) {
+  if (!flags.state) throw new UsageError('browser-scenarios needs --state');
+  if (!flags.node) throw new UsageError('browser-scenarios needs --node, the browser checks\' node');
+  const module = await loadModule(VERBS['browser-scenarios'].module);
+  const list = entryOf(module, 'browserScenarios', VERBS['browser-scenarios'].module);
+  return reportContext(list({ state: flags.state, node: flags.node }));
+}
+
+/** The shared report of the context verbs and `browser-scenarios`. */
 function reportContext(result) {
   if (!result.ok) {
     for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
@@ -2939,6 +2956,7 @@ const RUNNERS = {
   'draw-pages': runDrawPages,
   'dispatch-model': runDispatchModel,
   'review-brief': runReviewBrief,
+  'browser-scenarios': runBrowserScenarios,
   'findings-merge': runFindingsMerge,
   'project-profile': runProjectProfile,
   'runner-result': runRunnerResult,
