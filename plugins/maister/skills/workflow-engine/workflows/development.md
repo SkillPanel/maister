@@ -539,7 +539,8 @@ fix pass that fails leaves its findings open for the specification approval.
 
 **Does.** The planner reads the specification and the audit's findings: hand
 it `verification/spec-audit.md` when it exists (a project's overlay may disable
-the audit). When a design index exists, it must enumerate every screen and
+the audit), and `implementation/tdd-red-gate.md` when it exists: the failing test
+it records is the case of the group that fixes the defect. When a design index exists, it must enumerate every screen and
 component in it, map each task group to the ones it implements through the
 visual-reference field, and produce `implementation/visual-coverage.md` proving
 every screen is covered by at least one group. When no design index exists,
@@ -576,8 +577,8 @@ waves; it defaults to parallel.
 **The waves run in the executor's hand-off**: it hands them to the
 implementation runner when the run records `nested` delegation, and runs them
 here otherwise. Either way this node asks only the decisions the waves hand
-back — a group that failed after its escalation, a skipped test step, a wave
-past the model budget — and its summary comes from the summary the hand-off
+back — a group that failed after its escalation, a planned case left untested, a
+wave past the model budget — and its summary comes from the summary the hand-off
 returns. A summary whose `stopped` is set is a stop: record it as one.
 
 **After the skill returns**, run the engine's `sync-plan` verb once,
