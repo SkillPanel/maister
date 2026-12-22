@@ -29,9 +29,19 @@ in flight.
   one point per line and no new key. `gate_answer.note_limits` gives the limits, 20 lines of 1000
   characters; `state.summary_change` declares the step's replies, `change_replies`, with reasons of at
   most 300 characters; `choices.open_note` says which open points need an answer. Keys added only.
-- **A choice you settle in the note of a change counts as your answer.** It is recorded with your name
-  and the time you sent the change, and is not asked again; a choice the note does not name stays
-  open. In Copilot's terminal such an answer no longer reads as the host's own pick.
+- **A choice you settle in the note of a change counts as your answer.** The step that runs again gets
+  the record ready to send for each choice still open, with your name and the time you sent the change,
+  and fills in only your words. A choice recorded so is not asked again; one the note does not name
+  stays open. When the recorded words are not in your note, the run prints a warning to check them. In
+  Copilot's terminal such an answer no longer reads as the host's own pick.
+- **An answer is never taken off you without a word.** When a step sends an answer as yours and nothing
+  shows you gave it, the run still records it as its own, or as the host's, and now prints a warning:
+  which question, on which step, and what is missing. For a choice settled in a change's note the warning
+  holds the corrected record.
+- **An open choice is not lost when a step runs again.** A choice you have not answered stays open when
+  the step leaves it out of its open items, also when it took the line out of its document, and a
+  warning names it. A step closes one that no longer matters by listing it as work for later or as an
+  accepted trade-off.
 - **After you ask for a change, the run no longer names the next step.** The write that records your
   answer says that the change comes first.
 - **Product design's first checkpoint asks only whether this is the right problem.** It offers "Yes,

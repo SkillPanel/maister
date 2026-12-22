@@ -5,6 +5,7 @@ import path from 'node:path';
 
 import { FIXTURES, ROOT, freeze, readState, scratch, verb, write } from '../helpers.mjs';
 import { choiceName, parseChoice, riskOf, riskText } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
+import { runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 import { QUESTION_ID } from '../../plugins/maister/skills/workflow-engine/scripts/lib/question-set.mjs';
 
 // A product choice a document leaves open has one marked form,
@@ -244,17 +245,84 @@ test('a later write keeps a lifted choice, and a mend write that leaves it out s
   assert.equal(mend.notes.length, 1);
 });
 
-test('a step that runs again and closes without the choice in its document or list drops it', t => {
-  const run = lifting(t);
-  complete(run);
+/** `run` closed, reviewed and sent back, its draft's document rewritten to `text` when given. */
+function again(run, text, summary, review = { summary: 'Reviewed.' }) {
+  assert.equal(complete(run, summary).code, 0);
   write(run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
-  write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.' } } });
+  write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review } });
   const revised = verb(['gate-revise', `--state=${run.state}`, '--node=review-approval', '--option=send-back'], { note: 'Tighten the intro' });
   assert.equal(revised.code, 0, revised.stderr);
-  fs.writeFileSync(path.join(run.dir, 'outputs/draft.md'), '# Draft\n\n## TL;DR\nYou get a queue.\n');
-  const result = write(run, { nodes: { draft: { status: 'completed', values: { needs_figures: false } } }, node_summaries: { draft: { summary: 'Again.', risks: ['open: x'] } } });
+  if (text !== undefined) fs.writeFileSync(path.join(run.dir, 'outputs/draft.md'), text);
+  return run;
+}
+
+const UNMARKED = '# Draft\n\n## TL;DR\nYou get a queue.\n';
+const leftOutOf = result => result.stderr.split('\n').filter(line => line.startsWith('warning: choice-left-out:'));
+const draftRisks = run => readState(run).node_summaries.draft.risks;
+
+test('a step that runs again and closes without the choice in its document or list keeps it, with a warning that names it', t => {
+  const run = again(lifting(t), UNMARKED);
+  const result = complete(run, { summary: 'Again.', risks: ['open: x'] });
   assert.deepEqual(notesOf(result), []);
-  assert.deepEqual(readState(run).node_summaries.draft.risks, ['open: x']);
+  assert.deepEqual(draftRisks(run), ['open: x', STORED]);
+  const [warning, ...more] = leftOutOf(result);
+  assert.deepEqual(more, []);
+  assert.ok(warning.startsWith(`warning: choice-left-out:draft — node_summaries.draft.risks leaves out the choice "${QUESTION}", which nobody has answered, so it is kept and still asked. `), warning);
+  assert.ok(warning.includes(`question_id: ${NAME}`) && warning.includes(`choice: ${NAME}`), warning);
+
+  // The item the warning prints closes it, and nothing brings it back.
+  const closed = complete(run, { summary: 'Again.', risks: [JSON.parse(/\{.*\}/.exec(warning)[0])] });
+  assert.deepEqual([closed.code, leftOutOf(closed)], [0, []]);
+  assert.deepEqual(runChoices(readState(run)), []);
+});
+
+test('a typed choice on a step with no document is kept the same way, and `resolved` never closes it', t => {
+  const run = again(started(t), undefined, { summary: 'S.', risks: [FORM] });
+  const result = complete(run, { summary: 'Again.', risks: ['open: x'] });
+  assert.equal(leftOutOf(result).length, 1);
+  assert.deepEqual(draftRisks(run), ['open: x', STORED]);
+  complete(run, { summary: 'Again.', risks: [{ risk: QUESTION, tag: 'resolved' }] });
+  assert.deepEqual(draftRisks(run), [STORED]);
+});
+
+test('a choice reworded under its name replaces the old words, and one reworded without it leaves both, warned of', t => {
+  const words = 'May someone queue a book that is out?';
+  const named = again(started(t), undefined, { summary: 'S.', risks: [FORM] });
+  const quiet = complete(named, { summary: 'Again.', risks: [{ risk: words, tag: 'open', ways: WAYS, choice: NAME }] });
+  assert.deepEqual(leftOutOf(quiet), []);
+  assert.deepEqual(draftRisks(named).map(each => [each.risk, each.choice]), [[words, NAME]]);
+
+  const bare = again(started(t), undefined, { summary: 'S.', risks: [FORM] });
+  const warned = complete(bare, { summary: 'Again.', risks: [{ risk: words, tag: 'open', ways: WAYS }] });
+  assert.equal(leftOutOf(warned).length, 1);
+  assert.deepEqual(draftRisks(bare).map(each => each.risk), [words, QUESTION]);
+});
+
+test('an answer in the same write is no choice left out, and a choice answered before may leave the list', t => {
+  const run = again(started(t), undefined, { summary: 'S.', risks: [FORM] });
+  const answered = complete(run, { summary: 'Again.', risks: [], decisions: [{ by: 'operator', question_id: NAME, question: QUESTION, answer: 'No' }] });
+  assert.deepEqual(leftOutOf(answered), []);
+  assert.deepEqual(draftRisks(run).map(each => [each.tag, each.answer]), [['resolved', 'No']]);
+
+  const settled = again(started(t), undefined, { summary: 'S.', risks: [FORM], decisions: [{ by: 'operator', question_id: NAME, question: QUESTION, answer: 'No' }] });
+  const result = complete(settled, { summary: 'Again.', risks: ['open: x'] });
+  assert.deepEqual([leftOutOf(result), notesOf(result)], [[], []]);
+  assert.deepEqual(draftRisks(settled), ['open: x']);
+  assert.equal(readState(settled).node_summaries.draft.decisions[0].answer, 'No', 'the answer stands');
+});
+
+test('each step holding the choice keeps its own copy, warned of as it closes', t => {
+  const run = again(started(t), undefined, { summary: 'S.', risks: [FORM] }, { summary: 'Reviewed.', risks: [FORM] });
+  assert.equal(leftOutOf(complete(run, { summary: 'Again.', risks: [] })).length, 1);
+  const review = write(run, { nodes: { figures: { status: 'skipped' }, review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.', risks: [] } } });
+  assert.match(leftOutOf(review)[0], /^warning: choice-left-out:review /);
+  assert.deepEqual(runChoices(readState(run)).map(each => [each.choice, each.state, each.nodes]), [[NAME, 'unanswered', ['draft', 'review']]]);
+
+  // A step the change resets keeps its summary, and one that sends no risks touches none.
+  const untouched = again(started(t), undefined, { summary: 'S.', risks: [FORM] });
+  assert.deepEqual(draftRisks(untouched), [STORED]);
+  assert.deepEqual(leftOutOf(complete(untouched, { summary: 'Again.' })), []);
+  assert.deepEqual(draftRisks(untouched), [STORED]);
 });
 
 test('a missing or unreadable document adds nothing and the write lands', t => {

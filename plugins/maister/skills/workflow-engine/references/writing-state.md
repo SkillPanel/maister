@@ -147,8 +147,18 @@ never refusals — the write lands and the exit code does not move:
   otherwise leave it open.
 - **`choice-way-bare:<node>`** — an open choice has a way that does not say what it changes, so the
   person would choose between bare names. Write it in the document and send `risks` again.
+- **`choice-left-out:<node>`** — a step that ran again closed with `risks` that leave out a choice nobody
+  answered. It was kept and is still asked. The line says how to answer it, reword it, or close one
+  that no longer matters (`references/node-summaries.md` § *Open product choices*).
 - **`choice-already-picked`** — an answer taken from a change's note was left out: the person picked an
   answer to that choice beside the change, and the pick stands. Nothing to do.
+- **`answer-not-the-persons:<node>`** — an answer was sent as a person's with nothing to show that a
+  person gave it, so it is recorded as the run's own, or the host's. The line says what is missing or differs. For a choice
+  settled in a change's note it prints the record to send, which then counts as the person's. For
+  any other question, ask it, or send what the run settled as `by: run` with its `rationale`. An
+  item the step already holds so is not warned of again.
+- **`note-answer-unfound:<node>`** — an answer recorded as the person's from a change's note uses words
+  the note does not. Check it: a paraphrase may stand, another answer is sent again in the note's words.
 - **`change-reply-missing`** and the other `change-reply-*` — the step a person's change sent back left
   a line without a reply, or sent one the writer left out or cut. The line names what is wrong: send
   `change_replies` again for those lines (`references/node-summaries.md` § *Replies to a change*).

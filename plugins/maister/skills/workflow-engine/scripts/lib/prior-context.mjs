@@ -47,7 +47,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { openRevision } from './revise.mjs';
 import { labelOf } from './display.mjs';
 import { reread } from './gate-brief.mjs';
-import { REPLIES, sameAnswer } from './change-replies.mjs';
+import { REPLIES, choicesToSettle, sameAnswer } from './change-replies.mjs';
 import { PROVENANCE_KEYS, decisionOf, noteInline, noteLines, riskOf, riskTagText, riskText } from './items.mjs';
 import { approvalKey, isOpenHeld, outstandingHeld } from './question-triage.mjs';
 // What each open product choice of the run stands at, from the one module that says.
@@ -167,6 +167,9 @@ function revisionOf(doc, runDir) {
       ? ['Note, one point per line:', ...lines.map((line, index) => `${index + 1}. ${line}`), '',
         `\`${open.reruns}\` replies to every line (\`${REPLIES}\` on its summary); no other step does.`]
       : [`Note: ${lines[0] ?? ''}`]),
+    ...(choicesToSettle(doc, open.reruns).length
+      ? ['', `When the note names the answer to an open choice above, \`${open.reruns}\` takes it as decided. A delegate returns the choice's name and the note's own words for the answer; the session records it.`]
+      : []),
     '',
     '',
   ].join('\n');

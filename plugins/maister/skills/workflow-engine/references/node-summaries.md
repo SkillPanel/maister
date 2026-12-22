@@ -82,13 +82,11 @@ step settles a matter an earlier step of the same stretch left `open` repeats th
 word for word, tagged `later` with its `step` and its own `change`. The checkpoint then shows the
 matter once, as handled later. The rule runs both ways: of the same words recorded `open` by one
 step and `later` by another, the later step's reading stands. Only spacing, case and closing
-punctuation are ignored, so a reworded item is a second item: both are shown, and the open one
-stays among what the person weighs.
+punctuation are ignored: a reworded item is a second one, and both are shown.
 
 **An `open` risk may name the answer that settles it now**: `option`, the id of the option of
 the gate after this step that settles it, and `note`, the note that option would send, written
-as the person would send it ("Keep today's self view"). Both are optional, and each stands
-without the other. A revise suggests the item's own `note` in place of one built from its `change`. The option is one the gate offers: the writer drops an `option` no checkpoint
+as the person would send it ("Keep today's self view"). Each is optional. A revise suggests the item's own `note` in place of one built from its `change`. The option is one the gate offers: the writer drops an `option` no checkpoint
 after the step offers, with a `note:` line, and the gate leaves out one it does not offer when
 it asks. The item stays `open` either way, its `note` kept. The ids are on the brief's `feeds:`
 line.
@@ -112,7 +110,7 @@ one or has another `result` is left out. It adds `gate` and `revision`, the chan
 
 A step whose delegate wrote a markdown artifact lifts the artifact's summary block into its
 entry. `decisions` and `risks` entries are copied **verbatim** from the artifact's Key Decisions /
-Open Questions / Risks blocks — never re-summarized or shortened. A risk
+Open Questions / Risks blocks. A risk
 written as `<risk> → <what would change>` keeps the part after the `→` as its `change`.
 
 **A lifted risk is tagged by who settles it**, never `open` because it was listed. The words of
@@ -141,9 +139,8 @@ arrow, the ways are separated by ` | `, and every way says after a dash what it 
 (`choice-way-bare`). There are
 two ways at least, none of them "Ask me first", "Go on without choosing", "More details", "None of
 the above" or "Unanswered", and none called recommended by a mark. An item that breaks this stays an
-ordinary open risk, and the write prints one note saying why. A choice a later step of the run
-settles is no such line: the item says after the arrow which step settles it, and is a `later`
-risk.
+ordinary open risk, with a note saying why. A choice a later step settles is no such line: it says
+after the arrow which step, and is a `later` risk.
 
 **The writer keeps one typed record.** A risk with ways carries `ways` (`{id, way, brings?}`, ids
 `way-1`, `way-2`, … in written order), its name `choice`, and, once it has gone past or been
@@ -154,8 +151,11 @@ choice, and `prior-context` prints the names.
 
 **Lifting a choice.** The write that completes a step reads each document of it declared as kind
 `document` and adds a well-formed marked choice to the step's `risks` unless the step holds it, or a
-person's answer to the same question, already. A choice recorded on a step is kept when a later
-write of its `risks` leaves it out.
+person's answer to the same question, already.
+
+**Keeping a choice.** An unanswered choice stays recorded when a later write of the step's `risks`
+leaves it out, also when the step runs again (a warning names it). `resolved` never closes one. When it
+no longer matters, send its question tagged `followup`, or `tradeoff` where the work settled it.
 
 **One life.** Unanswered: asked at the checkpoint that closes the step, before anything recommends
 approval. Left open: the person went past it, and a later step that needs the answer asks it under
@@ -163,9 +163,9 @@ its name (`references/in-node-questions.md` § *A product choice left open*). An
 a pick on the checkpoint or as an answer inside a step, and the document is corrected to say it,
 the marked line taken out and the answer put under Key Decisions. An answer inside a step settles the
 choice when it is asked under the choice's name or in its words, or, at a step that holds or marks it,
-when it names exactly one of its ways. One choice marked in several documents is one choice when its
-question reads the same in each; two questions that only offer the same ways stay two. A checkpoint lists only an
-unanswered choice as open: it leaves a left-open one out and lists an answered one as resolved.
+when it names exactly one of its ways. The same question in several documents is one choice; two
+questions that only offer the same ways stay two. A checkpoint leaves out a left-open one and
+lists an answered one as resolved.
 
 ## The standards a step applied
 

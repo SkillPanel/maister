@@ -678,6 +678,11 @@ test('a pick beside a change: the pick is an answer, the change is the revise, a
     assert.doesNotMatch(text, /the later note stands/);
     assert.match(text, linePending ? /^1\. Shorten the intro\.\n2\. Name the author\.$/m : /^Note: Shorten the intro\.$/m);
 
+    // The brief offers a record for the choices still open, never for the one picked beside the change.
+    const briefed = call(engine, ['node-brief', `--state=${run.state}`, '--node=draft']).stdout.split('\n');
+    const offered = briefed.filter(line => /^(record|or with): /.test(line)).map(line => JSON.parse(line.slice(line.indexOf('{'))).question);
+    assert.deepEqual(offered, [SECOND, THIRD]);
+
     // The pick stands: a second record of that choice, taken from the note, is left out.
     const second = write(engine, run, { node_summaries: { draft: { decisions: [{ decision: `${QUESTION} No`, by: 'operator', question_id: one, question: QUESTION, answer: 'No', attempt: 2, answered_by: WHO.answered_by, at: WHO.at }] } } });
     assert.match(second.stderr, new RegExp(`^warning: choice-already-picked: an answer to ${one} on node_summaries\\.draft was left out`, 'm'));
