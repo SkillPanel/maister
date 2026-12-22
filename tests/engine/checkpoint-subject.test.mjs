@@ -17,7 +17,51 @@ const WORKFLOWS = path.join(ENGINE_DIR, 'workflows');
 const INTERFACE = JSON.parse(fs.readFileSync(path.join(ENGINE_DIR, '../../interface.json'), 'utf8'));
 const INPUTS = { research: { question: 'Which store keeps notes safe?' } };
 
+/** Every built-in checkpoint and the document it asks to approve, as `<step>.<output key>`. */
+const SUBJECTS = {
+  development: {
+    'gap-approval': 'gap-analysis.gap',
+    'tdd-red-approval': 'tdd-red.red_gate',
+    'mockup-approval': 'ui-mockups.mockups',
+    'specification-approval': 'specification.spec',
+    'planning-approval': 'planning.plan',
+    'planning-approval-publish': 'planning.plan',
+    'implementation-approval': 'implementation.work_log',
+    'verification-approval': 'verification.report',
+    'e2e-approval': 'e2e-verification.e2e',
+    'docs-approval': 'user-docs.guide',
+  },
+  migration: {
+    'gap-approval': 'gap-analysis.target_state',
+    'specification-approval': 'specification.spec',
+    'planning-approval': 'planning.plan',
+    'execution-approval': 'execution.work_log',
+    'verification-approval': 'verification.report',
+  },
+  'mockup-studio': {},
+  performance: {
+    'bottleneck-approval': 'bottleneck-analysis.performance_analysis',
+    'specification-approval': 'specification.spec',
+    'planning-approval': 'planning.plan',
+    'implementation-approval': 'implementation.work_log',
+    'verification-approval': 'verification.report',
+  },
+  'product-design': {
+    'problem-approval': 'problem.problem_statement',
+    'brief-approval': 'brief.brief',
+  },
+  research: {
+    'foundation-approval': 'research-foundation.report',
+    'findings-approval': 'research-foundation.report',
+    'convergence-approval': 'solution-generation.exploration',
+    'design-approval': 'high-level-design.design',
+  },
+};
+
 const NO_SUBJECT = ['migration/resolution-approval', 'product-design/direction-approval'];
+
+/** The checkpoints that follow another with no step between, so their subject is an earlier stretch's. */
+const EARLIER_STRETCH = ['development/planning-approval-publish', 'research/findings-approval'];
 
 const load = name => readDefinition(path.join(WORKFLOWS, `${name}.yml`)).doc;
 const builtins = () => fs.readdirSync(WORKFLOWS).filter(file => file.endsWith('.yml')).map(file => path.basename(file, '.yml'));
@@ -93,14 +137,29 @@ test('product design: the brief leads the review list and the brief step leads t
   assert.ok(plain.indexOf('The brief step finished') >= 0 && plain.indexOf('The brief step finished') < plain.indexOf('The convergence step finished'), 'the brief step speaks first');
 });
 
-test('every built-in gate with a subject entry leads its review list and its Done line with it', t => {
-  let count = 0;
+test('every built-in gate asks to approve the document named for it here, or is one of the two with none', () => {
+  assert.deepEqual(builtins().sort(), Object.keys(SUBJECTS).sort());
+  const none = [];
   for (const name of builtins()) {
     const doc = load(name);
-    for (const [gate, ref] of Object.entries(doc.display?.subjects ?? {})) {
+    assert.deepEqual({ ...doc.display?.subjects }, SUBJECTS[name], name);
+    const gates = Object.keys(doc.nodes).filter(id => doc.nodes[id].type === 'gate');
+    none.push(...gates.filter(id => !Object.hasOwn(SUBJECTS[name], id)).map(id => `${name}/${id}`));
+  }
+  assert.deepEqual(none.sort(), NO_SUBJECT);
+});
+
+test('every built-in gate with a subject entry leads its review list and its Done line with it', t => {
+  const earlier = [];
+  for (const name of builtins()) {
+    const doc = load(name);
+    for (const [gate, ref] of Object.entries(SUBJECTS[name])) {
       const [stepId, key] = ref.split('.');
       const { run, stretch } = atGate(t, name, gate);
-      if (!stretch.some(node => node.id === stepId)) continue;
+      if (!stretch.some(node => node.id === stepId)) {
+        earlier.push(`${name}/${gate}`);
+        continue;
+      }
       const file = declared(doc.nodes[stepId]).find(([each]) => each === key)[1];
       const expected = fs.statSync(path.join(run.dir, file)).isDirectory() ? `${file.replace(/\/$/, '')}/` : file;
       const checkpoint = checkpointOf(run, gate);
@@ -117,10 +176,9 @@ test('every built-in gate with a subject entry leads its review list and its Don
       assert.equal(checkpoint.headline, `The ${stepId} step is done.`, `${name}/${gate}: Done line`);
       const reviewLine = plainOf(run, gate).split('\n').find(line => line.startsWith('Review: '));
       assert.ok(reviewLine?.startsWith('Review: ') && reviewLine.slice('Review: '.length).split(' ')[0].replace(/,$/, '').endsWith(expected), `${name}/${gate}: Review: line opens on the subject (${reviewLine})`);
-      count++;
     }
   }
-  assert.ok(count >= 20, `the gates with a subject entry were all run (${count})`);
+  assert.deepEqual(earlier.sort(), EARLIER_STRETCH, 'every other gate was run');
 });
 
 test('the two gates with no subject entry say why: no declared artifact, and chosen sketches that lead already', () => {
