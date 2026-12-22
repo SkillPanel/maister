@@ -6,13 +6,13 @@
   },
   "metadata": {
     "description": "Structured, standards-aware development workflows for GitHub Copilot CLI",
-    "version": "3.2.0-beta.24"
+    "version": "3.2.0-beta.25"
   },
   "plugins": [
     {
       "name": "maister",
       "description": "Structured, standards-aware development workflows for GitHub Copilot CLI",
-      "version": "3.2.0-beta.24",
+      "version": "3.2.0-beta.25",
       "source": {
         "source": "github",
         "repo": "SkillPanel/maister",
