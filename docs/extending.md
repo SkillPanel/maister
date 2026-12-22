@@ -433,10 +433,28 @@ and a skill runs in the main session with everything that implies.
 path from the project root. Without one it builds `implementation/implementation-plan.md` in the
 run's folder. The step's checkboxes are ticked in your file; its work log stays in the run's folder.
 
+**Building or verifying in a step of your own.** A `direct:` step that builds the plan or verifies the
+result says so with `role: implement` or `role: verify`, and the engine then keeps the plan's groups
+and progress, or the requirement results, on it:
+
+```yaml
+  build:
+    uses: direct:build
+    role: implement
+    needs: [plan]
+    with: {plan: "${plan.artifacts.plan}"}
+```
+
+The step's section in the prose companion has it make the engine calls that record them:
+`wave-start` and `group-done` for a build, `findings-merge` for a verification, which then records in
+the run's state whether the full test suite ran: its checkpoint recommends no way on until it does. A
+workflow has one step per role, and a step on the two built-in skills has its role already.
+
 **One full test run instead of two.** The step ends with the full test suite. When a step on
 `skill:implementation-verifier` comes straight after it, with no checkpoint between and no `when:`,
 that step runs the suite on the same code, so the closing run is left out and the work log says
-why. In every other case it runs. A project rule that narrows what runs locally keeps it too.
+why. In every other case it runs, also before a step that only declares
+`role: verify`. A project rule that narrows what runs locally keeps it too.
 
 ## Overlays and eject over the built-ins
 

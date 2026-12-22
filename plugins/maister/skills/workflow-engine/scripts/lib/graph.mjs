@@ -64,6 +64,7 @@ import { GATE_KINDS, HEADER_MAX, ICON_HINTS, OPENING_HEADLINE_MAX, OPENING_REASO
 import { HOSTS } from './interface-shapes.mjs';
 import { SHARED_BLOCKS, contextKeyOf, knownContextKey } from './context-shapes.mjs';
 import { ENGINE_DECIDER, checkStageBlock, checkStageGraph, foldStages, stageLayers } from './stages.mjs';
+import { STEP_ROLES, impliedRole, roleOf } from './step-role.mjs';
 import { hostsText } from '../../../../lib/host.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 
@@ -348,7 +349,7 @@ const RESERVED_PATHS = [
  * same while they asked different questions and stopped on different answers.
  */
 const NODE_KEYS = [
-  'id', 'uses', 'needs', 'when', 'with', 'outputs', 'type', 'ask', 'options', 'on', 'dir', 'provider',
+  'id', 'uses', 'needs', 'when', 'with', 'outputs', 'type', 'ask', 'options', 'on', 'dir', 'provider', 'role',
 ];
 
 /** The warning vocabulary, so no call site spells a prefix by hand. */
@@ -3238,6 +3239,8 @@ function checkGraph(graph, errors, warnings, resolved = [], project = null, { re
     checkSubrun(node, id, at, origin, errors, warnings, project, children);
   }
 
+  checkOneStepPerRole(nodes, origins, file, errors);
+
   const closures = closuresOf(nodes);
   for (const [id, node] of nodes) {
     const origin = origins.get(id) ?? file;
@@ -3249,6 +3252,28 @@ function checkGraph(graph, errors, warnings, resolved = [], project = null, { re
   }
 
   checkCycle(nodes, file, errors);
+}
+
+/**
+ * A declared role is held by one step: the run keeps its task groups, the
+ * plan's progress and the requirement results on the one step of each role, so
+ * a second would leave which of them unsaid. A step holds a role it declares or
+ * one its skill implies. Two steps on one skill where neither declares a role
+ * are left as they are: the first of them is read, as before the key existed.
+ */
+function checkOneStepPerRole(nodes, origins, file, errors) {
+  const seen = new Set();
+  for (const [id, node] of nodes) {
+    seen.add(id);
+    if (!STEP_ROLES.includes(node.role)) continue;
+    const other = [...nodes].find(([each, step]) => each !== id && roleOf(step) === node.role
+      && (seen.has(each) || step.role === undefined));
+    if (other === undefined) continue;
+    const how = other[1].role === undefined ? `which runs ${other[1].uses}` : 'which declares it';
+    fail(errors, origins.get(id) ?? file, `nodes.${id}.role`,
+      `the role "${node.role}" already belongs to "${other[0]}", ${how}; a workflow has one step per role: `
+      + `remove the role here, or disable or change "${other[0]}"`, id);
+  }
 }
 
 function checkCycle(nodes, file, errors) {
@@ -3336,6 +3361,34 @@ function checkNodeOutputs(node, id, at, file, errors) {
 }
 
 /**
+ * A step's `role`: a member of the closed set, on a step whose work this run
+ * records, and never one its skill contradicts. A gate runs nothing, and a step
+ * with `workflow:` or `dir:` works in another run, which keeps its own record.
+ */
+function checkRole(node, id, at, file, errors) {
+  if (node.role === undefined) return;
+  const refuse = message => fail(errors, file, `${at}.role`, message, id);
+  if (node.type === 'gate') {
+    refuse('a gate runs nothing and may not carry a role');
+    return;
+  }
+  if (!STEP_ROLES.includes(node.role)) {
+    const near = typeof node.role === 'string' ? closest(node.role, STEP_ROLES) : null;
+    refuse(`role is one of ${STEP_ROLES.join(', ')}; ${describe(node.role)} is not${near ? ` — did you mean "${near}"?` : ''}`);
+    return;
+  }
+  const child = typeof node.uses === 'string' && node.uses.startsWith(WORKFLOW_SCHEME);
+  if (child || (node.dir !== undefined && node.dir !== null)) {
+    refuse(`a step with ${child ? 'a workflow: target' : 'dir:'} works in a run of its own, which records its groups and results there; remove the role`);
+    return;
+  }
+  const implied = impliedRole(node);
+  if (implied !== null && implied !== node.role) {
+    refuse(`${node.uses} has the role "${implied}", never "${node.role}"; remove the role, which that skill does not need`);
+  }
+}
+
+/**
  * The gate rule and its mirror image. A gate runs nothing and must offer a way
  * out of the run; a task node must name something to run. Both halves matter: a
  * gate with no way out is not a gate, and a node with no target is a step the
@@ -3352,6 +3405,8 @@ function checkNodeShape(node, id, at, file, errors, { added = false } = {}) {
     fail(errors, file, `${at}.on`,
       `on is one of ${ON_VALUES.join(', ')}; ${describe(node.on)} is not${near ? ` — did you mean "${near}"?` : ''}`, id);
   }
+
+  checkRole(node, id, at, file, errors);
 
   // `provider -> dir`, on the *resolved* node: a check on the definition as
   // authored never sees a provider an overlay tuned onto a node with no

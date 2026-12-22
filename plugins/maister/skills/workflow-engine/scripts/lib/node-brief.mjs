@@ -205,7 +205,8 @@ import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs'
 import { agyAnswerLines, answerLines, callOf, codexAnswerLines, needsAnswerLines, opencodeAnswerLines, optionOutcome } from './checkpoint.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
-import { DEFAULT_PLAN, EXECUTOR_USES, PLAN_OPTION, planPathOf, plannedPath } from './plan-path.mjs';
+import { DEFAULT_PLAN, PLAN_OPTION, planPathOf, plannedPath } from './plan-path.mjs';
+import { roleOf } from './step-role.mjs';
 import { rowSuffix } from './reference.mjs';
 import { UNDEFINED_AGENT, codexAgent, opencodeSubagent } from './dispatch-model.mjs';
 
@@ -455,7 +456,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
 }
 
 /**
- * What the start of a step that runs the implementation plan records beside
+ * What the start of the step that builds the implementation plan records beside
  * its status: the plan its `with.plan` names, as `orchestrator.options`'
  * `plan_path`, which every reader of the plan takes (`plan-path.mjs`). Nothing
  * when the run already reads that plan, so the fixed path is never recorded
@@ -463,7 +464,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
  * lines or leaves the project is a warning, and the fixed path stands.
  */
 function planPatch(resolved, context) {
-  if (resolved.uses !== EXECUTOR_USES) return {};
+  if (roleOf(resolved) !== 'implement') return {};
   const given = isPlainObject(resolved.with) ? resolved.with.plan : undefined;
   let plan = DEFAULT_PLAN;
   const value = given === undefined ? null : interpolate(given, context);

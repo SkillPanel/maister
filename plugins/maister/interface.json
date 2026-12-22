@@ -3331,6 +3331,10 @@
       "required",
       "skip",
       "provided"
+    ],
+    "step_roles": [
+      "implement",
+      "verify"
     ]
   },
   "hooks": {

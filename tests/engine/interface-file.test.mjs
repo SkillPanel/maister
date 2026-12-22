@@ -992,6 +992,10 @@ test('the display keys a definition may carry are listed, the part ask and the m
   assert.equal(INTERFACE.grammar.part_reference, '${inputs.part}');
 });
 
+test('the roles a step may declare are listed', () => {
+  assert.deepEqual(INTERFACE.grammar.step_roles, ['implement', 'verify']);
+});
+
 test('the gate kinds are listed, declared as one optional key of a gate request and of a gate checkpoint, with the verb a reader takes them from', t => {
   const kinds = INTERFACE.grammar.gate_kinds;
   assert.equal(kinds.length, 10);
