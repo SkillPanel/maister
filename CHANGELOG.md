@@ -43,9 +43,11 @@ in flight.
   again and why.
 - **The engine decides which browser scenarios run again.** After a fix, or when you run the browser
   checks again, it lists the scenarios that failed or could not be staged, the ones your note names,
-  and the ones whose files the fix changed. The whole set runs only with a stated reason: the list
-  came out empty, your note asks for all of them, or the fix changed shared code or a file no
-  scenario names. The browser report now records the files behind each scenario, so the first re-run
+  and the ones whose files changed since the last browser checks, by the fix or by hand. The whole set
+  runs only with a stated reason: the list came out empty, your note asks for all of them, or shared
+  code or a file no scenario names changed. The comparison starts from the code those checks ran on,
+  which the engine now records as they end; a run whose checks ended on an earlier version is compared
+  with its last review. The browser report now records the files behind each scenario, so the first re-run
   after a fix on an older report runs the whole set.
 - **For drivers: interface 3.13.** Two mockup-studio verbs, `ground-diff` and `ground-reseal`, with
   their refusals; `last_build` may be of the kind `reseal` and carry `resealed`; `ground-status`'s
