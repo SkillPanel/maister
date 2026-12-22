@@ -430,6 +430,10 @@ in flight.
 - **The docs show how to put your own build step in place of development's.** Disabling
   `implementation` alone is refused, because its checkpoint and three later steps still name it. The
   extending guide now has an overlay to copy that disables both and points the three at your step.
+- **A verify step without its role now says its requirement results were not kept.** A step of your
+  own that merges review findings but declares no `role: verify` lost them without a word. The merge
+  now prints every warning of the state write it makes: this one, and a dashboard file that could not
+  be written.
 
 ### Breaking changes
 

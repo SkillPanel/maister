@@ -110,7 +110,7 @@ test('step-role: a direct step with role verify records the requirement results'
   assert.deepEqual(summary(run, 'check').requirement_results, [{ id: 'R1', text: 'List the reports', result: 'met' }]);
 
   const without = frozen(t, text(null));
-  merged(without);
+  assert.equal(merged(without).stderr, 'warning: requirement-results-unrecorded: the run names no step that runs the verification, so its requirement results are not recorded\n');
   assert.equal(summary(without, 'check')?.requirement_results, undefined);
 });
 

@@ -135,6 +135,18 @@ test('findings-merge: a state write the writer refuses is a warning, and the mer
   assert.ok(fs.existsSync(path.join(run.dir, 'verification', 'findings.json')));
 });
 
+test('findings-merge: a file its state write could not draw is a warning, and stdout holds only the merge', t => {
+  const run = project(t);
+  const data = path.join(run.dir, 'dashboard-data.js');
+  fs.rmSync(data, { force: true });
+  fs.mkdirSync(data);
+  const { code, stderr, report } = cycleOne(run);
+  assert.equal(code, 0, stderr);
+  assert.match(stderr, /^warning: dashboard-data\.js was not written \([\w-]+: .*\); the state write is unaffected$/m);
+  assert.deepEqual([report.warnings, report.issues_found.length], [undefined, 4]);
+  assert.equal(readState(run).verification_context.issues_found.length, 4);
+});
+
 test('findings-merge: a standalone --task-path merge writes no state', t => {
   const run = project(t);
   const before = fs.readFileSync(run.state, 'utf8');
