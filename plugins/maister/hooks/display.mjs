@@ -19,7 +19,9 @@
  * URL as well, so the panel checks its tree against Claude Code's rule and
  * links fewer review files when they would not fit (`panelBox`). The
  * session's own id names the run it is driving
- * (`.maister/display/sessions/<id>.json`), and the run's `display/` directory
+ * (`.maister/display/sessions/<id>.json`, under the nearest folder that holds a
+ * `.maister`, at or above the session's own: the engine's rule, `sessionFolder`
+ * in its `display-files.mjs`), and the run's `display/` directory
  * holds the rest: `status.json` with the phase, the next checkpoint, the
  * nodes a write changed and the run's start; `banner.json` from the freeze;
  * `next.json` with a gate's question and its panel already fitted to the rows
@@ -787,11 +789,35 @@ async function runOf($) {
   return (await pointerOf($))?.run_dir ?? null;
 }
 
-/** The pointer the engine keeps for this session, naming a run; null when none. */
+/**
+ * The pointer the engine keeps for this session, naming a run; null when none.
+ * An engine call keeps it by the folder it ran from: the session's root, or the
+ * one a shell `cd` moved it to. Both are looked from, and the later one is taken.
+ */
 async function pointerOf($) {
-  const [root, id] = await Promise.all([$.session.root(), $.session.id()]);
-  const pointer = await readJson($, `${root}/.maister/display/sessions/${id}.json`);
-  return typeof pointer?.run_dir === 'string' ? pointer : null;
+  const [id, ...starts] = await Promise.all([$.session.id(), $.session.root(), $.session.cwd()]);
+  const folders = new Set(await Promise.all([...new Set(starts)].map(start => sessionFolder($, start))));
+  let latest = null;
+  for (const folder of folders) {
+    if (folder === null) continue;
+    const pointer = await readJson($, `${folder}/.maister/display/sessions/${id}.json`);
+    if (typeof pointer?.run_dir !== 'string') continue;
+    if (latest === null || Date.parse(pointer.updated) > Date.parse(latest.updated)) latest = pointer;
+  }
+  return latest;
+}
+
+/** The nearest folder that holds a `.maister`, `from` itself or one above it; null when none does. */
+async function sessionFolder($, from) {
+  try {
+    // A folder's parent is it without its last segment, on either separator; the filesystem root is ''.
+    for (let dir = from.replace(/[\\/]+$/, ''); ; dir = dir.replace(/[\\/]*[^\\/]*$/, '')) {
+      if (await $.fs.exists(`${dir}/.maister`)) return dir;
+      if (dir === '') return null;
+    }
+  } catch {
+    return null;
+  }
 }
 
 /** One of the run's display files; null when it is not there or not one this module knows. */

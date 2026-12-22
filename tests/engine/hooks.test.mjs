@@ -160,6 +160,12 @@ test('post-compact reminder: it removes the markers under the session\'s start f
     assert.equal(result.code, 0, result.stderr);
     assert.equal(result.stdout, '');
     for (const file of [...markers(start), ...markers(cwd)]) assert.ok(!fs.existsSync(file), file);
+    // From a subfolder of each, the markers at the nearest .maister above go.
+    const [startDeep, cwdDeep] = [start, cwd].map(folder => path.join(folder, 'packages', 'store'));
+    for (const folder of [startDeep, cwdDeep]) fs.mkdirSync(folder, { recursive: true });
+    for (const file of [...markers(start), ...markers(cwd)]) fs.writeFileSync(file, '{}\n');
+    assert.equal(hook(SOURCE, 'post-compact-reminder.mjs', { source: 'compact', cwd: cwdDeep, session_id: 'abc' }, { CLAUDE_PROJECT_DIR: startDeep }).code, 0);
+    for (const file of [...markers(start), ...markers(cwd)]) assert.ok(!fs.existsSync(file), file);
     // A folder with no .maister at all is left as it was.
     const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'maister hooks bare '));
     try {

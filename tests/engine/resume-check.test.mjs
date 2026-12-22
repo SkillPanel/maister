@@ -270,6 +270,19 @@ test('resume-check: a run it accepts points the session at it, as a state write 
   assert.deepEqual(resumed, writer, 'one shape for both writers');
 });
 
+test('resume-check: a session in another folder than the run\'s checkout is pointed at the run from its own folder', t => {
+  const run = scratch(t);
+  freeze(run);
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'maister session ')));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(folder, '.maister'));
+  const result = verb(['resume-check', `--state=${run.state}`, '--no-open'], undefined, { CLAUDE_CODE_SESSION_ID: 'session-new' }, folder);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  assert.equal(pointerOf(folder, 'session-new').run_dir, run.dir);
+  assert.equal(pointerOf(run.root, 'session-new'), null, 'none under the run\'s checkout');
+});
+
 test('resume-check (copilot build): COPILOT_AGENT_SESSION_ID names the pointer, never an inherited Claude Code id', t => {
   const run = scratch(t);
   freeze(run);

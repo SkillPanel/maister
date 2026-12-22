@@ -17,8 +17,15 @@ import { after, before } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { parse } from '../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
+import { OWN_SESSION_VARIABLES } from '../plugins/maister/skills/workflow-engine/scripts/lib/interface-shapes.mjs';
 import { isContextBlock } from '../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
+import { projectRootOf } from '../plugins/maister/lib/run-dirs.mjs';
 import { unmetNeeds } from '../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
+
+// A test that calls the engine in process runs in this one, whose cwd is this
+// repository: with the id of the session the suite was started from, it would
+// write that session's pointer and markers into the repository's own `.maister`.
+for (const variable of Object.values(OWN_SESSION_VARIABLES)) delete process.env[variable];
 
 /**
  * No child of the suite opens a browser: the freeze and a resume check open the
@@ -268,16 +275,30 @@ export const GUARD_FAILS = {
   NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent("RegExp.prototype.test = () => { throw new Error('forced'); };").replaceAll("'", '%27')}`,
 };
 
-/** Run a Node script as a child with the isolated environment: the hooks' tests use it too. */
+/**
+ * Run a Node script as a child with the isolated environment: the hooks' tests
+ * use it too. With no `cwd` named, an engine call about a run (`--state=`) runs
+ * from that run's checkout, the ordinary session in its own project: a session
+ * keeps its pointer and markers by the folder its calls run from, so one left in
+ * this repository would write them into its `.maister`.
+ */
 export function run(script, args, stdin, env = {}, cwd = undefined) {
   const input = stdin === undefined ? '' : typeof stdin === 'string' ? stdin : JSON.stringify(stdin);
   // A child that never exits fails its test instead of holding the whole suite:
   // no verb takes anywhere near this long.
-  const result = spawnSync(process.execPath, [script, ...args], { input, encoding: 'utf8', env: isolated(env), cwd, timeout: CHILD_TIMEOUT_MS, killSignal: 'SIGKILL' });
+  const result = spawnSync(process.execPath, [script, ...args], { input, encoding: 'utf8', env: isolated(env), cwd: cwd ?? checkoutOf(args), timeout: CHILD_TIMEOUT_MS, killSignal: 'SIGKILL' });
   if (result.error?.code === 'ETIMEDOUT') {
     throw new Error(`${path.basename(script)} ${args.join(' ')} did not exit within ${CHILD_TIMEOUT_MS} ms and was killed`);
   }
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+/** The checkout of the run an engine call's `--state=` names, or undefined when it names none on disk. */
+function checkoutOf(args) {
+  const state = args.find(arg => String(arg).startsWith('--state='))?.slice('--state='.length);
+  if (!state || !path.isAbsolute(state)) return undefined;
+  const root = projectRootOf(path.dirname(state));
+  return fs.existsSync(root) ? root : undefined;
 }
 
 /**

@@ -127,13 +127,16 @@ type Seen = { status: Array<string | undefined>; logs: string[]; ids: string[]; 
  * these surfaces, and each shell call answered by the next of `shells`, which
  * changes the files as the verb would and exits as it would.
  */
-function beneath(on: any, files: Record<string, string>, { surfaces = ['terminal'], shells = [] as Shell[], writes = [] as Written[] } = {}): Seen {
+function beneath(on: any, files: Record<string, string>, { surfaces = ['terminal'], shells = [] as Shell[], writes = [] as Written[], root = ROOT, cwd = root } = {}): Seen {
   const seen: Seen = { status: [], logs: [], ids: [], results: [] }
   on('session.id', () => ({ value: SESSION }))
-  on('session.root', () => ({ value: ROOT }))
+  on('session.root', () => ({ value: root }))
+  on('session.cwd', () => ({ value: cwd }))
   on('session.surfaces', () => ({ value: surfaces }))
-  on('fs.exists', ($: unknown, e: { path: string }) => ({ value: e.path in files }))
-  on('fs.read', ($: unknown, e: { path: string }) => (e.path in files ? { value: files[e.path] } : { deny: `${e.path}: missing` }))
+  // Off Windows the kit reads a drive path as relative and puts its own folder before it.
+  const asked = (path: string) => path.replace(/^.*\/(?=[A-Z]:)/, '')
+  on('fs.exists', ($: unknown, e: { path: string }) => ({ value: Object.keys(files).some(file => file === asked(e.path) || file.startsWith(`${asked(e.path)}/`)) }))
+  on('fs.read', ($: unknown, e: { path: string }) => (asked(e.path) in files ? { value: files[asked(e.path)] } : { deny: `${e.path}: missing` }))
   on('ui.status', ($: unknown, e: { text?: string }) => {
     seen.status.push(e.text)
     return { value: undefined }
@@ -494,6 +497,44 @@ describe('run band', () => {
     expect(drawn.texts).toContain('Development')
     expect(drawn.texts).toContain('phase 5 of 12 · Specification')
     expect((await row($, 'terminal', seen.ids[0])).drawn).toMatchObject({ type: 'engine' })
+  })
+
+  test('a run in another checkout than the session\'s folder draws from the pointer in the session\'s folder', async ($: any, on: any) => {
+    const seen = beneath(on, { '/workspace/.maister/display/sessions/session-a.json': pointer, [STATUS]: statusDoc() }, { surfaces: ['vscode'], root: '/workspace' })
+    await $.tool.call({ tool: 'Bash', command: 'ls' })
+    expect(seen.status).toEqual([LINE])
+  })
+
+  test('a session in a subfolder draws from the nearest .maister above it', async ($: any, on: any) => {
+    const seen = beneath(on, { [POINTER]: pointer, [STATUS]: statusDoc() }, { surfaces: ['vscode'], root: `${ROOT}/packages/store` })
+    await $.tool.call({ tool: 'Bash', command: 'ls' })
+    expect(seen.status).toEqual([LINE])
+  })
+
+  test('a nearer .maister without a pointer is where the search ends', async ($: any, on: any) => {
+    const seen = beneath(on, { [POINTER]: pointer, [STATUS]: statusDoc(), [`${ROOT}/packages/.maister/config.yml`]: '' }, { surfaces: ['vscode'], root: `${ROOT}/packages/store` })
+    await $.tool.call({ tool: 'Bash', command: 'ls' })
+    expect(seen.status).toEqual([])
+  })
+
+  test('a session on a Windows path finds its pointer above a subfolder', async ($: any, on: any) => {
+    const seen = beneath(on, { 'C:\\work/.maister/display/sessions/session-a.json': pointer, [STATUS]: statusDoc() }, { surfaces: ['vscode'], root: 'C:\\work\\packages\\store' })
+    await $.tool.call({ tool: 'Bash', command: 'ls' })
+    expect(seen.status).toEqual([LINE])
+  })
+
+  test('with a pointer under the start folder and one under the folder the shell moved to, the later one draws', async ($: any, on: any) => {
+    const other = '/other/.maister/tasks/development/2026-10-07-other'
+    const moved = json({ version: 1, run_dir: other, updated: LATER })
+    const files = {
+      [POINTER]: pointer, [STATUS]: statusDoc(),
+      '/other/.maister/display/sessions/session-a.json': moved, [`${other}/display/status.json`]: statusDoc({ line: 'Other run', run_dir: other }),
+    }
+    const seen = beneath(on, files, { surfaces: ['vscode'], cwd: '/other' })
+    await $.tool.call({ tool: 'Bash', command: 'ls' })
+    files[POINTER] = json({ version: 1, run_dir: RUN, updated: '2026-10-07T16:40:00.000Z' })
+    await $.tool.call({ tool: 'Bash', command: 'ls' })
+    expect(seen.status).toEqual(['Other run', LINE])
   })
 
   test('a refused resume check points at nothing, so nothing draws', async ($: any, on: any) => {
