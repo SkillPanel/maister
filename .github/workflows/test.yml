@@ -91,15 +91,20 @@ jobs:
       # The engine tests read a built Copilot CLI variant, a built Codex
       # variant, a built Antigravity CLI variant and a built opencode variant.
       # The mixed `D:/…` form of the path reads the same in Git Bash and in
-      # Node.
+      # Node. The builds run side by side, and each is waited on by itself, so
+      # one that fails fails the step.
       - name: Build the Copilot CLI, Codex, Antigravity CLI and opencode variants for the tests
         shell: bash
         run: |
           variants="$(cygpath -m "$RUNNER_TEMP")/variants"
-          bash platforms/copilot-cli/build.sh --out "$variants/copilot"
-          bash platforms/codex/build.sh --out "$variants/codex"
-          bash platforms/agy/build.sh --out "$variants/agy"
-          bash platforms/opencode/build.sh --out "$variants/opencode"
+          bash platforms/copilot-cli/build.sh --out "$variants/copilot" & copilot=$!
+          bash platforms/codex/build.sh --out "$variants/codex" & codex=$!
+          bash platforms/agy/build.sh --out "$variants/agy" & agy=$!
+          bash platforms/opencode/build.sh --out "$variants/opencode" & opencode=$!
+          wait $copilot
+          wait $codex
+          wait $agy
+          wait $opencode
           echo "MAISTER_TEST_VARIANT=$variants/copilot" >> "$GITHUB_ENV"
           echo "MAISTER_TEST_CODEX_VARIANT=$variants/codex" >> "$GITHUB_ENV"
           echo "MAISTER_TEST_AGY_VARIANT=$variants/agy" >> "$GITHUB_ENV"
