@@ -464,12 +464,12 @@ in flight.
   at the next `## ` heading as well as the next `### ` one, so the boxes of a closing section, such as
   a standards checklist, no longer keep the last group unfinished, are not ticked with it, and do not
   stop a checkpoint from continuing by itself. A `## ` line inside a code block ends nothing.
-
-### Breaking changes
-
 - **A checkbox written between two plan groups keeps the plan open.** One in a `## ` section of prose
   between two groups belongs to neither, so finishing a group does not tick it, and the checkpoint
   after implementation asks while it is open.
+
+### Breaking changes
+
 - **Product design's scope options `brief-with-screens` and `brief-with-spec` are gone.** A driver
   or a project config that answers `problem-approval` with either id answers `approve-problem`
   instead; a parent that wants the feature specification passes `specification: true`.
