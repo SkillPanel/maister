@@ -21,10 +21,10 @@ const USAGE = 'usage: build.sh [--out DIR] [--baseline FILE] [--require-baseline
 /** A path with forward slashes, the form Git Bash takes on Windows too. */
 const slash = file => file.split(path.sep).join('/');
 
-/** Run `<root>/platforms/copilot-cli/build.sh` with `args`. */
-function build(args, root = ROOT) {
+/** Run `<root>/platforms/copilot-cli/build.sh` with `args`, in `cwd` when given. */
+function build(args, root = ROOT, cwd = undefined) {
   const script = slash(path.join(root, 'platforms/copilot-cli/build.sh'));
-  const result = spawnSync(bashPath(), [script, ...args], { encoding: 'utf8', timeout: BUILD_TIMEOUT_MS, killSignal: 'SIGKILL' });
+  const result = spawnSync(bashPath(), [script, ...args], { cwd, encoding: 'utf8', timeout: BUILD_TIMEOUT_MS, killSignal: 'SIGKILL' });
   if (result.error) throw result.error;
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 }
@@ -185,24 +185,18 @@ test('an output folder that is not a build is refused and left in place', t => {
   assert.equal(fs.readFileSync(path.join(dir, 'notes.txt'), 'utf8'), 'keep me\n');
 });
 
-test('a CRLF markdown file in the source comes out with LF endings and its prefixes rewritten', t => {
-  const root = scratchRoot(t);
-  const skill = path.join(root, 'plugins/maister/skills/quick-dev/SKILL.md');
-  fs.writeFileSync(skill, fs.readFileSync(skill, 'utf8').replace(/\r?\n/g, '\r\n'));
-  const out = path.join(tempDir(t), 'copilot');
-  const result = build(['--out', slash(out)], root);
-  assert.equal(result.code, 0, result.stderr);
-  const built = read(out, 'skills/quick-dev/SKILL.md');
+// The next two checks read the build the host-marker tests share (`hostMarkedBuild`),
+// whose source holds a CRLF skill and whose output folder is a relative one.
+test('a CRLF markdown file in the source comes out with LF endings and its prefixes rewritten', () => {
+  const { source, out } = hostMarkedBuild();
+  assert.ok(read(source, CRLF_FILE).includes('\r\n'));
+  const built = read(out, CRLF_FILE);
   assert.equal(built.includes('\r'), false);
-  assert.match(built, /\/maister:init/);
+  assert.match(built, /\/maister:standards-update/);
 });
 
-test('a relative output folder whose parent does not exist is created under the current directory', t => {
-  const cwd = tempDir(t);
-  const script = slash(path.join(ROOT, 'platforms/copilot-cli/build.sh'));
-  const result = spawnSync(bashPath(), [script, '--out', 'new/parent/copilot'], { cwd, encoding: 'utf8', timeout: BUILD_TIMEOUT_MS, killSignal: 'SIGKILL' });
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(JSON.parse(read(path.join(cwd, 'new/parent/copilot'), '.claude-plugin/plugin.json')).name, 'maister');
+test('a relative output folder whose parent does not exist is created under the current directory', () => {
+  assert.equal(JSON.parse(read(hostMarkedBuild().out, '.claude-plugin/plugin.json')).name, 'maister');
 });
 
 /** Each entry of the frontmatter `skills:` list of the agent file at `file`. */
@@ -284,8 +278,15 @@ const MARKED_FILES = ['skills/quick-dev/SKILL.md', 'skills/workflow-engine/refer
 /** A host marker line, any host, opener or closer. */
 const HOST_MARKER = /^[ \t]*<!--[ \t]*\/?(?:claude-code|copilot|codex|agy|opencode)(?:[ \t]|-->|$)/m;
 
+/** A skill of the shared build whose source has CRLF line endings, none of the MARKED_FILES. */
+const CRLF_FILE = 'skills/quick-plan/SKILL.md';
+
 let markedBuild = null;
-/** One build of a scratch root whose MARKED_FILES end in HOST_PASSAGES, shared by the tests below. */
+/**
+ * One build of a scratch root whose MARKED_FILES end in HOST_PASSAGES and whose
+ * CRLF_FILE has CRLF endings, into a relative folder whose parent does not
+ * exist, shared by every test that reads one of these.
+ */
 function hostMarkedBuild() {
   if (markedBuild) return markedBuild;
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'maister-build-hosts-')));
@@ -296,8 +297,10 @@ function hostMarkedBuild() {
   fs.cpSync(path.join(ROOT, 'tools/interface.mjs'), path.join(root, 'tools/interface.mjs'));
   fs.cpSync(path.join(ROOT, 'plugins/maister'), path.join(root, 'plugins/maister'), { recursive: true });
   for (const file of MARKED_FILES) fs.appendFileSync(path.join(root, 'plugins/maister', file), HOST_PASSAGES);
-  const out = path.join(dir, 'copilot');
-  const result = build(['--out', slash(out)], root);
+  const crlf = path.join(root, 'plugins/maister', CRLF_FILE);
+  fs.writeFileSync(crlf, fs.readFileSync(crlf, 'utf8').replace(/\r?\n/g, '\r\n'));
+  const out = path.join(dir, 'new/parent/copilot');
+  const result = build(['--out', 'new/parent/copilot'], root, dir);
   assert.equal(result.code, 0, result.stderr);
   markedBuild = { source: path.join(root, 'plugins/maister'), out };
   return markedBuild;
