@@ -55,7 +55,8 @@ const ONGOING = new Set(['running', 'waiting', 'suspended']);
  * `next:` line takes it — `{id, title}`, `{id: null}` when only the closing
  * patch is left, `{id: null, stop}` for a gate answered with a stop,
  * `{id: null, unanswered}` for a step held back by a gate's missing answer
- * (`answeredNext`), or null when nothing is due; `brief` the brief's text when
+ * (`answeredNext`), `{id: null, revise}` as `today` gives it for a checkpoint
+ * answered with a change not applied yet, or null when nothing is due; `brief` the brief's text when
  * the walk stopped at a step and its brief printed, else null, and then
  * `next` is the step the brief is of; `warnings` whole `warning:` lines for
  * stderr, the walk's writes' and the brief's included.

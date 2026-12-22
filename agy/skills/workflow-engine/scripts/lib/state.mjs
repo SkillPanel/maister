@@ -100,6 +100,7 @@ import { foldStages, resolveStages, stageLayers } from './stages.mjs';
 import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, listableGate, locateWorkflow, markingContinueOf, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
+import { noteAnswer, notThePersons, repliesOwed, unsaidAnswer, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -653,7 +654,7 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     // judged; `noteUse`: what of a person's note this write relied on (`assertPersonAnswered`);
     // `picks`: the answers to open choices this write newly records (`sentPicks`), and `explain`
     // the choices a driver's answer asks about first, `{gate, choices}` (`explainFirst`).
-    const out = { changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [] };
+    const out = { changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [], leftOut: [] };
     const answeredBefore = answeredChoices(doc.text());
     for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped, requirementResults)) allowed.add(key);
     const text = doc.text();
@@ -705,7 +706,7 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
       const patchFile = shellPath(path.join(path.dirname(path.resolve(state)), '.state-patch.json'));
       result.explain = out.explain.map(({ gate, choices }) => ({ gate, lines: explainLines(choices, { target: gateTarget(state, gate), patchFile }) }));
     }
-    const next = nextCheck(text, path.dirname(path.resolve(state)), before);
+    const next = nextCheck(text, state, before, picked.length > 0);
     if (next !== null) result.next = next;
     return result;
   } catch (err) {
@@ -2119,7 +2120,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   const answeredAt = patch.node_summaries ? heldSummaries(doc) : {};
   if (patch.node_summaries) {
     const checked = requirementChecksOf(doc, patch.node_summaries, runDir, writeWarnings);
-    applySummaries(doc, withStandards(patch.node_summaries, runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
+    applySummaries(doc, withStandards(withReplies(typedOf(doc), patch.node_summaries, writeWarnings), runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
     if (checked.length) applyRequirementChecks(doc, checked, runDir, changed);
     intended.add('node_summaries');
   }
@@ -2158,6 +2159,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (runDir !== null && copyDrivenProvenance(doc, typedNow(), runDir, changed, judged, writeWarnings)) typed = null;
   if (patch.node_summaries && stampAnswerTimes(doc, typedNow(), patch.node_summaries, answeredAt, out.before, now, changed)) typed = null;
   if (stampGateValues(doc, typedNow(), patch, changed)) typed = null;
+  if (patch.nodes) writeWarnings.push(...repliesOwed(typedNow(), out.before));
   if (patch.nodes) warnAnswerMissing(typedNow(), patch.nodes, out.before, writeWarnings);
   if (runDir !== null && stampAnsweredIn(doc, typedNow(), out.before, graphOf, runDir, changed)) typed = null;
   judgeGates(doc, typedNow, judged, changed, writeWarnings, runDir);
@@ -2165,6 +2167,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   leaveChoicesOpen(doc, fresh, graphOf, changed, runDir);
   if (regress !== null) clearRedo(doc, regress, changed);
   reconcileChoices(doc, changed, notes);
+  warnLeftOut(doc, out.leftOut, writeWarnings);
   for (const key of TOP_LEVEL_BLOCKS) {
     if (!Object.hasOwn(patch, key)) continue;
     applyTopLevel(doc, key, key === 'verification_context' ? withAttempt(doc, patch[key], notes) : patch[key], changed);
@@ -5189,7 +5192,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     }
     assertItems(`node_summaries.${key}`, entry);
     if (Array.isArray(entry.risks) && entry.risks.length) {
-      entry.risks = sentChoices(entry.risks, key, heldOf(key)?.risks, typedNow, classing?.notes);
+      entry.risks = sentChoices(entry.risks, key, heldOf(key)?.risks, typedNow, classing?.notes, writeWarnings);
     }
     if (Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && risk.tag === 'later')) {
       // The typed document: the scan's node entries carry no `needs`.
@@ -5200,12 +5203,12 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       entry.risks = entry.risks.map((risk, index) => offeredOption(risk, index, key, graphOf(), classing?.notes));
     }
     if (Object.hasOwn(entry, 'risks')) {
-      // A step that runs again and closes in this write keeps a held choice only
-      // while its documents or its list still carry it.
+      // A step that runs again and closes in this write may leave out a choice
+      // already answered; one still open is kept, and warned of (`warnLeftOut`).
       const closing = classing !== null && runDir !== null && nodePatch?.[key]?.status === 'completed'
         && classing.out?.before?.[key] !== 'completed' && attemptOf((recorded ??= recordedNodes(doc))[key]) >= 2;
       const kept = leftOutChoices(entry.risks, key, heldOf(key)?.risks, classing?.notes,
-        closing ? () => documentChoiceNames(doc, runDir, key) : null);
+        closing ? { marked: documentChoiceNames(doc, runDir, key), leftOut: classing.out.leftOut } : null);
       if (kept.length) entry.risks = [...(Array.isArray(entry.risks) ? entry.risks : []), ...kept];
     }
     if (Array.isArray(entry.decisions) && entry.decisions.some(isConfigDecision)) {
@@ -5235,16 +5238,28 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       } else {
         via ??= answerVia(parseState(doc.text()));
         const prior = heldOf(key)?.decisions;
+        entry.decisions = withoutPicked(typedNow(), key, withQuestionIds(typedNow(), key, entry.decisions), writeWarnings);
         warnUnreasoned(key, entry.decisions, prior, writeWarnings);
         // Who answered the run's last question, when the Copilot build has a
         // report of it (`answerEvidence`): a pick no person gave is the host's.
         const evidence = classing?.out?.evidence ?? null;
+        const turned = (item, credit) => {
+          if (!heldAsTheRuns(item, prior)) writeWarnings.push(notThePersons(typedNow(), key, item, credit));
+        };
         const settled = evidence === null
-          ? runSettled(entry.decisions, via, prior)
+          ? runSettled(entry.decisions, via, prior, turned)
           : hostSettled(entry.decisions, prior, {
             evidence,
+            fromNote: item => noteAnswer(typedNow(), key, item) === 'note',
             needsApproval: item => classes() && approvalClassed(item, key, typedNow(), runDir, classing.policyNow),
+            turned,
           });
+        for (const item of settled) {
+          // One folded from a request, or already held, was not taken from the note in this write.
+          if (!isPlainObject(item) || FOLDED_ANSWERS.has(item) || isRecordedAnswer(item, prior)) continue;
+          const unsaid = unsaidAnswer(typedNow(), key, item, { driven: DRIVEN_VIA.has(via) });
+          if (unsaid !== null) writeWarnings.push(unsaid);
+        }
         entry.decisions = stampAnswers(keepRounds(prior, keepProvenance(prior, keepAttempts(prior, settled, attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null)))), runDir, via);
         if (classing !== null && classes()) {
           const asked = Object.hasOwn(entry, 'asked_triage') ? entry.asked_triage : heldOf(key)?.asked_triage;
@@ -5469,9 +5484,10 @@ function readsSettled(stored, settlement) {
  * `left_open` are the writer's and dropped, but for a `left_open` on a step that
  * ran a sub-run, whose choices were left open in the child. A choice this step
  * holds in `held`, sent back without its ways, keeps them: the ways are what
- * makes it one to ask.
+ * makes it one to ask. A way that does not say what it changes is warned of
+ * when the choice is first recorded or its ways change (`warnBareWays`).
  */
-function sentChoices(risks, node, held, typedNow, notes) {
+function sentChoices(risks, node, held, typedNow, notes, writeWarnings = []) {
   let names = null;
   let settle = null;
   return risks.map((sent, index) => {
@@ -5505,6 +5521,9 @@ function sentChoices(risks, node, held, typedNow, notes) {
       return settledChoice(stored, settlement);
     }
     const handedOver = typedNow().workflow?.nodes?.[node]?.kind === 'workflow';
+    // A child run warned of its own as it recorded them.
+    const same = (Array.isArray(held) ? held : []).map(riskOf).some(each => each?.choice === read.choice && sameValue(each.ways, read.ways));
+    if (!handedOver && !same) warnBareWays(node, read.risk, read.ways, writeWarnings);
     const claimed = CHOICE_WRITER_KEYS.filter(key => Object.hasOwn(stored, key) && !(handedOver && key === 'left_open' && stored.left_open === true));
     if (claimed.length) {
       for (const key of claimed) delete stored[key];
@@ -5513,6 +5532,17 @@ function sentChoices(risks, node, held, typedNow, notes) {
     }
     return stored;
   });
+}
+
+/**
+ * One `choice-way-bare` warning for an open choice with ways that do not say
+ * what they change: the person choosing sees only their names. The write lands.
+ */
+function warnBareWays(node, question, ways, writeWarnings) {
+  const bare = ways.filter(each => typeof each.brings !== 'string' || each.brings.trim() === '').map(each => JSON.stringify(each.way));
+  if (!bare.length) return;
+  writeWarnings.push(`choice-way-bare:${node} — the choice "${question}" does not say what ${bare.join(' and ')} ${bare.length === 1 ? 'changes' : 'change'}, so the person choosing sees only ${bare.length === 1 ? 'its name' : 'their names'}. `
+    + `Write it as "${CHOICE_FORM}" in the document, and send node_summaries.${node}.risks again with it`);
 }
 
 /** An item that is a choice this step holds, sent back without its ways, with them put back; any other item as sent. */
@@ -5530,17 +5560,41 @@ function withHeldWays(item, at, held, notes) {
  * The choices this step holds that the sent `risks` leave out, to stand after
  * the items sent: a choice is the person's to settle, and a list rewritten
  * without it settles nothing. An item of the same name under any tag counts as
- * the choice sent.
+ * the choice sent. `closing` is null, or, for a step that ran again and closes
+ * in this write, `{marked, leftOut}`: the names its documents mark, and a list.
+ * There an answered choice no document marks is let go, since its answer stands
+ * on the record, and an open one no document marks is added to `leftOut` as
+ * `{node, choice, question}` in place of its note.
  */
-function leftOutChoices(risks, node, held, notes, inDocuments = null) {
+function leftOutChoices(risks, node, held, notes, closing = null) {
   const kept = choicesIn(held);
   if (kept.length === 0) return [];
   const sent = new Set((Array.isArray(risks) ? risks : []).flatMap(choiceNamesOf));
-  const marked = inDocuments === null ? null : inDocuments();
-  return kept.filter(({ item, read }) => !sent.has(read.choice) && (marked === null || choiceNamesOf(item).some(name => marked.has(name)))).map(({ item, read }) => {
-    notes?.push(`kept the choice "${read.risk}" in node_summaries.${node}.risks, which this write left out`);
-    return storedChoice(item, read, read.tag);
+  return kept.filter(({ read }) => !sent.has(read.choice)).flatMap(({ item, read }) => {
+    const dropped = closing !== null && !choiceNamesOf(item).some(name => closing.marked.has(name));
+    if (dropped && Object.hasOwn(item, 'answer')) return [];
+    if (dropped && item.left_open !== true) closing.leftOut.push({ node, choice: read.choice, question: read.risk });
+    else notes?.push(`kept the choice "${read.risk}" in node_summaries.${node}.risks, which this write left out`);
+    return [storedChoice(item, read, read.tag)];
   });
+}
+
+/**
+ * One `choice-left-out` warning for each choice in `leftOut` (`leftOutChoices`)
+ * that nothing in this write answered: it was kept, and how the step answers,
+ * rewords or closes it. A choice several steps left out is named once.
+ */
+function warnLeftOut(doc, leftOut, writeWarnings) {
+  if (leftOut.length === 0) return;
+  const open = new Set(runChoices(typedOf(doc)).filter(each => each.state === 'unanswered').flatMap(each => [each.choice, ...each.names]));
+  const told = new Set();
+  for (const { node, choice, question } of leftOut) {
+    if (!open.has(choice) || told.has(choice)) continue;
+    told.add(choice);
+    writeWarnings.push(`choice-left-out:${node} — node_summaries.${node}.risks leaves out the choice "${question}", which nobody has answered, so it is kept and still asked. `
+      + `If the person answered it, record their answer with question_id: ${choice}. If its question was reworded, send the new wording with choice: ${choice}. `
+      + `If it no longer matters, send ${JSON.stringify({ risk: question, tag: 'followup', choice })}, or tag it tradeoff where the work already settled it`);
+  }
 }
 
 /** The names of the choices the step's documents of kind `document` mark; empty when none can be read. */
@@ -5615,7 +5669,10 @@ function liftChoices(doc, before, runDir, changed, notes, writeWarnings = []) {
           const stored = { risk: choice.question, tag: 'open', ways: choice.ways, choice: name };
           const settlement = settle(name, [choice.question], choice.ways, [id], [choice.choice]);
           risks.push(settlement === null ? stored : settledChoice(stored, settlement));
-          if (settlement === null) leftOpen.push({ question: choice.question, name });
+          if (settlement === null) {
+            leftOpen.push({ question: choice.question, name });
+            warnBareWays(id, choice.question, choice.ways, writeWarnings);
+          }
           notes.push(settlement === null ? `added to ${id}'s open items the choice "${choice.question}", marked in ${each.path}`
             : `${each.path} repeats the choice "${choice.question}", ${settledWords(settlement)} in node_summaries.${id}.risks`);
           added = true;
@@ -6418,9 +6475,9 @@ const FOLDED_ANSWERS = new WeakSet();
  * answer the writer folded is kept, and so is one sent again as `prior` holds
  * it; one carrying `on_behalf_of` names the person it was relayed for, and is
  * kept too. At the terminal an in-session answer arrives bare, so nothing is
- * judged.
+ * judged. `turned(item, {owner, why})` is told of each item so credited.
  */
-function runSettled(decisions, via, prior = null) {
+function runSettled(decisions, via, prior = null, turned = () => {}) {
   if (!DRIVEN_VIA.has(via) || !Array.isArray(decisions)) return decisions;
   return decisions.map(item => {
     if (!isPlainObject(item) || decisionOf(item)?.by !== 'operator') return item;
@@ -6429,8 +6486,23 @@ function runSettled(decisions, via, prior = null) {
     // A relayed answer names the person it came from: it is theirs, not the run's.
     if (Object.hasOwn(item, ON_BEHALF_OF) && item[ON_BEHALF_OF] !== null) return item;
     const { answered_by: _answeredBy, ...rest } = item;
+    turned(item, {
+      owner: 'the run\'s own',
+      why: 'it names nobody who gave it (answered_by), and under a driver a person answers through the question the step asks. '
+        + 'Send what the run settled as by: run with its rationale; ask what only a person can settle',
+    });
     return { ...rest, by: 'run' };
   });
+}
+
+/**
+ * Is `item`, sent as a person's, one `prior` already holds as the run's or a
+ * host's: the same answer, with nothing it says of the question, the attempt
+ * or the time different? It was warned of when it was first recorded.
+ */
+function heldAsTheRuns(item, prior) {
+  return Array.isArray(prior) && prior.some(other => isPlainObject(other) && decisionOf(other)?.by === 'run' && sameAnswer(other, item)
+    && ['question_id', 'choice', 'question', 'attempt', 'at'].every(key => !Object.hasOwn(item, key) || sameValue(item[key], other[key])));
 }
 
 /**
@@ -6438,6 +6510,9 @@ function runSettled(decisions, via, prior = null) {
  * the run's last question (`evidence`, from `answerEvidence`, not null), read
  * after `assertItems`. Each operator-shaped item is judged in this order:
  *
+ * - one that records a choice the person settled in the note of the change
+ *   sending the step back (`fromNote`) is theirs, proven by that revise, and
+ *   kept, also where an unproven copy of it is held as the host's;
  * - one that gives the answer a held host answer gave — the same
  *   `question_id`, attempt (1 when absent) and answer (`sameAnswer`) — is
  *   recorded as that held item: a host's pick sent again in a person's shape
@@ -6448,7 +6523,8 @@ function runSettled(decisions, via, prior = null) {
  * - one the note covers (`answerCovered`) is a person's, and kept;
  * - one `needsApproval` reads as approval-class is refused
  *   (`state-answer-needs-person`): a person must answer it;
- * - any other is the host's pick (`asHostAnswer`).
+ * - any other is the host's pick (`asHostAnswer`), and `turned(item, {owner,
+ *   why})` is told of it.
  *
  * An item sent as taken by default (`by: default`) is the host's too when it
  * gives the answer a held host answer gave, or when a `host` note asked its
@@ -6459,7 +6535,7 @@ function runSettled(decisions, via, prior = null) {
  * An answer block the writer folded gets no exemption of its own here. Items
  * already recorded as the run's, a host's included, are left as they are.
  */
-function hostSettled(decisions, prior, { evidence, needsApproval = () => false }) {
+function hostSettled(decisions, prior, { evidence, fromNote = () => false, needsApproval = () => false, turned = () => {} }) {
   if (!Array.isArray(decisions)) return decisions;
   const held = Array.isArray(prior) ? prior.filter(isPlainObject) : [];
   const heldLike = (item, isHeld) => held.find(other => isHeld(other) && other.question_id === item.question_id
@@ -6467,6 +6543,7 @@ function hostSettled(decisions, prior, { evidence, needsApproval = () => false }
   return decisions.map(item => {
     if (isPlainObject(item) && decisionOf(item)?.by === 'default') return hostDefault(item);
     if (!isPlainObject(item) || decisionOf(item)?.by !== 'operator') return item;
+    if (fromNote(item)) return item;
     if (typeof item.question_id === 'string') {
       const host = heldLike(item, isHostAnswer);
       if (host) return host;
@@ -6478,6 +6555,10 @@ function hostSettled(decisions, prior, { evidence, needsApproval = () => false }
       const id = typeof item.question_id === 'string' && item.question_id !== '' ? item.question_id : JSON.stringify(read.question ?? read.decision);
       throw needsPerson(`an answer to ${id}, which the run's policy classes for approval`, { subject: 'question' });
     }
+    turned(item, {
+      owner: 'the host\'s own pick',
+      why: 'the question tool reported no person\'s answer to it. Ask the question again when a person must settle it',
+    });
     return asHostAnswer(item);
   });
 
@@ -7077,7 +7158,8 @@ export function operatorName(runDir = null) {
  * again, replaces itself. A host's pick (`isHostAnswer`) is history the same
  * way: it stood in for the user's answer, so a write that leaves it out keeps it.
  * An answer held under `id` with no `question_id`, as a write could once leave
- * it, gives way to the same question's answer sent under that `question_id`.
+ * it, gives way to the same question's answer sent under that `question_id`;
+ * so does one that named its open choice under `choice` alone.
  * A change record (`isChangeRecord`) is matched by its `round` too: every
  * change of an attempt shares its id and question, and a write re-sending one
  * never stands for another.
@@ -7097,8 +7179,8 @@ function earlierAnswers(prior, decisions) {
   };
   const sent = new Set(decisions.map(keyOf).filter(Boolean));
   const questionOf = item => (typeof item.question === 'string' ? oneLine(item.question) : '');
-  const resent = item => !Object.hasOwn(item, 'question_id') && typeof item.id === 'string'
-    && decisions.some(other => isPlainObject(other) && other.question_id === item.id && questionOf(other) === questionOf(item));
+  const resent = item => !Object.hasOwn(item, 'question_id') && [item.id, item.choice].some(id => typeof id === 'string'
+    && decisions.some(other => isPlainObject(other) && other.question_id === id && questionOf(other) === questionOf(item)));
   return prior.filter(item => isPlainObject(item) && (decisionOf(item)?.by === 'operator' || isHostAnswer(item)) && !sent.has(keyOf(item)) && !resent(item));
 }
 
@@ -7939,7 +8021,9 @@ function documentCheck(text, runDir, before) {
  * The write-state `next:` check: on a write that completed or skipped a node,
  * the node due next as `{id, title}`, `{id: null}` when only the closing patch
  * is left, `{id: null, unanswered}` when the step due waits on a gate's
- * missing answer (`answeredNext`), or null — no node ended here, or nothing is
+ * missing answer (`answeredNext`), `{id: null, revise}` when a checkpoint this
+ * write closed, or any on a write that recorded a pick (`picked`), was answered
+ * with a change not applied yet (`reviseAnswered`), or null — no node ended here, or nothing is
  * due yet and the run is not done (`dueNext`). Read from the committed text
  * and the definition only.
  *
@@ -7950,18 +8034,43 @@ function documentCheck(text, runDir, before) {
  * Never a refusal and never a failure of the write: a state or definition that
  * cannot be read yields null.
  */
-function nextCheck(text, runDir, before) {
+function nextCheck(text, state, before, picked = false) {
   try {
+    const runDir = path.dirname(path.resolve(state));
     const doc = parseState(text);
     const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
     const ended = Object.keys(nodes).filter(id => isPlainObject(nodes[id])
       && (nodes[id].status === 'completed' || nodes[id].status === 'skipped') && before[id] !== nodes[id].status);
+    const revise = reviseAnswered(doc, state, picked ? [...Object.keys(nodes), HELD_APPROVAL] : ended);
+    if (revise !== null) return { id: null, revise };
     if (!ended.length) return null;
     const stop = stopAnswered(doc, runDir, ended);
     return stop === null ? answeredNext({ doc, runDir }) : { id: null, stop };
   } catch {
     return null;
   }
+}
+
+/**
+ * The checkpoint of `gates` answered with a revise that `gate-revise` has not
+ * applied, as `{gate, option, line}`, or null; `line` is the whole `next:` line.
+ * No step is offered then: the walk would go past the checkpoint as if the
+ * change had been a continue.
+ */
+function reviseAnswered(doc, state, gates) {
+  const nodes = isPlainObject(doc.workflow?.nodes) ? doc.workflow.nodes : {};
+  for (const gate of gates) {
+    const summary = isPlainObject(doc.node_summaries) && Object.hasOwn(doc.node_summaries, gate) ? doc.node_summaries[gate] : null;
+    const latest = gateAnswer(isPlainObject(summary) ? summary.decisions : null);
+    if (!isPlainObject(latest) || typeof latest.option !== 'string' || Object.hasOwn(latest, 'attempt')) continue;
+    const { option } = latest;
+    const node = Object.hasOwn(nodes, gate) && isPlainObject(nodes[gate]) ? nodes[gate] : {};
+    const sendsBack = gate === HELD_APPROVAL ? heldApprovalOptions(doc).revises.some(each => each.id === option)
+      : node.kind === 'gate' && node.status === 'completed'
+        && ((isPlainObject(node.reruns) && Object.hasOwn(node.reruns, option)) || gateHeldRevises(doc, gate).some(each => each.id === option));
+    if (sendsBack) return { gate, option, line: `next: gate-revise ${gateTarget(state, gate)} --option=${option} with the note — before anything else runs` };
+  }
+  return null;
 }
 
 /**

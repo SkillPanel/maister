@@ -45,6 +45,7 @@ import path from 'node:path';
 
 import { isPlainObject, parse } from './state-read.mjs';
 import { projectRootOf } from './state.mjs';
+import { noteLines } from './items.mjs';
 import { openRevisionAt } from './revise.mjs';
 import { SNAPSHOT_OBJECTS, VERIFICATION, briefCycles, objectsOf, readJson } from './review-brief.mjs';
 import { changedBetween, findRepo, hasObject, snapshot } from './git-tree.mjs';
@@ -235,8 +236,12 @@ const ALL_ASKED = /\b(?:all|every|whole|entire|full)\s+(?:of\s+)?(?:(?:the|these
 const DESCRIBES = /^\s+(?:pass|passed|passes|are|is|was|were|look|looks|looked|work|works|worked|ran|have|has|had)\b/i;
 const NEGATED = /(?:\b(?:not|no|never|without|instead of|rather than)\b|n['’]t\b)[^.;!?]{0,40}$/i;
 
-/** Whether the note asks for every scenario in words. */
+/** Whether the note asks for every scenario in words, each of its lines read by itself. */
 export function asksForAll(note) {
+  return noteLines(note).some(asksForAllIn);
+}
+
+function asksForAllIn(note) {
   return [...note.matchAll(ALL_ASKED)].some(match =>
     !DESCRIBES.test(note.slice(match.index + match[0].length)) && !NEGATED.test(note.slice(0, match.index)));
 }
@@ -252,9 +257,15 @@ const wordsOf = text => new Set(plain(text).split(' ').filter(word => word.lengt
  * The scenarios a note names: by number (`4.3`, `scenario 3`, `scenarios 2-4`),
  * by title, or by at least two and at least half of the title's own words, the
  * words most titles share left out. It leans to a match: one scenario too many
- * costs a run, one too few skips what the person asked for.
+ * costs a run, one too few skips what the person asked for. Each line of the
+ * note is read by itself, so two lines never add up to one title.
  */
 export function namedIn(note, scenarios) {
+  const named = new Set(noteLines(note).flatMap(line => namedInLine(line, scenarios)));
+  return scenarios.filter(each => named.has(each));
+}
+
+function namedInLine(note, scenarios) {
   const numbers = new Set([...note.matchAll(/(?<![\d.])4\.(\d+[a-z]?)(?!\.?\d)/g)].map(match => match[1]));
   for (const [, list] of note.matchAll(/\bscenarios?\s+((?:#?\d+)(?:\s*(?:,|and|&|or|to|through|-|–)+\s*#?\d+)*)(?!\.?\d)/gi)) {
     for (const [, from, to] of list.matchAll(/(\d+)(?:\s*(?:to|through|-|–)\s*#?(\d+))?/g)) {

@@ -54,7 +54,8 @@ import { atClose, heldApprovalBefore } from './gate-brief.mjs';
 import {
   HELD_APPROVAL, REVISE_PREFIX, REVISION_CEILING, frozenIds, heldApprovalBlockers, heldApprovalCurrent, heldApprovalFolded, heldApprovalOptions, heldRevisions, startedSubrun, gateHeldRevises, isAppliedHeldRevise,
 } from './question-triage.mjs';
-import { gateAnswer, isPlaceholderName, provenanceOf, revisionAttempt, withPersonActor, withProvenance } from './items.mjs';
+import { gateAnswer, isPlaceholderName, noteLines, provenanceOf, revisionAttempt, withPersonActor, withProvenance } from './items.mjs';
+import { longNote } from './change-replies.mjs';
 import { isChoicesAnswer } from './open-choices.mjs';
 import * as canonical from '../../../../lib/canonical.mjs';
 
@@ -119,6 +120,8 @@ export function gateRevise({ state, node, option, input }) {
 
   const { answer, note, refusal } = noteOf(input, folded ? latest.note : null);
   if (refusal) return refusal;
+  const unrecorded = notRecorded({ doc, state, node, option });
+  if (unrecorded) return unrecorded;
   const why = notCurrent(doc, recorded, entry, node, gate, folded);
   if (why) {
     return refuse('revise-gate-not-current',
@@ -159,7 +162,7 @@ export function gateRevise({ state, node, option, input }) {
   const uncopied = keepAttempt({ runDir: path.dirname(path.resolve(state)), doc, gate: node, attempt, stretch });
   const result = writeState({ state, patch, regress: new Set(stretch) });
   if (!result.ok) return result;
-  return { ...withWarnings(result, [...warnings, ...uncopied]), revision: { gate: node, option, reruns, revision: attempt, ceiling: REVISION_CEILING, reset: stretch } };
+  return { ...withWarnings(result, [...warnings, ...longNote(note), ...uncopied]), revision: { gate: node, option, reruns, revision: attempt, ceiling: REVISION_CEILING, reset: stretch } };
 }
 
 /**
@@ -178,6 +181,20 @@ function notCurrent(doc, recorded, entry, node, gate, folded) {
   const status = String(gate.status ?? 'pending');
   if (ASKING.has(status) || folded) return null;
   return `it is recorded ${status}`;
+}
+
+/**
+ * The refusal of a revise whose own answer a driver's fold left on the
+ * checkpoint and no write has recorded yet, or null: the write that records it
+ * comes first, since it also records the answers to open choices sent with it.
+ * While the request still waits, `notCurrent` says so instead.
+ */
+function notRecorded({ doc, state, node, option }) {
+  if (isPlainObject(doc.orchestrator) && isPlainObject(doc.orchestrator.gate_pending)) return null;
+  if (unfoldedOf(doc, node)?.option !== option) return null;
+  return refuse('revise-gate-not-current',
+    `the answer at ${node} is in the state file but not recorded yet: the write that records it is missing. Nothing was written. `
+    + `Run write-state --state=${state} --next with {} first, which records the answer and any answers to open choices sent with it, then run this gate-revise again`);
 }
 
 /**
@@ -205,15 +222,15 @@ function summaryOf(doc, node) {
 }
 
 /**
- * The patch file's answer and its note, flattened to one line, or the
+ * The patch file's answer and its note, one point per line, or the
  * `revise-note-missing` refusal when the note is missing or `at` is no stamp.
  * With no note in the patch file, the note the driven fold kept on the answer
  * (`fallback`, the answer file's own) is taken.
  */
 function noteOf(input, fallback = null) {
   const answer = isPlainObject(input) ? input : {};
-  const flat = text => (typeof text === 'string' ? text.replace(/\s*[\r\n]+\s*/g, ' ').trim() : '');
-  const note = flat(answer.note) || flat(fallback);
+  const kept = text => noteLines(text).join('\n');
+  const note = kept(answer.note) || kept(fallback);
   if (note === '') {
     return { refusal: refuse('revise-note-missing',
       'the patch file carries no note. Nothing was written. Send {"note": "<what should change>"} — the suggestions the '
@@ -320,6 +337,8 @@ function heldApprovalRevise({ state, option, input }) {
 
   const { answer, note, refusal } = noteOf(input, folded ? latest.note : null);
   if (refusal) return refusal;
+  const unrecorded = notRecorded({ doc, state, node: HELD_APPROVAL, option });
+  if (unrecorded) return unrecorded;
   const pending = isPlainObject(doc.orchestrator) && isPlainObject(doc.orchestrator.gate_pending) ? doc.orchestrator.gate_pending : null;
   const runDir = path.dirname(path.resolve(state));
   const { owed } = atClose({ doc, runDir });
@@ -369,7 +388,7 @@ function heldApprovalRevise({ state, option, input }) {
   const uncopied = keepAttempt({ runDir, doc, gate: HELD_APPROVAL, attempt: revision, stretch });
   const result = writeState({ state, patch, regress: new Set(resets) });
   if (!result.ok) return result;
-  return { ...withWarnings(result, [...warnings, ...uncopied]), revision: { gate: HELD_APPROVAL, option, reruns, revision, ceiling: REVISION_CEILING, reset: stretch } };
+  return { ...withWarnings(result, [...warnings, ...longNote(note), ...uncopied]), revision: { gate: HELD_APPROVAL, option, reruns, revision, ceiling: REVISION_CEILING, reset: stretch } };
 }
 
 /** Where a revise keeps the attempt it answers, under the run directory. */

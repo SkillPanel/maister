@@ -27,7 +27,7 @@
  * | `recommend stop:`                              | `stop`                                         |
  * | `resolved:` or `(resolved …)`                  | `resolved`                                     |
  * | `{risk, tag: later}` naming no `step`          | `{risk, tag: open}`                            |
- * | `Your choice: <question>? → <way> \| <way>`    | `{risk: <question>, tag, ways, choice}`        |
+ * | the marked form of a choice (`CHOICE_FORM`)    | `{risk: <question>, tag, ways, choice}`        |
  * | a bare-string artifact                         | `{path, label: null, html: null, role: null}`  |
  * | a fix string                                   | `{finding: null, change: <text>}`              |
  *
@@ -163,6 +163,21 @@ export function oneLine(value) {
   if (typeof value === 'string') return value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
   return '';
+}
+
+/**
+ * The points of a person's note, one per line as they wrote them, empty lines
+ * left out. Their numbers are their places here, worked out wherever a note is
+ * read and never stored, so what the person wrote stays as sent.
+ */
+export function noteLines(note) {
+  return typeof note === 'string' ? note.split(/\r\n|\r|\n/).map(line => line.trim()).filter(line => line !== '') : [];
+}
+
+/** A note on one line, for a reader with no room for more: a single point as it stands, several numbered. */
+export function noteInline(note) {
+  const lines = noteLines(note);
+  return lines.length > 1 ? lines.map((line, index) => `${index + 1}. ${line}`).join(' ') : lines[0] ?? '';
 }
 
 /**
@@ -430,7 +445,7 @@ const RESERVED_WAYS = ['ask me first', 'go on without choosing', 'more details',
 const CHOICE_WORDS_MAX = 25;
 
 /** The marked form, as a note tells a writer to spell it. */
-export const CHOICE_FORM = 'Your choice: <question>? → <way> | <way>';
+export const CHOICE_FORM = 'Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>';
 
 /** Bold or emphasis around whole words: a mark inside a word, or one with no partner, belongs to the text. */
 const EMPHASIS = /(?<![\p{L}\p{N}])(\*{1,3}|_{1,3})(?=\S)(.+?)(?<=\S)\1(?![\p{L}\p{N}])/gu;
@@ -517,8 +532,7 @@ function markedParts(text) {
 }
 
 /**
- * The marked form of an open product choice, `Your choice: <question>? → <way>
- * | <way>`, read from one item's text, a document's or the record's:
+ * The marked form of an open product choice (`CHOICE_FORM`), read from one item's text, a document's or the record's:
  * `{question, ways: [{id, way, brings?}]}`, `{malformed: <reason>}` when it is
  * marked and does not read, or null when it is not marked at all.
  */

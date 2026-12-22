@@ -393,6 +393,8 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
     const decisions = list(summary.decisions);
     phase.decisions = decisions.map(entry => {
       const read = decisionOf(entry, option => optionLabelOf(labels, id, option));
+      // The page prints a note on the decision's own line.
+      if (typeof read?.note === 'string') read.note = items.noteInline(read.note);
       const decision = withApproval(named ? namedPlainly(read) : unnamed(read), id, approvers);
       return decision && items.isEarlierAnswer(entry, decisions) ? { ...decision, earlier: true } : decision;
     }).filter((d) => d !== null);
