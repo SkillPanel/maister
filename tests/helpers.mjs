@@ -17,9 +17,15 @@ import { after, before } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { parse } from '../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
+import { OWN_SESSION_VARIABLES } from '../plugins/maister/skills/workflow-engine/scripts/lib/interface-shapes.mjs';
 import { isContextBlock } from '../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 import { projectRootOf } from '../plugins/maister/lib/run-dirs.mjs';
 import { unmetNeeds } from '../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
+
+// A test that calls the engine in process runs in this one, whose cwd is this
+// repository: with the id of the session the suite was started from, it would
+// write that session's pointer and markers into the repository's own `.maister`.
+for (const variable of Object.values(OWN_SESSION_VARIABLES)) delete process.env[variable];
 
 /**
  * No child of the suite opens a browser: the freeze and a resume check open the
