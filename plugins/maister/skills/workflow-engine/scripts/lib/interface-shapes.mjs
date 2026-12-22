@@ -231,6 +231,64 @@ export const REQUEST_CHOICE = {
 };
 
 /**
+ * How much of a change's note a checkpoint shows: at most `lines` lines, one
+ * point each, of `line_chars` characters. A longer note is recorded whole and
+ * the step it sends back is asked all of it; what a checkpoint leaves out is
+ * counted there, never dropped in silence.
+ */
+export const NOTE_LIMITS = { lines: 20, line_chars: 1000 };
+
+/** What a step may reply to one line of a change. */
+export const CHANGE_RESULTS = ['done', 'partly', 'not_done'];
+
+/** How long a reply's reason may run: one or two sentences. */
+export const CHANGE_REASON_MAX = 300;
+
+/**
+ * The replies of the step a change sends back, on its own summary: one per line
+ * of the note, numbered from 1, with a reason for anything but `done`. `gate`
+ * and `revision` say which change is answered; the writer sets them.
+ */
+export const SUMMARY_CHANGE_KEYS = {
+  change_replies: {
+    type: 'array',
+    required: false,
+    items: {
+      type: 'object',
+      keys: {
+        line: { type: 'integer', required: true },
+        result: { type: 'string', required: true, values: CHANGE_RESULTS },
+        reason: optionalText,
+        gate: optionalText,
+        revision: { type: 'integer', required: false },
+      },
+    },
+  },
+};
+
+/**
+ * What the person asked for when they last sent the run back, in the order
+ * they wrote it, each line with the step's reply. A line with no `result` is
+ * one the step did not speak to. `asked_more` counts the lines past the limit.
+ */
+const asked = {
+  asked: {
+    type: 'array',
+    required: false,
+    items: {
+      type: 'object',
+      keys: {
+        line: { type: 'integer', required: true },
+        text,
+        result: { type: 'string', required: false, values: CHANGE_RESULTS },
+        reason: optionalText,
+      },
+    },
+  },
+  asked_more: { type: 'integer', required: false },
+};
+
+/**
  * The driven gate request, as `gate-brief --request` returns it. On a gate,
  * `opening` is the first sentence of the document it is about, else the
  * step's headline; `first_risk` the first sentence of the first risk that is
@@ -246,6 +304,7 @@ export const GATE_REQUEST = {
   first_risk: optionalText,
   left_out: optionalText,
   choices: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_CHOICE } },
+  ...asked,
   context: { type: 'object', required: true, keys: REQUEST_CONTEXT },
   options,
   multi_select: flag,
@@ -466,6 +525,7 @@ export const CHECKPOINT_KEYS = {
     decisions: { type: 'object', required: true },
     risks: { type: 'object', required: true, keys: CHECKPOINT_RISKS },
     picks: { type: 'array', required: false, items: { type: 'object', keys: CHECKPOINT_PICK } },
+    ...asked,
     recommended: { type: 'object', required: true },
     owed_suite: { type: 'string', required: false },
     evidence: paths(false),

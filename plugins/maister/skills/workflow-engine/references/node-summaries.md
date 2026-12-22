@@ -19,6 +19,7 @@ node_summaries:
     fixes_applied: []    # [{finding, change, requirement?}] — what the phase fixed without asking; requirement: the id(s) of the specification requirement the fix changed
     risks: []            # [{risk, tag, change?, step?, option?, note?}] — tag: open | tradeoff | followup | stop | resolved | later (with step); option and note on an open one
     stories: []          # one-line strings — what the node drafted for the person to confirm; a gate lists each
+    change_replies: []   # [{line, result, reason?}] — only on the step a change sends back (§ Replies to a change)
     artifacts: []        # [{path, label, html}] — paths relative to task root; html is the page the engine
                          #   draws (references/writing-state.md § A missing page), null when absent
 ```
@@ -87,25 +88,31 @@ stays among what the person weighs.
 **An `open` risk may name the answer that settles it now**: `option`, the id of the option of
 the gate after this step that settles it, and `note`, the note that option would send, written
 as the person would send it ("Keep today's self view"). Both are optional, and each stands
-without the other. They let a reader offer the item as an answer rather than as a line to read,
-and a revise suggests the item's own `note` in place of one built from its `change`, under the
-option it names. The option is one the gate offers: the writer drops an `option` no checkpoint
+without the other. A revise suggests the item's own `note` in place of one built from its `change`. The option is one the gate offers: the writer drops an `option` no checkpoint
 after the step offers, with a `note:` line, and the gate leaves out one it does not offer when
 it asks. The item stays `open` either way, its `note` kept. The ids are on the brief's `feeds:`
 line.
 
 **A resolved risk keeps its entry**: when a later phase settles a risk recorded earlier, it sets
 that entry's `tag` to `resolved` (e.g. `{risk: "transient warning — query lookup chosen", tag:
-resolved}`; an older string entry is prefixed `resolved:` instead), and the dashboard dims and
-strikes it. Plain strings written by older runs still read — a decision as `by: run`, a risk as
+resolved}`; an older string entry is prefixed `resolved:` instead), and the dashboard strikes it. Plain strings written by older runs still read — a decision as `by: run`, a risk as
 `open`.
+
+## Replies to a change
+
+The brief of the step a person's change sends back prints each line of their note as `asked: <n>.
+<text>`. That step alone records a reply for **every** line on its closing write, `change_replies`:
+`result` is `done`, `partly` or `not_done`, the last two with a `reason` of at most 300 characters,
+in words the person reads at the next checkpoint. A line another step must do is `not_done` with
+that reason, never left out. Reply from what changed, not from what was intended. The writer warns
+and never refuses: a line with no reply reads as not said, and a reply that names no line, repeats
+one or has another `result` is left out. It adds `gate` and `revision`, the change answered.
 
 ## Lifting the summary block of an artifact
 
 A step whose delegate wrote a markdown artifact lifts the artifact's summary block into its
 entry. `decisions` and `risks` entries are copied **verbatim** from the artifact's Key Decisions /
-Open Questions / Risks blocks — never re-summarized or shortened. The contract already caps their
-length at the source; compressing them again strips the meaning the operator needs. A risk
+Open Questions / Risks blocks — never re-summarized or shortened. A risk
 written as `<risk> → <what would change>` keeps the part after the `→` as its `change`.
 
 **A lifted risk is tagged by who settles it**, never `open` because it was listed. The words of
@@ -118,8 +125,7 @@ each line are copied as written; its tag is the step's to decide, by § *What a 
 - nobody in this run — work for after it, a check before a release: `followup`;
 - nobody at all — a consequence the artifact already accepted: `tradeoff`.
 
-A line that points at a later step the brief's `later steps:` line does not name stays `open`:
-the person then sees it, rather than being told a step handles what no step does.
+A line that points at a later step the brief's `later steps:` line does not name stays `open`.
 
 **Only a decision is lifted as one.** A Key Decisions line goes into `decisions` when it is one
 by § *Who settled a decision*, the part after its dash as the item's `rationale`. A
@@ -236,8 +242,7 @@ name is left as it is, and a later review never closes what the step found; the 
 check does. Send only ids the verification recorded. A run with none recorded keeps the step's list
 and warns `requirement-results-absent:<node>`.
 
-**Reading it.** The list can change after the verification has closed. An open entry names its
-`finding`, its `step`, or both; a met one names neither.
+**Reading it.** An open entry names its `finding`, its `step`, or both; a met one names neither.
 
 ## In the words of the reader
 

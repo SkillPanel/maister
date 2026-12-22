@@ -1280,8 +1280,8 @@ nothing in between.
 The gate's `answer` line for that option names the call that prints the question: run it, alone,
 and ask what it prints. With two suggestions or more it prints the question tool's arguments —
 pass them whole and unchanged, as at the gate, no suggestion recommended or chosen in advance —
-under one `note` line for the note each option sends: the note is the chosen options' notes
-joined by `; `, then any text typed through Other. With fewer it prints the question as words,
+under one `note` line for the note each option sends: the note is the chosen options' notes, a line
+each, then any text typed through Other, its lines kept. With fewer it prints the question as words,
 under a line that says so: send them as your message, word for word, and end the turn — no
 question tool call, which lists two options at the least, and no options of your own. The
 reply is the note; a reply of "yes" sends the one suggestion the question names. The `send it:`
@@ -1290,8 +1290,8 @@ line above the question is the call below, spelled for this gate and option.
 <!-- copilot
 `gate-brief --ask --note=<the revise option>` prints that question's call: pass the JSON it prints
 as the arguments, whole and unchanged, as at the gate. Its one property, `note`, offers the suggestions,
-any of them, none recommended; the note is the chosen values joined by `; `, then any text typed
-through Other. With fewer than two suggestions the property is text, and the reply is the note —
+any of them, none recommended; the note is the chosen values, a line each, then any text typed
+through Other, its lines kept. With fewer than two suggestions the property is text, and the reply is the note —
 a reply of "yes" sends the one suggestion the question names.
 -->
 <!-- codex
@@ -1310,8 +1310,8 @@ option.
 The gate's `answer` line for that option names the call that prints the question: run it, alone,
 and ask what it prints. With two suggestions or more it prints an `ask_question` call of one
 multi-select question of the suggestions, none recommended, under one `note` line for the note
-each label sends: the note is the chosen suggestions' notes joined by `; `, then any Write-in
-text. With fewer it prints the question as words, under a line that says so: send them as your
+each label sends: the note is the chosen suggestions' notes, a line each, then any Write-in
+text, its lines kept. With fewer it prints the question as words, under a line that says so: send them as your
 message, word for word, and end the turn — no question tool call — and the reply is the note,
 taken on your word; a reply of "yes" sends the one suggestion the question names. `User
 Skipped`, or an empty result, is no note: run the same call again, then ask the note as typed
@@ -1321,14 +1321,22 @@ text. The `send it:` line is the call below, spelled for this gate and option.
 `gate-brief --ask --note=<the revise option>` prints that question's call: run it, alone, and
 pass what it prints to the `question` tool whole and unchanged, as at the gate. With two
 suggestions or more it is one question, `note`, its options the suggestions, none recommended,
-any of them chosen: the note is the chosen suggestions' notes joined by `; `, then any answer
-typed in their place, the person's own words. With fewer it prints the question as words, under
+any of them chosen: the note is the chosen suggestions' notes, a line each, then any answer
+typed in their place, the person's own words, its lines kept. With fewer it prints the question as words, under
 a line that says so: send them as your message, word for word, and end the turn — no question
 tool call — and the reply is the note, taken on your word; a reply of "yes" sends the one
 suggestion the question names. A dismissed question, an empty answer or one shown as Unanswered
 is no note: run the same call again, then ask the note as typed text. The `send it:` line is the call below, spelled for
 this gate and option.
 -->
+**A note is read line by line.** Each line is one point, numbered in the order sent; empty lines are
+dropped. Keep the person's lines as they typed them, one `\n` between two in the JSON, and never merge
+or reword them. The `reruns` step alone replies to each
+(`references/node-summaries.md` § *Replies to a change*), and the next checkpoint and its request
+carry them as `asked`: 20 lines at most, the rest counted in `asked_more`, and a line past 1000
+characters cut with what is left out counted. The record and the step's brief hold all of it, and
+`gate-revise` warns `revise-note-long`.
+
 When nothing is chosen and nothing typed, there is no note: ask the gate again from its brief.
 A send-back with no person's answer to it is refused with the writer's `state-answer-needs-person`
 (`references/writing-state.md` § *When a write is refused*): stop and ask the gate with the question

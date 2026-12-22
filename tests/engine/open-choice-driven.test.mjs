@@ -642,7 +642,8 @@ test('a pick beside a change: the pick is an answer, the change is the revise, a
     const run = driven(t, engine);
     const request = suspend(engine, run);
     const [one, two, three] = namesOf(run);
-    const block = { option: 'send-back', picks: { [one]: 'way-1' }, note: 'Shorten the intro.', ...WHO };
+    const note = linePending ? 'Shorten the intro.\nName the author.' : 'Shorten the intro.';
+    const block = { option: 'send-back', picks: { [one]: 'way-1' }, note, ...WHO };
     assert.equal(refusedBefore(request, block), null, 'the session takes it');
     for (const step of linePending ? [2, 3, 4] : [2, 3]) STEPS[step](run, block, GATE);
     if (!linePending) statusLine(run, 'completed');
@@ -650,7 +651,7 @@ test('a pick beside a change: the pick is an answer, the change is the revise, a
 
     // The write that records the answer comes first, and the refusal names it.
     const before = fs.readFileSync(run.state, 'utf8');
-    const early = reviseWith(engine, run, { option: 'send-back' });
+    const early = reviseWith(engine, run, { option: 'send-back', note });
     assert.equal(early.code, 1, early.stdout);
     assert.match(early.stderr, /^revise-gate-not-current: the answer at review-approval is in the state file but not recorded yet.*Run write-state --state=\S+ --next with \{\} first/);
     assert.equal(fs.readFileSync(run.state, 'utf8'), before);
@@ -659,14 +660,14 @@ test('a pick beside a change: the pick is an answer, the change is the revise, a
     assert.doesNotMatch(stdout, /^## /m, 'no step is briefed before the reset');
     assert.deepEqual(stdout.split('\n').filter(line => line.startsWith('next: ')),
       [`next: gate-revise --state=${run.state} --node=${GATE} --option=send-back with the note — before anything else runs`]);
-    const sent = reviseWith(engine, run, { option: 'send-back' });
+    const sent = reviseWith(engine, run, { option: 'send-back', note });
     assert.equal(sent.code, 0, sent.stderr);
 
     assert.deepEqual(recorded(run), [[one, 'way-1', 'Yes']]);
     const items = readState(run).node_summaries[GATE].decisions;
     const revises = items.filter(item => Object.hasOwn(item, 'option'));
     assert.deepEqual(revises.map(item => [item.option, item.attempt, item.reruns, item.note, item.answered_by, item.at]),
-      [['send-back', 1, 'draft', 'Shorten the intro.', WHO.answered_by, WHO.at]]);
+      [['send-back', 1, 'draft', note, WHO.answered_by, WHO.at]]);
     assert.ok(items.every(item => item.left_open !== true), 'a change goes past no choice');
     assert.deepEqual(runChoices(readState(run)).map(each => each.state), ['answered', 'unanswered', 'unanswered']);
     assert.equal(entryAt(run, 'draft').status, 'pending');
@@ -675,7 +676,7 @@ test('a pick beside a change: the pick is an answer, the change is the revise, a
     const text = priorOf(engine, run);
     assert.ok(text.includes(`${CHOICE} — answered: Yes\n`), text);
     assert.doesNotMatch(text, /the later note stands/);
-    assert.match(text, /^Note: Shorten the intro\.$/m);
+    assert.match(text, linePending ? /^1\. Shorten the intro\.\n2\. Name the author\.$/m : /^Note: Shorten the intro\.$/m);
 
     // Raised again in the same words it stays settled; asked differently it is a new question.
     const changed = 'Can a reserved book join the reading queue?';

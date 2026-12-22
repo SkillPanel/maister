@@ -166,6 +166,21 @@ export function oneLine(value) {
 }
 
 /**
+ * The points of a person's note, one per line as they wrote them, empty lines
+ * left out. Their numbers are their places here, worked out wherever a note is
+ * read and never stored, so what the person wrote stays as sent.
+ */
+export function noteLines(note) {
+  return typeof note === 'string' ? note.split(/\r\n|\r|\n/).map(line => line.trim()).filter(line => line !== '') : [];
+}
+
+/** A note on one line, for a reader with no room for more: a single point as it stands, several numbered. */
+export function noteInline(note) {
+  const lines = noteLines(note);
+  return lines.length > 1 ? lines.map((line, index) => `${index + 1}. ${line}`).join(' ') : lines[0] ?? '';
+}
+
+/**
  * A decision carrying `chosen`, the ids of the options chosen, as a list of
  * non-empty ids; a malformed one is dropped. The key is never `option`, which
  * on a decision means a checkpoint's answer.

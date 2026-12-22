@@ -76,6 +76,13 @@ const RISK_CAP = 3;
 /** How many fixes the run applied a glance lists under their count. */
 const FIXED_CAP = 3;
 
+/** How many lines of a change that are not done a question lists, and how much of each; More details has all of them whole. */
+const ASKED_CAP = 3;
+const ASKED_TEXT = 120;
+
+/** The words the count of a change's lines opens with. */
+const ASKED_HEADING = 'You asked for';
+
 /** The heading over the choices the run made that wait for the user's approval. */
 const HELD_HEADING = 'Held for your approval';
 
@@ -519,7 +526,7 @@ function laterLine(checkpoint) {
  * Every item is drawn whole: a risk or a decision cut mid-word reads as a
  * different one. Within `lines` and `budget`, whole items give way from the
  * end to a "(+N more under More details)" count — the decisions first, then
- * the fixes, then the risks down to one — then the one risk left gives way to
+ * the fixes, then the lines of a change not done, then the risks down to one — then the one risk left gives way to
  * a count, and last the choices held for the user's approval, listed after
  * *Review* ahead of everything else, down to one and a count. *Done*, *Found*
  * and *Next* are never cut for `budget`; only when what is left still runs
@@ -531,7 +538,8 @@ function laterLine(checkpoint) {
  * is never cut, nor the line under it saying the full suite is owed to the
  * project's CI.
  *
- * The owed-suite line and the count of what a later step handles are never
+ * The owed-suite line, the count of what a later step handles and the count of
+ * a change's lines are never
  * given up, and no item gives way to them: the limits grow by their room.
  */
 function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, cap = Infinity, ways = waysOf(checkpoint) }) {
@@ -551,11 +559,18 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   const stories = storiesOf(checkpoint);
   // The full suite owed to the project's CI: a line of its own under *Next*, never cut.
   const owed = typeof checkpoint.owed_suite === 'string' ? checkpoint.owed_suite : '';
-  const view = { held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), done: Infinity, found: Infinity };
+  const changes = askedCount(checkpoint);
+  const unmet = (checkpoint.asked ?? []).filter(item => item.result !== 'done');
+  const view = { unmet: Math.min(unmet.length, ASKED_CAP), held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), done: Infinity, found: Infinity };
   const draw = () => {
     const out = [];
     if (checkpoint.headline) out.push(`Done: ${sentencesWithin(checkpoint.headline, view.done)}`);
     if (found) out.push(`Found: ${sentencesWithin(found, view.found)}`);
+    if (changes) {
+      const rest = unmet.length - view.unmet;
+      out.push(`${changes}${rest > 0 ? ` (+${rest} more under More details)` : ''}${view.unmet > 0 ? ':' : '.'}`);
+      out.push(...unmet.slice(0, view.unmet).map(item => `- ${clip(item.text, ASKED_TEXT)}: ${askedResult(item)}`));
+    }
     out.push(...nexts);
     if (owed) out.push(owed);
     if (review) out.push(`Review: ${review}`);
@@ -601,7 +616,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   // The owed-suite line and the count of what a later step handles are added
   // to what the glance holds, never traded for an item of it: the limits grow
   // by the room they take, a line each, short of what the question may hold.
-  const added = [owed, handled].filter(Boolean);
+  const added = [owed, handled, changes].filter(Boolean);
   const most = lines + added.length;
   const room = Math.min(budget + added.reduce((sum, line) => sum + line.length + 1, 0), Math.max(budget, cap));
   const fits = () => out.length <= most && size() <= room;
@@ -611,6 +626,10 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   }
   while (!fits() && view.fixes > 0) {
     view.fixes--;
+    out = draw();
+  }
+  while (!fits() && view.unmet > 0) {
+    view.unmet--;
     out = draw();
   }
   while (!fits() && view.risks > 1) {
@@ -761,11 +780,29 @@ export function moreDetails(checkpoint) {
   return detailBlocks(checkpoint).map(block => block.text).join('\n\n');
 }
 
+/** The result words a reader sees, by a reply's `result`. */
+const ASKED_WORDS = { done: 'done', partly: 'partly done', not_done: 'not done' };
+
+/** What became of one line of a change, with the reason the step gave; a line with no reply says so. */
+function askedResult({ result, reason }) {
+  return `${ASKED_WORDS[result] ?? 'the step did not say'}${reason ? ` — ${reason}` : ''}`;
+}
+
+/** `You asked for 3 changes: 2 done, 1 not done`, or '' when no change was asked for. */
+function askedCount({ asked, asked_more: more = 0 }) {
+  if (!Array.isArray(asked) || !asked.length) return '';
+  const total = asked.length + more;
+  const count = result => asked.filter(item => item.result === result).length;
+  const parts = Object.entries(ASKED_WORDS).map(([result, words]) => [count(result), words]);
+  parts.push([asked.filter(item => !Object.hasOwn(ASKED_WORDS, item.result)).length, 'without a reply'], [more, 'not listed']);
+  return `${ASKED_HEADING} ${total} ${total === 1 ? 'change' : 'changes'}: ${parts.filter(([n]) => n > 0).map(([n, words]) => `${n} ${words}`).join(', ')}`;
+}
+
 /** The order the other blocks give way in when the room runs short; the closed steps' summaries go oldest first. */
 const DETAILS_GIVE_WAY = ['settled', 'followup', 'tradeoff', 'later', 'hosted', 'decided', 'fixed', 'choices', 'closed'];
 
 /** The kept blocks whose items give way from their end, in this order, when the room is still short. */
-const DETAILS_TRIMMED = ['open', 'stories', 'held'];
+const DETAILS_TRIMMED = ['open', 'asked', 'stories', 'held'];
 
 /**
  * The line a details question closes on, above its ask, when the write-up did
@@ -791,6 +828,7 @@ function shownAtFirst(question) {
     ['done', line => line.startsWith('Done: ')],
     ['found', line => line.startsWith('Found: ')],
     ['files', line => line.startsWith('Review: ')],
+    ['asked', line => line.startsWith(ASKED_HEADING)],
     ['held', line => line.startsWith(HELD_HEADING)],
     ['stories', line => line.startsWith(STORIES_HEADING)],
     ['open', line => line.startsWith('Open risks')],
@@ -957,6 +995,12 @@ export function detailBlocks(checkpoint) {
   const blocks = [];
   const push = (kind, text, node) => blocks.push(node === undefined ? { kind, text } : { kind, text, node });
   if (checkpoint.headline) push('done', `Done: ${checkpoint.headline}`);
+  const changes = askedCount(checkpoint);
+  if (changes) {
+    const more = checkpoint.asked_more ?? 0;
+    push('asked', [`**${changes}**`, ...checkpoint.asked.map(item => `- ${item.line}. ${item.text} — ${askedResult(item)}`),
+      ...(more ? [`- ${more} more in the run's record, past the ${checkpoint.asked.length} listed here`] : [])].join('\n'));
+  }
   const held = heldOf(checkpoint);
   if (held.length) {
     push('held', [`**${HELD_HEADING}**`, ...held.map(item => `- ${item.question ? `${item.question}: ` : ''}${item.decision}${item.class ? ` (${classWords(item.class)})` : ''}${item.rationale ? ` — ${item.rationale}` : ''}${item.source ? ` — ${item.source}` : ''}`)].join('\n'));
@@ -1362,7 +1406,7 @@ export function formOf({ question, header, options }) {
  * A revise's note question as the labels-only tool's own arguments: the
  * question as the message, and one property, `note`, whose choices are the
  * suggestions — any of them, none recommended, each its note as both value and
- * title, so the chosen values joined by `; ` are the note. With fewer than two
+ * title, so the chosen values, one per line, are the note. With fewer than two
  * suggestions the property is text, and the reply is the note.
  */
 export function noteForm(noteQuestion) {
@@ -1498,7 +1542,7 @@ export function noteCallOf(option, revise) {
     },
     lines: [
       ...suggestions.map(each => `note ${JSON.stringify(each.label)}: ${each.note}`),
-      'the note: the notes of the options chosen, joined by "; ", then any text typed; nothing chosen and nothing typed is no note',
+      'the note: the note of each option chosen on a line of its own, then any text typed, its lines kept; nothing chosen and nothing typed is no note',
       send,
     ],
   };
@@ -1717,7 +1761,7 @@ export function agyNoteCallOf(option, revise) {
     labels: { A1: asked.labels },
     lines: [
       ...Object.entries(asked.labels.labels).map(([label, note]) => `note ${JSON.stringify(label)}: ${note}`),
-      'the note: the notes chosen, joined by "; ", or the Write-in text',
+      'the note: each note chosen on a line of its own, or the Write-in text, its lines kept',
       `send it: ${revise}: {"note": "<the note>"}`,
     ],
   };
@@ -1820,7 +1864,7 @@ export function opencodeNoteCallOf(option, revise) {
     labels: [{ id: NOTE_PROPERTY, labels: asked.labels }],
     lines: [
       ...Object.entries(asked.labels).map(([label, note]) => `note ${JSON.stringify(label)}: ${note}`),
-      'the note: the notes of the options chosen, joined by "; ", then any text typed; dismissed, or nothing chosen and nothing typed, is no note: ask again',
+      'the note: the note of each option chosen on a line of its own, then any text typed, its lines kept; dismissed, or nothing chosen and nothing typed, is no note: ask again',
       `send it: ${revise}: {"note": "<the note>"}`,
     ],
   };
@@ -2433,6 +2477,7 @@ export function requestOf(checkpoint, summary, reask = null, said = {}) {
     question: flowLine([reask === null ? '' : reaskLine(reask), checkpoint.owed_suite ?? '', checkpoint.ask].filter(Boolean).join(' ')),
     ...Object.fromEntries(['opening', 'first_risk', 'left_out'].filter(key => said[key]).map(key => [key, flowLine(said[key])])),
     ...(said.choices?.length ? { choices: said.choices } : {}),
+    ...(checkpoint.asked?.length ? { asked: checkpoint.asked, ...(checkpoint.asked_more ? { asked_more: checkpoint.asked_more } : {}) } : {}),
     context: {
       summary,
       artifacts: [...(checkpoint.review ?? []).map(each => each.path), ...(checkpoint.more_artifacts ?? [])],

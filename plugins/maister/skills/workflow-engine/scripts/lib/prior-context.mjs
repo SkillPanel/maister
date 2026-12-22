@@ -47,7 +47,8 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { openRevision } from './revise.mjs';
 import { labelOf } from './display.mjs';
 import { reread } from './gate-brief.mjs';
-import { PROVENANCE_KEYS, decisionOf, riskOf, riskTagText, riskText } from './items.mjs';
+import { REPLIES } from './change-replies.mjs';
+import { PROVENANCE_KEYS, decisionOf, noteInline, noteLines, riskOf, riskTagText, riskText } from './items.mjs';
 import { approvalKey, isOpenHeld, outstandingHeld } from './question-triage.mjs';
 // What each open product choice of the run stands at, from the one module that says.
 import { runChoices } from './open-choices.mjs';
@@ -153,6 +154,7 @@ function revisionOf(doc, runDir) {
   const open = openRevision(doc);
   if (!open || !open.applied || !open.note) return '';
   const label = optionLabel(doc, runDir, open.gate, open.option);
+  const lines = noteLines(open.note);
   return [
     `## Revision requested — ${open.gate}`,
     '',
@@ -161,7 +163,10 @@ function revisionOf(doc, runDir) {
       + 'address it, keep what it does not reopen, and say in the summary what changed.',
     '',
     `Option: \`${open.option}\`${label === null ? '' : ` — ${label}`}`,
-    `Note: ${scalarText(open.note)}`,
+    ...(lines.length > 1
+      ? ['Note, one point per line:', ...lines.map((line, index) => `${index + 1}. ${line}`), '',
+        `\`${open.reruns}\` replies to every line (\`${REPLIES}\` on its summary); no other step does.`]
+      : [`Note: ${lines[0] ?? ''}`]),
     '',
     '',
   ].join('\n');
@@ -239,7 +244,8 @@ function render(summaries, background = false, held = new Map(), taskDir = '.', 
     const heldNote = item => (held.size > 0 && isPlainObject(item) && typeof item.question_id === 'string' ? held.get(approvalKey(key, item)) ?? '' : '');
     for (const field of CONTRACT_LISTS) out.push(...section(field, listOf(entry[field]), true, heldNote, key, choiceNote));
     for (const [field, value] of Object.entries(entry)) {
-      if (HEADING_FIELDS.has(field) || WRITER_FIELDS.has(field) || CONTRACT_LISTS.includes(field)) continue;
+      // A reply means something only beside the line it answers, which the revision section and the checkpoint carry.
+      if (HEADING_FIELDS.has(field) || WRITER_FIELDS.has(field) || CONTRACT_LISTS.includes(field) || field === REPLIES) continue;
       if (Array.isArray(value)) out.push(...section(field, listOf(value), false));
       else {
         const text = scalarText(value);
@@ -300,7 +306,7 @@ function laterNote(doc, choice) {
     && Object.hasOwn(item, 'attempt') && typeof item.note === 'string' && scalarText(item.note) !== '' && String(item.at ?? '') >= given
     && !sameAnswer(item, choice.item));
   const latest = revises.reduce((held, next) => (held === undefined || String(next.at ?? '') >= String(held.at ?? '') ? next : held), undefined);
-  return latest === undefined ? null : scalarText(latest.note);
+  return latest === undefined ? null : noteInline(latest.note);
 }
 
 /**
