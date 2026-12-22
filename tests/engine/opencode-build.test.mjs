@@ -462,8 +462,8 @@ test('CI builds the opencode variant for the tests on Linux and Windows, publish
   const release = read(ROOT, '.github/workflows/release.yml');
   assert.ok(ci.includes('bash platforms/opencode/build.sh --out'), 'a job builds it');
   assert.ok(ci.includes('MAISTER_TEST_OPENCODE_VARIANT='), 'the suites are told where it is');
-  assert.match(ci, /^  windows:\n    runs-on: windows-latest/m);
-  const windows = ci.slice(ci.indexOf('\n  windows:'));
+  const windows = ci.slice(ci.indexOf('\n  windows:'), ci.indexOf('\n  windows-shells:'));
+  assert.match(windows, /^    runs-on: windows-latest$/m);
   assert.ok(/windows:[\s\S]*MAISTER_TEST_OPENCODE_VARIANT=/.test(windows), 'the Windows job gets it too');
   assert.match(ci, /OPENCODE_VERSION: 2\.4\.4/);
   assert.ok(release.includes('opencode/.claude-plugin/plugin.json opencode/package.json'));

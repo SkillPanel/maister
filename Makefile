@@ -352,13 +352,18 @@ validate:
 # to every test file through MAISTER_TEST_VARIANT, MAISTER_TEST_CODEX_VARIANT,
 # MAISTER_TEST_AGY_VARIANT and MAISTER_TEST_OPENCODE_VARIANT. The glob is expanded by
 # the shell because Node 20's --test takes no glob of its own.
+# `make test` is the whole suite; `make test PART=2/4` runs the second of four
+# parts, as CI does, each test file in exactly one of them. PART needs a Node
+# with --test-shard, which the first Node 20 releases lack.
+# Set empty here so a PART in the environment never shortens the suite.
+PART =
 test:
 	@dir=$$(mktemp -d); \
 	bash platforms/copilot-cli/build.sh --out "$$dir/copilot" >/dev/null \
 	  && bash platforms/codex/build.sh --out "$$dir/codex" >/dev/null \
 	  && bash platforms/agy/build.sh --out "$$dir/agy" >/dev/null \
 	  && bash platforms/opencode/build.sh --out "$$dir/opencode" >/dev/null \
-	  && MAISTER_TEST_VARIANT="$$dir/copilot" MAISTER_TEST_CODEX_VARIANT="$$dir/codex" MAISTER_TEST_AGY_VARIANT="$$dir/agy" MAISTER_TEST_OPENCODE_VARIANT="$$dir/opencode" node --test tests/engine/*.test.mjs; status=$$?; \
+	  && MAISTER_TEST_VARIANT="$$dir/copilot" MAISTER_TEST_CODEX_VARIANT="$$dir/codex" MAISTER_TEST_AGY_VARIANT="$$dir/agy" MAISTER_TEST_OPENCODE_VARIANT="$$dir/opencode" node --test $(if $(PART),--test-shard=$(PART)) tests/engine/*.test.mjs; status=$$?; \
 	rm -r "$$dir"; exit $$status
 
 # The engine verbs and the hooks run through a shell, from paths holding a

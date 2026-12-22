@@ -14,8 +14,11 @@ concurrency:
 permissions:
   contents: read
 
+# Four jobs check a push or a pull request: `checks` and `windows-shells` once,
+# `test` and `windows` as parts of the engine suite side by side. `all-passed`
+# is the one check over them, and nothing is published without it.
 jobs:
-  test:
+  checks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,21 +47,141 @@ jobs:
             exit 1
           fi
 
-      - name: Test the engine verbs
-        run: make test
-
       - name: Run the engine and the hooks through bash
         run: make smoke
 
-      # Notifies a downstream repository's CI of each push to master or beta,
-      # so a release reaches it once, when it is promoted. Off unless the
-      # repository sets both the PRO_DISPATCH_REPO variable (owner/name) and the
-      # PRO_DISPATCH_TOKEN secret, so forks and clones skip it; one without the
-      # other warns and exits clean, and a rejected dispatch fails the step.
-      # Every value is routed through env: and referenced as a quoted shell
-      # variable, never interpolated into the run: body.
+  # The engine suite on Linux, one job per part. `node --test-shard` puts every
+  # test file in exactly one part. The number of parts is the length of the
+  # list below: a list with a part left out names one above its own length,
+  # which Node refuses. Every part runs to its end, so one run reports every
+  # failure. `make test` builds the four variants the tests read.
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Test the engine verbs
+        run: make test PART=${{ matrix.part }}/${{ strategy.job-total }}
+
+  # The engine suite on Windows, in parts as on Linux. The checkout keeps the
+  # runner's core.autocrlf, so every file .gitattributes leaves alone arrives
+  # with CRLF, as on an operator's machine. No `make` here: the runner does not
+  # ship it.
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # The engine tests read a built Copilot CLI variant, a built Codex
+      # variant, a built Antigravity CLI variant and a built opencode variant.
+      # The mixed `D:/…` form of the path reads the same in Git Bash and in
+      # Node.
+      - name: Build the Copilot CLI, Codex, Antigravity CLI and opencode variants for the tests
+        shell: bash
+        run: |
+          variants="$(cygpath -m "$RUNNER_TEMP")/variants"
+          bash platforms/copilot-cli/build.sh --out "$variants/copilot"
+          bash platforms/codex/build.sh --out "$variants/codex"
+          bash platforms/agy/build.sh --out "$variants/agy"
+          bash platforms/opencode/build.sh --out "$variants/opencode"
+          echo "MAISTER_TEST_VARIANT=$variants/copilot" >> "$GITHUB_ENV"
+          echo "MAISTER_TEST_CODEX_VARIANT=$variants/codex" >> "$GITHUB_ENV"
+          echo "MAISTER_TEST_AGY_VARIANT=$variants/agy" >> "$GITHUB_ENV"
+          echo "MAISTER_TEST_OPENCODE_VARIANT=$variants/opencode" >> "$GITHUB_ENV"
+
+      - name: Test the engine verbs
+        shell: bash
+        run: node --test --test-shard=${{ matrix.part }}/${{ strategy.job-total }} tests/engine/*.test.mjs
+
+  # The shell smoke on Windows, under each shell a host may run a command in,
+  # from paths written with `\` and holding a space. It reads the source tree,
+  # so it needs no build. Every step runs whatever the step before it did, so
+  # one run reports every shell.
+  windows-shells:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Shell smoke under PowerShell 7
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: node tests/shell-smoke.mjs --shell=pwsh
+
+      - name: Shell smoke under Windows PowerShell
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: node tests/shell-smoke.mjs --shell=powershell
+
+      - name: Shell smoke under cmd.exe
+        if: ${{ !cancelled() }}
+        shell: cmd
+        run: node tests/shell-smoke.mjs --shell=cmd
+
+      - name: Shell smoke under Git Bash
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: node tests/shell-smoke.mjs --shell=bash
+
+  # The one check over every job above. It runs whatever they did, and passes
+  # only when each of the four reads `success`: a matrix job reads so only when
+  # all its parts passed, and a job that failed, was cancelled, was skipped or
+  # is not in `needs` does not.
+  all-passed:
+    needs: [checks, test, windows, windows-shells]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check every job and every part passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          status=0
+          for job in checks test windows windows-shells; do
+            result="$(jq -r --arg job "$job" '.[$job].result // "missing"' <<< "$NEEDS")"
+            echo "$job: $result"
+            if [ "$result" != success ]; then
+              echo "::error::$job did not pass: $result"
+              status=1
+            fi
+          done
+          exit "$status"
+
+  # Notifies a downstream repository's CI of each push to master or beta,
+  # so a release reaches it once, when it is promoted. Off unless the
+  # repository sets both the PRO_DISPATCH_REPO variable (owner/name) and the
+  # PRO_DISPATCH_TOKEN secret, so forks and clones skip it; one without the
+  # other warns and exits clean, and a rejected dispatch fails the step.
+  # Every value is routed through env: and referenced as a quoted shell
+  # variable, never interpolated into the run: body.
+  # It waits on the Linux jobs alone, and `publish` waits on it.
+  notify:
+    needs: [checks, test]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/beta')
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
       - name: Notify downstream CI
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/beta')
         env:
           PRO_DISPATCH_TOKEN: ${{ secrets.PRO_DISPATCH_TOKEN }}
           PRO_DISPATCH_REPO: ${{ vars.PRO_DISPATCH_REPO }}
@@ -95,62 +218,6 @@ jobs:
               ;;
           esac
 
-  # The engine and the hooks on Windows: the verb suite, then the shell smoke
-  # under each shell a host may run a command in, from paths written with `\`
-  # and holding a space. The checkout keeps the runner's core.autocrlf, so every
-  # file .gitattributes leaves alone arrives with CRLF, as on an operator's
-  # machine. No `make` here: the runner does not ship it. Every smoke step runs
-  # whatever the step before it did, so one run reports every shell.
-  windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      # The engine tests read a built Copilot CLI variant, a built Codex
-      # variant, a built Antigravity CLI variant and a built opencode variant.
-      # The mixed `D:/…` form of the path reads the same in Git Bash and in
-      # Node.
-      - name: Build the Copilot CLI, Codex, Antigravity CLI and opencode variants for the tests
-        shell: bash
-        run: |
-          variants="$(cygpath -m "$RUNNER_TEMP")/variants"
-          bash platforms/copilot-cli/build.sh --out "$variants/copilot"
-          bash platforms/codex/build.sh --out "$variants/codex"
-          bash platforms/agy/build.sh --out "$variants/agy"
-          bash platforms/opencode/build.sh --out "$variants/opencode"
-          echo "MAISTER_TEST_VARIANT=$variants/copilot" >> "$GITHUB_ENV"
-          echo "MAISTER_TEST_CODEX_VARIANT=$variants/codex" >> "$GITHUB_ENV"
-          echo "MAISTER_TEST_AGY_VARIANT=$variants/agy" >> "$GITHUB_ENV"
-          echo "MAISTER_TEST_OPENCODE_VARIANT=$variants/opencode" >> "$GITHUB_ENV"
-
-      - name: Test the engine verbs
-        shell: bash
-        run: node --test tests/engine/*.test.mjs
-
-      - name: Shell smoke under PowerShell 7
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: node tests/shell-smoke.mjs --shell=pwsh
-
-      - name: Shell smoke under Windows PowerShell
-        if: ${{ !cancelled() }}
-        shell: powershell
-        run: node tests/shell-smoke.mjs --shell=powershell
-
-      - name: Shell smoke under cmd.exe
-        if: ${{ !cancelled() }}
-        shell: cmd
-        run: node tests/shell-smoke.mjs --shell=cmd
-
-      - name: Shell smoke under Git Bash
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: node tests/shell-smoke.mjs --shell=bash
-
   # Builds the Copilot CLI, Codex, Antigravity CLI and opencode variants of
   # this push and commits them, with the Codex marketplace file at the branch
   # root, to dist/beta (from beta) or dist/stable (from master), the branches
@@ -161,7 +228,7 @@ jobs:
   # mid-push; a superseded run cancelled by the workflow group is safe, since a
   # push is atomic and the newer run publishes.
   publish:
-    needs: [test, windows]
+    needs: [all-passed, notify]
     if: github.event_name == 'push' && github.repository == 'SkillPanel/maister' && (github.ref == 'refs/heads/beta' || github.ref == 'refs/heads/master')
     runs-on: ubuntu-latest
     permissions:

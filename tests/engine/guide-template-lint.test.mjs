@@ -104,7 +104,7 @@ test('guide-template-lint: repository tooling — outside plugins/ and outside t
   assert.equal(path.dirname(LINT), path.join(ROOT, 'tests'));
   assert.ok(!LINT.endsWith('.test.mjs'));
   const makefile = fs.readFileSync(path.join(ROOT, 'Makefile'), 'utf8');
-  assert.match(makefile, /node --test tests\/engine\/\*\.test\.mjs/);
+  assert.match(makefile, /node --test [^\n;]*tests\/engine\/\*\.test\.mjs;/);
 });
 
 test('guide-template-lint: make validate runs the lint after the display-text lint', () => {
