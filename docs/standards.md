@@ -58,8 +58,8 @@ them.
 **The pointer.** Your project's `CLAUDE.md` (on GitHub Copilot CLI,
 `.github/copilot-instructions.md`) carries a section that names `.maister/docs/INDEX.md` and says
 when to read it: before planning, writing or reviewing code, and not for exploring code or
-answering a question. Maister adds it when it is missing. Workflows do not rely on it: each step
-and agent that needs the standards is told to read them by its own instructions.
+answering a question. Maister adds it when it is missing. The built-in workflows do not rely on it:
+each step and agent that needs the standards is told to read them by its own instructions.
 
 An earlier init wrote an import instead, `@.maister/docs/INDEX.md`, which loads the whole index into
 every session and every subagent that reads `CLAUDE.md`, whatever its task. It still works, and you may

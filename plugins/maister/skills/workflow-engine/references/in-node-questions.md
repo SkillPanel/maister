@@ -188,6 +188,10 @@ choice: only a question nothing decides is a choice of either kind. The existing
 question only for what it already builds: how an existing screen or command behaves is a reason,
 not an answer, for a new one.
 
+**What a standard decides is found through the project's index.** Before sorting, read
+`.maister/docs/INDEX.md` only if it is not already in your context, and open a standard when its
+topics bear on a question. A project with no index has no standard to settle one by.
+
 Sorting never lowers a class, and never turns a choice into a fact to shorten the list.
 
 **A recommendation settles nothing.** What settles a question is named, and outside the step: a

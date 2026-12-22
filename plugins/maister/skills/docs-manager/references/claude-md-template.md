@@ -14,7 +14,7 @@ Before planning, writing or reviewing code — even for quick, direct requests t
 3. Follow the standards as you work (they represent team decisions; if one conflicts with the task, ask the user) and use the project docs as context.
 4. Never edit INDEX.md: it is maintained by maister. Change the source document instead, and say which documents you changed.
 
-A `/maister:*` workflow does not rely on steps 1 and 2: each of its steps and agents that needs the standards is told to read them by its own instructions.
+A built-in `/maister:*` workflow does not rely on steps 1 and 2: each of its steps and agents that needs the standards is told to read them by its own instructions.
 
 ### Standards Evolution
 
