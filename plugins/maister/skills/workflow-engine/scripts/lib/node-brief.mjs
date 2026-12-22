@@ -181,7 +181,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, listableGate, listedContinueOf, markingContinueOf, nodeKindIn, plainContinueOf, pluginRoot, proseSection, readerRows, sectionNameOf } from './graph.mjs';
 import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, parentOf, readinessOf, reread, walk } from './gate-brief.mjs';
 import { gateKindOf, headerOf, labelOf, titleOf } from './display.mjs';
-import { preparedKinds } from './gate-preparation.mjs';
+import { prepared } from './gate-preparation.mjs';
 import { attemptOf, companionsOfRun, documentsOfRun, explainerState, frozenAlwaysAsk, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
 import { autoContinued, configContinueLine, continuedByDefault, defaultContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
@@ -775,13 +775,30 @@ function askItLine(state, node, doc) {
 function prepareLine({ state, node, kind, warnings }) {
   if (kind === null) return null;
   // Read here, rather than asked of the edition's module, because a brief is built synchronously.
-  const listed = preparedKinds();
+  const listed = prepared();
   if (listed.unreadable) {
     warnings.push(`node-brief-gate-prepare-unreadable: ${listed.unreadable}; no preparation is run before this gate`);
     return null;
   }
   if (listed.kinds === null || !listed.kinds.includes(kind)) return null;
   return `prepare it: gate-prepare ${gateTarget(state, node)}, before the call below: do what it prints, then ask or request the gate`;
+}
+
+/**
+ * The `prepare it:` line of a step the edition lists, or null: with no
+ * `gate-prepare.json`, with a step the file does not list, or with one that
+ * has ended. An unreadable file is one warning and no line, as at a gate, so
+ * a broken edition file never keeps a step from being closed.
+ */
+function stepPrepareLine({ state, node, status, warnings }) {
+  if (status !== 'pending' && status !== 'running') return null;
+  const listed = prepared();
+  if (listed.unreadable) {
+    warnings.push(`node-brief-gate-prepare-unreadable: ${listed.unreadable}; no preparation is run before this step closes`);
+    return null;
+  }
+  if (listed.steps === null || !listed.steps.includes(node)) return null;
+  return `prepare it: gate-prepare ${gateTarget(state, node)}, before the closing patch that completes the step: do what it prints, then write the patch`;
 }
 
 /** The flags that print each host's question as its tool's arguments. */
@@ -1066,6 +1083,9 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
 
   if (section !== null) lines.push(...seeLines(section));
   if (known && scheme !== 'workflow' && !dispatched) {
+    // An edition that prepares this step has its preparation run after the work, before the write that closes it.
+    const prepare = stepPrepareLine({ state: context.state, node, status, warnings: context.warnings });
+    if (prepare !== null) lines.push(prepare);
     lines.push(closingLine(node, values, brief, continues, delegates, closesRun(node, context.doc), proposable.size > 0));
     const after = laterSteps(node, context.recorded);
     if (after.length) lines.push(`later steps: ${after.join(', ')} — the step a later risk names`);

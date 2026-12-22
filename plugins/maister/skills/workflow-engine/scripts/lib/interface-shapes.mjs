@@ -316,6 +316,26 @@ export const QUESTION_ANSWER = {
   rework: { type: 'object', required: false, keys: QUESTION_ANSWER_REWORK },
 };
 
+/** Where an edition's preparation runs, as its `at` names it: before a gate is asked, or before a running step closes. */
+export const GATE_PREPARE_AT = { gate: 'gate', step: 'step' };
+
+/**
+ * What an edition that prepares lists in `lib/gate-prepare.json`: the kinds of
+ * gate it prepares and the steps, by node id. One of the two at least.
+ */
+export const GATE_PREPARE_LIST = {
+  gate_kinds: { type: 'array', required: false, items: { type: 'string' } },
+  steps: { type: 'array', required: false, items: { type: 'string' } },
+};
+
+/** What the `gate-prepare` verb hands the edition's `gatePrepare`. */
+export const GATE_PREPARE_CALL = {
+  state: text,
+  node: text,
+  check: flag,
+  at: { type: 'string', required: true, values: Object.values(GATE_PREPARE_AT) },
+};
+
 /**
  * A key a caller may send under another spelling, by that spelling. The host's
  * question tool names its multi-choice flag `multiSelect`, so a request or a

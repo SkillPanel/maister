@@ -34,6 +34,8 @@
  * - `documents` and `choices`: the kinds and warning names of the opening
  *   check, the reserved answer word, the keys of a recorded answer to an open
  *   choice and of `choices_owed` (`lib/companions.mjs`, `lib/document-opening.mjs`);
+ * - `gate_prepare`: what an edition that prepares gates or steps lists, and what
+ *   its module is handed (`lib/interface-shapes.mjs`);
  * - `engine.verbs`: the verb table in `workflow.mjs`, each verb's flags as it
  *   declares them, and its refusals found by following the verb's handler
  *   through every function it can reach (`refusalsByVerb`);
@@ -166,6 +168,7 @@ export async function describe(root) {
     gate_request: { keys: declared(shapes.GATE_REQUEST), aliases: { ...shapes.REQUEST_ALIASES } },
     question_answer: { keys: declared(shapes.QUESTION_ANSWER) },
     gate_answer: { keys: declared(shapes.GATE_ANSWER) },
+    gate_prepare: { list_keys: declared(shapes.GATE_PREPARE_LIST), call_keys: declared(shapes.GATE_PREPARE_CALL) },
     checkpoint: {
       version: shapes.CHECKPOINT_VERSION,
       kinds: Object.values(shapes.CHECKPOINT_KIND),

@@ -628,8 +628,8 @@ test('the file declares an html sketch\'s version stylesheet and its transient d
   assert.deepEqual(studio.layout.versions.transient, LAYOUT.versions.transient, 'published from the layout the scripts use');
 });
 
-test('the file is at interface version 3.13, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold, and the requirement results of a verification with their refusal, and a workflow\'s stages with the freeze\'s stage refusals, and the requirements a later step checked, and the line an option\'s gallery card shows, and the context keys with the brief entry keys, and the open choices of a checkpoint with the opening check, and the gate-answer verb with its refusal, and a summary\'s outcome title, and the option outcomes, the opening checkpoint\'s headline and reason, and the checkpoint subjects a definition\'s display block gives, and the files a gate request carries after its review list, and the refusal of a question\'s triage that is not an object', () => {
-  assert.equal(INTERFACE.interface_version, '3.13');
+test('the file is at interface version 3.14, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold, and the requirement results of a verification with their refusal, and a workflow\'s stages with the freeze\'s stage refusals, and the requirements a later step checked, and the line an option\'s gallery card shows, and the context keys with the brief entry keys, and the open choices of a checkpoint with the opening check, and the gate-answer verb with its refusal, and a summary\'s outcome title, and the option outcomes, the opening checkpoint\'s headline and reason, and the checkpoint subjects a definition\'s display block gives, and the files a gate request carries after its review list, and the refusal of a question\'s triage that is not an object, and the steps an edition prepares before they close', () => {
+  assert.equal(INTERFACE.interface_version, '3.14');
   for (const verb of ['gate-brief', 'gate-request', 'write-state']) {
     assert.ok(INTERFACE.engine.verbs[verb].refusals.includes('question-triage-invalid'), `${verb} refuses a question whose triage is not an object with a class`);
   }
@@ -733,6 +733,19 @@ test('the file is at interface version 3.13, the gate checkpoint\'s grants remov
   for (const code of ['gate-prepare-not-frozen', 'gate-prepare-not-a-gate', 'gate-prepare-kind-unlisted', 'gate-prepare-failed']) {
     assert.ok(verbs['gate-prepare'].refusals.includes(code), `a call naming no gate the edition prepares, or whose preparation fails, is refused as ${code}`);
   }
+  assert.ok(verbs['gate-prepare'].refusals.includes('gate-prepare-step-not-running'), 'a listed step that is not running is refused by name');
+  assert.deepEqual(INTERFACE.gate_prepare, {
+    list_keys: {
+      gate_kinds: { type: 'array', required: false, items: { type: 'string' } },
+      steps: { type: 'array', required: false, items: { type: 'string' } },
+    },
+    call_keys: {
+      at: { type: 'string', required: true, values: ['gate', 'step'] },
+      check: { type: 'boolean', required: true },
+      node: { type: 'string', required: true },
+      state: { type: 'string', required: true },
+    },
+  }, 'what an edition lists to prepare, and what its module is handed');
 });
 
 test('the host block equals the engine\'s declarations, in the source file and in the Copilot build\'s', async () => {
