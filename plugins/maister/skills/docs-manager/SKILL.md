@@ -126,11 +126,11 @@ The one operation that writes `.maister/docs/INDEX.md`. Every other operation he
 
 **What to do:**
 1. **Run the check** from the project root (`node <check path>`). Its failures name the work: `unindexed-file` is a new document, `dead-entry` a gone one, `duplicate-entry` and `conflict-marker` a damaged index, `index-missing` an index to write.
-2. **Collect the targets**: those documents, plus `changed`. With no `changed` given, take what changed under `.maister/docs/` since INDEX.md was last committed — the commit `git log -1` names for INDEX.md, `git diff --name-only` from it, and `git status` — or, without git, the check's findings alone. With `reshape`, also every entry the check warns on.
+2. **Collect the targets**: those documents, plus `changed`. With no `changed` given, take what changed under `.maister/docs/` since INDEX.md was last committed — the commit `git log -1` names for INDEX.md, `git diff --name-only` from it, and `git status` — or, without git, the check's findings alone. With `reshape`, also every entry the check warns on. When the check warns `index-over-guide`, also every entry it warns on as `entry-over-guide`, whatever the caller asked: every step that needs the standards reads the whole index, so one that has outgrown its guide is shortened by the next refresh rather than waiting for someone to notice.
 3. **Settle a conflicted index** by keeping both sides' entries and dropping the markers; a path left with two entries becomes a target. Never merge entry prose by hand.
-4. **Write each target's entry** (rules below). Read the document's first heading and opening paragraph, and the whole file only when those do not say what it is for. A changed document whose purpose did not change keeps its entry; a gone document loses it.
+4. **Write each target's entry** (rules below). Read the document's first heading and opening paragraph, and the whole file only when those do not say what it is for. A changed document whose purpose did not change keeps its entry, unless the entry is a target for its length; a gone document loses it.
 5. **Keep everything else byte for byte** — every other entry and the text around them — so two branches that refresh different documents merge cleanly. Three things are applied every time: the header comment from `references/index-md-template.md` is added when missing; the retired "Keep Updated" and "Updating Documentation" guidance, which tells readers to edit the index, is removed; and the placeholder an earlier Initialize wrote for a skipped category — a "Not initialized" line under a `## Standards: <folder>` heading and the bullets right under it — is removed, with its heading when no entry sits under it. With `reshape`, the layout is also brought to the template: sections by kind and folder, entries at `###`.
-6. **Run the check again** and return its result: the files and entries it counted, any failure left (an error in this refresh, to be fixed before returning) and its warnings.
+6. **Run the check again** and return its result: the files and entries it counted, any failure left (an error in this refresh, to be fixed before returning) and its warnings. When `index-over-guide` made entries targets, name the entries shortened and the index's size before and after.
 
 A helper script for any of these steps, when one is written, goes in the `scratch:` folder the caller names, else in the directory `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs scratch-dir --for=docs-index` makes and prints, the plugin root two levels above this skill's base directory: under `.maister/scratch/`, which git ignores, never the session's scratchpad or the system temp directory.
 
@@ -141,6 +141,8 @@ A helper script for any of these steps, when one is written, goes in the `scratc
 - **A project doc** says what question it answers and when to open it — "How releases are cut and promoted. Open when a change touches versioning or CI." About 240 characters.
 - **A standard** says what code or task it governs, then `Read in full before:` and up to about eight topics: noun phrases naming situations, taken from its `###` rule headings, never the rules themselves — "How data is read and written safely and fast. Read in full before: SQL and ORM queries, N+1 risks, transactions, timeouts, caching." About 300 characters.
 - **Never in an entry**: counts of things, dates, ticket or PR references, history ("amended", "note"), or restated rules and facts. An entry says where to look; the document says what is there. The check warns on each, and on an entry past its size guide.
+
+**The whole index** stays within about 16 KB, which around 45 entries within their own guides fit. The check warns past it (`index-over-guide`).
 
 **Result:** INDEX.md maps every document, the entries this refresh did not target unchanged, and the check passes.
 
@@ -242,7 +244,7 @@ Use this to check that documentation is consistent, up-to-date, and properly int
 1. **Check structure:**
    - Verify `.maister/docs/` directory exists
    - Verify all expected subdirectories exist (project/, standards/global/, etc.)
-2. **Check INDEX.md:** run the check and report its failures (unindexed documents, dead or duplicate entries, conflict markers) and its warnings (entries past their guide, dates, ticket references, counts, standards files past their guide)
+2. **Check INDEX.md:** run the check and report its failures (unindexed documents, dead or duplicate entries, conflict markers) and its warnings (the index or an entry past its guide, dates, ticket references, counts, standards files past their guide)
 3. **Check CLAUDE.md integration:**
    - Verify CLAUDE.md exists
    - Verify it contains documentation reference section

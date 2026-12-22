@@ -138,6 +138,12 @@ test('standards prompts: the instructions section names the index without import
   assert.ok(update.includes('An import nobody chose to switch stays.'), 'init keeps an import nobody chose to switch');
 });
 
+test('standards prompts: a refresh shortens the long entries of an index past its total size guide, whatever the caller asked', () => {
+  const refresh = slice(read(DOCS_MANAGER), '### 2. Refresh', '### 3.', 'docs-manager');
+  assert.ok(refresh.includes('When the check warns `index-over-guide`, also every entry it warns on as `entry-over-guide`, whatever the caller asked'));
+  assert.ok(refresh.includes('name the entries shortened and the index\'s size before and after'));
+});
+
 test('standards prompts: the plan template and its checklist name standards files per group, never a folder', () => {
   const planner = read('agents/implementation-planner.md');
   assert.ok(planner.includes('`.maister/docs/standards/[area]/[file].md` ([topic])'), 'the per-group template names a file');

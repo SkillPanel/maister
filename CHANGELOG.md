@@ -13,6 +13,8 @@ in flight.
   reviewing code, instead of importing it. Exploring code, answering a question or running tests no
   longer carries it. Workflows keep their standards: each step and agent that needs them is told to
   read them by its own instructions, and the run's context names the index on a line of its own.
+- **INDEX.md has a size guide of about 16 KB.** Past it, the docs check warns and the next refresh
+  shortens the entries that run long, and names them.
 - **A change can carry answers to open choices.** When you send a step back and also choose a way for an
   open question, the choice is recorded as your answer, the change sends the step back, and the step
   that runs again reads your choice as settled. It asks again only when it changes the question.
