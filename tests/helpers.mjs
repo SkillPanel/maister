@@ -238,8 +238,8 @@ export function opencodeEngine() {
  * `env` is laid over the isolated environment, for a test that supplies its own
  * settings.
  */
-export function verb(args, stdin, env = {}) {
-  return run(ENGINE, args, stdin, env);
+export function verb(args, stdin, env = {}, cwd = undefined) {
+  return run(ENGINE, args, stdin, env, cwd);
 }
 
 /**

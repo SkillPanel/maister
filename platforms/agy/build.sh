@@ -462,8 +462,9 @@ for (const [what, pattern] of [['AskUserQuestion', /AskUserQuestion/], ['the Ski
 fs.writeFileSync(file, text);
 JS
 
-# 11. The engine answers for this host: `dispatch-model --host=agy` prints the
-#     CLI's tier words and no effort, and the call names its one field
+# 11. The engine answers for this host: `dispatch-model --host=agy` prints
+#     the model a project set, or `omit` for the session's, and no effort,
+#     and the call names its one field
 #     `Model`, so where prose names the two fields together they become that
 #     one, in an order that keeps each sentence whole. Each rule's text missing
 #     stops the build.

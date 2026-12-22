@@ -235,10 +235,10 @@ See [Notes for every workflow command](#notes-for-every-workflow-command).
 
 Starts the product design workflow, or resumes one. It explores the project, proposes the scope,
 draws the open directions whole for you to choose from, and writes a product brief with its final
-screens. It has three checkpoints. The first, scope, chooses the outcome: a design brief (with
-screens when there is anything to see) or a brief with a feature specification; it can also stop in
-favour of `/maister:quick-design` when one bounded question is all there is. The second chooses the
-direction the brief builds on, and the third approves the brief.
+screens. It has three checkpoints. The first, scope, asks whether this is the right problem to
+design for; it can also stop in favour of `/maister:quick-design` when one bounded question is all
+there is. The second chooses the direction the brief builds on, and can still send the scope back;
+the third approves the brief.
 
 | Flag | Description |
 |------|-------------|
@@ -246,7 +246,9 @@ direction the brief builds on, and the third approves the brief.
 | `--first-look=decide`, `few` or `wide` | How many directions the first look draws: `decide`, let the run decide, as many as are really open (the default); `few`, two or three; `wide`, eight to ten small directions, then narrowed. In a terminal the width is asked at the scope step when this flag is not given and the scope is asked: the question offers Let it decide, Two or three directions and Explore widely. Under a driver it is never asked. An unknown value is read as `decide`, with a note in the run's summary |
 | `--context=PATH` | A context pack: a file or a directory inside the project, relative to the project root, holding source material such as PDFs, images, a spec or extracted text. It is copied into the task's `analysis/work-context/` and read as background by the steps that frame the problem and decide the design. A path that cannot be read, or that leads outside the project, is reported and the run continues without it |
 
-There is no flag for the specification outcome: you choose it at the first checkpoint.
+There is no flag for the specification outcome: the run writes a feature specification when the
+scope calls for one (several interacting screens or rules, or building to follow at once) and says
+so in plain words.
 
 Design output feeds development: `/maister:development .maister/tasks/product-design/...`, or
 `--design=PATH` beside a description of your own.
@@ -267,7 +269,7 @@ the version folder, the shell and the grounding pack are explained in [Mockups](
 | Flag | Description |
 |------|-------------|
 | `--turn "<note>"` | Draw one version from the note. A bare `/maister:mockup-studio "<note>"` is read the same way |
-| `--ground` | Make sure the grounding pack has current references: draw again only the pages whose source files changed, add missing ones, and touch no task folder. `--screens=<names>` keeps it to those screens, `--all` draws everything (with `--screens`, those pages even when current), and `--yes` skips the one question it asks, before a full rebuild of a pack you already have, and draws only the pages whose own files changed, marking the others stale when your tokens or app shell changed |
+| `--ground` | Make sure the grounding pack has current references: check each stale page first and keep, with no redraw, those whose change cannot show on them, draw again only the pages whose change shows, add missing ones, and touch no task folder. `--screens=<names>` keeps it to those screens, `--all` draws everything (with `--screens`, those pages even when current), and `--yes` skips the one question it asks, before a full rebuild of a pack you already have, and draws only the pages whose own files changed, marking the others stale when your tokens or app shell changed |
 | `--capture` | Take the pictures of one published HTML version, by default the latest, and read them as a last look; it changes no page. Takes `--task=<dir>`, `--subdir=<rel>`, `--version=<vNNN>`, `--screens=<slug>,<slug>` and `--retake` (take the named screens' pictures again whether or not their files are there). A call carries one of `--turn`, `--ground`, `--capture`, `--shell` and `--view` |
 | `--shell` | Write the shell, `index.html` with `viewer-data.js`, for a folder a turn has published into, which gives a folder of older versions its shell; it writes no other file. Takes `--task=<dir>` and `--subdir=<rel>` |
 | `--view` | Start the local server for the folder, or reuse the one running for it, and say its address; the address opens the shell when the folder has one. It ends by itself when idle. Takes `--task=<dir>` and `--subdir=<rel>` |

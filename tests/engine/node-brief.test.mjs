@@ -773,7 +773,8 @@ test('node-brief: a step whose page the engine draws marks the write and names n
 test('node-brief: a session is shown each convention row whole once, and again after a resume or a compaction', t => {
   const dev = scratch(t);
   freeze(dev, { definition: DEVELOPMENT, inputs: { task_description: 'Add a page' } });
-  const as = session => node => verb(['node-brief', `--state=${dev.state}`, `--node=${node}`], undefined, session ? { CLAUDE_CODE_SESSION_ID: session } : {});
+  // Run from the project, the session's folder, where its markers sit.
+  const as = session => node => verb(['node-brief', `--state=${dev.state}`, `--node=${node}`], undefined, session ? { CLAUDE_CODE_SESSION_ID: session } : {}, dev.root);
   const header = result => {
     assert.equal(result.code, 0, result.stderr);
     return result.stdout.slice(0, result.stdout.indexOf('\n\n')).split('\n');
@@ -804,14 +805,14 @@ test('node-brief: a session is shown each convention row whole once, and again a
 
   // A resume clears what the session was shown.
   assert.ok(named(header(one('gap-analysis')), STEP_ROWS));
-  const resumed = verb(['resume-check', `--state=${dev.state}`, '--no-open'], undefined, { CLAUDE_CODE_SESSION_ID: 'session-one' });
+  const resumed = verb(['resume-check', `--state=${dev.state}`, '--no-open'], undefined, { CLAUDE_CODE_SESSION_ID: 'session-one' }, dev.root);
   assert.equal(resumed.code, 0, resumed.stderr);
   assert.ok(whole(header(one('gap-analysis')), STEP_ROWS), 'the first brief after a resume prints the rows whole');
   assert.ok(named(header(one('gap-analysis')), STEP_ROWS));
 
   // So does a compaction: the post-compaction hook removes the session's marker.
   const marker = path.join(dev.root, '.maister/display/sessions/session-one.conventions');
-  assert.ok(fs.existsSync(marker), 'the marker sits beside the session pointer');
+  assert.ok(fs.existsSync(marker), 'the marker sits under the session\'s folder');
   const compacted = run(path.join(ROOT, 'plugins/maister/hooks/post-compact-reminder.mjs'), [], { source: 'compact', session_id: 'session-one', cwd: dev.root });
   assert.equal(compacted.code, 0, compacted.stderr);
   assert.match(compacted.stdout, /Post-Compaction/, 'the reminder still prints');
@@ -1467,7 +1468,7 @@ function codexRun(t, { host = 'codex', engine = ENGINE, env = {} } = {}) {
   const flags = host ? [`--host=${host}`] : [];
   const frozen = run(engine, ['write-state', `--state=${sample.state}`, ...flags], freezePatch({ definition: path.join(sample.root, 'codex.yml') }).patch, shell);
   assert.equal(frozen.code, 0, frozen.stderr);
-  const brief = node => run(engine, ['node-brief', `--state=${sample.state}`, `--node=${node}`], undefined, shell);
+  const brief = node => run(engine, ['node-brief', `--state=${sample.state}`, `--node=${node}`], undefined, shell, sample.root);
   return { sample, shell, brief };
 }
 

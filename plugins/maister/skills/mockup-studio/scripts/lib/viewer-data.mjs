@@ -16,6 +16,10 @@
  * that cannot be read never refuses: an html version is listed as
  * unreadable, and every other read that fails reads as nothing found.
  *
+ * It also names how a person types the studio's `--ground` on this copy's
+ * host, which the notes panel names beside a reference page that may be out
+ * of date.
+ *
  * It holds manifests only, no markup, no style and no picture data, and is
  * written without indentation, so it stays small with many screens.
  *
@@ -26,6 +30,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { stamp } from '../../../../lib/canonical.mjs';
+import { commandPrefix } from '../../../../lib/host.mjs';
 import { parse as parseState } from '../../../workflow-engine/scripts/lib/state-read.mjs';
 import { htmlOutput } from '../../../workflow-engine/scripts/lib/state.mjs';
 import { scriptJson } from './render.mjs';
@@ -134,6 +139,7 @@ export function viewerData(where, runDir = null) {
     latest: index.latest,
     versions: index.versions.map(item => entryOf(where, item)),
     ...(run === null ? {} : { run }),
+    ground_command: `${commandPrefix()}mockup-studio --ground`,
   };
 }
 

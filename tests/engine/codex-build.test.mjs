@@ -511,7 +511,7 @@ test('the Codex tree keeps no conventions marker: its own session points it at t
   assert.equal(briefs[1].stdout, briefs[0].stdout, 'the second brief is the first, whole');
   assert.deepEqual(fs.readdirSync(sessions).filter(name => name.endsWith('.conventions')), [], 'no marker on Codex');
   // The source tree, Claude Code's, keeps one for the same run.
-  const claude = verb(['node-brief', `--state=${dev.state}`, '--node=gap-analysis'], undefined, { CLAUDE_CODE_SESSION_ID: 'claude-session-2', HOME: dev.root, USERPROFILE: dev.root });
+  const claude = verb(['node-brief', `--state=${dev.state}`, '--node=gap-analysis'], undefined, { CLAUDE_CODE_SESSION_ID: 'claude-session-2', HOME: dev.root, USERPROFILE: dev.root }, dev.root);
   assert.equal(claude.code, 0, claude.stderr);
   assert.ok(fs.existsSync(path.join(sessions, 'claude-session-2.conventions')));
 });

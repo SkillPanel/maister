@@ -6117,6 +6117,12 @@
           "closed": [
             {
               "headline": "Done.",
+              "node": "problem",
+              "summary": "Done.",
+              "title": "Problem and personas"
+            },
+            {
+              "headline": "Done.",
               "node": "alternatives",
               "summary": "Done.",
               "title": "Brainstorm alternatives"
@@ -6126,6 +6132,12 @@
               "node": "sketches",
               "summary": "Done.",
               "title": "Draw the directions"
+            },
+            {
+              "headline": "Done.",
+              "node": "intake",
+              "summary": "Done.",
+              "title": "Explore and propose the scope"
             }
           ],
           "decisions": {
@@ -6180,6 +6192,37 @@
               "label": "Choose this direction",
               "outcome": "Builds the rest of the design on the direction you name.",
               "recommended": true
+            },
+            {
+              "consequence": "Sends the scope back with your note; the problem and the directions are worked out again, then you are asked again.",
+              "effect": "revise",
+              "id": "correct-scope",
+              "label": "The problem is wrong · correct the scope",
+              "outcome": "Sends the scope back with your note; the problem and the directions are worked out again, then you are asked again.",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "intake",
+                  "title": "Explore and propose the scope"
+                },
+                {
+                  "node": "problem",
+                  "title": "Problem and personas"
+                },
+                {
+                  "node": "alternatives",
+                  "title": "Brainstorm alternatives"
+                },
+                {
+                  "node": "sketches",
+                  "title": "Draw the directions"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
             },
             {
               "consequence": "Draws other directions to choose from, then asks you again.",
@@ -6268,6 +6311,14 @@
             "recommended": true
           },
           {
+            "description": "Sends the scope back with your note; the problem and the directions are worked out again, then you are asked again.",
+            "effect": "revise",
+            "id": "correct-scope",
+            "label": "The problem is wrong · correct the scope",
+            "note": true,
+            "suggestions": []
+          },
+          {
             "description": "Draws other directions to choose from, then asks you again.",
             "effect": "revise",
             "id": "more-directions",
@@ -6293,7 +6344,7 @@
       "problem-approval": {
         "checkpoint": {
           "approves": [],
-          "ask": "The scope proposal, the problem and the personas are ready. Which outcome should this run produce?",
+          "ask": "Is this the right problem to design for?",
           "closed": [
             {
               "headline": "Done.",
@@ -6331,38 +6382,12 @@
           "node": "problem-approval",
           "options": [
             {
-              "consequence": "Accepts the problem; the run ends with a design brief and its screens.",
+              "consequence": "Accepts the problem and the personas; the run goes on to draw directions to choose from.",
               "effect": "continue",
-              "id": "brief-with-screens",
-              "label": "A design brief",
-              "next": {
-                "end": false,
-                "node": "alternatives",
-                "skipped": [],
-                "title": "Brainstorm alternatives"
-              },
-              "outcome": "Accepts the problem; the run ends with a design brief and its screens.",
-              "recommended": false,
-              "sets": {
-                "with_spec": false
-              }
-            },
-            {
-              "consequence": "Accepts the problem; the run ends with a design brief, its screens and a feature description to build from.",
-              "effect": "continue",
-              "id": "brief-with-spec",
-              "label": "A brief with a feature specification",
-              "next": {
-                "end": false,
-                "node": "alternatives",
-                "skipped": [],
-                "title": "Brainstorm alternatives"
-              },
-              "outcome": "Accepts the problem; the run ends with a design brief, its screens and a feature description to build from.",
-              "recommended": true,
-              "sets": {
-                "with_spec": true
-              }
+              "id": "approve-problem",
+              "label": "Yes, design for this problem",
+              "outcome": "Accepts the problem and the personas; the run goes on to draw directions to choose from.",
+              "recommended": true
             },
             {
               "consequence": "Sends the scope back with your note, then asks you again.",
@@ -6411,7 +6436,7 @@
               "effect": "stop",
               "id": "use-quick-design",
               "keeps": [],
-              "label": "Use quick-design instead",
+              "label": "Settle one small design question instead",
               "not_run": {
                 "next": "Brainstorm alternatives",
                 "remaining": 7
@@ -6427,7 +6452,7 @@
             "nodes_total": 12
           },
           "recommended": {
-            "option": "brief-with-spec",
+            "option": "approve-problem",
             "reason": "nothing open blocks going on"
           },
           "review": [],
@@ -6444,17 +6469,11 @@
         },
         "options": [
           {
-            "description": "Accepts the problem; the run ends with a design brief, its screens and a feature description to build from.",
+            "description": "Accepts the problem and the personas; the run goes on to draw directions to choose from.",
             "effect": "continue",
-            "id": "brief-with-spec",
-            "label": "A brief with a feature specification",
+            "id": "approve-problem",
+            "label": "Yes, design for this problem",
             "recommended": true
-          },
-          {
-            "description": "Accepts the problem; the run ends with a design brief and its screens.",
-            "effect": "continue",
-            "id": "brief-with-screens",
-            "label": "A design brief"
           },
           {
             "description": "Sends the scope back with your note, then asks you again.",
@@ -6476,10 +6495,10 @@
             "description": "Ends this run, so you can settle the question with a quick design instead.",
             "effect": "stop",
             "id": "use-quick-design",
-            "label": "Use quick-design instead"
+            "label": "Settle one small design question instead"
           }
         ],
-        "question": "The scope proposal, the problem and the personas are ready. Which outcome should this run produce?"
+        "question": "Is this the right problem to design for?"
       }
     },
     "reached": [
@@ -6707,6 +6726,12 @@
           "closed": [
             {
               "headline": "Done.",
+              "node": "problem",
+              "summary": "Done.",
+              "title": "Problem and personas"
+            },
+            {
+              "headline": "Done.",
               "node": "alternatives",
               "summary": "Done.",
               "title": "Brainstorm alternatives"
@@ -6716,6 +6741,12 @@
               "node": "sketches",
               "summary": "Done.",
               "title": "Draw the directions"
+            },
+            {
+              "headline": "Done.",
+              "node": "intake",
+              "summary": "Done.",
+              "title": "Explore and propose the scope"
             }
           ],
           "decisions": {
@@ -6770,6 +6801,37 @@
               "label": "Choose this direction",
               "outcome": "Builds the rest of the design on the direction you name.",
               "recommended": true
+            },
+            {
+              "consequence": "Sends the scope back with your note; the problem and the directions are worked out again, then you are asked again.",
+              "effect": "revise",
+              "id": "correct-scope",
+              "label": "The problem is wrong · correct the scope",
+              "outcome": "Sends the scope back with your note; the problem and the directions are worked out again, then you are asked again.",
+              "recommended": false,
+              "reruns": [
+                {
+                  "node": "intake",
+                  "title": "Explore and propose the scope"
+                },
+                {
+                  "node": "problem",
+                  "title": "Problem and personas"
+                },
+                {
+                  "node": "alternatives",
+                  "title": "Brainstorm alternatives"
+                },
+                {
+                  "node": "sketches",
+                  "title": "Draw the directions"
+                }
+              ],
+              "revision": {
+                "max": 10,
+                "n": 1
+              },
+              "suggestions": []
             },
             {
               "consequence": "Draws other directions to choose from, then asks you again.",
@@ -6858,6 +6920,14 @@
             "recommended": true
           },
           {
+            "description": "Sends the scope back with your note; the problem and the directions are worked out again, then you are asked again.",
+            "effect": "revise",
+            "id": "correct-scope",
+            "label": "The problem is wrong · correct the scope",
+            "note": true,
+            "suggestions": []
+          },
+          {
             "description": "Draws other directions to choose from, then asks you again.",
             "effect": "revise",
             "id": "more-directions",
@@ -6883,7 +6953,7 @@
       "problem-approval": {
         "checkpoint": {
           "approves": [],
-          "ask": "The scope proposal, the problem and the personas are ready. Which outcome should this run produce?",
+          "ask": "Is this the right problem to design for?",
           "closed": [
             {
               "headline": "Done.",
@@ -6921,38 +6991,12 @@
           "node": "problem-approval",
           "options": [
             {
-              "consequence": "Accepts the problem; the run ends with a design brief and its screens.",
+              "consequence": "Accepts the problem and the personas; the run goes on to draw directions to choose from.",
               "effect": "continue",
-              "id": "brief-with-screens",
-              "label": "A design brief",
-              "next": {
-                "end": false,
-                "node": "alternatives",
-                "skipped": [],
-                "title": "Brainstorm alternatives"
-              },
-              "outcome": "Accepts the problem; the run ends with a design brief and its screens.",
-              "recommended": false,
-              "sets": {
-                "with_spec": false
-              }
-            },
-            {
-              "consequence": "Accepts the problem; the run ends with a design brief, its screens and a feature description to build from.",
-              "effect": "continue",
-              "id": "brief-with-spec",
-              "label": "A brief with a feature specification",
-              "next": {
-                "end": false,
-                "node": "alternatives",
-                "skipped": [],
-                "title": "Brainstorm alternatives"
-              },
-              "outcome": "Accepts the problem; the run ends with a design brief, its screens and a feature description to build from.",
-              "recommended": true,
-              "sets": {
-                "with_spec": true
-              }
+              "id": "approve-problem",
+              "label": "Yes, design for this problem",
+              "outcome": "Accepts the problem and the personas; the run goes on to draw directions to choose from.",
+              "recommended": true
             },
             {
               "consequence": "Sends the scope back with your note, then asks you again.",
@@ -7001,7 +7045,7 @@
               "effect": "stop",
               "id": "use-quick-design",
               "keeps": [],
-              "label": "Use quick-design instead",
+              "label": "Settle one small design question instead",
               "not_run": {
                 "next": "Brainstorm alternatives",
                 "remaining": 7
@@ -7017,7 +7061,7 @@
             "nodes_total": 12
           },
           "recommended": {
-            "option": "brief-with-spec",
+            "option": "approve-problem",
             "reason": "nothing open blocks going on"
           },
           "review": [],
@@ -7034,17 +7078,11 @@
         },
         "options": [
           {
-            "description": "Accepts the problem; the run ends with a design brief, its screens and a feature description to build from.",
+            "description": "Accepts the problem and the personas; the run goes on to draw directions to choose from.",
             "effect": "continue",
-            "id": "brief-with-spec",
-            "label": "A brief with a feature specification",
+            "id": "approve-problem",
+            "label": "Yes, design for this problem",
             "recommended": true
-          },
-          {
-            "description": "Accepts the problem; the run ends with a design brief and its screens.",
-            "effect": "continue",
-            "id": "brief-with-screens",
-            "label": "A design brief"
           },
           {
             "description": "Sends the scope back with your note, then asks you again.",
@@ -7066,10 +7104,10 @@
             "description": "Ends this run, so you can settle the question with a quick design instead.",
             "effect": "stop",
             "id": "use-quick-design",
-            "label": "Use quick-design instead"
+            "label": "Settle one small design question instead"
           }
         ],
-        "question": "The scope proposal, the problem and the personas are ready. Which outcome should this run produce?"
+        "question": "Is this the right problem to design for?"
       }
     },
     "reached": [
@@ -7130,20 +7168,15 @@
             "label": "Show me other directions"
           }
         ],
-        "question": "Done: Done.\nNext: Decide the rules no picture shows\nReview: analysis/alternatives.md (HTML: alternatives.html), analysis/decision-areas.json\nWhich direction should the brief build on? Also offered, not listed: Stop here; name one to choose it."
+        "question": "Done: Done.\nNext: Decide the rules no picture shows\nReview: analysis/alternatives.md (HTML: alternatives.html), analysis/decision-areas.json\nWhich direction should the brief build on? Also offered, not listed: The problem is wrong · correct the scope, Stop here; name one to choose it."
       },
       "problem-approval": {
         "header": "Scope",
         "options": [
           {
-            "description": "Accepts the problem; the run ends with a design brief, its screens and a feature description to build from.",
-            "id": "brief-with-spec",
-            "label": "A brief with a feature specification (Recommended)"
-          },
-          {
-            "description": "Accepts the problem; the run ends with a design brief and its screens.",
-            "id": "brief-with-screens",
-            "label": "A design brief"
+            "description": "Accepts the problem and the personas; the run goes on to draw directions to choose from.",
+            "id": "approve-problem",
+            "label": "Yes, design for this problem (Recommended)"
           },
           {
             "description": "Sends the scope back with your note, then asks you again.",
@@ -7154,9 +7187,14 @@
             "description": "Sends the problem and personas back with your note, then asks you again.",
             "id": "revise-problem",
             "label": "Revise the problem"
+          },
+          {
+            "description": "Ends this run, so you can settle the question with a quick design instead. Kept: the dashboard. Not run: 7 later phases.",
+            "id": "use-quick-design",
+            "label": "Settle one small design question instead"
           }
         ],
-        "question": "Done: Done.\nNext (a brief with a feature specification): Brainstorm alternatives\nNext (a design brief): Brainstorm alternatives\nThe scope proposal, the problem and the personas are ready. Which outcome should this run produce? Type \"details\" for the full brief. Also offered, not listed: Use quick-design instead (use-quick-design); name one to choose it."
+        "question": "Done: Done.\nNext: Brainstorm alternatives\nIs this the right problem to design for? Type \"details\" for the full brief."
       }
     },
     "reached": [

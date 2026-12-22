@@ -184,8 +184,8 @@ again, and adds the ones you choose; one seen in two runs or more is recommended
 [Standards](standards.md).
 
 **The grounding pack.** A run never redraws the project's mockup grounding pack for its own change.
-When the change leaves a reference page out of date, the closing message names it in one line, and
-the next mockup that changes that screen draws its page again. See [Mockups](mockups.md).
+When the change leaves a reference page out of date, the closing message names it in one line;
+`/maister:mockup-studio --ground` checks and refreshes it. See [Mockups](mockups.md).
 
 ---
 
@@ -349,7 +349,7 @@ asks one question set and writes a one-page `decision.md` under `.maister/tasks/
    direction, each a group of screens
 5. Choose the direction: the direction checkpoint
 6. Decide the rules no picture shows: one card each, with the chosen direction beside it
-7. Feature specification *(when you choose that outcome)*
+7. Feature specification *(when the scope calls for one: several interacting screens or rules, or building to follow at once)*
 8. Final screens *(when the design has something to see)*: the chosen direction's screens, as one
    mockup version, with the changes you decided
 9. Product brief and delivery scope
@@ -358,17 +358,17 @@ asks one question set and writes a one-page `decision.md` under `.maister/tasks/
 ### Checkpoints
 
 The direction and brief checkpoints are always asked. The scope checkpoint is asked too, unless it
-passes by itself.
+passes by itself or the run that started this one already approved the problem.
 
-- **Scope** — shows the scope proposal, the problem and the personas, and asks which outcome to
-  produce: **A design brief** (recommended unless the signals call for more), or **A brief with a
-  feature specification**, for several interacting screens or rules. It also offers **Correct the
-  scope**, **Revise the problem**, and **Use quick-design instead**, which ends the run and names
-  the `/maister:quick-design` command to run next.
+- **Scope** — shows the scope proposal, the problem and the personas, and asks "Is this the right
+  problem to design for?" **Yes, design for this problem** goes on. It also offers **Correct the
+  scope**, **Revise the problem**, and **Settle one small design question instead**, which ends the
+  run and names the `/maister:quick-design` command to run next. What the run ends with is not
+  asked: the problem step says, in plain words, whether a feature specification will be written
+  and why.
 
   **It passes by itself under a driver** when nothing is open: no open risk or assumption, nothing
-  defaulted or held, and the step before it recommends the continue. The run takes that continue
-  and says so in one line. **In a terminal** it passes only when your config lists it under
+  defaulted or held. The run goes on and says so in one line. **In a terminal** it passes only when your config lists it under
   `workflows.product-design.auto_continue` (see [Configuration](configuration.md)); otherwise it is
   asked as usual. When the scope passes by itself, the first-look width is not asked: it stays at
   "Let it decide" unless you gave `--first-look` (see [Commands](commands.md)). Under a driver the
@@ -384,6 +384,10 @@ passes by itself.
     direction on request, but not when the directions are drawn as ASCII.
   - **Show me other directions** draws two or three new directions, unlike the ones listed. They
     join the same list as a new version, and the question is asked again over the whole list.
+  - **The problem is wrong · correct the scope** sends the scope back with your note; the problem
+    and the directions are worked out again. The problem statement and the personas are on the
+    checkpoint's review list beside the directions. When the scope checkpoint was skipped, this row
+    is always listed.
   - **Stop here** ends the run.
 
   Typed words work too. Words that name a screen comment on it and go to the next drawing; the

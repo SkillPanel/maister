@@ -87,7 +87,7 @@ for (const name of BUILT_INS) {
     // session that has seen all its rows, and prints none of them whole.
     for (const pass of [1, 2]) {
       for (const node of graph.nodes) {
-        const result = verb(['node-brief', `--state=${run.state}`, `--node=${node.id}`], undefined, env);
+        const result = verb(['node-brief', `--state=${run.state}`, `--node=${node.id}`], undefined, env, run.root);
         assert.equal(result.code, 0, `${node.id}: ${result.stderr}`);
         for (const text of rows) {
           if (!result.stdout.includes(text)) continue;

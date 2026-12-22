@@ -395,6 +395,11 @@ Its step's headline is the *Done* line, and a reader meets an unknown kind with
 a link to the path. Absent, no subject is named. The request carries it inside
 `context.checkpoint` only.
 
+**A gate asked from its directions lists more documents.** The step that wrote the directions leads
+its review list, and each other step the gate needs directly keeps all its documents there, in one
+of the list's three places. So `direction-approval` names the alternatives, the problem statement,
+the personas and the scope, then the drawn directions.
+
 **A review file's page is the one the engine drew.** Each document in `review` names its page
 when one is on disk. The engine draws a declared document's page at every state write and
 writes it only when its text changed, so a drawn page older than its markdown is no fault. A
@@ -1157,7 +1162,7 @@ never another host's. The session's host is the stamp of the plugin tree it runs
 `copilot`, `codex`, `agy` or `opencode`): each host loads the tree built for it, so nothing declares a host at run
 time. A `MAISTER_SESSION_ID` that cannot name a file is no id, and the host's variable is not
 tried after it. A reader that names the asking session follows the same order.
-The display files — the run pointer and, on Claude Code only, the conventions marker — are not named by this order: they
+The display files — the run pointer and, on Claude Code only, the session's markers — are not named by this order: they
 are named by the host's own session id alone, whatever `MAISTER_SESSION_ID` holds. It is optional — written only on a `cockpit` or `dispatch` run whose session has an id by that order, and left out, never written null or empty, on any other host or with no id — and
 it is cleared with the marker when the answer is folded. It never writes, and is never read as,
 `orchestrator.driver.session`. Readers of the marker ignore keys they do not know.

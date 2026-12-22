@@ -272,19 +272,21 @@ is meant to be committed with the project.
 
 **When it is built.** The first turn in a project builds the pack when it is missing, whatever the
 project looks like (a project with little UI gets a pack with what there is), and its notes ask you
-to commit it. After that, a turn uses the pack as it is. When one of the files the pack was built
-from has changed, the turn still uses it and says it is stale, with one exception: a turn that
-changes a screen you already have refreshes the pack for that screen first when the changed file is
-one of that screen's own, your app shell or your theme. A change to your strings alone, or to another
-screen's files, does not start a refresh.
+to commit it. After that, a turn uses the pack as it is and never refreshes it. When one of the
+files the pack was built from has changed, the turn still draws on its pages and says the pack is
+stale: its notes name the stale reference pages it drew on and count the others, and the shell's
+notes panel says of each such screen that its reference page may be out of date. Most changes to a
+file never reach what its page shows, so the turn leaves the check to `--ground`.
 
 **Mockups of a screen you already have.** A mockup that changes an existing screen is that screen
 with only the change added: the same frame, the same sections in the same order, the same copy. The
 turn starts from the screen's reference page in the pack, keeps a copy of that page in the version
 (`versions/vNNN/base/`), links it from the shell's notes panel as the current screen, and compares the two
 before it finishes. When the pack has no page for the screen yet, the turn reads the screen's source
-files, draws the page and adds it to the pack, and its notes ask you to commit it. When the screen
-cannot be found or drawn from its files, the version says so: it records `reference-missing`, the
+files, draws the page and adds it to the pack, and its notes ask you to commit it. When a file of
+that screen is one the pack already records and it has changed since the pack was sealed, the page
+is not added: the turn draws the screen from its files as `reference-missing`, and its notes ask you
+to run `--ground` before a later turn adds the page. When the screen cannot be found or drawn from its files, the version says so: it records `reference-missing`, the
 notes name the screen, and the shell's notes panel says "Not from the current screen", so a made-up screen
 is never passed off as your product.
 
@@ -297,13 +299,19 @@ any window, and the version's `manifest.json` names it under its screen as `phon
 A screen without one simply has no phone design.
 
 **Keeping it current.** What a mockup needs is a current page for each screen it changes.
-`/maister:mockup-studio --ground` sees to that for the whole pack: it draws again only the reference
-pages whose source files changed, adds what is missing, leaves every other page as it was, and asks
-nothing. When everything is current it says so and draws nothing.
+`/maister:mockup-studio --ground` sees to that for the whole pack. It first checks each stale page:
+a small, fast agent reads the page beside the change to its files since the pack was sealed and
+answers whether that change could show on it. A page whose change cannot show (logic, tests,
+comments, types) is taken as current again with no redraw, and the closing line names it as
+re-sealed; when in doubt, the answer is that it shows. Then it draws again only the reference pages
+whose change shows, updates those pages' copy in `strings/`, adds what is missing, leaves every
+other page as it was, and asks nothing. When
+everything is current it says so and draws nothing. A page git no longer holds the sealed content of
+cannot be checked and is drawn again; `--all` skips the check.
 
 | You run | What is drawn |
 |---|---|
-| `--ground` | The pages whose files changed, and your strings when they changed |
+| `--ground` | The pages whose files changed, with their copy in `strings/`, and all your strings when their files changed |
 | `--ground --screens=<names>` | Only these screens: the stale ones again, and a page for one that has none |
 | `--ground --screens=<names> --all` | These screens again, stale or not |
 | `--ground --all` | The whole pack |
@@ -317,23 +325,22 @@ pages use (a chip, a menu, a toast) is neither: a change to it redraws the pages
 the frame around your screens. Before any full rebuild of a pack you already have, or a frame check
 that may turn into one, the command asks you once, saying why, how many pages and how many drawing
 agents; you can have only what changed drawn instead, or leave the pack as it is. Pages left out
-under a changed frame stay marked stale until a later `--ground`. A mockup turn never redraws
-every page for a frame change: it draws the frame and the pages it needs, and a page that only
-shares a changed component with one of them is marked stale.
+under a changed frame stay marked stale until a later `--ground`. A mockup turn never redraws a
+page, for a frame change or any other.
 
 `--yes` skips the question and takes the smaller answer: it draws the pages whose own files changed,
 and when the tokens or the shell changed it marks the others stale and says how many. Those wait for
-a mockup that changes them, a `--ground` without `--yes`, or `--ground --all`. At most four
+a `--ground` without `--yes`, or `--ground --all`. The check of the stale pages runs with `--yes` too. At most four
 drawing agents work at once, each on several pages. `--ground` touches no task folder.
 
 `grounding.json` records the last build under `last_build`: which pages were drawn again, why and
-which changed files were behind it, which were added or dropped, and how many were kept.
+which changed files were behind it, which were added or dropped, how many were kept, and which were
+re-sealed with no redraw.
 
 **After a development run.** A development run never draws the pack again for its own change. When
 the change leaves a reference page out of date, the closing message says so in one line, naming the
-pages and the files that changed; a change to logic alone is not mentioned. You need do nothing: the
-next mockup that changes one of those screens draws its page again first. To have every page current
-sooner, run `/maister:mockup-studio --ground`.
+pages and the files that changed; a change to logic alone is not mentioned. Mockups draw on those
+pages as they are and say so; run `/maister:mockup-studio --ground` to check and refresh them.
 
 ## Mockups inside workflows
 

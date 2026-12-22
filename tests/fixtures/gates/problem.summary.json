@@ -1,10 +1,6 @@
 {
   "headline": "Team calendars can only be shared inside the organisation today, so a team working with outside guests sends free/busy by hand, and nothing says who has seen what once it has left.",
-  "summary": "Sharing stops at the organisation's edge, because guests have no identity the permission service can check. Two teams already export free/busy to outside tools by hand, and support has asked who viewed a shared calendar. Success is a guest who sees a team's free time with no account and no export. Who this is for: Nadia, a team lead who books outside partners, and Tom, a guest who only needs to know when to call. A design brief with screens is recommended: one dialog and one guest page.",
-  "recommends": {
-    "option": "brief-with-screens",
-    "reason": "One dialog and one guest page, with no development run to follow at once."
-  },
+  "summary": "Sharing stops at the organisation's edge, because guests have no identity the permission service can check. Two teams already export free/busy to outside tools by hand, and support has asked who viewed a shared calendar. Success is a guest who sees a team's free time with no account and no export. Who this is for: Nadia, a team lead who books outside partners, and Tom, a guest who only needs to know when to call. The run ends with a design brief and its screens, with no feature specification: one dialog and one guest page, and no development run to follow at once.",
   "decisions": [
     {
       "decision": "Guests get a signed link, never an account of their own",

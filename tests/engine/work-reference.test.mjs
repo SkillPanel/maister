@@ -142,11 +142,12 @@ test('work reference: the context pack is the only thing that moved product desi
   delete doc.brief.intake.absent.work_context;
   for (const node of READERS) delete doc.nodes[node].with.work_context;
   // The product explainer came later, and moved the graph on its own. So did the
-  // direction checkpoint's graph and keys: the hash is of the graph as it ships, less the context pack.
+  // direction checkpoint's graph and keys, and the plain scope check: the hash is of the graph as it
+  // ships, less the context pack.
   delete doc.nodes.brief.outputs.artifacts.explainer;
   const result = resolve({ definition });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
-  assert.equal(result.graph_hash, 'sha256:1dfc250c9fa545aa4c2ab29e635a9f6e0eadfc2651664161196c48c57608cdee');
+  assert.equal(result.graph_hash, 'sha256:6fbf294994817aab1819418458bfbe0bae312b4fa80394c03a83b926772808bf');
 });
 
 test('work reference: a product design run records it in its own block, design_context', t => {

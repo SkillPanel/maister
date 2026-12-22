@@ -28,12 +28,15 @@ The run's options live under `orchestrator.options`: `html_output` and
 
 **This workflow is child-capable** (engine `references/sub-runs.md` § *Making a workflow child-capable*). The
 `embedded` input means *this run is a sub-run of another run*; the engine
-supplies it at the child freeze and no command exposes it. A parent may pass
-`specification: true` in the same `with:` to ask for the specification outcome;
-its first gate is still asked.
+supplies it at the child freeze and no command exposes it. A parent may pass, in
+the same `with:`, `specification: true` to have the feature specification written
+whatever the problem step decides, and `problem_approved: true` when it already
+approved the problem: the scope check is then skipped, the first look's width is
+not asked, and the direction checkpoint keeps "The problem is wrong · correct the
+scope" listed as the way back to the scope.
 
-Its only effect is the guard on `completion`, which is skipped for a child;
-everything else runs unchanged, gates and in-node questions included.
+The `embedded` input's only effect is the guard on `completion`, which is skipped
+for a child; everything else runs unchanged, gates and in-node questions included.
 
 A parent reads only the workflow-level `outputs:` block: `brief`,
 `delivery_scope` and `mockups`, the last absent when no screens were drawn. Their
@@ -113,19 +116,20 @@ paths — `outputs/product-brief.md`, `outputs/delivery-scope.yml` and
    the `first_look` this step is handed, when that names one of the three. An
    unknown value is read as `decide`, with one note in the summary saying so.
    - **Asked** only when no width was handed over, the run is in a terminal
-     (`orchestrator.driver.kind` absent or `terminal`), and the brief carries no
-     `passes by itself: problem-approval` line. Ask it on its own, outside the gap
+     (`orchestrator.driver.kind` absent or `terminal`), the `problem_approved` input
+     is not true, and the brief carries no `passes by itself: problem-approval` line. Ask it on its own, outside the gap
      page and its set, with question id `first-look`: "How wide should the first
      look be?", its options "Let it decide" (recommended, its reason naming what
      the request leaves open), "Two or three directions" and "Explore widely"
      (eight to ten small directions, then narrow to the few worth drawing whole).
      The answer is an operator decision under `first-look`.
-   - **Otherwise nothing is asked**: under any driver, with a width handed over, or
-     with the `passes by itself: problem-approval` line, which says the scope was
-     frozen to pass by itself and not that it will. The value is the one handed
-     over, or `decide`, recorded as a `by: run` fact whose `rationale` names what
-     settles it: the width the run was started with, or no width given, so it is
-     left to decide. It carries no `question_id`, and it is never a `by: default`
+   - **Otherwise nothing is asked**: under any driver, with a width handed over,
+     with the problem approved upstream (`problem_approved`), or with the `passes by
+     itself: problem-approval` line, which says the scope was frozen to pass by
+     itself and not that it will. The value is the one handed over, or `decide`,
+     recorded as a `by: run` fact whose `rationale` names what settles it: the width
+     the run was started with, the problem already approved by whatever started the
+     run, or no width given, so it is left to decide. It carries no `question_id`, and it is never a `by: default`
      answer, which would keep the scope from ever passing by itself. A driven run
      whose project keeps the scope asked through `ask` takes the width the same way.
 6. **Write `analysis/scope.md`** in plain words, from the replies, the answers, any
@@ -213,18 +217,21 @@ a role, what they do today, what they want from this and what would make them
 stop. For an existing product, draw them from the docs' own user descriptions; for
 greenfield, from the answers, each card labelled "Assumption to check".
 
+**Record `with_spec`**, whether the design calls for a feature specification:
+true when the `specification` input is true, or when the signals call for it —
+several interacting screens or rules, or building to follow at once; false
+otherwise. It is the step's own call, recorded `by: run` with its reason, never
+asked: the scope check that follows asks only whether this is the right problem.
+
 **Summary.** A `headline` with the problem in a sentence. `summary` covers the
-statement, the personas by name under "Who this is for", and the outcome
-recommended. Always write `recommends: {option, reason}`:
-
-- `brief-with-screens`, unless the signals call for the specification: several
-  interacting screens or rules, or a development run to follow at once;
-- `brief-with-spec` when the `specification` input is true, its reason saying the
-  specification is written either way.
-
-The reason says whether screens will be drawn. When the intake recorded `draws`
-false, it says none are drawn on either outcome and that the design settles
-behaviour, rules and wording, the contract being left to development. When the scope recommends quick-design, the risk
+statement, the personas by name under "Who this is for", and, in plain words, what
+the run will end with and why: a design brief with its screens, or a brief with a
+feature specification beside them because of what the scope holds, or because
+whatever started the run asked for one. It says whether screens will be drawn.
+When the intake recorded `draws` false, it says none are drawn and that the design
+settles behaviour, rules and wording, the contract being left to development. The
+summary carries no `recommends`: the checkpoint has one way on. When the scope
+recommends quick-design, the risk
 `{risk: "<the bounded question>: one bounded question", tag: stop}` makes the gate
 recommend `use-quick-design`. The drafted stories go in `stories`, one string a story
 on one line, which the checkpoint lists under "Stories to confirm"; never in `summary`,
@@ -242,7 +249,9 @@ story still fits.
 
 ## `problem-approval`
 
-**Exception.** Its stop, "Use quick-design instead", ends the run with the engine's
+**Exception.** A plain scope check, skipped when the `problem_approved` input is
+true: what the run ends with is the problem step's to decide, never asked here. Its
+stop, "Settle one small design question instead", ends the run with the engine's
 wrap-up, and the **Next** line is
 `/maister:quick-design` followed by the question from `design_context.quick_design_question`,
 else the task, exactly as written — never inside quotes, never escaped — in place of the
@@ -407,6 +416,13 @@ the engine. With nothing drawn, the directions are the areas file's titles and
 lines, the version is null, and no clickable or comment round is offered. With the
 directions drawn as ASCII, no clickable round is offered, as a row or for typed
 words: a clickable page is HTML.
+
+It also offers "The problem is wrong · correct the scope", which sends the scope
+back with the person's note and works the problem and the directions out again;
+its review list carries the problem statement and the personas beside the
+directions, so the note has something to point at. When the scope check was
+skipped (`problem_approved`), it is the one way back to the scope, and the picker
+keeps it listed rather than naming it.
 
 Each row's answer line prints the write that records it. A direction is the mark,
 written `completed` with one decision of the marking continue and `mark: {version,
@@ -741,6 +757,8 @@ is the usual case for "Change the screens and brief".
      acceptance criteria, condensed; and the user stories, each by its id and whole —
      never condensed;
    - **Persona cards**;
+   - **What the run ended with**, in one plain sentence: a feature specification
+     was written, or not, and why — the problem step's reason as its summary says it;
    - **The chosen direction**: its title, the version it was chosen in or that it
      was written as text, who chose it, the pins sent with it as decided changes,
      its clickable page as the interaction reference when the brief prints one, and
@@ -865,8 +883,9 @@ To start development based on this design, clear context first or start a new se
 /maister:development [task-path]
 ```
 
-A run a gate's stop option ended closes the same way, except `use-quick-design`, whose
-**Next** is the `/maister:quick-design` line `problem-approval` names.
+A run a gate's stop option ended closes the same way, except `use-quick-design`
+("Settle one small design question instead"), whose **Next** is the
+`/maister:quick-design` line `problem-approval` names.
 
 No close-out while a choice is held: when the freeze recorded
 `orchestrator.classes_questions`, this node runs

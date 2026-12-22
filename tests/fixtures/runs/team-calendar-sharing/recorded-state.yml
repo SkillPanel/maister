@@ -22,8 +22,8 @@ workflow:
   name: product-design
   nodes:
     intake: {kind: direct, status: completed, started: "2026-10-02T09:00:20Z", completed: "2026-10-02T09:11:41Z", needs: [], values: {draws: true}}
-    problem: {kind: direct, status: completed, started: "2026-10-02T09:11:41Z", completed: "2026-10-02T09:24:28Z", needs: [intake]}
-    problem-approval: {kind: gate, status: completed, completed: "2026-10-02T09:26:15Z", needs: [intake, problem], reruns: {correct-scope: intake, revise-problem: problem}, sets: {brief-with-screens: {with_spec: false}, brief-with-spec: {with_spec: true}}, values: {with_spec: false}}
+    problem: {kind: direct, status: completed, started: "2026-10-02T09:11:41Z", completed: "2026-10-02T09:24:28Z", needs: [intake], values: {with_spec: false}}
+    problem-approval: {kind: gate, status: completed, completed: "2026-10-02T09:26:15Z", needs: [intake, problem], reruns: {correct-scope: intake, revise-problem: problem}}
     alternatives: {kind: agent, status: completed, started: "2026-10-02T09:26:15Z", completed: "2026-10-02T09:33:03Z", needs: [problem-approval], values: {visual_areas: true}}
     sketches: {kind: skill, status: completed, started: "2026-10-02T09:33:03Z", completed: "2026-10-02T09:44:50Z", needs: [alternatives]}
     convergence: {kind: direct, status: completed, started: "2026-10-02T09:44:50Z", completed: "2026-10-02T10:07:44Z", needs: [alternatives, sketches]}
@@ -74,15 +74,14 @@ node_summaries:
     risks:
       - {risk: "user-story-share-with-guest is drafted", tag: open, change: "correct the sharing story"}
       - {risk: "user-story-see-availability is drafted", tag: open, change: "correct the guest's story"}
-    recommends: {option: brief-with-screens, reason: "Three screens and one rule; no development run follows at once."}
     artifacts:
       - {path: analysis/problem-statement.md, label: Problem statement, role: primary}
       - {path: analysis/personas.md, label: Persona cards, role: review}
     status: completed
   problem-approval:
-    summary: Operator chose a design brief with screens.
+    summary: Operator approved the problem.
     decisions:
-      - {option: brief-with-screens, answered_by: operator, at: "2026-10-02T09:26:12Z"}
+      - {option: approve-problem, answered_by: operator, at: "2026-10-02T09:26:12Z"}
     status: completed
   alternatives:
     summary: "Two decision areas, one of them visual, five alternatives. Access model: signed link recommended. Detail shown: free and busy only recommended."

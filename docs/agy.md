@@ -185,21 +185,13 @@ subagent's command runs unchecked.
 
 ## Models
 
-Pick the session's model in the CLI before you start: most agents run on it. Maister's own defaults
-on the Antigravity CLI use the CLI's tier words, and no agent call carries an effort:
-
-| Agents | Model |
-|---|---|
-| The clerical agents (project analysis, task classification, the test-suite runner, the agent that draws a page on request, the question reader) and the codebase scouts Maister starts (`Explore`, run as the CLI's `research`) | `light`: `flash_lite` |
-| The docs operator and the standards scanner | your session's model |
-| The three reviewers and the specification audit | `deep`: `pro` |
-| Implementers | the tier the plan gives each task group, up to `deep`; `standard` is `flash` |
-| Every other agent | your session's model |
+Pick the session's model in the CLI before you start: every agent Maister starts runs on it.
+Maister names no Antigravity CLI model of its own, and no agent call carries an effort.
 
 The `subagents` block of `.maister/config.yml` chooses models per agent, per workflow and per step
-for each host, as [Configuration](configuration.md#subagent-models) describes. An `agy` cell is a
-tier word, `flash_lite`, `flash` or `pro`, or `inherit` for the session's model. A Claude Code alias
-such as `sonnet` there is refused.
+for each host, as [Configuration](configuration.md#subagent-models) describes. To pin an agent or
+a tier to a model here, set an `agy` cell: a tier word, `flash_lite`, `flash` or `pro`, or
+`inherit` for the session's model. A Claude Code alias such as `sonnet` there is refused.
 
 Subagents nest two levels below your session: a runner starts the implementers and reviewers it
 needs, and they start nothing of their own. Each agent is started with one `invoke_subagent` call

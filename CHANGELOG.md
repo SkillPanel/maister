@@ -8,6 +8,53 @@ in flight.
 
 ### What's new
 
+- **Product design's first checkpoint asks only whether this is the right problem.** It offers "Yes,
+  design for this problem", correcting the scope, revising the problem, or "Settle one small design
+  question instead". Whether a feature specification is written is no longer asked: the problem step
+  decides it from the scope, or from a parent run asking for one, and says so in plain words. A
+  parent that already approved the problem skips the checkpoint and the first-look question, and the
+  direction checkpoint keeps "The problem is wrong · correct the scope" listed, with the problem
+  statement and the personas always on its review list, after the alternatives and before the scope.
+- **For drivers: product design's checkpoints.** `problem-approval` no longer offers
+  `brief-with-screens` or `brief-with-spec`: its one continue is `approve-problem`, beside
+  `correct-scope`, `revise-problem` and the `use-quick-design` stop, and it sets no value; the
+  outcome is the `problem` step's `with_spec` value. The definition's new `problem_approved` input
+  skips `problem-approval`, which is then recorded skipped and never requested. `direction-approval`
+  offers `correct-scope` (a revise that re-runs from the intake).
+- **A mockup turn no longer refreshes a stale grounding pack.** It draws on the reference pages as
+  they were sealed, records the pack stale, and names the stale pages it drew on in its notes and in
+  each such screen's notes panel in the shell, with a count of the others; run
+  `/maister:mockup-studio --ground` to check and refresh them. A missing pack is still built, and a
+  missing page still added.
+- **`--ground` checks each stale page before it redraws it.** A small, fast agent reads the page beside
+  the change to its files since the pack was sealed; a page whose change cannot show on it (logic,
+  tests, comments, types) is taken as current again with no redraw, and the closing line names it as
+  re-sealed. A page whose sealed content git no longer holds is drawn again as before, and `--all`
+  skips the check.
+- **A page `--ground` redraws takes its strings along.** When the visible copy of a redrawn page
+  changed, its entries in the pack's strings file are updated with it, so later mockups no longer
+  read the old labels, and the pack's `last_build.strings` is true for that build.
+- **A question's triage must be an object.** A session that sends a question's triage as a plain
+  word, such as a decision's id, is refused with the shape to send instead, so a driver never reads
+  past the question.
+- **A fix after the browser checks is checked narrowly.** Verification re-checks only what the fix
+  changed, with the spec and code-risk reviews over the fix's own diff, and goes back to a full review
+  only when the fix is large or reaches files its findings did not name. Both reports say what was run
+  again and why.
+- **The engine decides which browser scenarios run again.** After a fix, or when you run the browser
+  checks again, it lists the scenarios that failed or could not be staged, the ones your note names,
+  and the ones whose files the fix changed. The whole set runs only with a stated reason: the list
+  came out empty, your note asks for all of them, or the fix changed shared code or a file no
+  scenario names. The browser report now records the files behind each scenario, so the first re-run
+  after a fix on an older report runs the whole set.
+- **For drivers: interface 3.13.** Two mockup-studio verbs, `ground-diff` and `ground-reseal`, with
+  their refusals; `last_build` may be of the kind `reseal` and carry `resealed`; `ground-status`'s
+  `existing` may carry `stale_pages`; a manifest screen may carry `base_stale`; `finish` takes
+  `--root`. `gate-brief`, `gate-request` and `write-state` may refuse `question-triage-invalid`: a
+  question's `triage` must be an object with a `class`. `review-brief` takes `--recheck=fix` with
+  `--fix-scope`, and its brief may carry `recheck_widened`; every brief carries `built_at`. A new
+  engine verb, `browser-scenarios`, prints the browser scenarios a re-run runs again, with two
+  refusals. Keys added only.
 - **Each answer at a checkpoint says what it leads to.** An option no longer names the next step's
   title ("Runs handoff next."); it says what the answer does for you, such as "Sends the
   specification back with your note, then asks you again."
@@ -156,6 +203,13 @@ in flight.
 - **Finding ids have a stated length limit.** The spec auditor and the verifier keep each finding's
   id within the characters its question id leaves, and a list with an id too long is refused naming
   the id, its length and the limit.
+- **A session reads the rules for resuming a waiting gate once.** On Claude Code `resume-check`
+  prints that section whole the first time a session asks while a gate is pending, and one line
+  pointing at that print after, in place of some 14,000 characters on every call. A session that
+  answers several gates no longer carries a copy per answer. The section is printed whole again
+  after a compaction, and the line names the call that prints it on demand. This record and the
+  conventions record sit under the folder the session runs from, which the compaction clears, so a
+  session started at a workspace root or outside a worktree is printed both whole again too.
 - **The freeze shows the exact run path.** A run frozen outside its dated folder is refused with
   the `--state` path to use, today's date filled in, and the workflow guide spells that path out.
 - **A run's commit no longer carries an unfinished copy of the run.** A run is now recorded finished
@@ -364,6 +418,9 @@ in flight.
 
 ### Breaking changes
 
+- **Product design's scope options `brief-with-screens` and `brief-with-spec` are gone.** A driver
+  or a project config that answers `problem-approval` with either id answers `approve-problem`
+  instead; a parent that wants the feature specification passes `specification: true`.
 - **Development no longer publishes.** `--publish` is still accepted and only says it does nothing: a run commits nothing, and committing, pushing and opening a pull request are your own steps, which your CLI's permissions decide. The plan has one checkpoint again, and `--part=NAME` makes its question name the part.
 - **Gate options no longer grant anything.** A `grants:` line on a gate option in your own workflow is ignored, with one warning: grants no longer do anything; publishing is up to your CLI's permissions.
 - **For drivers: interface 3.0.** The checkpoint no longer carries `grants`. The gate request carries `ceiling` (`approve`, `advice` or `decide`) just before `triage` when the run has a ceiling. A driver that requires `checkpoint.grants` must stop requiring it, and records a publish itself; nothing in a run pushes.

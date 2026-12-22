@@ -1264,6 +1264,7 @@
             "kind": "gate",
             "options": [
               "choose-direction",
+              "correct-scope",
               "more-directions",
               "stop-design"
             ],
@@ -1272,8 +1273,7 @@
           "problem-approval": {
             "kind": "gate",
             "options": [
-              "brief-with-spec",
-              "brief-with-screens",
+              "approve-problem",
               "correct-scope",
               "revise-problem",
               "use-quick-design"
@@ -1320,6 +1320,7 @@
             "kind": "gate",
             "options": [
               "choose-direction",
+              "correct-scope",
               "more-directions",
               "stop-design"
             ],
@@ -1328,8 +1329,7 @@
           "problem-approval": {
             "kind": "gate",
             "options": [
-              "brief-with-spec",
-              "brief-with-screens",
+              "approve-problem",
               "correct-scope",
               "revise-problem",
               "use-quick-design"
@@ -1382,10 +1382,10 @@
           },
           "problem-approval": {
             "options": [
-              "brief-with-spec",
-              "brief-with-screens",
+              "approve-problem",
               "correct-scope",
-              "revise-problem"
+              "revise-problem",
+              "use-quick-design"
             ],
             "transport": "picker"
           }
@@ -1418,8 +1418,7 @@
       {
         "id": "problem-approval",
         "options": [
-          "brief-with-screens",
-          "brief-with-spec",
+          "approve-problem",
           "correct-scope",
           "revise-problem",
           "use-quick-design"
@@ -1430,6 +1429,7 @@
         "options": [
           "choose-direction",
           "comment-on-screen",
+          "correct-scope",
           "make-clickable",
           "more-directions",
           "stop-design"

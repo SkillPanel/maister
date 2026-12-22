@@ -69,9 +69,8 @@ test('problem checkpoint: the glance shows the findings, both risks and the deci
   assert.equal(glanceOf(picker), [
     `Done: ${headline}`,
     `Found: ${summary}`,
-    // Each way on names where it leads, as on the labels-only picker.
-    'Next (a design brief): Brainstorm alternatives',
-    'Next (a brief with a feature specification): Brainstorm alternatives',
+    // The one way on names where it leads.
+    'Next: Brainstorm alternatives',
     'Review: analysis/problem-statement.md, analysis/scope.md, analysis/personas.md',
     'Open risks:',
     ...risks.map(risk => `- ${risk.risk}`),
@@ -80,22 +79,21 @@ test('problem checkpoint: the glance shows the findings, both risks and the deci
   ].join('\n'));
   assert.ok(picker.question.length <= QUESTION_MAX, `${picker.question.length} characters`);
   assert.doesNotMatch(picker.question, /…/, 'nothing is cut');
-  // The reason the problem step gave for the outcome it recommends is in that option's description.
-  const recommended = picker.options.find(option => option.recommended);
-  assert.ok(recommended.description.includes(PROBLEM.recommends.reason.replace(/\.$/, '')), recommended.description);
   assert.ok(picker.options.every(option => !('preview' in option)), 'no option carries a preview');
 });
 
-test('problem checkpoint: the reason stays in the recommended description however much gives way in the question', t => {
+test('problem checkpoint: a step\'s reason stays in the recommended description however much gives way in the question', t => {
+  const recommends = { option: 'approve-problem', reason: 'One dialog and one guest page, with no development run to follow at once.' };
   for (const size of [15, 40, 90]) {
     const problem = {
       ...PROBLEM,
+      recommends,
       risks: Array.from({ length: 3 }, (_, index) => ({ risk: words(`risk${index}-`, size), tag: 'open' })),
       decisions: Array.from({ length: 5 }, (_, index) => ({ ...PROBLEM.decisions[0], decision: words(`decision${index}-`, size) })),
     };
     const picker = pickerOf(atProblemGate(t, INTAKE, problem), 'rich');
     const recommended = picker.options.find(option => option.recommended);
-    assert.ok(recommended.description.includes(PROBLEM.recommends.reason.replace(/\.$/, '')), `at ${size} words an item`);
+    assert.ok(recommended.description.includes(recommends.reason.replace(/\.$/, '')), `at ${size} words an item`);
     assert.ok(picker.question.length <= QUESTION_MAX, `${picker.question.length} characters at ${size} words an item`);
     assert.doesNotMatch(picker.question, /…/, 'whole items gave way, and nothing was cut');
   }

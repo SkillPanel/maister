@@ -451,6 +451,7 @@ Started with `/maister:product-design`. Definition: `plugins/maister/skills/work
 | `research` | path | no |  |
 | `context` | path | no |  |
 | `specification` | bool | no | `false` |
+| `problem_approved` | bool | no | `false` |
 | `embedded` | bool | no | `false` |
 | `first_look` | string | no |  |
 
@@ -460,12 +461,12 @@ Started with `/maister:product-design`. Definition: `plugins/maister/skills/work
 |---|---|---|---|---|---|---|
 | 1 | `intake` | Explore and propose the scope | step | `direct:intake` |  | always |
 | 2 | `problem` | Problem and personas | step | `direct:problem` | `intake` | always |
-| 3 | `problem-approval` | Approve the problem and choose the outcome | checkpoint |  | `intake`, `problem` | always |
+| 3 | `problem-approval` | Approve the problem | checkpoint |  | `intake`, `problem` | `!${inputs.problem_approved}` |
 | 4 | `alternatives` | Brainstorm alternatives | step | `agent:solution-brainstormer` | `problem-approval` | always |
 | 5 | `sketches` | Draw the directions | step | `skill:mockup-studio` | `alternatives` | `${intake.values.draws}` |
-| 6 | `direction-approval` | Choose the direction | checkpoint |  | `alternatives`, `sketches` | always |
+| 6 | `direction-approval` | Choose the direction | checkpoint |  | `alternatives`, `problem`, `sketches` | always |
 | 7 | `convergence` | Decide the rules no picture shows | step | `direct:convergence` | `alternatives`, `direction-approval` | always |
-| 8 | `specification` | Feature specification | step | `direct:specification` | `convergence` | `${inputs.specification} \|\| ${problem-approval.values.with_spec}` |
+| 8 | `specification` | Feature specification | step | `direct:specification` | `convergence` | `${inputs.specification} \|\| ${problem.values.with_spec}` |
 | 9 | `screens` | Final screens | step | `skill:mockup-studio` | `specification` | `${intake.values.draws}` |
 | 10 | `brief` | Product brief and delivery scope | step | `direct:brief` | `screens` | always |
 | 11 | `brief-approval` | Approve the product brief | checkpoint |  | `brief`, `screens` | always |
@@ -473,10 +474,9 @@ Started with `/maister:product-design`. Definition: `plugins/maister/skills/work
 
 ### Checkpoint answers
 
-**`problem-approval`** (kind `scope-approval`) asks: "The scope proposal, the problem and the personas are ready. Which outcome should this run produce?"
+**`problem-approval`** (kind `scope-approval`) asks: "Is this the right problem to design for?"
 
-- `brief-with-screens`: continue; sets `with_spec: false`
-- `brief-with-spec`: continue; sets `with_spec: true`
+- `approve-problem`: continue
 - `correct-scope`: revise: sends the run back to `intake`
 - `revise-problem`: revise: sends the run back to `problem`
 - `use-quick-design`: stop: ends the run
@@ -485,6 +485,7 @@ Started with `/maister:product-design`. Definition: `plugins/maister/skills/work
 
 - `choose-direction`: continue
 - `comment-on-screen`: revise: sends the run back to `sketches`
+- `correct-scope`: revise: sends the run back to `intake`
 - `make-clickable`: revise: sends the run back to `sketches`
 - `more-directions`: revise: sends the run back to `alternatives`
 - `stop-design`: stop: ends the run
@@ -503,7 +504,7 @@ Artifact paths are relative to the run's task directory.
 | Step | Artifacts | Values |
 |---|---|---|
 | `intake` | `explore`: `analysis/explore`<br>`research_context`: `context/research-context`<br>`scope`: `analysis/scope.md`<br>`work_context`: `analysis/work-context` | `draws` (bool)<br>`first_look` (one of decide, few, wide) |
-| `problem` | `personas`: `analysis/personas.md`<br>`problem_statement`: `analysis/problem-statement.md` |  |
+| `problem` | `personas`: `analysis/personas.md`<br>`problem_statement`: `analysis/problem-statement.md` | `with_spec` (bool) |
 | `alternatives` | `alternatives`: `analysis/alternatives.md`<br>`decision_areas`: `analysis/decision-areas.json` | `visual_areas` (bool) |
 | `sketches` | `mockups`: `analysis/mockups` |  |
 | `convergence` | `decisions`: `analysis/design-decisions.md` |  |

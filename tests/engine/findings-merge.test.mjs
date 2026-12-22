@@ -239,6 +239,35 @@ test('findings-merge: a re-check of the reviews resolves what its reviewer answe
   assert.equal(byId[3].not_reported, undefined);
 });
 
+test('findings-merge: a fix re-check with no numbered issue holds new findings to the fix diff and leaves earlier issues as they were', t => {
+  const run = gitProject(t);
+  cycleOne(run, { real: true });
+  // A browser finding's fix, no reviewer's issue: lines 76-77 of upload.mjs.
+  fs.writeFileSync(path.join(run.root, 'src/upload.mjs'), upload([76, 77]));
+  realBrief(run, ['--recheck=fix', '--fix-scope=src/upload.mjs']);
+  put(run, 'spec-findings.json', {
+    reviewer: 'spec', cycle: 2, mode: 'recheck', results: [],
+    new: [
+      finding('pr-11', 'warning', 'correctness', at('src/upload.mjs', 76), 'The kept time zone is not shown'),
+      finding('pr-12', 'warning', 'correctness', at('src/upload.mjs', 10), 'An old worry far from the fix'),
+    ],
+  });
+  put(run, 'code-risk-findings.json', { reviewer: 'code-risk', cycle: 2, mode: 'recheck', results: [], new: [] });
+  const before = merged(run, 1);
+  const { code, stderr } = merge(run);
+  assert.equal(code, 0, stderr);
+  const doc = merged(run);
+  assert.equal(doc.mode, 'recheck');
+  const added = doc.findings.find(each => each.title === 'The kept time zone is not shown');
+  assert.equal(added.id, 5, 'a new finding inside the fix diff takes the next number');
+  assert.deepEqual(doc.out_of_scope.map(each => each.title), ['An old worry far from the fix']);
+  for (const old of before.findings) {
+    const now = doc.findings.find(each => each.id === old.id);
+    assert.equal(now.status, old.status, `issue ${old.id} keeps its status`);
+    assert.equal(now.not_reported, undefined, `issue ${old.id} is not marked unreported by a re-check`);
+  }
+});
+
 test('findings-merge: a re-check\'s failing test counts in the cycle it fails, wherever it sits, unless the base fails it the same way', t => {
   const run = gitProject(t);
   cycleOne(run, { real: true });

@@ -67,8 +67,8 @@ run goes on from what that prints.
   research task to start from; `--context=PATH` is `context`, a context pack — a file or a
   directory of source material — the intake copies in; `--first-look=WIDTH` is `first_look`, how wide
   the first look is: `decide`, `few` (two or three directions) or `wide` (eight to ten small
-  ones), asked at the scope step in a terminal when not given. There is no flag for the specification outcome: it is chosen at the
-  first checkpoint. An invocation with no description takes it from the
+  ones), asked at the scope step in a terminal when not given. There is no flag for the specification outcome: the problem step decides it
+  from the scope, and a parent run may ask for it. An invocation with no description takes it from the
   conversation, as the design brief the operator has been describing.
   Any other flag, apart from the two resume flags below, is not an input of this workflow: name
   it as not taken, in one line, and continue without it — never drop one in silence.

@@ -55,7 +55,7 @@ Any other `--scope` value is refused in Phase 1, before any scan, naming the val
 | 8 | Apply approved standards | Applying standards |
 | 9 | Generate summary report | Generating summary |
 
-**Task Tracking**: At start of Phase 1, use `TaskCreate` for all phases above (pending). Set dependencies: Phases 2-5 blocked by Phase 1 (they run in parallel after planning). Phase 6 blocked by Phases 2-5. Phases 7-9 sequential. At each phase start: `TaskUpdate` to `in_progress`. At each phase end: `TaskUpdate` to `completed`. For phases skipped due to scope (e.g., Phases 3-4 when `--scope=quick`), mark `completed` with `metadata: {skipped: true, reason: "scope=quick"}`.
+**Task Tracking**: If the session has a task list, at the start of Phase 1 add an item for each phase above (pending). Where the list takes dependencies: Phases 2-5 after Phase 1 (they run in parallel after planning), Phase 6 after Phases 2-5, Phases 7-9 sequential. At each phase start, mark its item in progress; at each phase end, completed. For phases skipped due to scope (e.g., Phases 3-4 when `--scope=quick`), mark the item completed and note it as skipped, with the reason (scope=quick).
 
 ---
 

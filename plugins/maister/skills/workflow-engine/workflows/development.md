@@ -201,7 +201,11 @@ asking, sort the decisions in the order engine `references/in-node-questions.md`
 `settled`, and any decision the code, a project standard or an earlier answer
 already decides, is recorded as settled and never asked. A decision the
 analyzer marked `addressee: technical` keeps the mark on its question (engine
-`references/in-node-questions.md` § *A technical choice*). A scope decision that
+`references/in-node-questions.md` § *A technical choice*). A decision's `id` is its
+question's `id`, never its `triage`: a triage is the object engine
+`references/in-node-questions.md` § *When the policy classes a question*
+describes, and a scope decision carries one only as that section's stricter
+reading. A scope decision that
 is a choice the analysis already marked is asked under that choice's name and in
 its words, and once answered the gap analysis says it under Key Decisions, never
 as a marked line (engine `references/in-node-questions.md` § *A product choice
@@ -791,9 +795,12 @@ note word for word, then the browser report's path
 (`verification/e2e-verification-report.md`) and each `open` risk of
 `e2e-verification`, its `change` the fix. Either way the loop applies what the
 note names as fixes the person chose — none is asked about, a risky one
-included — then verifies the whole change again, with a fresh attempt's budget
-of re-checks. A finding the person accepted stays accepted unless the note
-reopens it. Say in the summary what the note's fixes changed.
+included — then re-checks the fix alone, the tests and the reviews it concerns
+over the fix diff, with a fresh attempt's budget of re-checks; a fix that is
+large or reaches beyond the files it was handed is verified in full instead
+(`node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § Where to start'`). A finding the person accepted stays accepted unless the note
+reopens it. Say in the summary what the note's fixes changed, and which
+reviews re-ran and why.
 
 **Budget.** Fix the failing tests and re-run, three times over, before asking
 the operator how to proceed.
@@ -857,13 +864,17 @@ them ("Two findings must be fixed before merge"), and the gate recommends
 sending them into the verification fix loop rather than going on. With none,
 recommend nothing: the gate leans to its continue.
 
-**Re-run.** From `e2e-approval`'s `revise-browser-checks` the checks themselves
-were wrong or incomplete: hand the delegate the note word for word as its
-`note`; it runs the scenarios the note names or adds first, then the whole set
-again, and writes its reports again in place. Say in the summary what the note
-changed. After `fix-browser-findings` the code changed under the checks: run
-the whole set again with no note, and say in the summary which earlier
-failures now pass.
+**Re-run.** The engine decides which scenarios run again, never this session. Print
+the list just before the hand-off, from `revise-browser-checks`, where the checks
+themselves were wrong or incomplete, and from `fix-browser-findings`, where the code
+changed under them:
+`node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs browser-scenarios --state=<state> --node=e2e-verification`.
+Hand the delegate what it printed, whole, as its `rerun_set`, and the person's note
+word for word as its `note`. Beside the inputs this section names, add nothing to the
+prompt: no line on which scenarios to run, no reading of what the note means. A note
+that names no scenario needs no word from you; the list already answers it. The
+delegate writes its reports again in place. Say in the summary which scenarios ran
+again and why, what the note changed and which earlier failures now pass.
 
 **Budget.** None: a browser session that cannot be established is reported as
 a finding rather than retried blindly.
@@ -987,8 +998,9 @@ than retried.
 5. **Name the mockup references the change left out of date, and draw none.**
    Mockups start from the project's grounding pack, which holds a page per
    existing screen and the files it was drawn from. This step only reads: the run
-   never refreshes the pack, since a mockup that changes one of those screens draws
-   its page again first, and no other page is worth drawing before one needs it.
+   never refreshes the pack, since a mockup turn draws on a stale page as it is,
+   and only a person's own grounding check, which first asks of each page whether
+   its change shows on it, draws one again.
    Run
    `node <plugin root>/skills/mockup-studio/scripts/turn.mjs ground-status --pack=<project root>/.maister/docs/design-context --root=<project root> --state=<task path>/orchestrator-state.yml`.
    Take the files in `touched`, the recorded ones this run changed, that are also
@@ -999,8 +1011,8 @@ than retried.
    `references` whose `stale` is true and whose `sources` name a file that is
    left, or "every page" when one is the app's frame or theme, which every page shows.
    - **Pages out of date**: this node's summary records one line, "Mockup
-     references out of date: `<pages>` (`<changed files>`). The next mockup that
-     changes one of these screens draws its page again."
+     references out of date: `<pages>` (`<changed files>`). Mockups draw on them as
+     they are until the grounding pack is checked and refreshed."
    - **Otherwise** — no pack (`missing`), nothing in `touched`, no page left, or a
      refusal: nothing about the pack goes into the summary, the commit message or
      the close, and no risk is recorded.

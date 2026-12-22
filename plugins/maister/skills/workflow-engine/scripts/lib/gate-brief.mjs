@@ -174,7 +174,7 @@ import { questionSets } from './driver.mjs';
 import { CEILING_LINE, CLICKABLE_LINE, CLICKABLE_OTHER_LINE, COMMENT_LINE, MORE_NOTE, areasProducer, clickableRow, loadAreas, relativePath, sketchFolder } from './decision-areas.mjs';
 import { directionsOf, lastRoundOf, markedChoice } from './directions.mjs';
 import { gateTarget } from './ask-record.mjs';
-import { ROUNDS_MAX, addressed, agySetForm, checkSet, codexQuestionCount, codexSetForm, opencodeSetForm, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
+import { QUESTION_SET_REFUSALS, ROUNDS_MAX, addressed, agySetForm, checkSet, codexQuestionCount, codexSetForm, opencodeSetForm, questionCheckpoint, questionRequest, roundsAsked, setForm, sharedOpenings } from './question-set.mjs';
 import { CODEX_ASK, REWORK_KINDS } from './interface-shapes.mjs';
 import { withStageGuards } from './stages.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
@@ -498,6 +498,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   // The document the gate asks to approve leads: its review entry, and the step that made it in the *Done* line.
   const subject = subjectOfGate({ doc, runDir, display: current.display, gate: node, ids, byId });
   closing = ledBySubject(closing, subject);
+  const kept = keptSteps({ gateNode, subject, ids, byId });
   // What a gate the run would continue by itself reads before it is
   // continued (node-brief): the option recommended and its effect, whether the
   // recommendation is withheld or a closing node recorded a stop risk, how many
@@ -525,7 +526,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         held: held.length,
         drift: Boolean(current.drift),
         closing: closing.id,
-        review: reviewLine(doc, runDir, ids, byId, null, subject),
+        review: reviewLine(doc, runDir, ids, byId, null, subject, kept),
         titles: current.display.titles,
       },
       errors: [],
@@ -578,7 +579,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   // show it as it stands, on every form: the labels-only call a session passes
   // on carries no Review line, so the warning is what tells it to regenerate
   // the page before asking.
-  for (const { file, html } of reviewFiles(doc, runDir, ids, byId, drawn).filter(each => each.stale)) {
+  for (const { file, html } of reviewFiles(doc, runDir, ids, byId, drawn, subject, kept).filter(each => each.stale)) {
     const shown = path.relative(projectRootOf(runDir), html).split(path.sep).join('/');
     warnings.push({ code: 'companion-stale', message: `companion-stale: ${shown} is older than ${path.basename(file)}; regenerate the page before asking` });
   }
@@ -608,7 +609,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         : [readableNext(walked, titles, gateId)];
     const spent = revisions.spent && revisions.options.length ? CEILING_REACHED : '';
     next[next.length - 1] = `${next.at(-1)}${spent}`;
-    const review = reviewLine(doc, runDir, ids, byId, drawn, subject);
+    const review = reviewLine(doc, runDir, ids, byId, drawn, subject, kept);
     const text = fit(closing, READABLE, [...next, ...owedLine, ...(review ? [review] : [])], placeOf(doc, runDir), held);
     return { ok: true, text, panel, errors: [], warnings };
   }
@@ -636,7 +637,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
     }
     return { ok: true, request, panel, errors: [], warnings };
   }
-  const shape = each => (each.directions ? directionPicker(each, picker === 'plain' ? 'plain' : 'rich', directionTexts(revisions.spent, remarksOf(doc, node)))
+  const shape = each => (each.directions ? directionPicker(each, picker === 'plain' ? 'plain' : 'rich', directionTexts(revisions.spent, remarksOf(doc, node), revisions.reopens))
     : picker === 'plain' ? plainPicker(each) : richHeldPicker(each, options));
   // The plain profile's header titles a form property, which has no length
   // limit and shows a cut word as written: it takes the gate's own title, what
@@ -727,8 +728,9 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
   }
   const checked = checkSet(questions);
   if (!checked.ok) {
-    return refuse('gate-brief-questions-invalid',
-      `the question set cannot be asked: ${checked.errors.join('; ')}. Nothing was written. Correct the question set in the patch file and run the verb again`);
+    const message = `the question set cannot be asked: ${checked.errors.join('; ')}. Nothing was written. Correct the question set in the patch file and run the verb again`;
+    if (checked.code === QUESTION_SET_REFUSALS.triage) return refuse(QUESTION_SET_REFUSALS.triage, message);
+    return refuse('gate-brief-questions-invalid', message);
   }
   let set = checked.set;
   if (asking !== null) {
@@ -1226,8 +1228,8 @@ function remarksOf(doc, node) {
     .map(item => item.decision.trim());
 }
 
-/** The fixed words a direction picker adds, from the areas module, whether the gate's revises are spent, and the remarks it holds. */
-function directionTexts(spent, remarks = []) {
+/** The fixed words a direction picker adds, from the areas module, whether the gate's revises are spent, the remarks it holds and the revises that reopen a skipped checkpoint. */
+function directionTexts(spent, remarks = [], reopens = []) {
   return {
     more_note: MORE_NOTE,
     clickable_line: CLICKABLE_LINE,
@@ -1238,6 +1240,7 @@ function directionTexts(spent, remarks = []) {
     clickable_note: clickableNote,
     spent,
     remarks,
+    reopens,
   };
 }
 
@@ -1417,7 +1420,7 @@ function drawnPages(doc, runDir) {
 /** The mark a `Review:` line puts on a page older than its markdown. */
 const STALE = '— stale, older than its markdown: regenerate it';
 
-/** How many files the `Review:` line names before it stops. */
+/** How many places the `Review:` line has: a file takes one, and so does a step kept with all its documents (`keptSteps`). */
 const REVIEW_MAX = 3;
 
 /**
@@ -1435,8 +1438,8 @@ const REVIEW_MAX = 3;
  * `/`, when none of its files is named on its own; a folder holding one file
  * is named as that file.
  */
-function reviewLine(doc, runDir, ids, byId, drawn = null, subject = null) {
-  const files = reviewFiles(doc, runDir, ids, byId, drawn, subject);
+function reviewLine(doc, runDir, ids, byId, drawn = null, subject = null, kept = []) {
+  const files = reviewFiles(doc, runDir, ids, byId, drawn, subject, kept);
   if (!files.length) return null;
   const root = projectRootOf(runDir);
   // Written with `/` on every platform, as every other path the brief names.
@@ -1480,8 +1483,13 @@ function reviewLine(doc, runDir, ids, byId, drawn = null, subject = null) {
  * documents, outside the cap, labelled with its area and alternative. A
  * marking gate names its directions' pages the same way, `drawn`
  * (`directionPages`).
+ *
+ * `kept` is the steps whose files come before the ranking (`keptSteps`), each
+ * in one place of the cap: a step kept with `every` names all its documents
+ * there, so one it registered for review is not cut by another step's
+ * deliverable.
  */
-function reviewFiles(doc, runDir, ids, byId, drawnDirections = null, subject = null) {
+function reviewFiles(doc, runDir, ids, byId, drawnDirections = null, subject = null, kept = []) {
   const isFile = file => {
     try {
       return fs.statSync(file).isFile();
@@ -1577,11 +1585,12 @@ function reviewFiles(doc, runDir, ids, byId, drawnDirections = null, subject = n
   const rank = file => (file.declared ? REVIEW_RANK.declared : REVIEW_RANK[file.role ?? (file.html ? 'primary' : 'other')] ?? REVIEW_RANK.other);
   const ranked = listed.map((file, index) => ({ file, index }))
     .sort((a, b) => rank(a.file) - rank(b.file) || a.index - b.index);
-  // Beside the subject, each other step the gate needs keeps its first entry:
-  // a gate that asks to approve the brief and the screens names both.
-  const kept = (subject?.beside ?? []).map(id => ranked.find(each => each.file.id === id)).filter(Boolean);
-  const capped = [...kept, ...ranked.filter(each => !kept.includes(each))]
+  // One place per kept step, then one per file left, in rank order.
+  const places = kept.map(({ id, every }) => ranked.filter(each => each.file.id === id).slice(0, every ? undefined : 1)).filter(place => place.length);
+  const placed = new Set(places.flat());
+  const capped = [...places, ...ranked.filter(each => !placed.has(each)).map(each => [each])]
     .slice(0, REVIEW_MAX)
+    .flat()
     .map(({ file: { id: _id, declared: _declared, ...file } }) => file);
   if (chosen !== null) return [...capped.filter(each => !chosen.entries.some(page => page.file === each.file)), ...chosen.entries];
   return withSubjectFirst(capped, subject, runDir, isFile);
@@ -1628,6 +1637,25 @@ function subjectOfGate({ doc, runDir, display, gate, ids, byId }) {
   if (declared === null) return null;
   const sketched = chosenSketches(doc, runDir, ids, byId);
   return sketched !== null && path.resolve(runDir, declared.path) === sketched.folder ? null : declared;
+}
+
+/**
+ * The steps whose files the review list of a gate keeps ahead of the ranking,
+ * in order, as `[{id, every}]`. Beside a picked subject, each other step the
+ * gate needs keeps its first entry: a gate that asks to approve the brief and
+ * the screens names both. At a gate asked from its directions, the step that
+ * wrote the directions leads with its first entry, and each other
+ * step the gate needs directly keeps `every` document: such a gate needs a step
+ * the directions do not come from only for what that step wrote.
+ */
+function keptSteps({ gateNode, subject, ids, byId }) {
+  if (markingContinueOf(gateNode) === null) return (subject?.beside ?? []).map(id => ({ id, every: false }));
+  const needs = (Array.isArray(gateNode.needs) ? gateNode.needs : []).filter(id => ids.includes(id));
+  const lead = areasNeedOf(gateNode, byId);
+  return [
+    ...needs.filter(id => id === lead).map(id => ({ id, every: false })),
+    ...needs.filter(id => id !== lead).map(id => ({ id, every: true })),
+  ];
 }
 
 /**
@@ -1897,7 +1925,9 @@ function artifactSources(doc) {
  * stretch is walked over the frozen edges, the way `gate-revise` walks it.
  * `work` lists the nodes of it that will run again: the verb resets every
  * one, but a node a guard will skip again is not work the operator is sending
- * the run back for, so it is left out (`skippedAgain`).
+ * the run back for, so it is left out (`skippedAgain`). `reopens` lists the
+ * revises whose stretch holds a checkpoint this run skipped: the only way back
+ * to a step nobody was asked about, which a direction picker keeps listed.
  */
 function revisionsOf(doc, recorded, byId, gate, options, titles, guards, display = {}) {
   const entry = entryOf(recorded, gate);
@@ -1915,8 +1945,10 @@ function revisionsOf(doc, recorded, byId, gate, options, titles, guards, display
   const revision = revisionAttempt(entry);
   const ids = frozenIds(recorded).length ? frozenIds(recorded) : [...byId.keys()];
   const sources = summarySources(doc);
+  const reopens = [];
   const revise = Object.entries(targets).map(([id, reruns]) => {
     const stretch = reviseStretch({ ids, needsOf: each => needsOf(recorded, byId, each), reruns, gate });
+    if (stretch.some(each => each !== gate && isGate(recorded, byId, each) && entryOf(recorded, each).status === 'skipped')) reopens.push(id);
     // A held choice survives the revise only when its node is outside the stretch.
     const judged = guards && { ...guards, held: (guards.heldBy ?? []).some(owner => !stretch.includes(owner)) };
     const work = stretch.filter(each => !isGate(recorded, byId, each) && !skippedAgain(each, stretch, judged));
@@ -1929,7 +1961,7 @@ function revisionsOf(doc, recorded, byId, gate, options, titles, guards, display
       suggestions: suggestionsFor(sources, [...work].reverse(), recorded, Object.keys(targets).filter(other => other !== id)),
     };
   });
-  return { revision, spent: revision > REVISION_CEILING, options: revise };
+  return { revision, spent: revision > REVISION_CEILING, options: revise, reopens };
 }
 
 /**
@@ -2496,7 +2528,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
 
   // The subject leads the review list; the folder the chosen sketches came from is no subject.
   const subject = subjectOfGate({ doc, runDir, display, gate: node, ids, byId });
-  const reviewed = reviewFiles(doc, runDir, ids, byId, drawn, subject);
+  const reviewed = reviewFiles(doc, runDir, ids, byId, drawn, subject, keptSteps({ gateNode, subject, ids, byId }));
   const relative = file => path.relative(runDir, file).split(path.sep).join('/');
   const review = reviewed.map(each => ({ path: `${relative(each.file)}${each.folder ? '/' : ''}`, label: each.label, html: each.html ? relative(each.html) : null, role: each.role }));
   // A subject the definition picked over the engine's own rule leaves the

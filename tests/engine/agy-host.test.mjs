@@ -51,17 +51,17 @@ function modelFor(sample, node, agent, shell) {
   return `${model} (source: ${source})`;
 }
 
-test('dispatch-model --host=agy: the tier words, effort omit for every agent, and the call note once', t => {
+test('dispatch-model --host=agy: the session\'s model and effort omit for every agent, and the call note once', t => {
   const { root } = scratch(t);
   const result = run(agyEngine(), ['dispatch-model', '--host=agy', '--agent=project-analyzer,Explore,spec-auditor,docs-operator,task-group-implementer', '--tier=standard'], undefined, shellOf(root), root);
   assert.equal(result.code, 0, result.stderr);
   const [lines, notes] = result.stdout.split('\n\n');
   assert.deepEqual(lines.split('\n'), [
-    'project-analyzer: model flash_lite, effort omit — source: shipped agents.project-analyzer, tier light',
-    'Explore: model flash_lite, effort omit — source: shipped agents.Explore, tier light',
-    'spec-auditor: model pro, effort omit — source: shipped agents.spec-auditor, tier deep',
-    'docs-operator: model omit, effort omit — source: shipped agents.docs-operator',
-    'task-group-implementer: model flash, effort omit — source: plan tier standard within shipped agents.task-group-implementer',
+    'project-analyzer: model omit, effort omit — source: shipped agents.project-analyzer, tier light',
+    'Explore: model omit, effort omit — source: shipped agents.Explore, tier light',
+    'spec-auditor: model omit, effort omit — source: shipped default',
+    'docs-operator: model omit, effort omit — source: shipped default',
+    'task-group-implementer: model omit, effort omit — source: plan tier standard within shipped agents.task-group-implementer',
   ]);
   const calls = notes.split('\n').filter(line => line.startsWith('note: on the Antigravity CLI'));
   assert.equal(calls.length, 1, notes);
@@ -71,6 +71,18 @@ test('dispatch-model --host=agy: the tier words, effort omit for every agent, an
   assert.ok(calls[0].includes(`Prompt whose first line is ${rootLine()}`), calls[0]);
   assert.match(calls[0], /returns at once.*end the turn and wait for every agent started before any step that reads its output/);
   assert.doesNotMatch(result.stdout, /spawn_agent|definition:/);
+});
+
+test('dispatch-model --host=agy: a project\'s agy cell still pins its agent, with no effort', t => {
+  const { root } = scratch(t);
+  fs.mkdirSync(path.join(root, '.maister'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.maister', 'config.yml'), 'subagents:\n  tiers:\n    deep: { agy: pro }\n  agents:\n    spec-auditor: { tier: deep, effort: high }\n');
+  const env = { CLAUDE_PROJECT_DIR: root, HOME: root, USERPROFILE: root };
+  const result = run(agyEngine(), ['dispatch-model', '--host=agy', '--agent=spec-auditor,code-risk-review'], undefined, env, root);
+  assert.equal(result.code, 0, result.stderr);
+  const lines = result.stdout.split('\n');
+  assert.equal(lines[0], 'spec-auditor: model pro, effort omit — source: project agents.spec-auditor, tier deep');
+  assert.equal(lines[1], 'code-risk-review: model omit, effort omit — source: shipped default');
 });
 
 for (const [label, driver, expected] of [
@@ -126,7 +138,7 @@ test('node-brief (agy tree): an agent step runs through invoke_subagent with its
   assert.equal(lines[1], `runs: agent:spec-auditor — invoke_subagent with TypeName spec-auditor, ${modelFor(sample, 'found', 'spec-auditor', shell)}, its Prompt opening ${rootLine()}`);
   // The wait line is the next line under it, past the `started:` line a first brief of a step puts there.
   assert.equal(lines.slice(2).find(line => !line.startsWith('started: ')), WAIT);
-  assert.match(lines[1], /model pro, effort omit/);
+  assert.match(lines[1], /model omit, effort omit/);
   assert.doesNotMatch(found.stdout, /spawn_agent|Task tool|maister:spec-auditor/);
 
   const delegating = brief('delegating');
