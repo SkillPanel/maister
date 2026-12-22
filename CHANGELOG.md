@@ -467,6 +467,9 @@ in flight.
 
 ### Breaking changes
 
+- **A checkbox written between two plan groups keeps the plan open.** One in a `## ` section of prose
+  between two groups belongs to neither, so finishing a group does not tick it, and the checkpoint
+  after implementation asks while it is open.
 - **Product design's scope options `brief-with-screens` and `brief-with-spec` are gone.** A driver
   or a project config that answers `problem-approval` with either id answers `approve-problem`
   instead; a parent that wants the feature specification passes `specification: true`.
