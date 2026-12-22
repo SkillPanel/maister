@@ -65,8 +65,8 @@ export function sameAnswer(revise, pick) {
  *
  * It is one only with everything the revise proves: a choice the run knows as
  * its `question_id`, no `option`, the step's current attempt, the person, the
- * relayed person and the time of that revise, and an answer whose words stand
- * in the note. The revise was held to a person's answer when it was recorded,
+ * relayed person and the time of that revise, and an answer whose words stand,
+ * whole and in that order, in the note. The revise was held to a person's answer when it was recorded,
  * so such an item needs no proof of its own.
  */
 export function noteAnswer(doc, node, item) {
@@ -79,8 +79,9 @@ export function noteAnswer(doc, node, item) {
   if (!['answered_by', 'on_behalf_of', 'at'].every(key => (item[key] ?? null) === (revise[key] ?? null))) return null;
   const name = knownName(known, { choice: item.question_id, question: item.question });
   if (picksAt(doc, change.gate).some(pick => pick.choice === name && sameAnswer(revise, pick))) return 'picked';
-  const words = text => oneLine(text).replace(/\s+/g, ' ').toLowerCase();
-  return words(item.answer) !== '' && words(change.note).includes(words(item.answer)) ? 'note' : null;
+  // Whole words, so an answer "No" is not read out of a note that says "not now".
+  const words = text => ` ${oneLine(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+  return words(item.answer).trim() !== '' && words(change.note).includes(words(item.answer)) ? 'note' : null;
 }
 
 /**

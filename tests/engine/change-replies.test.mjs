@@ -327,7 +327,7 @@ test('a choice settled in the note is kept exactly as the guide records it and r
 
 test('on a host that reports who answered, only the exact record is the person\'s: anything the revise does not prove stays the host\'s', t => {
   const { run, record, close } = choiceInNote(t, { host: 'copilot' });
-  for (const wrong of [{ answer: 'Yes' }, { at: '2026-01-05T10:00:00Z' }, { answered_by: 'someone-else' }, { question_id: 'queue' }, { on_behalf_of: 'Ana' }]) {
+  for (const wrong of [{ answer: 'Yes' }, { answer: 'ever lent book' }, { at: '2026-01-05T10:00:00Z' }, { answered_by: 'someone-else' }, { question_id: 'queue' }, { on_behalf_of: 'Ana' }]) {
     close([{ ...record, ...wrong }]);
     const [kept] = readState(run).node_summaries.draft.decisions.slice(-1);
     assert.deepEqual([kept.by, kept.actor], ['run', { kind: 'host', id: 'copilot' }], JSON.stringify(wrong));
