@@ -18,6 +18,9 @@ in flight.
   not done", with the lines still open under it and all of them under More details. A line the step
   did not answer says so. Nothing you wrote is dropped: a long note is kept whole, and the checkpoint
   says how much it leaves out.
+- **Each way of an open choice says what it changes.** Every built-in step writes it, so you choose
+  between results and not between names. A choice recorded without it is still asked, and the run
+  prints one warning naming the ways.
 - **It is written down which open points need an answer.** An open point that names a choice and its
   ways needs one; any other open point is a note, and nothing waits on it.
 - **For drivers: interface 3.15.** A gate request and its checkpoint may carry `asked`, a list of

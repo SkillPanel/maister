@@ -151,7 +151,7 @@ test('faults of one document are joined, and a note is checked for its opening o
   const text = '## TL;DR\nNo, see src/books.mjs.\n\n## Open Questions / Risks\n- Should it queue or wait?\n';
   const run = checking(t, text);
   const [line] = lines(closeDraft(run));
-  assert.match(line, /: the TL;DR opens with "No"; open with what the person gets; also the TL;DR's first sentence names code \(src\/books\.mjs\); say what the person gets in plain words; also "Should it queue or wait\?" reads like a choice nobody has made; write it as "Your choice: <question>\? → <way> \| <way>", or say which later step settles it$/);
+  assert.match(line, /: the TL;DR opens with "No"; open with what the person gets; also the TL;DR's first sentence names code \(src\/books\.mjs\); say what the person gets in plain words; also "Should it queue or wait\?" reads like a choice nobody has made; write it as "Your choice: <question>\? → <way> — <what it changes> \| <way> — <what it changes>", or say which later step settles it$/);
   const note = lines(closeDraft(checking(t, text, 'note')));
   assert.equal(note.length, 2);
   assert.doesNotMatch(note[0], /reads like a choice/);

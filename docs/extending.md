@@ -341,9 +341,9 @@ longer changes code, eject it. The built-ins that carry it are `development`, `m
 `performance`.
 
 **Marking a choice, and checking a document.** A step's document leaves a product choice open with
-one line among its open questions: `Your choice: <question>? → <way> | <way>`, where a way may
-carry what it brings after a dash, as `<way> — <what it brings>`. It needs a question and at least
-two ways; a line that is marked but malformed is named in a note and kept as an ordinary
+one line among its open questions: `Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>`.
+It needs a question and at least two ways, and every way says after its dash what it changes for the
+people who use the result: a write that records one without it prints a warning, and lands; a line that is marked but malformed is named in a note and kept as an ordinary
 open risk. Every checkpoint of your workflow asks the choices of the steps it closes, so a gate of
 yours needs nothing declared for this. A gate with no way on, or no stop, still offers the ways.
 

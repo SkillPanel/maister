@@ -5191,7 +5191,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     }
     assertItems(`node_summaries.${key}`, entry);
     if (Array.isArray(entry.risks) && entry.risks.length) {
-      entry.risks = sentChoices(entry.risks, key, heldOf(key)?.risks, typedNow, classing?.notes);
+      entry.risks = sentChoices(entry.risks, key, heldOf(key)?.risks, typedNow, classing?.notes, writeWarnings);
     }
     if (Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && risk.tag === 'later')) {
       // The typed document: the scan's node entries carry no `needs`.
@@ -5473,9 +5473,10 @@ function readsSettled(stored, settlement) {
  * `left_open` are the writer's and dropped, but for a `left_open` on a step that
  * ran a sub-run, whose choices were left open in the child. A choice this step
  * holds in `held`, sent back without its ways, keeps them: the ways are what
- * makes it one to ask.
+ * makes it one to ask. A way that does not say what it changes is warned of
+ * when the choice is first recorded or its ways change (`warnBareWays`).
  */
-function sentChoices(risks, node, held, typedNow, notes) {
+function sentChoices(risks, node, held, typedNow, notes, writeWarnings = []) {
   let names = null;
   let settle = null;
   return risks.map((sent, index) => {
@@ -5509,6 +5510,9 @@ function sentChoices(risks, node, held, typedNow, notes) {
       return settledChoice(stored, settlement);
     }
     const handedOver = typedNow().workflow?.nodes?.[node]?.kind === 'workflow';
+    // A child run warned of its own as it recorded them.
+    const same = (Array.isArray(held) ? held : []).map(riskOf).some(each => each?.choice === read.choice && sameValue(each.ways, read.ways));
+    if (!handedOver && !same) warnBareWays(node, read.risk, read.ways, writeWarnings);
     const claimed = CHOICE_WRITER_KEYS.filter(key => Object.hasOwn(stored, key) && !(handedOver && key === 'left_open' && stored.left_open === true));
     if (claimed.length) {
       for (const key of claimed) delete stored[key];
@@ -5517,6 +5521,17 @@ function sentChoices(risks, node, held, typedNow, notes) {
     }
     return stored;
   });
+}
+
+/**
+ * One `choice-way-bare` warning for an open choice with ways that do not say
+ * what they change: the person choosing sees only their names. The write lands.
+ */
+function warnBareWays(node, question, ways, writeWarnings) {
+  const bare = ways.filter(each => typeof each.brings !== 'string' || each.brings.trim() === '').map(each => JSON.stringify(each.way));
+  if (!bare.length) return;
+  writeWarnings.push(`choice-way-bare:${node} — the choice "${question}" does not say what ${bare.join(' and ')} ${bare.length === 1 ? 'changes' : 'change'}, so the person choosing sees only ${bare.length === 1 ? 'its name' : 'their names'}. `
+    + `Write it as "${CHOICE_FORM}" in the document, and send node_summaries.${node}.risks again with it`);
 }
 
 /** An item that is a choice this step holds, sent back without its ways, with them put back; any other item as sent. */
@@ -5619,7 +5634,10 @@ function liftChoices(doc, before, runDir, changed, notes, writeWarnings = []) {
           const stored = { risk: choice.question, tag: 'open', ways: choice.ways, choice: name };
           const settlement = settle(name, [choice.question], choice.ways, [id], [choice.choice]);
           risks.push(settlement === null ? stored : settledChoice(stored, settlement));
-          if (settlement === null) leftOpen.push({ question: choice.question, name });
+          if (settlement === null) {
+            leftOpen.push({ question: choice.question, name });
+            warnBareWays(id, choice.question, choice.ways, writeWarnings);
+          }
           notes.push(settlement === null ? `added to ${id}'s open items the choice "${choice.question}", marked in ${each.path}`
             : `${each.path} repeats the choice "${choice.question}", ${settledWords(settlement)} in node_summaries.${id}.risks`);
           added = true;

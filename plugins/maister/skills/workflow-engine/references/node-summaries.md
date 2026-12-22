@@ -136,8 +136,9 @@ made yet becomes an `open` risk.
 
 **A choice that changes what people get or who may do something, and that the writer could not
 settle, is marked** as one list item under *Open Questions / Risks*:
-`- Your choice: <question>? → <way A> — <what it brings> | <way B>`. The question ends at the first
-arrow, the ways are separated by ` | `, and each way may add what it brings after a dash. There are
+`- Your choice: <question>? → <way A> — <what it changes> | <way B> — <what it changes>`. The question ends at the first
+arrow, the ways are separated by ` | `, and every way says after a dash what it changes; the writer warns of one that does not
+(`choice-way-bare`). There are
 two ways at least, none of them "Ask me first", "Go on without choosing", "More details", "None of
 the above" or "Unanswered", and none called recommended by a mark. An item that breaks this stays an
 ordinary open risk, and the write prints one note saying why. A choice a later step of the run
