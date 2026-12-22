@@ -112,7 +112,8 @@ The loop's rules are § *The fix pass* below, and the issue shape is
 reviewers' shared contract is
 `<plugin_root>/skills/implementation-verifier/references/review-findings.md`.
 
-1. **Prerequisites.** `implementation/implementation-plan.md`, `implementation/spec.md` and
+1. **Prerequisites.** The plan (`implementation/implementation-plan.md`, or the
+   `orchestrator.options.plan_path` the state records), `implementation/spec.md` and
    `implementation/work-log.md` exist. If one is missing, record a `failed` verdict whose report
    says which, and end.
 2. **The review brief.** `review-brief --state=<state>`, adding `--recheck=<tests-only|reviews>
@@ -146,7 +147,8 @@ reviewers' shared contract is
    results file — then dispatch `maister:test-suite-runner` — the only agent call
    in its message — with the task path, the brief and `verification/test-suite-results.md` as its
    results file. It runs the project's other checks (lint, format, typecheck, build) every time,
-   and the full suite unless `orchestrator.options.skip_test_suite` is true (a re-check always
+   and the full suite unless `orchestrator.options.skip_test_suite` is true and
+   `implementation/test-suite-results.md` is on disk, the run that skip stands on (a re-check always
    runs it), and for each failure only, whether the base fails it the same way; skipped, the suite's result is "not run in verification: the full suite passed during
    the implementation phase". The suite runs as the project's rules set it, in a re-check too: the
    full suite unless they name a narrower local scope, which the suite runner follows and you

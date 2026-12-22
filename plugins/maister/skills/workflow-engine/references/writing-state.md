@@ -695,7 +695,7 @@ the writer's is ever sent: the writer drops it with a `note:` line (the opening 
 
 - `orchestrator.started_phase`, `completed_phases`, `failed_phases` — derived by the writer from `workflow.nodes` on every write.
 - `orchestrator.created`, `updated`, `task_path`, `policy_hash` — the freeze's, `updated` restamped on every status change (§ *What the freeze write adds*).
-- `orchestrator.options` — an open map merged key by key: `sequential` (set by `--sequential`, read by the implementation loop), `html_output` and `mockup_format` (§ *Project configuration*), `inputs` and `ceiling` (the freeze patch, engine Step 4), `subagents`, `project`, `workflow_config` and `delegation` (recorded by the freeze), and each workflow's own keys (its guide).
+- `orchestrator.options` — an open map merged key by key: `sequential` (set by `--sequential`, read by the implementation loop), `plan_path` (the run's plan relative to the task directory, recorded by the brief that starts a plan executor step whose `plan` input names another file than `implementation/implementation-plan.md`; absent, that one), `html_output` and `mockup_format` (§ *Project configuration*), `inputs` and `ceiling` (the freeze patch, engine Step 4), `subagents`, `project`, `workflow_config` and `delegation` (recorded by the freeze), and each workflow's own keys (its guide).
 - `orchestrator.driver` — who drives the run, absent meaning terminal, written whole (the opening section).
 - `orchestrator.classes_questions` — the writer's, recorded at the freeze (§ *What the freeze write adds*).
 - `orchestrator.gate_pending` — the suspended gate's marker, set and cleared only as `references/gates.md` § *Driver-suspended mode — the write order* says.

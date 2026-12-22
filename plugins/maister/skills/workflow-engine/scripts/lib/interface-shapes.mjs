@@ -24,6 +24,7 @@
 
 import { DOCS_ROOT } from '../../../../lib/standards-shapes.mjs';
 import { GATE_KINDS, HEADER_MAX } from './display.mjs';
+import { DEFAULT_PLAN, PLAN_OPTION } from './plan-path.mjs';
 
 /** The version every checkpoint carries, raised when its shape changes in a way a reader must know. */
 export const CHECKPOINT_VERSION = 1;
@@ -842,6 +843,28 @@ export const SUITE_RUNS = ['passed', 'failed', 'skipped', 'scoped_by_rule', 'not
 export const SUITE_RULE = {
   file: text,
   rule: text,
+};
+
+/**
+ * Where the run's implementation plan is: the `orchestrator.options` key the
+ * brief records when a step's `plan` input names a file elsewhere, relative to
+ * the run directory, and the path a run without the key has it at.
+ */
+export const PLAN_LOCATION = { option: PLAN_OPTION, default: DEFAULT_PLAN };
+
+/**
+ * What `runner-step --runner=implementation` prints beside `dispatch` and
+ * `inline`, each only when it is not the usual case: the plan's path, and
+ * `closing_suite` when the closing run of the full test suite may be left out
+ * because the verify step `by` comes next and runs it. No key means it runs.
+ */
+export const RUNNER_STEP_FACTS = {
+  plan: optionalText,
+  closing_suite: {
+    type: 'object',
+    required: false,
+    keys: { run: { type: 'boolean', required: true, values: [false] }, by: text, reason: text },
+  },
 };
 
 /** The names of a shape's keys, in declared order. */

@@ -350,8 +350,8 @@ const VERBS = {
   // plan, as `sync-plan` takes it, because the executor also runs outside an
   // engine run; the work log and the state are found beside it. The entry file
   // is the one fixed place an entry is read from (`entryFileOf`).
-  'wave-start': { module: 'plan-progress.mjs', flags: ['plan', 'wave', 'groups'] },
-  'group-done': { module: 'plan-progress.mjs', flags: ['plan', 'groups', 'entry-file'] },
+  'wave-start': { module: 'plan-progress.mjs', flags: ['plan', 'wave', 'groups', 'state'] },
+  'group-done': { module: 'plan-progress.mjs', flags: ['plan', 'groups', 'entry-file', 'state'] },
   // `--patch-file` names the one file a patch may be read from, beside the
   // state; it is a flag rather than a derived path so the call says what it
   // reads, and it is checked against that one place (`patchFileOf`).
@@ -470,7 +470,7 @@ const VERBS = {
   // The plan, not the state file: the executor also runs outside an engine
   // run, and the page it draws again sits beside the plan either way. The
   // run's `html_output` switch is looked up from there when a run exists.
-  'sync-plan': { module: 'plan-sync.mjs', flags: ['plan'] },
+  'sync-plan': { module: 'plan-sync.mjs', flags: ['plan', 'state'] },
   // A run's document pages drawn from their markdown, or one document's page:
   // `--state` names the run, `--file` the document, both the document in that
   // run. Neither is the run's to derive from the other when a document is
@@ -528,8 +528,8 @@ const USAGE = {
   resolve: '--definition=<definition file> [--overlay=<overlay file>…] [--profile=<name>] [--short]',
   diagram: '--definition=<definition file> [--overlay=<overlay file>…] [--profile=<name>] [--out=<file>]',
   locate: '[--name=<workflow name> [--overlay=<overlay file>…] [--profile=<name>] | --state=<state file>]',
-  'wave-start': '--plan=<implementation-plan.md> --wave=<wave number> --groups=<id>[,<id>…]',
-  'group-done': '--plan=<implementation-plan.md> --groups=<id>[,<id>…] --entry-file=<plan folder>/.work-log-entry.md',
+  'wave-start': '--plan=<implementation-plan.md> --wave=<wave number> --groups=<id>[,<id>…] [--state=<orchestrator-state.yml>, for a plan outside the run\'s implementation folder]',
+  'group-done': '--plan=<implementation-plan.md> --groups=<id>[,<id>…] --entry-file=<plan folder>/.work-log-entry.md [--state=<orchestrator-state.yml>, for a plan outside the run\'s implementation folder, the entry file then in that folder]',
   'write-state': `--state=<orchestrator-state.yml> [--patch-file=<patch file> | the patch as JSON on stdin] [--host=<${hostsText()}>, at the freeze] [--no-open] [--next]`,
   'gate-request': '--state=<orchestrator-state.yml> (--patch-file=<request file> | the request as JSON on stdin | --node=<gate or running node> (--reask=<revise option> | --patch-file=<the node\'s question set> | --choices=<ask, past or explained>, explained with --patch-file=<the explanations>))',
   'gate-answer': '--state=<orchestrator-state.yml> --node=<the suspended gate> (--answer-file=<gates/<node>.answer.<who>.yml> | the answer as JSON on stdin)',
@@ -548,7 +548,7 @@ const USAGE = {
   'subrun-path': '--state=<the parent\'s orchestrator-state.yml> --node=<its workflow: node>',
   'subrun-handoff': '--state=<the parent\'s orchestrator-state.yml> --node=<its workflow: node> [--at=<the wake-up line\'s at= stamp>]',
   import: '--state=<orchestrator-state.yml> --to=<folder of the run> --from=<file or directory>… [--as=<file or folder name>, with one --from]',
-  'sync-plan': '--plan=<implementation-plan.md>',
+  'sync-plan': '--plan=<implementation-plan.md> [--state=<orchestrator-state.yml>, for a plan outside the run\'s implementation folder]',
   'draw-pages': '[--state=<orchestrator-state.yml>] [--file=<markdown document or explainer page>], at least one of them',
   'dispatch-model': `--agent=<name>[,<name>…] --host=<${hostsText()}> [--state=<orchestrator-state.yml> [--node=<node>]] [--tier=<light, standard or deep>]`,
   'review-brief': '(--state=<orchestrator-state.yml> | --task-path=<task directory> --base=<commit>) [--base=<commit>] [--cycle=<cycle number>] [--recheck=<tests-only or reviews> --fixed-issues=<id>[,<id>…] [--fix-scope=<path>[,<path>…]] | --recheck=fix --fix-scope=<path>[,<path>…] [--fixed-issues=<id>[,<id>…]] | --refresh]',
@@ -2458,7 +2458,7 @@ async function runSyncPlan(flags) {
   if (!flags.plan) throw new UsageError('sync-plan needs --plan');
   const module = await loadModule(VERBS['sync-plan'].module);
   const sync = entryOf(module, 'syncPlan', VERBS['sync-plan'].module);
-  const result = sync({ plan: flags.plan });
+  const result = sync({ plan: flags.plan, state: flags.state ?? null });
   report(result);
   if (result.ok) return EXIT.OK;
   for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
@@ -2499,7 +2499,7 @@ async function runWaveStart(flags) {
   if (!/^[1-9]\d*$/.test(flags.wave ?? '')) throw new UsageError('wave-start needs --wave, the wave\'s number');
   const module = await loadModule(VERBS['wave-start'].module);
   const start = entryOf(module, 'waveStart', VERBS['wave-start'].module);
-  return reportProgress(start({ plan: flags.plan, wave: Number(flags.wave), groups: groupsOf(flags, 'wave-start') }));
+  return reportProgress(start({ plan: flags.plan, state: flags.state ?? null, wave: Number(flags.wave), groups: groupsOf(flags, 'wave-start') }));
 }
 
 async function runGroupDone(flags) {
@@ -2508,15 +2508,17 @@ async function runGroupDone(flags) {
   if (!flags['entry-file']) throw new UsageError(`group-done needs --entry-file, naming the entry written to ${ENTRY_FILE} beside the plan`);
   const file = anchoredFile({
     given: flags['entry-file'],
-    expected: path.join(path.dirname(path.resolve(flags.plan)), ENTRY_FILE),
+    expected: flags.state
+      ? path.join(path.dirname(path.resolve(flags.state)), 'implementation', ENTRY_FILE)
+      : path.join(path.dirname(path.resolve(flags.plan)), ENTRY_FILE),
     noun: 'the entry file',
-    beside: 'beside the plan it records',
+    beside: flags.state ? 'in the run\'s implementation folder' : 'beside the plan it records',
     Usage: UsageError,
   });
   const entry = readFileText(file, 'the work-log entry', UsageError);
   const module = await loadModule(VERBS['group-done'].module);
   const done = entryOf(module, 'groupDone', VERBS['group-done'].module);
-  const code = reportProgress(done({ plan: flags.plan, groups, entry }));
+  const code = reportProgress(done({ plan: flags.plan, state: flags.state ?? null, groups, entry }));
   if (code === EXIT.OK) consumeFile(file);
   return code;
 }

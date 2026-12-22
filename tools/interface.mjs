@@ -19,7 +19,8 @@
  *   write records, the summary keys that say which standards a step and its
  *   task groups applied — with the table's heading, its cap and the notes of
  *   reading it — a summary's risk item with its tags, and the values of
- *   `verification_context.suite_run` with the keys of `suite_rule`
+ *   `verification_context.suite_run` with the keys of `suite_rule`, and where
+ *   the implementation plan is
  *   (`lib/interface-shapes.mjs`, `lib/items.mjs`);
  * - `state.context_keys`: the context keys the engine knows, each as a
  *   definition declares it (`lib/context-shapes.mjs`), and `grammar.brief_keys`,
@@ -38,7 +39,9 @@
  *   its module is handed (`lib/interface-shapes.mjs`);
  * - `engine.verbs`: the verb table in `workflow.mjs`, each verb's flags as it
  *   declares them, and its refusals found by following the verb's handler
- *   through every function it can reach (`refusalsByVerb`);
+ *   through every function it can reach (`refusalsByVerb`); `engine.runner_step`,
+ *   what `runner-step` prints beside an implementation step's next move
+ *   (`lib/interface-shapes.mjs`);
  * - `agents`, `skills`, `commands`: the directories; `hooks`: `hooks/hooks.json`;
  *   `mcp`: the servers the manifest ships and the tool names shipped files name;
  * - `update_branch.result`: the result file `update-branch` leaves
@@ -210,6 +213,7 @@ export async function describe(root) {
       },
       summary_risk: { tags: items.RISK_TAGS, keys: declared(shapes.SUMMARY_RISK) },
       verification_suite: { runs: shapes.SUITE_RUNS, rule: { keys: declared(shapes.SUITE_RULE) } },
+      implementation_plan: { ...shapes.PLAN_LOCATION },
     },
     grammar: {
       guard_operators: graph.GUARD_OPERATORS,
@@ -233,6 +237,7 @@ export async function describe(root) {
     },
     engine: {
       verbs: Object.fromEntries(Object.entries(verbs).map(([verb, { flags }]) => [verb, { flags, refusals: refusals[verb] }])),
+      runner_step: declared(shapes.RUNNER_STEP_FACTS),
     },
     agents: names(path.join(root, 'agents'), entry => entry.isFile() && entry.name.endsWith('.md'), name => name.slice(0, -3)),
     skills: names(path.join(root, 'skills'), entry => entry.isDirectory() && fs.existsSync(path.join(root, 'skills', entry.name, 'SKILL.md'))),
