@@ -157,6 +157,8 @@ never refusals — the write lands and the exit code does not move:
   settled in a change's note it prints the record to send, which then counts as the person's. For
   any other question, ask it, or send what the run settled as `by: run` with its `rationale`. An
   item the step already holds so is not warned of again.
+- **`note-answer-unfound:<node>`** — an answer recorded as the person's from a change's note uses words
+  the note does not. Check it: a paraphrase may stand, another answer is sent again in the note's words.
 - **`change-reply-missing`** and the other `change-reply-*` — the step a person's change sent back left
   a line without a reply, or sent one the writer left out or cut. The line names what is wrong: send
   `change_replies` again for those lines (`references/node-summaries.md` § *Replies to a change*).

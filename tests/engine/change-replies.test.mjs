@@ -467,3 +467,42 @@ test('risks rewritten without the open choices lose none, with the half-filled a
     }
   }
 });
+
+const unsaidOf = result => warnings(result).filter(line => line.startsWith('note-answer-unfound:'));
+
+test('an answer credited to the person from a note that does not say it lands with a warning quoting both, once, in a driven run', t => {
+  for (const driver of ['cockpit', 'dispatch']) {
+    const { run, record, close } = choiceInNote(t, { driver });
+    const sent = { ...record, decision: `${QUESTION} Yes, always`, answer: 'Yes, always' };
+    const result = close([sent]);
+    const [warning, ...more] = unsaidOf(result);
+    assert.deepEqual([more, turnedOf(result)], [[], []], driver);
+    assert.ok(warning.startsWith(`note-answer-unfound:draft — the answer "Yes, always" to "${QUESTION}" is recorded as dana's, and those words do not stand in the note of the change: "1. No, never lent books. 2. Shorten it". Check it`), warning);
+    assert.deepEqual(lastOf(run), sent, 'the credit is left as it was sent');
+    assert.deepEqual(unsaidOf(close([sent])), [], 'the held answer sent again is not warned of twice');
+    assert.deepEqual(unsaidOf(close([record])), [], 'nor is one in the note\'s words');
+  }
+  // A person named with another time, or none, still claims the note: nothing else brings an answer in there.
+  const { record, close } = choiceInNote(t, { driver: 'cockpit' });
+  const { at: _at, ...untimed } = record;
+  assert.equal(unsaidOf(close([{ ...untimed, answer: 'Yes' }])).length, 1);
+});
+
+test('a way the note names is said, alone or with what it changes, and a way it does not name is not', t => {
+  for (const [answer, count] of [['No', 0], ['no, never', 0], ['Yes', 1], ['Yes — it waits', 1]]) {
+    const { record, close } = choiceInNote(t, { driver: 'cockpit' });
+    assert.equal(unsaidOf(close([{ ...record, answer }])).length, count, answer);
+  }
+  const run = atGate(t, { driver: { kind: 'cockpit', cwd: '/work' } });
+  lands(run, { node_summaries: { draft: { summary: 'Drafted.', risks: CHOICES } } });
+  const at = '2026-01-05T09:05:00Z';
+  call(['gate-revise', `--state=${run.state}`, `--node=${GATE}`, '--option=send-back'], { note: 'Yes to the queue', answered_by: 'dana', at, via: 'cockpit' });
+  const record = { by: 'operator', question_id: NAME, question: QUESTION, attempt: 2, answered_by: 'dana', at };
+  assert.deepEqual(unsaidOf(draft(run, [{ line: 1, result: 'done' }], { decisions: [{ ...record, answer: 'Yes — it waits' }] })), []);
+});
+
+test('an answer given in session is not held to the note, and one that claims the note\'s time is', t => {
+  const { record, close } = choiceInNote(t);
+  assert.deepEqual(unsaidOf(close([{ by: 'operator', question_id: NAME, question: QUESTION, answer: 'Yes' }])), []);
+  assert.equal(unsaidOf(close([{ ...record, answer: 'Yes, always' }])).length, 1);
+});

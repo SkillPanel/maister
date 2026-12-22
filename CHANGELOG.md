@@ -32,7 +32,8 @@ in flight.
 - **A choice you settle in the note of a change counts as your answer.** The step that runs again gets
   the record ready to send for each choice still open, with your name and the time you sent the change,
   and fills in only your words. A choice recorded so is not asked again; one the note does not name
-  stays open. In Copilot's terminal such an answer no longer reads as the host's own pick.
+  stays open. When the recorded words are not in your note, the run prints a warning to check them. In
+  Copilot's terminal such an answer no longer reads as the host's own pick.
 - **An answer is never taken off you without a word.** When a step sends an answer as yours and nothing
   shows you gave it, the run still records it as its own, or as the host's, and now prints a warning:
   which question, on which step, and what is missing. For a choice settled in a change's note the warning

@@ -100,7 +100,7 @@ import { foldStages, resolveStages, stageLayers } from './stages.mjs';
 import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, listableGate, locateWorkflow, markingContinueOf, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
-import { noteAnswer, notThePersons, repliesOwed, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
+import { noteAnswer, notThePersons, repliesOwed, unsaidAnswer, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -5254,6 +5254,12 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
             needsApproval: item => classes() && approvalClassed(item, key, typedNow(), runDir, classing.policyNow),
             turned,
           });
+        for (const item of settled) {
+          // One folded from a request, or already held, was not taken from the note in this write.
+          if (!isPlainObject(item) || FOLDED_ANSWERS.has(item) || isRecordedAnswer(item, prior)) continue;
+          const unsaid = unsaidAnswer(typedNow(), key, item, { driven: DRIVEN_VIA.has(via) });
+          if (unsaid !== null) writeWarnings.push(unsaid);
+        }
         entry.decisions = stampAnswers(keepRounds(prior, keepProvenance(prior, keepAttempts(prior, settled, attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null)))), runDir, via);
         if (classing !== null && classes()) {
           const asked = Object.hasOwn(entry, 'asked_triage') ? entry.asked_triage : heldOf(key)?.asked_triage;
