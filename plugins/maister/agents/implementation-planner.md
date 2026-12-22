@@ -125,16 +125,23 @@ Answer these questions for each group, in this order, and write the answers in i
 1. **What does the group add or change that someone could notice?** Write one case for each such behaviour: the situation, the action, the expected result. Take the expected result from the specification, never from the code. Where the specification does not say, write what you assumed under the plan's Open Questions / Risks.
 2. **What could this change break?** Look in four places: who may do or see it, and who may not; a failure, a second try, waiting, and old or missing data; where this part meets another; and untidy data: empty, unknown, out of range, odd characters. Add a case only where this change could break something, and give it to the group that owns the code.
 3. **Would an existing test fail if this broke?** Write "Already guarded:", the behaviour and that test, instead of a case. A group that reshapes code without changing what it does names the tests that guard it; where none does, its case is a test that passes on the old code.
-4. **Does the group fix a fault?** One case fails because of that fault. When a test for it is already written and fails now, that test is the case: name it and plan no second one. When no test can reach the fault, say why and name the check that shows the fix.
+4. **Does the group fix a fault?** One case fails on today's code because of that fault, and says what today's code does instead. A result today's code already gives does not show the fault. When a test for it is already written and fails now, that test is the case: name it and plan no second one. When no test can reach the fault, say why and name the check that shows the fix.
 5. **Is nothing left?** Write "No tests:", the reason, and the check used instead. Text, settings and code without logic usually end here.
 
-**Then test each case: name the fault that would make its test fail.** A case with no such fault goes, and so does one that repeats another. Cases are plain bullets, never checkboxes.
+**Then test each case: name the fault that would make its test fail.** Take a case out when:
+
+- no fault could make it fail;
+- another case fails from every fault that breaks it: keep one of the two. Test a rule once, in the group whose code decides it. A command, page or endpoint that uses the rule gets cases only for what its own code can get wrong, such as the exit code or the message. People, values or fields are separate cases only when a fault could hit one and spare the others;
+- nobody asked for it: the specification does not name it, and this change could not break it.
+
+Never take out the only case for a refused permission, a failure, a second try or odd data that this change could break. When a case says that nothing else changes, name sample data with something to lose: every part that must survive is filled in, and the test compares it. Cases are plain bullets, never checkboxes.
 
 One test may cover several cases. Set no number of tests, also when the specification gives one: a number names no case. **The project's own testing rule wins over this text**, whether it asks for more tests or fewer: it is the project's testing standard as it stands, with its instructions file. Name the rule where it changes an answer.
 
 When the project has no way to run tests, say so once under Open Questions / Risks and give each group "No tests:" with a check that can run. Never plan a test framework the specification does not ask for.
 
 - Good: "A guest edits a locked order: refused, order unchanged."
+- Good, for a fault: "The queue is full: the job is refused; today: it is lost."
 - Bad: "Test the order form thoroughly." Any test would satisfy it, and so would none.
 - Bad: "An empty title is refused", for code that takes no title. No fault could make its test fail.
 
@@ -156,6 +163,7 @@ When the project has no way to run tests, say so once under Open Questions / Ris
 - [ ] N.0 Complete [layer] layer
   - [ ] N.1 Tests
     - [situation, action: expected result]
+    - [for a fault: situation, action: expected result; today: what happens instead]
     - Already guarded: [behaviour], by [existing test] (only when there is one)
   - [ ] N.2 [Implementation step]
     - Detail with specifics
@@ -365,7 +373,7 @@ Before completing, verify:
 - All groups have parent task (X.0)
 - Step X.1 of every group names cases with expected results, or says "No tests:" with a reason and a check
 - The last step of every group runs what X.1 names (X.n)
-- Every group that fixes a fault has a case that fails because of it, or the reason no test can reach it
+- Every group that fixes a fault has a case that fails on today's code and says what happens instead, or the reason no test can reach it
 - Every Core Requirement has its line in Requirement Checks
 - Dependencies marked correctly, as group ids or "None" (the last group too)
 - Files to Modify declared for every group (use `"None"` only for pure-review groups)
@@ -432,16 +440,3 @@ warnings: ["non-blocking observations, including each Core Requirement id no gro
 **Output**: `implementation/implementation-plan.md` + task group items + structured result
 
 **Next Phase**: Plan feeds into implementation-plan-executor (executes the plan)
-
----
-
-## Success Criteria
-
-Your implementation plan is successful when:
-
-- All spec requirements are covered by task groups
-- Every group names what proves it before the work, and ends by running it
-- Dependencies reflect technical ordering
-- Reusable components from spec are referenced in steps
-- Standards compliance section references project standards
-- Task group items created with correct dependencies

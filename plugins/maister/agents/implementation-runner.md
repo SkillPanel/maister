@@ -336,8 +336,11 @@ twice.
    steps and standards, the test suite as the results file's own lines state it (a scoped run's
    opening line copied as written) or the sentence that it was left to the next step, the documents changed (or none), and the **Models** tally — groups per rung they finished
    on, e.g. `light 4, standard 2, deep 1, escalations 1`, or `host default for all N groups`.
-   Then a **Known open problems** list, under that heading: what the groups reported or you saw
-   but nobody fixed — each `Not tested:` line of the plan whose case no later group has tested,
+   Then bring the plan's `- Not tested:` lines up to date, from the plan and the group reports,
+   also after a resume: when a later group's report names a test that would fail if that case
+   broke, change the line to `- Tested later: <case>: by <test>, Group <N>`. Then a **Known open
+   problems** list, under that heading: what the groups reported or you saw but nobody fixed —
+   each `Not tested:` line still in the plan,
    a test that fails or flakes only sometimes, a crash worked around, a check
    not run, the full suite not run locally by the project's rule (its file) and owed to the
    project's CI, an environment not verified —
@@ -405,7 +408,7 @@ opening, closing and revert entries are yours.
 write a helper script for it: the verbs are the one way a group return or a wave start is
 recorded. Two marks you write by hand, before the group's `group-done`:
 `- [~] N.M SKIPPED: <reason>` for a step nobody did, and a `- Not tested:` bullet for a case with
-no test. **Send no `write-state` call to redraw the dashboard**: each
+no test. Phase 3 changes that bullet once a later group has tested the case. **Send no `write-state` call to redraw the dashboard**: each
 verb call already redraws it. Both verbs print JSON, are idempotent, and never block — a sync
 that fails is a `warning:` line and a line in the log.
 
