@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { ENGINE_DIR, ROOT, delegating, freeze, gitScratch, snapshot, verb, write } from '../helpers.mjs';
+import { ENGINE_DIR, ROOT, delegating, freeze, gitScratch, scratch, snapshot, verb, write } from '../helpers.mjs';
 
 // Which browser scenarios a re-run runs again is the engine's to work out, from
 // the last browser report, the person's note and the files a fix changed. The
@@ -185,6 +185,155 @@ test('changed files that cannot be measured run the whole set, never a narrow on
   assert.match(list(unreviewed).line, /the whole set, 4 scenarios — the files the fix changed could not be measured \(no review of the fix was recorded\)\.$/);
   const first = fixed(t, ['src/label.js'], { briefed: false });
   assert.match(list(first).line, /could not be measured \(the code as it was before the fix was not kept\)\.$/);
+});
+
+/**
+ * A run whose browser checks ran for real, as far as the engine sees: a review,
+ * then `edits` by hand, then the step started, its report written and the step
+ * completed, which records the code the checks ran on.
+ */
+function checked(t, { edits = {}, report = reportText(SCENARIOS), git = true } = {}) {
+  const run = git ? gitScratch(t, FILES, { name: '2026-12-01-status-filter' }) : scratch(t, { name: '2026-12-01-status-filter' });
+  const graph = freeze(run, { definition: DEVELOPMENT, inputs: { task_description: 'Add a status filter' } });
+  if (git) reviewed(run);
+  const nodes = {};
+  for (const node of graph.nodes) {
+    if (node.id === 'e2e-verification') break;
+    nodes[node.id] = { status: 'completed' };
+  }
+  write(run, delegating({ nodes }, run));
+  write(run, { node_summaries: { 'verification-approval': { decisions: [{ option: 'continue-to-browser-checks' }] } } });
+  for (const [file, text] of Object.entries(edits)) put(run, file, text);
+  run.completed = check(run, report);
+  return run;
+}
+
+/** One round of browser checks; with no `report` the step ends without writing one. */
+function check(run, report) {
+  write(run, { nodes: { 'e2e-verification': { status: 'running' } } });
+  if (report !== null) {
+    fs.mkdirSync(path.join(run.dir, 'verification'), { recursive: true });
+    fs.writeFileSync(path.join(run.dir, REPORT), report);
+  }
+  return write(run, { nodes: { 'e2e-verification': { status: 'completed' } } });
+}
+
+function sendBack(run, option = 'fix-browser-findings', note = 'Fix what the checks found') {
+  const revised = verb(['gate-revise', `--state=${run.state}`, '--node=e2e-approval', `--option=${option}`], { note });
+  assert.equal(revised.code, 0, revised.stderr);
+}
+
+const REPORT = 'verification/e2e-verification-report.md';
+const RECORD = 'verification/browser-checks.json';
+const recordOf = run => JSON.parse(fs.readFileSync(path.join(run.dir, RECORD), 'utf8'));
+
+/** An edit by hand after the review, seen by the browser checks and undone by the fix. */
+function undone(t) {
+  const run = checked(t, { edits: { 'src/table.js': 'by hand\n' }, report: reportText(withResults({ 3: '❌ Failed' })) });
+  sendBack(run);
+  put(run, 'src/table.js', FILES['src/table.js']);
+  put(run, 'src/export/csv.js', 'fixed\n');
+  reviewed(run);
+  return run;
+}
+
+test('a fix that undoes an edit made after the review runs that file\'s scenarios again: the browser saw the edit', t => {
+  const run = undone(t);
+  const { text } = list(run);
+  assert.equal(text, [
+    '## Browser scenarios to run again', '',
+    'Run again: 3 of 4 scenarios. Run exactly these, and carry the others over.',
+    '- 4.2 Pending hides the other rows — `src/table.js` changed since the last browser checks',
+    '- 4.3 Exporting keeps the chosen status — failed; `src/export/csv.js` changed since the last browser checks',
+    '- 4.4 An empty month says so — `src/table.js` changed since the last browser checks', '',
+    'Not run again: 1 scenario.',
+    '- 4.1 The label reads "Show bookings" — passed, and none of its files changed since the last browser checks and the note does not name it', '',
+    'Changed since the last browser checks: `src/export/csv.js`, `src/table.js`', '',
+  ].join('\n'));
+});
+
+test('a run whose checks ended before their code was recorded compares with the last review, as before', t => {
+  const run = undone(t);
+  fs.rmSync(path.join(run.dir, RECORD));
+  const { text, again } = list(run);
+  assert.deepEqual(again, [3]);
+  assert.match(text, /^- 4\.2 .* — passed, and the fix changed none of its files and the note does not name it$/m);
+  // The review never saw the edit by hand, so undoing it reads as no change.
+  assert.match(text, /^Changed by the fix: `src\/export\/csv\.js`$/m);
+});
+
+test('the checks alone sent back count an edit made by hand since the last ones', t => {
+  const run = checked(t);
+  sendBack(run, 'revise-browser-checks', 'please look once more before I approve');
+  put(run, 'src/export/csv.js', 'by hand\n');
+  const { text, again, rest } = list(run);
+  assert.deepEqual([again, rest], [[3], [1, 2, 4]]);
+  assert.match(text, /^Changed since the last browser checks: `src\/export\/csv\.js`$/m);
+  put(run, 'src/export/csv.js', FILES['src/export/csv.js']);
+  assert.equal(list(run).line, 'Run again: the whole set, 4 scenarios — no scenario failed or was blocked, none uses a file changed since the last browser checks, and the note names none.');
+  assert.match(list(run).text, /^Changed since the last browser checks: no file$/m);
+});
+
+test('a fix is measured from the checks with no review of it, and shared or unnamed files run the whole set', t => {
+  const run = checked(t);
+  sendBack(run);
+  put(run, 'src/label.js', 'fixed\n');
+  assert.deepEqual(list(run).again, [1, 2]);
+  put(run, 'src/new.js', 'new\n');
+  assert.match(list(run).line, /the whole set, 4 scenarios — `src\/new\.js` changed since the last browser checks, and no scenario names it, so what it reaches is unknown\.$/);
+  fs.rmSync(path.join(run.root, 'src/new.js'));
+  put(run, 'src/router.js', 'fixed\n');
+  assert.match(list(run).line, /the whole set, 4 scenarios — shared code changed since the last browser checks, `src\/router\.js`\.$/);
+});
+
+test('each round of checks moves the point, and one that wrote no report leaves it', t => {
+  const run = checked(t);
+  const first = recordOf(run);
+  assert.deepEqual(Object.keys(first), ['recorded_at', 'node', 'base', 'snapshot']);
+  assert.equal(first.node, 'e2e-verification');
+  sendBack(run, 'revise-browser-checks');
+  put(run, 'src/label.js', 'second\n');
+  // The earlier report is from long before this attempt.
+  fs.utimesSync(path.join(run.dir, REPORT), new Date('2026-12-01T09:00:00Z'), new Date('2026-12-01T09:00:00Z'));
+  check(run, null);
+  assert.deepEqual(recordOf(run), first, 'no browser tool, so the last checks are still the first');
+  sendBack(run, 'revise-browser-checks');
+  assert.deepEqual(list(run).again, [1, 2]);
+  check(run, reportText(SCENARIOS));
+  assert.notEqual(recordOf(run).snapshot, first.snapshot);
+  sendBack(run, 'revise-browser-checks');
+  put(run, 'src/export/csv.js', 'third\n');
+  assert.deepEqual(list(run).again, [3], 'compared with the last checks, not the first');
+});
+
+test('a point that could not be recorded, or is no longer kept, runs the whole set and never the review\'s narrower one', t => {
+  const run = checked(t);
+  sendBack(run);
+  put(run, 'src/label.js', 'fixed\n');
+  reviewed(run);
+  const record = recordOf(run);
+  const keep = snapshot => fs.writeFileSync(path.join(run.dir, RECORD), JSON.stringify({ ...record, snapshot }));
+  keep(null);
+  assert.match(list(run).line, /the whole set, 4 scenarios — the files changed since the last browser checks could not be measured \(the code they ran on could not be recorded\)\.$/);
+  keep('0'.repeat(40));
+  assert.match(list(run).line, /could not be measured \(the code they ran on was not kept\)\.$/);
+});
+
+test('outside git the checks complete with no record and no word about it', t => {
+  const run = checked(t, { git: false });
+  assert.equal(fs.existsSync(path.join(run.dir, RECORD)), false);
+  assert.doesNotMatch(run.completed.stderr, /browser-checks/);
+});
+
+test('a tree that cannot be taken is a warning; the step still completes and the record says so', t => {
+  const run = checked(t);
+  sendBack(run, 'revise-browser-checks');
+  fs.writeFileSync(path.join(run.root, '.git/HEAD'), 'ref: refs/heads/none\n');
+  const state = fs.readFileSync(run.state, 'utf8');
+  fs.writeFileSync(run.state, state.replace(/^  base_commit: .*\n/m, ''));
+  const { stderr } = check(run, reportText(SCENARIOS));
+  assert.match(stderr, /^warning: the code the browser checks ran on, in verification\/browser-checks\.json, was not written \(browser-checks-unrecorded: the repository has no commit yet\); the state write is unaffected$/m);
+  assert.equal(recordOf(run).snapshot, null);
 });
 
 test('no report, or one with no readable scenario, runs the whole set', t => {

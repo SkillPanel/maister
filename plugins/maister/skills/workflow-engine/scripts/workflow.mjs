@@ -235,8 +235,8 @@
  *                  `warning:` line — writes only under the run's verification/
  *   browser-scenarios --state, --node                    the browser scenarios
  *                  a re-run runs again and why, from the last browser
- *                  report, the note that sent the run back and the files a
- *                  fix changed since — read-only
+ *                  report, the note that sent the run back and the files
+ *                  changed since those checks — read-only
  *   findings-merge --state, or --task-path; optional --cycle  JSON on stdout
  *                  (the cycle's reviewer findings merged into findings.json,
  *                  its counts, the issues_found projection, suite_run and
