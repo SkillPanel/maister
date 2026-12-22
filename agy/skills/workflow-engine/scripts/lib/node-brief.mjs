@@ -130,7 +130,8 @@
  * row it no longer has in view. Without a session id, every row prints whole
  * on every brief.
  *
- * What it writes. The start of a step it briefs (`recordStart`), the
+ * What it writes. The start of a step it briefs, with the plan a step on the
+ * plan executor names (`planPatch`), the
  * session's conventions marker when it printed a row whole, and on every brief
  * it prints the run's `display/brief.json` stamp, the display's proof that a
  * brief was printed when no start was written. The brief is what
@@ -166,6 +167,8 @@
  * - `node-brief-start-unrecorded` — the state writer refused the step's start;
  *   the brief prints the refusal and its recovery where its `started:` line
  *   would be.
+ * - `node-brief-plan-path` — the plan input of a step that runs the
+ *   implementation plan names no file of the project; the fixed path stands.
  * - `node-brief-question-unbuilt` — a due gate's question could not be built
  *   (`gate-brief` refused it, a guard it cannot read for one); the brief
  *   prints the `ask it:` line in its place.
@@ -181,7 +184,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { BUILT_IN_AGENTS, downstreamOf, guardReadsTask, guideRows, listableGate, listedContinueOf, markingContinueOf, nodeKindIn, plainContinueOf, pluginRoot, proseSection, readerRows, sectionNameOf } from './graph.mjs';
 import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkipPatch, parentOf, readinessOf, reread, walk } from './gate-brief.mjs';
 import { gateKindOf, headerOf, labelOf, titleOf } from './display.mjs';
-import { preparedKinds } from './gate-preparation.mjs';
+import { prepared } from './gate-preparation.mjs';
 import { attemptOf, companionsOfRun, documentsOfRun, explainerState, frozenAlwaysAsk, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
 import { autoContinued, configContinueLine, continuedByDefault, defaultContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
@@ -202,6 +205,8 @@ import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs'
 import { agyAnswerLines, answerLines, callOf, codexAnswerLines, needsAnswerLines, opencodeAnswerLines, optionOutcome } from './checkpoint.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
+import { DEFAULT_PLAN, PLAN_OPTION, planPathOf, plannedPath } from './plan-path.mjs';
+import { roleOf } from './step-role.mjs';
 import { rowSuffix } from './reference.mjs';
 import { UNDEFINED_AGENT, codexAgent, opencodeSubagent } from './dispatch-model.mjs';
 
@@ -385,7 +390,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
   // step, or one whose start was refused, is told the start is its own write.
   if (!gate && readyToStart(node, resolved, nodes, context)) {
     if (RECORDED_SCHEMES.includes(schemeOf(resolved))) {
-      const started = writeState({ state, patch: { nodes: { [node]: { status: 'running' } } } });
+      const started = writeState({ state, patch: { nodes: { [node]: { status: 'running' } }, ...planPatch(resolved, context) } });
       if (started.ok) lines.splice(2, 0, STARTED);
       else {
         warnings.push(`node-brief-start-unrecorded: ${started.errors.map(error => error.code).join(', ')}`);
@@ -448,6 +453,27 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
   // The display's proof that this call printed a brief, whether or not it started the node.
   warnings.push(...publishBrief({ runDir, node, title, kind: gate ? 'gate' : 'step' }).map(each => `${each.code}: ${each.file}: ${each.message}`));
   return { ok: true, text: `${lines.join('\n')}\n`, errors: [], warnings };
+}
+
+/**
+ * What the start of the step that builds the implementation plan records beside
+ * its status: the plan its `with.plan` names, as `orchestrator.options`'
+ * `plan_path`, which every reader of the plan takes (`plan-path.mjs`). Nothing
+ * when the run already reads that plan, so the fixed path is never recorded
+ * but to replace an earlier step's. A path that is not recorded yet, spans
+ * lines or leaves the project is a warning, and the fixed path stands.
+ */
+function planPatch(resolved, context) {
+  if (roleOf(resolved) !== 'implement') return {};
+  const given = isPlainObject(resolved.with) ? resolved.with.plan : undefined;
+  let plan = DEFAULT_PLAN;
+  const value = given === undefined ? null : interpolate(given, context);
+  if (value !== null && value !== '') {
+    const read = typeof value === 'string' && !value.includes(NOT_RECORDED) ? plannedPath(value, context) : null;
+    if (read === null) context.warnings.push(`node-brief-plan-path: the plan input is ${shownLine(value)}, which names no file of the project; the plan stays ${DEFAULT_PLAN}`);
+    else plan = read;
+  }
+  return plan === planPathOf(context.doc) ? {} : { orchestrator: { options: { [PLAN_OPTION]: plan } } };
 }
 
 const STARTED = 'started: recorded running by this brief — the start needs no write of its own';
@@ -775,13 +801,30 @@ function askItLine(state, node, doc) {
 function prepareLine({ state, node, kind, warnings }) {
   if (kind === null) return null;
   // Read here, rather than asked of the edition's module, because a brief is built synchronously.
-  const listed = preparedKinds();
+  const listed = prepared();
   if (listed.unreadable) {
     warnings.push(`node-brief-gate-prepare-unreadable: ${listed.unreadable}; no preparation is run before this gate`);
     return null;
   }
   if (listed.kinds === null || !listed.kinds.includes(kind)) return null;
   return `prepare it: gate-prepare ${gateTarget(state, node)}, before the call below: do what it prints, then ask or request the gate`;
+}
+
+/**
+ * The `prepare it:` line of a step the edition lists, or null: with no
+ * `gate-prepare.json`, with a step the file does not list, or with one that
+ * has ended. An unreadable file is one warning and no line, as at a gate, so
+ * a broken edition file never keeps a step from being closed.
+ */
+function stepPrepareLine({ state, node, status, warnings }) {
+  if (status !== 'pending' && status !== 'running') return null;
+  const listed = prepared();
+  if (listed.unreadable) {
+    warnings.push(`node-brief-gate-prepare-unreadable: ${listed.unreadable}; no preparation is run before this step closes`);
+    return null;
+  }
+  if (listed.steps === null || !listed.steps.includes(node)) return null;
+  return `prepare it: gate-prepare ${gateTarget(state, node)}, before the closing patch that completes the step: do what it prints, then write the patch`;
 }
 
 /** The flags that print each host's question as its tool's arguments. */
@@ -1066,6 +1109,9 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
 
   if (section !== null) lines.push(...seeLines(section));
   if (known && scheme !== 'workflow' && !dispatched) {
+    // An edition that prepares this step has its preparation run after the work, before the write that closes it.
+    const prepare = stepPrepareLine({ state: context.state, node, status, warnings: context.warnings });
+    if (prepare !== null) lines.push(prepare);
     lines.push(closingLine(node, values, brief, continues, delegates, closesRun(node, context.doc), proposable.size > 0));
     const after = laterSteps(node, context.recorded);
     if (after.length) lines.push(`later steps: ${after.join(', ')} — the step a later risk names`);

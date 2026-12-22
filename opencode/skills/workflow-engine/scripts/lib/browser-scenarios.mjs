@@ -14,15 +14,20 @@
  * - the last browser report, `REPORT`, one `### 4.<n>` block per scenario
  *   (`readReport`): its result from the heading, and from its
  *   `Screens and code` line the files behind it;
- * - after a fix, the files changed since: the tree before the first review
- *   brief built after the answer (`built_at`, `previous_snapshot`) against the
- *   working tree now, so several fix cycles and a later edit are all in it.
+ * - the files changed since those checks: the tree they ran on
+ *   (`browser-checks.mjs`) against the working tree now, so a fix, a second fix
+ *   cycle and an edit by hand are all in it, whether the run was sent back
+ *   for a fix or for the checks alone. A run whose checks ended before that
+ *   tree was recorded has only the reviews' to go by, and only after a fix:
+ *   the tree before the first review brief built after the answer
+ *   (`built_at`, `previous_snapshot`), which an edit between that review and
+ *   the checks is missing from.
  *
  * The set: every scenario that failed, was blocked, has no readable result, is
- * named in the note, or whose files the fix changed. The whole set instead,
- * always with its reason, when that set is empty, the note asks for all of it,
- * the fix changed shared code or a file no scenario names, or the report or the
- * changed files cannot be read: what cannot be placed is run, never left out.
+ * named in the note, or whose files changed. The whole set instead, always with
+ * its reason, when that set is empty, the note asks for all of it, shared code
+ * or a file no scenario names changed, or the report or the changed files
+ * cannot be read: what cannot be placed is run, never left out.
  * A test, a fixture or a Markdown file no scenario names is set aside and said.
  *
  * It writes no file of the run; the snapshot leaves unreferenced git objects.
@@ -41,9 +46,27 @@ import { projectRootOf } from './state.mjs';
 import { openRevisionAt } from './revise.mjs';
 import { SNAPSHOT_OBJECTS, VERIFICATION, briefCycles, objectsOf, readJson } from './review-brief.mjs';
 import { changedBetween, findRepo, hasObject, snapshot } from './git-tree.mjs';
+import { browserReport, readBrowserChecks } from './browser-checks.mjs';
 
-/** The browser report, relative to the run directory. */
-export const REPORT = `${VERIFICATION}/e2e-verification-report.md`;
+/** What the list says of a changed file, by the point it was measured from. */
+const SINCE_CHECKS = {
+  heading: 'Changed since the last browser checks',
+  file: files => `${files} changed since the last browser checks`,
+  shared: files => `shared code changed since the last browser checks, ${files}`,
+  unplaced: files => `${files} changed since the last browser checks, and no scenario names it, so what it reaches is unknown`,
+  unmeasured: error => `the files changed since the last browser checks could not be measured (${error})`,
+  noneUses: 'none uses a file changed since the last browser checks, ',
+  untouched: 'none of its files changed since the last browser checks and ',
+};
+const BY_FIX = {
+  heading: 'Changed by the fix',
+  file: files => `the fix changed ${files}`,
+  shared: files => `the fix changed shared code, ${files}`,
+  unplaced: files => `the fix changed ${files}, which no scenario names, so what it reaches is unknown`,
+  unmeasured: error => `the files the fix changed could not be measured (${error})`,
+  noneUses: 'none uses a file the fix changed, ',
+  untouched: 'the fix changed none of its files and ',
+};
 
 export function browserScenarios({ state, node }) {
   let doc;
@@ -62,7 +85,7 @@ export function browserScenarios({ state, node }) {
   }
 
   const runDir = path.dirname(path.resolve(state));
-  const report = readReport(readText(path.join(runDir, REPORT)));
+  const report = readReport(readText(path.join(runDir, browserReport())));
   if (report === null) return whole([], ['there is no earlier browser report']);
   const { scenarios, shared } = report;
   if (!scenarios.length) return whole([], ['the earlier browser report lists no scenario that can be read']);
@@ -70,7 +93,9 @@ export function browserScenarios({ state, node }) {
   const open = openRevisionAt(doc);
   if (open === null || !open.applied) return whole(scenarios, ['no answer sent these checks back']);
   const note = open.note ?? '';
-  const fixed = open.reruns !== node;
+  const checks = readBrowserChecks(runDir);
+  const words = checks === null ? BY_FIX : SINCE_CHECKS;
+  const measured = checks !== null || open.reruns !== node;
 
   const reasons = new Map(scenarios.map(each => [each, []]));
   const why = [];
@@ -79,15 +104,15 @@ export function browserScenarios({ state, node }) {
   if (asksForAll(note)) why.push('the note asks for all of them');
 
   let change = null;
-  if (fixed) {
-    change = changedSince({ runDir, at: open.at });
-    if (!change.ok) why.push(`the files the fix changed could not be measured (${change.error})`);
+  if (measured) {
+    change = { ...changedSince({ runDir, from: checks === null ? beforeFix(runDir, open.at) : ranOn(checks) }), words };
+    if (!change.ok) why.push(words.unmeasured(change.error));
     else place(change, { scenarios, shared, reasons, why });
   }
 
   const again = scenarios.filter(each => reasons.get(each).length);
   if (!again.length && !why.length) {
-    why.push(`no scenario failed or was blocked, ${fixed ? 'none uses a file the fix changed, ' : ''}and the note names none`);
+    why.push(`no scenario failed or was blocked, ${measured ? words.noneUses : ''}and the note names none`);
   }
   if (why.length) return whole(scenarios, why, change);
 
@@ -95,7 +120,7 @@ export function browserScenarios({ state, node }) {
   const lines = [`Run again: ${again.length} of ${count(scenarios.length)}. Run exactly ${again.length === 1 ? 'this one' : 'these'}${rest.length ? ', and carry the others over' : ''}.`];
   for (const each of again) lines.push(`- 4.${each.number} ${each.title} — ${reasons.get(each).join('; ')}`);
   if (rest.length) {
-    const kept = fixed ? 'the fix changed none of its files and the note does not name it' : 'the note does not name it';
+    const kept = `${measured ? words.untouched : ''}the note does not name it`;
     lines.push('', `Not run again: ${count(rest.length)}.`);
     for (const each of rest) lines.push(`- 4.${each.number} ${each.title} — ${each.result}, and ${kept}`);
   }
@@ -110,7 +135,7 @@ function whole(scenarios, why, change = null) {
 function printed(lines, change) {
   const out = ['## Browser scenarios to run again', '', ...lines];
   if (change?.ok) {
-    out.push('', `Changed by the fix: ${change.files.length ? filesText(change.files.map(each => each.path)) : 'no file'}`);
+    out.push('', `${change.words.heading}: ${change.files.length ? filesText(change.files.map(each => each.path)) : 'no file'}`);
     if (change.aside?.length) out.push(`Set aside, as they draw no screen: ${filesText(change.aside)}`);
   }
   return { ok: true, text: `${out.join('\n')}\n`, errors: [], warnings: [] };
@@ -246,30 +271,41 @@ export function namedIn(note, scenarios) {
 }
 
 // ---------------------------------------------------------------------------
-// the fix
+// what changed
 // ---------------------------------------------------------------------------
 
-/**
- * The files changed since the run was sent back at `at`: `{ok, files}`, each
- * `{path, names}` — as git spells it and, in a project below the repository's
- * top, from the project root too — or `{ok: false, error}`.
- */
-function changedSince({ runDir, at }) {
-  const failed = error => ({ ok: false, error });
+/** The point the last browser checks ran on: `{tree, base, objects}`, or `{error}` when it was not recorded. */
+function ranOn(checks) {
+  if (typeof checks.snapshot !== 'string' || typeof checks.base !== 'string') return { error: 'the code they ran on could not be recorded' };
+  return { tree: checks.snapshot, base: checks.base, objects: objectsOf(checks), lost: 'the code they ran on was not kept' };
+}
+
+/** The point before the fix the answer at `at` asked for, from the review briefs: what a run without the checks' own point has. */
+function beforeFix(runDir, at) {
   const dir = path.join(runDir, VERIFICATION);
   const sent = Date.parse(at);
   const brief = Number.isNaN(sent) ? undefined : briefCycles(dir)
     .map(cycle => readJson(path.join(dir, `review-brief-${cycle}.json`)))
     .find(each => isPlainObject(each) && Date.parse(each.built_at) >= sent);
-  if (brief === undefined) return failed('no review of the fix was recorded');
+  if (brief === undefined) return { error: 'no review of the fix was recorded' };
+  return { tree: brief.previous_snapshot, base: brief.base, objects: objectsOf(brief), lost: 'the code as it was before the fix was not kept' };
+}
+
+/**
+ * The files changed since the point `from` (`ranOn`, `beforeFix`): `{ok, files}`,
+ * each `{path, names}` — as git spells it and, in a project below the
+ * repository's top, from the project root too — or `{ok: false, error}`.
+ */
+function changedSince({ runDir, from }) {
+  const failed = error => ({ ok: false, error });
+  if (from.error) return failed(from.error);
   const found = findRepo(projectRootOf(runDir));
   if (!found.ok) return failed(found.error ?? 'the project is not in a git repository');
   const { repo } = found;
-  const known = objectsOf(brief);
-  if (!hasObject(repo, brief.previous_snapshot, known)) return failed('the code as it was before the fix was not kept');
-  const now = snapshot(repo, brief.base, { fallback: path.join(dir, SNAPSHOT_OBJECTS) });
+  if (!hasObject(repo, from.tree, from.objects)) return failed(from.lost);
+  const now = snapshot(repo, from.base, { fallback: path.join(runDir, VERIFICATION, SNAPSHOT_OBJECTS) });
   if (!now.ok) return failed(now.error);
-  const changed = changedBetween(repo, brief.previous_snapshot, now.tree, now.objects ?? known);
+  const changed = changedBetween(repo, from.tree, now.tree, now.objects ?? from.objects);
   if (!changed.ok) return failed(changed.error);
   return {
     ok: true,
@@ -296,7 +332,7 @@ function place(change, { scenarios, shared, reasons, why }) {
     else if (using.length) for (const each of using) touched.set(each, [...(touched.get(each) ?? []), file.path]);
     else (DRAWS_NOTHING.test(file.path) ? change.aside : unplaced).push(file.path);
   }
-  for (const [each, files] of touched) reasons.get(each).push(`the fix changed ${filesText(files)}`);
-  if (common.length) why.push(`the fix changed shared code, ${filesText(common)}`);
-  if (unplaced.length) why.push(`the fix changed ${filesText(unplaced)}, which no scenario names, so what it reaches is unknown`);
+  for (const [each, files] of touched) reasons.get(each).push(change.words.file(filesText(files)));
+  if (common.length) why.push(change.words.shared(filesText(common)));
+  if (unplaced.length) why.push(change.words.unplaced(filesText(unplaced)));
 }

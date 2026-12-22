@@ -9,7 +9,8 @@
  * outside a write: the same page, by the same draw, written only when its
  * text changed, so running it twice is the same as running it once.
  *
- * **Which page.** In a run (the state file one level above `implementation/`),
+ * **Which page.** In a run (the state file the call names, else the one a level
+ * above the plan's folder),
  * the page the run owes for the plan, drawn with the run's facts; none when
  * the run's HTML output is off (`html-output-off`), or when the run declares
  * no page for the plan or has ended (`no-companion`), since a finished run is
@@ -62,7 +63,7 @@ const STEP = group => new RegExp(`${CHECKBOX.source}\\s*(${group}\\.\\d+)\\b`, '
  * Returns `{ok, companion, skipped?, written, groups_done, groups_todo,
  * missing_groups, missing_steps, errors}`.
  */
-export function syncPlan({ plan }) {
+export function syncPlan({ plan, state = null }) {
   let planText;
   try {
     planText = fs.readFileSync(plan, 'utf8').replace(/\r\n?/g, '\n');
@@ -73,7 +74,7 @@ export function syncPlan({ plan }) {
   if (duplicates.length) return refuse('plan-duplicate-group', duplicateMessage(plan, duplicates));
 
   const beside = path.join(path.dirname(plan), COMPANION);
-  const run = runOf(path.join(path.dirname(plan), '..', STATE_FILE));
+  const run = runOf(state ?? path.join(path.dirname(plan), '..', STATE_FILE));
   let target;
   let draw;
   if (run !== null) {

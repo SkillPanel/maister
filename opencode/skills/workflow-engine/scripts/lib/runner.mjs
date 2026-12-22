@@ -109,6 +109,12 @@
  *                                     asks again, so no second agent is ever
  *                                     sent onto live work
  *
+ * Implementation's `dispatch` and `inline` carry two more keys, each only when
+ * it is not the usual case: `plan`, the run's plan relative to the run, when the
+ * state records one elsewhere than the fixed path; and `closing_suite`, `{run:
+ * false, by, reason}`, when the verify step `by` comes straight after this one
+ * and is certain to run the full test suite, so the closing run may be left out.
+ *
  * Verification is `fresh` when no cycle is recorded in this node's attempt;
  * implementation when the run has no work log yet.
  *
@@ -214,6 +220,8 @@ import { hostSession } from './display-files.mjs';
 import { stamp } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { GROUP_ID_PATTERN, groupSlug } from './group-id.mjs';
+import { closingSuite } from './closing-suite.mjs';
+import { DEFAULT_PLAN, planPathOf } from './plan-path.mjs';
 
 /** The loops a runner carries, each in its own folder of the run. */
 export const RUNNERS = ['verification', 'implementation'];
@@ -441,7 +449,7 @@ export function runnerStep({ state, node, answered = false, runner = VERIFICATIO
   const run = runningNode(state, node, 'runner-step');
   if (!run.ok) return run;
   const warnings = [];
-  const ok = (step, extra = {}) => ({ ok: true, step, ...extra, errors: [], warnings });
+  const ok = (step, extra = {}) => ({ ok: true, step: runner === IMPLEMENTATION ? withFacts(step, run, node) : step, ...extra, errors: [], warnings });
   const delegation = isPlainObject(run.doc.orchestrator?.options?.delegation) ? run.doc.orchestrator.options.delegation : null;
   if (frozenOnCopilot(delegation)) return ok({ next: 'inline', reason: COPILOT_REASON });
   if (delegation?.mode !== 'nested') return ok({ next: 'inline', reason: inlineReason(delegation) });
@@ -453,6 +461,19 @@ export function runnerStep({ state, node, answered = false, runner = VERIFICATIO
     if (out.length) return ok({ next: 'wait', pending: out.map(({ id, agent, output }) => ({ id, agent, output })) });
   }
   return next;
+}
+
+/**
+ * An implementation step that starts or continues the waves, with the two facts
+ * the loop needs beside it, each only where it is not the usual one: `plan`,
+ * the run's plan when it is not at the fixed path, and `closing_suite` when the
+ * closing run of the full suite may be left out (`closing-suite.mjs`).
+ */
+function withFacts(step, { doc, runDir }, node) {
+  if (step.next !== 'dispatch' && step.next !== 'inline') return step;
+  const plan = planPathOf(doc);
+  const suite = closingSuite({ doc, runDir, node });
+  return { ...step, ...(plan === DEFAULT_PLAN ? {} : { plan }), ...(suite === null ? {} : { closing_suite: suite }) };
 }
 
 /** Verification's next step, from `verification_context` and the cycle files. */

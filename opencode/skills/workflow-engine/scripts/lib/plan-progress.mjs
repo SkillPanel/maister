@@ -43,6 +43,10 @@
  * row or a report that cannot be used is a warning, never a refusal: the
  * implementer has gone, and the group is still accepted.
  *
+ * Where the files are. Without `--state` the work log, the group reports and
+ * the state file are found from the plan's folder. A run whose plan is elsewhere
+ * (`plan-path.mjs`) names its state file, and they are the run's own.
+ *
  * Refusal codes (`group-done-…` and `wave-start-…`): `plan-unreadable`,
  * `plan-unwritable`, `log-unreadable`, `log-unwritable`, `unknown-group`,
  * `duplicate-group`;
@@ -63,6 +67,9 @@ import { readApplied } from './standards-applied.mjs';
 import { writeState } from './state.mjs';
 import { stamp } from '../../../../lib/canonical.mjs';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
+
+/** The folder of a run's work log and group reports. */
+const IMPLEMENTATION = 'implementation';
 
 /** The work log beside the plan: the executor's fixed artifact name. */
 const WORK_LOG = 'work-log.md';
@@ -93,10 +100,11 @@ const OPEN_BOX = /^([ \t]*-\s)\[ \]/gm;
  * standards the group's report named as applied, null when it could not be
  * read for them.
  */
-export function groupDone({ plan, groups: given, entry }) {
+export function groupDone({ plan, state = null, groups: given, entry }) {
+  const at = placeOf(plan, state);
   const verb = 'group-done';
   const groups = keysOf(given);
-  const read = readBoth(verb, plan);
+  const read = readBoth(verb, at);
   if (!read.ok) return read;
   let { planText, logText } = read;
 
@@ -110,7 +118,7 @@ export function groupDone({ plan, groups: given, entry }) {
   for (const group of groups) {
     const started = lastStartNaming(logText, group, ids);
     if (started === null) {
-      return refuse(`${verb}-no-wave`, `no "Wave K Started:" heading in ${logOf(plan)} names Group ${group}, so its wave is unknown. `
+      return refuse(`${verb}-no-wave`, `no "Wave K Started:" heading in ${logOf(at)} names Group ${group}, so its wave is unknown. `
         + 'Nothing was written. Run wave-start for the wave that dispatched it, then this call again.');
     }
     waves.set(group, started);
@@ -150,9 +158,9 @@ export function groupDone({ plan, groups: given, entry }) {
     outcome.push({ group: groupValue(group), wave, marked: counts.get(group), logged });
   }
   if (outcome.some(each => each.logged)) {
-    const written = replaceFile(logOf(plan), appended);
+    const written = replaceFile(logOf(at), appended);
     if (!written.ok) {
-      return refuse(`${verb}-log-unwritable`, `${logOf(plan)} could not be written (${written.message}). `
+      return refuse(`${verb}-log-unwritable`, `${logOf(at)} could not be written (${written.message}). `
         + `The plan's checkboxes for Group ${groups.join(', ')} are marked; the work-log entry was not written. `
         + 'Run the same call again: the marks are kept as they are and the entry is appended once.');
     }
@@ -160,19 +168,19 @@ export function groupDone({ plan, groups: given, entry }) {
 
   // Then the plan's page, drawn again after the log, so the page a reader sees
   // after the call holds the group's return.
-  const sync = syncCompanion(plan, warnings);
+  const sync = syncCompanion(at, warnings);
 
   // Then the standards each group's report names, in a run: the state write
   // below is the one that records them.
   const returned = [];
-  if (fs.existsSync(stateOf(plan))) {
+  if (fs.existsSync(at.state)) {
     for (const each of outcome) {
-      const item = returnOf(plan, groupKey(String(each.group)), each.wave, warnings);
+      const item = returnOf(at, groupKey(String(each.group)), each.wave, warnings);
       each.standards = item.standards_applied === null ? null : item.standards_applied.length;
       returned.push(item);
     }
   }
-  const reprojected = reproject(plan, warnings, `Group ${groups.join(', ')}`, { kept: doneGroups(planText, groups), returned });
+  const reprojected = reproject(at, warnings, `Group ${groups.join(', ')}`, { kept: doneGroups(planText, groups), returned });
   return { ok: true, groups: outcome, sync: syncSummary(sync), reprojected, warnings, errors: [] };
 }
 
@@ -184,10 +192,11 @@ export function groupDone({ plan, groups: given, entry }) {
  * appends nothing. Returns `{ok, wave, groups, logged, reprojected, warnings,
  * errors}`.
  */
-export function waveStart({ plan, wave, groups: given }) {
+export function waveStart({ plan, state = null, wave, groups: given }) {
+  const at = placeOf(plan, state);
   const verb = 'wave-start';
   const groups = keysOf(given);
-  const read = readBoth(verb, plan);
+  const read = readBoth(verb, at);
   if (!read.ok) return read;
   const { planText, logText } = read;
 
@@ -207,15 +216,15 @@ export function waveStart({ plan, wave, groups: given }) {
     && sameSet(groupIdsIn(last[2], ids), groups);
   if (!same) {
     const label = groups.length === 1 ? `Group ${groups[0]}` : `Groups ${groups.join(', ')}`;
-    const written = replaceFile(logOf(plan), `${logText.replace(/\s*$/, '\n')}\n## ${stamp()} - Wave ${wave} Started: ${label}\n`);
+    const written = replaceFile(logOf(at), `${logText.replace(/\s*$/, '\n')}\n## ${stamp()} - Wave ${wave} Started: ${label}\n`);
     if (!written.ok) {
-      return refuse(`${verb}-log-unwritable`, `${logOf(plan)} could not be written (${written.message}). Nothing was written. `
+      return refuse(`${verb}-log-unwritable`, `${logOf(at)} could not be written (${written.message}). Nothing was written. `
         + 'Make the work log writable and run the call again.');
     }
   }
 
   const warnings = [];
-  const reprojected = reproject(plan, warnings, `wave ${wave} start`, { kept: doneGroups(planText), returned: [] });
+  const reprojected = reproject(at, warnings, `wave ${wave} start`, { kept: doneGroups(planText), returned: [] });
   return { ok: true, wave, groups: groups.map(groupValue), logged: !same, reprojected, warnings, errors: [] };
 }
 
@@ -223,8 +232,15 @@ export function waveStart({ plan, wave, groups: given }) {
 // the standards a group applied
 // ---------------------------------------------------------------------------
 
-function stateOf(plan) {
-  return path.join(path.dirname(plan), '..', STATE_FILE);
+/**
+ * Where a call's files are: the plan, the folder of its work log and group
+ * reports, and the state file. With `--state` they are the run's own, under
+ * its `implementation/`, wherever the plan is; without it, those beside the plan.
+ */
+function placeOf(plan, state) {
+  const beside = path.dirname(plan);
+  if (state === null) return { plan, folder: beside, state: path.join(beside, '..', STATE_FILE) };
+  return { plan, folder: path.join(path.dirname(state), IMPLEMENTATION), state };
 }
 
 /**
@@ -232,15 +248,15 @@ function stateOf(plan) {
  * standards its report names as applied, each note of the reading a warning.
  * `standards_kept` is there only when the table held more rows than are read.
  */
-function returnOf(plan, group, wave, warnings) {
+function returnOf(at, group, wave, warnings) {
   const name = `${REPORTS}/group-${groupSlug(group)}.md`;
   let report = null;
   try {
-    report = fs.readFileSync(path.join(path.dirname(plan), name), 'utf8');
+    report = fs.readFileSync(path.join(at.folder, name), 'utf8');
   } catch {
     report = null;
   }
-  const read = readApplied({ report, root: projectRootOf(path.dirname(stateOf(plan))), name, subject: `Group ${group}` });
+  const read = readApplied({ report, root: projectRootOf(path.dirname(at.state)), name, subject: `Group ${group}` });
   for (const note of read.notes) warnings.push(`${note.code}: ${note.message}`);
   const item = { group: groupValue(group), wave, standards_applied: read.applied };
   if (read.truncated) item.standards_kept = read.applied.length;
@@ -262,24 +278,25 @@ function keysOf(groups) {
   return [...new Set(groups.map(groupKey))];
 }
 
-function logOf(plan) {
-  return path.join(path.dirname(plan), WORK_LOG);
+function logOf(at) {
+  return path.join(at.folder, WORK_LOG);
 }
 
-function readBoth(verb, plan) {
+function readBoth(verb, at) {
+  const { plan } = at;
   let planText;
   try {
     planText = fs.readFileSync(plan, 'utf8');
   } catch (err) {
     return refuse(`${verb}-plan-unreadable`, `${plan} cannot be read (${err.message}). Nothing was written. `
-      + 'Point --plan at the run\'s implementation/implementation-plan.md.');
+      + 'Point --plan at the run\'s implementation/implementation-plan.md, or at the plan its state records.');
   }
   let logText;
   try {
-    logText = fs.readFileSync(logOf(plan), 'utf8');
+    logText = fs.readFileSync(logOf(at), 'utf8');
   } catch (err) {
-    return refuse(`${verb}-log-unreadable`, `${logOf(plan)} cannot be read (${err.message}). Nothing was written. `
-      + 'Write the work log\'s opening entry first, beside the plan, then run the call again.');
+    return refuse(`${verb}-log-unreadable`, `${logOf(at)} cannot be read (${err.message}). Nothing was written. `
+      + 'Write the work log\'s opening entry first, at that path, then run the call again.');
   }
   return { ok: true, planText, logText };
 }
@@ -394,10 +411,10 @@ function replaceFile(file, text) {
 }
 
 /** `sync-plan` over the whole plan, the plan's page drawn again; a failure is a warning, never a refusal. */
-function syncCompanion(plan, warnings) {
+function syncCompanion(at, warnings) {
   let sync;
   try {
-    sync = syncPlan({ plan });
+    sync = syncPlan({ plan: at.plan, state: at.state });
   } catch (err) {
     sync = { ok: false, errors: [{ message: err.message }] };
   }
@@ -425,12 +442,12 @@ function syncSummary(sync) {
  * (`writeState`'s option of that name), sent with the folder their reports
  * are in; a run with no step to record them on is a warning.
  */
-function reproject(plan, warnings, after, taskGroups) {
-  const state = stateOf(plan);
+function reproject(at, warnings, after, taskGroups) {
+  const state = at.state;
   if (!fs.existsSync(state)) return 'no-run';
   let result;
   try {
-    result = writeState({ state, patch: {}, taskGroups: { ...taskGroups, reports: path.join(path.dirname(plan), REPORTS) } });
+    result = writeState({ state, patch: {}, taskGroups: { ...taskGroups, reports: path.join(at.folder, REPORTS) } });
   } catch (err) {
     result = { ok: false, errors: [{ code: 'state-unwritable', message: err.message }] };
   }
@@ -439,7 +456,7 @@ function reproject(plan, warnings, after, taskGroups) {
       + 'the plan and the work log are written, and the next state write draws the dashboard from them');
     // A visible miss in the log too, best effort: the warning line is the record.
     try {
-      fs.appendFileSync(logOf(plan), `\nDashboard re-projection failed after ${after}.\n`);
+      fs.appendFileSync(logOf(at), `\nDashboard re-projection failed after ${after}.\n`);
     } catch {
       // the stderr warning stands alone
     }

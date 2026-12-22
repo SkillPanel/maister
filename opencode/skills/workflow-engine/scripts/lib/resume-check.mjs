@@ -277,7 +277,7 @@ export function resumeCheck({ state }) {
   const gate = waitingGate(doc, dir);
   const warnings = [
     ...(mirror === null ? [] : [mirror]),
-    ...publishPointer({ runDir: dir, root, now: stamp() })
+    ...publishPointer({ runDir: dir, now: stamp() })
       .map(({ file, code, message }) => `${file} was not written (${code}: ${message}); the resume check is unaffected`),
     // A resumed run's next brief prints the node conventions whole again.
     ...forgetConventionsShown({ root: sessionFolder() })

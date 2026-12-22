@@ -1535,6 +1535,33 @@
     ]
   },
   "engine": {
+    "runner_step": {
+      "closing_suite": {
+        "keys": {
+          "by": {
+            "required": true,
+            "type": "string"
+          },
+          "reason": {
+            "required": true,
+            "type": "string"
+          },
+          "run": {
+            "required": true,
+            "type": "boolean",
+            "values": [
+              false
+            ]
+          }
+        },
+        "required": false,
+        "type": "object"
+      },
+      "plan": {
+        "required": false,
+        "type": "string"
+      }
+    },
     "verbs": {
       "area-brief": {
         "flags": [
@@ -1756,6 +1783,7 @@
           "gate-prepare-kind-unlisted",
           "gate-prepare-not-a-gate",
           "gate-prepare-not-frozen",
+          "gate-prepare-step-not-running",
           "gate-prepare-unavailable",
           "state-unreadable"
         ]
@@ -1877,7 +1905,8 @@
         "flags": [
           "entry-file",
           "groups",
-          "plan"
+          "plan",
+          "state"
         ],
         "refusals": [
           "companion-unreadable",
@@ -2409,7 +2438,8 @@
       },
       "sync-plan": {
         "flags": [
-          "plan"
+          "plan",
+          "state"
         ],
         "refusals": [
           "companion-unreadable",
@@ -2449,6 +2479,7 @@
         "flags": [
           "groups",
           "plan",
+          "state",
           "wave"
         ],
         "refusals": [
@@ -2662,6 +2693,46 @@
       "picks": {
         "required": false,
         "type": "object"
+      }
+    }
+  },
+  "gate_prepare": {
+    "call_keys": {
+      "at": {
+        "required": true,
+        "type": "string",
+        "values": [
+          "gate",
+          "step"
+        ]
+      },
+      "check": {
+        "required": true,
+        "type": "boolean"
+      },
+      "node": {
+        "required": true,
+        "type": "string"
+      },
+      "state": {
+        "required": true,
+        "type": "string"
+      }
+    },
+    "list_keys": {
+      "gate_kinds": {
+        "items": {
+          "type": "string"
+        },
+        "required": false,
+        "type": "array"
+      },
+      "steps": {
+        "items": {
+          "type": "string"
+        },
+        "required": false,
+        "type": "array"
       }
     }
   },
@@ -3254,6 +3325,10 @@
       "required",
       "skip",
       "provided"
+    ],
+    "step_roles": [
+      "implement",
+      "verify"
     ]
   },
   "hooks": {
@@ -3421,7 +3496,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.11",
+  "interface_version": "2.12",
   "mcp": {
     "servers": [],
     "tools": [
@@ -5312,6 +5387,10 @@
           "type": "integer"
         }
       }
+    },
+    "implementation_plan": {
+      "default": "implementation/implementation-plan.md",
+      "option": "plan_path"
     },
     "node_keys": [
       "kind",

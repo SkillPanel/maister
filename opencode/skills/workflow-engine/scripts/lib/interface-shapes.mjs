@@ -24,6 +24,7 @@
 
 import { DOCS_ROOT } from '../../../../lib/standards-shapes.mjs';
 import { GATE_KINDS, HEADER_MAX } from './display.mjs';
+import { DEFAULT_PLAN, PLAN_OPTION } from './plan-path.mjs';
 
 /** The version every checkpoint carries, raised when its shape changes in a way a reader must know. */
 export const CHECKPOINT_VERSION = 1;
@@ -314,6 +315,26 @@ export const QUESTION_ANSWER = {
   option: optionalText,
   answers: { type: 'object', required: false },
   rework: { type: 'object', required: false, keys: QUESTION_ANSWER_REWORK },
+};
+
+/** Where an edition's preparation runs, as its `at` names it: before a gate is asked, or before a running step closes. */
+export const GATE_PREPARE_AT = { gate: 'gate', step: 'step' };
+
+/**
+ * What an edition that prepares lists in `lib/gate-prepare.json`: the kinds of
+ * gate it prepares and the steps, by node id. One of the two at least.
+ */
+export const GATE_PREPARE_LIST = {
+  gate_kinds: { type: 'array', required: false, items: { type: 'string' } },
+  steps: { type: 'array', required: false, items: { type: 'string' } },
+};
+
+/** What the `gate-prepare` verb hands the edition's `gatePrepare`. */
+export const GATE_PREPARE_CALL = {
+  state: text,
+  node: text,
+  check: flag,
+  at: { type: 'string', required: true, values: Object.values(GATE_PREPARE_AT) },
 };
 
 /**
@@ -822,6 +843,28 @@ export const SUITE_RUNS = ['passed', 'failed', 'skipped', 'scoped_by_rule', 'not
 export const SUITE_RULE = {
   file: text,
   rule: text,
+};
+
+/**
+ * Where the run's implementation plan is: the `orchestrator.options` key the
+ * brief records when a step's `plan` input names a file elsewhere, relative to
+ * the run directory, and the path a run without the key has it at.
+ */
+export const PLAN_LOCATION = { option: PLAN_OPTION, default: DEFAULT_PLAN };
+
+/**
+ * What `runner-step --runner=implementation` prints beside `dispatch` and
+ * `inline`, each only when it is not the usual case: the plan's path, and
+ * `closing_suite` when the closing run of the full test suite may be left out
+ * because the verify step `by` comes next and runs it. No key means it runs.
+ */
+export const RUNNER_STEP_FACTS = {
+  plan: optionalText,
+  closing_suite: {
+    type: 'object',
+    required: false,
+    keys: { run: { type: 'boolean', required: true, values: [false] }, by: text, reason: text },
+  },
 };
 
 /** The names of a shape's keys, in declared order. */

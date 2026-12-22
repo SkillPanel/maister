@@ -60,13 +60,16 @@
  *   gate-prepare   --state, --node [--check]                  what the edition
  *                  prints: its preparation before a gate of a kind it lists
  *                  in lib/gate-prepare.json, run before the gate is asked or
- *                  requested; refused `gate-prepare-unavailable` in an
+ *                  requested, or before a running step it lists there closes;
+ *                  refused `gate-prepare-unavailable` in an
  *                  edition without the module, and `gate-prepare-not-frozen`,
- *                  `gate-prepare-not-a-gate` or `gate-prepare-kind-unlisted`
+ *                  `gate-prepare-not-a-gate`, `gate-prepare-kind-unlisted` or
+ *                  `gate-prepare-step-not-running`
  *                  for a run, node or kind it does not prepare, before the
  *                  module sees them, with nothing written; a module that
  *                  throws or answers no object is refused
- *                  `gate-prepare-failed`, and the gate is still asked
+ *                  `gate-prepare-failed`, and the gate is still asked or
+ *                  the step still closed
  *   gate-revise    --state, --node, --option, --patch-file (or the note as
  *                  JSON on stdin)                             changed paths
  *                  (the stretch from the option's rerun node to the gate reset
@@ -232,8 +235,8 @@
  *                  `warning:` line — writes only under the run's verification/
  *   browser-scenarios --state, --node                    the browser scenarios
  *                  a re-run runs again and why, from the last browser
- *                  report, the note that sent the run back and the files a
- *                  fix changed since — read-only
+ *                  report, the note that sent the run back and the files
+ *                  changed since those checks — read-only
  *   findings-merge --state, or --task-path; optional --cycle  JSON on stdout
  *                  (the cycle's reviewer findings merged into findings.json,
  *                  its counts, the issues_found projection, suite_run and
@@ -347,8 +350,8 @@ const VERBS = {
   // plan, as `sync-plan` takes it, because the executor also runs outside an
   // engine run; the work log and the state are found beside it. The entry file
   // is the one fixed place an entry is read from (`entryFileOf`).
-  'wave-start': { module: 'plan-progress.mjs', flags: ['plan', 'wave', 'groups'] },
-  'group-done': { module: 'plan-progress.mjs', flags: ['plan', 'groups', 'entry-file'] },
+  'wave-start': { module: 'plan-progress.mjs', flags: ['plan', 'wave', 'groups', 'state'] },
+  'group-done': { module: 'plan-progress.mjs', flags: ['plan', 'groups', 'entry-file', 'state'] },
   // `--patch-file` names the one file a patch may be read from, beside the
   // state; it is a flag rather than a derived path so the call says what it
   // reads, and it is checked against that one place (`patchFileOf`).
@@ -467,7 +470,7 @@ const VERBS = {
   // The plan, not the state file: the executor also runs outside an engine
   // run, and the page it draws again sits beside the plan either way. The
   // run's `html_output` switch is looked up from there when a run exists.
-  'sync-plan': { module: 'plan-sync.mjs', flags: ['plan'] },
+  'sync-plan': { module: 'plan-sync.mjs', flags: ['plan', 'state'] },
   // A run's document pages drawn from their markdown, or one document's page:
   // `--state` names the run, `--file` the document, both the document in that
   // run. Neither is the run's to derive from the other when a document is
@@ -525,12 +528,12 @@ const USAGE = {
   resolve: '--definition=<definition file> [--overlay=<overlay file>…] [--profile=<name>] [--short]',
   diagram: '--definition=<definition file> [--overlay=<overlay file>…] [--profile=<name>] [--out=<file>]',
   locate: '[--name=<workflow name> [--overlay=<overlay file>…] [--profile=<name>] | --state=<state file>]',
-  'wave-start': '--plan=<implementation-plan.md> --wave=<wave number> --groups=<id>[,<id>…]',
-  'group-done': '--plan=<implementation-plan.md> --groups=<id>[,<id>…] --entry-file=<plan folder>/.work-log-entry.md',
+  'wave-start': '--plan=<implementation-plan.md> --wave=<wave number> --groups=<id>[,<id>…] [--state=<orchestrator-state.yml>, for a plan outside the run\'s implementation folder]',
+  'group-done': '--plan=<implementation-plan.md> --groups=<id>[,<id>…] --entry-file=<plan folder>/.work-log-entry.md [--state=<orchestrator-state.yml>, for a plan outside the run\'s implementation folder, the entry file then in that folder]',
   'write-state': `--state=<orchestrator-state.yml> [--patch-file=<patch file> | the patch as JSON on stdin] [--host=<${hostsText()}>, at the freeze] [--no-open] [--next]`,
   'gate-request': '--state=<orchestrator-state.yml> (--patch-file=<request file> | the request as JSON on stdin | --node=<gate or running node> (--reask=<revise option> | --patch-file=<the node\'s question set> | --choices=<ask, past or explained>, explained with --patch-file=<the explanations>))',
   'gate-answer': '--state=<orchestrator-state.yml> --node=<the suspended gate> (--answer-file=<gates/<node>.answer.<who>.yml> | the answer as JSON on stdin)',
-  'gate-prepare': '--state=<orchestrator-state.yml> --node=<gate> [--check]',
+  'gate-prepare': '--state=<orchestrator-state.yml> --node=<gate or running step> [--check]',
   'gate-revise': '--state=<orchestrator-state.yml> --node=<gate> --option=<revise option> [--patch-file=<note file> | the note as JSON on stdin]',
   'move-base': '--state=<orchestrator-state.yml> [--to=<commit>] [--reason=<text>]',
   'update-branch-result': '[--state=<orchestrator-state.yml>] [--result=<result file>], at least one of them, [--checks=<findings file>] [--patch-file=<target dir>/.update-branch-draft.json | the draft as JSON on stdin]',
@@ -545,7 +548,7 @@ const USAGE = {
   'subrun-path': '--state=<the parent\'s orchestrator-state.yml> --node=<its workflow: node>',
   'subrun-handoff': '--state=<the parent\'s orchestrator-state.yml> --node=<its workflow: node> [--at=<the wake-up line\'s at= stamp>]',
   import: '--state=<orchestrator-state.yml> --to=<folder of the run> --from=<file or directory>… [--as=<file or folder name>, with one --from]',
-  'sync-plan': '--plan=<implementation-plan.md>',
+  'sync-plan': '--plan=<implementation-plan.md> [--state=<orchestrator-state.yml>, for a plan outside the run\'s implementation folder]',
   'draw-pages': '[--state=<orchestrator-state.yml>] [--file=<markdown document or explainer page>], at least one of them',
   'dispatch-model': `--agent=<name>[,<name>…] --host=<${hostsText()}> [--state=<orchestrator-state.yml> [--node=<node>]] [--tier=<light, standard or deep>]`,
   'review-brief': '(--state=<orchestrator-state.yml> | --task-path=<task directory> --base=<commit>) [--base=<commit>] [--cycle=<cycle number>] [--recheck=<tests-only or reviews> --fixed-issues=<id>[,<id>…] [--fix-scope=<path>[,<path>…]] | --recheck=fix --fix-scope=<path>[,<path>…] [--fixed-issues=<id>[,<id>…]] | --refresh]',
@@ -837,8 +840,11 @@ const GATE_PENDING = 'GATE-PENDING: ';
 /** The one message a driver's answer reads when this edition cannot record it. */
 const GATE_ANSWER_UNAVAILABLE = 'gate-answer-unavailable: this edition of the plugin carries no gate module, so it cannot record an answer to a suspended gate. Stop with RUN-FAILED: gate-answer-unavailable; never edit the request file or the state by hand and never take a default answer.';
 
-/** What a failed preparation tells the session to do: the gate is still asked, as with no edition. */
-const GATE_PREPARE_FAILED_NEXT = 'nothing can be taken as prepared, so ask or request the gate as its brief says, with no preparation';
+/** What a failed preparation tells the session to do, by where it ran: the gate is still asked and the step still closed, as with no edition. */
+const GATE_PREPARE_FAILED_NEXT = {
+  gate: 'nothing can be taken as prepared, so ask or request the gate as its brief says, with no preparation',
+  step: "nothing can be taken as prepared, so write the step's closing patch as its brief says, with no preparation",
+};
 
 /** What `gate-prepare` answers in an edition that prepares no gate. */
 const GATE_PREPARE_UNAVAILABLE = 'gate-prepare-unavailable: this edition of the plugin prepares no gate, so there is nothing to run; ask or request the gate as its brief says.';
@@ -1547,13 +1553,13 @@ async function builtRequest(flags) {
 }
 
 /**
- * `gate-prepare`: an edition's preparation before a gate, which the gate's
- * brief names only when the edition lists the gate's kind in
- * `lib/gate-prepare.json`. The edition's module prints what the session does
- * and, with `--check`, checks what that left; the engine passes the run and
- * the gate and records nothing. The module is handed only a gate of a frozen
- * run whose kind the edition lists, the gate its brief named: any other
- * `--state` or `--node` is refused by name before the module is loaded. An edition without the module is answered by
+ * `gate-prepare`: an edition's preparation before a gate, or before a running
+ * step closes, which the node's brief names only when the edition lists the
+ * gate's kind or the step in `lib/gate-prepare.json`. The edition's module prints what the session does
+ * and, with `--check`, checks what that left; the engine passes the run, the
+ * node and which of the two it is (`at`), and records nothing. The module is
+ * handed only a gate whose kind the edition lists or a running step it lists: any other `--state` or `--node` is
+ * refused by name before the module is loaded. An edition without the module is answered by
  * name, with nothing written: there is nothing to prepare, and the gate is
  * asked or requested as its brief says.
  */
@@ -1564,27 +1570,28 @@ async function runGatePrepare(flags) {
     process.stderr.write(`${GATE_PREPARE_UNAVAILABLE}\n`);
     return EXIT.REJECTED;
   }
-  // The run, the gate and its kind are checked before the edition sees either.
+  // The run, the node and the gate's kind or the step's status are checked before the edition sees any.
   const preparation = await loadModule('gate-preparation.mjs');
   const target = preparation.gatePrepareTarget({ state: flags.state, node: flags.node });
   if (!target.ok) {
     for (const reason of target.errors) process.stderr.write(`${reason.message}\n`);
     return EXIT.REJECTED;
   }
-  // A broken edition never stops a gate: a module that cannot be loaded, throws
-  // or answers no object is one refusal, and the gate is asked as its brief says.
+  // A broken edition never stops a gate or a step: a module that cannot be loaded, throws
+  // or answers no object is one refusal, and the gate is asked or the step closed as its brief says.
   // The failure is carried as a refusal result, reported below as the module's
   // own refusals are, so the module's refusals are traced under this verb too.
+  const failedNext = GATE_PREPARE_FAILED_NEXT[target.at];
   let result;
   try {
     const module = await loadModule(VERBS['gate-prepare'].module);
     const prepare = entryOf(module, 'gatePrepare', VERBS['gate-prepare'].module);
-    result = await prepare({ state: flags.state, node: flags.node, check: flags.check === true });
+    result = await prepare({ state: flags.state, node: flags.node, check: flags.check === true, at: target.at });
   } catch (err) {
-    result = { ok: false, errors: [{ code: 'gate-prepare-failed', message: `gate-prepare-failed: the edition's preparation failed (${err?.message ?? err}); ${GATE_PREPARE_FAILED_NEXT}` }] };
+    result = { ok: false, errors: [{ code: 'gate-prepare-failed', message: `gate-prepare-failed: the edition's preparation failed (${err?.message ?? err}); ${failedNext}` }] };
   }
   if (result === null || typeof result !== 'object' || Array.isArray(result)) {
-    process.stderr.write(`gate-prepare-failed: the edition's preparation answered ${result === null ? 'null' : Array.isArray(result) ? 'a list' : typeof result}, not the object it owes; ${GATE_PREPARE_FAILED_NEXT}\n`);
+    process.stderr.write(`gate-prepare-failed: the edition's preparation answered ${result === null ? 'null' : Array.isArray(result) ? 'a list' : typeof result}, not the object it owes; ${failedNext}\n`);
     return EXIT.REJECTED;
   }
   const listOf = value => (Array.isArray(value) ? value : []);
@@ -2451,7 +2458,7 @@ async function runSyncPlan(flags) {
   if (!flags.plan) throw new UsageError('sync-plan needs --plan');
   const module = await loadModule(VERBS['sync-plan'].module);
   const sync = entryOf(module, 'syncPlan', VERBS['sync-plan'].module);
-  const result = sync({ plan: flags.plan });
+  const result = sync({ plan: flags.plan, state: flags.state ?? null });
   report(result);
   if (result.ok) return EXIT.OK;
   for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
@@ -2492,7 +2499,7 @@ async function runWaveStart(flags) {
   if (!/^[1-9]\d*$/.test(flags.wave ?? '')) throw new UsageError('wave-start needs --wave, the wave\'s number');
   const module = await loadModule(VERBS['wave-start'].module);
   const start = entryOf(module, 'waveStart', VERBS['wave-start'].module);
-  return reportProgress(start({ plan: flags.plan, wave: Number(flags.wave), groups: groupsOf(flags, 'wave-start') }));
+  return reportProgress(start({ plan: flags.plan, state: flags.state ?? null, wave: Number(flags.wave), groups: groupsOf(flags, 'wave-start') }));
 }
 
 async function runGroupDone(flags) {
@@ -2501,15 +2508,17 @@ async function runGroupDone(flags) {
   if (!flags['entry-file']) throw new UsageError(`group-done needs --entry-file, naming the entry written to ${ENTRY_FILE} beside the plan`);
   const file = anchoredFile({
     given: flags['entry-file'],
-    expected: path.join(path.dirname(path.resolve(flags.plan)), ENTRY_FILE),
+    expected: flags.state
+      ? path.join(path.dirname(path.resolve(flags.state)), 'implementation', ENTRY_FILE)
+      : path.join(path.dirname(path.resolve(flags.plan)), ENTRY_FILE),
     noun: 'the entry file',
-    beside: 'beside the plan it records',
+    beside: flags.state ? 'in the run\'s implementation folder' : 'beside the plan it records',
     Usage: UsageError,
   });
   const entry = readFileText(file, 'the work-log entry', UsageError);
   const module = await loadModule(VERBS['group-done'].module);
   const done = entryOf(module, 'groupDone', VERBS['group-done'].module);
-  const code = reportProgress(done({ plan: flags.plan, groups, entry }));
+  const code = reportProgress(done({ plan: flags.plan, state: flags.state ?? null, groups, entry }));
   if (code === EXIT.OK) consumeFile(file);
   return code;
 }

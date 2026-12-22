@@ -382,6 +382,27 @@ state, which is why the set is closed. An `id:` written inside a node is refused
 | `on` | both | Which endings of the node's needs let it run (§ 7) |
 | `dir` | task | A member repository this node dispatches into, which makes the definition a chain; may interpolate |
 | `provider` | task | The host a dispatched node's worker runs on, `claude`, `copilot`, `codex`, `agy` or `opencode`; only on a node that carries `dir:` |
+| `role` | task | What the step is to the run: `implement` or `verify` (**The role of a step** below). A gate may not carry it |
+
+**The role of a step.** The engine keeps the plan's progress on the step that builds, and the
+requirement results on the step that verifies. A step on `skill:implementation-plan-executor` or
+`skill:implementation-verifier` has its role from the skill and needs no key. A step that does that
+work another way, such as a `direct:` one, declares it:
+
+<!-- vocabulary: STEP_ROLES -->
+| Role | What the engine keeps on the step | What the step does itself |
+|---|---|---|
+| `implement` | The groups done and their standards (`task_groups`), the reports in its `artifacts`, the dashboard's group progress, and its `plan` input (§ 9). A checkpoint after it never continues by itself while the plan has a step not done or cannot be read | Calls `wave-start` as it begins a group and `group-done` as it finishes one, which ticks the plan and writes the work log |
+| `verify` | The specification's requirements, met or open (`requirement_results`) | Writes the spec review's findings file and calls `findings-merge`; then records `verification_context` with its `node` and `suite_run`, since its checkpoint recommends no way on while `suite_run` is absent or `not_run` |
+
+The role records nothing alone: without those calls the step has no groups and no results. It does
+not say that the full test suite runs either, so an implementation step right before a step that only
+declares `verify` keeps its own closing run.
+
+A workflow has one step per role. Declaring a role that another step has, by its own key or through
+its skill, is an error, so an overlay that brings its own `verify` step to a built-in disables the
+built-in's. So is a role on a step with `workflow:` or `dir:`, whose run keeps its own record, and
+one the step's skill contradicts. Like `uses`, a role cannot be tuned.
 
 **Order.** Execution follows the ready set, not the file. Among nodes ready at once, the frozen
 order breaks the tie by id, and the order `needs` lists its entries in carries no meaning. A cycle
@@ -736,6 +757,14 @@ both filled in:
 longer text becomes text, and a null there becomes empty. **Do not interpolate a value a skipped
 node may have left null** into a node that still runs — have that node's prose read the value
 from state instead, where its absence is visible.
+
+**The plan executor's `plan` input.** A step that runs `skill:implementation-plan-executor`,
+or declares `role: implement` (§ 4), may name its plan in `with: {plan: …}`: an artifact reference,
+an input, or a path from the project root. The brief that starts the step records it, and the waves, the dashboard's progress and the
+review brief read that file; left out or null, they read `implementation/implementation-plan.md`.
+The work log and the group reports stay in the run's `implementation/`. A step that only declares the
+role gets the recorded path and its readers, not the executor's loop: it works through the plan
+itself, and gives `wave-start` and `group-done` that path and `--state`.
 
 **The sub-run join.** A `workflow:` node's own `with:` is interpolated first, and the result is
 what the child freezes as its inputs (W2, `references/sub-runs.md` § *Walk one*). Once the parent has adopted

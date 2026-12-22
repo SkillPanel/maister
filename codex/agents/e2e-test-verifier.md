@@ -95,7 +95,7 @@ Prove the implementation works from the user's perspective: turn the spec's user
 #### Re-running the checks
 
 With a `rerun_set`, an earlier run's report is usually at the save location: read it first. The
-engine worked the set out from that report, the person's note and the files a fix changed, so it is
+engine worked the set out from that report, the person's note and the files changed since, so it is
 settled, and you neither widen nor narrow it:
 
 - it lists scenarios: re-run exactly those, by their numbers;
@@ -319,7 +319,7 @@ Quote each exit criterion from the spec and mark ✅/❌ with one-line evidence.
 Restate the verdict from §3 in one sentence, then 2–3 sentences of justification, then an explicit next-step recommendation (merge / fix-then-merge / block).
 ````
 
-**The records a later re-run reads.** The engine reads three things of §4 to work out what runs again after a fix: each heading's result, the *Shared code* line, and each scenario's *Screens and code* line. Write paths from the repository's top, as git spells them, and take them from the work log and the code, not from memory: a changed file no scenario names makes the whole set run again, and one left off a scenario that uses it leaves that scenario out. A scenario that could not be staged is `❌ Blocked`, never `❌ Failed`.
+**The records a later re-run reads.** The engine reads three things of §4 to work out what runs again: each heading's result, the *Shared code* line, and each scenario's *Screens and code* line. Write paths from the repository's top, as git spells them, and take them from the work log and the code, not from memory: a changed file no scenario names makes the whole set run again, and one left off a scenario that uses it leaves that scenario out. A scenario that could not be staged is `❌ Blocked`, never `❌ Failed`.
 
 #### Pre-save Validation Checklist
 

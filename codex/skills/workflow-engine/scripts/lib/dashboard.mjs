@@ -51,6 +51,7 @@ import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { HELD_APPROVAL, approvalKey, approvalsOf, frozenIds } from './question-triage.mjs';
 import { GROUP_HEADING, duplicateGroups, groupAlternation, groupIdsIn, groupKey, groupValue } from './group-id.mjs';
 import { planGroupsOf, plannedWaves } from './planned-waves.mjs';
+import { roleOf } from './step-role.mjs';
 
 // ---------------------------------------------------------------------------
 // the frozen vocabularies
@@ -81,12 +82,6 @@ export { ICON_HINTS } from './display.mjs';
  * this list only covers the case where it cannot.
  */
 export const EXECUTOR_FALLBACK = ['implementation', 'execution'];
-
-/** The target whose `uses` marks the node that runs the implementation plan. */
-const EXECUTOR_USES = 'skill:implementation-plan-executor';
-
-/** The target whose `uses` marks the node that runs the verification reviews. */
-const VERIFIER_USES = 'skill:implementation-verifier';
 
 /**
  * The node-status mirror: eight statuses a node can carry, five a phase can.
@@ -779,24 +774,24 @@ function verificationOf(state) {
  * The node that runs the implementation plan, or null.
  *
  * Read off the definition already in hand, which does carry
- * `nodes.<id>.uses` — so an ejected or workspace definition whose executor
+ * `nodes.<id>.role` and `uses` (`roleOf`) — so an ejected or workspace definition whose executor
  * node is named anything at all is found, and `EXECUTOR_FALLBACK` is needed only
  * when no definition could be read.
  */
 export function executorNodeOf(definitionDoc) {
-  return nodeUsing(definitionDoc, EXECUTOR_USES);
+  return nodeOfRole(definitionDoc, 'implement');
 }
 
 /** The node that runs the verification reviews, or null, by the same reading. */
 export function verifierNodeOf(definitionDoc) {
-  return nodeUsing(definitionDoc, VERIFIER_USES);
+  return nodeOfRole(definitionDoc, 'verify');
 }
 
-/** The first node of the definition whose `uses` is `target`, or null. */
-function nodeUsing(definitionDoc, target) {
+/** The first node of the definition whose role is `role`, or null. */
+function nodeOfRole(definitionDoc, role) {
   if (!isPlainObject(definitionDoc) || !isPlainObject(definitionDoc.nodes)) return null;
   for (const [id, node] of Object.entries(definitionDoc.nodes)) {
-    if (isPlainObject(node) && node.uses === target) return id;
+    if (isPlainObject(node) && roleOf(node) === role) return id;
   }
   return null;
 }

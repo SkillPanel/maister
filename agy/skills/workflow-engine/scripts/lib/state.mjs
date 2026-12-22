@@ -130,6 +130,8 @@ import { DISPLAY_DIR, NEXT as NEXT_PANEL, SESSION_ID, hostSession, publishRun } 
 // The draw of a run's pages, after each write's commit; `pages.mjs` reads the
 // owed pages from this module, and the two only call into each other.
 import { drawRunPages, pagesOfRun } from './pages.mjs';
+// The code the browser checks ran on, recorded once their step completes.
+import { browserReport, recordBrowserChecks } from './browser-checks.mjs';
 import { RUN_ENDED } from './resume-check.mjs';
 // The write primitives are shared with the umbrella writer, so they live beside
 // `hooks/` at the plugin root rather than in this skill's `scripts/lib/` — the
@@ -137,6 +139,7 @@ import { RUN_ENDED } from './resume-check.mjs';
 // namespace form is deliberate: `canonical.stamp()` cannot be confused with the
 // local `stamp()` a few hundred lines down, which fills a node's clock fields.
 import * as canonical from '../../../../lib/canonical.mjs';
+import { planFileOf } from './plan-path.mjs';
 const { Refusal, flow } = canonical;
 
 /**
@@ -653,6 +656,9 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     commit(state, text);
     // Only once the write has landed: a refused write never retires a note.
     if (out.noteUse !== null) retireNote(path.dirname(path.resolve(state)), out.noteUse, out.evidence, warnings);
+    // As soon as the write has landed, so an edit made from here on is one the
+    // browser checks did not see.
+    browserChecksOf(state, text, before, warnings);
     // The run's document pages, drawn from the state this write committed and
     // so after the commit: a refused write draws nothing. A page that cannot
     // be drawn is a warning, on the projection's terms, and the missing-page
@@ -1180,6 +1186,39 @@ function waitingSince(runDir, node) {
 }
 
 /**
+ * The tree the browser checks ran on, recorded for each step this write
+ * completed that declares the browser report (`browser-checks.mjs`). A tree
+ * that could not be taken is a warning, on the projection's terms.
+ */
+function browserChecksOf(state, text, before, warnings) {
+  try {
+    const runDir = path.dirname(path.resolve(state));
+    const doc = parseState(text);
+    const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
+    const ids = Object.keys(nodes).filter(id => isPlainObject(nodes[id]) && nodes[id].status === 'completed' && before[id] !== 'completed');
+    // The report first: most writes complete a step long before there is one,
+    // and need no definition read.
+    if (!ids.length || !fs.existsSync(path.join(runDir, browserReport()))) return;
+    const declared = definitionOf(doc, runDir)?.nodes;
+    for (const node of ids) {
+      const artifacts = isPlainObject(declared) && isPlainObject(declared[node]) ? declared[node].outputs?.artifacts : null;
+      if (!isPlainObject(artifacts) || !Object.values(artifacts).includes(browserReport())) continue;
+      const recorded = isPlainObject(doc.task?.base_commit) ? doc.task.base_commit.sha : null;
+      const error = recordBrowserChecks({
+        runDir, projectRoot: projectRootOf(runDir), node, started: nodes[node].started, base: typeof recorded === 'string' ? recorded : null,
+      });
+      if (error !== null) warnings.push({ file: BROWSER_TREE, code: BROWSER_UNRECORDED, message: error });
+    }
+  } catch (err) {
+    warnings.push({ file: BROWSER_TREE, code: BROWSER_UNRECORDED, message: err && err.message ? String(err.message) : String(err) });
+  }
+}
+
+/** What a warning names, and its code, when the code the browser checks ran on could not be recorded. */
+const BROWSER_TREE = 'the code the browser checks ran on, in verification/browser-checks.json,';
+const BROWSER_UNRECORDED = 'browser-checks-unrecorded';
+
+/**
  * Draw every page the run owes from the state this write just committed, on
  * the projection's terms: a page that cannot be drawn is one warning naming
  * it, and nothing here reaches `writeState`'s outer `catch`. Which pages, and
@@ -1224,7 +1263,6 @@ function display(state, text, now, banner) {
     const definition = definitionOf(doc, runDir);
     return publishRun({
       runDir,
-      root: projectRootOf(runDir),
       doc,
       now,
       titles: displayOfRun(doc, runDir).titles,
@@ -1733,7 +1771,7 @@ function gateRequests(runDir) {
  */
 function progressOf(doc, definition, runDir) {
   const progress = Object.create(null);
-  const plan = path.join(runDir, 'implementation', 'implementation-plan.md');
+  const plan = planFileOf(doc, runDir);
   const log = path.join(runDir, 'implementation', 'work-log.md');
   if (!isFile(plan) || !isFile(log)) return progress;
 

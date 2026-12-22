@@ -111,6 +111,7 @@ import path from 'node:path';
 import { stamp } from '../../../../lib/canonical.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
 import { isSuiteRule, projectRootOf, runPlace } from './state.mjs';
+import { DEFAULT_PLAN, planPathOf } from './plan-path.mjs';
 import { readPlan } from './plan-sync.mjs';
 import { projectProfile } from './project-profile.mjs';
 import { changedBetween, commitOf, findRepo, generatedPaths, hasObject, ownDirOf, shortstat, snapshot, untrackedPaths } from './git-tree.mjs';
@@ -142,16 +143,16 @@ export const FIX_RECHECK_LINES = 300;
 /** The reviewers' contract, relative to the plugin root. */
 const CONTRACT = 'skills/implementation-verifier/references/review-findings.md';
 
-const PLAN = 'implementation/implementation-plan.md';
 const TEST_RESULTS = `${VERIFICATION}/test-suite-results.md`;
 
 /**
  * The run documents a reviewer's prompt draws on, by the key the brief names
- * each, relative to the run directory. Only those present are listed.
+ * each, relative to the run directory. Only those present are listed; the plan
+ * is the one the run records (`plan-path.mjs`), this path where it records none.
  */
 const DOCUMENTS = {
   spec: 'implementation/spec.md',
-  plan: PLAN,
+  plan: DEFAULT_PLAN,
   work_log: 'implementation/work-log.md',
   requirements: 'analysis/requirements.md',
   clarifications: 'analysis/clarifications.md',
@@ -282,8 +283,8 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
       recheck = null;
     }
   }
-  brief.documents = documentsOf(runDir, state);
-  brief.plan = planOf(runDir, warnings, { standalone: doc === null });
+  brief.documents = documentsOf(runDir, state, planPathOf(doc));
+  brief.plan = planOf(runDir, planPathOf(doc), warnings, { standalone: doc === null });
   brief.tests = testsOf(doc, dir, number, recheck, warnings, { refreshing: false });
   brief.checks = checksOf(dir, number);
   brief.profile = profileOf(doc, projectRoot, warnings);
@@ -511,9 +512,9 @@ function recheckOf(dir, number, kind, ids, warnings, fixScope = []) {
 }
 
 /** `documents`: the run's documents that exist, by path, and in a run the state holding its decisions. */
-function documentsOf(runDir, state) {
+function documentsOf(runDir, state, plan) {
   const found = {};
-  for (const [key, file] of Object.entries(DOCUMENTS)) if (fs.existsSync(path.join(runDir, file))) found[key] = file;
+  for (const [key, file] of Object.entries({ ...DOCUMENTS, plan })) if (fs.existsSync(path.join(runDir, file))) found[key] = file;
   if (state !== null) found.state = path.basename(state);
   return found;
 }
@@ -522,14 +523,14 @@ function documentsOf(runDir, state) {
  * `plan`: how many task groups, and how many have every step settled. A
  * standalone brief has no run to miss the plan, so its absence is not warned.
  */
-function planOf(runDir, warnings, { standalone }) {
-  const text = readText(path.join(runDir, PLAN));
+function planOf(runDir, plan, warnings, { standalone }) {
+  const text = readText(path.join(runDir, plan));
   if (text === null) {
-    if (!standalone) warnings.push(`review-brief-plan: ${PLAN} is not in the run, so the brief carries no group counts`);
+    if (!standalone) warnings.push(`review-brief-plan: ${plan} is not in the run, so the brief carries no group counts`);
     return null;
   }
   const { groups } = readPlan(text);
-  return { path: PLAN, groups: groups.size, done: [...groups.values()].filter(Boolean).length };
+  return { path: plan, groups: groups.size, done: [...groups.values()].filter(Boolean).length };
 }
 
 /**

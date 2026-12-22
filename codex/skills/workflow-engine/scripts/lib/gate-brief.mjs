@@ -189,6 +189,8 @@ import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope
 import { briefOfRun } from './brief.mjs';
 import { CHECKPOINT_KIND, CHECKPOINT_VERSION, OPTION_EFFECTS, REQUEST_ALIASES, canonicalKeys } from './interface-shapes.mjs';
 import { declaredIdOf, effectiveCeiling, loadPolicy, triageFor } from './policy.mjs';
+import { planFileOf } from './plan-path.mjs';
+import { roleOf } from './step-role.mjs';
 import { HELD_APPROVAL, REVISION_CEILING, declaredQuestionIds, declaredReworkIds, frozenIds, gateHeldRevises, gateTriage, heldApprovalBlockers, heldApprovalLabel, heldApprovalOptions, isHeld, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
 
 /** The warning `workflow.mjs` records for a format this build does not know. */
@@ -522,7 +524,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         open: closing.risks.filter(item => riskOf(item)?.tag === 'open').length,
         choices: choices.length,
         defaulted: closing.decisions.filter(item => decisionOf(item)?.by === 'default').length,
-        plan: closing.entries.some(entry => !entry.skipped && byId.get(entry.id)?.uses === EXECUTOR_USES) ? planLeft(runDir) : null,
+        plan: closing.entries.some(entry => !entry.skipped && roleOf(byId.get(entry.id)) === 'implement') ? planLeft(planFileOf(doc, runDir)) : null,
         held: held.length,
         drift: Boolean(current.drift),
         closing: closing.id,
@@ -4016,25 +4018,16 @@ function picksUnrecorded(state, node, doc) {
     + `Run write-state --state=${shellPath(path.resolve(state))} --next with {} as the patch file's body, then do what it prints`);
 }
 
-/** The verifier the built-in workflows run their verification loop under. */
-const VERIFIER_USES = 'skill:implementation-verifier';
-
-/** The skill the built-in workflows run their implementation plan under. */
-const EXECUTOR_USES = 'skill:implementation-plan-executor';
-
-/** The plan the executor ticks, where every reader of the run finds it. */
-const PLAN_FILE = path.join('implementation', 'implementation-plan.md');
-
 /**
  * What the run's implementation plan leaves undone, `{open, skipped,
  * unreadable}`: its steps still unticked, its steps marked skipped, and
  * whether the plan could not be read, which a gate continued by itself reads
  * as not done.
  */
-function planLeft(runDir) {
+function planLeft(plan) {
   let text;
   try {
-    text = fs.readFileSync(path.join(runDir, PLAN_FILE), 'utf8');
+    text = fs.readFileSync(plan, 'utf8');
   } catch {
     return { open: 0, skipped: 0, unreadable: true };
   }
@@ -4047,7 +4040,7 @@ function planLeft(runDir) {
  * usual rules hold. Two cases withhold one, and the person chooses:
  *
  * - **The suite is unchecked.** The stretch holds a node that ran the
- *   verification loop — one using the verifier, or the node
+ *   verification loop — the step that verifies (`step-role.mjs`), or the node
  *   `verification_context` names — and the block does not record, for that
  *   node's current attempt, a `suite_run` saying the full test suite ran
  *   (`passed` or `failed`) or that the implementation phase's run stands
@@ -4068,7 +4061,7 @@ function withheldContinue(doc, recorded, byId, closing) {
   const skipped = new Set(closing.entries.filter(entry => entry.skipped).map(entry => entry.id));
   for (const id of ids) {
     if (skipped.has(id)) continue;
-    const verifies = byId.get(id)?.uses === VERIFIER_USES || context?.node === id;
+    const verifies = roleOf(byId.get(id)) === 'verify' || context?.node === id;
     if (!verifies) continue;
     const own = context !== null && context.node === id
       && (context.attempt === undefined || Number(context.attempt) === attemptOf(recorded?.[id]));

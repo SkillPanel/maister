@@ -259,7 +259,7 @@ validate. Then run **check** on the built-in's name, which picks the overlay up,
        the heading to the node id, or delete the section.
    - **Code changes** — the validator judges `changes_code` only as true or false. When
      `locate --name`'s `changes_code` is false, read the folded graph: a node that runs
-     `skill:implementation-plan-executor`, a `workflow:` child whose own `locate` says true, or a
+     `skill:implementation-plan-executor` or declares `role: implement`, a `workflow:` child whose own `locate` says true, or a
      section telling a step to edit the project's code means the workflow says less than it does.
      Fix: add `changes_code: true`, in the overlay when the overlay brought that work in. A true
      with nothing like that in the graph is the author's call; mention it and leave it.
