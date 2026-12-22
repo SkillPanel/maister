@@ -149,6 +149,11 @@ never refusals — the write lands and the exit code does not move:
   person would choose between bare names. Write it in the document and send `risks` again.
 - **`choice-already-picked`** — an answer taken from a change's note was left out: the person picked an
   answer to that choice beside the change, and the pick stands. Nothing to do.
+- **`answer-not-the-persons:<node>`** — an answer sent as a person's proves no person gave it, so it is
+  recorded as the run's own, or the host's. The line says what is missing or differs. For a choice
+  settled in a change's note it prints the record to send, which then counts as the person's. For
+  any other question, ask it, or send what the run settled as `by: run` with its `rationale`. An
+  item the step already holds so is not warned of again.
 - **`change-reply-missing`** and the other `change-reply-*` — the step a person's change sent back left
   a line without a reply, or sent one the writer left out or cut. The line names what is wrong: send
   `change_replies` again for those lines (`references/node-summaries.md` § *Replies to a change*).

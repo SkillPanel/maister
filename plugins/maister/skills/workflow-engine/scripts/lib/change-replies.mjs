@@ -14,7 +14,7 @@
 
 import { downstreamOf } from './graph.mjs';
 import { CHANGE_REASON_MAX, CHANGE_RESULTS, NOTE_LIMITS } from './interface-shapes.mjs';
-import { clipWords, gateAnswer, noteLines, oneLine } from './items.mjs';
+import { choiceName, clipWords, decisionOf, gateAnswer, noteLines, oneLine } from './items.mjs';
 import { knownChoices, knownName, picksAt, runChoices } from './open-choices.mjs';
 import { HELD_APPROVAL } from './question-triage.mjs';
 import { openRevision } from './revise.mjs';
@@ -57,6 +57,50 @@ export function sameAnswer(revise, pick) {
     && ['at', 'via', 'answered_by'].every(key => revise[key] === pick?.[key]);
 }
 
+/** What an answer taken from a change's note must share with the revise that carries it. */
+const REVISE_KEYS = ['answered_by', 'on_behalf_of', 'at'];
+
+/** Words as they are looked for in a note: lower case, with one space between and around them. */
+const plainWords = text => ` ${oneLine(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+
+/** Whether the words of `answer` stand in `note`, whole and in that order, so "No" is not read out of "not now". */
+function saidIn(note, answer) {
+  return plainWords(answer).trim() !== '' && plainWords(note).includes(plainWords(answer));
+}
+
+/**
+ * `item`, a decision sent on `node`, held against the change that sends `node`
+ * back: null when no change does, or the item names no choice the run knows by
+ * its `question_id`, its `choice` or its question's words. Else
+ * `{change, revise, name, missing, wrong, said}`: `name` the choice; `missing`
+ * the keys the item lacks for the revise to prove it, `wrong` those it carries
+ * with another value, each `{key, sent, wanted}`; `said` whether the answer's
+ * words stand in the note.
+ */
+function noteCheck(doc, node, item) {
+  if (!isPlainObject(item) || Object.hasOwn(item, 'option')) return null;
+  const change = changeAskedOf(doc, node);
+  if (change === null) return null;
+  const known = knownChoices(doc);
+  const byId = [item.question_id ?? item.choice].find(id => typeof id === 'string' && known.has(id));
+  const question = decisionOf(item)?.question;
+  const name = byId === undefined ? known.get(choiceName(question)) : knownName(known, { choice: byId, question });
+  if (name === undefined) return null;
+  const revise = gateAnswer(doc.node_summaries[change.gate].decisions);
+  const missing = [];
+  const wrong = [];
+  const hold = (key, sent, wanted) => {
+    if ((sent ?? null) === (wanted ?? null)) return;
+    if ((sent ?? null) === null) missing.push(key);
+    else wrong.push({ key, sent, wanted: wanted ?? null });
+  };
+  if (byId === undefined) hold('question_id', item.question_id, name);
+  const attempt = doc.workflow.nodes[node].attempt ?? 1;
+  hold('attempt', item.attempt ?? (attempt === 1 ? 1 : null), attempt);
+  for (const key of REVISE_KEYS) hold(key, item[key], revise[key]);
+  return { change, revise, name, missing, wrong, said: saidIn(change.note, item.answer) };
+}
+
 /**
  * How the writer takes `item`, a decision sent on `node`, as an answer the
  * person gave in the note of the change that sends `node` back: `'note'` when
@@ -64,25 +108,53 @@ export function sameAnswer(revise, pick) {
  * so it would be a second record, or null for any other item.
  *
  * It is one only with everything the revise proves: a choice the run knows as
- * its `question_id`, no `option`, the step's current attempt, the person, the
- * relayed person and the time of that revise, and an answer whose words stand,
- * whole and in that order, in the note. The revise was held to a person's answer when it was recorded,
- * so such an item needs no proof of its own.
+ * its `question_id`, or as its `choice` when it has none, no `option`, the
+ * step's current attempt, the person, the relayed person and the time of that
+ * revise, and an answer whose words stand in the note (`saidIn`). The revise
+ * was held to a person's answer when it was recorded, so such an item needs no
+ * proof of its own.
  */
 export function noteAnswer(doc, node, item) {
-  if (!isPlainObject(item) || item.by !== 'operator' || typeof item.question_id !== 'string' || Object.hasOwn(item, 'option')) return null;
-  const change = changeAskedOf(doc, node);
-  if (change === null || (item.attempt ?? 1) !== (doc.workflow.nodes[node].attempt ?? 1)) return null;
-  const known = knownChoices(doc);
-  if (!known.has(item.question_id)) return null;
-  const revise = gateAnswer(doc.node_summaries[change.gate].decisions);
-  if (!['answered_by', 'on_behalf_of', 'at'].every(key => (item[key] ?? null) === (revise[key] ?? null))) return null;
-  const name = knownName(known, { choice: item.question_id, question: item.question });
-  if (picksAt(doc, change.gate).some(pick => pick.choice === name && sameAnswer(revise, pick))) return 'picked';
-  // Whole words, so an answer "No" is not read out of a note that says "not now".
-  const words = text => ` ${oneLine(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
-  return words(item.answer).trim() !== '' && words(change.note).includes(words(item.answer)) ? 'note' : null;
+  if (!isPlainObject(item) || item.by !== 'operator') return null;
+  const check = noteCheck(doc, node, item);
+  if (check === null || check.missing.length || check.wrong.length) return null;
+  if (picksAt(doc, check.change.gate).some(pick => pick.choice === check.name && sameAnswer(check.revise, pick))) return 'picked';
+  return check.said ? 'note' : null;
 }
+
+/** `decisions` of `node` with a choice named in `choice` alone, on an item `noteAnswer` takes, named in `question_id` as every reader looks for it. */
+export function withQuestionIds(doc, node, decisions) {
+  return decisions.map(item => {
+    if (!isPlainObject(item) || typeof item.choice !== 'string' || (item.question_id ?? null) !== null || noteAnswer(doc, node, item) === null) return item;
+    const { choice, question_id: _none, ...rest } = item;
+    return { ...rest, question_id: choice };
+  });
+}
+
+/**
+ * The warning for `item`, sent on `node` as a person's answer and recorded as
+ * `owner`'s own: which question, what kept it from counting as the person's,
+ * and what to do. `why` says that where no change's note could hold the answer.
+ */
+export function notThePersons(doc, node, item, { owner, why }) {
+  const read = decisionOf(item);
+  const id = typeof item.question_id === 'string' && item.question_id !== '' ? item.question_id : null;
+  const about = oneLine(read?.question) !== '' ? `"${clipWords(oneLine(read.question), QUOTED)}"` : id ?? 'a question it does not name';
+  const head = `answer-not-the-persons:${node} — the answer "${clipWords(oneLine(item.answer) || (read?.decision ?? ''), QUOTED)}" to ${about} was sent as a person's and is recorded as ${owner}`;
+  const check = noteCheck(doc, node, item);
+  const choice = check === null ? undefined : runChoices(doc).find(each => each.choice === check.name || each.names.includes(check.name));
+  if (choice === undefined || choice.state === 'answered') return `${head}: ${why}`;
+  const faults = [
+    ...(check.missing.length ? [`it carries no ${check.missing.join(', no ')}`] : []),
+    ...check.wrong.map(({ key, sent, wanted }) => `its ${key} is ${JSON.stringify(sent)}, not ${wanted === null ? 'left out, as the change has none' : JSON.stringify(wanted)}`),
+    ...(check.said ? [] : ['its words do not stand in the note of the change']),
+  ];
+  return `${head}: ${faults.join('; ')}. The choice stays open. When the note names the answer, send it again as `
+    + `${JSON.stringify(noteRecord(doc, node, choice, check.said ? oneLine(item.answer) : ANSWER_BLANK))}${check.said ? '' : `, ${ANSWER_BLANK} being the note's own words`}; otherwise leave it open`;
+}
+
+/** The longest question or answer a warning quotes, in characters. */
+const QUOTED = 160;
 
 /**
  * `decisions` of `node` without what `noteAnswer` reads as a second record of

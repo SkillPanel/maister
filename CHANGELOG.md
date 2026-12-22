@@ -33,6 +33,10 @@ in flight.
   the record ready to send for each choice still open, with your name and the time you sent the change,
   and fills in only your words. A choice recorded so is not asked again; one the note does not name
   stays open. In Copilot's terminal such an answer no longer reads as the host's own pick.
+- **An answer is never taken off you without a word.** When a step sends an answer as yours and nothing
+  shows you gave it, the run still records it as its own, or as the host's, and now prints a warning:
+  which question, on which step, and what is missing. For a choice settled in a change's note the warning
+  holds the corrected record.
 - **After you ask for a change, the run no longer names the next step.** The write that records your
   answer says that the change comes first.
 - **Product design's first checkpoint asks only whether this is the right problem.** It offers "Yes,

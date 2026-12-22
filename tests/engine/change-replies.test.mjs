@@ -375,3 +375,76 @@ test('with no choice open the brief hands over no record, and a step the change 
   }
   assert.doesNotMatch(call(['prior-context', `--state=${plain.state}`]).stdout, /open choice above/);
 });
+
+/** The three ways a session sent the answer half-filled. */
+const HALF_FILLED = {
+  'the choice under `choice`, and nobody named': { choice: NAME },
+  'its question_id alone': { question_id: NAME },
+  'its question_id and attempt': { question_id: NAME, attempt: 2 },
+};
+const turnedOf = result => warnings(result).filter(line => line.startsWith('answer-not-the-persons:'));
+const lastOf = run => readState(run).node_summaries.draft.decisions.at(-1);
+
+test('a half-filled answer from the note is never credited away in silence: the warning hands over the record, and that one counts', t => {
+  for (const [what, keys] of Object.entries(HALF_FILLED)) {
+    for (const [host, driver, owner] of [['claude', 'cockpit', 'the run\'s own'], ['copilot', 'cockpit', 'the run\'s own'], ['copilot', null, 'the host\'s own pick']]) {
+      const at = `${what}, ${host}, ${driver ?? 'terminal'}`;
+      const { run, record, close } = choiceInNote(t, { host, driver });
+      const sent = { decision: `${QUESTION} No`, by: 'operator', question: QUESTION, answer: 'No', ...keys };
+      const first = turnedOf(close([sent]));
+      assert.equal(first.length, 1, at);
+      assert.ok(first[0].startsWith(`answer-not-the-persons:draft — the answer "No" to "${QUESTION}" was sent as a person's and is recorded as ${owner}: it carries no `), first[0]);
+      for (const key of ['attempt', 'answered_by', 'at', ...(record.on_behalf_of ? ['on_behalf_of'] : [])]) {
+        assert.equal(first[0].includes(`no ${key}`), !Object.hasOwn(sent, key), `${at}: ${key}: ${first[0]}`);
+      }
+      assert.equal(lastOf(run).by, 'run', at);
+      assert.deepEqual(statesOf(run)[0], ['unanswered', undefined], at);
+
+      // The held item sent again is no second warning.
+      assert.deepEqual(turnedOf(close([sent])), [], at);
+
+      const corrected = JSON.parse(first[0].slice(first[0].indexOf('{'), first[0].lastIndexOf('}') + 1));
+      const { decision: _decision, ...whole } = record;
+      assert.deepEqual(corrected, { ...whole, answer: 'No' }, at);
+      assert.deepEqual(turnedOf(close([corrected])), [], at);
+      assert.deepEqual([lastOf(run).by, lastOf(run).answered_by], ['operator', record.answered_by], at);
+      assert.deepEqual(statesOf(run)[0], ['answered', 'No'], at);
+    }
+  }
+});
+
+test('in a terminal that reports nobody a half-filled answer is the person\'s in session, and nothing is warned of', t => {
+  for (const keys of Object.values(HALF_FILLED)) {
+    const { run, close } = choiceInNote(t);
+    assert.deepEqual(turnedOf(close([{ by: 'operator', question: QUESTION, answer: 'No', ...keys }])), []);
+    assert.deepEqual(statesOf(run)[0], ['answered', 'No']);
+  }
+});
+
+test('a choice named under `choice` is taken for its question_id only when all the rest proves the answer', t => {
+  for (const [host, driver] of [['copilot', null], ['claude', 'cockpit']]) {
+    const { run, record, close } = choiceInNote(t, { host, driver });
+    const { question_id: name, ...rest } = record;
+    assert.deepEqual(turnedOf(close([{ ...rest, choice: name }])), []);
+    assert.deepEqual(lastOf(run), record);
+  }
+  const { run, record, close } = choiceInNote(t, { host: 'copilot' });
+  const { question_id: name, ...rest } = record;
+  const [warning] = turnedOf(close([{ ...rest, choice: name, at: '2026-01-05T10:00:00Z' }]));
+  assert.match(warning, /its at is "2026-01-05T10:00:00Z", not "/);
+  assert.deepEqual([lastOf(run).choice, lastOf(run).question_id], [name, undefined]);
+});
+
+test('words the note does not say hand back a record to fill in, and an answer that is no choice says what to do instead', t => {
+  const { record, close } = choiceInNote(t, { host: 'copilot' });
+  const [warning] = turnedOf(close([{ ...record, answer: 'Yes, always' }]));
+  assert.match(warning, /: its words do not stand in the note of the change\. The choice stays open\. .*"answer":"<answer>"/);
+
+  const driven = choiceInNote(t, { driver: 'cockpit' });
+  const other = { by: 'operator', question_id: 'tone', question: 'Which tone?', answer: 'Plain' };
+  const [plain, ...none] = turnedOf(driven.close([other]));
+  assert.deepEqual(none, []);
+  assert.match(plain, /^answer-not-the-persons:draft — the answer "Plain" to "Which tone\?" was sent as a person's and is recorded as the run's own: it names nobody who gave it/);
+  assert.deepEqual(turnedOf(driven.close([other])), []);
+  assert.equal(turnedOf(driven.close([{ ...other, answer: 'Warm' }])).length, 1, 'another answer is another item');
+});
