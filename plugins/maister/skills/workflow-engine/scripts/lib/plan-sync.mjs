@@ -38,8 +38,8 @@ import path from 'node:path';
 import { commit } from '../../../../lib/canonical.mjs';
 // The group rule is the dashboard's: a `### Task Group <id>:` section is done when
 // it holds a checkbox and none of them is the empty one.
-import { CHECKBOX, SECTION_HEADING } from './dashboard.mjs';
-import { GROUP_HEADING, duplicateGroups, duplicateMessage, groupAlternation } from './group-id.mjs';
+import { CHECKBOX } from './dashboard.mjs';
+import { GROUP_HEADING, duplicateGroups, duplicateMessage, groupAlternation, sectionBoundaries } from './group-id.mjs';
 import { isPlainObject, parse as parseState } from './state-read.mjs';
 import { htmlOutput } from './state.mjs';
 import { owedPageOf, pageText } from './pages.mjs';
@@ -120,14 +120,14 @@ export function syncPlan({ plan, state = null }) {
 /**
  * Each group's and each step's done-ness, in document order.
  *
- * A group section runs from its heading to the next `### ` heading, the same
- * boundary the dashboard's progress count uses. A step is done when its mark is
+ * A group section ends where the dashboard's progress count ends it
+ * (`sectionBoundaries`). A step is done when its mark is
  * not the empty one — `[x]` and a justified `[~]` skip both settle it.
  * `duplicates` are the heading ids that name one group twice (`duplicateGroups`);
  * `group` is the pattern of this plan's ids, for the step labels.
  */
 export function readPlan(text) {
-  const boundaries = [...text.matchAll(SECTION_HEADING)].map(match => match.index);
+  const boundaries = sectionBoundaries(text);
   const headings = [...text.matchAll(GROUP_HEADING)];
   const ids = headings.map(heading => heading[1]);
   const group = groupAlternation(ids);

@@ -434,6 +434,10 @@ in flight.
   own that merges review findings but declares no `role: verify` lost them without a word. The merge
   now prints every warning of the state write it makes: this one, and a dashboard file that could not
   be written.
+- **A checklist at the end of a plan no longer counts as steps of its last group.** A group now ends
+  at the next `## ` heading as well as the next `### ` one, so the boxes of a closing section, such as
+  a standards checklist, no longer keep the last group unfinished, are not ticked with it, and do not
+  stop a checkpoint from continuing by itself. A `## ` line inside a code block ends nothing.
 
 ### Breaking changes
 

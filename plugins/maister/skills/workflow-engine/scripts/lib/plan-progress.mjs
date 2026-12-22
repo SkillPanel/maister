@@ -58,9 +58,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { CHECKBOX, SECTION_HEADING, WAVE_START } from './dashboard.mjs';
+import { CHECKBOX, WAVE_START } from './dashboard.mjs';
 import {
-  GROUP_HEADING, GROUP_ID_PATTERN, duplicateGroups, duplicateMessage, groupIdsIn, groupKey, groupSlug, groupValue,
+  GROUP_HEADING, GROUP_ID_PATTERN, duplicateGroups, duplicateMessage, groupIdsIn, groupKey, groupSlug, groupValue, sectionBoundaries,
 } from './group-id.mjs';
 import { syncPlan } from './plan-sync.mjs';
 import { readApplied } from './standards-applied.mjs';
@@ -307,7 +307,7 @@ function readBoth(verb, at) {
  * none empty. `ids` are the headings' ids as written, in plan order.
  */
 function sectionsOf(text) {
-  const boundaries = [...text.matchAll(SECTION_HEADING)].map(match => match.index);
+  const boundaries = sectionBoundaries(text);
   const sections = new Map();
   const ids = [];
   for (const heading of text.matchAll(GROUP_HEADING)) {
