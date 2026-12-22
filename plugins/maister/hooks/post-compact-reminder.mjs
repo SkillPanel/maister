@@ -13,10 +13,12 @@
  * conventions whole again, and `<session_id>.sections` beside it, which
  * `resume-check` keeps, so the first check after the compaction prints the
  * section a waiting gate's resume reads whole again. The engine keeps them
- * under the folder its calls run from, so they are removed under the session's
- * start folder (CLAUDE_PROJECT_DIR) and under the payload's `cwd` both, whether
- * or not either holds `.maister/tasks`: a session started at a workspace root
- * drives a run in a checkout below it, and its markers sit where it started.
+ * under the nearest folder that holds a `.maister`, at or above the one its
+ * calls run from (`sessionFolder` there), so they are removed by that rule from
+ * the session's start folder (CLAUDE_PROJECT_DIR) and from the payload's `cwd`
+ * both, whether or not either holds `.maister/tasks`: a session started at a
+ * workspace root drives a run in a checkout below it, and its markers sit where
+ * it started. The run pointer beside them stays: the session still drives its run.
  * A payload with no usable session id, or a marker that cannot be removed,
  * changes nothing else: the reminder still prints.
  *
@@ -47,7 +49,8 @@ const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const payload = readPayload();
 const project = projectDir(payload);
 for (const folder of new Set([project, typeof payload.cwd === 'string' ? payload.cwd : ''])) {
-  if (folder) forgetShown(folder, payload.session_id);
+  const kept = folder ? sessionFolder(folder) : null;
+  if (kept !== null) forgetShown(kept, payload.session_id);
 }
 if (project && isDirectory(path.join(project, '.maister', 'tasks'))) {
   process.stdout.write(`${JSON.stringify({
@@ -73,12 +76,20 @@ function projectDir(payload) {
   return typeof payload.cwd === 'string' ? payload.cwd : '';
 }
 
+/** The nearest folder that holds a `.maister` directory, `from` itself or one above it; null when none does. */
+function sessionFolder(from) {
+  for (let dir = path.resolve(from); ; dir = path.dirname(dir)) {
+    if (isDirectory(path.join(dir, '.maister'))) return dir;
+    if (path.dirname(dir) === dir) return null;
+  }
+}
+
 /** Remove the session's conventions and sections markers; absent, unnamed or unremovable changes nothing. */
-function forgetShown(project, session) {
+function forgetShown(folder, session) {
   if (typeof session !== 'string' || !SESSION_ID.test(session)) return;
   for (const suffix of ['.conventions', '.sections']) {
     try {
-      fs.rmSync(path.join(project, '.maister', 'display', 'sessions', `${session}${suffix}`), { force: true });
+      fs.rmSync(path.join(folder, '.maister', 'display', 'sessions', `${session}${suffix}`), { force: true });
     } catch {
       // Fail open: the reminder is what this hook is for.
     }

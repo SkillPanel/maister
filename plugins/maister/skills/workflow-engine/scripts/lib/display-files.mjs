@@ -40,7 +40,7 @@
  *   its title, whether it is a gate, and the stamp of the print, moved on by
  *   every brief. A brief that starts no node writes no state, so this is the
  *   one proof a reader has that the call printed a brief.
- * - `<project>/.maister/display/sessions/<session id>.json`, from every state
+ * - `<session folder>/.maister/display/sessions/<session id>.json`, from every state
  *   write and every accepted resume check: the run this session wrote or resumed
  *   last, so a run resumed in a new session draws before its next write. A reader
  *   knows its own session and nothing else, so this is how it finds the run. It is
@@ -67,14 +67,19 @@
  *   context lost it with no compaction. The other hosts keep none, so every
  *   check there prints the section whole.
  *
- * The two markers sit under the session's folder (`sessionFolder`), the one its
- * engine calls run from, not beside the pointer under the run's checkout: the
- * post-compaction hook that removes them knows the session's folder and not the
- * run, and a session started at a workspace root or outside a worktree drives a
- * run whose checkout is another folder. A marker left where the hook never
- * looks would outlive the compaction it is meant to end. A session folder that
- * holds no `.maister` keeps neither, so nothing is created in a folder that is
- * not a project, and every brief and check there prints whole.
+ * The pointer and the two markers sit under the session folder by one rule
+ * (`sessionFolder`): the nearest folder that holds a `.maister`, at or above
+ * the one the session's engine calls run from, whatever checkout the run is in.
+ * What reads them knows the session and not the run: the hooks module that
+ * draws from the pointer, and the post-compaction hook that removes the
+ * markers. A session started at a workspace root or outside a worktree drives
+ * a run whose checkout is another folder, so a pointer kept there would never
+ * be drawn, and a marker would outlive the compaction it is meant to end. Both
+ * hooks take the same rule from the folder the session started in and from the
+ * one it is in now; a change to it here is made in `hooks/display.mjs` and
+ * `hooks/post-compact-reminder.mjs` too. With no `.maister` at or above the
+ * session none of the three is kept, so nothing is created in a folder that is
+ * not a project: nothing is drawn, and every brief and check prints whole.
  *
  * Every write here is a projection of something that already landed, so a
  * failure is a warning and never a refusal, on the dashboard's terms: the state
@@ -106,7 +111,7 @@ export const BANNER = 'banner.json';
 export const NEXT = 'next.json';
 export const BRIEF = 'brief.json';
 
-/** Where a session's run pointer lives, under the project root. */
+/** Where a session's run pointer and markers live, under the session's folder (`sessionFolder`). */
 export const SESSIONS_DIR = path.join('.maister', 'display', 'sessions');
 
 /** The shape a session id must have to name a file. */
@@ -239,7 +244,7 @@ export function checkpointOf(doc, titles) {
  * one-second clock `now`: the status's `updated` is what tells a reader a call
  * moved the run, and two writes a second apart must never read as one.
  */
-export function publishRun({ runDir, root, doc, now, titles, dashboard, artifacts = [], progress = {}, verifier = null, executor = null, banner = null, session = hostOwnSession() }) {
+export function publishRun({ runDir, doc, now, titles, dashboard, artifacts = [], progress = {}, verifier = null, executor = null, banner = null, session = hostOwnSession() }) {
   const warnings = [];
   const dir = path.join(runDir, DISPLAY_DIR);
   const at = displayStamp(dir, now);
@@ -251,7 +256,7 @@ export function publishRun({ runDir, root, doc, now, titles, dashboard, artifact
     const { lines, ...card } = banner;
     attempt(warnings, `${DISPLAY_DIR}/${BANNER}`, () => publish(dir, BANNER, { version: VERSION, frozen: at, lines, ...card }));
   }
-  warnings.push(...publishPointer({ runDir, root, now: at, session }));
+  warnings.push(...publishPointer({ runDir, now: at, session }));
   return warnings;
 }
 
@@ -270,13 +275,14 @@ export function displayStamp(dir, now = null, { file = STATUS, field = 'updated'
 }
 
 /**
- * Point the session at the run it is driving: `root` the checkout whose
- * `.maister/` holds the pointer. Nothing is written without a session id that
- * can name a file. Returns the warnings, as `publishRun` does.
+ * Point the session at the run it is driving, whatever checkout the run is in:
+ * `root` is the session's folder, whose `.maister/` holds the pointer. Nothing
+ * is written without one, or without a session id that can name a file.
+ * Returns the warnings, as `publishRun` does.
  */
-export function publishPointer({ runDir, root, now, session = hostOwnSession() }) {
+export function publishPointer({ runDir, now, root = sessionFolder(), session = hostOwnSession() }) {
   const warnings = [];
-  if (typeof session !== 'string' || !SESSION_ID.test(session)) return warnings;
+  if (root === null || typeof session !== 'string' || !SESSION_ID.test(session)) return warnings;
   const file = `${session}.json`;
   attempt(warnings, path.join(SESSIONS_DIR, file).split(path.sep).join('/'),
     () => publish(path.join(root, SESSIONS_DIR), file, { version: VERSION, run_dir: runDir, updated: now }, path.dirname(path.join(root, SESSIONS_DIR))));
@@ -287,25 +293,33 @@ export function publishPointer({ runDir, root, now, session = hostOwnSession() }
 export const CONVENTIONS_SHOWN = '.conventions';
 
 /**
- * The folder a session's markers sit under: the one its engine calls run from,
- * the project root the session works in, which its post-compaction hook clears.
+ * The folder a session's pointer and markers sit under: the nearest one that
+ * holds a `.maister` directory, `from` itself or a folder above it; null when
+ * none does. `from` is the folder the session's engine calls run from.
  */
-export function sessionFolder() {
-  return process.cwd();
+export function sessionFolder(from = process.cwd()) {
+  for (let dir = path.resolve(from); ; dir = path.dirname(dir)) {
+    if (holdsMaister(dir)) return dir;
+    if (path.dirname(dir) === dir) return null;
+  }
+}
+
+/** Whether `dir` holds a `.maister` directory. */
+function holdsMaister(dir) {
+  try {
+    return fs.statSync(path.join(dir, '.maister')).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 /**
  * Whether a marker is kept under `root`: on Claude Code, whose post-compaction
- * hook clears it, and only where `root` holds a `.maister` directory. `host` is
- * this copy's stamp unless a caller names another.
+ * hook clears it, and only where the session has a folder to keep it in
+ * (`sessionFolder`). `host` is this copy's stamp unless a caller names another.
  */
 function keepsMarker(host, root) {
-  if (host !== 'claude') return false;
-  try {
-    return fs.statSync(path.join(root, '.maister')).isDirectory();
-  } catch {
-    return false;
-  }
+  return host === 'claude' && root !== null;
 }
 
 /**

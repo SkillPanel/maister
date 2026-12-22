@@ -203,6 +203,11 @@ in flight.
 - **Finding ids have a stated length limit.** The spec auditor and the verifier keep each finding's
   id within the characters its question id leaves, and a list with an id too long is refused naming
   the id, its length and the limit.
+- **The terminal display draws a run that lives in another folder.** On Claude Code the start card,
+  the band and the checkpoint panel now appear when the run is in another worktree or repository than
+  the session, and when the session started in a subfolder. The session's display files are kept under
+  the nearest folder that holds a `.maister`, at or above the session's own; with none there, nothing
+  is drawn, as before.
 - **A session reads the rules for resuming a waiting gate once.** On Claude Code `resume-check`
   prints that section whole the first time a session asks while a gate is pending, and one line
   pointing at that print after, in place of some 14,000 characters on every call. A session that

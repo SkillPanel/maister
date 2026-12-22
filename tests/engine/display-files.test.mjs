@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -377,6 +378,80 @@ test('display: two sessions driving two runs in one project never share a pointe
   writeAs(first, 'session-b', { nodes: { analysis: { status: 'completed' } } });
   assert.equal(pointer(first, 'session-b').run_dir, first.dir);
   assert.equal(pointer(first, 'session-a').run_dir, second.dir);
+});
+
+/** A folder apart from the run's checkout, holding a `.maister` unless `bare`. */
+function sessionFolder(t, { bare = false } = {}) {
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'maister session ')));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  if (!bare) fs.mkdirSync(path.join(folder, '.maister'));
+  return folder;
+}
+
+test('display: a session in another folder than the run\'s checkout is pointed at the run from its own folder, at the freeze and after', t => {
+  const run = scratch(t);
+  const folder = sessionFolder(t);
+  const env = { CLAUDE_CODE_SESSION_ID: 'session-a' };
+  for (const patch of [freezePatch().patch, { nodes: { analysis: { status: 'completed' } } }]) {
+    const result = verb(['write-state', `--state=${run.state}`], patch, env, folder);
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    const own = pointer({ root: folder }, 'session-a');
+    assert.equal(own.run_dir, run.dir);
+    assert.equal(own.updated, display(run, 'status.json').updated);
+  }
+  assert.equal(pointer(run, 'session-a'), null, 'none under the run\'s checkout');
+  assert.equal(fs.readFileSync(path.join(folder, '.maister/display/.gitignore'), 'utf8'), '*\n');
+});
+
+test('display: a session in a subfolder keeps its pointer at the nearest folder above that holds a .maister', t => {
+  const run = scratch(t);
+  const deep = path.join(run.root, 'packages/store');
+  fs.mkdirSync(deep, { recursive: true });
+  const result = verb(['write-state', `--state=${run.state}`], freezePatch().patch, { CLAUDE_CODE_SESSION_ID: 'session-a' }, deep);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(pointer(run, 'session-a').run_dir, run.dir);
+  assert.deepEqual(fs.readdirSync(deep), [], 'nothing written in the subfolder');
+
+  // A nearer .maister wins over one further up.
+  fs.mkdirSync(path.join(run.root, 'packages/.maister'));
+  verb(['write-state', `--state=${run.state}`], { nodes: { analysis: { status: 'completed' } } }, { CLAUDE_CODE_SESSION_ID: 'session-b' }, deep);
+  assert.equal(pointer({ root: path.join(run.root, 'packages') }, 'session-b').run_dir, run.dir);
+  assert.equal(pointer(run, 'session-b'), null);
+});
+
+test('display: a pointer kept in a subfolder or in a repository nested in the workspace has its .gitignore beside it, so git never shows it', t => {
+  const run = scratch(t);
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
+  git(run.root, 'init', '-q');
+  const member = path.join(run.root, 'members/api');
+  fs.mkdirSync(path.join(member, '.maister'), { recursive: true });
+  git(member, 'init', '-q');
+  const folder = path.join(run.root, 'packages');
+  fs.mkdirSync(path.join(folder, '.maister'), { recursive: true });
+  writeAs(run, 'session-root', freezePatch().patch);
+
+  for (const [root, session] of [[member, 'session-member'], [folder, 'session-folder']]) {
+    const from = path.join(root, 'src');
+    fs.mkdirSync(from);
+    const result = verb(['write-state', `--state=${run.state}`], { task: { title: session } }, { CLAUDE_CODE_SESSION_ID: session }, from);
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(pointer({ root }, session).run_dir, run.dir, 'the nearest .maister, not the workspace root\'s');
+    assert.equal(pointer(run, session), null);
+    assert.equal(fs.readFileSync(path.join(root, '.maister/display/.gitignore'), 'utf8'), '*\n');
+    assert.doesNotMatch(git(root, 'status', '--porcelain', '--untracked-files=all', '--', '.'), /display/);
+  }
+});
+
+test('display: a session with no .maister at or above its folder keeps no pointer, creates nothing there and warns of nothing', t => {
+  const run = scratch(t);
+  const folder = sessionFolder(t, { bare: true });
+  const result = verb(['write-state', `--state=${run.state}`], freezePatch().patch, { CLAUDE_CODE_SESSION_ID: 'session-a' }, folder);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  assert.deepEqual(fs.readdirSync(folder), []);
+  assert.equal(pointer(run, 'session-a'), null);
+  assert.ok(display(run, 'status.json').updated, 'the run\'s own files are written all the same');
 });
 
 test('display: no session id, or one that cannot name a file, writes no pointer and warns of nothing', t => {

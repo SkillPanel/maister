@@ -666,7 +666,8 @@ test('resume-check gate: a session started in another folder than the run\'s che
   assert.ok(afterJson(resumed(run, 'session-one', { cwd: folder }).stdout).startsWith(`${RESUME_HEADING}\n`), 'the first check prints the section whole');
   assert.ok(fs.existsSync(marker), 'the marker sits under the session\'s folder');
   assert.ok(!fs.existsSync(sectionMarker(run, 'session-one')), 'and not under the run\'s checkout');
-  assert.ok(fs.existsSync(path.join(run.root, '.maister/display/sessions/session-one.json')), 'the pointer stays under the run\'s checkout');
+  assert.ok(fs.existsSync(path.join(folder, '.maister/display/sessions/session-one.json')), 'the pointer sits beside it');
+  assert.ok(!fs.existsSync(path.join(run.root, '.maister/display')), 'and none under the run\'s checkout');
   assert.equal(afterJson(resumed(run, 'session-one', { cwd: folder }).stdout), `${pointerTo(ENGINE)}\n`, 'the next check points at that print');
 
   // The hook knows the session's start folder and not the run; its payload's cwd is the run's checkout here.
@@ -677,6 +678,21 @@ test('resume-check gate: a session started in another folder than the run\'s che
 
   assert.ok(afterJson(resumed(run, 'session-one', { cwd: folder }).stdout).startsWith(`${RESUME_HEADING}\n`), 'the first check after the compaction prints the section whole');
   assert.equal(afterJson(resumed(run, 'session-one', { cwd: folder }).stdout), `${pointerTo(ENGINE)}\n`);
+});
+
+test('resume-check gate: a session started in a subfolder keeps its marker at the nearest .maister above, and a compaction there clears it', t => {
+  const run = suspended(scratch(t));
+  const deep = path.join(run.root, 'packages/store');
+  fs.mkdirSync(deep, { recursive: true });
+  const marker = sectionMarker(run, 'session-one');
+  assert.ok(afterJson(resumed(run, 'session-one', { cwd: deep }).stdout).startsWith(`${RESUME_HEADING}\n`));
+  assert.ok(fs.existsSync(marker));
+  assert.equal(afterJson(resumed(run, 'session-one', { cwd: deep }).stdout), `${pointerTo(ENGINE)}\n`);
+  const compacted = runScript(POST_COMPACT, [], { source: 'compact', session_id: 'session-one', cwd: deep }, { CLAUDE_PROJECT_DIR: deep });
+  assert.equal(compacted.code, 0, compacted.stderr);
+  assert.ok(!fs.existsSync(marker), 'the hook removed it');
+  assert.ok(fs.existsSync(path.join(run.root, '.maister/display/sessions/session-one.json')), 'the pointer outlives a compaction');
+  assert.ok(afterJson(resumed(run, 'session-one', { cwd: deep }).stdout).startsWith(`${RESUME_HEADING}\n`));
 });
 
 test('resume-check gate: a session folder with no .maister keeps no marker, so every check prints the section whole and nothing is created there', t => {

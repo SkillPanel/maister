@@ -1224,7 +1224,6 @@ function display(state, text, now, banner) {
     const definition = definitionOf(doc, runDir);
     return publishRun({
       runDir,
-      root: projectRootOf(runDir),
       doc,
       now,
       titles: displayOfRun(doc, runDir).titles,
