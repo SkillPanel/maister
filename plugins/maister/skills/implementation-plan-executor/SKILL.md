@@ -54,8 +54,8 @@ or `inline`:
     If a host starts it in the background anyway, wait for its completion notice — never run
     `runner-step` while it still runs, and never end the turn there;
   - the prompt: `task_path`, `state`, `node`, `plugin_root` (the absolute path above),
-    `resume` exactly as `runner-step` printed it, and, only when it printed one, `plan_path`
-    (its `plan`).
+    `resume` exactly as `runner-step` printed it, and, each only when it printed one, `plan_path`
+    (its `plan`) and `closing_suite`, copied whole.
 
   When the runner returns — its reply, or its completion notice when the host ran it in the
   background — run `runner-step` at once, whatever the reply says: it reads the result from disk,
@@ -107,7 +107,7 @@ or `inline`:
   each holds — `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/implementation-runner.md § Implementation Runner' --at='agents/implementation-runner.md § Inputs' --at='agents/implementation-runner.md § Where to start' --at='agents/implementation-runner.md § Phase 1: Initialize' --at='agents/implementation-runner.md § Phase 2: The waves'`, then `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/implementation-runner.md § Phase 3: Finalize' --at='agents/implementation-runner.md § Standards discovery' --at='agents/implementation-runner.md § The prompt for an implementer' --at='agents/implementation-runner.md § Work-log entries' --at='agents/implementation-runner.md § Ending a dispatch' --at='agents/implementation-runner.md § In the main session'` — never with the file-read tool and never into a scratch copy: the
   plugin sits outside the project. Follow its procedure here, from § *Where to start* with `resume`
   as the files say, asking where the runner would hand back a decision, with the printed
-  `plan` as its `plan_path`. **Every task group is
+  `plan` as its `plan_path` and `closing_suite` as printed. **Every task group is
   still a `task-group-implementer` call**, and the suite run is still a subagent call: what moves into this session is the loop's bookkeeping, never a group's code.
 - **`close`** — the waves are done, and the plan and the work log say so. Return § *Structured
   output*, read from the printed `summary`, to the node. Do not complete the node: its status
@@ -123,7 +123,7 @@ files say where the waves stand.
 |----------|-----------|
 | The plan (`implementation/implementation-plan.md`, or the step's `plan` input) | Its checkboxes ticked by `group-done`; the engine draws its page again at each wave start and group return |
 | `implementation/work-log.md` | Always: the opening entry, each wave start and group return, reverts, the closing entry |
-| `implementation/test-suite-results.md` | The suite run, at the end |
+| `implementation/test-suite-results.md` | The suite run, at the end; none when it was left to the verify step that comes next. A node that declares it then names it under its summary's `absent`, with the reason `test_suite` gives |
 | `implementation/runner-result.json`, `decision-wave-<K>.json`, `decisions-<N>.json` | When the runner runs the waves: its last result, each decision's questions, and each decision's answers |
 | `implementation/in-flight.json`, `implementation/group-reports/group-<N>.md` | In a run: the implementers sent and not yet reported, and each group's report, which the engine lists in the step's `artifacts` as the group returns |
 
@@ -135,7 +135,7 @@ Returned to the invoking node on `close`, and by a standalone run:
 groups_done: 4            # of groups_total
 groups_total: 4
 models: "light 1, standard 3, escalations 1"   # for the node summary's model tally
-test_suite: "passed: 40 of 40"   # a scoped run: "full suite not run locally by the project's rule (<file>), owed to the project's CI; ran 12 tests in 3 classes: 12 passed"
+test_suite: "passed: 40 of 40"   # a scoped run: "full suite not run locally by the project's rule (<file>), owed to the project's CI; ran 12 tests in 3 classes: 12 passed"; left to the next step: "Full test suite not run here: <reason>"
 docs_changed: []          # paths under .maister/docs/
 standard_candidates: []   # one line each, offered at finalization
 stopped: null             # or why a person stopped the waves
