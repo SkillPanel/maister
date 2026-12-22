@@ -172,7 +172,7 @@ test('docs-check: an index past its total size guide warns once, says how many e
   const found = result.report.warnings.filter(each => each.code === 'index-over-guide');
   assert.equal(found.length, 1);
   assert.equal(found[0].path, 'INDEX.md');
-  assert.match(found[0].message, /^INDEX\.md holds 20 KB; the guide is about 16 KB — .*: shorten the 20 entries over their own guide$/);
+  assert.match(found[0].message, /^INDEX\.md holds 21 KB; the guide is about 16 KB — .*: shorten the 20 entries over their own guide$/);
 });
 
 test('docs-check: an index past its total size guide with every entry inside its own guide asks for fewer documents, not shorter entries', t => {
@@ -180,6 +180,14 @@ test('docs-check: an index past its total size guide with every entry inside its
   assert.equal(result.code, 0, result.stderr);
   assert.deepEqual(codes(result.report.warnings), ['index-over-guide']);
   assert.match(result.report.warnings[0].message, /: no entry is over its own guide, so merge documents that cover one topic or cut the text outside the entries$/);
+});
+
+test('docs-check: an index a few bytes past its total size guide never reads as holding exactly the guide', t => {
+  const where = wide(t, 1, 100);
+  const index = path.join(where.docs, 'INDEX.md');
+  fs.appendFileSync(index, ' '.repeat(16 * 1024 + 1 - fs.statSync(index).size));
+  const found = check(where).report.warnings.find(each => each.code === 'index-over-guide');
+  assert.match(found.message, /^INDEX\.md holds 17 KB; the guide is about 16 KB/);
 });
 
 test('docs-check: long entries in an index inside its total size guide do not raise the total', t => {

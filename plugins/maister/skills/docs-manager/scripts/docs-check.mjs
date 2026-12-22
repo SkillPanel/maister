@@ -248,7 +248,7 @@ function indexWarnings(bytes, long) {
   return [{
     code: 'index-over-guide',
     path: INDEX,
-    message: `${INDEX} holds ${Math.round(bytes / 1024)} KB; the guide is about ${INDEX_BYTES / 1024} KB — every step that needs the standards reads all of it: ${remedy}`,
+    message: `${INDEX} holds ${Math.ceil(bytes / 1024)} KB; the guide is about ${INDEX_BYTES / 1024} KB — every step that needs the standards reads all of it: ${remedy}`,
   }];
 }
 
