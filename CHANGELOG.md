@@ -8,6 +8,22 @@ in flight.
 
 ### What's new
 
+- **A plan names the cases it tests instead of a number of tests.** Each group lists the situation, the
+  action and the expected result, or says "No tests" with the reason and the check used instead. Each
+  requirement has a line saying what checks it. Documentation and settings no longer get tests to
+  meet a number, and a closing test group appears only for a case that needs several groups finished.
+  The plan's page shows each group's cases under its test step.
+- **A fix gets a test that fails because of the fault,** or a stated reason why no test can reach it.
+  This now covers faults found in the final review, and the plan of a bug fix uses the failing test
+  already written instead of asking for a second one.
+- **You are asked about a planned case left untested,** by name, and no longer about a group whose plan
+  says it has no tests.
+- **Your project's own testing rule wins** over the built-in one, whether it asks for more tests or fewer.
+- **The simplicity review names needless tests, as advice.** It says which test already covers the
+  fault; nothing is removed unless you choose it.
+- **New built-in testing rule: Test Every Fix.** New projects get it. In an existing project, run
+  `/maister:standards-update --built-in` to be offered it; it also reaches the quick commands.
+
 - **A change can carry answers to open choices.** When you send a step back and also choose a way for an
   open question, the choice is recorded as your answer, the change sends the step back, and the step
   that runs again reads your choice as settled. It asks again only when it changes the question.
