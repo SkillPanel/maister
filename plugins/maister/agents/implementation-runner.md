@@ -186,11 +186,16 @@ Without waiting for its siblings:
   returned.
 - **Judge the report**: the steps done, the standards applied, the test result. Whether to
   accept the group is your judgement; the engine records only a group you accepted.
-- **The test step.** When the report marks later steps done but not the test step (N.1), the
-  group is not accepted yet: it is a `<node>-tests-<N>` question of this wave's decision —
-  "Group \<name\> skipped its tests: \<why, from the report\>. What now?" — "Write the tests
-  first" (recommended; runs the group again for its tests), "Accept without tests" (marks
-  `- [~] N.1 SKIPPED: <reason>`, the reason the answer's own words or the report's), "Stop".
+- **The planned cases.** The report answers for each case step N.1 names: written, covered by a
+  test it names, or ruled out by a project testing rule it names. When a case has none of these
+  answers, the group is not accepted yet: it is a `<node>-tests-<N>` question of this wave's
+  decision — "Group \<name\> left this untested: \<the case, and why, from the report\>.
+  What now?" — "Write the missing tests"
+  (recommended; runs the group again for them), "Accept without them" (marks
+  `- [~] N.1 SKIPPED: <reason>`, the reason the answer's own words or the report's), "Stop". A
+  step N.1 that says "No tests:" is planned work and is never this question: judge the check it
+  names like any other step. When N.1 names no cases, as in an older plan, ask only when the
+  report marks later steps done but not N.1.
 - **Record it with `group-done`**: write the group's entry body (§ *Work-log entries*) to
   `<task_path>/implementation/.work-log-entry.md` and run `group-done --plan=<plan>
   --groups=<id> --entry-file=<that file>`
