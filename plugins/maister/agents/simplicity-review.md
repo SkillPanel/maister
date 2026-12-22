@@ -109,10 +109,13 @@ profile calls for them, they are not yours to question. Their absence is code ri
   standard behind it, a pattern is a convention only when the code around the change already
   uses it in several places: cite two of them. Breaching a claimed standard's rule outright is the
   code risk review's `standards` finding, and a standard the run never claimed is code risk's too; yours is only the heavier form chosen where the convention's lighter one fits.
-- **Needless tests:** a test this change adds that repeats another, or that no fault in the product
-  could fail. Name the test that already fails for the same fault, or say why no fault could fail
-  this one; without that it is no finding. Never judge by how many tests there are. Put them all
-  in one finding, always `info`: it is advice.
+- **Needless tests:** a test this change adds that repeats another, or that tests what holds no
+  logic. Name the other test, which would fail if the same thing broke, or say what holds no logic;
+  without that it is no finding. A test the project's own testing rule asks for is never needless:
+  that rule is its testing standard as it stands, with its instructions file, so read both before
+  you file this. A test that cannot fail is the spec conformance review's, never yours. Never judge
+  by how many tests there are. Put them all in one finding, always `info`, `fixable: true` and
+  `risky: false`: it is a line in the report, never a question.
 
 Each finding names the simpler form and what it saves (files, layers or dependencies, never an
 effort estimate). A simplification that would change behaviour is `risky: true`.
@@ -123,7 +126,8 @@ effort estimate). A simplification that would change behaviour is `risky: true`.
 project cannot carry, such as a new service for a CLI. `warning` only when the complexity will get
 in the way of the next change the spec or plan points to, or costs every later reader real effort;
 otherwise `info`. A simpler form that is merely nicer is `info`, and so is a convention breach
-with no practical cost. Report at most the five findings that would save the most.
+with no practical cost. Report at most the five findings that would save the most; the
+needless-tests finding comes on top of them.
 
 ## Re-check mode
 
