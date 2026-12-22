@@ -1,16 +1,20 @@
 # CLAUDE.md Documentation Section Template
 
-Add this section to the project's `CLAUDE.md` file. Place it prominently near the top. Verify the INDEX.md path is correct and the file exists before adding, reading the path from the folder the instructions file sits in.
+Add this section to the project's `CLAUDE.md` file. Place it prominently near the top. Verify that `.maister/docs/INDEX.md` exists before adding: the section names it from the project root, wherever the instructions file sits.
+
+The section names the index and never imports it. An import loads the whole index into every session and every subagent that reads the instructions, whatever its task.
 
 ```markdown
 ## Project Documentation & Standards
 
-Before writing or changing any code — even for quick, direct requests that don't go through a `/maister:*` workflow — ground yourself in the project's documentation:
+Before planning, writing or reviewing code — even for quick, direct requests that don't go through a `/maister:*` workflow — ground yourself in the project's documentation. Skip it for exploring code, answering a question or running a command:
 
-1. Read @.maister/docs/INDEX.md to see what's documented. It is the map to everything the team maintains — coding standards by domain, project vision/tech-stack/architecture, and any other project knowledge (business domain, glossaries, decisions, etc.).
-2. Then open and read the specific files it points to that are relevant to your task — standards AND any project/domain docs. The index alone is not enough.
+1. Read `.maister/docs/INDEX.md` to see what's documented. It is the map to everything the team maintains — coding standards by domain, project vision/tech-stack/architecture, and any other project knowledge (business domain, glossaries, decisions, etc.).
+2. Then read in full the files it points to that bear on the change — standards AND any project/domain docs. The index alone is not enough.
 3. Follow the standards as you work (they represent team decisions; if one conflicts with the task, ask the user) and use the project docs as context.
 4. Never edit INDEX.md: it is maintained by maister. Change the source document instead, and say which documents you changed.
+
+A `/maister:*` workflow does not rely on steps 1 and 2: each of its steps and agents that needs the standards is told to read them by its own instructions.
 
 ### Standards Evolution
 

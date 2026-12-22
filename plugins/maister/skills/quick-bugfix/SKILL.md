@@ -49,7 +49,7 @@ For complex bugs that grow beyond a quick fix, offers to switch to a full develo
 
 Discover the project's standards as part of analysis and planning (Steps 3–4), relevant to the bug area — not as a bulk upfront read. The Standards Compliance Checklist reference says where the standards come from, how the plan's checklist is written and how it is verified. Before Step 4, print it from the project root with `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference` and one `--at='skills/orchestrator-framework/references/standards-compliance-checklist.md § <section>'` for each of its sections — *Where the standards come from*, *Writing the checklist*, *When there are no standards* and *Verifying the checklist* — in one call (the plugin root two levels above this skill's base directory, as an absolute path), never with the read tool, since the plugin sits outside the project and a host may stop the run to ask before that read.
 
-- Read `.maister/docs/INDEX.md` only if it is not already in your context — the project's instructions usually import it. It shows which standards exist.
+- Read `.maister/docs/INDEX.md` only if it is not already in your context — some projects' instructions import it. It shows which standards exist.
 - **Then read the specific standard files it points to that match the bug area** (e.g. API bug → api + error-handling standards; form bug → validation + frontend standards; query bug → data standards). Reading INDEX.md alone is NOT sufficient — this is mandatory.
 - Apply the matched standards in the fix plan (Step 4) and during implementation (Step 6).
 

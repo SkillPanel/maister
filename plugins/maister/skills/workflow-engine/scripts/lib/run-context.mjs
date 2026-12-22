@@ -3,13 +3,14 @@
  *
  * Why this module exists at all. Every delegate an engine run dispatches needs
  * the same handful of run facts: where the task directory is, the style guide
- * when it writes an explainer, the project documentation to read, the
- * grounding pack it must leave alone, how to make a scratch copy, what a
- * markdown artifact opens with, and which pages the engine draws for it. Each
- * paragraph is printed only where it is used: the summary contract for a node
- * that declares a markdown artifact, the grounding pack in a run whose workflow
- * changes code. When the definition the run froze cannot be re-read, both are
- * printed. Left to the orchestrating model, each of those is
+ * when it writes an explainer, the project documentation to read, where the
+ * standards index is for a delegate that needs it, the grounding pack it must
+ * leave alone, how to make a scratch copy, what a markdown artifact opens with,
+ * and which pages the engine draws for it. Each paragraph is printed only where
+ * it is used: the summary contract for a node that declares a markdown
+ * artifact, the grounding pack in a run whose workflow changes code. When the
+ * definition the run froze cannot be re-read, both are printed. Left to the
+ * orchestrating model, each of those is
  * a sentence it must remember to compose into every prompt, and the one that
  * is forgotten is never noticed — the delegate does its work without it. So the
  * facts are fetched, the way `prior-context` fetches the prior phases'
@@ -70,16 +71,17 @@ const REFERENCES = new URL('../../../orchestrator-framework/references/', import
 export const STYLE_GUIDE = fileURLToPath(new URL('html-report-style.md', REFERENCES));
 const PATTERNS = fileURLToPath(new URL('orchestrator-patterns.md', REFERENCES));
 
-/** Where a project's standards index lives, relative to its root; listed when it exists. */
+/** Where a project's standards index lives, relative to its root; named when it exists. */
 const STANDARDS_INDEX = path.join('.maister', 'docs', 'INDEX.md');
 
 /**
  * The project instructions file checked for the index import, relative to the
- * root. An import (`@.maister/docs/INDEX.md`) in the root instructions puts the
- * index in a Claude Code session and in every plugin subagent, so listing it
- * again would only invite a second read of the same file. `.claude/CLAUDE.md`
- * is not checked: its relative import resolves under `.claude/`, so it never
- * reaches the index.
+ * root. An import (`@.maister/docs/INDEX.md`), which an earlier init wrote and
+ * a project may keep, puts the index in a Claude Code session and in every
+ * plugin subagent, so naming it again would only invite a second read of the
+ * same file. The plain line docs-manager writes today loads nothing.
+ * `.claude/CLAUDE.md` is not checked: its relative import resolves under
+ * `.claude/`, so it never reaches the index.
  */
 const INSTRUCTIONS = 'CLAUDE.md';
 const INDEX_IMPORT = /(?:^|\s)@\.maister\/docs\/INDEX\.md(?=\s|$)/m;
@@ -103,6 +105,17 @@ export function groundingPackLine(pack) {
     + 'so a change that leaves it out of date is finished without it. No gap, scope question, requirement, task group or edit names a file under it, '
     + 'and no step runs --ground: the change edits the product\'s own sources. The task folder\'s analysis/design-context/ '
     + '(mockups and design intent) is a different folder and is read as before';
+}
+
+/**
+ * The one line the block carries for the standards index, at its absolute path.
+ * It is apart from the docs list, which every delegate reads: a project's index
+ * can run to tens of kilobytes, and a delegate that only explores, runs a
+ * command or draws a page has no use for it.
+ */
+function indexLine(index) {
+  return `standards index (read-only): ${index} — the map of the project's standards and documents. `
+    + 'Read it when your own instructions name it, or when your task plans, writes or reviews code and it is not already in your context; otherwise leave it';
 }
 
 /** The scheme of a node that starts a sub-run, whose files land in the child's task directory. */
@@ -219,6 +232,7 @@ export function runContext({ state, node }) {
   if (explainer !== null && !explainer.off) html = STYLE_GUIDE;
 
   const docs = docsOf(doc, root);
+  const index = indexOf(root);
   const pack = path.resolve(root, GROUNDING_PACK);
   const text = [
     '## Run context',
@@ -227,6 +241,7 @@ export function runContext({ state, node }) {
     `html: ${html}`,
     ...(explainer === null ? [] : [explainerLine(explainer)]),
     ...(docs.length ? ['docs (read-only):', ...docs.map(file => `- ${file}`)] : ['docs: none']),
+    ...(index === null ? [] : [indexLine(index)]),
     ...(isDirectory(pack) && (sources === null || changesCode(sources)) ? [groundingPackLine(pack)] : []),
     scratchLine(state, helpersAreOwn(doc, runDir, sources, declared, node)),
     ...(declared === null || writesMarkdown(declared) ? [CONTRACT] : []),
@@ -304,16 +319,12 @@ function taskPathOf(doc, runDir, root) {
 
 /**
  * The project documentation a delegate reads, absolute and listed once: the
- * shared `project_context` paths, then each context block's in key order, then
- * the standards index when the project has one. On Claude Code the root
- * instructions importing it leave it out, even where a list names it, because
- * the session and every plugin subagent already carry it. A Copilot subagent is
- * given no repository instructions, so on the Copilot build this listing is its
- * one route to the index and an existing index is always listed; so it is on
- * the Codex build, whose subagents do not read CLAUDE.md either. A
- * value that is not a list, or an item that is not a one-line string, was not
- * written by the writer and is skipped. The list is printed read-only: a
- * delegate reads these files, and changes one only when its own task names it.
+ * shared `project_context` paths, then each context block's in key order. The
+ * standards index is never among them, even where a list names it: it has a line
+ * of its own (`indexOf`). A value that is not a list, or an item that is not a
+ * one-line string, was not written by the writer and is skipped. The list is
+ * printed read-only: a delegate reads these files, and changes one only when its
+ * own task names it.
  */
 function docsOf(doc, root) {
   const lists = [isPlainObject(doc.project_context) ? doc.project_context.project_doc_paths : undefined];
@@ -326,10 +337,22 @@ function docsOf(doc, root) {
     if (!Array.isArray(list)) continue;
     for (const item of list) if (isLine(item)) seen.add(path.resolve(root, item));
   }
-  const index = path.resolve(root, STANDARDS_INDEX);
-  if (SHIPPED_HOST === 'claude' && importsIndex(root)) seen.delete(index);
-  else if (fs.existsSync(index)) seen.add(index);
+  seen.delete(path.resolve(root, STANDARDS_INDEX));
   return [...seen];
+}
+
+/**
+ * The standards index to name, absolute, or null when the project has none. On
+ * Claude Code root instructions that import it leave it out too, because the
+ * session and every plugin subagent already carry it. A Copilot subagent is
+ * given no repository instructions, so on the Copilot build this line is its
+ * one route to the index and an existing index is always named; so it is on the
+ * Codex build, whose subagents do not read CLAUDE.md either.
+ */
+function indexOf(root) {
+  const index = path.resolve(root, STANDARDS_INDEX);
+  if (!fs.existsSync(index)) return null;
+  return SHIPPED_HOST === 'claude' && importsIndex(root) ? null : index;
 }
 
 /** Whether `dir` is a directory; an unreadable path is not. */

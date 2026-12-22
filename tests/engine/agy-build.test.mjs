@@ -290,14 +290,14 @@ test('a CRLF checkout builds with LF endings and its rewrites applied, though gr
 });
 
 // ---------------------------------------------------------------------------
-// 6. the docs-index include
+// 6. the docs index in the instructions file
 // ---------------------------------------------------------------------------
 
-test('the instructions file is AGENTS.md with the docs-index include, and the bare import is named on the validation line alone', () => {
+test('the instructions file is AGENTS.md naming the docs index in a plain line, the include stays valid, and the bare import is named on the validation line alone', () => {
   const agy = agyRoot();
   const template = read(agy, 'skills/docs-manager/references/claude-md-template.md');
   assert.match(template, /Add this section to the project's `AGENTS\.md` file/);
-  assert.ok(template.includes('Read @[Project docs](.maister/docs/INDEX.md) to see what\'s documented.'));
+  assert.ok(template.includes('1. Read `.maister/docs/INDEX.md` to see what\'s documented.'));
   // The validation sits in the section the split moves to its own file.
   const manager = read(agy, 'skills/docs-manager/references/capabilities.md');
   assert.ok(manager.includes('@[Project docs](.maister/docs/INDEX.md)'), 'the validation names the include');

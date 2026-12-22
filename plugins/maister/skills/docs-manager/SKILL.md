@@ -12,7 +12,7 @@ Internal skill that manages documentation file operations in `.maister/docs/`. N
 
 - **Project documentation is source of truth** — plugin-bundled docs are baseline/reference only
 - **INDEX.md is a written map that only this skill writes** — one short entry per document, changed only through Refresh INDEX.md
-- **CLAUDE.md integration is mandatory** — ensures AI reads documentation
+- **CLAUDE.md integration is mandatory** — it names INDEX.md and says when to read it; it does not import it
 - **The caller asks; this skill never does** — it runs inside the `docs-operator` subagent, which has no user channel
 
 ## Decisions Go to the Caller
@@ -96,7 +96,7 @@ Use this when a project doesn't have `.maister/docs/` or needs documentation for
 6. **MANDATORY - Update CLAUDE.md:**
    - Check if `CLAUDE.md` exists in the project root; if not, create it — the integration is mandatory — and name it in the result
    - Add the documentation reference section (see "Manage CLAUDE.md Integration" operation)
-   - Ensure it emphasizes reading INDEX.md at the beginning of any task
+   - Ensure it names INDEX.md and says to read it before planning, writing or reviewing code
 7. Inform the caller about the documentation structure created
 
 **Parameters:**
@@ -221,13 +221,14 @@ Use this to ensure the project's CLAUDE.md properly integrates with the document
 **What to do:**
 1. Check if `CLAUDE.md` exists in the project root
 2. If it doesn't exist, create it — the integration is mandatory — and name it in the result
-3. Look for a documentation reference section in CLAUDE.md
+3. Look for a documentation reference section in CLAUDE.md. One that loads INDEX.md through an import, as an earlier init wrote it, is complete: a project may keep it
 4. If the section doesn't exist or is incomplete:
    - Print the template from the project root with `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='skills/docs-manager/references/claude-md-template.md'`, the plugin root two levels above this skill's base directory, as an absolute path — never the read tool, since the plugin sits outside the project
    - Add the template section to CLAUDE.md
 5. Ensure the documentation section is placed prominently in CLAUDE.md (near the top)
-6. Verify that the INDEX.md path is correct and the file exists, reading the path from the folder the instructions file sits in
-7. If `.maister/docs/` doesn't exist, suggest running the initialization operation first
+6. Verify that the INDEX.md path is correct and the file exists: from the project root for the plain line, and for an import reading the path from the folder the instructions file sits in
+7. **Switch an import to the plain line only when the caller asks for it.** Where the section's opening sentence and its first two items still read as an earlier template wrote them, replace them with the template's; where the team reworded them, replace only the import with the path in backticks. Every other line of the file stays as it is
+8. If `.maister/docs/` doesn't exist, suggest running the initialization operation first
 
 **Result:** CLAUDE.md properly integrates with the documentation system, ensuring AI assistance is documentation-aware and follows team conventions.
 
@@ -245,8 +246,8 @@ Use this to check that documentation is consistent, up-to-date, and properly int
 3. **Check CLAUDE.md integration:**
    - Verify CLAUDE.md exists
    - Verify it contains documentation reference section
-   - Verify it uses valid file reference format: @.maister/docs/INDEX.md (with @ prefix, without backticks)
-   - Warn if using incorrect formats like `.maister/docs/INDEX.md` or `@.maister/docs/INDEX.md` (backticks)
+   - Verify it names the index: in the plain line the template writes, `.maister/docs/INDEX.md`, or in the import an earlier init wrote, @.maister/docs/INDEX.md (with @ prefix, without backticks), which stays valid
+   - Warn about an import in backticks, `@.maister/docs/INDEX.md`, which loads nothing
 4. **Check project documentation:**
    - Verify critical files exist (vision.md, tech-stack.md)
    - Check if they contain placeholder text vs. actual project information
@@ -325,7 +326,7 @@ What a team keeping its documentation in `.maister/docs/` should know:
 
 - **Project documentation is source of truth** — plugin-bundled docs are baseline/reference only
 - **INDEX.md changes only through Refresh INDEX.md** — never edited by hand, never rewritten whole
-- **CLAUDE.md integration is mandatory** — ensures AI reads documentation at task start
+- **CLAUDE.md integration is mandatory** — a session outside any workflow learns of the documentation from it alone
 - **This skill is an internal engine** — called by maister:init, standards-update, standards-discover and workflow finalization. Not directly user-invocable.
 - **CRITICAL: Return control after completion** — This is an internal sub-skill. After completing the requested operation, return control to the calling workflow. Do NOT treat completion of this skill as the end of the conversation turn — the parent skill has more steps to execute.
 

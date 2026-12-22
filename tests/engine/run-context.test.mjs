@@ -36,15 +36,20 @@ const CONTRACT = 'summary contract: open every markdown artifact you write with 
   + 'a risk never names a role as the one who decides; '
   + `the full contract is § 7 of ${PATTERNS}`;
 
+/** The line that names the standards index at `file`, for the delegates that need it. */
+const indexLineOf = file => `standards index (read-only): ${file} — the map of the project's standards and documents. `
+  + 'Read it when your own instructions name it, or when your task plans, writes or reviews code and it is not already in your context; otherwise leave it';
+
 function runContext(run, node) {
   return verb(['run-context', `--state=${run.state}`, `--node=${node}`]);
 }
 
 /** The block the verb prints, built line by line from its parts. */
-function block({ taskPath, html, docs = [], pack = null, companions = [], contract = true, short = false }) {
+function block({ taskPath, html, docs = [], index = null, pack = null, companions = [], contract = true, short = false }) {
   const lines = ['## Run context', '', `task_path: ${taskPath}`, `html: ${html}`];
   if (docs.length) lines.push('docs (read-only):', ...docs.map(doc => `- ${doc}`));
   else lines.push('docs: none');
+  if (index) lines.push(indexLineOf(index));
   if (pack) lines.push(groundingPackLine(pack));
   lines.push(short ? shortScratchOf(taskPath) : scratchOf(taskPath));
   if (contract) lines.push(CONTRACT);
@@ -141,7 +146,7 @@ test('run-context: a definition without the block owes nothing; one that cannot 
   assert.equal(off.stderr, '');
 });
 
-test('run-context: docs in order, deduplicated, with the standards index only when it exists', t => {
+test('run-context: docs in order, deduplicated, with the standards index on a line of its own only when it exists', t => {
   const run = scratch(t, { type: 'research', name: '2026-01-05-research' });
   freeze(run, { definition: RESEARCH, inputs: { question: 'What?' } });
   const docs = path.join(run.root, '.maister/docs');
@@ -161,15 +166,16 @@ test('run-context: docs in order, deduplicated, with the standards index only wh
   fs.mkdirSync(docs, { recursive: true });
   fs.writeFileSync(path.join(docs, 'INDEX.md'), '# Index\n');
   result = runContext(run, 'completion');
-  assert.equal(result.stdout, block({ taskPath: run.dir, html: 'off', docs: [...expected, path.join(docs, 'INDEX.md')], contract: false }));
+  assert.equal(result.stdout, block({ taskPath: run.dir, html: 'off', docs: expected, index: path.join(docs, 'INDEX.md'), contract: false }));
 
-  // Listed already, the index is not printed twice.
+  // Named by a recorded list too, the index still prints once, on its own line.
   write(run, { project_context: { project_doc_paths: ['.maister/docs/INDEX.md'] } });
   result = runContext(run, 'completion');
   assert.equal(result.stdout, block({
     taskPath: run.dir,
     html: 'off',
-    docs: [path.join(docs, 'INDEX.md'), path.join(docs, 'standards/global/style.md'), path.join(docs, 'project/tech-stack.md')],
+    docs: [path.join(docs, 'standards/global/style.md'), path.join(docs, 'project/tech-stack.md')],
+    index: path.join(docs, 'INDEX.md'),
     contract: false,
   }));
 
@@ -186,14 +192,17 @@ test('run-context: docs in order, deduplicated, with the standards index only wh
   fs.rmSync(path.join(run.root, 'CLAUDE.md'));
 
   // `.claude/CLAUDE.md` resolves its relative import under `.claude/`, so it
-  // never puts the project's index in context: the index stays listed.
+  // never puts the project's index in context: the index line stays.
   fs.mkdirSync(path.join(run.root, '.claude'));
   fs.writeFileSync(path.join(run.root, '.claude', 'CLAUDE.md'), '@.maister/docs/INDEX.md\n');
-  assert.match(runContext(run, 'completion').stdout, /^- .*INDEX\.md$/m);
+  const named = indexLineOf(path.join(docs, 'INDEX.md'));
+  assert.ok(runContext(run, 'completion').stdout.split('\n').includes(named));
 
-  // A path that only mentions the index, without importing it, keeps it listed.
-  fs.writeFileSync(path.join(run.root, 'CLAUDE.md'), 'The map is `.maister/docs/INDEX.md`.\n');
-  assert.match(runContext(run, 'completion').stdout, /^- .*INDEX\.md$/m);
+  // The plain line docs-manager writes names the index without importing it, so
+  // the index line stays.
+  const template = fs.readFileSync(path.join(ROOT, 'plugins/maister/skills/docs-manager/references/claude-md-template.md'), 'utf8');
+  fs.writeFileSync(path.join(run.root, 'CLAUDE.md'), template);
+  assert.ok(runContext(run, 'completion').stdout.split('\n').includes(named));
 
   // Nothing listed and no index: one line.
   const bare = scratch(t);
@@ -201,9 +210,9 @@ test('run-context: docs in order, deduplicated, with the standards index only wh
   assert.match(runContext(bare, 'analysis').stdout, /^docs: none$/m);
 });
 
-test('run-context: on the Copilot build the standards index is listed even when CLAUDE.md imports it', t => {
+test('run-context: on the Copilot build the standards index is named even when CLAUDE.md imports it', t => {
   // A Copilot subagent is given no repository instructions, so the import in
-  // CLAUDE.md never reaches it: the listing is its one route to the index.
+  // CLAUDE.md never reaches it: this line is its one route to the index.
   const run = scratch(t, { type: 'research', name: '2026-01-05-research' });
   freeze(run, { definition: RESEARCH, inputs: { question: 'What?' } });
   const docs = path.join(run.root, '.maister/docs');
@@ -213,7 +222,7 @@ test('run-context: on the Copilot build the standards index is listed even when 
   const variantEngine = path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
   const result = runScript(variantEngine, ['run-context', `--state=${run.state}`, '--node=completion']);
   assert.equal(result.code, 0, result.stderr);
-  assert.match(result.stdout, new RegExp(`^docs \\(read-only\\):\\n- ${path.join(docs, 'INDEX.md').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
+  assert.ok(result.stdout.split('\n').includes(indexLineOf(path.join(docs, 'INDEX.md'))), result.stdout);
   // The same project on the Claude Code build leaves it out: the import has
   // already put it in every delegate's context.
   assert.doesNotMatch(runContext(run, 'completion').stdout, /INDEX\.md/);
@@ -238,7 +247,7 @@ test('run-context: a project with a grounding pack gets one line after the docs,
   fs.writeFileSync(path.join(docs, 'INDEX.md'), '# Index\n');
   const result = runContext(run, 'verification-options');
   assert.equal(result.code, 0, result.stderr);
-  assert.equal(result.stdout, block({ taskPath: run.dir, html: 'off', docs: [path.join(docs, 'INDEX.md')], pack, contract: false }));
+  assert.equal(result.stdout, block({ taskPath: run.dir, html: 'off', index: path.join(docs, 'INDEX.md'), pack, contract: false }));
   const line = result.stdout.split('\n').find(each => each.startsWith('grounding pack'));
   assert.match(line, /^grounding pack \(not this change's to edit\): \S+design-context — /);
   assert.match(line, /drawn only from the sources it records, by a mockup turn that needs a page or by the studio's --ground, so a change that leaves it out of date is finished without it/);
@@ -545,7 +554,7 @@ test('run-context: on a Codex run the delegates for the prompt are the map\'s co
   assert.equal(line, shortScratchOf(run.dir));
 });
 
-test('run-context (codex build): the standards index is listed even when CLAUDE.md imports it, since a Codex subagent never reads CLAUDE.md', t => {
+test('run-context (codex build): the standards index is named even when CLAUDE.md imports it, since a Codex subagent never reads CLAUDE.md', t => {
   const engine = path.join(codexRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
   const run = scratch(t, { type: 'research', name: '2026-01-05-research' });
   const { patch } = freezePatch({ definition: RESEARCH, inputs: { question: 'What?' } });
@@ -560,6 +569,5 @@ test('run-context (codex build): the standards index is listed even when CLAUDE.
   fs.writeFileSync(path.join(docs, 'INDEX.md'), '# Index\n');
   const result = context();
   assert.equal(result.code, 0, result.stderr);
-  assert.match(result.stdout, /^docs \(read-only\):$/m);
-  assert.ok(result.stdout.split('\n').includes(`- ${path.join(docs, 'INDEX.md')}`), result.stdout);
+  assert.ok(result.stdout.split('\n').includes(indexLineOf(path.join(docs, 'INDEX.md'))), result.stdout);
 });

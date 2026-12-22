@@ -63,7 +63,7 @@ When facing implementation choices:
 ```
 At group start:
   1. Read standards provided in prompt (from implementation plan)
-  2. Read `.maister/docs/INDEX.md` only if it is not already in your context — the project's instructions usually import it.
+  2. Read `.maister/docs/INDEX.md` only if it is not already in your context — some projects' instructions import it.
   3. Identify additional standards matching group topic
   4. Log initial standards in your execution notes
 
@@ -105,7 +105,7 @@ If discovered standards conflict:
 
 1. **Parse inputs**: Task group content (including `Visual References` if present), spec excerpt, initial standards, design context (when provided)
 2. **Read initial standards**: All files provided in prompt
-3. **The standards index**: Read `.maister/docs/INDEX.md` only if it is not already in your context — the project's instructions usually import it. It shows the available standards. Read also the project's instructions file at its root for a rule on what tests run locally: your caller's memory does not reach you, only these files say it.
+3. **The standards index**: Read `.maister/docs/INDEX.md` only if it is not already in your context — some projects' instructions import it. It shows the available standards. Read also the project's instructions file at its root for a rule on what tests run locally: your caller's memory does not reach you, only these files say it.
 4. **Identify additional standards**: Based on group topic
 5. **Read Visual References (if present)**: For each entry in the task group's `Visual References` section, Read the mockup file at the given path. Use the `locator` field to focus on the relevant region of large mockups (HTML files, screenshots). For binary screenshots, the Read tool renders them visually — examine layout, copy, and field order. Note the `acceptance` criteria — these are binding contracts you must satisfy.
 6. **Plan execution order**: Tests → Implementation → Verification

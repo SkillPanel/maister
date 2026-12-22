@@ -115,10 +115,10 @@ rmdir "$OUT/commands"
 #    - A Skill-tool invocation reads the skill: the CLI has no Skill tool, and
 #      one skill loads another by reading its SKILL.md, two levels under the
 #      plugin root the model knows from the skill's own path.
-#    - CLAUDE.md is AGENTS.md, and the docs index is named by the CLI's include
-#      form, @[Project docs](.maister/docs/INDEX.md): the CLI leaves a bare @
-#      import as text. docs-manager's validation accepts the include and the
-#      plain read line a Codex project writes, and warns on a bare import.
+#    - CLAUDE.md is AGENTS.md. docs-manager's validation accepts the plain line
+#      that names the docs index and the CLI's include form an earlier init
+#      wrote, @[Project docs](.maister/docs/INDEX.md), and warns on a bare
+#      import, which the CLI leaves as text.
 #    - The 2.x line: no 2.x build exists for the CLI to stay on.
 #    - The internal skills (`user-invocable: false`, which the CLI does not
 #      honour) say in their description that a person never starts them.
@@ -161,10 +161,9 @@ const RULES = [
   // the instructions file and the docs index
   ['the extractor\'s instructions files', /\*\*CLAUDE\.md\*\* \/ `\.claude\/CLAUDE\.md`/g, '**AGENTS.md**'],
   ['the instructions file', /(?:\.claude\/)?CLAUDE\.md/g, 'AGENTS.md'],
-  ['the index import', /Read @\.maister\/docs\/INDEX\.md to see what's documented\./g, `Read ${INCLUDE} to see what's documented.`],
-  ['the index line\'s valid form', /Verify it uses valid file reference format: @\.maister\/docs\/INDEX\.md \(with @ prefix, without backticks\)/g,
-    `Verify it names the index in the include ${INCLUDE}, or in the plain read line a Codex project writes: Read \`.maister/docs/INDEX.md\` before you work`],
-  ['the index line\'s wrong forms', /Warn if using incorrect formats like `\.maister\/docs\/INDEX\.md` or `@\.maister\/docs\/INDEX\.md` \(backticks\)/g,
+  ['the index line\'s valid form', /Verify it names the index: in the plain line the template writes, `\.maister\/docs\/INDEX\.md`, or in the import an earlier init wrote, @\.maister\/docs\/INDEX\.md \(with @ prefix, without backticks\), which stays valid/g,
+    `Verify it names the index: in the plain line the template writes, \`.maister/docs/INDEX.md\`, or in the include an earlier init wrote, ${INCLUDE}, which stays valid`],
+  ['the index line\'s wrong forms', /Warn about an import in backticks, `@\.maister\/docs\/INDEX\.md`, which loads nothing/g,
     'Warn if it uses a bare @.maister/docs/INDEX.md import, which the Antigravity CLI leaves as plain text'],
   // the 2.x line
   ['the 2.x install line', /a terminal-driver run tells the user an install which\s+cannot run Node\.js 20 stays on the 2\.x line \(`\/plugin marketplace add SkillPanel\/maister#release\/2\.x`,\s+then `\/plugin install maister@maister-plugins-2x`\)/g,

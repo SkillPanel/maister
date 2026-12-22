@@ -40,7 +40,7 @@ function markdownFiles(dir) {
 const P = 'only if it is not already in your context';
 const G1 = 'Fix the code, not the test. When a test or check fails, fix the code under test: weakening an assertion, skipping or deleting a test, silencing a check or special-casing the test\'s inputs is not a fix. If the test itself is wrong, say why and change it as its own named step.';
 const G2 = 'Change only what the task needs. No renames, reformatting, refactors or improvements to neighbouring code, and no tests, docs or files the task did not call for.';
-const A4S = 'The recorded paths never include `INDEX.md` itself or any file under `standards/`: those reach every delegate through the index.';
+const A4S = 'The recorded paths never include `INDEX.md` itself or any file under `standards/`: a delegate that needs those finds them through the index.';
 
 const IMPLEMENTER = 'agents/task-group-implementer.md';
 const BUGFIX = 'skills/quick-bugfix/SKILL.md';
@@ -123,6 +123,19 @@ test('standards prompts: init gives the docs operator the bundled standards path
   }
   const intake = slice(read(GUIDES[0]), '## `intake`', '## `codebase-analysis`', 'development.md');
   assert.ok(intake.includes(A4S), 'development.md carries it inside intake');
+});
+
+test('standards prompts: the instructions section names the index without importing it, and an import is switched only when chosen', () => {
+  const template = read('skills/docs-manager/references/claude-md-template.md');
+  assert.doesNotMatch(template, /@\.maister/, 'the template imports nothing');
+  assert.ok(template.includes('Before planning, writing or reviewing code'), 'the template says when to read the index');
+  assert.ok(template.includes('Skip it for exploring code, answering a question or running a command'), 'and when not to');
+
+  const integration = slice(read(DOCS_MANAGER), '### 6. Manage', '### 7. Validate', 'docs-manager');
+  assert.ok(integration.includes('Switch an import to the plain line only when the caller asks for it.'), 'docs-manager never switches unasked');
+  const update = slice(read(INIT), '## UPDATE PATH', '## Error Handling', 'init');
+  assert.ok(update.includes('the plain line init writes today is offered, never recommended'), 'init offers the switch');
+  assert.ok(update.includes('An import nobody chose to switch stays.'), 'init keeps an import nobody chose to switch');
 });
 
 test('standards prompts: the plan template and its checklist name standards files per group, never a folder', () => {

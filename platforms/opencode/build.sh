@@ -172,9 +172,9 @@ done
 #    - A Skill-tool invocation loads the skill by its id with opencode's skill
 #      tool, and a `<command-name>` note goes: opencode registers the commands
 #      itself and sends no such tag.
-#    - CLAUDE.md is AGENTS.md, the instructions file opencode reads, and the
-#      docs index is named in a plain read line; docs-manager's validation
-#      accepts that line.
+#    - CLAUDE.md is AGENTS.md, the instructions file opencode reads.
+#      docs-manager's validation accepts only the plain line that names the docs
+#      index.
 #    - The 2.x line: no 2.x build exists for opencode to stay on.
 node - "$OUT" <<'JS'
 const fs = require('fs');
@@ -215,10 +215,9 @@ const RULES = [
   // the instructions file and the docs index
   ['the extractor\'s instructions files', /\*\*CLAUDE\.md\*\* \/ `\.claude\/CLAUDE\.md`/g, '**AGENTS.md**'],
   ['the instructions file', /(?:\.claude\/)?CLAUDE\.md/g, 'AGENTS.md'],
-  ['the index import', /Read @\.maister\/docs\/INDEX\.md to see what's documented\./g, 'Read `.maister/docs/INDEX.md` before you work, to see what\'s documented.'],
-  ['the index line\'s valid form', /Verify it uses valid file reference format: @\.maister\/docs\/INDEX\.md \(with @ prefix, without backticks\)/g,
-    'Verify it names the index in a plain read line: Read `.maister/docs/INDEX.md` before you work (a plain line asks nothing of the host, where an @ import may be left as text)'],
-  ['the index line\'s wrong forms', /Warn if using incorrect formats like `\.maister\/docs\/INDEX\.md` or `@\.maister\/docs\/INDEX\.md` \(backticks\)/g,
+  ['the index line\'s valid form', /Verify it names the index: in the plain line the template writes, `\.maister\/docs\/INDEX\.md`, or in the import an earlier init wrote, @\.maister\/docs\/INDEX\.md \(with @ prefix, without backticks\), which stays valid/g,
+    'Verify it names the index in the plain line the template writes: `.maister/docs/INDEX.md` (a plain line asks nothing of the host, where an @ import may be left as text)'],
+  ['the index line\'s wrong forms', /Warn about an import in backticks, `@\.maister\/docs\/INDEX\.md`, which loads nothing/g,
     'Warn if it uses an import such as @.maister/docs/INDEX.md, which opencode may leave as plain text'],
   // the 2.x line
   ['the 2.x install line', /a terminal-driver run tells the user an install which\s+cannot run Node\.js 20 stays on the 2\.x line \(`\/plugin marketplace add SkillPanel\/maister#release\/2\.x`,\s+then `\/plugin install maister@maister-plugins-2x`\)/g,

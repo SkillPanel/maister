@@ -155,15 +155,13 @@ find "$OUT/skills" -name "*.md" | while read f; do
 done
 
 # 5a. Copilot resolves an @-import in .github/copilot-instructions.md against
-#     .github/, so the import of the docs index climbs to the project root. Only
-#     the docs-manager template and its validation text name it. The pattern
-#     needs the @ directly before .maister, so a rewritten @../.maister is left
-#     alone. The old form is then added to the wrong-formats line, after the
-#     rewrite so it is not rewritten again.
-for f in "$OUT/skills/docs-manager/references/claude-md-template.md" "$OUT/skills/docs-manager/SKILL.md"; do
-  sedi -e 's#@\.maister/docs/INDEX\.md#@../.maister/docs/INDEX.md#g' "$f"
-done
-sedi -e 's#^\(.*incorrect formats like .*\)$#\1 or @.maister/docs/INDEX.md (resolved against .github/, it never loads the index)#' "$OUT/skills/docs-manager/SKILL.md"
+#     .github/, so an import of the docs index that a project keeps climbs to the
+#     project root. Only docs-manager's validation text names it; the template
+#     writes a plain line. The pattern needs the @ directly before .maister, so
+#     a rewritten @../.maister is left alone. The old form is then added to the
+#     warning line, after the rewrite so it is not rewritten again.
+sedi -e 's#@\.maister/docs/INDEX\.md#@../.maister/docs/INDEX.md#g' "$OUT/skills/docs-manager/SKILL.md"
+sedi -e 's#^\(.*Warn about an import in backticks, .*\)$#\1, and about @.maister/docs/INDEX.md, which is resolved against .github/ and never loads the index#' "$OUT/skills/docs-manager/SKILL.md"
 
 # 6. Replace AskUserQuestion with copilot's ask_user tool, and Claude Code's
 #    web tools with this host's: web_fetch by name, and web search as a plain

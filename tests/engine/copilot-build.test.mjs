@@ -61,17 +61,18 @@ test('the build is named maister, says it is for GitHub Copilot CLI and switches
   assert.match(read(ROOT, 'plugins/maister/lib/host.mjs'), /^export const SHIPPED_HOST = 'claude';$/m);
 });
 
-test('the Copilot build points the instructions import at the project root from .github/', () => {
+test('the instructions template names the index in a plain line, and the Copilot validation points a kept import at the project root from .github/', () => {
   const rel = 'skills/docs-manager/references/claude-md-template.md';
-  const template = fs.readFileSync(path.join(variantRoot(), rel), 'utf8');
-  assert.match(template, /Read\s+@\.\.\/\.maister\/docs\/INDEX\.md/);
-  const source = fs.readFileSync(path.join(ROOT, 'plugins/maister', rel), 'utf8');
-  assert.match(source, /Read\s+@\.maister\/docs\/INDEX\.md/);
+  for (const root of [variantRoot(), path.join(ROOT, 'plugins/maister')]) {
+    const template = fs.readFileSync(path.join(root, rel), 'utf8');
+    assert.match(template, /^1\. Read `\.maister\/docs\/INDEX\.md` to see what's documented\./m);
+    assert.doesNotMatch(template, /@(?:\.\.\/)?\.maister/, `${root} imports the index`);
+  }
   const skill = fs.readFileSync(path.join(variantRoot(), 'skills/docs-manager/SKILL.md'), 'utf8');
-  const valid = skill.split('\n').find(l => l.includes('valid file reference format'));
+  const valid = skill.split('\n').find(l => l.includes('Verify it names the index'));
   assert.ok(valid && valid.includes('@../.maister/docs/INDEX.md'), 'the valid format names the .github/-relative import');
-  const wrong = skill.split('\n').find(l => l.includes('incorrect formats'));
-  assert.ok(wrong && /(^|[^`.\/])@\.maister\/docs\/INDEX\.md/.test(wrong), 'the old import is listed among the incorrect formats');
+  const wrong = skill.split('\n').find(l => l.includes('Warn about an import in backticks'));
+  assert.ok(wrong && /(^|[^`.\/])@\.maister\/docs\/INDEX\.md/.test(wrong), 'the old import is named on the warning line');
 });
 
 test('the prefix rewrite keeps the commands and agents, strips the bare skill and leaves no placeholder', () => {

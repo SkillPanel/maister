@@ -51,12 +51,18 @@ Maister writes it; do not edit it by hand. Change the document instead, and the 
 updates its entry. A merge conflict in INDEX.md is settled by a refresh too
 (`/maister:standards-update --refresh-index`), not by merging entries by hand.
 
-**The pointer.** Your project's `CLAUDE.md` carries a line that loads `@.maister/docs/INDEX.md`,
-so every session starts from the index. On GitHub Copilot CLI the pointer goes in
-`.github/copilot-instructions.md` instead. On Copilot the pointer line reads
-`@../.maister/docs/INDEX.md`. Maister adds it when it is missing. A pointer an earlier init wrote
-on Copilot reads `@.maister/docs/INDEX.md`, which never loaded the index; change it to
-`@../.maister/docs/INDEX.md`.
+**The pointer.** Your project's `CLAUDE.md` (on GitHub Copilot CLI,
+`.github/copilot-instructions.md`) carries a section that names `.maister/docs/INDEX.md` and says
+when to read it: before planning, writing or reviewing code, and not for exploring code or
+answering a question. Maister adds it when it is missing. Workflows do not rely on it: each step
+and agent that needs the standards is told to read them by its own instructions.
+
+An earlier init wrote an import instead, `@.maister/docs/INDEX.md`, which loads the whole index into
+every session and every subagent that reads `CLAUDE.md`, whatever its task. It still works, and you may
+keep it: `/maister:init` on a project already set up offers the switch and never makes it unasked.
+Keeping the import suits a project with a small index whose sessions mostly change code outside the
+workflows, where a plain line can be missed. On Copilot an import has to read
+`@../.maister/docs/INDEX.md`; `@.maister/docs/INDEX.md` never loaded the index there.
 
 ## Setting up: `/maister:init`
 
