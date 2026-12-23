@@ -754,7 +754,8 @@ count, and a record a revise left behind stays on the attempt that wrote it unti
 cycle's entry write.
 
 **`suite_run` says whether the full test suite ran in the cycle**, written on every cycle so its
-absence never reads as a run: `passed` — it ran and passed; `failed` — it ran and tests failed,
+absence never reads as a run: `passed` — it ran and passed, by the
+project's own command or, where it names none, the one its test runner chose; `failed` — it ran and tests failed,
 the base's failures included (the verdict tells them apart); `skipped` — it did not run again
 because the implementation phase's full run passed and no fix has changed code since
 (`skip_test_suite`) — a run the project's rule scoped there is no full run and never stands in;

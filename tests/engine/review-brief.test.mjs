@@ -476,6 +476,24 @@ test('review-brief: a project with no tests to run carries why and where it look
   assert.deepEqual(refreshed.json.tests.search, search);
 });
 
+test('review-brief: a command the runner chose is marked as its own, and only beside a command', t => {
+  const run = frozen(t);
+  write(run, 'src/app.mjs', 'changed\n');
+  const first = brief(run);
+  assert.equal(first.code, 0, first.stderr);
+  const carried = extra => {
+    verification(run, 'test-suite-findings.json', { reviewer: 'test-suite', cycle: first.json.cycle, mode: 'full', findings: [], tests: { status: 'passed', passed: 1, failed: 0, errors: 0, skipped: 0, command: 'node --test', ...extra } });
+    const refreshed = brief(run, ['--refresh']);
+    assert.equal(refreshed.code, 0, refreshed.stderr);
+    return refreshed.json.tests;
+  };
+  const chosen = carried({ command_by_runner: true });
+  assert.deepEqual([chosen.status, chosen.command, chosen.command_by_runner], ['passed', 'node --test', true]);
+  for (const extra of [{}, { command_by_runner: false }, { command_by_runner: 'yes' }, { command_by_runner: true, command: null }]) {
+    assert.equal(Object.hasOwn(carried(extra), 'command_by_runner'), false, JSON.stringify(extra));
+  }
+});
+
 // A fix a later checkpoint sent back — what the browser checks found, which
 // no reviewer numbered — is re-checked on its own diff: the spec conformance
 // and code risk reviews look at it, with the owner of any numbered issue the

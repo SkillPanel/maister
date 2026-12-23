@@ -3611,7 +3611,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.17",
+  "interface_version": "3.18",
   "mcp": {
     "servers": [],
     "tools": [
@@ -6106,6 +6106,10 @@
                 "command": {
                   "required": true,
                   "type": "string|null"
+                },
+                "command_by_runner": {
+                  "required": false,
+                  "type": "boolean"
                 },
                 "errors": {
                   "required": true,
