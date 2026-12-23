@@ -481,6 +481,145 @@ test('with a checkpoint\'s change and a set\'s on one step, the brief gives a re
   assert.deepEqual(records.map(([, record]) => noteAnswer(doc, 'scoping', { ...record, answer: 'No, never lent books.' })), ['note', null]);
 });
 
+// ---------------------------------------------------------------------------
+// an answer held to the note until the step closes, after a follow-up too
+// ---------------------------------------------------------------------------
+
+const RESERVED = 'What should happen to a reserved book nobody collects?';
+const RESERVED_WAYS = 'Pass it on — the next reader gets it | Shelve it — it goes back';
+const UNSURE = 'Not sure yet what should happen to a reserved book nobody collects';
+const LAST = { ...LATER, at: '2026-01-05T11:00:00Z' };
+const REPLIED = { change_replies: [{ line: 1, result: 'done' }] };
+const unfound = result => result.stderr.split('\n').filter(line => line.startsWith('warning: note-answer-unfound:'));
+const heldFor = (run, id, node = 'detailing') => (summaryOf(run, node).decisions ?? []).filter(item => item.question_id === id);
+
+/** `detailing` sent the change `note` while `question` is open, with the record its brief hands over. */
+function openRun(t, note, { question = QUESTION, ways = 'Yes — it waits | No — it stays out' } = {}) {
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  closes(run, 'scoping', { risks: [`Your choice: ${question} → ${ways}`] });
+  opens(run, 'detailing');
+  roundOf(engine, run, 'detailing', ['detail-list'], { rework: { note } });
+  return { engine, run, record: recordIn(run) };
+}
+
+/** The follow-up answered with no further change: `detail-list` kept, and `extra` asked and answered beside it. */
+const followedUp = ({ engine, run }, extra = null) => roundOf(engine, run, 'detailing', ['detail-list'],
+  { answers: { 'detail-list': 'keep', ...(extra ? { [extra.id]: extra.picked } : {}) } },
+  { who: LAST, ...(extra ? { extra: { questions: [{ id: extra.id, question: extra.question, options: [{ id: 'way-1', label: 'Yes' }, { id: 'way-2', label: 'No' }] }, keepOrDrop('detail-list')] } } : {}) });
+
+test('after the follow-up an answer credited to a note that only mentions its choice is still warned of, and still recorded', t => {
+  const cases = [
+    [UNSURE, 'Pass it on', { question: RESERVED, ways: RESERVED_WAYS }],
+    ['Think again about lent books in the queue', 'Yes', {}],
+  ];
+  for (const [note, answer, choice] of cases) {
+    const at = openRun(t, note, choice);
+    followedUp(at);
+    const landed = closes(at.run, 'detailing', { decisions: [{ ...at.record, answer }] });
+    const [warning, ...more] = unfound(landed);
+    assert.deepEqual(more, [], landed.stderr);
+    assert.ok(warning?.includes(`the answer "${answer}" to "${at.record.question}" is recorded as dana's, and those words do not stand in the note of the change: "${note}"`), landed.stderr);
+    assert.deepEqual(heldFor(at.run, at.record.question_id).map(item => [item.by, item.answer, item.at]), [['operator', answer, WHO.at]]);
+  }
+});
+
+test('after the follow-up an answer the note gives is credited with the change\'s person and time, and draws no warning', async t => {
+  const { noteAnswer } = await import('../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs');
+  const at = openRun(t, CHOICE_NOTE);
+  followedUp(at);
+  const item = { ...at.record, answer: 'No, never lent books.' };
+  assert.equal(noteAnswer(JSON.parse(JSON.stringify(readState(at.run))), 'detailing', item), 'note');
+  const landed = closes(at.run, 'detailing', { decisions: [item] });
+  assert.deepEqual(warned(landed).filter(code => /answer/.test(code)), []);
+  assert.deepEqual(answersOf(at.run).map(each => [each.by, each.answer, each.answered_by, each.at]), [['operator', item.answer, WHO.answered_by, WHO.at]]);
+});
+
+test('with two changes in one attempt an answer is held to the note that gives it, the earlier one too', async t => {
+  const { noteAnswer } = await import('../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs');
+  for (const answered of [false, true]) {
+    for (const timed of [true, false]) {
+      const what = `third round ${answered ? 'answered' : 'not asked'}, ${timed ? 'timed' : 'untimed'}`;
+      const at = openRun(t, CHOICE_NOTE);
+      roundOf(at.engine, at.run, 'detailing', ['detail-list'], { rework: { note: 'Name the owner' } }, { who: LATER });
+      if (answered) followedUp(at);
+      const { at: given, ...rest } = at.record;
+      const item = { ...rest, ...(timed ? { at: given } : {}), answer: 'No, never lent books.' };
+      assert.equal(noteAnswer(JSON.parse(JSON.stringify(readState(at.run))), 'detailing', item), timed ? 'note' : null, what);
+      const landed = closes(at.run, 'detailing', { ...REPLIED, decisions: [item] });
+      assert.deepEqual(unfound(landed), [], what);
+      assert.deepEqual(answersOf(at.run).map(each => [each.by, each.answered_by]), [['operator', WHO.answered_by]], what);
+      if (timed) assert.equal(answersOf(at.run)[0].at, WHO.at, what);
+    }
+  }
+});
+
+test('an answer given in the follow-up itself is not held to the note, asked by the choice\'s name or by another', t => {
+  const own = openRun(t, 'Think again about lent books in the queue');
+  followedUp(own, { id: CHOICE, question: QUESTION, picked: 'way-1' });
+  const [folded] = answersOf(own.run);
+  assert.deepEqual([folded.answer, folded.round, folded.at], ['Yes', 2, LAST.at], 'recorded under the choice, with its own round and time');
+  assert.deepEqual(unfound(closes(own.run, 'detailing', { decisions: [{ ...own.record, answer: 'Yes', at: LAST.at }] })), []);
+
+  for (const [time, count] of [[{ at: LAST.at }, 0], [{}, 0], [{ at: WHO.at }, 1]]) {
+    const other = openRun(t, 'Think again about lent books in the queue');
+    followedUp(other, { id: 'queue-lent', question: 'Should lent books be allowed to queue?', picked: 'way-1' });
+    const { at: _at, ...untimed } = other.record;
+    const landed = closes(other.run, 'detailing', { decisions: [{ ...untimed, ...time, answer: 'Yes' }] });
+    assert.equal(unfound(landed).length, count, `${JSON.stringify(time)}: ${landed.stderr}`);
+    // Words the person did not give there are held to the note as before.
+    const again = openRun(t, 'Think again about lent books in the queue');
+    followedUp(again, { id: 'queue-lent', question: 'Should lent books be allowed to queue?', picked: 'way-1' });
+    assert.equal(unfound(closes(again.run, 'detailing', { decisions: [{ ...untimed, ...time, answer: 'No' }] })).length, 1, JSON.stringify(time));
+  }
+});
+
+/** `scoping` with its own choice open, changed in attempt 1 by CHOICE_NOTE or answered `Yes`, closed, and sent back from the checkpoint. */
+function sentBackRun(t, first) {
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  write(run, { node_summaries: { scoping: { summary: 'Scoping.', risks: [`Your choice: ${QUESTION} → Yes — it waits | No — it stays out`] } } });
+  roundOf(engine, run, 'scoping', [], first, { extra: { questions: [CHOICE_SET] } });
+  closes(run, 'scoping');
+  closes(run, 'detailing');
+  const sent = runScript(engine, ['gate-revise', `--state=${run.state}`, '--node=approval', '--option=send-back'], { note: 'Tighten it', ...LATER });
+  assert.equal(sent.code, 0, sent.stderr);
+  opens(run, 'scoping');
+  return { engine, run };
+}
+const CHOICE_SET = { id: CHOICE, question: QUESTION, options: [{ id: 'way-1', label: 'Yes' }, { id: 'way-2', label: 'No' }] };
+
+test('a set\'s change of an earlier attempt proves nothing and is not quoted', async t => {
+  const { noteAnswer } = await import('../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs');
+  const { run } = sentBackRun(t, { rework: { note: CHOICE_NOTE } });
+  const item = { by: 'operator', question_id: CHOICE, question: QUESTION, answer: 'No, never lent books.', attempt: 2, answered_by: WHO.answered_by, at: WHO.at };
+  assert.equal(noteAnswer(JSON.parse(JSON.stringify(readState(run))), 'scoping', item), null);
+  const [warning, ...more] = unfound(write(run, { node_summaries: { scoping: { decisions: [item] } } }));
+  assert.deepEqual(more, []);
+  assert.match(warning, /do not stand in the note of the change: "Tighten it"/);
+});
+
+test('an earlier attempt\'s answer sent back as the step holds it is not held to a later note', t => {
+  const { engine, run } = sentBackRun(t, { answers: { [CHOICE]: 'way-1' } });
+  roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note: 'Drop the export' } }, { who: LATER });
+  roundOf(engine, run, 'scoping', [], { answers: { [CHOICE]: 'way-2' } }, { who: LAST, extra: { questions: [CHOICE_SET] } });
+  const { decisions } = summaryOf(run);
+  assert.deepEqual(heldFor(run, CHOICE, 'scoping').map(item => [item.answer, item.attempt]), [['Yes', 1], ['No', 2]]);
+  assert.deepEqual(unfound(closes(run, 'scoping', { decisions })), []);
+  assert.deepEqual(heldFor(run, CHOICE, 'scoping').map(item => [item.answer, item.attempt]), [['Yes', 1], ['No', 2]]);
+});
+
+test('an answer picked beside the change stands after the follow-up too', t => {
+  const run = choiceRun(t, { answers: { [CHOICE]: 'way-1' } }, [CHOICE]);
+  followedUp({ engine: suspendingEngine(t), run });
+  const picked = answersOf(run);
+  assert.deepEqual(picked.map(item => item.answer), ['Yes']);
+  const record = { by: 'operator', question_id: CHOICE, question: QUESTION, answer: 'No, never lent books.', attempt: 1, answered_by: WHO.answered_by, at: WHO.at };
+  const differing = closes(run, 'detailing', { decisions: [record] });
+  assert.ok(warned(differing).includes('choice-already-picked'), differing.stderr);
+  assert.deepEqual(answersOf(run), picked);
+});
+
 test('a checkpoint that already showed a set\'s change does not show it again when it sends a later step back', async () => {
   const { askedAt } = await import('../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs');
   const doc = decisions => ({
