@@ -178,6 +178,7 @@ import { QUESTION_SET_REFUSALS, ROUNDS_MAX, addressed, agySetForm, checkSet, cod
 import { CODEX_ASK, REWORK_KINDS } from './interface-shapes.mjs';
 import { withStageGuards } from './stages.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
+import { shellPath } from '../../../../lib/shell-path.mjs';
 
 // The note question's call, for `gate-brief --ask --note`: the verb loads this module alone.
 export { noteForm } from './checkpoint.mjs';
@@ -1175,11 +1176,6 @@ function askedOf({ checkpoint, choices, asking, explanation, picker, state, advi
 /** The run's one patch file, beside its state, as a shell reads its path. */
 function patchFileIn(state) {
   return shellPath(path.join(path.dirname(path.resolve(state)), '.state-patch.json'));
-}
-
-/** A path as a shell reads it: bare, or in single quotes when it holds whitespace. */
-export function shellPath(file) {
-  return /\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file;
 }
 
 /** The panel over the question that is asked: an extension finds it by that question, which an open choice changes. */

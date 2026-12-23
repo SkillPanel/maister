@@ -6,6 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { ENGINE, ENGINE_DIR, FIXTURES, freeze, legacyMirror, reach, run as runScript, scratch, sibling, variantRoot, verb, write } from '../helpers.mjs';
+import { shellPath } from '../../plugins/maister/lib/shell-path.mjs';
 
 /** Run `resume-check` against a run and parse the JSON it always prints. */
 function resumeCheck(run) {
@@ -505,7 +506,7 @@ test('node check: Node.js 20 and newer pass, and so does this one, so resume-che
 // ---------------------------------------------------------------------------
 
 const KEYS = ['step', 'step_title', 'step_call', 'section_call'];
-const DRIVEN_CALL = engine => `node ${engine} reference --at='references/gates.md § Driver-suspended mode — the write order' `
+const DRIVEN_CALL = engine => `node ${shellPath(engine)} reference --at='references/gates.md § Driver-suspended mode — the write order' `
   + "--at='references/gates.md § Driver-suspended mode — resume'";
 
 /** The four keys of a check, whole, run on `engine` (the source's unless given). */
@@ -517,7 +518,7 @@ function named(run, engine = ENGINE) {
   return Object.fromEntries(KEYS.map(key => [key, json[key]]));
 }
 
-const call = (engine, verbName, run, id) => `node ${engine} ${verbName} --state=${run.state} --node=${id}`;
+const call = (engine, verbName, run, id) => `node ${shellPath(engine)} ${verbName} --state=${shellPath(run.state)} --node=${id}`;
 
 for (const [label, engine] of [['source', () => ENGINE], ['variant', () => path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs')]]) {
   test(`resume-check (${label}): a node due, a node running, a sub-run running and an ended run each read as the table says`, t => {

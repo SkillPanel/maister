@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { ENGINE, FIXTURES, freeze, run as runScript, scratch, scratchPlugin, sibling, variantRoot, verb, write } from '../helpers.mjs';
+import { shellPath } from '../../plugins/maister/lib/shell-path.mjs';
 import { refreshIndex } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-index.mjs';
 
 // What `resume-check` tells a session about a waiting gate, and how it finds the
@@ -528,11 +529,9 @@ test('resume-check gate: a section that cannot be printed leaves the JSON, one w
 const RESUME_AT = 'references/gates.md § Driver-suspended mode — resume';
 const POST_COMPACT = path.join(path.dirname(ENGINE), '../../../hooks/post-compact-reminder.mjs');
 
-/** A path as the engine prints it in a call: single-quoted when it holds whitespace. */
-const quoted = file => (/\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file);
 
 /** The line that stands in for the section once this session was printed it whole. */
-const pointerTo = engine => `resuming section: printed whole by an earlier resume-check of this session; follow it as printed there, or when it is no longer in this context print it with node ${quoted(engine)} reference --at='${RESUME_AT}'`;
+const pointerTo = engine => `resuming section: printed whole by an earlier resume-check of this session; follow it as printed there, or when it is no longer in this context print it with node ${shellPath(engine)} reference --at='${RESUME_AT}'`;
 
 /** What follows the JSON and its blank line on a resume-check stdout. */
 function afterJson(stdout) {

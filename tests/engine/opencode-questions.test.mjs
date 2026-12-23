@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 
 import { ENGINE, ENGINE_DIR, FIXTURES, delegating, freeze, opencodeEngine, readState, opencodeRoot, reach, run as runScript, scratch, write as writeState } from '../helpers.mjs';
+import { shellPath } from '../../plugins/maister/lib/shell-path.mjs';
 
 // opencode's question tool, `question`, takes `{questions: [{header,
 // question, options: [{label, description}], multiple}]}`: no question id, no
@@ -306,7 +307,7 @@ test('brief: a due gate prints the opencode question line, the answers, ask agai
   assert.ok(all.includes(QUESTION_LINE.opencode), 'the opencode question line');
   assert.ok(all.some(line => line.startsWith('answer typed:')), 'what a typed answer means');
   const again = all.find(line => line.startsWith('ask again: '));
-  assert.equal(again, `ask again: gate-brief --state=${run.state} --node=${SPEC_GATE} --ask`);
+  assert.equal(again, `ask again: gate-brief --state=${shellPath(run.state)} --node=${SPEC_GATE} --ask`);
   const block = JSON.parse(text.slice(text.lastIndexOf('\n{\n') + 1));
   opencodeShape(block);
   assert.equal(lf(fs.readFileSync(path.join(run.dir, RECORD), 'utf8')), `${JSON.stringify(block, null, 2)}\n`);

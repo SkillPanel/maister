@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE, ENGINE_DIR, FIXTURES, freeze, run as runScript, scratch, variantRoot, verb, write } from '../helpers.mjs';
+import { shellPath } from '../../plugins/maister/lib/shell-path.mjs';
 
 const SKIP_GUARD = path.join(FIXTURES, 'definitions/skip-guard.yml');
 const QUESTIONS = path.join(FIXTURES, 'definitions/in-node-questions.yml');
@@ -194,8 +195,8 @@ test('control: node-brief of a due gate the skip-guard rule asks prints its ques
     'never recorded — ask the question the details: call prints, whole, in place of this one',
   ]);
   assert.deepEqual(lines.slice(at + 1 + answers.length, at + 3 + answers.length), [
-    `ask again: gate-brief --state=${run.state} --node=findings-approval --ask --picker=rich`,
-    `details: gate-brief --state=${run.state} --node=findings-approval --ask --picker=rich --details`,
+    `ask again: gate-brief --state=${shellPath(run.state)} --node=findings-approval --ask --picker=rich`,
+    `details: gate-brief --state=${shellPath(run.state)} --node=findings-approval --ask --picker=rich --details`,
   ]);
   const [question] = JSON.parse(result.stdout.slice(result.stdout.lastIndexOf('\n\n') + 2)).questions;
   assert.equal(question.options.length, answers.length, 'one answer line an option');

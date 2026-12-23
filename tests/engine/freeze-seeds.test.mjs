@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE_DIR, freezePatch, readState, run, scratch, variantRoot, verb } from '../helpers.mjs';
+import { shellPath } from '../../plugins/maister/lib/shell-path.mjs';
 
 // The freeze records the run's own facts itself, so no freeze patch has to
 // carry them: the tracker key from the input `resolve` names, the run's
@@ -158,11 +159,11 @@ test('E12: a top-level freeze outside a run folder is refused state-run-folder-m
   assert.equal(left.code, 1, left.stdout);
   assert.match(left.stderr, /^state-run-folder-misplaced: /m);
   const today = new Date().toISOString().slice(0, 10);
-  assert.ok(left.stderr.includes(`Freeze it with --state=${path.join(root, '.maister', 'tasks', 'development', `${today}-<slug>`, 'orchestrator-state.yml')}, <slug> 3 to 5 key words of the description in kebab case; the freeze creates the folder`), left.stderr);
+  assert.ok(left.stderr.includes(`Freeze it with --state=${shellPath(path.join(root, '.maister', 'tasks', 'development', `${today}-<slug>`, 'orchestrator-state.yml'))}, <slug> 3 to 5 key words of the description in kebab case; the freeze creates the folder`), left.stderr);
   assert.equal(fs.existsSync(undated), false, 'nothing is written');
   // A dated folder at the wrong depth keeps its own name.
   const deep = path.join(root, '.maister', 'tasks', '2026-01-05-shallow', 'orchestrator-state.yml');
-  assert.ok(verb(['write-state', `--state=${deep}`], freezePatch().patch).stderr.includes(`--state=${path.join(root, '.maister', 'tasks', 'development', '2026-01-05-shallow', 'orchestrator-state.yml')}; the freeze creates the folder`));
+  assert.ok(verb(['write-state', `--state=${deep}`], freezePatch().patch).stderr.includes(`--state=${shellPath(path.join(root, '.maister', 'tasks', 'development', '2026-01-05-shallow', 'orchestrator-state.yml'))}; the freeze creates the folder`));
   // An umbrella run's folder is a run folder too.
   const umbrella = path.join(root, '.maister/umbrella/runs/u-0001');
   fs.mkdirSync(umbrella, { recursive: true });

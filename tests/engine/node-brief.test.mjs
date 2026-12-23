@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
 import { ENGINE, ENGINE_DIR, FIXTURES, ROOT, codexEngine, codexRoot, freeze, freezePatch, maskRoot, reach, readState, scratch, scratchPlugin, sharedPlugin, run, sibling, variantRoot, verb, walkTo, write } from '../helpers.mjs';
+import { shellPath, slashPath } from '../../plugins/maister/lib/shell-path.mjs';
 import { conventionsShown, forgetConventionsShown, markConventionsShown } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display-files.mjs';
 import { BANNER_RELAY } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 
@@ -24,9 +25,9 @@ const NODE_BRIEF = path.join(DEFINITIONS, 'node-brief.yml');
 const NODE_BRIEF_OVERLAY = path.join(DEFINITIONS, 'node-brief.overlay.yml');
 const DEVELOPMENT = path.join(ENGINE_DIR, 'workflows/development.yml');
 const SKILL = path.join(ENGINE_DIR, 'references/node-conventions.md');
-const RULES = `rules: ${SKILL} § Node conventions`;
+const RULES = `rules: ${shellPath(SKILL)} § Node conventions`;
 /** The line every brief opens with: the command that prints the engine skill whole. */
-const engineSkill = (dir = ENGINE_DIR) => `engine skill: print it whole now with node ${path.join(dir, 'scripts', 'workflow.mjs')} reference --at=SKILL.md, unless it is in this context`;
+const engineSkill = (dir = ENGINE_DIR) => `engine skill: print it whole now with node ${shellPath(path.join(dir, 'scripts', 'workflow.mjs'))} reference --at=SKILL.md, unless it is in this context`;
 const ENGINE_SKILL = engineSkill();
 /** The line after it: the one-command form every call takes. */
 const COMMANDS = 'commands: one per call, from the project root — no cd, chain or pipe; a patch as a here-string';
@@ -360,7 +361,7 @@ test('node-brief: a gate points at gate-brief unless its section carries an exce
     row('gate'),
     RULES,
     '',
-    `ask it: gate-brief --state=${sample.state} --node=approval --ask --picker=rich`,
+    `ask it: gate-brief --state=${shellPath(sample.state)} --node=approval --ask --picker=rich`,
     '',
   ].join('\n'));
 
@@ -375,7 +376,7 @@ test('node-brief: a gate points at gate-brief unless its section carries an exce
     row('gate'),
     RULES,
     '',
-    `ask it: gate-brief --state=${sample.state} --node=audit-approval --ask --picker=rich`,
+    `ask it: gate-brief --state=${shellPath(sample.state)} --node=audit-approval --ask --picker=rich`,
     '',
     '**Exception.** Ask it even when the audit found nothing, so the operator sees the audit ran.',
     '',
@@ -623,8 +624,8 @@ test('node-brief: a path holding a space is quoted on the rules line and in the 
 
   const gate = render({ state: sample.state, node: 'approval', rules: `${rules} § Node conventions` });
   assert.equal(gate.ok, true);
-  assert.match(gate.text, new RegExp(`^rules: '${rules.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}' § Node conventions$`, 'm'));
-  assert.ok(gate.text.split('\n').includes(`ask it: gate-brief --state='${path.resolve(sample.state)}' --node=approval --ask --picker=rich`), gate.text);
+  assert.match(gate.text, new RegExp(`^rules: '${slashPath(rules).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}' § Node conventions$`, 'm'));
+  assert.ok(gate.text.split('\n').includes(`ask it: gate-brief --state='${slashPath(path.resolve(sample.state))}' --node=approval --ask --picker=rich`), gate.text);
 
   // A path without one stays bare, as the built-in pointer prints.
   assert.match(nodeBrief(scratchRun(t).state, 'draft').stdout, new RegExp(`^${RULES.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
@@ -689,9 +690,9 @@ test('node-brief: asked in session on Copilot, a step that asks names the questi
   // A run frozen on Claude Code, for the brief Claude Code prints.
   const claudeRun = scratch(t, { name: '2026-01-05-claude' });
   freeze(claudeRun, { definition: DEVELOPMENT, inputs: { task_description: 'Add a page' } });
-  const patch = path.join(dev.dir, '.state-patch.json');
+  const patch = shellPath(path.join(dev.dir, '.state-patch.json'));
   const askWith = node => 'ask with: write each question set to ' + patch + ' as the in-node questions reference shapes it, then run node '
-    + copilotEngine + ' gate-brief --state=' + path.resolve(dev.state) + ' --node=' + node + ' --ask --patch-file=' + patch
+    + shellPath(copilotEngine) + ' gate-brief --state=' + shellPath(path.resolve(dev.state)) + ' --node=' + node + ' --ask --patch-file=' + patch
     + ' and pass the question it prints to the question tool whole, its requestedSchema\'s type and required included — never compose the form yourself';
 
   for (const node of ['gap-analysis', 'verification-options']) {
@@ -910,7 +911,7 @@ test('node-brief: every brief, step and gate alike, opens on the engine skill to
 
 test('node-brief: start: yours prints for a ready step whose start the brief does not record, never for one not ready or dispatched', t => {
   // The start of a workflow: step, its child's freeze and the link are one subrun-handoff call.
-  const START = (node, state) => `start: yours — run node ${ENGINE} subrun-handoff --state=${state} --node=${node}`;
+  const START = (node, state) => `start: yours — run node ${shellPath(ENGINE)} subrun-handoff --state=${shellPath(state)} --node=${node}`;
   const STARTED = 'started: recorded running by this brief — the start needs no write of its own';
   const has = (text, prefix) => text.split('\n').some(line => line.startsWith(prefix));
 
@@ -962,7 +963,7 @@ test('node-brief: a start the writer refuses prints the refusal and its rules li
   assert.match(result.stderr, /^warning: node-brief-start-unrecorded: state-unwritable$/m);
   const lines = fromHeader(result.stdout);
   assert.match(lines[2], /^start: refused — state-unwritable: .*orchestrator-state\.yml could not be written: /, lines.join('\n'));
-  assert.equal(lines[3], `rules: ${path.join(ENGINE_DIR, 'references/writing-state.md')} § When a write is refused § state-unwritable`);
+  assert.equal(lines[3], `rules: ${shellPath(path.join(ENGINE_DIR, 'references/writing-state.md'))} § When a write is refused § state-unwritable`);
   assert.ok(!lines.some(line => line.startsWith('start: yours') || line.startsWith('started: ')), lines.join('\n'));
 });
 
@@ -1020,14 +1021,14 @@ test('node-brief: a gate a held choice asks says how many wait, and the closing 
   assert.equal(review.code, 0, review.stderr);
   assert.ok(review.stdout.split('\n').includes(HELD), review.stdout);
   // Under a driver that suspends, the gate is asked through its request.
-  assert.ok(review.stdout.split('\n').includes(`ask it: gate-request --state=${dispatched.sample.state} --node=review-approval`), review.stdout);
+  assert.ok(review.stdout.split('\n').includes(`ask it: gate-request --state=${shellPath(dispatched.sample.state)} --node=review-approval`), review.stdout);
   // A gate guarded only by an input is still skipped by its guard: no held line.
   assert.ok(!brief('depth-approval').stdout.includes('\nheld: '));
 
   const gates = path.join(dispatched.skill, 'references/gates.md');
   const closeOut = text => text.split('\n').filter(line => line.startsWith('close-out: '));
   assert.deepEqual(closeOut(brief('finish').stdout), [
-    `close-out: gate-brief --node=held-approval first, then write the closing patch, then publish through the outbox verb in the same turn, before run-complete — rules: ${gates} § Ending a dispatched run`,
+    `close-out: gate-brief --node=held-approval first, then write the closing patch, then publish through the outbox verb in the same turn, before run-complete — rules: ${shellPath(gates)} § Ending a dispatched run`,
   ]);
   assert.deepEqual(closeOut(brief('drafting').stdout), [], 'only the closing node');
   // With a choice still held, the closing patch does not end the run.
@@ -1039,7 +1040,7 @@ test('node-brief: a gate a held choice asks says how many wait, and the closing 
   const terminal = heldRun(t, null);
   const finish = run(terminal.engine, ['node-brief', `--state=${terminal.sample.state}`, '--node=finish']);
   assert.deepEqual(closeOut(finish.stdout), [
-    `close-out: gate-brief --node=held-approval first, before recording this step's outcome — rules: ${path.join(terminal.skill, 'references/gates.md')} § The closing checkpoint held-approval`,
+    `close-out: gate-brief --node=held-approval first, before recording this step's outcome — rules: ${shellPath(path.join(terminal.skill, 'references/gates.md'))} § The closing checkpoint held-approval`,
   ]);
 
   // A dispatched run that classes nothing: the outbox alone; a terminal one that classes nothing: no line at all.
@@ -1048,7 +1049,7 @@ test('node-brief: a gate a held choice asks says how many wait, and the closing 
   assert.ok(!nodeBrief(sample.state, 'approval').stdout.includes('\nheld: '), 'nothing held, no held line');
   write(sample, { orchestrator: { driver: { kind: 'dispatch' } } });
   assert.deepEqual(closeOut(nodeBrief(sample.state, 'wrap-up').stdout), [
-    `close-out: write the closing patch, then publish through the outbox verb in the same turn, before run-complete — rules: ${path.join(ENGINE_DIR, 'references/gates.md')} § Ending a dispatched run`,
+    `close-out: write the closing patch, then publish through the outbox verb in the same turn, before run-complete — rules: ${shellPath(path.join(ENGINE_DIR, 'references/gates.md'))} § Ending a dispatched run`,
   ]);
   assert.deepEqual(closeOut(nodeBrief(sample.state, 'draft').stdout), []);
 });
@@ -1056,13 +1057,13 @@ test('node-brief: a gate a held choice asks says how many wait, and the closing 
 test('node-brief: the ask it line is the whole call — the rich profile on Claude Code, the question tool\'s arguments on Copilot, the request under a driver', t => {
   const sample = sampleRun(t);
   const askIt = (text) => text.split('\n').find(line => line.startsWith('ask it: '));
-  assert.equal(askIt(nodeBrief(sample.state, 'approval').stdout), `ask it: gate-brief --state=${sample.state} --node=approval --ask --picker=rich`);
+  assert.equal(askIt(nodeBrief(sample.state, 'approval').stdout), `ask it: gate-brief --state=${shellPath(sample.state)} --node=approval --ask --picker=rich`);
   const variant = path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
-  assert.equal(askIt(nodeBrief(sample.state, 'approval', variant).stdout), `ask it: gate-brief --state=${sample.state} --node=approval --ask`);
+  assert.equal(askIt(nodeBrief(sample.state, 'approval', variant).stdout), `ask it: gate-brief --state=${shellPath(sample.state)} --node=approval --ask`);
   for (const driver of [{ kind: 'cockpit', features: ['question-sets'] }, { kind: 'dispatch' }]) {
     write(sample, { orchestrator: { driver } });
     for (const engine of [null, variant]) {
-      assert.equal(askIt(nodeBrief(sample.state, 'approval', engine).stdout), `ask it: gate-request --state=${sample.state} --node=approval`, driver.kind);
+      assert.equal(askIt(nodeBrief(sample.state, 'approval', engine).stdout), `ask it: gate-request --state=${shellPath(sample.state)} --node=approval`, driver.kind);
     }
   }
 });
@@ -1098,7 +1099,7 @@ test('node-brief: a driven gate whose guard is true keeps its gate-request line'
   for (const driver of [{ kind: 'cockpit', features: ['question-sets'] }, { kind: 'dispatch' }]) {
     write(guarded, { orchestrator: { driver } });
     const lines = nodeBrief(guarded.state, 'confirmation').stdout.split('\n');
-    assert.ok(lines.includes(`ask it: gate-request --state=${guarded.state} --node=confirmation`), driver.kind);
+    assert.ok(lines.includes(`ask it: gate-request --state=${shellPath(guarded.state)} --node=confirmation`), driver.kind);
     assert.ok(!lines.some(line => line.startsWith('skip it: ')), driver.kind);
   }
 });
@@ -1217,7 +1218,7 @@ const DETAILS_FLAGS = { claude: '--ask --picker=rich --details', copilot: '--det
 
 /** The lines a folded gate prints in place of its `ask it:` line: the three, and between them what each answer means where the call carries no ids. */
 function foldedLines(state, node, host, answers = []) {
-  const target = `--state=${state} --node=${node}`;
+  const target = `--state=${shellPath(state)} --node=${node}`;
   return [QUESTION_LINES[host], ...answers, `ask again: gate-brief ${target} ${ASK_FLAGS[host]}`, `details: gate-brief ${target} ${DETAILS_FLAGS[host]}`];
 }
 
@@ -1335,14 +1336,14 @@ for (const [name, host, treeOf] of FOLD_TREES) {
     const early = skipGuardRun(t, false);
     const notDue = nodeBrief(early.state, 'findings-approval', engine);
     assert.equal(notDue.code, 0, notDue.stderr);
-    assert.deepEqual(tail(notDue.stdout), ['', `ask it: gate-brief --state=${early.state} --node=findings-approval ${call}`, '']);
+    assert.deepEqual(tail(notDue.stdout), ['', `ask it: gate-brief --state=${shellPath(early.state)} --node=findings-approval ${call}`, '']);
 
     // Driven: the request, as before.
     const driven = skipGuardRun(t, false);
     write(driven, { orchestrator: { driver: { kind: 'dispatch' } } });
     const requested = nodeBrief(driven.state, 'review-approval', engine);
     assert.equal(requested.code, 0, requested.stderr);
-    assert.deepEqual(tail(requested.stdout), ['', `ask it: gate-request --state=${driven.state} --node=review-approval`, '']);
+    assert.deepEqual(tail(requested.stdout), ['', `ask it: gate-request --state=${shellPath(driven.state)} --node=review-approval`, '']);
 
     // Drift: the definition changed after the freeze.
     const drifted = scratch(t, { type: 'skip-guard', name: '2026-01-05-drift' });
@@ -1354,7 +1355,7 @@ for (const [name, host, treeOf] of FOLD_TREES) {
     const moved = nodeBrief(drifted.state, 'review-approval', engine);
     assert.equal(moved.code, 0, moved.stderr);
     assert.match(moved.stderr, /^warning: node-brief-graph-drift: /m);
-    assert.deepEqual(tail(moved.stdout), ['', `ask it: gate-brief --state=${drifted.state} --node=review-approval ${call}`, '']);
+    assert.deepEqual(tail(moved.stdout), ['', `ask it: gate-brief --state=${shellPath(drifted.state)} --node=review-approval ${call}`, '']);
 
     for (const each of [early, driven, drifted]) {
       assert.equal(fs.existsSync(path.join(each.dir, '.ask.json')), false, 'no question record');
@@ -1372,7 +1373,7 @@ for (const [name, host, treeOf] of FOLD_TREES) {
     const brief = nodeBrief(unread.state, 'findings-approval', engine);
     assert.equal(brief.code, 0, brief.stderr);
     assert.equal(brief.stderr, `${UNBUILT}\n`);
-    assert.ok(brief.stdout.endsWith(`\n\nask it: gate-brief --state=${unread.state} --node=findings-approval ${ASK_FLAGS[host]}\n`), brief.stdout);
+    assert.ok(brief.stdout.endsWith(`\n\nask it: gate-brief --state=${shellPath(unread.state)} --node=findings-approval ${ASK_FLAGS[host]}\n`), brief.stdout);
     assert.ok(!brief.stdout.split('\n').includes(QUESTION_LINES[host]));
     assert.equal(fs.existsSync(path.join(unread.dir, '.ask.json')), false);
     assert.equal(fs.existsSync(path.join(unread.dir, 'display', 'next.json')), false);
@@ -1403,7 +1404,7 @@ for (const [name, host, treeOf] of FOLD_TREES) {
     assert.equal(brief.code, 0, brief.stderr);
     const lines = brief.stdout.split('\n');
     const call = ASK_FLAGS[host];
-    assert.ok(lines.includes(`ask it: gate-brief --state=${ended.state} --node=review-approval ${call}`), brief.stdout);
+    assert.ok(lines.includes(`ask it: gate-brief --state=${shellPath(ended.state)} --node=review-approval ${call}`), brief.stdout);
     assert.ok(!lines.includes(QUESTION_LINES[host]));
     assert.equal(fs.existsSync(path.join(ended.dir, '.ask.json')), false, 'no question record');
     assert.equal(fs.existsSync(path.join(ended.dir, 'display', 'next.json')), false, 'no panel');

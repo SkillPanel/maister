@@ -22,6 +22,7 @@ import { parse } from '../plugins/maister/skills/workflow-engine/scripts/lib/sta
 import { OWN_SESSION_VARIABLES } from '../plugins/maister/skills/workflow-engine/scripts/lib/interface-shapes.mjs';
 import { isContextBlock } from '../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 import { projectRootOf } from '../plugins/maister/lib/run-dirs.mjs';
+import { slashPath } from '../plugins/maister/lib/shell-path.mjs';
 import { keepWarm, warmCall } from './warm-engine.mjs';
 import { unmetNeeds } from '../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 
@@ -805,14 +806,15 @@ export function readDashboard(run) {
 
 /**
  * Text with a scratch root replaced by `mark` in every spelling a verb prints
- * it in: as a `file://` URL, escaped inside a JSON string, and as it is. On
- * POSIX the last two are one spelling; on Windows a JSON string doubles each
- * `\`, and a URL turns them into `/`.
+ * it in: as a `file://` URL, escaped inside a JSON string, as it is, and as a
+ * command names it. On POSIX the last three are one spelling; on Windows a JSON
+ * string doubles each `\`, and a URL and a command turn them into `/`.
  */
 export function maskRoot(text, root, mark = '<root>') {
   return text
     .replaceAll(pathToFileURL(root).href, `file://${mark}`)
     .replaceAll(JSON.stringify(root).slice(1, -1), mark)
+    .replaceAll(slashPath(root), mark)
     .replaceAll(root, mark);
 }
 

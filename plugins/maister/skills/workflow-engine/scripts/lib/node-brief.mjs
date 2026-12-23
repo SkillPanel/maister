@@ -207,6 +207,7 @@ import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs'
 import { agyAnswerLines, answerLines, callOf, codexAnswerLines, needsAnswerLines, opencodeAnswerLines, optionOutcome } from './checkpoint.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
+import { shellPath, slashPath } from '../../../../lib/shell-path.mjs';
 import { DEFAULT_PLAN, PLAN_OPTION, planPathOf, plannedPath } from './plan-path.mjs';
 import { roleOf } from './step-role.mjs';
 import { rowSuffix } from './reference.mjs';
@@ -246,7 +247,7 @@ const ENGINE_SCRIPT = fileURLToPath(new URL('../workflow.mjs', import.meta.url))
  * passed a patch as /dev/stdin, which a host asks about as a path outside the
  * project.
  */
-const ENGINE_SKILL_LINE = `engine skill: print it whole now with node ${quoted(ENGINE_SCRIPT)} reference --at=SKILL.md, unless it is in this context`;
+const ENGINE_SKILL_LINE = `engine skill: print it whole now with node ${shellPath(ENGINE_SCRIPT)} reference --at=SKILL.md, unless it is in this context`;
 const COMMANDS_LINE = 'commands: one per call, from the project root — no cd, chain or pipe; '
   + (SHIPPED_HOST === 'copilot' ? 'a patch in its file, never in the command' : 'a patch as a here-string');
 const FILES_LINE = 'plugin files: print them only with reference, never the file tool, sed or cat; a patch file is .state-patch.json beside the state file, never /dev/stdin';
@@ -509,7 +510,7 @@ function firstBrief(doc, node, context) {
  * `subrun-handoff` call (sub-runs reference, *The hand-off verb*).
  */
 function startYours(node, state) {
-  return `start: yours — run node ${quoted(ENGINE)} subrun-handoff --state=${quoted(path.resolve(state))} --node=${node}`;
+  return `start: yours — run node ${shellPath(ENGINE)} subrun-handoff --state=${shellPath(path.resolve(state))} --node=${node}`;
 }
 
 /** The writing-state section holding a refused write's recovery. */
@@ -521,7 +522,7 @@ const WRITE_REFUSED_FILE = fileURLToPath(new URL('../../references/writing-state
  */
 function startRefused(errors) {
   const [error] = errors;
-  return [`start: refused — ${error.code}: ${error.message}`, `rules: ${quoted(WRITE_REFUSED_FILE)} § When a write is refused${rowSuffix(WRITE_REFUSED_FILE, 'When a write is refused', error.code)}`];
+  return [`start: refused — ${error.code}: ${error.message}`, `rules: ${shellPath(WRITE_REFUSED_FILE)} § When a write is refused${rowSuffix(WRITE_REFUSED_FILE, 'When a write is refused', error.code)}`];
 }
 
 /** The terminal task statuses, after which nothing starts. */
@@ -943,15 +944,10 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
   return { text: askText(callOf(picker)), answers: answerLines(picker, { gate: node, noteCall, detailsAsk: true }) };
 }
 
-/** A path as a shell reads it: bare, or in single quotes when it holds whitespace. */
-function quoted(file) {
-  return /\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file;
-}
-
 /** A `<path> § <heading>` pointer with its path quoted as `quoted` does. */
 function quotedPointer(rules) {
   const at = rules.lastIndexOf(' § ');
-  return at < 0 ? rules : `${quoted(rules.slice(0, at))}${rules.slice(at)}`;
+  return at < 0 ? rules : `${shellPath(rules.slice(0, at))}${rules.slice(at)}`;
 }
 
 function refuse(code, message) {
@@ -1214,7 +1210,7 @@ function closeOutLine(node, { doc, runDir }) {
   if (!dispatched && !classing) return null;
   if (atClose({ doc, runDir }).owed.at(-1)?.id !== node) return null;
   const held = 'gate-brief --node=held-approval first';
-  const rules = heading => `rules: ${quoted(GATES_FILE)} § ${heading}`;
+  const rules = heading => `rules: ${shellPath(GATES_FILE)} § ${heading}`;
   if (!dispatched) return `close-out: ${held}, before recording this step's outcome — ${rules('The closing checkpoint held-approval')}`;
   const publish = 'write the closing patch, then publish through the outbox verb in the same turn, before run-complete';
   return `close-out: ${classing ? `${held}, then ${publish}` : publish} — ${rules('Ending a dispatched run')}`;
@@ -1286,7 +1282,7 @@ function explainerLines(node, context, explainer) {
     explainerLine(explainer),
     `explainer writer: ${writer.text} — the call that writes the page, as the \`${EXPLAINER_ROW}\` row says; its prompt carries the step's run-context and this check script as check_script${wait}`,
     ...writer.stop,
-    `- check_script: ${CHECK_EXPLAINER}`,
+    `- check_script: ${slashPath(CHECK_EXPLAINER)}`,
     ...answersLines(node, context),
   ];
 }
@@ -1425,7 +1421,7 @@ function agyType(agent) {
 
 /** The first line of every agent prompt on the Antigravity CLI, quoted: this tree's plugin root. */
 function agyRootLine() {
-  return `"Maister plugin root: ${pluginRoot()}"`;
+  return `"Maister plugin root: ${slashPath(pluginRoot())}"`;
 }
 
 /**
@@ -1738,8 +1734,8 @@ const QUESTION_READER = 'question-reader';
  * so the line says how a set is paged; the Antigravity CLI's takes any number.
  */
 function askWithLine(state, runDir, node, host) {
-  const patch = quoted(path.join(runDir, '.state-patch.json'));
-  const call = `node ${quoted(ENGINE)} gate-brief --state=${quoted(state)} --node=${node} --ask --patch-file=${patch}`;
+  const patch = shellPath(path.join(runDir, '.state-patch.json'));
+  const call = `node ${shellPath(ENGINE)} gate-brief --state=${shellPath(state)} --node=${node} --ask --patch-file=${patch}`;
   if (host === 'codex') {
     return `ask with: write each question set to ${patch} as the in-node questions reference shapes it — at most three questions a page, a multi-select alone on its page with at most three of its options — then run ${call} once a page and pass the request_user_input call it prints whole, as printed — never compose the call yourself`;
   }

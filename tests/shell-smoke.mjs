@@ -28,6 +28,13 @@
  * starts it, under `node` in the exec form: the edition check, the two
  * session-start reminders and the destructive-command guard.
  *
+ * Last, the commands the hooks and the engine print, each taken out of their
+ * output and run as printed, in two rounds. The first runs from a plugin and a
+ * project whose paths hold no space, which a command names bare: there a `\` on
+ * Windows would be lost to bash. The second runs from paths with a space, which
+ * a command names in single quotes. cmd.exe takes no single quotes, so under it
+ * the second round does not run, nor any printed command that holds one.
+ *
  * Prints one `ok`/`FAIL` line per check and exits 1 when any check failed.
  * Node >= 20, no dependencies; everything is written under the OS temp
  * directory and removed at the end.
@@ -138,9 +145,13 @@ function call(verb, flags, hereString = null, script = engine) {
   const words = [`node ${quote(script)}`, ...(verb ? [verb] : []), ...flags];
   // The JSON in single quotes, each apostrophe in it closed, escaped and reopened.
   if (hereString !== null) words.push(`<<< '${hereString.replaceAll("'", "'\\''")}'`);
-  const line = words.join(' ');
+  return runLine(words.join(' '));
+}
+
+/** One command line, whole, through the shell, from `cwd`. */
+function runLine(line, cwd = project) {
   const [command, args, options] = SHELLS[shellName](line);
-  const result = spawnSync(command, args, { ...options, cwd: project, env, encoding: 'utf8' });
+  const result = spawnSync(command, args, { ...options, cwd, env, encoding: 'utf8' });
   if (result.error) return { code: null, stdout: '', stderr: `${command} did not start: ${result.error.message}`, line };
   return { code: result.status, stdout: result.stdout, stderr: result.stderr, line };
 }
@@ -243,6 +254,14 @@ try {
   const briefed = call('gate-brief', [flag('state', statePath), '--node=approval', '--json']);
   const picker = json(briefed.stdout);
   check('gate-brief --json prints the picker', briefed.code === 0 && picker?.ok === true && picker.options?.length >= 2 && picker.options[0].recommended === true, show(briefed));
+
+  // The run as it stands at its gate, for the rounds of printed commands below.
+  const rounds = [
+    { name: 'no space', root: path.join(scratch, 'plain', 'maister'), project: path.join(scratch, 'plain-project') },
+    { name: 'a space', root: pluginRoot, project: path.join(scratch, 'printed project') },
+  ];
+  for (const round of rounds) fs.cpSync(project, round.project, { recursive: true });
+  fs.cpSync(SOURCE_PLUGIN, rounds[0].root, { recursive: true });
 
   // --- the dashboard projection --------------------------------------------
   const dataFile = path.join(runDir, 'dashboard-data.js');
@@ -465,12 +484,12 @@ try {
   const registry = JSON.parse(fs.readFileSync(path.join(pluginRoot, 'hooks', 'hooks.json'), 'utf8')).hooks;
   const entries = Object.values(registry).flat().flatMap(group => group.hooks);
   const entryFor = script => entries.find(entry => [entry.command, ...(entry.args ?? [])].some(part => part.includes(`/hooks/${script}`)));
-  const expand = text => text.replaceAll('${CLAUDE_PLUGIN_ROOT}', pluginRoot);
-  function hook(script, input) {
+  function hook(script, input, root = pluginRoot, cwd = project) {
+    const expand = text => text.replaceAll('${CLAUDE_PLUGIN_ROOT}', root);
     const entry = entryFor(script);
     if (!entry) return { code: null, stdout: '', stderr: `hooks.json registers no ${script}`, line: script };
     const [command, args] = [expand(entry.command), (entry.args ?? []).map(expand)];
-    const result = spawnSync(command, args, { input, cwd: project, env: { ...env, CLAUDE_PROJECT_DIR: project }, encoding: 'utf8' });
+    const result = spawnSync(command, args, { input, cwd, env: { ...env, CLAUDE_PROJECT_DIR: cwd }, encoding: 'utf8' });
     return {
       code: result.error ? null : result.status,
       stdout: result.stdout ?? '',
@@ -493,11 +512,11 @@ try {
   // After a compaction the reminder names the command that prints the engine
   // skill, by the engine's absolute path in this plugin copy, quoted since the
   // path holds a space. The host may start the script through the copy's real
-  // path, so either spelling of it is the copy.
+  // path, so either spelling of it is the copy, written with `/` on Windows too.
   const compacted = hook('post-compact-reminder.mjs', JSON.stringify({ hook_event_name: 'SessionStart', source: 'compact' }));
   const compactContext = json(compacted.stdout)?.hookSpecificOutput?.additionalContext ?? '';
   const skillPaths = [...new Set([pluginRoot, fs.realpathSync(pluginRoot), fs.realpathSync.native(pluginRoot)])]
-    .map(root => `node '${path.join(root, 'skills', 'workflow-engine', 'scripts', 'workflow.mjs')}' reference --at=SKILL.md`);
+    .map(root => `node '${path.join(root, 'skills', 'workflow-engine', 'scripts', 'workflow.mjs').split(path.sep).join('/')}' reference --at=SKILL.md`);
   check('post-compact-reminder.mjs: names the command that prints the engine skill, its path quoted', skillPaths.some(skill => compactContext.includes(skill)), show(compacted));
 
   const guard = (agent, command) => hook('block-destructive-commands.mjs', JSON.stringify({
@@ -509,6 +528,56 @@ try {
   check('guard: a whitelisted subagent is let through', allowed.code === 0 && allowed.stdout === '', show(allowed));
   const denied = guard('code-risk-review', 'git reset --hard HEAD');
   check('guard: a subagent\'s destructive command is denied', denied.code === 0 && json(denied.stdout)?.hookSpecificOutput?.permissionDecision === 'deny', show(denied));
+
+  // --- the commands as printed ------------------------------------------------
+  // Nothing below builds a path or adds a quote: each line comes out of a hook's
+  // or a verb's output, its placeholder filled, and goes to the shell whole.
+  for (const round of rounds) {
+    if (shellName === 'cmd' && /\s/.test(round.project)) continue;
+    if (round.name === 'no space' && /\s/.test(round.project + round.root)) {
+      process.stdout.write(`skip  the round of printed commands with no space: the temp directory ${scratch} holds one\n`);
+      continue;
+    }
+    const context = (script, source) => json(hook(script, JSON.stringify({ hook_event_name: 'SessionStart', source }), round.root, round.project).stdout)?.hookSpecificOutput?.additionalContext ?? '';
+    /** Run the command `pattern` captures in `text`, `fill` replacing its placeholder, and check what it answers. */
+    const printed = (what, text, pattern, passes, fill = line => line) => {
+      const found = pattern.exec(text)?.[1];
+      const name = `printed, ${round.name}: ${what}`;
+      if (found === undefined) return check(name, false, `no command matches ${pattern} in:\n${text}`) && null;
+      const line = fill(found);
+      if (shellName === 'cmd' && line.includes("'")) return null;
+      const result = runLine(line, round.project);
+      check(name, result.code === 0 && passes(result), show(result));
+      return result;
+    };
+    const printsSkill = result => result.stdout.startsWith('== skills/workflow-engine/SKILL.md');
+
+    const started = context('skill-invocation-reminder.mjs', 'startup');
+    printed('the session start\'s script call', started, /run each of its scripts as `([^`]+)`/, result => json(result.stdout)?.definition === '.maister/workflows/development.yml',
+      line => `${line.replace('…', 'skills/workflow-engine/scripts/workflow.mjs')} locate --name=development`);
+    printed('the session start\'s reference call', started, /a section of one, with `([^`]+)`/, result => result.stdout.includes('Node conventions'),
+      line => line.replace('<file> § <section>', 'references/node-conventions.md § Node conventions'));
+    printed('the call after a compaction', context('post-compact-reminder.mjs', 'compact'), /prints the workflow engine skill whole, `([^`]+)`/, printsSkill);
+
+    // The gate is next, so the resume names its brief and the brief the calls that ask it.
+    const state = path.join(round.project, ...runRelative.split('/'), 'orchestrator-state.yml');
+    const verb = (name, ...flags) => spawnSync(process.execPath, [path.join(round.root, 'skills', 'workflow-engine', 'scripts', 'workflow.mjs'), name, `--state=${state}`, ...flags], { cwd: round.project, env, encoding: 'utf8' }).stdout;
+    const step = json(verb('resume-check'))?.step_call ?? '';
+    const brief = printed('resume-check\'s step_call', step, /^(node .+)$/, result => /^## Gate: approval/m.test(result.stdout))?.stdout ?? '';
+    printed('node-brief\'s engine skill call', brief, /^engine skill: print it whole now with (node .+? reference --at=SKILL\.md)/m, printsSkill);
+    // A line that opens at the verb is run as the skill says: after the engine the same brief names.
+    const named = /(node .+?) reference --at=SKILL\.md/.exec(brief)?.[1];
+    printed('node-brief\'s details call', brief, /^details: (gate-brief .+)$/m, result => result.stdout.includes('"questions"'), line => `${named} ${line}`);
+    const made = printed('run-context\'s scratch folder call', verb('run-context', '--node=analysis'), /in the directory (node .+?) makes and prints/, result => fs.existsSync(result.stdout.trim()),
+      line => line.replace('<what it holds>', 'probe'));
+    // The folder it printed, put into a command as it stands, with the quotes a space needs.
+    if (made !== null && made.code === 0) {
+      const helper = `${made.stdout.trim()}/probe.mjs`;
+      fs.writeFileSync(helper, "process.stdout.write('ran');\n");
+      const ran = runLine(`node ${/\s/.test(helper) ? `'${helper}'` : helper}`, round.project);
+      check(`printed, ${round.name}: a script in the scratch folder`, ran.code === 0 && ran.stdout === 'ran', show(ran));
+    }
+  }
 
   // --- line endings -----------------------------------------------------------
   const carried = [...walk(path.join(SOURCE_PLUGIN, 'hooks')), ...walk(path.join(SOURCE_PLUGIN, 'skills', 'workflow-engine', 'scripts')), ...walk(path.join(SOURCE_PLUGIN, 'skills', 'docs-manager', 'scripts')), ...walk(path.join(SOURCE_PLUGIN, 'skills', 'standards-update', 'scripts')), ...walk(path.join(SOURCE_PLUGIN, 'lib'))]
