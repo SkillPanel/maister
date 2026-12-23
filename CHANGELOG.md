@@ -28,6 +28,8 @@ in flight.
 - **An odd line in a workflow file no longer hangs a run.** A line with very long runs of blanks in a
   workflow, an overlay, a guide, the project's config, a run's state file or its work log is now read
   or refused at once. Ordinary files read exactly as before.
+- **INDEX.md has a size guide of about 16 KB.** Past it, the docs check warns and the next refresh
+  shortens the entries that run long, and names them.
 - **A plan no longer takes a near miss for a test.** "Already guarded" names a test only when it would
   fail in that very situation, and a failure that "cannot be produced" still gets its case. A builder
   that leaves such a case without a test says what it tried.

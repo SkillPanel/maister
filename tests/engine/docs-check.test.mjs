@@ -153,6 +153,48 @@ test('docs-check: a standards entry has the larger guide', t => {
   assert.deepEqual(result.report.warnings, []);
 });
 
+/** A project of `count` standards files, each entry's body `length` characters long. */
+function wide(t, count, length) {
+  const files = {};
+  const lines = ['# Documentation Index', '', '## Standards: global', ''];
+  for (let i = 0; i < count; i += 1) {
+    const rel = `standards/global/topic-${String(i).padStart(3, '0')}.md`;
+    files[rel] = '# Topic\n\n### Rule\nDo it.\n';
+    lines.push(`### Topic (\`${rel}\`)`, 'word '.repeat(Math.ceil(length / 5)).slice(0, length).trim(), '');
+  }
+  return project(t, { ...files, 'INDEX.md': `${lines.join('\n')}\n` });
+}
+
+test('docs-check: an index past its total size guide warns once, says how many entries run long, and still passes', t => {
+  const result = check(wide(t, 20, 1000));
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.report.ok, true);
+  const found = result.report.warnings.filter(each => each.code === 'index-over-guide');
+  assert.equal(found.length, 1);
+  assert.equal(found[0].path, 'INDEX.md');
+  assert.match(found[0].message, /^INDEX\.md holds 21 KB; the guide is about 16 KB — .*: shorten the 20 entries over their own guide$/);
+});
+
+test('docs-check: an index past its total size guide with every entry inside its own guide asks for fewer documents, not shorter entries', t => {
+  const result = check(wide(t, 60, 280));
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(codes(result.report.warnings), ['index-over-guide']);
+  assert.match(result.report.warnings[0].message, /: no entry is over its own guide, so merge documents that cover one topic or cut the text outside the entries$/);
+});
+
+test('docs-check: an index a few bytes past its total size guide never reads as holding exactly the guide', t => {
+  const where = wide(t, 1, 100);
+  const index = path.join(where.docs, 'INDEX.md');
+  fs.appendFileSync(index, ' '.repeat(16 * 1024 + 1 - fs.statSync(index).size));
+  const found = check(where).report.warnings.find(each => each.code === 'index-over-guide');
+  assert.match(found.message, /^INDEX\.md holds 17 KB; the guide is about 16 KB/);
+});
+
+test('docs-check: long entries in an index inside its total size guide do not raise the total', t => {
+  const result = check(wide(t, 3, 1000));
+  assert.deepEqual(codes(result.report.warnings), ['entry-over-guide', 'entry-over-guide', 'entry-over-guide']);
+});
+
 test('docs-check: a date, a ticket reference and a count each warn', t => {
   const index = INDEX.replace(
     'Why the product exists and who it serves. Open when a change needs the product direction.',

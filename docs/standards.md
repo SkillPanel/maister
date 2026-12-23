@@ -51,6 +51,10 @@ Maister writes it; do not edit it by hand. Change the document instead, and the 
 updates its entry. A merge conflict in INDEX.md is settled by a refresh too
 (`/maister:standards-update --refresh-index`), not by merging entries by hand.
 
+The whole file has a size guide too, about 16 KB, because every session starts from all of it, and so
+does each subagent that loads your project's instructions. When it grows past that, the next refresh
+shortens the entries that run long and names them.
+
 **The pointer.** Your project's `CLAUDE.md` carries a line that loads `@.maister/docs/INDEX.md`,
 so every session starts from the index. On GitHub Copilot CLI the pointer goes in
 `.github/copilot-instructions.md` instead. On Copilot the pointer line reads
@@ -219,7 +223,8 @@ merge in the new rules (keeping your edits), replace it, or skip it.
 
 **Repairing the index.** `--refresh-index` brings INDEX.md back in shape after it has grown long,
 been edited by hand or merged badly. It rewrites the entries that break the rules, adds missing
-ones, removes dead ones and touches no other document.
+ones, removes dead ones and touches no other document. Any other refresh leaves the entries it was
+not asked about as they are, unless the whole index is past its size guide.
 
 **Your own wording.** What counts as a standard is kept deliberately open. If your team wants it
 wider or narrower, say so in your `CLAUDE.md` block or at the top of INDEX.md; Maister reads both
