@@ -64,8 +64,8 @@ It writes:
 - `.maister/docs/`: the project documents, the standards, and `INDEX.md`, which every workflow reads
   to find the standards that apply to a task;
 - `AGENTS.md`: a section pointing the CLI at `.maister/docs/`, added to the file if it already
-  exists. The section names `.maister/docs/INDEX.md` and tells the CLI to read it before it plans,
-  writes or reviews code.
+  exists. Its first item tells the CLI to read the docs index through the include
+  `@[Project docs](.maister/docs/INDEX.md)`.
 
 Commit them, so the rest of the team shares them. Run `init` again to refresh the docs later; it
 offers to keep your edits.

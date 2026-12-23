@@ -120,10 +120,10 @@ test('the Codex rewrites: $maister:, the skill read with the preload, AGENTS.md,
   // AGENTS.md, and the index named in a plain line that docs-manager's validation accepts.
   const template = read(codex, 'skills/docs-manager/references/claude-md-template.md');
   assert.match(template, /Add this section to the project's `AGENTS\.md` file/);
-  assert.ok(template.includes('1. Read `.maister/docs/INDEX.md` to see what\'s documented.'));
+  assert.ok(template.includes('1. Read `.maister/docs/INDEX.md` before you work, to see what\'s documented.'));
   assert.doesNotMatch(template, /@\.maister/);
   const manager = read(codex, 'skills/docs-manager/SKILL.md');
-  assert.ok(manager.includes('Verify it names the index in the plain line the template writes: `.maister/docs/INDEX.md` (Codex never expands'));
+  assert.ok(manager.includes('Verify it names the index in a plain read line: Read `.maister/docs/INDEX.md` before you work'));
   assert.ok(manager.includes('Warn if it uses an import such as @.maister/docs/INDEX.md'));
   for (const file of [...markdown(path.join(codex, 'skills')), ...markdown(path.join(codex, 'agents'))]) {
     const text = read(file, '');

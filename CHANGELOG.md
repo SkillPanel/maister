@@ -8,11 +8,6 @@ in flight.
 
 ### What's new
 
-- **The docs index is no longer loaded into every session.** The section `/maister:init` writes in
-  `CLAUDE.md` names `.maister/docs/INDEX.md` and says when to read it, before planning, writing or
-  reviewing code, instead of importing it. Exploring code, answering a question or running tests no
-  longer carries it. Workflows keep their standards: each step and agent that needs them is told to
-  read them by its own instructions, and the run's context names the index on a line of its own.
 - **INDEX.md has a size guide of about 16 KB.** Past it, the docs check warns and the next refresh
   shortens the entries that run long, and names them.
 - **A change can carry answers to open choices.** When you send a step back and also choose a way for an
@@ -510,9 +505,6 @@ in flight.
 
 ### Upgrading
 
-- **A project whose `CLAUDE.md` imports the docs index** (`@.maister/docs/INDEX.md`) works as before.
-  To stop loading the index into every session, run `/maister:init` and take the change it offers for
-  the pointer, or put the path in backticks without the `@` yourself.
 - **A product design run waiting at its direction checkpoint when you update** cannot go on with the
   new direction step. Finish it on the plugin version it started with, or start it again.
 

@@ -212,7 +212,7 @@ The reason is one clause naming what put the group on its tier ("copies the exis
 
 ### Phase 4: Write Implementation Plan
 
-**The standards each group follows.** Read `.maister/docs/INDEX.md` only if it is not already in your context — some projects' instructions import it. Each standards entry ends with `Read in full before:` and the topics its rules govern; a file goes on a group's line in Standards Compliance when one of those topics is part of that group's work. Name files, never a folder. Without an index, the section says "No Maister standards found."
+**The standards each group follows.** Read `.maister/docs/INDEX.md` only if it is not already in your context — the project's instructions usually import it. Each standards entry ends with `Read in full before:` and the topics its rules govern; a file goes on a group's line in Standards Compliance when one of those topics is part of that group's work. Name files, never a folder. Without an index, the section says "No Maister standards found."
 
 Create `implementation/implementation-plan.md`:
 

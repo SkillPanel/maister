@@ -146,9 +146,9 @@ fi
 #    - A Skill-tool invocation reads the skill: Codex has no Skill tool, and one
 #      skill loads another by reading its SKILL.md, two levels under the plugin
 #      root the model knows from the skill's own listed path.
-#    - CLAUDE.md is AGENTS.md, the only instructions file Codex reads.
-#      docs-manager's validation accepts only the plain line that names the docs
-#      index: Codex leaves an @ import in AGENTS.md as text.
+#    - CLAUDE.md is AGENTS.md, the only instructions file Codex reads, and the
+#      docs index is named in a plain read line: Codex leaves an @ import in
+#      AGENTS.md as text. docs-manager's validation accepts that line.
 #    - The 2.x line: no 2.x build exists for Codex to stay on.
 #    - The internal skills (`user-invocable: false`, which Codex does not
 #      honour) say in their description that a person never starts them.
@@ -190,9 +190,10 @@ const RULES = [
   // the instructions file and the docs index
   ['the extractor\'s instructions files', /\*\*CLAUDE\.md\*\* \/ `\.claude\/CLAUDE\.md`/g, '**AGENTS.md**'],
   ['the instructions file', /(?:\.claude\/)?CLAUDE\.md/g, 'AGENTS.md'],
-  ['the index line\'s valid form', /Verify it names the index: in the plain line the template writes, `\.maister\/docs\/INDEX\.md`, or in the import an earlier init wrote, @\.maister\/docs\/INDEX\.md \(with @ prefix, without backticks\), which stays valid/g,
-    'Verify it names the index in the plain line the template writes: `.maister/docs/INDEX.md` (Codex never expands an @ import in AGENTS.md)'],
-  ['the index line\'s wrong forms', /Warn about an import in backticks, `@\.maister\/docs\/INDEX\.md`, which loads nothing/g,
+  ['the index import', /Read @\.maister\/docs\/INDEX\.md to see what's documented\./g, 'Read `.maister/docs/INDEX.md` before you work, to see what\'s documented.'],
+  ['the index line\'s valid form', /Verify it uses valid file reference format: @\.maister\/docs\/INDEX\.md \(with @ prefix, without backticks\)/g,
+    'Verify it names the index in a plain read line: Read `.maister/docs/INDEX.md` before you work (Codex never expands an @ import in AGENTS.md)'],
+  ['the index line\'s wrong forms', /Warn if using incorrect formats like `\.maister\/docs\/INDEX\.md` or `@\.maister\/docs\/INDEX\.md` \(backticks\)/g,
     'Warn if it uses an import such as @.maister/docs/INDEX.md, which Codex leaves as plain text'],
   // the 2.x line
   ['the 2.x install line', /a terminal-driver run tells the user an install which\s+cannot run Node\.js 20 stays on the 2\.x line \(`\/plugin marketplace add SkillPanel\/maister#release\/2\.x`,\s+then `\/plugin install maister@maister-plugins-2x`\)/g,

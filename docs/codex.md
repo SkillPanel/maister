@@ -99,8 +99,8 @@ It writes:
 - `.maister/docs/`: the project documents, the standards, and `INDEX.md`, which every workflow
   reads to find the standards that apply to a task;
 - `AGENTS.md`: a section pointing Codex at `.maister/docs/`, added to the file if it already
-  exists. The section names `.maister/docs/INDEX.md` and tells the session to read it before it
-  plans, writes or reviews code;
+  exists. Codex does not expand an `@` import, so the section tells the session to read
+  `.maister/docs/INDEX.md` before it works;
 - `.codex/config.toml`, when you turned the picker on for the project. Codex's default sandbox
   keeps `.codex` read-only, so this write asks you to approve running it outside the sandbox
   (see [Permissions and the sandbox](#permissions-and-the-sandbox)).
@@ -277,6 +277,8 @@ such as `sonnet` there is refused. The effort travels on each agent call as `rea
 - **Hooks on Windows are untested.** The hooks run as shell commands that start Node. They are
   tested on macOS and Linux; on Windows the guard and the instructions at the start may not run.
 - **Git writes and the web ask.** See [Permissions and the sandbox](#permissions-and-the-sandbox).
+- **No `@` import of the docs index.** `AGENTS.md` names `.maister/docs/INDEX.md` in a plain line
+  instead, which the session follows.
 - **No status display beside the session.** Claude Code draws the run's progress beside the
   session; Codex has no such display. The run's HTML dashboard in its task folder works the same.
 
