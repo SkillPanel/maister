@@ -75,7 +75,7 @@ test('suite-run: the writer refuses a value no reader knows, and takes each know
   assert.equal(refused.code, 1);
   assert.match(refused.stderr, /state-patch-invalid/);
   assert.match(refused.stderr, /suite_run/);
-  for (const value of ['passed', 'failed', 'skipped', 'not_run', null]) {
+  for (const value of ['passed', 'failed', 'skipped', 'no_test_command', 'not_run', null]) {
     write(run, { verification_context: { suite_run: value } });
     assert.equal(readState(run).verification_context.suite_run ?? null, value);
   }
@@ -402,4 +402,133 @@ test('suite-run: the dashboard projects the scoped run\'s rule file, null for an
   assert.deepEqual([readDashboard(run).verification.suite_run, readDashboard(run).verification.suite_rule], ['scoped_by_rule', RULE.file]);
   write(run, { verification_context: { suite_run: 'not_run' } });
   assert.equal(readDashboard(run).verification.suite_rule, null);
+});
+
+const SEARCH = { reason: 'it holds only documentation, with no test file and no test framework', looked_in: 'package.json, the Makefile, the CI workflow, the project documents and the file tree' };
+const NO_TESTS = `This project has no tests to run: ${SEARCH.reason}. Looked in: ${SEARCH.looked_in}.`;
+const noTests = (extra = {}) => ({ status: 'no_test_command', passed: null, failed: null, errors: null, skipped: null, command: null, search: SEARCH, ...extra });
+
+test('suite-run: a project with no test command records no_test_command with the reason and where it looked, and no failure', t => {
+  const { run, report } = mergeWith(t, noTests(), noTests());
+  assert.equal(report.suite_run, 'no_test_command');
+  assert.deepEqual(report.suite_search, SEARCH);
+  assert.equal(report.failures, null, 'no test result, so nothing failed and nothing passed');
+  assert.deepEqual(report.issues_found, []);
+  const context = readState(run).verification_context;
+  assert.equal(context.suite_run, 'no_test_command');
+  assert.deepEqual({ ...context.suite_search }, SEARCH);
+});
+
+for (const [said, extra] of [
+  ['no search', { search: undefined }],
+  ['a search with no reason', { search: { ...SEARCH, reason: ' ' } }],
+  ['a search that names no place', { search: { reason: SEARCH.reason } }],
+  ['a command', { command: 'npm test' }],
+  ['a counted test', { skipped: 3 }],
+]) {
+  test(`suite-run: no_test_command with ${said} is not_run, a problem`, t => {
+    const { run, report } = mergeWith(t, noTests(extra));
+    assert.equal(report.suite_run, 'not_run');
+    assert.equal(report.suite_search, null);
+    assert.equal(readState(run).verification_context.suite_search ?? null, null);
+  });
+}
+
+test('suite-run: with no tests to run, a failing lint check still fails, and a test counted as failed is never dropped', t => {
+  const run = scratch(t);
+  freeze(run);
+  const merge = tests => {
+    put(run, 'review-brief-1.json', { cycle: 1, mode: 'full', fix: null, recheck: null, tests, checks: [{ name: 'lint', command: 'npm run lint', status: 'failed' }] });
+    put(run, 'test-suite-findings.json', { reviewer: 'test-suite', cycle: 1, mode: 'full', findings: [], tests });
+    const result = verb(['findings-merge', `--state=${run.state}`]);
+    assert.equal(result.code, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  assert.deepEqual(merge(noTests()).failures.introduced, { checks: ['lint'], tests: 0 });
+  assert.deepEqual(merge(noTests({ failed: 2 })).failures.introduced, { checks: ['lint'], tests: 2 });
+});
+
+/** Issue 1 found by the simplicity review in cycle 1, then a tests-only re-check whose suite reported `tests`; the issue afterwards. */
+function recheckedWith(t, tests) {
+  const run = scratch(t);
+  freeze(run);
+  put(run, 'review-brief-1.json', { cycle: 1, mode: 'full', fix: null, recheck: null });
+  put(run, 'simplicity-findings.json', { reviewer: 'simplicity', cycle: 1, mode: 'full', findings: [{ id: 's-1', severity: 'warning', category: 'docs', location: { path: 'docs/guide.md', line: 2 }, title: 'The guide names a removed page', evidence: 'guide.md:2', fixable: true, risky: false }] });
+  const first = verb(['findings-merge', `--state=${run.state}`]);
+  assert.equal(first.code, 0, first.stderr);
+  put(run, 'review-brief-2.json', { cycle: 2, mode: 'recheck', fix: null, recheck: { kind: 'tests-only', issues: [{ id: 1 }] }, tests });
+  put(run, 'test-suite-findings.json', { reviewer: 'test-suite', cycle: 2, mode: 'recheck', findings: [], tests });
+  const second = verb(['findings-merge', `--state=${run.state}`]);
+  assert.equal(second.code, 0, second.stderr);
+  const [issue] = JSON.parse(fs.readFileSync(path.join(run.dir, 'verification', 'findings.json'), 'utf8')).findings;
+  return issue;
+}
+
+test('suite-run: a tests-only re-check with no tests to run leaves the fix unconfirmed and says what would confirm it', t => {
+  const issue = recheckedWith(t, noTests());
+  assert.notEqual(issue.status, 'resolved');
+  assert.equal(issue.note, 'the project has no tests to run, so cycle 2 could not confirm the fix; re-check it with the reviews');
+});
+
+test('suite-run: a tests-only re-check whose suite could not start confirms no fix, and one that passed does', t => {
+  const counts = { passed: null, failed: null, errors: null, skipped: null, command: 'npm test' };
+  assert.notEqual(recheckedWith(t, { status: 'not_run', ...counts }).status, 'resolved');
+  assert.equal(recheckedWith(t, { status: 'passed', ...counts, passed: 4 }).status, 'resolved');
+});
+
+test('suite-run: the writer refuses a suite_search out of shape, and the next cycle clears the last one', t => {
+  const run = scratch(t);
+  freeze(run);
+  write(run, { verification_context: { suite_run: 'no_test_command', suite_search: SEARCH } });
+  for (const bad of [{ reason: SEARCH.reason }, { ...SEARCH, looked_in: '' }, 'nowhere', { ...SEARCH, passed: true }]) {
+    const refused = verb(['write-state', `--state=${run.state}`], JSON.stringify({ verification_context: { suite_search: bad } }));
+    assert.equal(refused.code, 1, JSON.stringify(bad));
+    assert.match(refused.stderr, /state-patch-invalid/);
+    assert.match(refused.stderr, /suite_search/);
+  }
+  put(run, 'review-brief-1.json', { cycle: 1, mode: 'full', fix: null, recheck: null });
+  put(run, 'test-suite-findings.json', { reviewer: 'test-suite', cycle: 1, mode: 'full', findings: [], tests: { status: 'passed', passed: 4, failed: 0, errors: 0, skipped: 0, command: 'npm test' } });
+  assert.equal(verb(['findings-merge', `--state=${run.state}`]).code, 0);
+  assert.equal(readState(run).verification_context.suite_search ?? null, null);
+});
+
+test('suite-run: with no tests to run the gate recommends its continue and says so on a line of its own, in every form and on every host', t => {
+  const run = atGate(t, { context: { ...ran('no_test_command'), suite_search: SEARCH } });
+  const gate = ['gate-brief', `--state=${run.state}`, '--node=verification-approval'];
+  assert.equal(picker(run).options.filter(option => option.recommended).length, 1);
+  const shown = checkpoint(run);
+  assert.equal(shown.no_tests, NO_TESTS);
+  assert.equal(Object.hasOwn(shown, 'owed_suite'), false, 'nothing is owed to CI');
+  for (const option of shown.options) assert.doesNotMatch(option.consequence, /Not recommended|tests? passed/);
+  const alone = text => text.split('\n').filter(line => line.trim() === NO_TESTS).length === 1;
+  for (const style of ['plain', 'rich']) {
+    const { question } = JSON.parse(verb([...gate, '--json', `--picker=${style}`]).stdout);
+    assert.ok(alone(question), question);
+  }
+  for (const flags of [[], ['--oneline']]) assert.ok(verb([...gate, ...flags]).stdout.includes(NO_TESTS), flags.join(' ') || 'text');
+  const request = JSON.parse(verb([...gate, '--request']).stdout);
+  assert.ok(request.question.startsWith(NO_TESTS), request.question);
+  assert.ok(request.context.summary.includes(NO_TESTS));
+  for (const [host, engine] of [['copilot', () => `${variantRoot()}/skills/workflow-engine/scripts/workflow.mjs`], ['codex', codexEngine], ['agy', agyEngine], ['opencode', opencodeEngine]]) {
+    const result = runScript(engine(), [...gate, '--ask']);
+    assert.equal(result.code, 0, `${host}: ${result.stderr}`);
+    assert.ok(result.stdout.includes(`\\n${JSON.stringify(NO_TESTS).slice(1, -1)}\\n`), `${host}: ${result.stdout}`);
+  }
+});
+
+test('suite-run: no_test_command with no search recorded still withholds the recommendation, and another node\'s record says nothing here', t => {
+  assertNoneRecommended(atGate(t, { context: ran('no_test_command') }), /did not run/);
+  const earlier = atGate(t, { context: { ...ran('no_test_command'), node: 'implementation', suite_search: SEARCH } });
+  assert.equal(Object.hasOwn(checkpoint(earlier), 'no_tests'), false, 'another node\'s record is not this one\'s');
+});
+
+test('suite-run: a long reason is cut in the checkpoint\'s sentence and whole on the dashboard', t => {
+  const reason = `it holds only documentation, ${'and nothing in it runs, '.repeat(20)}as its plan says`;
+  const run = atGate(t, { context: { ...ran('no_test_command'), suite_search: { ...SEARCH, reason } } });
+  const said = checkpoint(run).no_tests;
+  assert.ok(said.length < 420, `${said.length} characters`);
+  assert.ok(said.endsWith(`Looked in: ${SEARCH.looked_in}.`), said);
+  assert.deepEqual(readDashboard(run).verification.suite_search, { reason, looked_in: SEARCH.looked_in });
+  write(run, { verification_context: { suite_run: 'not_run' } });
+  assert.equal(readDashboard(run).verification.suite_search, null);
 });

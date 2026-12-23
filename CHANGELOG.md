@@ -8,14 +8,28 @@ in flight.
 
 ### What's new
 
-- **INDEX.md has a size guide of about 16 KB.** Past it, the docs check warns and the next refresh
-  shortens the entries that run long, and names them.
+- **A project with no tests to run is no longer reported as a test failure.** In a documentation
+  project, for example, every run carried a failure no fix could remove. The lint, build and other
+  checks still run. The checkpoint, the dashboard, the report and the work log say that the project
+  has no tests to run, why, and where a test command was looked for, and the checkpoint recommends
+  going on as usual. It is never shown as passing. `/maister:update-branch` reports it the same way.
+- **Tests that should run and cannot stay a problem.** A test command that does not start, a suite
+  that finds no test, and tests with no command to run them are each reported as a problem, and so
+  is any case of doubt. A fix is also no longer marked as confirmed when the tests that should
+  confirm it did not run.
+- **For drivers: interface 3.17.** `verification_context.suite_run` may be `no_test_command`, with
+  `suite_search` as `{reason, looked_in}` beside it, and the dashboard data carries both. A gate
+  checkpoint may carry `no_tests`, one sentence its request's question opens with, and the tests of
+  an `update-branch` result may carry `search`. A driver that lists the values of `suite_run` adds
+  this one. Keys and a value added only.
 - **On Windows, the commands a run prints work in Git Bash and PowerShell.** Paths in them are now
   written with `/`, because Git Bash dropped every `\` from a path without a space and the command
   failed. On every system, the few printed commands that left a path with a space unquoted now quote it.
 - **An odd line in a workflow file no longer hangs a run.** A line with very long runs of blanks in a
   workflow, an overlay, a guide, the project's config, a run's state file or its work log is now read
   or refused at once. Ordinary files read exactly as before.
+- **INDEX.md has a size guide of about 16 KB.** Past it, the docs check warns and the next refresh
+  shortens the entries that run long, and names them.
 - **A plan no longer takes a near miss for a test.** "Already guarded" names a test only when it would
   fail in that very situation, and a failure that "cannot be produced" still gets its case. A builder
   that leaves such a case without a test says what it tried.
@@ -26,6 +40,12 @@ in flight.
   come first and the question set's follow in the same list.
 - **An answer to an open choice in that note counts as yours,** on the same proof as in a checkpoint's
   note, so you are not asked it again.
+- **Your newer answer stands over your older note.** When a follow-up asks about a choice your note had
+  settled and you answer it another way, the step can no longer put the note's answer back in its
+  place. The older one is left out with a warning. A change you ask for after that wins as before.
+- **A step can update its reply to a line of your change.** A line it called "partly" because it still
+  had to ask you the rest can now become "done" once you have answered, until the step closes. A
+  reply that could belong to more than one line is left out with a warning.
 - **For drivers: interface 3.16.** A follow-up question request and its checkpoint may carry `asked`
   and `asked_more`, in the shape and limits of a gate request. A recorded reply to a question set's
   change carries `round` and `attempt` where a reply to a checkpoint's carries `gate` and `revision`.

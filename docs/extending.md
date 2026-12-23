@@ -447,7 +447,8 @@ and progress, or the requirement results, on it:
 
 The step's section in the prose companion has it make the engine calls that record them:
 `wave-start` and `group-done` for a build, `findings-merge` for a verification, which then records in
-the run's state whether the full test suite ran: its checkpoint recommends no way on until it does. A
+the run's state whether the full test suite ran: its checkpoint recommends no way on until it does, or
+until the result says why the project has no tests to run. A
 workflow has one step per role, and a step on the two built-in skills has its role already.
 
 **Putting your own build step in place of development's.** Disabling `implementation` is not enough:
