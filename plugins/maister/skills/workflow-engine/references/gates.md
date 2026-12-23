@@ -1337,7 +1337,9 @@ dropped. Keep the person's lines as they typed them, one `\n` between two in the
 or reword them. The `reruns` step alone replies to each
 (`references/node-summaries.md` § *Replies to a change*), and the next checkpoint and its request
 carry them as `asked`: 20 lines at most, the rest counted in `asked_more`, and a line past 1000
-characters cut with what is left out counted. The record and the step's brief hold all of it, and
+characters cut with what is left out counted. `before`, the result the person last read, stands on
+every line listed only because its reply changed since a follow-up showed it, and on no other: a
+line without it belongs to a change listed in full. The record and the step's brief hold all of it, and
 `gate-revise` warns `revise-note-long`.
 
 When nothing is chosen and nothing typed, there is no note: ask the gate again from its brief.
