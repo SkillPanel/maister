@@ -126,6 +126,21 @@ test('update-branch-result: --checks copies the runner\'s tests and checks, base
   });
 });
 
+test('update-branch-result: a project with no tests to run keeps the reason and where it looked, with the other checks', t => {
+  const { run: scratchRun, tip } = mergedRun(t);
+  const scratchDir = fs.mkdtempSync(path.join(scratchRun.root, '..', 'checks-'));
+  t.after(() => fs.rmSync(scratchDir, { recursive: true, force: true }));
+  const findings = path.join(scratchDir, 'test-suite-findings.json');
+  const search = { reason: 'it holds only prose', looked_in: 'the CI workflow' };
+  const none = { passed: null, failed: null, errors: null, skipped: null, command: null };
+  fs.writeFileSync(findings, JSON.stringify({ cycle: 1, tests: { status: 'no_test_command', ...none, search }, checks: [{ name: 'lint', command: 'make lint', status: 'passed' }] }));
+  const out = result([`--state=${scratchRun.state}`, `--checks=${findings}`], { outcome: 'merged', merged_ref: 'main', merged_tip: tip });
+  assert.equal(out.code, 0, out.stderr);
+  conforms(out.json.result);
+  assert.deepEqual(out.json.result.checks.tests, { status: 'no_test_command', ...none, search });
+  assert.deepEqual(out.json.result.checks.checks, [{ name: 'lint', command: 'make lint', status: 'passed' }]);
+});
+
 test('update-branch-result: without a run, --result names the file and the project is the working directory', t => {
   const scratchRun = gitScratch(t, FILES);
   const file = path.join(scratchRun.root, 'out', 'result.json');

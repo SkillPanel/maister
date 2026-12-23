@@ -110,7 +110,7 @@ import path from 'node:path';
 
 import { stamp } from '../../../../lib/canonical.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
-import { isSuiteRule, projectRootOf, runPlace } from './state.mjs';
+import { isSuiteRule, isSuiteSearch, projectRootOf, runPlace } from './state.mjs';
 import { DEFAULT_PLAN, planPathOf } from './plan-path.mjs';
 import { readPlan } from './plan-sync.mjs';
 import { projectProfile } from './project-profile.mjs';
@@ -536,7 +536,8 @@ function planOf(runDir, plan, warnings, { standalone }) {
 /**
  * `tests`: the cycle's result once the test-suite runner has written it —
  * with `scope`, the rule's file and text, on a run the project's rule
- * scoped — else skipped when the run's options skip the suite (except in a
+ * scoped, or `search`, why there was nothing to run and where it looked, in a
+ * project with no test command — else skipped when the run's options skip the suite (except in a
  * tests-only re-check, which always runs it), else pending. The runner's own
  * result comes first: a skip stands only for a full run, so a runner that ran
  * the rule's scope in its place reports that, never a skip.
@@ -545,10 +546,11 @@ function testsOf(doc, dir, number, recheck, warnings, { refreshing }) {
   const files = { results: TEST_RESULTS, findings: `${VERIFICATION}/${TEST_FINDINGS}` };
   const found = readJson(path.join(dir, TEST_FINDINGS));
   if (isPlainObject(found) && found.cycle === number && isPlainObject(found.tests)) {
-    const { status = null, passed = null, failed = null, errors = null, skipped = null, command = null, failed_on_base: onBase, scope } = found.tests;
+    const { status = null, passed = null, failed = null, errors = null, skipped = null, command = null, failed_on_base: onBase, scope, search } = found.tests;
     const failedOnBase = Number.isInteger(onBase) && onBase >= 0 ? { failed_on_base: onBase } : {};
     const scoped = isSuiteRule(scope) ? { scope: { file: scope.file, rule: scope.rule } } : {};
-    return { status, passed, failed, errors, skipped, command, ...failedOnBase, ...scoped, ...files };
+    const searched = isSuiteSearch(search) ? { search: { reason: search.reason, looked_in: search.looked_in } } : {};
+    return { status, passed, failed, errors, skipped, command, ...failedOnBase, ...scoped, ...searched, ...files };
   }
   if (doc?.orchestrator?.options?.skip_test_suite === true && recheck !== 'tests-only') {
     return { status: 'skipped', reason: 'the full suite passed during implementation' };

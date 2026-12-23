@@ -22,7 +22,8 @@
  * - every other node before it has ended, so nothing runs in between;
  * - `orchestrator.options.skip_test_suite` is not true;
  * - no verification cycle of the run recorded that a project rule scoped the
- *   suite (`suite_run: scoped_by_rule`): such a run is no full one.
+ *   suite (`suite_run: scoped_by_rule`), or that the project has no tests to
+ *   run (`no_test_command`): neither lets a later step promise a full run.
  *
  * A scope rule no cycle has met yet is prose in the project's own files, which
  * the engine does not judge: the runner reads it before it leaves the run out.
@@ -47,7 +48,7 @@ export function closingSuite({ doc, runDir, node }) {
   const workflow = isPlainObject(doc.workflow) ? doc.workflow : {};
   const recorded = isPlainObject(workflow.nodes) ? workflow.nodes : {};
   if (doc.orchestrator?.options?.skip_test_suite === true) return null;
-  if (doc.verification_context?.suite_run === 'scoped_by_rule') return null;
+  if (['scoped_by_rule', 'no_test_command'].includes(doc.verification_context?.suite_run)) return null;
 
   let current;
   try {

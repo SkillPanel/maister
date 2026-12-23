@@ -26,7 +26,8 @@
  * through the state writer, so the dashboard's verification card never waits
  * on the caller to copy it, and beside it `verification_context.suite_run`,
  * whether the cycle's full test suite ran (`suiteRunOf`), with
- * `suite_rule`, the project's rule a scoped run followed (`suiteRuleOf`); a standalone
+ * `suite_rule`, the project's rule a scoped run followed (`suiteRuleOf`), and
+ * `suite_search`, why a project has no tests to run (`suiteSearchOf`); a standalone
  * `--task-path` merge has no state and writes none. A write the writer refuses, or one that throws, is a
  * `findings-merge-state-unwritten` warning and the merge stays ok: its files
  * are written, and the caller's cycle record write can still carry the list.
@@ -115,7 +116,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { isPlainObject, parse } from './state-read.mjs';
-import { assertRequirementResults, isSuiteRule, projectRootOf, warningsOf, writeState } from './state.mjs';
+import { assertRequirementResults, isSuiteRule, isSuiteSearch, projectRootOf, warningsOf, writeState } from './state.mjs';
 import { findRepo, parseHunks, patch } from './git-tree.mjs';
 import { readMarkdown } from './markdown.mjs';
 import { MERGED_FILE, VERIFICATION, briefCycles, objectsOf, projectRootOfTask, readJson, writeJson } from './review-brief.mjs';
@@ -296,7 +297,8 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
   }
   const failures = failuresOf(brief, outOfScope.filter(each => each.reviewer === TEST_SUITE && each.reason === ON_BASE));
   if (recheck !== null) {
-    const suite = thisCycle.find(file => file.stem === TEST_SUITE)?.doc.tests?.status ?? brief?.tests?.status ?? null;
+    const suiteTests = thisCycle.find(file => file.stem === TEST_SUITE)?.doc.tests ?? brief?.tests;
+    const suite = suiteTests?.status ?? null;
     const suitePassed = suite === 'passed' || (failures?.suite_ran === true && failures.introduced.tests === 0);
     for (const issue of listOf(recheck.issues)) {
       if (!Number.isInteger(issue?.id) || answers.has(issue.id)) continue;
@@ -305,7 +307,9 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
       if (recheck.kind === 'tests-only' && suitePassed) {
         resolve(finding, number, suite === 'passed' ? `the test suite passed in cycle ${number}` : `the test suite's only failures in cycle ${number} fail on the base too`);
       } else if (recheck.kind === 'tests-only') {
-        finding.note = `the test suite did not pass in cycle ${number} (${suite ?? 'no result'}), so the fix is not confirmed`;
+        finding.note = suiteRunOf(suiteTests) === 'no_test_command'
+          ? `the project has no tests to run, so cycle ${number} could not confirm the fix; re-check it with the reviews`
+          : `the test suite did not pass in cycle ${number} (${suite ?? 'no result'}), so the fix is not confirmed`;
         finding.history = [...listOf(finding.history), { cycle: number, status: 'unconfirmed', evidence: finding.note }];
       } else {
         const owners = listOf(finding.sources).map(source => source?.reviewer).filter(Boolean);
@@ -331,8 +335,9 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
   const tests = thisCycle.find(file => file.stem === TEST_SUITE)?.doc.tests ?? brief?.tests;
   const suiteRun = suiteRunOf(tests);
   const suiteRule = suiteRun === 'scoped_by_rule' ? suiteRuleOf(tests) : null;
-  if (state !== null) recordIssues(state, issuesFound, suiteRun, suiteRule, requirements, number, warnings);
-  return { ok: true, file, cycle: number, mode, counts, failures: split, carried_risks: carried, issues_found: issuesFound, suite_run: suiteRun, suite_rule: suiteRule,
+  const suiteSearch = suiteRun === 'no_test_command' ? suiteSearchOf(tests) : null;
+  if (state !== null) recordIssues(state, issuesFound, { suite_run: suiteRun, suite_rule: suiteRule, suite_search: suiteSearch }, requirements, number, warnings);
+  return { ok: true, file, cycle: number, mode, counts, failures: split, carried_risks: carried, issues_found: issuesFound, suite_run: suiteRun, suite_rule: suiteRule, suite_search: suiteSearch,
     requirement_results: requirements.list, errors: [], warnings };
 }
 
@@ -442,7 +447,10 @@ function unmarked(text) {
  * skipped it because the implementation phase's full run stands;
  * `scoped_by_rule` when a rule the project wrote down kept the full suite out
  * of local runs and the block names that rule's file and text (`scope`) —
- * its failures still count, read by `failuresOf` like any run's; `not_run`
+ * its failures still count, read by `failuresOf` like any run's;
+ * `no_test_command` when the project has nothing to run tests with and the
+ * block says why and where it looked (`search`), with no command and nothing
+ * counted, since either means there was something to run; `not_run`
  * for anything else, a scope that names no rule included — pending, no result, a status nobody knows — so a cycle
  * whose suite never reported never reads as one that ran.
  */
@@ -452,7 +460,17 @@ export function suiteRunOf(tests) {
   if (status === 'failed' || status === 'passed_with_issues') return 'failed';
   if (status === 'skipped') return 'skipped';
   if (status === 'scoped_by_rule' && suiteRuleOf(tests) !== null) return 'scoped_by_rule';
+  if (status === 'no_test_command' && suiteSearchOf(tests) !== null && !named(tests.command) && !countsTests(tests)) return 'no_test_command';
   return 'not_run';
+}
+
+function named(command) {
+  return typeof command === 'string' && command.trim() !== '';
+}
+
+/** Whether a `tests` block counts any test, whatever became of it. */
+function countsTests(tests) {
+  return ['passed', 'failed', 'errors', 'skipped'].some(key => Number(tests[key]) > 0);
 }
 
 /** The rule a scoped run followed, `{file, rule}` from the block's `scope`, or null when it names none. */
@@ -462,26 +480,33 @@ export function suiteRuleOf(tests) {
   return { file: scope.file.trim(), rule: scope.rule.trim() };
 }
 
+/** Why the project has no tests to run, `{reason, looked_in}` from the block's `search`, or null when it does not say both. */
+export function suiteSearchOf(tests) {
+  const search = isPlainObject(tests) ? tests.search : null;
+  if (!isSuiteSearch(search)) return null;
+  return { reason: search.reason.trim(), looked_in: search.looked_in.trim() };
+}
+
 /**
  * The projection recorded as the run's `verification_context.issues_found`,
- * and the cycle's `suite_run` and `suite_rule` beside it. The writer merges
+ * and the cycle's `suite_run`, `suite_rule` and `suite_search` (`suiteKeys`) beside it. The writer merges
  * `verification_context` key by key, so the cycle's other keys —
  * `last_status`, `reviews`, `fixes_applied` — are left as they are. A refusal
  * is a warning, never the merge's failure. What the writer warns of on a write
  * that landed is the merge's warning too: a run with no step that verifies has
  * its requirement results left out of the state, and says so only there.
  */
-function recordIssues(state, issuesFound, suiteRun, suiteRule, requirements, number, warnings) {
+function recordIssues(state, issuesFound, suiteKeys, requirements, number, warnings) {
   let result;
   const requirementResults = requirements.list === null ? null : requirements;
   try {
-    result = writeState({ state, patch: { verification_context: { issues_found: issuesFound, suite_run: suiteRun, suite_rule: suiteRule } }, requirementResults });
+    result = writeState({ state, patch: { verification_context: { issues_found: issuesFound, ...suiteKeys } }, requirementResults });
   } catch (err) {
     result = { ok: false, errors: [{ code: 'state-unwritable', message: err.message }] };
   }
   if (!result.ok) {
     warnings.push(`findings-merge-state-unwritten: ${result.errors.map(error => error.code).join(', ')}; `
-      + `cycle ${number}'s issues_found, suite_run and suite_rule are not in the state, so the cycle record write carries them`);
+      + `cycle ${number}'s issues_found, suite_run, suite_rule and suite_search are not in the state, so the cycle record write carries them`);
   }
   warnings.push(...warningsOf(result));
 }
@@ -555,13 +580,15 @@ function setAside(finding) {
  * `fails_on_base: true` and one of the test suite's findings set aside on
  * that ground — so with its evidence — is its own (`ownsCheck`); any other
  * failed check, and a failed test beyond `failed_on_base`, is the change's.
- * Null when the brief has no test result and no checks; `suite_ran` is for
- * the merge alone.
+ * A suite that did not run and counted nothing (`not_run`, `no_test_command`)
+ * is no test result. Null when the brief has no test result and no checks;
+ * `suite_ran` is for the merge alone.
  */
 function failuresOf(brief, setAsideOnBase) {
   const tests = isPlainObject(brief?.tests) ? brief.tests : null;
   const checks = Array.isArray(brief?.checks) ? brief.checks.filter(isPlainObject) : null;
-  const ran = tests !== null && typeof tests.status === 'string' && !['pending', 'skipped'].includes(tests.status);
+  const ran = tests !== null && typeof tests.status === 'string' && !['pending', 'skipped'].includes(tests.status)
+    && (!['not_run', 'no_test_command'].includes(tests.status) || countsTests(tests));
   if (!ran && checks === null) return null;
   const tally = value => (Number.isInteger(value) && value > 0 ? value : 0);
   const total = ran ? tally(tests.failed) + tally(tests.errors) : 0;

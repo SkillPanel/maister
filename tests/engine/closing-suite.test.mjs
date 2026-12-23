@@ -90,6 +90,7 @@ for (const [label, after] of [
 for (const [label, patch] of [
   ['the run is told to skip the suite', { orchestrator: { options: { skip_test_suite: true } } }],
   ['a project rule scoped an earlier cycle\'s suite', { verification_context: { suite_run: 'scoped_by_rule', suite_rule: { file: 'CLAUDE.md', rule: 'Run only the touched classes' } } }],
+  ['an earlier cycle found no tests to run', { verification_context: { suite_run: 'no_test_command', suite_search: { reason: 'it holds only prose', looked_in: 'the CI workflow' } } }],
 ]) {
   test(`closing-suite: the run is kept when ${label}`, t => {
     const run = building(t, verify());

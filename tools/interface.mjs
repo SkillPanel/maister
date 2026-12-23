@@ -19,8 +19,8 @@
  *   write records, the summary keys that say which standards a step and its
  *   task groups applied — with the table's heading, its cap and the notes of
  *   reading it — a summary's risk item with its tags, and the values of
- *   `verification_context.suite_run` with the keys of `suite_rule`, and where
- *   the implementation plan is
+ *   `verification_context.suite_run` with the keys of `suite_rule` and
+ *   `suite_search`, and where the implementation plan is
  *   (`lib/interface-shapes.mjs`, `lib/items.mjs`);
  * - `state.context_keys`: the context keys the engine knows, each as a
  *   definition declares it (`lib/context-shapes.mjs`), and `grammar.brief_keys`,
@@ -214,7 +214,7 @@ export async function describe(root) {
       },
       summary_change: { results: shapes.CHANGE_RESULTS, reason_max: shapes.CHANGE_REASON_MAX, keys: declared(shapes.SUMMARY_CHANGE_KEYS) },
       summary_risk: { tags: items.RISK_TAGS, keys: declared(shapes.SUMMARY_RISK) },
-      verification_suite: { runs: shapes.SUITE_RUNS, rule: { keys: declared(shapes.SUITE_RULE) } },
+      verification_suite: { runs: shapes.SUITE_RUNS, rule: { keys: declared(shapes.SUITE_RULE) }, search: { keys: declared(shapes.SUITE_SEARCH) } },
       implementation_plan: { ...shapes.PLAN_LOCATION },
     },
     grammar: {
