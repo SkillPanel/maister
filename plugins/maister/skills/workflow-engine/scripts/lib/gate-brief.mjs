@@ -184,7 +184,7 @@ export { noteForm } from './checkpoint.mjs';
 import { checkCites, checkEvidence, checkSketches, citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { subjectByRef, subjectKey, subjectOf } from './gate-subject.mjs';
 import { readDocument } from './document-opening.mjs';
-import { askedAt } from './change-replies.mjs';
+import { askedAt, askedInSet, askedKeys } from './change-replies.mjs';
 import { choicesAt, holdsUnrecordedPicks, picksAt, runChoices } from './open-choices.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { briefOfRun } from './brief.mjs';
@@ -808,6 +808,8 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
   const title = titleOf(display.titles, node);
   const checkpoint = questionCheckpoint({
     set,
+    // What the person asked to change in the round before this one, with the step's replies.
+    asked: askedKeys(askedInSet(doc, node)),
     node,
     title,
     header: headerOf(display, node),
@@ -2747,8 +2749,6 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
   }
 
   const gates = order.filter(gateId);
-  // What the person asked for when they last sent the run back here, with the step's replies.
-  const change = askedAt(doc, node);
   // What kind of checkpoint the definition declares this gate to be: a label a reader routes by, read by nothing that classes the gate.
   const gateKind = gateKindOf(display, node);
   return {
@@ -2772,7 +2772,8 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     decisions,
     risks,
     ...(picks.length ? { picks: picks.map(({ choice, question, answer, redo }) => compact({ choice, question: questionShown(question), answer, redo })) } : {}),
-    ...(change === null ? {} : { asked: change.asked, ...(change.more > 0 ? { asked_more: change.more } : {}) }),
+    // What the person asked to change since the last checkpoint, with the steps' replies.
+    ...askedKeys(askedAt(doc, node)),
     recommended: { option: recommended, reason },
     // A suite the project's rule kept out of local runs is owed to its CI: one
     // sentence of its own, which every form draws on a line no cut reaches.

@@ -14,6 +14,17 @@ in flight.
 - **A plan no longer takes a near miss for a test.** "Already guarded" names a test only when it would
   fail in that very situation, and a failure that "cannot be produced" still gets its case. A builder
   that leaves such a case without a test says what it tried.
+- **A change you ask for in a whole question set is answered line by line too.** Until now this worked
+  only for a change at a checkpoint. The step is asked each line of your note and replies to each:
+  done, partly or not done, with the reason. The questions it asks next show the replies. When it asks
+  nothing more, the next checkpoint shows them. When a step owes you both, your checkpoint's lines
+  come first and the question set's follow in the same list.
+- **An answer to an open choice in that note counts as yours,** on the same proof as in a checkpoint's
+  note, so you are not asked it again.
+- **For drivers: interface 3.16.** A follow-up question request and its checkpoint may carry `asked`
+  and `asked_more`, in the shape and limits of a gate request. A recorded reply to a question set's
+  change carries `round` and `attempt` where a reply to a checkpoint's carries `gate` and `revision`.
+  Keys added only.
 - **A plan names the cases it tests instead of a number of tests.** Each group lists the situation, the
   action and the expected result, or says "No tests" with the reason and the check used instead. Each
   requirement has a line saying what checks it. Documentation and settings no longer get tests to

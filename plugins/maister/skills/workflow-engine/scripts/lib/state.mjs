@@ -100,7 +100,7 @@ import { foldStages, resolveStages, stageLayers } from './stages.mjs';
 import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, listableGate, locateWorkflow, markingContinueOf, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
-import { noteAnswer, notThePersons, repliesOwed, unsaidAnswer, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
+import { longNote, noteAnswer, notThePersons, repliesOwed, unsaidAnswer, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -653,8 +653,9 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     // `evidence`: who answered the run's last question (`answerEvidence`), null when nothing is
     // judged; `noteUse`: what of a person's note this write relied on (`assertPersonAnswered`);
     // `picks`: the answers to open choices this write newly records (`sentPicks`), and `explain`
-    // the choices a driver's answer asks about first, `{gate, choices}` (`explainFirst`).
-    const out = { changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [], leftOut: [] };
+    // the choices a driver's answer asks about first, `{gate, choices}` (`explainFirst`);
+    // `reworked`: the steps whose question set this write records a change to.
+    const out = { changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [], leftOut: [], reworked: [] };
     const answeredBefore = answeredChoices(doc.text());
     for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped, requirementResults)) allowed.add(key);
     const text = doc.text();
@@ -700,6 +701,7 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     if (companionMissing.length) result.companionMissing = companionMissing;
     const opening = documentCheck(text, path.dirname(path.resolve(state)), before);
     if (opening.length) result.documentOpening = { lines: [...opening, `${MEND_LINE}`] };
+    if (out.reworked.length) result.reworked = out.reworked;
     const picked = pickedLines(text, path.dirname(path.resolve(state)), answeredBefore);
     if (picked.length) result.picked = picked;
     if (out.explain.length) {
@@ -5125,7 +5127,12 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         choicesAnswerOf(entry.answer, key, { typed: typedNow(), graph, runDir, notes: classing?.notes, writeWarnings });
         entry = foldGateAnswer(entry, key);
       } else if (isPlainObject(entry.answer)) {
+        const change = asksForChange(entry.answer) ? entry.answer.rework : null;
         entry = foldQuestionAnswer(entry, key, runDir, heldOf(key), attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null), writeWarnings);
+        if (change !== null) {
+          classing?.out?.reworked.push(key);
+          writeWarnings.push(...longNote(change.note));
+        }
       }
     }
     // An older driver's answer may still carry `grants`: the key is dropped from every decision.

@@ -194,7 +194,7 @@ import { explainerLine } from './run-context.mjs';
 import { contextPatch } from './context-shapes.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { openRevision } from './revise.mjs';
-import { ANSWER_BLANK, REPLIES, changeAskedOf, choicesToSettle, noteRecord } from './change-replies.mjs';
+import { ANSWER_BLANK, REPLIES, changesAskedOf, choicesToSettle, mayAnswer, noteRecord, numberedLines, setChangeOf } from './change-replies.mjs';
 import { CHANGE_REASON_MAX, CHANGE_RESULTS } from './interface-shapes.mjs';
 import { directionTitle, directionsOf, markOf } from './directions.mjs';
 import { canAsk, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
@@ -1104,7 +1104,10 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   if (Number.isInteger(brief.budget)) lines.push(`budget: ${brief.budget} attempt${brief.budget === 1 ? '' : 's'} — a prose rule; nothing enforces it`);
 
   const later = [];
-  if ([...context.byId.values()].some(each => rerunsOf(each).includes(node))) (revisedNow(context.doc, node) ? keys : later).push('named by a revise');
+  // A change to the step's question set is worked on as a revise's note is.
+  const named = [...context.byId.values()].some(each => rerunsOf(each).includes(node));
+  if ((named && revisedNow(context.doc, node)) || setChangeOf(context.doc, node) !== null) keys.push('named by a revise');
+  else if (named) later.push('named by a revise');
   lines.push(...askedLines(node, context.doc));
   if (Number.isInteger(brief.budget)) (attempt >= brief.budget ? keys : later).push('has a budget');
   lines.push(...convention(keys));
@@ -1802,14 +1805,17 @@ function revisedNow(doc, node) {
 /**
  * What the person asked this step to change, one `asked:` line per line of
  * their note, and the `replies:` line saying how each is answered; none unless
- * the change being worked on names this step.
+ * a change being worked on names this step. A checkpoint's lines come before
+ * those of a change to the step's question set.
  */
 function askedLines(node, doc) {
-  const change = changeAskedOf(doc, node);
-  if (change === null) return [];
+  const changes = changesAskedOf(doc, node);
+  if (changes.length === 0) return [];
+  const lines = numberedLines(changes);
+  const when = setChangeOf(doc, node) === null ? 'on the closing write' : 'before you ask again, or on the closing write when you do not';
   return [
-    ...change.lines.map((line, index) => `asked: ${index + 1}. ${line}`),
-    `replies: record node_summaries.${node}.${REPLIES} on the closing write, one entry for ${change.lines.length === 1 ? 'the line' : `each of the ${change.lines.length} lines`} above: `
+    ...lines.map(({ number, text }) => `asked: ${number}. ${text}`),
+    `replies: record node_summaries.${node}.${REPLIES} ${when}, one entry for ${lines.length === 1 ? 'the line' : `each of the ${lines.length} lines`} above: `
       + `{"line": 1, "result": "done"}; result is ${CHANGE_RESULTS.join(', ')}, the last two with a "reason" of at most ${CHANGE_REASON_MAX} characters; `
       + 'a line another step must do is not_done with that reason',
     ...settledLines(node, doc),
@@ -1819,6 +1825,8 @@ function askedLines(node, doc) {
 /**
  * The record of a choice the person's note settles, ready to send, for each
  * choice still open: whole for the first, then what differs for each other.
+ * With two changes there is one whole record for each, naming its lines, since
+ * an answer is held to the change whose note gives it.
  */
 function settledLines(node, doc) {
   const [first, ...others] = choicesToSettle(doc, node);
@@ -1826,9 +1834,25 @@ function settledLines(node, doc) {
   return [
     `settled in the note: only when a line above names the answer to an open choice, add its record to node_summaries.${node}.decisions on the closing write, `
       + `${ANSWER_BLANK} replaced by the note's own words for it and the rest as printed; for a choice the note does not answer send none, and it stays open`,
-    `record: ${JSON.stringify(noteRecord(doc, node, first))}`,
+    ...recordLines(node, doc, first),
     ...others.map(({ choice, question }) => `or with: ${JSON.stringify({ question_id: choice, question })}`),
   ];
+}
+
+function recordLines(node, doc, choice) {
+  const changes = changesAskedOf(doc, node);
+  const lines = numberedLines(changes);
+  const proving = changes.filter(mayAnswer);
+  return proving.map(change => {
+    const own = lines.filter(each => each.change === change).map(each => each.number);
+    const whose = proving.length === 1 ? '' : own.length === 1 ? ` for line ${own[0]}` : ` for lines ${own[0]} to ${own.at(-1)}`;
+    return `record${whose}: ${JSON.stringify(noteRecord(doc, node, choice, change))}`;
+  });
+}
+
+/** What the write that records a change to `node`'s question set prints of it: the brief's own lines, read from the state it left. */
+export function changeLines({ state, node }) {
+  return askedLines(node, parse(fs.readFileSync(state, 'utf8')));
 }
 
 function effectOf(option) {
