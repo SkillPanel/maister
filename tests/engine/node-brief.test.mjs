@@ -545,9 +545,7 @@ test('node-brief: a CRLF guide gives the same brief as its LF copy, see: line in
     const [a, b] = [nodeBrief(lf.state, node), nodeBrief(crlf.state, node)];
     assert.equal(b.code, 0, b.stderr);
     assert.ok(!b.stdout.includes('\r'), node);
-    // The dashboard line names the root as a file URL too, which is not the path's own spelling on Windows.
-    const mask = (text, root) => text.split(pathToFileURL(root).href).join('<root-url>').split(root).join('<root>');
-    assert.equal(mask(b.stdout, crlf.root), mask(a.stdout, lf.root), node);
+    assert.equal(maskRoot(b.stdout, crlf.root), maskRoot(a.stdout, lf.root), node);
   }
   assert.match(nodeBrief(crlf.state, 'draft').stdout, /^see: .+ § Embedded mode$/m);
 });

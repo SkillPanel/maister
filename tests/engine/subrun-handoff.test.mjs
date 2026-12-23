@@ -66,7 +66,7 @@ function briefAfter(stdout, announced) {
 
 /** Each tree's plugin root, so the two trees' briefs compare. */
 const SOURCE_TREE = path.join(ENGINE_DIR, '..', '..');
-const treeMasked = (text, root) => masked(text, root).replaceAll(SOURCE_TREE, '<plugin>').replaceAll(path.join(variantRoot()), '<plugin>');
+const treeMasked = (text, root) => maskRoot(maskRoot(masked(text, root), SOURCE_TREE, '<plugin>'), path.join(variantRoot()), '<plugin>');
 
 function refusal(result, code) {
   assert.equal(result.code, 1, result.stdout + result.stderr);
