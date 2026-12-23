@@ -123,7 +123,7 @@ Common patterns:
 Answer these questions for each group, in this order, and write the answers in its step N.1:
 
 1. **What does the group add or change that someone could notice?** Write one case for each such behaviour: the situation, the action, the expected result. Take the expected result from the specification, never from the code. Where the specification does not say, write what you assumed under the plan's Open Questions / Risks.
-2. **What could this change break?** Look in four places: who may do or see it, and who may not; a failure, a second try, waiting, and old or missing data; where this part meets another; and untidy data: empty, unknown, out of range, odd characters. Add a case only where this change could break something, and give it to the group that owns the code.
+2. **What could this change break?** Look in four places: who may do or see it, and who may not; a failure, a second try, waiting, and old or missing data; where this part meets another; and untidy data: empty, unknown, out of range, odd characters. Add a case only where this change could break something, and give it to the group that owns the code. Once the group's other steps are written, read them again: every failure, refusal or fallback they handle has a case, an "Already guarded:" line or a "No case:" line here. "On any failure" in a step means each action in it that can fail.
 3. **Would an existing test fail if this broke?** Write "Already guarded:", the behaviour and that test, instead of a case. A group that reshapes code without changing what it does names the tests that guard it; where none does, its case is a test that passes on the old code.
 4. **Does the group fix a fault?** One case fails on today's code because of that fault, and says what today's code does instead. A result today's code already gives does not show the fault. When a test for it is already written and fails now, that test is the case: name it and plan no second one. When no test can reach the fault, say why and name the check that shows the fix.
 5. **Is nothing left?** Write "No tests:", the reason, and the check used instead. Text, settings and code without logic usually end here.
@@ -131,18 +131,23 @@ Answer these questions for each group, in this order, and write the answers in i
 **Then test each case: name the fault that would make its test fail.** Take a case out when:
 
 - no fault could make it fail;
-- another case fails from every fault that breaks it: keep one of the two. Test a rule once, in the group whose code decides it. A command, page or endpoint that uses the rule gets cases only for what its own code can get wrong, such as the exit code or the message. People, values or fields are separate cases only when a fault could hit one and spare the others;
+- another case fails from every fault that breaks it: keep one of the two. Test a rule once, in the group whose code decides it. A command, page or endpoint that uses the rule gets cases only for what its own code can get wrong, such as the exit code or the message. People, values, fields or moments are separate cases only when you can name a fault that hits one and spares the others. Never write "each of these" for a list you have not checked that way;
 - nobody asked for it: the specification does not name it, and this change could not break it.
 
-Never take out the only case for a refused permission, a failure, a second try or odd data that this change could break. When a case says that nothing else changes, name sample data with something to lose: every part that must survive is filled in, and the test compares it. Cases are plain bullets, never checkboxes.
+**A refused permission, a failure, a second try or odd data never goes unseen.** Never take out the only case for one that this change could break. For one you considered and took out, write "No case:", the situation and the reason: the case that fails from the same fault, with its group when it is another, or why this change cannot break it. "Hard to test" is no reason: write the case. Another value of a check that already has its case, and any other case you take out, needs no line. For a step that undoes a booking on any failure:
+
+- "The card is declined" and "the card is charged, but the seat is gone" are two cases: an undo that covers only the first is a fault that spares the second.
+- `No case: the bank does not answer: undone by the same code as "The card is declined"`.
+
+When a case says that nothing else changes, name sample data with something to lose: every part that must survive is filled in, and beside it stands a second record that a change made too widely would hit too, such as another unread message from the same sender when one is marked read. The test compares both. Cases are plain bullets, never checkboxes.
 
 One test may cover several cases. Set no number of tests, also when the specification gives one: a number names no case. **The project's own testing rule wins over this text**, whether it asks for more tests or fewer: it is the project's testing standard as it stands, with its instructions file. Name the rule where it changes an answer.
 
 When the project has no way to run tests, say so once under Open Questions / Risks and give each group "No tests:" with a check that can run. Never plan a test framework the specification does not ask for.
 
-- Good: "A guest edits a locked order: refused, order unchanged."
+- Good: "A guest edits a locked page: refused, page unchanged."
 - Good, for a fault: "The queue is full: the job is refused; today: it is lost."
-- Bad: "Test the order form thoroughly." Any test would satisfy it, and so would none.
+- Bad: "Test the sign-up form thoroughly." Any test would satisfy it, and so would none.
 - Bad: "An empty title is refused", for code that takes no title. No fault could make its test fail.
 
 #### The Group Template
@@ -165,6 +170,7 @@ When the project has no way to run tests, say so once under Open Questions / Ris
     - [situation, action: expected result]
     - [for a fault: situation, action: expected result; today: what happens instead]
     - Already guarded: [behaviour], by [existing test] (only when there is one)
+    - No case: [failure, refusal, second try or odd data]: [reason] (only when one was taken out)
   - [ ] N.2 [Implementation step]
     - Detail with specifics
     - Reuse: [existing component] (if in spec)
@@ -314,11 +320,6 @@ After writing the implementation plan file, if the session has a task list, add 
    - Database → API → Frontend (matches `Dependencies:` field in each group)
    - All implementation groups → the closing test group (if present)
 
-**Why both markdown AND the task list?**
-- Markdown checkboxes = step-level tracking (N.1, N.2, etc.) + resume source of truth
-- The task list = group-level visibility with dependencies
-- They complement each other at different granularity levels
-
 ---
 
 ### Phase 4.6: Visual Coverage Matrix (Conditional)
@@ -372,6 +373,7 @@ Then fill Requirement Checks: every Core Requirement id has a line there. For on
 Before completing, verify:
 - All groups have parent task (X.0)
 - Step X.1 of every group names cases with expected results, or says "No tests:" with a reason and a check
+- Every failure, refusal or fallback a step handles has a case, an "Already guarded:" line or a "No case:" line in X.1
 - The last step of every group runs what X.1 names (X.n)
 - Every group that fixes a fault has a case that fails on today's code and says what happens instead, or the reason no test can reach it
 - Every Core Requirement has its line in Requirement Checks
@@ -431,12 +433,5 @@ warnings: ["non-blocking observations, including each Core Requirement id no gro
 ## Integration
 
 **Invoked by**: the `planning` node of the development, performance and migration workflows
-
-**Prerequisites**:
-- `implementation/spec.md` exists (created by specification-creator)
-
-**Input**: Task path, task_characteristics, description, accumulated context
-
-**Output**: `implementation/implementation-plan.md` + task group items + structured result
 
 **Next Phase**: Plan feeds into implementation-plan-executor (executes the plan)

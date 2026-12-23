@@ -195,6 +195,9 @@ Without waiting for its siblings:
     "no time" or "too complex" does not count, nor does a check with no result. A check that
     shows the case does not hold is a failure (§ *When a group fails*).
 
+  A line that opens "Already guarded:" or "No case:" is the planner's note, not a case: it needs no
+  answer.
+
   Then:
   - **Every case has an answer that counts**: accept the group. For each "not written", first add
     `- Not tested: <case>: <why>; checked by <check>: <result>` under step N.1, a plain bullet
