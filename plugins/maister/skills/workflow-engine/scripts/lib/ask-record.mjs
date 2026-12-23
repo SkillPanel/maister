@@ -42,6 +42,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
+import { shellPath } from '../../../../lib/shell-path.mjs';
 
 export const ASK_RECORD = '.ask.json';
 export const ASK_RESULT = '.ask.result.json';
@@ -104,8 +105,7 @@ export const NO_OPTIONS_LINE = "question: printed last, below, as words — the 
 
 /** The target of a verb's call on a run's gate: its state file, absolute and quoted for a shell, and the gate. */
 export function gateTarget(state, node) {
-  const file = path.resolve(state);
-  return `--state=${/\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file} --node=${node}`;
+  return `--state=${shellPath(path.resolve(state))} --node=${node}`;
 }
 
 /** The bytes of a call as recorded, and as printed below any line a host adds: the same text. */

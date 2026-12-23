@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 
 import { ENGINE, FIXTURES, freeze, freezePatch, landedRequest, readState, run as runScript, scratch, suspendingEngine } from '../helpers.mjs';
+import { shellPath } from '../../plugins/maister/lib/shell-path.mjs';
 import { refreshIndex } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-index.mjs';
 import { picksAt, runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 import { CHECKPOINT_OPEN_RISK, GATE_REQUEST, REQUEST_CHOICE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/interface-shapes.mjs';
@@ -234,7 +235,7 @@ test('each name in ask_first is explained in the next request, nothing recorded 
   const at = lines.indexOf(`explain: ${QUESTION}`);
   assert.ok(at > lines.findIndex(line => line.startsWith('chosen: ')), 'after the pick\'s own lines');
   assert.equal(lines[at + 1], `explain: ${SECOND}`);
-  const target = `gate-request --state=${run.state} --node=${GATE} --choices=explained --patch-file=${patchFile(run)}`;
+  const target = `gate-request --state=${shellPath(run.state)} --node=${GATE} --choices=explained --patch-file=${shellPath(patchFile(run))}`;
   assert.ok(lines[at + 2].startsWith(`then: write {"explanations": {"${one}": "<`) && lines[at + 2].includes(`"${two}": "<`) && lines[at + 2].endsWith(`, then run ${target}`), lines[at + 2]);
   assert.equal(lines.filter(line => line.startsWith('then: ')).length, 1, 'one call goes on');
   assert.doesNotMatch(result.stdout, /^## Gate/m, 'no brief prints another call');
@@ -659,7 +660,7 @@ test('a pick beside a change: the pick is an answer, the change is the revise, a
     const { stdout } = revalidate(engine, run);
     assert.doesNotMatch(stdout, /^## /m, 'no step is briefed before the reset');
     assert.deepEqual(stdout.split('\n').filter(line => line.startsWith('next: ')),
-      [`next: gate-revise --state=${run.state} --node=${GATE} --option=send-back with the note — before anything else runs`]);
+      [`next: gate-revise --state=${shellPath(run.state)} --node=${GATE} --option=send-back with the note — before anything else runs`]);
     const sent = reviseWith(engine, run, { option: 'send-back', note });
     assert.equal(sent.code, 0, sent.stderr);
 

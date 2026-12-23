@@ -329,6 +329,7 @@ import { NOTE_LINE, NO_OPTIONS_LINE, QUESTION_LINE, REST_NOTE, TYPED_LINE, askTe
 import { anchoredFile, consume as consumeFile, readFileText } from '../../../lib/input-file.mjs';
 import { GROUP_ID_RULE, parseGroupList } from './lib/group-id.mjs';
 import { rowSuffix } from './lib/reference.mjs';
+import { shellPath, slashPath } from '../../../lib/shell-path.mjs';
 // Shared with the umbrella runtime too: one bounded read of a document on stdin.
 import { readStdin, STDIN_IDLE_MS } from '../../../lib/stdin.mjs';
 
@@ -1703,7 +1704,7 @@ async function readInput(flags, what, { fileOf = patchFileOf, place = `<run>/${P
     }
     const routes = FILE_ONLY
       ? `Write it with your file tool to ${place}${how}, then name that file with --patch-file`
-      : `Send it by here-string (<<< '<json>') or name it with --patch-file=${place}`;
+      : `Send it by here-string (<<< '<json>') or name it with --patch-file=${shellPath(place)}`;
     if (read.refused === 'tty') throw new UsageError(`${what} was not given: stdin is a terminal. ${routes}`);
     if (read.refused === 'idle') {
       throw new UsageError(`${what} on stdin never ended (${read.bytes} bytes received, no end of input within`
@@ -2599,7 +2600,6 @@ async function runResumeCheck(flags) {
  * on stderr naming the call that prints it, and the exit code unchanged.
  */
 async function printResumeSection(module) {
-  const shellPath = file => (/\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file);
   const at = 'references/gates.md § Driver-suspended mode — resume';
   const file = VERBS['resume-check'].module;
   if (entryOf(module, 'resumeSectionShown', file)()) {
@@ -2828,8 +2828,8 @@ async function runReference(flags) {
 
 /**
  * `scratch-dir` prints the new directory's absolute path as its one stdout
- * line, so the caller copies it as printed; a refusal's code first on stderr
- * at exit 1.
+ * line, with `/` on Windows too, so the caller copies it as printed into a
+ * command; a refusal's code first on stderr at exit 1.
  */
 async function runScratchDir(flags) {
   if (typeof flags.for !== 'string' || flags.for === '') throw new UsageError('scratch-dir needs --for: what the directory holds, a kebab label');
@@ -2842,7 +2842,7 @@ async function runScratchDir(flags) {
     for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
     return EXIT.REJECTED;
   }
-  process.stdout.write(`${result.path}\n`);
+  process.stdout.write(`${slashPath(result.path)}\n`);
   return EXIT.OK;
 }
 

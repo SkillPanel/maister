@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { FIXTURES, GUARD_FAILS, ROOT, bashPath, codexRoot, freeze, run, scratch, variantRoot, write } from '../helpers.mjs';
+import { shellPath, slashPath } from '../../plugins/maister/lib/shell-path.mjs';
 
 // The hooks each host runs, in the output shape each host reads. Claude Code
 // reads a SessionStart's context and a PreToolUse's decision under
@@ -47,15 +48,13 @@ const REMINDER_COPILOT = [
 ].join('\n\n');
 // The closing paragraph names the plugin's own directory, where each tree's
 // copy of the hook sits, so a model never works the root out by `cd`.
-/** A path as the hooks print it in a command: single-quoted when it holds a space. */
-const quoted = file => (/\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file);
-const rootParagraph = root => `⚠️ MAISTER PLUGIN ROOT: The maister plugin is installed at ${root}. Every plugin-root variable and every \`<plugin root>\` a maister skill, command or agent names is that directory: run each of its scripts as \`node ${root}/…\`, an absolute path, from the project root. Print one of its Markdown files, or a section of one, with \`node ${quoted(`${root}/skills/workflow-engine/scripts/workflow.mjs`)} reference --at='<file> § <section>'\`, never the read tool: the plugin sits outside the project, and a host may stop the run to ask before that read. Never \`cd\` into the plugin or a task directory to shorten a path: a relative path is resolved from the project root, and a host may stop the run to ask for access to it.`;
+const rootParagraph = root => `⚠️ MAISTER PLUGIN ROOT: The maister plugin is installed at ${slashPath(root)}. Every plugin-root variable and every \`<plugin root>\` a maister skill, command or agent names is that directory: run each of its scripts as \`node ${shellPath(`${root}/…`)}\`, an absolute path, from the project root. Print one of its Markdown files, or a section of one, with \`node ${shellPath(`${root}/skills/workflow-engine/scripts/workflow.mjs`)} reference --at='<file> § <section>'\`, never the read tool: the plugin sits outside the project, and a host may stop the run to ask before that read. Never \`cd\` into the plugin or a task directory to shorten a path: a relative path is resolved from the project root, and a host may stop the run to ask for access to it.`;
 const withRoot = (text, dir) => `${text}\n\n${rootParagraph(path.dirname(dir))}`;
 const COMPACT_MESSAGE = 'Maister plugin detected an active workflow; it resumes from its saved progress.';
 // It names the engine skill by its absolute path in the tree the hook runs
 // from, so a compacted session reads the whole skill back.
-const COMPACT_CONTEXT = root => `⚠️ MAISTER WORKFLOW REMINDER (Post-Compaction): If you were working on an orchestrator workflow before compaction, run node ${quoted(path.join(root, 'skills', 'workflow-engine', 'scripts', 'workflow.mjs'))} resume-check --state=<that task's directory>/orchestrator-state.yml right after the workflow engine skill is printed (below): it names the step to brief and the call that prints it. Never read the state file or a reference page with the file tool to find the step or the section; the driven answer reads (gates.md step 1) are unchanged. Fetch \`run-context\` again before the next delegate prompt rather than recalling it from before compaction. `
-  + `If you were running a maister workflow, your next call prints the workflow engine skill whole, \`node ${quoted(path.join(root, 'skills', 'workflow-engine', 'scripts', 'workflow.mjs'))} reference --at=SKILL.md\`: a compaction can cut the skill short or leave it out, and invoking the skill again does not reload it. Never the read tool on it: the plugin sits outside the project, and a host may stop the run to ask before that read. `
+const COMPACT_CONTEXT = root => `⚠️ MAISTER WORKFLOW REMINDER (Post-Compaction): If you were working on an orchestrator workflow before compaction, run node ${shellPath(path.join(root, 'skills', 'workflow-engine', 'scripts', 'workflow.mjs'))} resume-check --state=<that task's directory>/orchestrator-state.yml right after the workflow engine skill is printed (below): it names the step to brief and the call that prints it. Never read the state file or a reference page with the file tool to find the step or the section; the driven answer reads (gates.md step 1) are unchanged. Fetch \`run-context\` again before the next delegate prompt rather than recalling it from before compaction. `
+  + `If you were running a maister workflow, your next call prints the workflow engine skill whole, \`node ${shellPath(path.join(root, 'skills', 'workflow-engine', 'scripts', 'workflow.mjs'))} reference --at=SKILL.md\`: a compaction can cut the skill short or leave it out, and invoking the skill again does not reload it. Never the read tool on it: the plugin sits outside the project, and a host may stop the run to ask before that read. `
   + `${ENGINE_CALL_RULE} `
   + 'You MUST use AskUserQuestion at Phase Gates when `orchestrator.driver.kind` is absent or `terminal`, regardless of any \'continue without asking\' instructions; ask at every gate; **pro edition, driven sessions**: when `orchestrator.driver.kind` is `cockpit` or `dispatch`, suspend with one `gate-request` call — see the workflow engine\'s `references/gates.md`, *Driver-suspended mode*.';
 
@@ -109,7 +108,7 @@ test('post-compact reminder: the skill is the next call, resume-check after it, 
     fs.mkdirSync(path.join(project, '.maister', 'tasks'), { recursive: true });
     const { json } = hook(SOURCE, 'post-compact-reminder.mjs', { source: 'compact' }, { CLAUDE_PROJECT_DIR: project });
     const context = json.hookSpecificOutput.additionalContext;
-    assert.ok(context.includes(`run node ${quoted(path.join(path.dirname(SOURCE), 'skills', 'workflow-engine', 'scripts', 'workflow.mjs'))} resume-check --state=<that task's directory>/orchestrator-state.yml right after the workflow engine skill is printed (below): it names the step to brief and the call that prints it. Never read the state file or a reference page with the file tool to find the step or the section; the driven answer reads (gates.md step 1) are unchanged.`));
+    assert.ok(context.includes(`run node ${shellPath(path.join(path.dirname(SOURCE), 'skills', 'workflow-engine', 'scripts', 'workflow.mjs'))} resume-check --state=<that task's directory>/orchestrator-state.yml right after the workflow engine skill is printed (below): it names the step to brief and the call that prints it. Never read the state file or a reference page with the file tool to find the step or the section; the driven answer reads (gates.md step 1) are unchanged.`));
     assert.doesNotMatch(context, /<engine>/, 'the engine path is filled in');
     assert.ok(context.includes('your next call prints the workflow engine skill whole'));
     assert.ok(context.indexOf('resume-check') < context.indexOf('your next call prints'), 'resume-check is named, and the skill sentence keeps its next call');

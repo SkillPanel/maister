@@ -123,8 +123,9 @@ import { FORM_PROPERTY, NOTE_PROPERTY, lowered } from './checkpoint.mjs';
 import { heldScopePath, scopeNotes, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { projectRootOf, runPlace } from '../../../../lib/run-dirs.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
+import { shellPath } from '../../../../lib/shell-path.mjs';
 import { QUESTION_SETS, canAsk, driverFeatures, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
-import { atClose, dueNext, heldApprovalBefore, renderedLabels, reread, shellPath, unmetNeeds, unreadGuard } from './gate-brief.mjs';
+import { atClose, dueNext, heldApprovalBefore, renderedLabels, reread, unmetNeeds, unreadGuard } from './gate-brief.mjs';
 // The display files, a projection of this write on the dashboard's terms. Like
 // `dashboard.mjs` it knows nothing of this module, which keeps the edge acyclic.
 import { DISPLAY_DIR, NEXT as NEXT_PANEL, SESSION_ID, hostSession, publishRun } from './display-files.mjs';
@@ -4632,7 +4633,7 @@ function assertRunFolder(doc, patch, runDir) {
   throw new Refusal('state-run-folder-misplaced',
     `this run's state file is in ${runDir}, which is not a run folder: a top-level run lives at .maister/tasks/<type>/<YYYY-MM-DD-slug>/ `
     + 'or .maister/umbrella/runs/<id>/ (a chain\'s own run in its runs/<child>/) under the project root. Nothing was written. '
-    + `Freeze it with --state=${root === null ? folder : path.join(root, ...folder.split('/'))}${root === null ? ' under the project root' : ''}`
+    + `Freeze it with --state=${shellPath(root === null ? folder : path.join(root, ...folder.split('/')))}${root === null ? ' under the project root' : ''}`
     + `${dated ? '' : ', <slug> 3 to 5 key words of the description in kebab case'}; the freeze creates the folder`);
 }
 

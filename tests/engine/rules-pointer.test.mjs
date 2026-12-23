@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { rowSuffix } from '../../plugins/maister/skills/workflow-engine/scripts/lib/reference.mjs';
+import { shellPath } from '../../plugins/maister/lib/shell-path.mjs';
 import { ENGINE_DIR, FIXTURES, briefOf, freeze, reach, scratch, verb, write } from '../helpers.mjs';
 
 // A verb that briefs a moment of the run, or refuses one, names the reference
@@ -341,8 +342,9 @@ test('node-brief: the one verb whose pointer is not the last paragraph — a hea
   const result = verb(['node-brief', `--state=${run.state}`, '--node=analysis']);
   assert.equal(result.code, 0, result.stderr);
   const lines = result.stdout.split('\n');
-  assert.deepEqual(lines.filter(line => line.startsWith('rules: ')), [`rules: ${NODE_BRIEF}`]);
-  const at = lines.indexOf(`rules: ${NODE_BRIEF}`);
+  const pointed = `rules: ${shellPath(path.join(REFERENCES, 'node-conventions.md'))} § Node conventions`;
+  assert.deepEqual(lines.filter(line => line.startsWith('rules: ')), [pointed]);
+  const at = lines.indexOf(pointed);
   assert.equal(lines[at + 1], '', 'a blank line parts the header from the section');
   assert.ok(lines.slice(at + 2).some(line => line.trim() !== ''), 'the section follows the pointer');
   assert.doesNotMatch(result.stdout, /\n\nrules: [^\n]*\n$/, 'no trailing pointer paragraph is appended');

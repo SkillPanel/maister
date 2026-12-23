@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { ENGINE, ENGINE_DIR, FIXTURES, briefOf, freeze, freezePatch, lastLine, legacyMirror, readState, run as runScript, scratch, scratchPlugin, sharedPlugin, sibling, verb, delegating, write as writeState } from '../helpers.mjs';
+import { shellPath } from '../../plugins/maister/lib/shell-path.mjs';
 import { flow, scalar } from '../../plugins/maister/lib/canonical.mjs';
 import { DESCRIPTION_MAX, QUESTION_MAX } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 
@@ -1395,7 +1396,7 @@ test('gate-brief --ask under the rich profile says what each answer means, one l
   const patch = option => `{"nodes": {"review-approval": {"status": "completed"}}, "node_summaries": {"review-approval": {"decisions": [{"option": "${option}"}]}}}`;
   assert.deepEqual(lines.slice(1), [
     `answer "Publish (Recommended)": record it through write-state --next: ${patch('publish-draft')}`,
-    `answer "Send back with notes": ask its note before anything is written, as this prints it — gate-brief --state=${state} --node=review-approval --ask --picker=rich --note=send-back`,
+    `answer "Send back with notes": ask its note before anything is written, as this prints it — gate-brief --state=${shellPath(state)} --node=review-approval --ask --picker=rich --note=send-back`,
     `answer "Abandon": record it through write-state --next: ${patch('abandon')}`,
     'answer "More details": never recorded — ask the question the details: call prints, whole, in place of this one',
   ]);
@@ -1462,7 +1463,7 @@ test('a revise\'s note under the rich profile is the question tool\'s arguments 
 });
 
 /** The `send it:` line of a note call: the `gate-revise` call the note goes in, and its patch. */
-const sendLine = run => `send it: gate-revise --state=${path.resolve(run.state)} --node=review-approval --option=send-back: {"note": "<the note>"}`;
+const sendLine = run => `send it: gate-revise --state=${shellPath(path.resolve(run.state))} --node=review-approval --option=send-back: {"note": "<the note>"}`;
 
 test('the call a note\'s send line spells, run with the note in its patch, sends the run back', t => {
   const run = atReview(t);

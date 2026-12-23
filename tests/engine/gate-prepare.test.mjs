@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE, agyRoot, codexRoot, freeze, freezePatch, opencodeRoot, run, scratch, scratchPlugin, snapshot, variantRoot, verb, write } from '../helpers.mjs';
+import { shellPath } from '../../plugins/maister/lib/shell-path.mjs';
 
 // The preparation of an edition before a gate (references/gates.md § The
 // preparation of an edition before a gate): the brief of an asked gate whose declared kind
@@ -66,7 +67,7 @@ function atApprove(t, { orchestrator = {}, config = null, definition = DEFINITIO
 const PREPARE_MODULE = path.join(path.dirname(ENGINE), 'lib/gate-prepare.mjs');
 
 const brief = (engine, state, node) => run(engine, ['node-brief', `--state=${state}`, `--node=${node}`]);
-const prepareLine = (state, node) => `prepare it: gate-prepare --state=${state} --node=${node}, before the call below: do what it prints, then ask or request the gate`;
+const prepareLine = (state, node) => `prepare it: gate-prepare --state=${shellPath(state)} --node=${node}, before the call below: do what it prints, then ask or request the gate`;
 const linesOf = text => text.split('\n');
 
 test('gate-prepare: the open edition prints no prepare line and refuses the verb by name, writing nothing', { skip: fs.existsSync(PREPARE_MODULE) && 'this edition carries the module' }, t => {
@@ -106,7 +107,7 @@ test('gate-prepare: asked in session, a prepared gate keeps its call and builds 
   assert.ok(!lines.some(line => line.startsWith('ask again: ') || line.startsWith('details: ')), briefed.stdout);
   const at = lines.indexOf(prepareLine(sample.state, 'approve'));
   assert.ok(at >= 0, briefed.stdout);
-  assert.equal(lines[at + 1], `ask it: gate-brief --state=${sample.state} --node=approve --ask --picker=rich`, 'the call that builds the question follows the prepare line');
+  assert.equal(lines[at + 1], `ask it: gate-brief --state=${shellPath(sample.state)} --node=approve --ask --picker=rich`, 'the call that builds the question follows the prepare line');
 
   // The same gate in an edition that does not list its kind folds its question into the brief.
   const plain = brief(preparingEngine(t, { kinds: ['documentation-approval'] }), atApprove(t).state, 'approve');
@@ -259,7 +260,7 @@ test('gate-prepare: every host build prints the line before its plain call, runs
     const lines = linesOf(briefed.stdout);
     const at = lines.indexOf(prepareLine(sample.state, 'approve'));
     assert.ok(at >= 0, `${host}: ${briefed.stdout}`);
-    assert.equal(lines[at + 1], `ask it: gate-brief --state=${sample.state} --node=approve --ask`, `${host}: the plain call follows`);
+    assert.equal(lines[at + 1], `ask it: gate-brief --state=${shellPath(sample.state)} --node=approve --ask`, `${host}: the plain call follows`);
     assert.ok(!lines.some(line => line.startsWith('question: ')), `${host}: no question is built before the preparation`);
 
     const prepared = run(engine, ['gate-prepare', `--state=${sample.state}`, '--node=approve']);
@@ -286,7 +287,7 @@ const AT_PREPARER = `export function gatePrepare({ state, node, check, at }) {
 
 const stepEngine = (t, { list = { steps: ['draft'] }, module = AT_PREPARER, ...rest } = {}) =>
   preparingEngine(t, { list: typeof list === 'string' ? list : JSON.stringify(list), module, ...rest });
-const stepLine = (state, node) => `prepare it: gate-prepare --state=${state} --node=${node}, before the closing patch that completes the step: do what it prints, then write the patch`;
+const stepLine = (state, node) => `prepare it: gate-prepare --state=${shellPath(state)} --node=${node}, before the closing patch that completes the step: do what it prints, then write the patch`;
 
 /** A run of the `notes` workflow with its first step, `draft`, running. */
 function atDraft(t, options = {}) {

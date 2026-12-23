@@ -191,13 +191,13 @@ render_host_passages() {
   ' "$2" > "$2.tmp" && mv "$2.tmp" "$2"
 }
 
-# The shared write primitives and the state reader are plugin-root libraries,
-# not a skill's scripts: the engine's state writer and the other skills'
-# scripts import them from ../../../../lib/. The copy carries the directory
-# across and no sed pass touches .mjs, so these are assertions rather than
-# copies — if a future transform ever prunes or rewrites the tree, the build
-# fails here rather than shipping a variant whose engine cannot resolve its
-# own import.
+# The shared write primitives, the state reader and the spelling of a path in a
+# printed command are plugin-root libraries, not a skill's scripts: the engine
+# and the other skills' scripts import them from ../../../../lib/, the reminder
+# hooks from ../lib/. The copy carries the directory across and no sed pass
+# touches .mjs, so these are assertions rather than copies — if a future
+# transform ever prunes or rewrites the tree, the build fails here rather than
+# shipping a variant whose engine or hooks cannot resolve their own import.
 assert_libs() {
   if [ ! -f "$OUT/lib/canonical.mjs" ]; then
     echo "build: $OUT/lib/canonical.mjs is missing; the emitted engine cannot resolve its write primitives" >&2
@@ -205,6 +205,10 @@ assert_libs() {
   fi
   if [ ! -f "$OUT/lib/state-scan.mjs" ]; then
     echo "build: $OUT/lib/state-scan.mjs is missing; the emitted engine cannot resolve its state reader" >&2
+    exit 1
+  fi
+  if [ ! -f "$OUT/lib/shell-path.mjs" ]; then
+    echo "build: $OUT/lib/shell-path.mjs is missing; the reminders and the engine cannot print a command" >&2
     exit 1
   fi
 }

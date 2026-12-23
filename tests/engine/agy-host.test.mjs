@@ -5,6 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { ENGINE_DIR, agyEngine, agyRoot, freeze, freezePatch, readState, run, scratch, write } from '../helpers.mjs';
+import { slashPath } from '../../plugins/maister/lib/shell-path.mjs';
 import { hostSession } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display-files.mjs';
 import { pendingMarker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 import { runHost } from '../../plugins/maister/skills/workflow-engine/scripts/lib/brief.mjs';
@@ -21,7 +22,7 @@ const WAIT_FIRST = 'invoke_subagent returns at once: end your turn and wait for 
 const WAIT = `${WAIT_FIRST} A notice that an agent went idle is not its result: ask it for its result with send_message and wait again.`;
 
 /** The first line of every agy agent prompt, the tree's own plugin root in it. */
-const rootLine = () => `"Maister plugin root: ${agyRoot()}"`;
+const rootLine = () => `"Maister plugin root: ${slashPath(agyRoot())}"`;
 
 /** A shell inside an agy session started from a Claude Code session: the scratch project as home. */
 const shellOf = root => ({ HOME: root, USERPROFILE: root });
