@@ -8,6 +8,12 @@ in flight.
 
 ### What's new
 
+- **An odd line in a workflow file no longer hangs a run.** A line with very long runs of blanks in a
+  workflow, an overlay, a guide, the project's config, a run's state file or its work log is now read
+  or refused at once. Ordinary files read exactly as before.
+- **A plan no longer takes a near miss for a test.** "Already guarded" names a test only when it would
+  fail in that very situation, and a failure that "cannot be produced" still gets its case. A builder
+  that leaves such a case without a test says what it tried.
 - **A plan names the cases it tests instead of a number of tests.** Each group lists the situation, the
   action and the expected result, or says "No tests" with the reason and the check used instead. Each
   requirement has a line saying what checks it. Documentation and settings no longer get tests to

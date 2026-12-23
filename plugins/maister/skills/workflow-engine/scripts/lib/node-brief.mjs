@@ -1848,7 +1848,7 @@ function seeLines(section) {
   const shared = [];
   for (const row of guideRows(fs.readFileSync(section.companion, 'utf8'))) {
     if (row.level !== 2) continue;
-    const match = /^##\s+([^`].*?)\s*$/.exec(row.text);
+    const match = /^##\s+([^`\s](?:.*\S)?)\s*$/.exec(row.text);
     if (match) shared.push(match[1]);
   }
   return shared.filter(heading => section.text.includes(`*${heading}*`)).map(heading => `see: ${section.companion} § ${heading}`);

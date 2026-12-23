@@ -287,7 +287,7 @@ function parseScalar(text) {
   if (body.startsWith("'") && body.endsWith("'") && body.length > 1) return body.slice(1, -1).replace(/''/g, "'");
   if (body === 'null' || body === '~') return null;
   if (body === 'true' || body === 'false') return body === 'true';
-  if (/^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/.test(body)) return Number(body);
+  if (/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/.test(body)) return Number(body);
   return body;
 }
 

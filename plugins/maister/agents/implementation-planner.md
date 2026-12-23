@@ -124,7 +124,7 @@ Answer these questions for each group, in this order, and write the answers in i
 
 1. **What does the group add or change that someone could notice?** Write one case for each such behaviour: the situation, the action, the expected result. Take the expected result from the specification, never from the code. Where the specification does not say, write what you assumed under the plan's Open Questions / Risks.
 2. **What could this change break?** Look in four places: who may do or see it, and who may not; a failure, a second try, waiting, and old or missing data; where this part meets another; and untidy data: empty, unknown, out of range, odd characters. Add a case only where this change could break something, and give it to the group that owns the code. Once the group's other steps are written, read them again: every failure, refusal or fallback they handle has a case, an "Already guarded:" line or a "No case:" line here. "On any failure" in a step means each action in it that can fail.
-3. **Would an existing test fail if this broke?** Write "Already guarded:", the behaviour and that test, instead of a case. A group that reshapes code without changing what it does names the tests that guard it; where none does, its case is a test that passes on the old code.
+3. **Would an existing test fail if this broke?** Write "Already guarded:", the situation, the action and that test, instead of a case, only when that test would fail in this very situation. A test that renames an open and a shared folder does not guard renaming a locked one: write that case. A group that reshapes code without changing what it does names the tests that guard it; where none does, its case is a test that passes on the old code.
 4. **Does the group fix a fault?** One case fails on today's code because of that fault, and says what today's code does instead. A result today's code already gives does not show the fault. When a test for it is already written and fails now, that test is the case: name it and plan no second one. When no test can reach the fault, say why and name the check that shows the fix.
 5. **Is nothing left?** Write "No tests:", the reason, and the check used instead. Text, settings and code without logic usually end here.
 
@@ -134,7 +134,7 @@ Answer these questions for each group, in this order, and write the answers in i
 - another case fails from every fault that breaks it: keep one of the two. Test a rule once, in the group whose code decides it. A command, page or endpoint that uses the rule gets cases only for what its own code can get wrong, such as the exit code or the message. People, values, fields or moments are separate cases only when you can name a fault that hits one and spares the others. Never write "each of these" for a list you have not checked that way;
 - nobody asked for it: the specification does not name it, and this change could not break it.
 
-**A refused permission, a failure, a second try or odd data never goes unseen.** Never take out the only case for one that this change could break. For one you considered and took out, write "No case:", the situation and the reason: the case that fails from the same fault, with its group when it is another, or why this change cannot break it. Failures of different actions are different cases, even when the same code, message or clean-up answers them; only the same action failing in the same way is one case. "Hard to test" is no reason: write the case. Another value of a check that already has its case, and any other case you take out, needs no line. For a step that undoes a booking on any failure:
+**A refused permission, a failure, a second try or odd data never goes unseen.** Never take out the only case for one that this change could break. For one you considered and took out, write "No case:", the situation and the reason: the case that fails from the same fault, with its group when it is another, or why this change cannot break it. Failures of different actions are different cases, even when the same code, message or clean-up answers them; only the same action failing in the same way is one case. "Hard to test" or "cannot be produced" is no reason: write the case, and the builder finds a way to test it or says why none exists. Another value of a check that already has its case, and any other case you take out, needs no line. For a step that undoes a booking on any failure:
 
 - "The card is declined" and "the card is charged, but the seat is gone" are two cases: an undo that covers only the first is a fault that spares the second.
 - `No case: the card has expired: the same charge is refused in the same way as in "The card is declined"`.
@@ -169,7 +169,7 @@ When the project has no way to run tests, say so once under Open Questions / Ris
   - [ ] N.1 Tests
     - [situation, action: expected result]
     - [for a fault: situation, action: expected result; today: what happens instead]
-    - Already guarded: [behaviour], by [existing test] (only when there is one)
+    - Already guarded: [situation, action], by [existing test of that very situation] (only when there is one)
     - No case: [failure, refusal, second try or odd data]: [reason] (only when one was taken out)
   - [ ] N.2 [Implementation step]
     - Detail with specifics
