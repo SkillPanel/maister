@@ -62,12 +62,17 @@ function setChangesOf(doc) {
   const nodes = nodesOf(doc);
   return frozenIds(nodes).flatMap(node => {
     if (!isPlainObject(nodes[node]) || nodes[node].kind === 'gate') return [];
-    const decisions = decisionsOf(doc, node);
-    const attempt = Number(nodes[node].attempt ?? 1);
-    const round = roundsAsked(decisions, attempt);
-    const record = decisions.filter(item => isChangeRecord(item) && (attemptNumber(item) ?? 1) === attempt && Number(item.round ?? 1) === round).at(-1);
-    return record === undefined ? [] : [{ reruns: node, note: record.answer, stamp: { round, attempt }, revise: record }];
+    const round = roundsAsked(decisionsOf(doc, node), Number(nodes[node].attempt ?? 1));
+    return setChangesAt(doc, node).filter(change => change.stamp.round === round).slice(-1);
   });
+}
+
+/** Every change asked of `node`'s question set in its current attempt, by round, those a follow-up has answered since included. */
+function setChangesAt(doc, node) {
+  const attempt = Number(nodesOf(doc)[node]?.attempt ?? 1);
+  return decisionsOf(doc, node).filter(item => isChangeRecord(item) && (attemptNumber(item) ?? 1) === attempt)
+    .map(record => ({ reruns: node, note: record.answer, stamp: { round: Number(record.round ?? 1), attempt }, revise: record }))
+    .sort((one, other) => one.stamp.round - other.stamp.round);
 }
 
 /** The changes `node` owes replies to, in the order it is asked them; none when no change names it. */
@@ -134,10 +139,13 @@ export function mayAnswer({ gate, revise }) {
 }
 
 /**
- * `item`, a decision sent on `node`, held against the changes `node` works on
- * (`mayAnswer`): the one that proves it, else the one whose time it
- * carries, else the latest. Null when there is none, or the item names no choice the run knows by
- * its `question_id`, its `choice` or its question's words. Else
+ * `item`, a decision sent on `node`, held against the checkpoint's change
+ * `node` works on and every change to its question set in this attempt
+ * (`mayAnswer`), since an answer from a note is recorded as the step closes,
+ * after any follow-up: the one that proves it, else the one whose time it
+ * carries, else the latest that gives it, else the latest. Null when there is
+ * none, or the item names no choice the run knows by its `question_id`, its
+ * `choice` or its question's words. Else
  * `{change, revise, name, choice, missing, wrong, said}`: `name` the choice's
  * name, `choice` the choice itself while a step holds it; `missing`
  * the keys the item lacks for the revise to prove it, `wrong` those it carries
@@ -146,7 +154,7 @@ export function mayAnswer({ gate, revise }) {
  */
 function noteCheck(doc, node, item) {
   if (!isPlainObject(item) || Object.hasOwn(item, 'option')) return null;
-  const changes = changesAskedOf(doc, node).filter(mayAnswer);
+  const changes = [...changesAskedOf(doc, node).filter(change => change.gate !== undefined), ...setChangesAt(doc, node)].filter(mayAnswer);
   if (changes.length === 0) return null;
   const known = knownChoices(doc);
   const byId = [item.question_id ?? item.choice].find(id => typeof id === 'string' && known.has(id));
@@ -155,7 +163,8 @@ function noteCheck(doc, node, item) {
   if (name === undefined) return null;
   const checks = changes.map(change => checkAgainst(doc, node, item, { change, name, byId }));
   return checks.find(check => check.said && !check.missing.length && !check.wrong.length)
-    ?? checks.findLast(check => (item.at ?? null) !== null && item.at === check.revise.at) ?? checks.at(-1);
+    ?? checks.findLast(check => (item.at ?? null) !== null && item.at === check.revise.at)
+    ?? checks.findLast(check => check.said) ?? checks.at(-1);
 }
 
 /** `noteCheck` of `item`, an answer to the choice `name`, against one change. */
@@ -245,16 +254,42 @@ export function notThePersons(doc, node, item, { owner, why }) {
  * revise's own time, or, in a run a driver answers (`driven`), by naming a
  * person, since any other answer comes in there through a recorded request.
  * Only words are compared, so a paraphrase is warned of too: it is to check.
+ * One the step already holds, or one given in a later round (`saidSince`), did
+ * not come from the note.
  */
 export function unsaidAnswer(doc, node, item, { driven }) {
   if (decisionOf(item)?.by !== 'operator') return null;
   const check = noteCheck(doc, node, item);
-  if (check === null || check.said) return null;
+  if (check === null || check.said || heldAsSent(doc, node, item) || saidSince(doc, node, item, check)) return null;
   const named = !isPlaceholderName(item.answered_by) || (item.on_behalf_of ?? null) !== null;
   if (!(driven && named) && ((item.at ?? null) === null || item.at !== check.revise.at)) return null;
   return `note-answer-unfound:${node} — the answer "${clipWords(oneLine(item.answer) || decisionOf(item).decision, QUOTED)}" to "${clipWords(oneLine(check.choice?.question ?? item.question), QUOTED)}" `
     + `is recorded as ${personShown(item.answered_by ?? item.on_behalf_of) || 'the person'}'s, and those words do not stand in the note of the change: "${clipWords(noteInline(check.change.note), 2 * QUOTED)}". `
     + 'Check it against the note: a paraphrase may stand; for another answer, send it again in the note\'s own words';
+}
+
+/** Whether `node` already holds `item` as a person's, as it is sent: the same question, attempt, answer and time. */
+function heldAsSent(doc, node, item) {
+  return decisionsOf(doc, node).some(held => held.by === 'operator' && ['question_id', 'question', 'attempt', 'answer', 'at'].every(key => (held[key] ?? null) === (item[key] ?? null)));
+}
+
+/**
+ * Whether the person gave `item`'s answer in a round after the set's change it
+ * was checked against: to the same choice, or to a question under another name
+ * the same person answered, whose time `item` carries when it carries one. The
+ * engine cannot tell what such a question was about, so an item with the time
+ * of the change is still held to the note.
+ */
+function saidSince(doc, node, item, { change, name, choice }) {
+  if (change.gate !== undefined) return false;
+  const known = knownChoices(doc);
+  const at = item.at ?? null;
+  return decisionsOf(doc, node).some(given => {
+    if (given.by !== 'operator' || isChangeRecord(given) || (attemptNumber(given) ?? 1) !== change.stamp.attempt) return false;
+    if (Number(given.round ?? 1) <= change.stamp.round || !saidIn(given.answer, item.answer, choice?.ways)) return false;
+    if (known.get(given.question_id) === name || known.get(choiceName(given.question)) === name) return true;
+    return (at === null || at === given.at) && ['answered_by', 'on_behalf_of'].every(key => (item[key] ?? null) === (given[key] ?? null));
+  });
 }
 
 /** The longest question or answer a warning quotes, in characters. */
