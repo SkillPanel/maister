@@ -1030,6 +1030,7 @@ export const UPDATE_BRANCH_TESTS = {
   errors: count,
   skipped: count,
   command: { type: 'string|null', required: true },
+  command_by_runner: { type: 'boolean', required: false },
   failed_on_base: { type: 'integer', required: false },
   search: { type: 'object', required: false, keys: SUITE_SEARCH },
 };

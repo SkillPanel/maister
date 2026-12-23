@@ -141,6 +141,25 @@ test('update-branch-result: a project with no tests to run keeps the reason and 
   assert.deepEqual(out.json.result.checks.checks, [{ name: 'lint', command: 'make lint', status: 'passed' }]);
 });
 
+for (const [said, extra, kept] of [
+  ['a command the runner chose is marked as its own', { command_by_runner: true }, { command_by_runner: true }],
+  ['a mark that is not true is left out', { command_by_runner: 'yes' }, {}],
+  ['a mark with no command is left out', { command_by_runner: true, command: null }, {}],
+]) {
+  test(`update-branch-result: ${said}`, t => {
+    const { run: scratchRun, tip } = mergedRun(t);
+    const scratchDir = fs.mkdtempSync(path.join(scratchRun.root, '..', 'checks-'));
+    t.after(() => fs.rmSync(scratchDir, { recursive: true, force: true }));
+    const findings = path.join(scratchDir, 'test-suite-findings.json');
+    const tests = { status: 'passed', passed: 1, failed: 0, errors: 0, skipped: 0, command: 'node --test' };
+    fs.writeFileSync(findings, JSON.stringify({ cycle: 1, tests: { ...tests, ...extra }, checks: [] }));
+    const out = result([`--state=${scratchRun.state}`, `--checks=${findings}`], { outcome: 'merged', merged_ref: 'main', merged_tip: tip });
+    assert.equal(out.code, 0, out.stderr);
+    conforms(out.json.result);
+    assert.deepEqual(out.json.result.checks.tests, { ...tests, command: Object.hasOwn(extra, 'command') ? extra.command : tests.command, ...kept });
+  });
+}
+
 test('update-branch-result: without a run, --result names the file and the project is the working directory', t => {
   const scratchRun = gitScratch(t, FILES);
   const file = path.join(scratchRun.root, 'out', 'result.json');

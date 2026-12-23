@@ -6147,6 +6147,10 @@
                   "required": true,
                   "type": "string|null"
                 },
+                "command_by_runner": {
+                  "required": false,
+                  "type": "boolean"
+                },
                 "errors": {
                   "required": true,
                   "type": "integer|null"

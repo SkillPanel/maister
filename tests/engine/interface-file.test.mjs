@@ -706,6 +706,7 @@ test('the file is at interface version 3.18, the gate checkpoint\'s grants remov
   assert.deepEqual(INTERFACE.state.verification_suite.search.keys, { reason: { type: 'string', required: true }, looked_in: { type: 'string', required: true } }, 'beside no_test_command, why and where it looked');
   assert.deepEqual(INTERFACE.checkpoint.keys.gate.no_tests, { type: 'string', required: false }, 'a gate checkpoint may say the project has no tests to run');
   assert.equal(INTERFACE.update_branch.result.keys.checks.keys.tests.keys.search.required, false, 'an update-branch result may say why there were no tests to run');
+  assert.deepEqual(INTERFACE.update_branch.result.keys.checks.keys.tests.keys.command_by_runner, { type: 'boolean', required: false }, 'an update-branch result may say the runner chose the test command');
   assert.deepEqual(Object.keys(INTERFACE.state.verification_suite.rule.keys), ['file', 'rule'], 'beside it, the rule\'s file and text');
   assert.ok(INTERFACE.agents.includes('mockup-screen-drawer'), 'the agents list names the mockup drawing agent');
   assert.ok(INTERFACE.agents.includes('grounding-change-checker'), 'the agents list names the agent that checks whether a stale reference page shows its sources\' change');
