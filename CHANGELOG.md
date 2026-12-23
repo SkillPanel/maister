@@ -8,14 +8,26 @@ in flight.
 
 ### What's new
 
+- **A question about a project with no tests says so in one short sentence.** "This project has no
+  tests to run." replaces a line that ran to several hundred characters and could be cut in the
+  middle. Why, and where a test command was looked for, is whole under More details.
+- **Tests the project names no command for are run when one command plainly fits them.** Until now the
+  same project could come back as passed in one run and as a problem in the next. The language's own
+  test runner, or the installed framework the project depends on, is used; nothing is installed or
+  guessed. The results and the report say which command ran and that the project names none, with a
+  note that starts no fix.
+- **For drivers: interface 3.18.** The `tests` of an `update-branch` result may carry
+  `command_by_runner: true`, when the project names no test command and the test runner chose the one
+  in `command`. Key added only. A gate checkpoint's `no_tests` now holds the reason and the places
+  uncut; the request's question opens with its first sentence only.
 - **A project with no tests to run is no longer reported as a test failure.** In a documentation
   project, for example, every run carried a failure no fix could remove. The lint, build and other
   checks still run. The checkpoint, the dashboard, the report and the work log say that the project
   has no tests to run, why, and where a test command was looked for, and the checkpoint recommends
   going on as usual. It is never shown as passing. `/maister:update-branch` reports it the same way.
 - **Tests that should run and cannot stay a problem.** A test command that does not start, a suite
-  that finds no test, and tests with no command to run them are each reported as a problem, and so
-  is any case of doubt. A fix is also no longer marked as confirmed when the tests that should
+  that finds no test, and tests with no one command that plainly fits them are each reported as a
+  problem, and so is any case of doubt. A fix is also no longer marked as confirmed when the tests that should
   confirm it did not run.
 - **For drivers: interface 3.17.** `verification_context.suite_run` may be `no_test_command`, with
   `suite_search` as `{reason, looked_in}` beside it, and the dashboard data carries both. A gate
