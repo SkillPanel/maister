@@ -2123,7 +2123,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   const answeredAt = patch.node_summaries ? heldSummaries(doc) : {};
   if (patch.node_summaries) {
     const checked = requirementChecksOf(doc, patch.node_summaries, runDir, writeWarnings);
-    applySummaries(doc, withStandards(withReplies(typedOf(doc), patch.node_summaries, writeWarnings), runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
+    applySummaries(doc, withStandards(withReplies(typedOf(doc), patch.node_summaries, writeWarnings, out.before), runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
     if (checked.length) applyRequirementChecks(doc, checked, runDir, changed);
     intended.add('node_summaries');
   }
@@ -5246,7 +5246,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       } else {
         via ??= answerVia(parseState(doc.text()));
         const prior = heldOf(key)?.decisions;
-        entry.decisions = withoutPicked(typedNow(), key, withQuestionIds(typedNow(), key, entry.decisions), writeWarnings);
+        entry.decisions = withoutPicked(typedNow(), key, withQuestionIds(typedNow(), key, entry.decisions), writeWarnings, { driven: DRIVEN_VIA.has(via) });
         warnUnreasoned(key, entry.decisions, prior, writeWarnings);
         // Who answered the run's last question, when the Copilot build has a
         // report of it (`answerEvidence`): a pick no person gave is the host's.

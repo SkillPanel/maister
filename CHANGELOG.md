@@ -24,6 +24,12 @@ in flight.
   come first and the question set's follow in the same list.
 - **An answer to an open choice in that note counts as yours,** on the same proof as in a checkpoint's
   note, so you are not asked it again.
+- **Your newer answer stands over your older note.** When a follow-up asks about a choice your note had
+  settled and you answer it another way, the step can no longer put the note's answer back in its
+  place. The older one is left out with a warning. A change you ask for after that wins as before.
+- **A step can update its reply to a line of your change.** A line it called "partly" because it still
+  had to ask you the rest can now become "done" once you have answered, until the step closes. A
+  reply that could belong to more than one line is left out with a warning.
 - **For drivers: interface 3.16.** A follow-up question request and its checkpoint may carry `asked`
   and `asked_more`, in the shape and limits of a gate request. A recorded reply to a question set's
   change carries `round` and `attempt` where a reply to a checkpoint's carries `gate` and `revision`.

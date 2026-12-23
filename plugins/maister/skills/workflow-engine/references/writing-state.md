@@ -151,7 +151,8 @@ never refusals — the write lands and the exit code does not move:
   answered. It was kept and is still asked. The line says how to answer it, reword it, or close one
   that no longer matters (`references/node-summaries.md` § *Open product choices*).
 - **`choice-already-picked`** — an answer taken from a change's note was left out: the person picked an
-  answer to that choice beside the change, and the pick stands. Nothing to do.
+  answer to that choice beside the change, or answered it in a later round, and that answer stands.
+  Nothing to do.
 - **`answer-not-the-persons:<node>`** — an answer was sent as a person's with nothing to show that a
   person gave it, so it is recorded as the run's own, or the host's. The line says what is missing or differs. For a choice
   settled in a change's note it prints the record to send, which then counts as the person's. For
@@ -160,8 +161,8 @@ never refusals — the write lands and the exit code does not move:
 - **`note-answer-unfound:<node>`** — an answer recorded as the person's from a change's note uses words
   the note does not. Check it: a paraphrase may stand, another answer is sent again in the note's words.
 - **`change-reply-missing`** and the other `change-reply-*` — the step a person's change sent back left
-  a line without a reply, or sent one the writer left out or cut. The line names what is wrong: send
-  `change_replies` again for those lines (`references/node-summaries.md` § *Replies to a change*).
+  a line without a reply, or sent one the writer left out or cut, as one that could name two lines
+  (`change-reply-unclear`). The line names what is wrong: send `change_replies` again for those lines (`references/node-summaries.md` § *Replies to a change*).
 
 A `note:` line says the write dropped something the patch sent and landed without it. Beside the
 clock fields, `policy_hash` and `task.base_commit`, the writer drops, each with its note: an

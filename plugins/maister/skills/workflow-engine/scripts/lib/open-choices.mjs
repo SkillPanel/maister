@@ -165,7 +165,7 @@ export function settlements(doc) {
  * chose, or by its words, which are the way or open with it before a dash, a
  * colon or a comma. An answer naming two ways, or none, names no way.
  */
-function wayNamed(item, ways) {
+export function wayNamed(item, ways) {
   const said = [...(isMap(item) && Array.isArray(item.chosen) ? item.chosen.filter(each => typeof each === 'string') : []), answerText(item)]
     .map(each => choiceKey(each)).filter(each => each !== '');
   const named = ways.filter(each => {
