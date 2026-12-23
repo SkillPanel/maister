@@ -944,7 +944,7 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
   return { text: askText(callOf(picker)), answers: answerLines(picker, { gate: node, noteCall, detailsAsk: true }) };
 }
 
-/** A `<path> § <heading>` pointer with its path quoted as `quoted` does. */
+/** A `<path> § <heading>` pointer with its path as `shellPath` prints it. */
 function quotedPointer(rules) {
   const at = rules.lastIndexOf(' § ');
   return at < 0 ? rules : `${shellPath(rules.slice(0, at))}${rules.slice(at)}`;
