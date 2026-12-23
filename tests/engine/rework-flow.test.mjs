@@ -143,3 +143,361 @@ test('a change that leaves nothing open is recorded by the run, asks nothing, an
   assert.equal(checkpoint.code, 0, checkpoint.stderr);
   assert.match(checkpoint.stdout, /Nothing left to decide after the change/);
 });
+
+// ---------------------------------------------------------------------------
+// the change line by line: asked, replied to, shown
+// ---------------------------------------------------------------------------
+
+// Two steps that each ask a marked set before one checkpoint, which can send
+// the run back to the first, and a second checkpoint further on.
+const LINES_DEFINITION = `name: set-lines
+version: 1
+description: "Scopes and details the work, asks, builds it and asks again."
+nodes:
+  scoping:
+    uses: direct:scoping
+    needs: []
+  detailing:
+    uses: direct:detailing
+    needs: [scoping]
+  approval:
+    type: gate
+    needs: [detailing]
+    ask: "Scoping complete. Continue?"
+    options:
+      continue: continue
+      send-back: {effect: revise, reruns: scoping}
+      stop-here: stop
+  build:
+    uses: direct:build
+    needs: [approval]
+  final-approval:
+    type: gate
+    needs: [build]
+    ask: "Built. Close the run?"
+    options:
+      close: continue
+      stop-here: stop
+`;
+
+const LINES_PROSE = `# Set lines — node prose
+
+## \`scoping\`
+
+Settle what the work covers.
+
+**With question sets** (rework, \`scope-questions\`): asked through a driver. Default: the narrower scope.
+
+**Without question sets** (\`scope-questions\`): the narrower scope, recorded as the node's assumption.
+
+## \`detailing\`
+
+Settle the details.
+
+**With question sets** (rework, \`detail-questions\`): asked through a driver. Default: the shorter list.
+
+**Without question sets** (\`detail-questions\`): the shorter list, recorded as the node's assumption.
+
+## \`build\`
+
+Build it.
+`;
+
+const LATER = { answered_by: 'dana', at: '2026-01-05T10:00:00Z', via: 'cockpit' };
+const TWO = 'Cover the tests too\n\n  Drop the export  ';
+
+function linesRun(t) {
+  const root = scratchTree(t, { 'set-lines.yml': LINES_DEFINITION, 'set-lines.md': LINES_PROSE });
+  const run = scratch(t, { name: '2026-01-05-set-lines' });
+  freeze(run, { definition: path.join(root, 'set-lines.yml'), orchestrator: { driver: COCKPIT } });
+  write(run, { nodes: { scoping: { status: 'running' } } });
+  return run;
+}
+
+/** Ask `ids` of `node`'s set and answer as the driver does; returns the write that recorded the answer. */
+function roundOf(engine, run, node, ids, block, { who = WHO, extra = {} } = {}) {
+  const asked = askOf(engine, run, node, ids, extra);
+  const file = path.join(run.dir, `gates/${node}.request.yml`);
+  // The writer reads the questions here and the answer from the patch, so a note's line breaks need no block scalar.
+  const kept = { ...block, ...who, ...(block.rework ? { rework: { note: block.rework.note.replace(/\n/g, ' ') } } : {}) };
+  fs.writeFileSync(file, Object.entries({ ...asked, answer: kept }).map(([key, value]) => `${key}: ${flow(value, key)}\n`).join(''));
+  fs.writeFileSync(run.state, fs.readFileSync(run.state, 'utf8')
+    .replace(new RegExp(`^( {4}${node}: \\{.*?)status: suspended`, 'm'), '$1status: running')
+    .replace(/^( {2}gate_pending: ).*$/m, '$1null'));
+  return write(run, { node_summaries: { [node]: { answer: { ...block, ...who } } } });
+}
+
+/** The request `node`'s follow-up lands. */
+function askOf(engine, run, node, ids, extra = {}) {
+  const file = path.join(run.dir, '.state-patch.json');
+  fs.writeFileSync(file, JSON.stringify(setOf(ids, extra)));
+  const result = runScript(engine, ['gate-request', `--state=${run.state}`, `--node=${node}`, `--patch-file=${file}`]);
+  assert.equal(result.code, 0, result.stderr);
+  return landedRequest(run, node);
+}
+
+const summaryOf = (run, node = 'scoping') => JSON.parse(JSON.stringify(readState(run).node_summaries[node]));
+const reply = (run, replies, node = 'scoping') => write(run, { node_summaries: { [node]: { change_replies: replies } } });
+const closes = (run, node = 'scoping', more = {}) => write(run, { nodes: { [node]: { status: 'completed' } }, node_summaries: { [node]: { summary: `Did ${node}.`, ...more } } });
+const opens = (run, node) => write(run, { nodes: { [node]: { status: 'running' } } });
+const linesIn = text => text.split('\n').filter(line => /^(asked|replies|record): /.test(line));
+const briefOf = (run, node = 'scoping') => {
+  const result = verb(['node-brief', `--state=${run.state}`, `--node=${node}`]);
+  assert.equal(result.code, 0, result.stderr);
+  return result.stdout;
+};
+const checkpointAt = (run, gate, form = '--checkpoint') => {
+  const result = verb(['gate-brief', `--state=${run.state}`, `--node=${gate}`, form]);
+  assert.equal(result.code, 0, result.stderr);
+  return JSON.parse(result.stdout);
+};
+const warned = result => result.stderr.split('\n').map(line => /^warning: ([a-z-]+)/.exec(line)?.[1]).filter(Boolean);
+
+test('a one-line change is asked, replied to, and shown on the follow-up request and its checkpoint', t => {
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  const recorded = roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note: NOTE } });
+  const shown = linesIn(recorded.stdout);
+  assert.deepEqual(shown[0], `asked: 1. ${NOTE}`);
+  assert.match(shown[1], /^replies: record node_summaries\.scoping\.change_replies before you ask again/);
+  reply(run, [{ line: 1, result: 'done' }]);
+  assert.deepEqual(summaryOf(run).change_replies, [{ line: 1, result: 'done', round: 1, attempt: 1 }]);
+  const request = askOf(engine, run, 'scoping', ['scope-breadth']);
+  assert.deepEqual(request.asked, [{ line: 1, text: NOTE, result: 'done' }]);
+  assert.deepEqual(request.context.checkpoint.asked, request.asked);
+  assert.equal(Object.hasOwn(request, 'asked_more'), false);
+});
+
+test('each line of a change is asked by its number, and a line with no reply is shown without a result; a first request carries neither key', t => {
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  const first = askOf(engine, run, 'scoping', ['scope-breadth']);
+  assert.equal(Object.hasOwn(first, 'asked') || Object.hasOwn(first.context.checkpoint, 'asked'), false);
+  const recorded = roundOf(engine, linesRunAgain(run), 'scoping', ['scope-breadth'], { rework: { note: TWO } });
+  assert.deepEqual(linesIn(recorded.stdout).slice(0, 2), ['asked: 1. Cover the tests too', 'asked: 2. Drop the export']);
+  reply(run, [{ line: 2, result: 'not_done', reason: 'The plan step owns it.' }]);
+  assert.deepEqual(askOf(engine, run, 'scoping', ['scope-breadth']).asked, [
+    { line: 1, text: 'Cover the tests too' },
+    { line: 2, text: 'Drop the export', result: 'not_done', reason: 'The plan step owns it.' },
+  ]);
+});
+
+/** The run taken off its unanswered request, so the same set is asked afresh. */
+function linesRunAgain(run) {
+  fs.writeFileSync(run.state, fs.readFileSync(run.state, 'utf8')
+    .replace(/^( {4}scoping: \{.*?)status: suspended/m, '$1status: running').replace(/^( {2}gate_pending: ).*$/m, '$1null'));
+  return run;
+}
+
+test('a note past the limits is asked whole, warned of, and shown cut with the rest counted', t => {
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  const note = ['x'.repeat(1200), ...Array.from({ length: 22 }, (_, index) => `point ${index + 2}`)].join('\n');
+  const recorded = roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note } });
+  assert.ok(warned(recorded).includes('revise-note-long'), recorded.stderr);
+  assert.equal(linesIn(briefOf(run)).filter(line => line.startsWith('asked: ')).length, 23);
+  assert.ok(briefOf(run).includes('x'.repeat(1200)));
+  const request = askOf(engine, run, 'scoping', ['scope-breadth']);
+  assert.deepEqual([request.asked.length, request.asked_more], [20, 3]);
+  assert.equal(request.context.checkpoint.asked_more, 3);
+  assert.ok(request.asked[0].text.length <= 1000, 'a line is cut to the limit');
+  assert.match(request.asked[0].text, /more characters in the run's record\)$/);
+});
+
+test('a second change is asked afresh, and once a follow-up is answered with no change the checkpoint carries none', t => {
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note: TWO } });
+  reply(run, [{ line: 1, result: 'done' }, { line: 2, result: 'done' }]);
+  roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note: 'Name the owner\nAdd a date' } }, { who: LATER });
+  assert.deepEqual(linesIn(briefOf(run)).slice(0, 2), ['asked: 1. Name the owner', 'asked: 2. Add a date']);
+  reply(run, [{ line: 2, result: 'done' }]);
+  assert.deepEqual(summaryOf(run).change_replies, [{ line: 2, result: 'done', round: 2, attempt: 1 }]);
+  roundOf(engine, run, 'scoping', ['scope-breadth'], { answers: { 'scope-breadth': 'keep' } }, { who: { ...LATER, at: '2026-01-05T11:00:00Z' } });
+  assert.deepEqual(linesIn(briefOf(run)), []);
+  assert.deepEqual(warned(closes(run)).filter(code => code.startsWith('change-')), []);
+  closes(run, 'detailing');
+  assert.equal(Object.hasOwn(checkpointAt(run, 'approval'), 'asked'), false);
+});
+
+test('a set not asked again hands its change to the next checkpoint and its request, and to no later one', t => {
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note: TWO } });
+  const closing = closes(run, 'scoping', { change_replies: [{ line: 1, result: 'done' }] });
+  assert.match(closing.stderr, /change-reply-missing: scoping completed with no reply to line 2 of the change asked of its question set/);
+  closes(run, 'detailing');
+  const asked = [{ line: 1, text: 'Cover the tests too', result: 'done' }, { line: 2, text: 'Drop the export' }];
+  assert.deepEqual(checkpointAt(run, 'approval').asked, asked);
+  assert.deepEqual(checkpointAt(run, 'approval', '--request').asked, asked);
+  write(run, { nodes: { approval: { status: 'completed' } }, node_summaries: { approval: { decisions: [{ option: 'continue', ...LATER }] } } });
+  closes(run, 'build');
+  assert.equal(Object.hasOwn(checkpointAt(run, 'final-approval'), 'asked'), false);
+});
+
+test('a resumed session is shown the same lines by the call the resume check gives, and so are the step\'s delegates', t => {
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  const recorded = roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note: TWO } });
+  const check = JSON.parse(verb(['resume-check', `--state=${run.state}`, '--no-open']).stdout);
+  assert.equal(check.step, 'scoping');
+  assert.match(check.step_call, /node-brief .*--node=scoping$/);
+  assert.deepEqual(linesIn(briefOf(run)), linesIn(recorded.stdout));
+  const walked = verb(['write-state', `--state=${run.state}`, '--next'], { node_summaries: { scoping: { answer: { rework: { note: TWO }, ...WHO } } } });
+  assert.equal(walked.code, 0, walked.stderr);
+  assert.equal(linesIn(walked.stdout).length, 3, 'printed once, whether or not the write walks on');
+  assert.match(verb(['prior-context', `--state=${run.state}`]).stdout, /1\. Cover the tests too\n2\. Drop the export/);
+});
+
+test('a change recorded before replies existed is shown without them, and a reply where nothing was asked is still left out', t => {
+  const run = linesRun(t);
+  const unasked = reply(run, [{ line: 1, result: 'done' }]);
+  assert.deepEqual(warned(unasked).filter(code => code.startsWith('change-')), ['change-reply-unasked']);
+  assert.equal(Object.hasOwn(readState(run).node_summaries?.scoping ?? {}, 'change_replies'), false);
+  const change = { decision: `Asked for a change: ${NOTE}`, by: 'operator', rework: true, question_id: 'scoping-rework', question: 'What?', answer: NOTE, recommended: null, as_recommended: null, round: 1, attempt: 1, ...WHO };
+  fs.appendFileSync(run.state, fs.readFileSync(run.state, 'utf8').includes('\nnode_summaries:') ? '' : 'node_summaries:\n');
+  write(run, { nodes: { scoping: { status: 'completed' } }, node_summaries: { scoping: { summary: 'Scoped.', decisions: [change] } } });
+  closes(run, 'detailing');
+  assert.deepEqual(checkpointAt(run, 'approval').asked, [{ line: 1, text: NOTE }]);
+});
+
+test('a checkpoint\'s change and a set\'s stand in one list, and each reply is stamped with the change its line belongs to', t => {
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  closes(run);
+  closes(run, 'detailing');
+  const sent = runScript(engine, ['gate-revise', `--state=${run.state}`, '--node=approval', '--option=send-back'], { note: 'Tighten it\nSplit it', ...WHO });
+  assert.equal(sent.code, 0, sent.stderr);
+  opens(run, 'scoping');
+  roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note: TWO } }, { who: LATER });
+  assert.deepEqual(linesIn(briefOf(run)).slice(0, 4), ['asked: 1. Tighten it', 'asked: 2. Split it', 'asked: 3. Cover the tests too', 'asked: 4. Drop the export']);
+  assert.match(verb(['prior-context', `--state=${run.state}`]).stdout, /3\. Cover the tests too\n4\. Drop the export/, 'a delegate reads the same numbers');
+  closes(run, 'scoping', { change_replies: [{ line: 1, result: 'done' }, { line: 2, result: 'done' }, { line: 4, result: 'done' }] });
+  const held = [{ line: 1, result: 'done', gate: 'approval', revision: 1 }, { line: 2, result: 'done', gate: 'approval', revision: 1 }, { line: 2, result: 'done', round: 1, attempt: 2 }];
+  assert.deepEqual(summaryOf(run).change_replies, held);
+  reply(run, [{ line: 3, result: 'partly', reason: 'Only the unit tests.' }]);
+  opens(run, 'detailing');
+  roundOf(engine, run, 'detailing', ['detail-list'], { rework: { note: 'Shorten the list' } }, { who: { ...LATER, at: '2026-01-05T11:00:00Z' } });
+  closes(run, 'detailing', { change_replies: [{ line: 1, result: 'done' }] });
+  assert.deepEqual(checkpointAt(run, 'approval').asked, [
+    { line: 1, text: 'Tighten it', result: 'done' }, { line: 2, text: 'Split it', result: 'done' },
+    { line: 3, text: 'Cover the tests too', result: 'partly', reason: 'Only the unit tests.' }, { line: 4, text: 'Drop the export', result: 'done' },
+    { line: 5, text: 'Shorten the list', result: 'done' },
+  ]);
+});
+
+test('the follow-up of a step sent back from a checkpoint lists the set\'s change alone, numbered from 1', t => {
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  closes(run);
+  closes(run, 'detailing');
+  runScript(engine, ['gate-revise', `--state=${run.state}`, '--node=approval', '--option=send-back'], { note: 'Tighten it', ...WHO });
+  opens(run, 'scoping');
+  roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note: 'Drop the export' } }, { who: LATER });
+  reply(run, [{ line: 2, result: 'done' }]);
+  assert.deepEqual(askOf(engine, run, 'scoping', ['scope-breadth']).asked, [{ line: 1, text: 'Drop the export', result: 'done' }]);
+});
+
+// ---------------------------------------------------------------------------
+// an open choice answered in the note
+// ---------------------------------------------------------------------------
+
+const QUESTION = 'Can a book that is lent out join the reading queue?';
+const CHOICE = 'choice-can-a-book-that-is-lent-a9f51352';
+const CHOICE_NOTE = 'No, never lent books.\nShorten it';
+
+/** `detailing` sent a change whose note answers the choice `scoping` left open, with the record its brief hands over. */
+function choiceRun(t, block = {}, ids = ['detail-list']) {
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  closes(run, 'scoping', { risks: [`Your choice: ${QUESTION} → Yes — it waits | No — it stays out`] });
+  opens(run, 'detailing');
+  const set = ids.includes(CHOICE) ? { questions: [{ id: CHOICE, question: QUESTION, options: [{ id: 'way-1', label: 'Yes' }, { id: 'way-2', label: 'No' }] }, keepOrDrop('detail-list')] } : undefined;
+  roundOf(engine, run, 'detailing', ids, { ...block, rework: { note: CHOICE_NOTE } }, { extra: set });
+  return run;
+}
+
+const recordIn = run => JSON.parse(linesIn(briefOf(run, 'detailing')).find(line => line.startsWith('record: ')).slice(8));
+const answersOf = run => (summaryOf(run, 'detailing').decisions ?? []).filter(item => item.question_id === CHOICE);
+
+test('the brief hands over the record of an open choice, and filled in with the note\'s words it is the person\'s answer', t => {
+  const run = choiceRun(t);
+  const record = recordIn(run);
+  assert.deepEqual([record.question_id, record.answered_by, record.at, record.attempt], [CHOICE, WHO.answered_by, WHO.at, 1]);
+  const landed = closes(run, 'detailing', { decisions: [{ ...record, answer: 'No, never lent books.' }] });
+  assert.deepEqual(warned(landed).filter(code => /answer/.test(code)), []);
+  assert.deepEqual(answersOf(run).map(item => [item.by, item.answer]), [['operator', 'No, never lent books.']]);
+});
+
+test('an answer the change does not prove never passes as read from its note', async t => {
+  const { noteAnswer } = await import('../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs');
+  const run = choiceRun(t);
+  const item = { ...recordIn(run), answer: 'No, never lent books.' };
+  const doc = () => JSON.parse(JSON.stringify(readState(run)));
+  assert.equal(noteAnswer(doc(), 'detailing', item), 'note');
+  for (const wrong of [{ at: '2026-01-05T09:13:00Z' }, { answered_by: 'sam' }, { on_behalf_of: 'sam' }, { attempt: 2 }, { answer: 'Yes, always.' }, { question_id: 'detail-list' }]) {
+    assert.equal(noteAnswer(doc(), 'detailing', { ...item, ...wrong }), null, JSON.stringify(wrong));
+  }
+  for (const via of ['terminal', undefined]) {
+    const bare = doc();
+    bare.node_summaries.detailing.decisions.find(each => each.rework === true).via = via;
+    assert.equal(noteAnswer(bare, 'detailing', item), null, `via ${via}`);
+  }
+  const unnamed = write(run, { node_summaries: { detailing: { decisions: [{ by: 'operator', question_id: CHOICE, question: QUESTION, answer: 'No, never lent books.' }] } } });
+  assert.match(unnamed.stderr, /answer-not-the-persons:detailing .*it carries no answered_by, no at/);
+  assert.deepEqual(answersOf(run).filter(each => each.by === 'operator'), []);
+});
+
+test('an answer picked beside the change stands: another one read from the note is left out, the same one sent again is kept once', t => {
+  const run = choiceRun(t, { answers: { [CHOICE]: 'way-1' } }, [CHOICE]);
+  const picked = answersOf(run);
+  assert.deepEqual(picked.map(item => item.answer), ['Yes']);
+  const record = { by: 'operator', question_id: CHOICE, question: QUESTION, answer: 'No, never lent books.', attempt: 1, answered_by: WHO.answered_by, at: WHO.at };
+  const differing = write(run, { node_summaries: { detailing: { decisions: [record] } } });
+  assert.ok(warned(differing).includes('choice-already-picked'), differing.stderr);
+  assert.deepEqual(answersOf(run), picked);
+  const same = write(run, { node_summaries: { detailing: { decisions: picked } } });
+  assert.equal(warned(same).includes('choice-already-picked'), false);
+  assert.deepEqual(answersOf(run), picked);
+});
+
+test('with a checkpoint\'s change and a set\'s on one step, the brief gives a record for each, and an answer counts from the note that gives it', async t => {
+  const { noteAnswer } = await import('../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs');
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  const risks = [`Your choice: ${QUESTION} → Yes — it waits | No — it stays out`];
+  closes(run, 'scoping', { risks });
+  closes(run, 'detailing');
+  const sent = runScript(engine, ['gate-revise', `--state=${run.state}`, '--node=approval', '--option=send-back'], { note: CHOICE_NOTE, ...WHO });
+  assert.equal(sent.code, 0, sent.stderr);
+  opens(run, 'scoping');
+  roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note: 'Drop the export' } }, { who: LATER });
+  const records = briefOf(run).split('\n').flatMap(line => {
+    const match = /^record for (lines? .*?): (\{.*)$/.exec(line);
+    return match ? [[match[1], JSON.parse(match[2])]] : [];
+  });
+  assert.deepEqual(records.map(([lines, record]) => [lines, record.at]), [['lines 1 to 2', WHO.at], ['line 3', LATER.at]]);
+  const doc = JSON.parse(JSON.stringify(readState(run)));
+  assert.deepEqual(records.map(([, record]) => noteAnswer(doc, 'scoping', { ...record, answer: 'No, never lent books.' })), ['note', null]);
+});
+
+test('a checkpoint that already showed a set\'s change does not show it again when it sends a later step back', async () => {
+  const { askedAt } = await import('../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs');
+  const doc = decisions => ({
+    workflow: { nodes: {
+      a: { kind: 'direct', needs: [], status: 'completed' },
+      b: { kind: 'direct', needs: ['a'], status: 'completed', attempt: 2 },
+      side: { kind: 'gate', needs: [], status: 'pending' },
+      g: { kind: 'gate', needs: ['b'], status: 'pending', reruns: { back: 'b' } },
+    } },
+    node_summaries: {
+      a: { decisions: [{ decision: 'Asked for a change: x', by: 'operator', rework: true, question_id: 'a-rework', answer: 'x', round: 1, attempt: 1, at: '2026-01-05T09:00:00Z', via: 'cockpit' }] },
+      g: { decisions },
+    },
+  });
+  assert.deepEqual(askedAt(doc([]), 'g').asked, [{ line: 1, text: 'x' }]);
+  assert.deepEqual(askedAt(doc([]), 'held-approval').asked, [{ line: 1, text: 'x' }]);
+  assert.equal(askedAt(doc([]), 'side'), null);
+  const back = { option: 'back', by: 'operator', attempt: 1, reruns: 'b', note: 'y', at: '2026-01-05T10:00:00Z' };
+  assert.deepEqual(askedAt(doc([back]), 'g').asked, [{ line: 1, text: 'y' }]);
+});

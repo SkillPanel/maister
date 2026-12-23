@@ -1075,6 +1075,7 @@ async function runWriteState(flags) {
   // before the banner prints, so the relay line tells what the opener did.
   if (result.ok && result.banner) result.banner = module.bannerAfterOpen(result.banner, await openAfter(flags));
   if (result.ok && result.picked) await addThen(result, flags.state);
+  if (result.ok && result.reworked) await addChangeLines(result, flags.state);
   const code = reportWrite(result, input, 'writeRefused');
   // A choice to explain first: the walk would brief the gate with the plain
   // request, and the call printed above carries the explanations. An answer a
@@ -1102,6 +1103,20 @@ async function addThen(result, state) {
     for (const each of result.picked) if (each.gate !== null && !explained.has(each.gate)) each.then = thenLine({ state, gate: each.gate });
   } catch {
     // The pick's own lines still print.
+  }
+}
+
+/**
+ * The lines of each change to a question set a write recorded (`changeLines`
+ * in `lib/node-brief.mjs`), set as `changeLines`: the step is running, so no
+ * brief follows that would ask it to work on them.
+ */
+async function addChangeLines(result, state) {
+  try {
+    const changeLines = entryOf(await loadModule('node-brief.mjs'), 'changeLines', 'node-brief.mjs');
+    result.changeLines = result.reworked.flatMap(node => changeLines({ state, node }));
+  } catch (err) {
+    process.stderr.write(`warning: the lines of the change could not be printed (${err.message}); node-brief prints them\n`);
   }
 }
 
@@ -1339,6 +1354,8 @@ function reportWrite(result, input, rules) {
     if (!result.picked?.length) process.stdout.write('\n');
     for (const line of result.explain.flatMap(each => each.lines)) process.stdout.write(`${line}\n`);
   }
+  // What a person asked to change in the whole question set, line by line, with how to reply.
+  if (result.ok && result.changeLines?.length) process.stdout.write(`\n${result.changeLines.join('\n')}\n`);
   // A warning is not a refusal and must not read like one: the refusal contract
   // puts the code as the first stderr token, so these lines open with `warning:`
   // and name what did not happen. The dashboard is a projection of a write that
