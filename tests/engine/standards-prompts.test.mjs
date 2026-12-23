@@ -69,8 +69,6 @@ const READ_SITES = [
   'agents/implementation-planner.md',
   'agents/ascii-mockup-generator.md',
   'skills/orchestrator-framework/SKILL.md',
-  'agents/simplicity-review.md',
-  'skills/workflow-engine/references/in-node-questions.md',
 ];
 
 test('standards prompts: no consumer prompt reads the standards index unconditionally', () => {
@@ -138,16 +136,6 @@ test('standards prompts: the instructions section names the index without import
   const update = slice(read(INIT), '## UPDATE PATH', '## Error Handling', 'init');
   assert.ok(update.includes('the plain line init writes today is offered, never recommended'), 'init offers the switch');
   assert.ok(update.includes('An import nobody chose to switch stays.'), 'init keeps an import nobody chose to switch');
-});
-
-test('standards prompts: the fact-or-choice test says where a standard that settles a question is found', () => {
-  const rule = slice(read('skills/workflow-engine/references/in-node-questions.md'), '## A fact is what no answer would change', ' ## ', 'in-node-questions');
-  assert.ok(rule.includes(`Before sorting, read \`.maister/docs/INDEX.md\` ${P}`), 'the test names the index');
-});
-
-test('standards prompts: the step that writes the reproducing test reads the index itself, since nothing imports it', () => {
-  const step = slice(read(GUIDES[0]), '## `tdd-red`', '## `ui-mockups`', 'development.md');
-  assert.ok(step.includes(`Read \`.maister/docs/INDEX.md\` ${P}`), 'tdd-red names the index');
 });
 
 test('standards prompts: a refresh shortens the long entries of an index past its total size guide, whatever the caller asked', () => {

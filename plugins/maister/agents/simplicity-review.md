@@ -103,10 +103,9 @@ profile calls for them, they are not yours to question. Their absence is code ri
 - **Indirection:** a call chain or file split that makes one behaviour hard to follow.
 - **Developer friction:** setup, build or test steps the change adds that a simpler form avoids.
 - **Pattern fit:** a project convention ignored for a heavier home-grown one. Your conventions
-  are the ones the code around the change shows, with the standards behind them. Read
-  `.maister/docs/INDEX.md` only if it is not already in your context — some projects' instructions
-  import it. Open a standard only when its rules bear on the structure you are judging, and name
-  the standard and the rule. Without a standard behind it, a pattern is a convention only when the code around the change already
+  are the ones the code around the change shows, with the standards behind them; open a standard only when its
+  rules bear on the structure you are judging, and name the standard and the rule. Without a
+  standard behind it, a pattern is a convention only when the code around the change already
   uses it in several places: cite two of them. Breaching a claimed standard's rule outright is the
   code risk review's `standards` finding, and a standard the run never claimed is code risk's too; yours is only the heavier form chosen where the convention's lighter one fits.
 

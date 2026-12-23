@@ -251,9 +251,6 @@ and ask the operator when the second also comes back thin.
 it fails**: the failing run is the evidence the defect exists, and `tdd-green`
 re-runs the same test as the evidence it is fixed. Record the test file, the
 command that runs it and the failing output in `implementation/tdd-red-gate.md`.
-Read `.maister/docs/INDEX.md` only if it is not already in your context — some
-projects' instructions import it — and the testing standards it points to,
-before writing the test. Without an index, follow the tests around it.
 
 > **SELF-CHECK**: did the test actually fail, and did it fail for the reason the
 > defect describes rather than for a missing import or a typo? A test failing

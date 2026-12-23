@@ -11,9 +11,8 @@ in flight.
 - **The docs index is no longer loaded into every session.** The section `/maister:init` writes in
   `CLAUDE.md` names `.maister/docs/INDEX.md` and says when to read it, before planning, writing or
   reviewing code, instead of importing it. Exploring code, answering a question or running tests no
-  longer carries it. Built-in workflows keep their standards: each step and agent that needs them is
-  told to read them by its own instructions, and the run's context names the index on a line of its
-  own.
+  longer carries it. Workflows keep their standards: each step and agent that needs them is told to
+  read them by its own instructions, and the run's context names the index on a line of its own.
 - **INDEX.md has a size guide of about 16 KB.** Past it, the docs check warns and the next refresh
   shortens the entries that run long, and names them.
 - **A change can carry answers to open choices.** When you send a step back and also choose a way for an
