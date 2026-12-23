@@ -161,8 +161,8 @@ never refusals — the write lands and the exit code does not move:
 - **`note-answer-unfound:<node>`** — an answer recorded as the person's from a change's note uses words
   the note does not. Check it: a paraphrase may stand, another answer is sent again in the note's words.
 - **`change-reply-missing`** and the other `change-reply-*` — the step a person's change sent back left
-  a line without a reply, or sent one the writer left out or cut. The line names what is wrong: send
-  `change_replies` again for those lines (`references/node-summaries.md` § *Replies to a change*).
+  a line without a reply, or sent one the writer left out or cut, as one that could name two lines
+  (`change-reply-unclear`). The line names what is wrong: send `change_replies` again for those lines (`references/node-summaries.md` § *Replies to a change*).
 
 A `note:` line says the write dropped something the patch sent and landed without it. Beside the
 clock fields, `policy_hash` and `task.base_commit`, the writer drops, each with its note: an

@@ -731,3 +731,138 @@ test('a change newer than the follow-up\'s answer wins with the answer its note 
     assert.equal(warnings.length, 1 - kept);
   }
 });
+
+// ---------------------------------------------------------------------------
+// a reply updated after the follow-up, until the step closes
+// ---------------------------------------------------------------------------
+
+const PARTLY = { line: 1, result: 'partly', reason: 'The rest is asked.' };
+const changeCodes = result => warned(result).filter(code => code.startsWith('change-'));
+const KEEP = { answers: { 'scope-breadth': 'keep' } };
+
+/** `scoping` sent the change TWO, its replies `held`, and the follow-up answered with no further change. */
+function repliedRun(t, held) {
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note: TWO } });
+  reply(run, held);
+  roundOf(engine, run, 'scoping', ['scope-breadth'], KEEP, { who: LAST });
+  return run;
+}
+
+test('a reply sent again after the follow-up replaces the one held for its line, in an open write and in the closing one; a closed step\'s stands', t => {
+  const updated = [{ line: 1, result: 'done', round: 1, attempt: 1 }, { line: 2, result: 'done', round: 1, attempt: 1 }];
+  for (const send of [run => reply(run, [{ line: 1, result: 'done' }]), run => closes(run, 'scoping', { change_replies: [{ line: 1, result: 'done' }] })]) {
+    const run = repliedRun(t, [PARTLY, { line: 2, result: 'done' }]);
+    const landed = send(run);
+    assert.deepEqual(changeCodes(landed), [], landed.stderr);
+    assert.deepEqual(summaryOf(run).change_replies, updated);
+    if (readState(run).workflow.nodes.scoping.status !== 'completed') closes(run);
+    assert.deepEqual(changeCodes(reply(run, [{ line: 1, result: 'not_done', reason: 'Late.' }])), ['change-reply-unasked']);
+    assert.deepEqual(summaryOf(run).change_replies, updated);
+    closes(run, 'detailing');
+    assert.equal(Object.hasOwn(checkpointAt(run, 'approval'), 'asked'), false, 'the follow-up showed the change already');
+  }
+});
+
+test('after the follow-up nobody is newly told to reply, and a line the change has not is still refused a place', t => {
+  const run = repliedRun(t, [PARTLY]);
+  assert.deepEqual(changeCodes(reply(run, [{ line: 3, result: 'done' }])), ['change-reply-no-line']);
+  assert.deepEqual(changeCodes(closes(run)), []);
+  assert.deepEqual(summaryOf(run).change_replies, [{ ...PARTLY, round: 1, attempt: 1 }]);
+});
+
+/** `scoping` sent back with two lines, then sent a set change of `note`, replied to with `held`, and its follow-up answered. */
+function bothRun(t, note, held) {
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  closes(run);
+  closes(run, 'detailing');
+  const sent = runScript(engine, ['gate-revise', `--state=${run.state}`, '--node=approval', '--option=send-back'], { note: 'Tighten it\nSplit it', ...WHO });
+  assert.equal(sent.code, 0, sent.stderr);
+  opens(run, 'scoping');
+  roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note } }, { who: LATER });
+  reply(run, held);
+  roundOf(engine, run, 'scoping', ['scope-breadth'], KEEP, { who: LAST });
+  return run;
+}
+const AT_GATE = [{ line: 1, result: 'done', gate: 'approval', revision: 1 }, { line: 2, result: 'done', gate: 'approval', revision: 1 }];
+const BOTH = [{ line: 1, result: 'done' }, { line: 2, result: 'done' }, { ...PARTLY, line: 3 }];
+
+test('with a checkpoint\'s change open too, the numbers the step was given still name the same lines after the follow-up', t => {
+  const run = bothRun(t, TWO, BOTH);
+  const landed = reply(run, [{ line: 3, result: 'done' }]);
+  assert.deepEqual(changeCodes(landed), [], landed.stderr);
+  assert.deepEqual(summaryOf(run).change_replies, [...AT_GATE, { line: 1, result: 'done', round: 1, attempt: 2 }]);
+  reply(run, [{ line: 1, result: 'not_done', reason: 'It grew.' }]);
+  assert.deepEqual(summaryOf(run).change_replies.map(each => [each.gate ?? 'set', each.line, each.result]), [['approval', 1, 'not_done'], ['approval', 2, 'done'], ['set', 1, 'done']]);
+});
+
+test('after a second change to the set its numbers mean the new lines, also once that one\'s follow-up is answered', t => {
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note: TWO } });
+  reply(run, [PARTLY]);
+  roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note: 'Name the owner' } }, { who: LATER });
+  // The first change's own record, copied back, is no reply to the second's line.
+  assert.deepEqual(changeCodes(reply(run, [{ ...PARTLY, round: 1, attempt: 1 }])), ['change-reply-unclear']);
+  roundOf(engine, run, 'scoping', ['scope-breadth'], KEEP, { who: LAST });
+  assert.deepEqual(changeCodes(reply(run, [{ line: 2, result: 'done' }])), ['change-reply-no-line']);
+  assert.deepEqual(changeCodes(reply(run, [{ line: 1, result: 'done' }])), []);
+  assert.deepEqual(summaryOf(run).change_replies, [{ line: 1, result: 'done', round: 2, attempt: 1 }]);
+});
+
+test('a reply copied from the record, with its change\'s stamp, lands on that change\'s line or on none', t => {
+  const run = bothRun(t, `${TWO}\nAdd a date\nName the owner`, BOTH);
+  const stamp = { round: 1, attempt: 2 };
+  // Its own line 2 is the checkpoint's 2 in the one list: the stamp says which. Line 1 is the same.
+  const clear = reply(run, [{ line: 1, result: 'done', ...stamp }, { line: 2, result: 'done', ...stamp }]);
+  assert.deepEqual(changeCodes(clear), [], clear.stderr);
+  const held = [...AT_GATE, { line: 1, result: 'done', ...stamp }, { line: 2, result: 'done', ...stamp }];
+  assert.deepEqual(summaryOf(run).change_replies, held);
+  // 3 is the set's first line in the one list and its third in its own; the other stamps fit no line.
+  for (const item of [{ line: 3, ...stamp }, { line: 1, round: 2, attempt: 2 }, { line: 5, gate: 'approval', revision: 1 }]) {
+    const unclear = reply(run, [{ result: 'not_done', reason: 'No.', ...item }]);
+    assert.deepEqual(changeCodes(unclear), ['change-reply-unclear'], JSON.stringify(item));
+    assert.match(unclear.stderr, /Send it again as \{line, result, reason\} alone, its line counted in the one list of 6 the step was asked/);
+    assert.deepEqual(summaryOf(run).change_replies, held);
+  }
+});
+
+test('when another checkpoint sent the run back since the lines were numbered, a bare number is left out and a stamped one lands', async () => {
+  const { withReplies } = await import('../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs');
+  const back = (reruns, note, at) => ({ decisions: [{ option: 'back', by: 'operator', attempt: 1, reruns, note, at }] });
+  const doc = other => ({
+    workflow: { nodes: {
+      a: { kind: 'direct', needs: [], status: 'running', attempt: 2 },
+      g: { kind: 'gate', needs: ['a'], status: 'pending', reruns: { back: 'a' } },
+      b: { kind: 'direct', needs: [], status: 'pending', attempt: 2 },
+      side: { kind: 'gate', needs: ['b'], status: 'pending', reruns: { back: 'b' } },
+    } },
+    node_summaries: {
+      a: { decisions: [{ decision: 'Asked for a change: x', by: 'operator', rework: true, question_id: 'a-rework', answer: 'x\ny', round: 1, attempt: 2, at: '2026-01-05T10:00:00Z', via: 'cockpit' }] },
+      g: back('a', 'one\ntwo', '2026-01-05T09:00:00Z'),
+      side: back('b', 'z', other),
+    },
+  });
+  const sendTo = (state, item) => {
+    const warnings = [];
+    const { a } = withReplies(state, { a: { change_replies: [{ result: 'done', ...item }] } }, warnings, { a: 'running' });
+    return [a.change_replies, warnings];
+  };
+  const landed = { line: 1, result: 'done', round: 1, attempt: 2 };
+  assert.deepEqual(sendTo(doc('2026-01-05T08:00:00Z'), { line: 3 }), [[landed], []], 'an earlier revise elsewhere moved nothing');
+  const [none, [warning]] = sendTo(doc('2026-01-05T11:00:00Z'), { line: 1 });
+  assert.deepEqual(none, []);
+  assert.match(warning, /^change-reply-unclear: .*Send it again with \{"round":1,"attempt":2\} beside it, its line counted in that change alone$/);
+  assert.deepEqual(sendTo(doc('2026-01-05T11:00:00Z'), { line: 1, round: 1, attempt: 2 }), [[landed], []]);
+});
+
+test('the brief says a reply may be sent again until the step closes', t => {
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  const recorded = roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note: TWO } });
+  for (const text of [recorded.stdout, briefOf(run)]) {
+    assert.match(text, /^replies: .*; when a result changes before the step closes, send that line again under the same number$/m);
+  }
+});
