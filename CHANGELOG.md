@@ -13,13 +13,21 @@ in flight.
   middle. Why, and where a test command was looked for, is whole under More details.
 - **Tests the project names no command for are run when one command plainly fits them.** Until now the
   same project could come back as passed in one run and as a problem in the next. The language's own
-  test runner, or the installed framework the project depends on, is used; nothing is installed or
-  guessed. The results and the report say which command ran and that the project names none, with a
+  test runner, the project's build tool, or the installed framework the project depends on, is used;
+  nothing is installed or guessed. The results and the report say which command ran and that the project names none, with a
   note that starts no fix.
+- **The next checkpoint tells you when a reply to your change was updated.** After you answer a
+  follow-up, a step may still update what it said of a line of your change. The checkpoint now lists
+  each such line, better or worse, with what it was before: "now not done (was done)", and why. Lines
+  whose result did not change are not repeated.
 - **For drivers: interface 3.18.** The `tests` of an `update-branch` result may carry
   `command_by_runner: true`, when the project names no test command and the test runner chose the one
-  in `command`. Key added only. A gate checkpoint's `no_tests` now holds the reason and the places
+  in `command`. A gate checkpoint's `no_tests` now holds the reason and the places
   uncut; the request's question opens with its first sentence only.
+  A line of `asked` may carry `before`, the result the person last read: `done`, `partly`,
+  `not_done` or `not_said`. It is on every line listed only because its reply changed, and on no
+  other; a line without it belongs to a change listed in full. A recorded reply may carry it too.
+  Keys added only.
 - **A project with no tests to run is no longer reported as a test failure.** In a documentation
   project, for example, every run carried a failure no fix could remove. The lint, build and other
   checks still run. The checkpoint, the dashboard, the report and the work log say that the project
@@ -34,14 +42,6 @@ in flight.
   checkpoint may carry `no_tests`, one sentence its request's question opens with, and the tests of
   an `update-branch` result may carry `search`. A driver that lists the values of `suite_run` adds
   this one. Keys and a value added only.
-- **The next checkpoint tells you when a reply to your change was updated.** After you answer a
-  follow-up, a step may still update what it said of a line of your change. The checkpoint now lists
-  each such line, better or worse, with what it was before: "now not done (was done)", and why. Lines
-  whose result did not change are not repeated.
-- **For drivers: interface 3.18.** A line of `asked` may carry `before`, the result the person last
-  read: `done`, `partly`, `not_done` or `not_said`. It is on every line listed only because its reply
-  changed, and on no other; a line without it belongs to a change listed in full. A recorded reply may
-  carry it too. A key added only.
 - **On Windows, the commands a run prints work in Git Bash and PowerShell.** Paths in them are now
   written with `/`, because Git Bash dropped every `\` from a path without a space and the command
   failed. On every system, the few printed commands that left a path with a space unquoted now quote it.
