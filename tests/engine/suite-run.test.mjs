@@ -405,7 +405,9 @@ test('suite-run: the dashboard projects the scoped run\'s rule file, null for an
 });
 
 const SEARCH = { reason: 'it holds only documentation, with no test file and no test framework', looked_in: 'package.json, the Makefile, the CI workflow, the project documents and the file tree' };
-const NO_TESTS = `This project has no tests to run: ${SEARCH.reason}. Looked in: ${SEARCH.looked_in}.`;
+// The one sentence every question shows, and why and where the checkpoint's `no_tests` and its details add.
+const NO_TESTS = 'This project has no tests to run.';
+const WHY_NONE = `It holds only documentation, with no test file and no test framework. Looked in: ${SEARCH.looked_in}.`;
 const noTests = (extra = {}) => ({ status: 'no_test_command', passed: null, failed: null, errors: null, skipped: null, command: null, search: SEARCH, ...extra });
 
 test('suite-run: a project with no test command records no_test_command with the reason and where it looked, and no failure', t => {
@@ -446,6 +448,21 @@ test('suite-run: with no tests to run, a failing lint check still fails, and a t
   };
   assert.deepEqual(merge(noTests()).failures.introduced, { checks: ['lint'], tests: 0 });
   assert.deepEqual(merge(noTests({ failed: 2 })).failures.introduced, { checks: ['lint'], tests: 2 });
+});
+
+test('suite-run: tests run by a command the runner chose pass as any others, and the note about it stays in the issues', t => {
+  const run = scratch(t);
+  freeze(run);
+  const tests = { status: 'passed', passed: 1, failed: 0, errors: 0, skipped: 0, command: 'node --test', command_by_runner: true };
+  const note = { id: 'ts-1', severity: 'info', category: 'tests', location: { path: 'package.json' }, title: 'The project names no test command; its tests ran with node --test', evidence: 'package.json holds only the placeholder script', fixable: true, risky: false };
+  put(run, 'review-brief-1.json', { cycle: 1, mode: 'full', fix: null, recheck: null, tests });
+  put(run, 'test-suite-findings.json', { reviewer: 'test-suite', cycle: 1, mode: 'full', findings: [note], tests });
+  const result = verb(['findings-merge', `--state=${run.state}`]);
+  assert.equal(result.code, 0, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.suite_run, 'passed');
+  assert.deepEqual(report.failures.introduced, { checks: [], tests: 0 });
+  assert.deepEqual(readDashboard(run).verification.issues.map(issue => [issue.severity, issue.description]), [['info', note.title]]);
 });
 
 /** Issue 1 found by the simplicity review in cycle 1, then a tests-only re-check whose suite reported `tests`; the issue afterwards. */
@@ -497,18 +514,24 @@ test('suite-run: with no tests to run the gate recommends its continue and says 
   const gate = ['gate-brief', `--state=${run.state}`, '--node=verification-approval'];
   assert.equal(picker(run).options.filter(option => option.recommended).length, 1);
   const shown = checkpoint(run);
-  assert.equal(shown.no_tests, NO_TESTS);
+  assert.equal(shown.no_tests, `${NO_TESTS} ${WHY_NONE}`, 'the checkpoint carries why and where, whole');
   assert.equal(Object.hasOwn(shown, 'owed_suite'), false, 'nothing is owed to CI');
   for (const option of shown.options) assert.doesNotMatch(option.consequence, /Not recommended|tests? passed/);
-  const alone = text => text.split('\n').filter(line => line.trim() === NO_TESTS).length === 1;
+  const short = text => !text.includes('Looked in') && !text.includes('only documentation');
+  const alone = text => text.split('\n').filter(line => line.trim() === NO_TESTS).length === 1 && short(text);
   for (const style of ['plain', 'rich']) {
     const { question } = JSON.parse(verb([...gate, '--json', `--picker=${style}`]).stdout);
     assert.ok(alone(question), question);
   }
-  for (const flags of [[], ['--oneline']]) assert.ok(verb([...gate, ...flags]).stdout.includes(NO_TESTS), flags.join(' ') || 'text');
+  for (const flags of [[], ['--oneline']]) {
+    const { stdout } = verb([...gate, ...flags]);
+    assert.ok(stdout.includes(NO_TESTS) && short(stdout), stdout);
+  }
+  const details = JSON.parse(verb([...gate, '--json']).stdout).more_details;
+  assert.ok(details.includes(`**Why there are no tests to run**\n${WHY_NONE}`), details);
   const request = JSON.parse(verb([...gate, '--request']).stdout);
-  assert.ok(request.question.startsWith(NO_TESTS), request.question);
-  assert.ok(request.context.summary.includes(NO_TESTS));
+  assert.ok(request.question.startsWith(`${NO_TESTS} `) && short(request.question), request.question);
+  assert.ok(request.context.summary.includes(NO_TESTS) && short(request.context.summary), request.context.summary);
   for (const [host, engine] of [['copilot', () => `${variantRoot()}/skills/workflow-engine/scripts/workflow.mjs`], ['codex', codexEngine], ['agy', agyEngine], ['opencode', opencodeEngine]]) {
     const result = runScript(engine(), [...gate, '--ask']);
     assert.equal(result.code, 0, `${host}: ${result.stderr}`);
@@ -522,12 +545,19 @@ test('suite-run: no_test_command with no search recorded still withholds the rec
   assert.equal(Object.hasOwn(checkpoint(earlier), 'no_tests'), false, 'another node\'s record is not this one\'s');
 });
 
-test('suite-run: a long reason is cut in the checkpoint\'s sentence and whole on the dashboard', t => {
-  const reason = `it holds only documentation, ${'and nothing in it runs, '.repeat(20)}as its plan says`;
+test('suite-run: a long reason is whole in the checkpoint, the details and the dashboard, and in no question', t => {
+  const reason = `it holds only documentation, ${'and nothing in it runs, '.repeat(90)}as its plan says`;
   const run = atGate(t, { context: { ...ran('no_test_command'), suite_search: { ...SEARCH, reason } } });
-  const said = checkpoint(run).no_tests;
-  assert.ok(said.length < 420, `${said.length} characters`);
-  assert.ok(said.endsWith(`Looked in: ${SEARCH.looked_in}.`), said);
+  const why = `I${reason.slice(1)}. Looked in: ${SEARCH.looked_in}.`;
+  assert.equal(checkpoint(run).no_tests, `${NO_TESTS} ${why}`);
+  assert.ok(picker(run).more_details.includes(why));
+  // The details question cannot hold it: it gives way whole, never cut, and the closing line names the file that has it.
+  const details = verb(['gate-brief', `--state=${run.state}`, '--node=verification-approval', '--ask', '--picker=rich', '--details']);
+  assert.equal(details.code, 0, details.stderr);
+  assert.ok(details.stdout.includes(NO_TESTS), details.stdout);
+  assert.ok(!details.stdout.includes('nothing in it runs'), details.stdout);
+  assert.match(details.stdout, /The rest of the brief is in [^:]*briefs\/verification-approval\.md: Why there are no tests to run/);
+  assert.ok(fs.readFileSync(path.join(run.dir, 'briefs', 'verification-approval.md'), 'utf8').includes(why));
   assert.deepEqual(readDashboard(run).verification.suite_search, { reason, looked_in: SEARCH.looked_in });
   write(run, { verification_context: { suite_run: 'not_run' } });
   assert.equal(readDashboard(run).verification.suite_search, null);

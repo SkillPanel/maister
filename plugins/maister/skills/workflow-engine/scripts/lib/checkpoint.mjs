@@ -269,9 +269,13 @@ export function clip(text, max) {
   return `${(word > max / 2 ? cut.slice(0, word) : cut).trimEnd()}…`;
 }
 
-/** What a checkpoint says of a suite that did not run in full: owed to the project's CI, or no tests to run; '' for neither. */
+/** What a question says of a project with no tests to run, and what its checkpoint's `no_tests` opens with; why, and where they were looked for, is under More details. */
+export const NO_TESTS = 'This project has no tests to run.';
+
+/** What a question says of a suite that did not run in full: owed to the project's CI, or no tests to run; '' for neither. */
 function suiteLine(checkpoint) {
-  return [checkpoint.owed_suite, checkpoint.no_tests].find(line => typeof line === 'string') ?? '';
+  if (typeof checkpoint.owed_suite === 'string') return checkpoint.owed_suite;
+  return typeof checkpoint.no_tests === 'string' ? NO_TESTS : '';
 }
 
 /**
@@ -777,8 +781,8 @@ function noteQuestion(option, profile) {
  * summary under its title; every fix the run applied; every decision with who
  * settled it; the user's choices; risks grouped as Open (a stop first),
  * Trade-offs accepted and Follow-ups; every file to review with what it
- * holds; and where the run goes, with the reason a recommended continue
- * gave. Markdown, blocks apart by a blank line, never clipped: it is printed
+ * holds; where the run goes, with the reason a recommended continue
+ * gave; and why a project has no tests to run. Markdown, blocks apart by a blank line, never clipped: it is printed
  * whole when More details is chosen.
  */
 export function moreDetails(checkpoint) {
@@ -804,7 +808,7 @@ function askedCount({ asked, asked_more: more = 0 }) {
 }
 
 /** The order the other blocks give way in when the room runs short; the closed steps' summaries go oldest first. */
-const DETAILS_GIVE_WAY = ['settled', 'followup', 'tradeoff', 'later', 'hosted', 'decided', 'fixed', 'choices', 'closed'];
+const DETAILS_GIVE_WAY = ['no_tests', 'settled', 'followup', 'tradeoff', 'later', 'hosted', 'decided', 'fixed', 'choices', 'closed'];
 
 /** The kept blocks whose items give way from their end, in this order, when the room is still short. */
 const DETAILS_TRIMMED = ['open', 'asked', 'stories', 'held'];
@@ -1067,6 +1071,7 @@ export function detailBlocks(checkpoint) {
   }
   if (suiteLine(checkpoint)) nexts.push(suiteLine(checkpoint));
   push('next', nexts.join('\n'));
+  if (suiteLine(checkpoint) === NO_TESTS) push('no_tests', `**Why there are no tests to run**\n${checkpoint.no_tests.slice(NO_TESTS.length).trim()}`);
   return blocks;
 }
 

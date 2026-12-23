@@ -164,7 +164,7 @@ import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, areasNeedOf, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, markingContinueOf, nodeKindIn, resolve, reviseStretch, skipGuardAsks, turnOptionsOf } from './graph.mjs';
 import { displayOf, gateKindOf, headerOf, humanize, labelOf, openingOf, partAskOf, subjectRefOf, titleOf } from './display.mjs';
 import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, isSuiteSearch, companionsOfRun, definitionPathOf, documentsOfRun, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
-import { CHOICE_HEADER, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
+import { CHOICE_HEADER, NO_TESTS, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, BY_WORKFLOW, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
@@ -571,7 +571,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const several = walks.size > 1;
   // A suite the project's rule kept out of local runs: every form says once that it is owed to CI.
   // So does one in a project with no tests to run.
-  const owedLine = [...(owed === null ? [] : [owedSentence(owed)]), ...(noTests === null ? [] : [noTests])];
+  const owedLine = [...(owed === null ? [] : [owedSentence(owed)]), ...(noTests === null ? [] : [NO_TESTS])];
 
   // The driven form: one flow-safe line, the closing text alone, which a
   // gate request carries as its summary beside the checkpoint.
@@ -4102,20 +4102,18 @@ function owedSuite(doc, recorded, closing) {
   return context?.suite_run === 'scoped_by_rule' && isSuiteRule(context.suite_rule) ? scalarText(context.suite_rule.file) : null;
 }
 
-/** The most characters of a reason, and of the places looked in, the checkpoint's sentence shows; the dashboard has both whole. */
-const SEARCH_TEXT = 160;
-
 /**
- * The one sentence saying the project has no tests to run, why, and where a
- * test command was looked for, or null: the stretch's verification node
- * recorded `suite_run: no_test_command` with its `suite_search` for its current
- * attempt. It says what is missing, never that anything passed.
+ * That the project has no tests to run (`NO_TESTS`, all a question shows of
+ * it), then why, and where a test command was looked for, both whole; or null:
+ * the stretch's verification node recorded `suite_run: no_test_command` with
+ * its `suite_search` for its current attempt. It says what is missing, never
+ * that anything passed.
  */
 function noTestsSentence(doc, recorded, closing) {
   const context = currentCycle(doc, recorded, closing);
   if (context?.suite_run !== 'no_test_command' || !isSuiteSearch(context.suite_search)) return null;
-  const shown = value => clip(scalarText(value).replace(/[.\s]+$/, ''), SEARCH_TEXT);
-  return `This project has no tests to run: ${shown(context.suite_search.reason)}. Looked in: ${shown(context.suite_search.looked_in)}.`;
+  const { reason, looked_in: places } = context.suite_search;
+  return `${NO_TESTS} ${sentenceOf(scalarText(reason))} Looked in: ${scalarText(places).replace(/[.\s]+$/, '')}.`;
 }
 
 /** The verification block when a node of the stretch wrote it on its current attempt, else null. */
