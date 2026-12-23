@@ -11,6 +11,9 @@ in flight.
 - **On Windows, the commands a run prints work in Git Bash and PowerShell.** Paths in them are now
   written with `/`, because Git Bash dropped every `\` from a path without a space and the command
   failed. On every system, the few printed commands that left a path with a space unquoted now quote it.
+- **A path with a special character no longer breaks a printed command.** A path holding `$`, `;`, `&`,
+  an apostrophe or any other character a shell acts on is now quoted, as one holding a space already
+  was. Bash, zsh, Git Bash and PowerShell all read it as the path it is, and run nothing named in it.
 - **An odd line in a workflow file no longer hangs a run.** A line with very long runs of blanks in a
   workflow, an overlay, a guide, the project's config, a run's state file or its work log is now read
   or refused at once. Ordinary files read exactly as before.

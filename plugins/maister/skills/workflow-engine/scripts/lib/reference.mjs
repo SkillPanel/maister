@@ -43,6 +43,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { Refusal } from '../../../../lib/canonical.mjs';
+import { unquoted } from '../../../../lib/shell-path.mjs';
 import { guideRows, readerRows } from './graph.mjs';
 
 /** The most characters one call prints: below the hosts' cut-off for a shell command's output. */
@@ -137,9 +138,8 @@ export function matchSections(sections, heading) {
 function split(at) {
   const [given, heading = '', ...rest] = at.split('§').map(part => part.trim());
   const row = rest.join('§').trim();
-  // A `rules:` line quotes a path holding a space as a shell would; copied whole, the quotes go.
-  const file = /^'.*'$/s.test(given) ? given.slice(1, -1).replace(/'\\''/g, "'") : given;
-  return { file, heading: heading === '' ? null : heading, row: row === '' ? null : row };
+  // A `rules:` line quotes its path as a command would; copied whole, the quotes go.
+  return { file: unquoted(given), heading: heading === '' ? null : heading, row: row === '' ? null : row };
 }
 
 /**
