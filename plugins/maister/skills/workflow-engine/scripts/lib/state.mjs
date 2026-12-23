@@ -419,7 +419,7 @@ const MIDNIGHT = /^\d{4}-\d{2}-\d{2}T00:00:00Z$/;
  * with a real YAML parser would fail on a duplicate key — a blocked session reached
  * through the success path. So the key is validated, never rewritten.
  */
-const BLOCK_KEY = /^[A-Za-z0-9._-]+$/;
+export const BLOCK_KEY = /^[A-Za-z0-9._-]+$/;
 
 /**
  * The positions that hold a person's own words: the task's title, description
