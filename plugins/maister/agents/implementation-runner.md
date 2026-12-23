@@ -191,9 +191,10 @@ Without waiting for its siblings:
   - covered by an existing test it names, which would fail if this broke;
   - a repeat of another case of the plan, which it names;
   - ruled out by a testing rule of the project, which it names;
-  - "not written: \<why no test can reach it\>; checked by \<check\>: \<result\>". A reason such as
-    "no time" or "too complex" does not count, nor does a check with no result. A check that
-    shows the case does not hold is a failure (§ *When a group fails*).
+  - "not written: \<why no test can reach it, and what was tried\>; checked by \<check\>:
+    \<result\>". A reason such as "no time", "too complex", or "cannot be produced" with nothing
+    tried does not count, nor does a check with no result. A check that shows the case does not
+    hold is a failure (§ *When a group fails*).
 
   A line that opens "Already guarded:" or "No case:" is the planner's note, not a case: it needs no
   answer.
