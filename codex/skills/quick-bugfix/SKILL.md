@@ -101,7 +101,7 @@ Standards context from Step 2 and analysis from Step 3 MUST inform the plan.
 
 ## Test Strategy
 
-[What the failing test will assert — setup conditions, expected behavior]
+[What the failing test will assert — setup conditions, expected behavior; or, when no test can reach the bug, why, and the check that shows it before and after the fix]
 
 ## Applicable Standards
 
@@ -120,7 +120,7 @@ If no standards exist: "No Maister standards found. Consider running `$maister:i
 
 1. **"## Bug Analysis"** — root cause hypothesis with evidence
 2. **"## Proposed Fix"** — what changes and why
-3. **"## Test Strategy"** — what the TDD red test will assert
+3. **"## Test Strategy"** — what the TDD red test will assert, or the check used instead, and why
 4. **"## Applicable Standards"** — standards read and key guidelines
 5. **"## Standards Compliance Checklist"** — checkboxes for applicable guidelines, written as the reference's *Writing the checklist* says
 
@@ -137,7 +137,9 @@ If any section is missing, add it before asking for approval.
    - Should FAIL with current code (proving the bug exists)
 3. Run the test
 
-**The test MUST fail.** This proves the bug is real and reproducible.
+**The test MUST fail**, and because of the bug, not because of a typo, a failed import or a missing name. This proves the bug is real and reproducible.
+
+**If no test can reach the bug**, such as a layout only an eye can judge: say why, name a check that shows it, and run that check now. It must show the bug. Run it again in Step 6, where it must show the fix. A bug that is only hard to test still gets a test.
 
 **If the test passes:**
 - The bug may not be what we think, or it's already fixed
@@ -153,7 +155,7 @@ If any section is missing, add it before asking for approval.
 
 1. Apply the fix based on the approved plan from Step 4
 2. **Apply discovered standards** from Step 2
-3. Run the failing test — it MUST now pass
+3. Run the failing test, or Step 5's check — it MUST now pass
 4. Run the full test file and related test files to check for regressions
 
 **Change only what the task needs.** No renames, reformatting, refactors or improvements to neighbouring code, and no tests, docs or files the task did not call for. When something nearby looks wrong, name it in the Step 7 summary instead of changing it.
@@ -177,7 +179,7 @@ If any section is missing, add it before asking for approval.
 - **Files modified**: List of changed files, documents under `.maister/docs/` named as such
 - **Standards applied**: Which standards from INDEX.md were followed
 - **Docs index**: the check's result (below)
-- **Tests**: Which tests were run and their results (including the TDD red→green transition)
+- **Tests**: Which tests were run and their results (including the TDD red→green transition), or the check's result before and after the fix
 - **Commit suggestion**: Propose a commit message, with no attribution trailer (no `Co-Authored-By`, no "Generated with" line) unless the person or the project's own instructions ask for one
 
 **Post-implementation standards check (mandatory):** after the test is green, go through the `## Standards Compliance Checklist` from the plan file and verify each item as the reference's *Verifying the checklist* says — mark pass/fail and report it in the summary. Address any failure before marking the task complete.

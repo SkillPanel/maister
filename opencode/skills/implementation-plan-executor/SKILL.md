@@ -60,7 +60,7 @@ or `inline`:
   and only its `next` says what comes next. A runner can hand back `waiting` and still be woken
   afterwards; a reply in prose is no result at all.
 - **`ask`** — the runner returned a decision a person makes: groups that failed after their
-  escalation, a test step a group skipped, or a wave past a model budget the project set (`kind`: `groups` or
+  escalation, a planned case a group left untested, or a wave past a model budget the project set (`kind`: `groups` or
   `budget`). The questions are ready in `questions_file`, each with its own context and its
   options. Ask them under the run's driver (`asking`):
   - `session` — ask in session with the `question` tool, a question per entry, four to a page and

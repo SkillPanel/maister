@@ -23,7 +23,7 @@ Where input is checked and injection stopped. Read in full before: handling inpu
 ## Standards: testing
 
 ### Test Writing (`standards/testing/test-writing.md`)
-How tests are written and kept honest. Read in full before: writing or changing tests, mocks, a failing test or check.
+How tests are written and kept honest. Read in full before: writing or changing tests, fixing a bug, mocks, a failing test or check.
 
 ## Standards: frontend
 

@@ -169,8 +169,8 @@ Left out: [what is not covered; leave the line out when nothing is]
 ## Implementation Guidance
 
 ### Testing Approach
-- 2-8 focused tests per implementation step group
-- Test verification runs only new tests, not entire suite
+- [What must be true when each Core Requirement holds, where the requirement does not say it already: the expected result, who is refused, what happens on a failure or with old or missing data. The plan turns these into test cases]
+- Each group runs only its own tests; the entire suite runs once the groups are done
 
 ### Standards Compliance
 [Reference applicable standards from .maister/docs/standards/]
@@ -186,7 +186,7 @@ Left out: [what is not covered; leave the line out when nothing is]
 - NO actual code in spec (no code blocks with implementation)
 - Keep sections concise — avoid redundant explanations
 - Document WHY new code is needed when not reusing existing code
-- Always mention 2-8 tests per step group in Implementation Guidance
+- Testing Approach holds expected results, never a number of tests
 - Reference specific file paths for reusable components
 - The headings above, their spelling and the file name stay as written: the engine draws the specification's page from them, and no HTML is written by hand
 
@@ -231,7 +231,7 @@ Adapt specification depth and focus based on `task_characteristics` from the gap
 - Focus on: exact behavior change, regression prevention
 - Shorter spec: Goal + Core Requirements + Technical Approach + Success Criteria
 - Skip: User Stories, Visual Design, Reusable Components (unless relevant)
-- Testing emphasis: reproduction test + regression tests
+- Testing emphasis: one test that fails because of the defect, existing behavior preserved
 
 ### When `modifies_existing_code` is true
 - Focus on: user journey integration, backward compatibility
@@ -273,7 +273,6 @@ summary:
   reusable_components: [number found]
   new_components_needed: [number]
   visual_assets_referenced: [number]
-  test_groups_estimated: [number]
   key_decisions: [{decision, rationale}, ...]   # from the spec's Key Decisions block
   risks: ["...", ...]                            # from the spec's Open Questions / Risks block
 
@@ -293,7 +292,6 @@ fixes:
 ## Quality Gates
 
 - ALWAYS search for reusable code before specifying new components
-- ALWAYS mention test limits (2-8 per step group)
 - ALWAYS reference specific file paths for reusable components
 - NEVER include actual implementation code in the specification
 - NEVER ask user questions — work with provided requirements
@@ -328,4 +326,4 @@ Your specification is successful when:
 - Specification is complete enough for implementation-planner to create steps
 - Visual assets are referenced (if provided)
 - Standards compliance section references applicable project standards
-- Test approach mentions 2-8 tests per step group
+- A test case can be written from what the specification says about each requirement

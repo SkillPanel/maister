@@ -72,7 +72,7 @@ task directory the prompt names; with none, say there is no spec to check agains
 5. **Claims against evidence.** The work log and the plan claim things ("tested", "handles X",
    "migrated", "covered by"). Check each claim the change depends on against the code or a test;
    a claim with no evidence, or a test that cannot fail, is a finding (category `tests`), quoting
-   the claim. Read the work log's open items too: one the change left open is not yours to
+   the claim. A test that cannot fail is yours alone: the simplicity review leaves it to you. Read the work log's open items too: one the change left open is not yours to
    re-report, but one it says is done and is not, is.
 6. **Docs the change made false.** A project document (README, `.maister/docs/project/`, user
    docs) that states something the change made untrue is a finding against that document. Wording

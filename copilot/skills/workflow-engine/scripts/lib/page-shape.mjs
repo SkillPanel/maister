@@ -245,7 +245,8 @@ const STEP_LABEL = /^(\S+)\s+([\s\S]*)$/;
  * ids or "None"), `files` the entries (null when the line is missing or not
  * paths), `tier` its opening word (null when it opens with none of the three),
  * `serves` the requirement ids (null when not ids or "None"). `steps` are the
- * checkbox steps, each `{label, text, task}` — a `<id>.0` step holding the
+ * checkbox steps, each `{label, text, task, cases}`, `cases` the plain lists
+ * under the group's first step and empty for the others — a `<id>.0` step holding the
  * others is the group itself, not a step, and its line goes to the notes; `criteria` the list after
  * "Acceptance Criteria", or null; `notes` every other block of the section, in
  * order. `faults` maps each rule a group departs from to its words.
@@ -337,14 +338,19 @@ function readGroup(group) {
       continue;
     }
     awaiting = false;
-    if (block.type === 'list') stepsOf(block, steps, notes);
+    if (block.type === 'list') stepsOf(block, group.id, steps, notes);
     else notes.push(block);
   }
   return { written, steps, criteria, notes };
 }
 
-/** The checkbox steps of a list, into `steps`; whatever else the list holds, into `notes`. */
-function stepsOf(list, steps, notes) {
+/** Whether a step's label is `<id>.1` of its own group, whose id may hold a dot: `2b.1.1` in group `2b.1`. */
+function isFirst(label, id) {
+  return label.endsWith('.1') && groupKey(label.slice(0, -2)) === groupKey(id);
+}
+
+/** The checkbox steps of a list of group `id`, into `steps`; whatever else the list holds, into `notes`. */
+function stepsOf(list, id, steps, notes) {
   const loose = [];
   for (const item of list.items) {
     if (item.task === null) {
@@ -356,12 +362,14 @@ function stepsOf(list, steps, notes) {
     const labelled = STEP_LABEL.exec(text);
     const label = labelled ? labelled[1] : '';
     const nested = rest.filter(block => block.type === 'list' && block.items.some(each => each.task !== null));
-    const other = rest.filter(block => !nested.includes(block));
+    // The plain lists under the group's own first step say what it tests; they stay with the step.
+    const cases = isFirst(label, id) ? rest.filter(block => block.type === 'list' && !nested.includes(block)) : [];
+    const other = rest.filter(block => !nested.includes(block) && !cases.includes(block));
     // A `<id>.0` box holding the steps is the group's own: its line and its mark stay in the notes.
     if (nested.length && /\.0$/.test(label)) notes.push({ type: 'list', ordered: false, start: null, tight: true, items: [{ task: item.task, blocks: first ? [first] : [] }] });
-    else steps.push({ label, text: labelled ? labelled[2] : text, task: item.task });
+    else steps.push({ label, text: labelled ? labelled[2] : text, task: item.task, cases });
     if (other.length) notes.push({ type: 'paragraph', text: `**${label || 'Step'}**` }, ...other);
-    for (const each of nested) stepsOf(each, steps, notes);
+    for (const each of nested) stepsOf(each, id, steps, notes);
   }
   if (loose.length) notes.push({ ...list, items: loose });
 }

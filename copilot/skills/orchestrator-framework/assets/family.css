@@ -331,10 +331,10 @@
 .fam .tg-facts { display:grid; gap:10px; align-content:start; border-left:1px solid var(--border); padding-left:16px; }
 .fam .tg-files { list-style:none; padding:0; } .fam .tg-files li { padding:1px 0; }
 .fam .tg-steps { list-style:none; padding:0; margin:0; }
-.fam .tg-steps li { display:flex; align-items:flex-start; gap:8px; padding:3px 0; margin:0; }
+.fam .tg-steps > li { display:flex; align-items:flex-start; gap:8px; padding:3px 0; margin:0; }
 .fam .tg-mk { flex:none; display:inline-flex; gap:6px; color:var(--dim); font-variant-numeric:tabular-nums; white-space:nowrap; }
 .fam .tg-mk .tg-box { color:var(--faint); } .fam .tg-mk .tg-box.ok { color:var(--ok); }
-.fam .tg-tx { flex:1 1 auto; min-width:0; }
+.fam .tg-tx { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
 .fam .tg-tx .t-meta { display:block; }
 .fam .tg-steps li.skipped .tg-what { text-decoration:line-through; color:var(--dim); }
 .fam .tg-list > * + * { margin-top:8px; }

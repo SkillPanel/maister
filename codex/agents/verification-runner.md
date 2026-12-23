@@ -259,8 +259,11 @@ budget of two automatic re-checks, when to stop and hand a decision back, and th
   issues by number with their evidence and suggested change (a fix a note names, by the note's
   words and the evidence it points to), the files it may touch — their tests included, the scope a
   late re-check names — the
-  standards the code risk review checked against, and "fix these, run the affected tests, write your
-  report to `report_path` before you hand back, and report each fix as `{finding, change}`". Their `model` and `reasoning_effort` are what `node
+  standards the code risk review checked against, and "fix these: for each fix that changes
+  behaviour, first add or extend a test that fails because of the fault, then fix it; when no test
+  can reach the fault, say why and what you checked instead. Run the affected tests, write your
+  report to `report_path` before you hand back, and report each fix as `{finding, change}`, with
+  that test or that reason in `change`". Their `model` and `reasoning_effort` are what `node
   <plugin_root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model
   --agent=maister:task-group-implementer --host=codex --state=<state> --node=<node>` prints.
   Each batch works in the project's own tree: the call asks for no isolation, no separate worktree
