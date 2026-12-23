@@ -14,9 +14,11 @@ in flight.
   meet a number, and a closing test group appears only for a case that needs several groups finished.
   A rule is tested once, where it is decided; a command or page that uses it is tested only for what
   it can get wrong itself, and the builder adds a test only for something the plan missed, and says
-  what. A test that nothing else changes uses sample data with something to lose. The plan's page
-  shows each group's cases under its test step. A change you ask for at the implementation checkpoint
-  is planned the same way.
+  what. A test that nothing else changes uses sample data with something to lose, a second record
+  included. A failure, a refused permission, a second try or odd data that gets no case is listed with
+  the reason, so you can see what was left out. A row in a table of values counts as a test and needs
+  a fault only it would show. The plan's page shows each group's cases under its test step. A change
+  you ask for at the implementation checkpoint is planned the same way.
 - **A fix gets a test that fails because of the fault,** or a stated reason why no test can reach it.
   The plan says what the code does today instead. This now covers faults found in the final review,
   and the plan of a bug fix uses the failing test already written instead of asking for a second one.
