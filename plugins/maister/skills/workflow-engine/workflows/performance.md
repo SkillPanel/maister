@@ -323,8 +323,8 @@ risk, simplicity).
 full suite already passed during implementation, so the first verification pass
 runs only the other checks, and the fix loop in `verification` clears it the
 moment a fix changes code. It is false when `implementation/test-suite-results.md`
-opens with the full suite not run locally by the project's rule: a scoped run is
-no full run that stands.
+opens with the full suite not run locally by the project's rule, or with the
+project having no tests to run: neither is a full run that stands.
 
 **Summary.** One line: what verification will run, and that the test suite runs
 again after any fix, in `summary`.

@@ -114,6 +114,9 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     `scoped_by_rule`, a rule the project wrote down, recommends as usual, and each continue's
     consequence says in one sentence that the full suite was not run locally by that rule, names
     its file, and owes the full suite to the project's CI on the pushed head.
+    `no_test_command`, a project with no tests to run, recommends as usual too, and the brief says
+    so in one sentence, with the reason and where a test command was looked for (`suite_search`;
+    without it, it reads as `not_run`).
   - **`gate_family`** — the policy family this node proposes for the gate that closes it, when
     that gate decides more than the node settled. A gate that only confirms answers a person
     already gave reads as the policy's own family for it, and the key is left out; one whose

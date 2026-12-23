@@ -463,6 +463,19 @@ test('review-brief: a run the project\'s rule scoped carries its rule, and the r
   assert.deepEqual(refreshed.json.tests.scope, rule);
 });
 
+test('review-brief: a project with no tests to run carries why and where it looked', t => {
+  const run = frozen(t);
+  write(run, 'src/app.mjs', 'changed\n');
+  const first = brief(run);
+  assert.equal(first.code, 0, first.stderr);
+  const search = { reason: 'it holds only prose', looked_in: 'the CI workflow' };
+  verification(run, 'test-suite-findings.json', { reviewer: 'test-suite', cycle: first.json.cycle, mode: 'full', findings: [], tests: { status: 'no_test_command', passed: null, failed: null, errors: null, skipped: null, command: null, search } });
+  const refreshed = brief(run, ['--refresh']);
+  assert.equal(refreshed.code, 0, refreshed.stderr);
+  assert.equal(refreshed.json.tests.status, 'no_test_command');
+  assert.deepEqual(refreshed.json.tests.search, search);
+});
+
 // A fix a later checkpoint sent back — what the browser checks found, which
 // no reviewer numbered — is re-checked on its own diff: the spec conformance
 // and code risk reviews look at it, with the owner of any numbered issue the

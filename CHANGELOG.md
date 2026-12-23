@@ -8,6 +8,20 @@ in flight.
 
 ### What's new
 
+- **A project with no tests to run is no longer reported as a test failure.** In a documentation
+  project, for example, every run carried a failure no fix could remove. The lint, build and other
+  checks still run. The checkpoint, the dashboard, the report and the work log say that the project
+  has no tests to run, why, and where a test command was looked for, and the checkpoint recommends
+  going on as usual. It is never shown as passing. `/maister:update-branch` reports it the same way.
+- **Tests that should run and cannot stay a problem.** A test command that does not start, a suite
+  that finds no test, and tests with no command to run them are each reported as a problem, and so
+  is any case of doubt. A fix is also no longer marked as confirmed when the tests that should
+  confirm it did not run.
+- **For drivers: interface 3.17.** `verification_context.suite_run` may be `no_test_command`, with
+  `suite_search` as `{reason, looked_in}` beside it, and the dashboard data carries both. A gate
+  checkpoint may carry `no_tests`, one sentence its request's question opens with, and the tests of
+  an `update-branch` result may carry `search`. A driver that lists the values of `suite_run` adds
+  this one. Keys and a value added only.
 - **On Windows, the commands a run prints work in Git Bash and PowerShell.** Paths in them are now
   written with `/`, because Git Bash dropped every `\` from a path without a space and the command
   failed. On every system, the few printed commands that left a path with a space unquoted now quote it.

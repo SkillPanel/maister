@@ -89,7 +89,8 @@ able to write:
   block. A mapping is merged key by key; `related_tasks` is a list and is replaced whole, so a
   caller that means to append sends the whole list. `verification_context.suite_run` — whether
   the cycle's full test suite ran — takes `passed`, `failed`, `skipped`, `scoped_by_rule`,
-  `not_run` or null, and `suite_rule` null or `{file, rule}`, each a non-empty string
+  `no_test_command`, `not_run` or null, `suite_rule` null or `{file, rule}`, and `suite_search`
+  null or `{reason, looked_in}`, each a non-empty string
   (§ *The verification block*); any other value is refused.
 
 Anything else is an error rather than a silent no-op.
@@ -580,8 +581,8 @@ ending the run, because the message names the fault and nothing was written:
 - **A `held-approval` entry under `nodes`** carrying anything but `status`, or a status other than
   `pending`, `suspended` or `completed`. Send that status alone.
 - **A `verification_context.suite_run` outside its values.** Send one of `passed`, `failed`,
-  `skipped`, `scoped_by_rule` and `not_run`, or null; and `suite_rule` as null or `{file, rule}`,
-  both non-empty strings.
+  `skipped`, `scoped_by_rule`, `no_test_command` and `not_run`, or null; `suite_rule` as null or
+  `{file, rule}` and `suite_search` as null or `{reason, looked_in}`, all non-empty strings.
 - **A context key outside its shape** — a reference sent as a bare path or without `path`, a
   design reference that is not a mapping, an architecture decision that is not one string. The
   message names the key and the shape; send the value again in that shape.
@@ -728,8 +729,9 @@ Every workflow with a verification node uses:
 ```yaml
 verification_context:
   last_status: passed | passed_with_issues | failed | null
-  suite_run: passed | failed | skipped | scoped_by_rule | not_run  # whether the cycle's full test suite ran; absent: not recorded
+  suite_run: passed | failed | skipped | scoped_by_rule | no_test_command | not_run  # whether the cycle's full test suite ran; absent: not recorded
   suite_rule: null           # {file, rule}: the project's rule a scoped_by_rule run followed
+  suite_search: null         # {reason, looked_in}: why a no_test_command project has no tests to run
   issues_found: []           # [{id, severity, source, description, fixable, risky, fixed}]
   fixes_applied: []
   decisions_made: []
@@ -759,9 +761,13 @@ because the implementation phase's full run passed and no fix has changed code s
 suite out of local runs, the tests it names ran in its place, their failures count as any run's,
 and the full suite is owed to the project's CI on the pushed head, which the run neither pushes to
 nor reads; `suite_rule` holds that rule's `file` and `rule`, and a scoped run whose block names no
-rule is `not_run`; `not_run` — it did not run and no earlier run or written rule stands in. The
-cycle's entry write sets `not_run`, and `findings-merge` records the cycle's `suite_run` and
-`suite_rule` from the test suite's result.
+rule is `not_run`; `no_test_command` — the project has no test command and no sign of a test, a
+documentation project for example, so there was nothing to run: no failure and no pass, with
+`suite_search` holding the `reason` and where it was `looked_in`, and `not_run` when the result lacks
+either, names a command or counts a test; `not_run` — it did not run and none of these stands in, a
+command that cannot start or a suite that finds no test included. The
+cycle's entry write sets `not_run`, and `findings-merge` records the cycle's `suite_run`,
+`suite_rule` and `suite_search` from the test suite's result.
 A block without the key — a run recorded before it existed — is read as *not recorded*, never as
 a suite that ran: the gate after verification then recommends no way on (`references/gates.md` §
 *Before every gate — the gate brief*). The orchestrator's own writes around a runner are the node's start, its end and

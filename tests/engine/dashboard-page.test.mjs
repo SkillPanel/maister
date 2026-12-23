@@ -486,6 +486,16 @@ test('the verification line for a run the project\'s rule scoped names the rule\
   assert.ok(!plain.includes('Test suite: ran and passed'));
 });
 
+test('the verification line for a project with no tests to run says so with the reason and where it looked, never a pass', () => {
+  const data = going();
+  data.verification = { status: 'passed', suite_run: 'no_test_command', suite_rule: null, suite_search: { reason: 'it holds only prose', looked_in: 'the CI workflow' }, issues: [], fixes: [], reverify_count: 0 };
+  const plain = text(page().pageHtml(data, NOW));
+  assert.ok(plain.includes('Test suite: no tests to run in this project (it holds only prose; looked in the CI workflow)'), plain);
+  assert.ok(!plain.includes('Test suite: ran and passed'));
+  data.verification.suite_search = null;
+  assert.ok(text(page().pageHtml(data, NOW)).includes('Test suite: not run'), 'without its reason it is a suite that did not run');
+});
+
 /** The opening checkpoint waiting: two phases not begun, the first a checkpoint. */
 function opening() {
   const data = going();
