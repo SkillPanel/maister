@@ -336,7 +336,7 @@ const CLOCK_FIELDS = ['started', 'completed'];
 
 /** Scalars that YAML would read as something other than a string. */
 const RESERVED = /^(?:true|false|yes|no|on|off|null|~)$/i;
-const NUMBERISH = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
+const NUMBERISH = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/;
 
 /**
  * A node id, spelled exactly as `lib/graph.mjs` spells it.
@@ -9732,7 +9732,7 @@ function reindent(lines) {
   return { lines: out, unsafe };
 }
 
-const KEY_LINE = /^(?:"[^"]*"|'[^']*'|[^:#]+?)\s*:(?:\s+(.*))?$/;
+const KEY_LINE = /^(?:"[^"]*"|'[^']*'|[^:#]*[^:#\s])\s*:(?:\s+(\S.*)?)?$/;
 
 function valueOf(body) {
   const match = KEY_LINE.exec(body);
