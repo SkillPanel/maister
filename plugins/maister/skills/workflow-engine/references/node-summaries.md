@@ -99,15 +99,13 @@ resolved}`; an older string entry is prefixed `resolved:` instead), and the dash
 ## Replies to a change
 
 A person asks for a change at a checkpoint, which sends a step back, or of a step's whole question
-set (`references/in-node-questions.md` § *A change to the whole set*). That step's brief prints each
-line of their note as `asked: <n>. <text>`, in one list when it owes both. That step alone records a
-reply for **every** line on its closing write, or for a set before it asks again, `change_replies`:
-`result` is `done`, `partly` or `not_done`, the last two with a `reason` of at most 300 characters,
-in words the person reads at the next checkpoint or in the next request. A line another step must do is `not_done` with
-that reason, never left out. Reply from what changed, not from what was intended. The writer warns
-and never refuses: a line with no reply reads as not said, and a reply that names no line, repeats
-one or has another `result` is left out. It adds the change
-answered: `gate` and `revision`, or a set's `round` and `attempt`.
+set. That step's brief prints each line of the note as `asked: <n>. <text>`, one list when it owes
+both. It alone replies to **every** line in `change_replies`, on its closing write, or for a set
+before it asks again: `result` is `done`, `partly` or `not_done`, the last two with a `reason` of at
+most 300 characters, in words the person reads. A line another step must do is `not_done` with that
+reason, never left out. Reply from what changed, not from what was intended. The writer warns and
+never refuses: a line with no reply reads as not said, and a reply that names no line, repeats one
+or has another `result` is left out. It stamps each with its change.
 
 ## Lifting the summary block of an artifact
 
