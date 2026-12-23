@@ -59,9 +59,10 @@ const ENTRY_GUIDE = 240;
 const STANDARD_ENTRY_GUIDE = 300;
 
 /**
- * Size guidance for the whole index, in bytes. Every step that plans, writes or
- * reviews code reads all of it, and so does every session of a project that
- * imports it. Around 45 entries within their own guides fit.
+ * Size guidance for the whole index, in bytes. The project's instructions load
+ * all of it into every session and into each subagent that loads them, or, on a
+ * host without an import, tell them to read it before they work. Around 45
+ * entries within their own guides fit.
  */
 const INDEX_BYTES = 16 * 1024;
 
@@ -248,7 +249,7 @@ function indexWarnings(bytes, long) {
   return [{
     code: 'index-over-guide',
     path: INDEX,
-    message: `${INDEX} holds ${Math.ceil(bytes / 1024)} KB; the guide is about ${INDEX_BYTES / 1024} KB — every step that needs the standards reads all of it: ${remedy}`,
+    message: `${INDEX} holds ${Math.ceil(bytes / 1024)} KB; the guide is about ${INDEX_BYTES / 1024} KB — every session carries all of it: ${remedy}`,
   }];
 }
 
