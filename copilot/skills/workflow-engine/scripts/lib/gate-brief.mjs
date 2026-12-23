@@ -178,13 +178,14 @@ import { QUESTION_SET_REFUSALS, ROUNDS_MAX, addressed, agySetForm, checkSet, cod
 import { CODEX_ASK, REWORK_KINDS } from './interface-shapes.mjs';
 import { withStageGuards } from './stages.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
+import { shellPath } from '../../../../lib/shell-path.mjs';
 
 // The note question's call, for `gate-brief --ask --note`: the verb loads this module alone.
 export { noteForm } from './checkpoint.mjs';
 import { checkCites, checkEvidence, checkSketches, citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { subjectByRef, subjectKey, subjectOf } from './gate-subject.mjs';
 import { readDocument } from './document-opening.mjs';
-import { askedAt } from './change-replies.mjs';
+import { askedAt, askedInSet, askedKeys } from './change-replies.mjs';
 import { choicesAt, holdsUnrecordedPicks, picksAt, runChoices } from './open-choices.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { briefOfRun } from './brief.mjs';
@@ -808,6 +809,8 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
   const title = titleOf(display.titles, node);
   const checkpoint = questionCheckpoint({
     set,
+    // What the person asked to change in the round before this one, with the step's replies.
+    asked: askedKeys(askedInSet(doc, node)),
     node,
     title,
     header: headerOf(display, node),
@@ -1173,11 +1176,6 @@ function askedOf({ checkpoint, choices, asking, explanation, picker, state, advi
 /** The run's one patch file, beside its state, as a shell reads its path. */
 function patchFileIn(state) {
   return shellPath(path.join(path.dirname(path.resolve(state)), '.state-patch.json'));
-}
-
-/** A path as a shell reads it: bare, or in single quotes when it holds whitespace. */
-export function shellPath(file) {
-  return /\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file;
 }
 
 /** The panel over the question that is asked: an extension finds it by that question, which an open choice changes. */
@@ -2747,8 +2745,6 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
   }
 
   const gates = order.filter(gateId);
-  // What the person asked for when they last sent the run back here, with the step's replies.
-  const change = askedAt(doc, node);
   // What kind of checkpoint the definition declares this gate to be: a label a reader routes by, read by nothing that classes the gate.
   const gateKind = gateKindOf(display, node);
   return {
@@ -2772,7 +2768,8 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     decisions,
     risks,
     ...(picks.length ? { picks: picks.map(({ choice, question, answer, redo }) => compact({ choice, question: questionShown(question), answer, redo })) } : {}),
-    ...(change === null ? {} : { asked: change.asked, ...(change.more > 0 ? { asked_more: change.more } : {}) }),
+    // What the person asked to change since the last checkpoint, with the steps' replies.
+    ...askedKeys(askedAt(doc, node)),
     recommended: { option: recommended, reason },
     // A suite the project's rule kept out of local runs is owed to its CI: one
     // sentence of its own, which every form draws on a line no cut reaches.

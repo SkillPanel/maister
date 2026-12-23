@@ -194,7 +194,7 @@ import { explainerLine } from './run-context.mjs';
 import { contextPatch } from './context-shapes.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { openRevision } from './revise.mjs';
-import { ANSWER_BLANK, REPLIES, changeAskedOf, choicesToSettle, noteRecord } from './change-replies.mjs';
+import { ANSWER_BLANK, REPLIES, changesAskedOf, choicesToSettle, mayAnswer, noteRecord, numberedLines, setChangeOf } from './change-replies.mjs';
 import { CHANGE_REASON_MAX, CHANGE_RESULTS } from './interface-shapes.mjs';
 import { directionTitle, directionsOf, markOf } from './directions.mjs';
 import { canAsk, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
@@ -207,6 +207,7 @@ import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs'
 import { agyAnswerLines, answerLines, callOf, codexAnswerLines, needsAnswerLines, opencodeAnswerLines, optionOutcome } from './checkpoint.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
+import { shellPath, slashPath } from '../../../../lib/shell-path.mjs';
 import { DEFAULT_PLAN, PLAN_OPTION, planPathOf, plannedPath } from './plan-path.mjs';
 import { roleOf } from './step-role.mjs';
 import { rowSuffix } from './reference.mjs';
@@ -246,7 +247,7 @@ const ENGINE_SCRIPT = fileURLToPath(new URL('../workflow.mjs', import.meta.url))
  * passed a patch as /dev/stdin, which a host asks about as a path outside the
  * project.
  */
-const ENGINE_SKILL_LINE = `engine skill: print it whole now with node ${quoted(ENGINE_SCRIPT)} reference --at=SKILL.md, unless it is in this context`;
+const ENGINE_SKILL_LINE = `engine skill: print it whole now with node ${shellPath(ENGINE_SCRIPT)} reference --at=SKILL.md, unless it is in this context`;
 const COMMANDS_LINE = 'commands: one per call, from the project root — no cd, chain or pipe; '
   + (SHIPPED_HOST === 'copilot' ? 'a patch in its file, never in the command' : 'a patch as a here-string');
 const FILES_LINE = 'plugin files: print them only with reference, never the file tool, sed or cat; a patch file is .state-patch.json beside the state file, never /dev/stdin';
@@ -509,7 +510,7 @@ function firstBrief(doc, node, context) {
  * `subrun-handoff` call (sub-runs reference, *The hand-off verb*).
  */
 function startYours(node, state) {
-  return `start: yours — run node ${quoted(ENGINE)} subrun-handoff --state=${quoted(path.resolve(state))} --node=${node}`;
+  return `start: yours — run node ${shellPath(ENGINE)} subrun-handoff --state=${shellPath(path.resolve(state))} --node=${node}`;
 }
 
 /** The writing-state section holding a refused write's recovery. */
@@ -521,7 +522,7 @@ const WRITE_REFUSED_FILE = fileURLToPath(new URL('../../references/writing-state
  */
 function startRefused(errors) {
   const [error] = errors;
-  return [`start: refused — ${error.code}: ${error.message}`, `rules: ${quoted(WRITE_REFUSED_FILE)} § When a write is refused${rowSuffix(WRITE_REFUSED_FILE, 'When a write is refused', error.code)}`];
+  return [`start: refused — ${error.code}: ${error.message}`, `rules: ${shellPath(WRITE_REFUSED_FILE)} § When a write is refused${rowSuffix(WRITE_REFUSED_FILE, 'When a write is refused', error.code)}`];
 }
 
 /** The terminal task statuses, after which nothing starts. */
@@ -943,15 +944,10 @@ function foldedQuestion({ state, node, doc, runDir, host, warnings }) {
   return { text: askText(callOf(picker)), answers: answerLines(picker, { gate: node, noteCall, detailsAsk: true }) };
 }
 
-/** A path as a shell reads it: bare, or in single quotes when it holds whitespace. */
-function quoted(file) {
-  return /\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file;
-}
-
-/** A `<path> § <heading>` pointer with its path quoted as `quoted` does. */
+/** A `<path> § <heading>` pointer with its path as `shellPath` prints it. */
 function quotedPointer(rules) {
   const at = rules.lastIndexOf(' § ');
-  return at < 0 ? rules : `${quoted(rules.slice(0, at))}${rules.slice(at)}`;
+  return at < 0 ? rules : `${shellPath(rules.slice(0, at))}${rules.slice(at)}`;
 }
 
 function refuse(code, message) {
@@ -1104,7 +1100,10 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   if (Number.isInteger(brief.budget)) lines.push(`budget: ${brief.budget} attempt${brief.budget === 1 ? '' : 's'} — a prose rule; nothing enforces it`);
 
   const later = [];
-  if ([...context.byId.values()].some(each => rerunsOf(each).includes(node))) (revisedNow(context.doc, node) ? keys : later).push('named by a revise');
+  // A change to the step's question set is worked on as a revise's note is.
+  const named = [...context.byId.values()].some(each => rerunsOf(each).includes(node));
+  if ((named && revisedNow(context.doc, node)) || setChangeOf(context.doc, node) !== null) keys.push('named by a revise');
+  else if (named) later.push('named by a revise');
   lines.push(...askedLines(node, context.doc));
   if (Number.isInteger(brief.budget)) (attempt >= brief.budget ? keys : later).push('has a budget');
   lines.push(...convention(keys));
@@ -1211,7 +1210,7 @@ function closeOutLine(node, { doc, runDir }) {
   if (!dispatched && !classing) return null;
   if (atClose({ doc, runDir }).owed.at(-1)?.id !== node) return null;
   const held = 'gate-brief --node=held-approval first';
-  const rules = heading => `rules: ${quoted(GATES_FILE)} § ${heading}`;
+  const rules = heading => `rules: ${shellPath(GATES_FILE)} § ${heading}`;
   if (!dispatched) return `close-out: ${held}, before recording this step's outcome — ${rules('The closing checkpoint held-approval')}`;
   const publish = 'write the closing patch, then publish through the outbox verb in the same turn, before run-complete';
   return `close-out: ${classing ? `${held}, then ${publish}` : publish} — ${rules('Ending a dispatched run')}`;
@@ -1283,7 +1282,7 @@ function explainerLines(node, context, explainer) {
     explainerLine(explainer),
     `explainer writer: ${writer.text} — the call that writes the page, as the \`${EXPLAINER_ROW}\` row says; its prompt carries the step's run-context and this check script as check_script${wait}`,
     ...writer.stop,
-    `- check_script: ${CHECK_EXPLAINER}`,
+    `- check_script: ${slashPath(CHECK_EXPLAINER)}`,
     ...answersLines(node, context),
   ];
 }
@@ -1422,7 +1421,7 @@ function agyType(agent) {
 
 /** The first line of every agent prompt on the Antigravity CLI, quoted: this tree's plugin root. */
 function agyRootLine() {
-  return `"Maister plugin root: ${pluginRoot()}"`;
+  return `"Maister plugin root: ${slashPath(pluginRoot())}"`;
 }
 
 /**
@@ -1735,8 +1734,8 @@ const QUESTION_READER = 'question-reader';
  * so the line says how a set is paged; the Antigravity CLI's takes any number.
  */
 function askWithLine(state, runDir, node, host) {
-  const patch = quoted(path.join(runDir, '.state-patch.json'));
-  const call = `node ${quoted(ENGINE)} gate-brief --state=${quoted(state)} --node=${node} --ask --patch-file=${patch}`;
+  const patch = shellPath(path.join(runDir, '.state-patch.json'));
+  const call = `node ${shellPath(ENGINE)} gate-brief --state=${shellPath(state)} --node=${node} --ask --patch-file=${patch}`;
   if (host === 'codex') {
     return `ask with: write each question set to ${patch} as the in-node questions reference shapes it — at most three questions a page, a multi-select alone on its page with at most three of its options — then run ${call} once a page and pass the request_user_input call it prints whole, as printed — never compose the call yourself`;
   }
@@ -1802,14 +1801,17 @@ function revisedNow(doc, node) {
 /**
  * What the person asked this step to change, one `asked:` line per line of
  * their note, and the `replies:` line saying how each is answered; none unless
- * the change being worked on names this step.
+ * a change being worked on names this step. A checkpoint's lines come before
+ * those of a change to the step's question set.
  */
 function askedLines(node, doc) {
-  const change = changeAskedOf(doc, node);
-  if (change === null) return [];
+  const changes = changesAskedOf(doc, node);
+  if (changes.length === 0) return [];
+  const lines = numberedLines(changes);
+  const when = setChangeOf(doc, node) === null ? 'on the closing write' : 'before you ask again, or on the closing write when you do not';
   return [
-    ...change.lines.map((line, index) => `asked: ${index + 1}. ${line}`),
-    `replies: record node_summaries.${node}.${REPLIES} on the closing write, one entry for ${change.lines.length === 1 ? 'the line' : `each of the ${change.lines.length} lines`} above: `
+    ...lines.map(({ number, text }) => `asked: ${number}. ${text}`),
+    `replies: record node_summaries.${node}.${REPLIES} ${when}, one entry for ${lines.length === 1 ? 'the line' : `each of the ${lines.length} lines`} above: `
       + `{"line": 1, "result": "done"}; result is ${CHANGE_RESULTS.join(', ')}, the last two with a "reason" of at most ${CHANGE_REASON_MAX} characters; `
       + 'a line another step must do is not_done with that reason',
     ...settledLines(node, doc),
@@ -1819,6 +1821,8 @@ function askedLines(node, doc) {
 /**
  * The record of a choice the person's note settles, ready to send, for each
  * choice still open: whole for the first, then what differs for each other.
+ * With two changes there is one whole record for each, naming its lines, since
+ * an answer is held to the change whose note gives it.
  */
 function settledLines(node, doc) {
   const [first, ...others] = choicesToSettle(doc, node);
@@ -1826,9 +1830,25 @@ function settledLines(node, doc) {
   return [
     `settled in the note: only when a line above names the answer to an open choice, add its record to node_summaries.${node}.decisions on the closing write, `
       + `${ANSWER_BLANK} replaced by the note's own words for it and the rest as printed; for a choice the note does not answer send none, and it stays open`,
-    `record: ${JSON.stringify(noteRecord(doc, node, first))}`,
+    ...recordLines(node, doc, first),
     ...others.map(({ choice, question }) => `or with: ${JSON.stringify({ question_id: choice, question })}`),
   ];
+}
+
+function recordLines(node, doc, choice) {
+  const changes = changesAskedOf(doc, node);
+  const lines = numberedLines(changes);
+  const proving = changes.filter(mayAnswer);
+  return proving.map(change => {
+    const own = lines.filter(each => each.change === change).map(each => each.number);
+    const whose = proving.length === 1 ? '' : own.length === 1 ? ` for line ${own[0]}` : ` for lines ${own[0]} to ${own.at(-1)}`;
+    return `record${whose}: ${JSON.stringify(noteRecord(doc, node, choice, change))}`;
+  });
+}
+
+/** What the write that records a change to `node`'s question set prints of it: the brief's own lines, read from the state it left. */
+export function changeLines({ state, node }) {
+  return askedLines(node, parse(fs.readFileSync(state, 'utf8')));
 }
 
 function effectOf(option) {
@@ -1848,7 +1868,7 @@ function seeLines(section) {
   const shared = [];
   for (const row of guideRows(fs.readFileSync(section.companion, 'utf8'))) {
     if (row.level !== 2) continue;
-    const match = /^##\s+([^`].*?)\s*$/.exec(row.text);
+    const match = /^##\s+([^`\s](?:.*\S)?)\s*$/.exec(row.text);
     if (match) shared.push(match[1]);
   }
   return shared.filter(heading => section.text.includes(`*${heading}*`)).map(heading => `see: ${section.companion} § ${heading}`);

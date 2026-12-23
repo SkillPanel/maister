@@ -132,7 +132,7 @@ If discovered standards conflict:
    - **Reshaping code without changing what it does**: run the tests that guard it before and after. When none does, first write one that passes on the old code.
    - **"No tests:" in the plan**: do the check it names, once there is something to check, and report its result.
 2. **Look before you add.** When an existing test would fail if this broke, extend it or leave it as it is, and name it.
-3. **Change the plan's cases only in the open.** Write no test beyond them, except for a behaviour the plan did not see or a fault none of its cases shows; the report's **Added** line names it. Leave a case out only with one of the answers the report's **Cases** lists. A value the plan names is part of its case: when it repeats another, say so there. A line that opens "Already guarded:" or "No case:" is no case and needs no test and no answer; when its reason proves wrong, add the case. "Not written" is only for a case no test can reach: do another check and give its result. "No time" or "too complex" is no reason, and a check with no result is no answer: the group comes back for it.
+3. **Change the plan's cases only in the open.** Write no test beyond them, except for a behaviour the plan did not see or a fault none of its cases shows; the report's **Added** line names it. Leave a case out only with one of the answers the report's **Cases** lists. A value the plan names is part of its case: when it repeats another, say so there. A line that opens "Already guarded:" or "No case:" is no case and needs no test and no answer; when its reason proves wrong, add the case. "Not written" is only for a case no test can reach: say what you tried, do another check and give its result. "No time", "too complex" or "cannot be produced" with nothing tried is no reason, and a check with no result is no answer: the group comes back for it.
 4. **When the plan names no cases**, follow its test step as written and choose them yourself: what changed, what could break, and the expected result from the specification, never from the code.
 
 A closing test group writes no code, so its tests may pass at once; one that fails has found a fault.
@@ -214,7 +214,7 @@ loop reads your report only from that file, so a report you only hand back is lo
 - [case]: covered by [existing test], which would fail if this broke
 - [case]: repeats [another case of the plan, with its group]
 - [case]: ruled out by [the project's testing rule, with its file]
-- [case]: not written: [why no test can reach it]; checked by [check]: [result]
+- [case]: not written: [why no test can reach it, and what you tried]; checked by [check]: [result]
 - Added: [the behaviour the plan did not see, or the fault none of its cases shows], [test]
 - No tests planned: [the check the plan names]: [its result]
 

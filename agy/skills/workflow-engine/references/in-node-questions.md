@@ -720,7 +720,9 @@ current one, its round equal to the rounds answered in this attempt — it:
    applied when that round was; it is never applied again.
 2. Applies the note to its own artifacts as the *named by a revise* row of the node conventions
    says, keeping every answer the note does not touch. The node's **Re-run.** part says how its
-   artifacts are revised from a note.
+   artifacts are revised from a note. Record the reply to each line of the note
+   (`references/node-summaries.md` § *Replies to a change*) before step 3: the follow-up shows them,
+   else the next checkpoint.
 3. Then either sends one follow-up set with the questions still open, the ones the change
    reopened and the ones it added, or records that nothing is left. A question the change
    reopened is listed under `reopened` in the patch file; one never answered in this attempt

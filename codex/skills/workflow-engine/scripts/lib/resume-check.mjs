@@ -65,6 +65,7 @@ import { TIMESTAMP, dashboardUrl, documentsOfRun, heldPicksFault, htmlOutput, le
 import { drawRunPages } from './pages.mjs';
 import { stamp } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
+import { shellPath } from '../../../../lib/shell-path.mjs';
 import { isSetAside, runFolders } from '../../../../lib/run-dirs.mjs';
 import { forgetConventionsShown, markSectionShown, publishPointer, sectionShown, sessionFolder } from './display-files.mjs';
 import { openRevision, unfoldedAnswer } from './revise.mjs';
@@ -86,11 +87,6 @@ export const RUN_ENDED = new Set(['completed', 'failed', 'stopped']);
 export const DRIVEN_SECTION_CALL = "reference --at='references/gates.md § Driver-suspended mode — the write order' "
   + "--at='references/gates.md § Driver-suspended mode — resume'";
 
-/** A path as a shell reads it: bare, or in single quotes when it holds whitespace. */
-function quoted(file) {
-  return /\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file;
-}
-
 /** The section a resume of a waiting gate reads, as `reference --at` takes it. */
 export const RESUME_SECTION = 'references/gates.md § Driver-suspended mode — resume';
 
@@ -108,7 +104,7 @@ export function markResumeSectionShown({ root = sessionFolder() } = {}) {
 /** The line that stands in for the resuming section once this session was printed it whole. */
 export function resumeSectionPointer() {
   return 'resuming section: printed whole by an earlier resume-check of this session; follow it as printed there, '
-    + `or when it is no longer in this context print it with node ${quoted(ENGINE)} reference --at='references/gates.md § Driver-suspended mode — resume'`;
+    + `or when it is no longer in this context print it with node ${shellPath(ENGINE)} reference --at='references/gates.md § Driver-suspended mode — resume'`;
 }
 
 /**
@@ -121,7 +117,7 @@ function stepOf({ doc, dir, state, gate, revision }) {
   const task = isPlainObject(doc.task) ? doc.task : {};
   if (RUN_ENDED.has(task.status)) return { ...none, section_call: null };
   if (gate) return { ...none, section_call: null };
-  const section_call = isTerminalDriver(doc) ? null : `node ${quoted(ENGINE)} ${DRIVEN_SECTION_CALL}`;
+  const section_call = isTerminalDriver(doc) ? null : `node ${shellPath(ENGINE)} ${DRIVEN_SECTION_CALL}`;
   if (revision && revision.applied === false) return { ...none, section_call };
   const workflow = isPlainObject(doc.workflow) ? doc.workflow : {};
   const recorded = isPlainObject(workflow.nodes) ? workflow.nodes : {};
@@ -137,7 +133,7 @@ function stepOf({ doc, dir, state, gate, revision }) {
   return {
     step: id,
     step_title: titleOf(reread(doc, workflow, dir).display.titles, id),
-    step_call: `node ${quoted(ENGINE)} ${verb} --state=${quoted(path.resolve(state))} --node=${id}`,
+    step_call: `node ${shellPath(ENGINE)} ${verb} --state=${shellPath(path.resolve(state))} --node=${id}`,
     section_call,
   };
 }

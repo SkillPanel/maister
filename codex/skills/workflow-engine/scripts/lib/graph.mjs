@@ -920,7 +920,7 @@ function hasProseSection(file, name) {
 }
 
 /** An opening or closing code fence: three or more backticks or tildes. */
-const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const FENCE = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
 
 /**
  * A heading line: one to six `#`, then a space or the end of the line, as

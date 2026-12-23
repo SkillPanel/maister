@@ -461,7 +461,7 @@ const QUESTION_HEADER = 'Question';
  * questions in place of a gate's options. `title` names the asking node; the
  * ask and the headline are generated from it where the node gave none.
  */
-export function questionCheckpoint({ set, node, title, header, progress, run }) {
+export function questionCheckpoint({ set, node, title, header, progress, run, asked = {} }) {
   const count = set.questions.length;
   const lowered = title.charAt(0).toLowerCase() + title.slice(1);
   return {
@@ -480,6 +480,7 @@ export function questionCheckpoint({ set, node, title, header, progress, run }) 
       ...question,
       options: question.options.map(({ person_act: _act, ...option }) => option),
     })),
+    ...asked,
     run,
     truncated: false,
   };
@@ -685,7 +686,8 @@ function requestOptions(question) {
  * Each question the request carries is one flow-safe line (`flowLine`); the
  * checkpoint keeps the node's own text. `rework` (`REQUEST_REWORK`), when the
  * caller passes one, offers one change to the whole set and follows `round`;
- * a gate request never carries it.
+ * a gate request never carries it. After a change to the set, the request
+ * carries what was asked, `asked` and `asked_more`, as its checkpoint does.
  */
 export function questionRequest(checkpoint, round = 1, rework = null) {
   const [first] = checkpoint.questions;
@@ -711,6 +713,7 @@ export function questionRequest(checkpoint, round = 1, rework = null) {
     })),
     round,
     ...(rework ? { rework } : {}),
+    ...(checkpoint.asked?.length ? { asked: checkpoint.asked, ...(checkpoint.asked_more ? { asked_more: checkpoint.asked_more } : {}) } : {}),
   };
 }
 

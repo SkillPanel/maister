@@ -188,26 +188,26 @@ Without waiting for its siblings:
 - **The planned cases.** The report answers for each case step N.1 names, in one of these ways:
   - written, with its test;
   - covered by an existing test it names, which would fail if this broke;
-  - a repeat of another case of the plan, which it names;
+  - a repeat of another case, which it names;
   - ruled out by a testing rule of the project, which it names;
-  - "not written: \<why no test can reach it\>; checked by \<check\>: \<result\>". A reason such as
-    "no time" or "too complex" does not count, nor does a check with no result. A check that
-    shows the case does not hold is a failure (§ *When a group fails*).
+  - "not written: \<why no test can reach it, and what was tried\>; checked by \<check\>:
+    \<result\>". A reason such as "no time", "too complex", or "cannot be produced" with nothing
+    tried does not count, nor does a check with no result. A check that shows the case does not
+    hold is a failure (§ *When a group fails*).
 
-  A line that opens "Already guarded:" or "No case:" is the planner's note, not a case: it needs no
-  answer.
+  A line that opens "Already guarded:" or "No case:" is the planner's note and needs no answer.
 
   Then:
   - **Every case has an answer that counts**: accept the group. For each "not written", first add
     `- Not tested: <case>: <why>; checked by <check>: <result>` under step N.1, a plain bullet
-    after its cases, unless it is there already.
+    after its cases, unless already there.
   - **A case has none, for the first time**: send the group back once, at once and without asking,
     on the same model. Its prompt names the case and carries the answers already given, since
     recording the send clears the old report. Add the line `Group <N> sent back for: <case>` to
     the work log: it says the one send-back is used.
   - **The second report still leaves it open**: it is a `<node>-tests-<N>` question of this wave's
     decision — "Group \<name\> left this untested: \<the case, and why, from the report\>.
-    What now?" — "Write the missing tests" (recommended; runs the group again for them), "Accept
+    What now?" — "Write the missing tests" (recommended; runs the group again), "Accept
     without them", "Stop". Its `default` is `accept`: a run nobody can ask goes on with the case
     marked as not tested, and never loops.
 

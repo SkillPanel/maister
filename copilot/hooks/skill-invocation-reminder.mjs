@@ -26,14 +26,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { shellPath, slashPath } from '../lib/shell-path.mjs';
+
 const HOOK_SHAPE = 'copilot';
 
 const PLUGIN_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-/** A path as a shell takes it whole: single-quoted when it holds a space, as the engine's briefs print one. */
-const quoted = file => (/\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file);
 
 /** The plugin-root paragraph: the whole text's last, and all a subagent on the Antigravity CLI gets. */
-const PLUGIN_ROOT_RULE = `⚠️ MAISTER PLUGIN ROOT: The maister plugin is installed at ${PLUGIN_ROOT}. Every plugin-root variable and every \`<plugin root>\` a maister skill, command or agent names is that directory: run each of its scripts as \`node ${PLUGIN_ROOT}/…\`, an absolute path, from the project root. Print one of its Markdown files, or a section of one, with \`node ${quoted(`${PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs`)} reference --at='<file> § <section>'\`, never the read tool: the plugin sits outside the project, and a host may stop the run to ask before that read. Never \`cd\` into the plugin or a task directory to shorten a path: a relative path is resolved from the project root, and a host may stop the run to ask for access to it.`;
+const PLUGIN_ROOT_RULE = `⚠️ MAISTER PLUGIN ROOT: The maister plugin is installed at ${slashPath(PLUGIN_ROOT)}. Every plugin-root variable and every \`<plugin root>\` a maister skill, command or agent names is that directory: run each of its scripts as \`node ${shellPath(`${PLUGIN_ROOT}/…`)}\`, an absolute path, from the project root. Print one of its Markdown files, or a section of one, with \`node ${shellPath(`${PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs`)} reference --at='<file> § <section>'\`, never the read tool: the plugin sits outside the project, and a host may stop the run to ask before that read. Never \`cd\` into the plugin or a task directory to shorten a path: a relative path is resolved from the project root, and a host may stop the run to ask for access to it.`;
 
 const CONTEXT = [
   "⚠️ MAISTER PLUGIN RULE: When any /maister:* command appears in the user's prompt, you MUST invoke it via the skill tool as your FIRST action. No exceptions. Do not analyze the task first, do not decide it's 'straightforward', do not substitute your own approach. The user chose this workflow intentionally. Complexity assessment is the workflow's job, not yours.",

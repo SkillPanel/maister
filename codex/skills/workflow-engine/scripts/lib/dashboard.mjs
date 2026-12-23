@@ -992,7 +992,7 @@ export function deriveProgress(planText, logText, options = {}) {
 
 /** A work-log heading's stamp: what stands between `## ` and the first ` - `; null when there is none. */
 export function stampOf(heading) {
-  const found = /^##\s+(.+?)\s+-\s/.exec(String(heading));
+  const found = /^##\s+(\S(?:.*?\S)??)\s+-\s/.exec(String(heading));
   return found ? found[1].trim() : null;
 }
 

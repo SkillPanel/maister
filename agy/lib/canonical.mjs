@@ -64,7 +64,7 @@ export class Refusal extends Error {
 
 /** Scalars that YAML would read as something other than a string. */
 const RESERVED = /^(?:true|false|yes|no|on|off|null|~)$/i;
-const NUMBERISH = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
+const NUMBERISH = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/;
 
 /**
  * What may appear between flow punctuation without quotes. Note what it

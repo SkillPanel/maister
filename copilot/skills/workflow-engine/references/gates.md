@@ -802,7 +802,8 @@ the same way, with three differences, because the node asked from inside its wor
    answer file holds it. The writer reads the questions from the node's request
    file and records one `by: operator` decision per question answered, plus one marked
    `rework: true` for a change, dropping a stray `grants` an older driver sent. Compose none
-   of it. Then continue the node from what it wrote to disk before it asked.
+   of it. For a change the write prints its `asked:` lines and how to reply. Then continue the node
+   from what it wrote to disk before it asked.
 
 A refusal at step 3 is `state-question-answer-invalid` or `state-rework-not-offered` (`references/writing-state.md` § *When a write is refused*).
 
@@ -1025,7 +1026,7 @@ as the arguments, whole and unchanged, as at the gate. Its one property, `note`,
 any of them, none recommended; the note is the chosen values, a line each, then any text typed
 through Other, its lines kept. With fewer than two suggestions the property is text, and the reply is the note —
 a reply of "yes" sends the one suggestion the question names.
-**A note is read line by line.** Each line is one point, numbered in the order sent; empty lines are
+**A note is read line by line.** So is a change to a whole question set. Each line is one point, numbered in the order sent; empty lines are
 dropped. Keep the person's lines as they typed them, one `\n` between two in the JSON, and never merge
 or reword them. The `reruns` step alone replies to each
 (`references/node-summaries.md` § *Replies to a change*), and the next checkpoint and its request

@@ -1470,6 +1470,40 @@
           "required": true,
           "type": "string"
         },
+        "asked": {
+          "items": {
+            "keys": {
+              "line": {
+                "required": true,
+                "type": "integer"
+              },
+              "reason": {
+                "required": false,
+                "type": "string"
+              },
+              "result": {
+                "required": false,
+                "type": "string",
+                "values": [
+                  "done",
+                  "partly",
+                  "not_done"
+                ]
+              },
+              "text": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": false,
+          "type": "array"
+        },
+        "asked_more": {
+          "required": false,
+          "type": "integer"
+        },
         "header": {
           "required": true,
           "type": "string"
@@ -3568,7 +3602,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.13",
+  "interface_version": "2.14",
   "mcp": {
     "servers": [],
     "tools": [
@@ -5598,6 +5632,10 @@
         "change_replies": {
           "items": {
             "keys": {
+              "attempt": {
+                "required": false,
+                "type": "integer"
+              },
               "gate": {
                 "required": false,
                 "type": "string"
@@ -5620,6 +5658,10 @@
                 ]
               },
               "revision": {
+                "required": false,
+                "type": "integer"
+              },
+              "round": {
                 "required": false,
                 "type": "integer"
               }

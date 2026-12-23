@@ -245,9 +245,10 @@ export const CHANGE_RESULTS = ['done', 'partly', 'not_done'];
 export const CHANGE_REASON_MAX = 300;
 
 /**
- * The replies of the step a change sends back, on its own summary: one per line
- * of the note, numbered from 1, with a reason for anything but `done`. `gate`
- * and `revision` say which change is answered; the writer sets them.
+ * The replies of the step a change names, on its own summary: one per line of
+ * the note, numbered from 1, with a reason for anything but `done`. `gate` and
+ * `revision` say which checkpoint's change is answered, `round` and `attempt`
+ * which change to the step's question set; the writer sets them.
  */
 export const SUMMARY_CHANGE_KEYS = {
   change_replies: {
@@ -261,14 +262,16 @@ export const SUMMARY_CHANGE_KEYS = {
         reason: optionalText,
         gate: optionalText,
         revision: { type: 'integer', required: false },
+        round: { type: 'integer', required: false },
+        attempt: { type: 'integer', required: false },
       },
     },
   },
 };
 
 /**
- * What the person asked for when they last sent the run back, in the order
- * they wrote it, each line with the step's reply. A line with no `result` is
+ * What the person last asked to change, at a checkpoint or in a whole question
+ * set, in the order they wrote it, each line with the step's reply. A line with no `result` is
  * one the step did not speak to. `asked_more` counts the lines past the limit.
  */
 const asked = {
@@ -540,6 +543,7 @@ export const CHECKPOINT_KEYS = {
   [CHECKPOINT_KIND.question]: {
     ...COMMON,
     questions: { type: 'array', required: true },
+    ...asked,
   },
 };
 

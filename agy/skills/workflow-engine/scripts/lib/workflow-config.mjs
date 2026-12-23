@@ -364,7 +364,7 @@ export function continuedByDefault(config) {
  */
 export function defaultContinueLine(title) {
   const text = typeof title === 'string' ? title.trim() : '';
-  const match = /^approve\s+(.+)$/i.exec(text);
+  const match = /^approve\s+(\S.*)$/i.exec(text);
   if (match) return `${match[1][0].toUpperCase()}${match[1].slice(1)} approved: it ended clean`;
   return `"${text}" continued: it ended clean`;
 }
@@ -377,7 +377,7 @@ export function defaultContinueLine(title) {
  */
 export function configContinueLine(title) {
   const text = typeof title === 'string' ? title.trim() : '';
-  const match = /^approve\s+(.+)$/i.exec(text);
+  const match = /^approve\s+(\S.*)$/i.exec(text);
   if (match) return `${match[1][0].toUpperCase()}${match[1].slice(1)} approved by the project's config`;
   return `"${text}" continued by the project's config`;
 }

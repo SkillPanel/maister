@@ -273,7 +273,7 @@ budget of two automatic re-checks, when to stop and hand a decision back, and th
   pass as `fix-findings`, a risky one included. The re-check is the narrow one that follows any
   fix pass — `review-brief --recheck --fixed-issues` with the issues the change fixed, then
   `findings-merge` — and it spends the same budget; a change opens no extra cycle and no full
-  re-review.
+  re-review. The report says, for each line of the note, what was done or why not.
 - **As each fix lands**, record it: `verification_context.fixes_applied` gains `{finding, change}`
   (the list replaces what it lands on, so send it whole), and with `work_log: true` one line in
   the work log. Clear `skip_test_suite` when a fix changed code.

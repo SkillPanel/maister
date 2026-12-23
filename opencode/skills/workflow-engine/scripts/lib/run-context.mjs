@@ -60,6 +60,7 @@ import { changesCodeOf, pluginRoot } from './graph.mjs';
 import { HELD_APPROVAL } from './question-triage.mjs';
 // The host this tree is built for; the Copilot build switches the constant.
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
+import { shellPath, slashPath } from '../../../../lib/shell-path.mjs';
 
 /**
  * The two plugin files the block names, built from this module's own location
@@ -118,10 +119,10 @@ const ENGINE_SCRIPT = fileURLToPath(new URL('../workflow.mjs', import.meta.url))
  */
 function scratchLine(state, own) {
   if (own) {
-    return `scratch: make any throwaway file in the directory node ${quoted(ENGINE_SCRIPT)} scratch-dir --for=<what it holds> --state=${quoted(path.resolve(state))} makes and prints, inside the run and ignored by git; `
+    return `scratch: make any throwaway file in the directory node ${shellPath(ENGINE_SCRIPT)} scratch-dir --for=<what it holds> --state=${shellPath(path.resolve(state))} makes and prints, inside the run and ignored by git; `
       + 'name every path absolute and never cd; your instructions carry the rest of the rule';
   }
-  return `scratch: make any throwaway file — a helper script, a copy, a probe, a benchmark — in the directory node ${quoted(ENGINE_SCRIPT)} scratch-dir --for=<what it holds> --state=${quoted(path.resolve(state))} makes and prints, inside the run and ignored by git, and leave it there; `
+  return `scratch: make any throwaway file — a helper script, a copy, a probe, a benchmark — in the directory node ${shellPath(ENGINE_SCRIPT)} scratch-dir --for=<what it holds> --state=${shellPath(path.resolve(state))} makes and prints, inside the run and ignored by git, and leave it there; `
     + 'never the system temp directory or a literal /tmp path, which sit outside the project and can stop the run for a permission prompt — no cleanup step, no rm -rf. '
     + 'Name every path absolute and never cd, into it or into the task directory: a relative path is resolved from the project root, and a host may stop the run to ask for access to it; '
     + 'name any file you make for what it holds, never with a name that starts with report, summary, findings or analysis and ends in .md, which Claude Code refuses when a subagent writes it';
@@ -145,11 +146,6 @@ function helpersAreOwn(doc, runDir, sources, declared, node) {
     const name = helper.startsWith('maister:') ? helper.slice('maister:'.length) : helper;
     return /^[A-Za-z0-9_-]+$/.test(name) && fs.existsSync(path.join(pluginRoot(), 'agents', `${name}.md`));
   });
-}
-
-/** A path as a shell reads it: bare, or in single quotes when it holds whitespace. */
-function quoted(file) {
-  return /\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file;
 }
 
 const CONTRACT = 'summary contract: open every markdown artifact you write with ## TL;DR (at most 5 lines; The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out.), '
@@ -223,7 +219,7 @@ export function runContext({ state, node }) {
   const text = [
     '## Run context',
     '',
-    `task_path: ${taskPathOf(doc, runDir, root)}`,
+    `task_path: ${slashPath(taskPathOf(doc, runDir, root))}`,
     `html: ${html}`,
     ...(explainer === null ? [] : [explainerLine(explainer)]),
     ...(docs.length ? ['docs (read-only):', ...docs.map(file => `- ${file}`)] : ['docs: none']),

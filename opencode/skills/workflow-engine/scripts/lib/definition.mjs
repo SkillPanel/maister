@@ -45,14 +45,19 @@ export function isNewerVersion(version) {
 }
 
 /**
- * A mapping entry. The key is lazy and forbids `:` and `#`, so a value that
- * carries a colon — every `skill:` and `workflow:` target does — is not split
- * at the wrong place.
+ * A mapping entry. The key forbids `:` and `#`, so a value that carries a
+ * colon — every `skill:` and `workflow:` target does — is not split at the
+ * wrong place.
+ *
+ * A bare key ends on a character that is not blank, and a value starts on one,
+ * here and in the patterns below: a run of blanks then belongs to one part
+ * only. Were it free to belong to either, one line of a few thousand blanks
+ * would hold the reader for minutes.
  */
-const ENTRY = /^("(?:[^"\\]|\\.)*"|'(?:[^'])*'|[^:#]+?)\s*:(?:\s+(.*))?$/;
+const ENTRY = /^("(?:[^"\\]|\\.)*"|'[^']*'|[^:#]*[^:#\s])\s*:(?:\s+(\S.*)?)?$/;
 
 /** A block sequence entry, in both its inline and its nested-block forms. */
-const SEQUENCE_ENTRY = /^-(?:\s+(.*))?$/;
+const SEQUENCE_ENTRY = /^-(?:\s+(\S.*)?)?$/;
 
 /**
  * The two forms of a mapping key at the start of a sequence entry's own text.
@@ -67,7 +72,7 @@ const SEQUENCE_ENTRY = /^-(?:\s+(.*))?$/;
  * separator.
  */
 const QUOTED_KEY = /^("(?:[^"\\]|\\.)*"|'(?:[^'])*')\s*:(?:\s|$)/;
-const BARE_KEY = /^[^:#"'\s][^:#]*?\s*:(?:\s|$)/;
+const BARE_KEY = /^[^:#"'\s][^:#]*:(?:\s|$)/;
 
 /**
  * Whether a sequence entry's text opens a block mapping on the dash, rather

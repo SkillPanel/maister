@@ -19,7 +19,7 @@ node_summaries:
     fixes_applied: []    # [{finding, change, requirement?}] — what the phase fixed without asking; requirement: the id(s) of the specification requirement the fix changed
     risks: []            # [{risk, tag, change?, step?, option?, note?}] — tag: open | tradeoff | followup | stop | resolved | later (with step); option and note on an open one
     stories: []          # one-line strings — what the node drafted for the person to confirm; a gate lists each
-    change_replies: []   # [{line, result, reason?}] — only on the step a change sends back (§ Replies to a change)
+    change_replies: []   # [{line, result, reason?}] — only on the step a change names (§ Replies to a change)
     artifacts: []        # [{path, label, html}] — paths relative to task root; html is the page the engine
                          #   draws (references/writing-state.md § A missing page), null when absent
 ```
@@ -98,13 +98,13 @@ resolved}`; an older string entry is prefixed `resolved:` instead), and the dash
 
 ## Replies to a change
 
-The brief of the step a person's change sends back prints each line of their note as `asked: <n>.
-<text>`. That step alone records a reply for **every** line on its closing write, `change_replies`:
+A person asks for a change at a checkpoint, which sends a step back, or of a step's whole question
+set. That step's brief prints each line of the note as `asked: <n>. <text>`. It alone replies to
+**every** line in `change_replies`, on its closing write, or for a set before it asks again:
 `result` is `done`, `partly` or `not_done`, the last two with a `reason` of at most 300 characters,
-in words the person reads at the next checkpoint. A line another step must do is `not_done` with
-that reason, never left out. Reply from what changed, not from what was intended. The writer warns
-and never refuses: a line with no reply reads as not said, and a reply that names no line, repeats
-one or has another `result` is left out. It adds `gate` and `revision`, the change answered.
+in words the person reads. A line another step must do is `not_done` with that reason, never left
+out. Reply from what changed, not from what was intended. The writer warns and never refuses: a line
+with no reply reads as not said, and a reply it cannot place is left out.
 
 ## Lifting the summary block of an artifact
 
