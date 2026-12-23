@@ -116,6 +116,77 @@ test('resume-check: a missing state file is unreadable, not 2.x', t => {
   assert.equal(result.json.code, 'state-unreadable');
 });
 
+// A step id and a revise option go into the commands a resume prints, so a state
+// file holding one the engine never writes is not a run to resume.
+const FOREIGN = '$(id)';
+const heldRevise = option => 'node_summaries:\n  held-approval:\n    decisions:\n'
+  + `      - {option: "${option}", answered_by: "cockpit:ana", at: "2026-01-05T09:40:00Z"}\n`;
+const frozen = t => {
+  const run = scratch(t);
+  freeze(run);
+  return run;
+};
+
+/** A run frozen from the review loop, its gate not yet reached: the entry holds what each revise goes back to. */
+const looped = t => {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  return run;
+};
+
+test('resume-check: a name no engine wrote is refused by its place, never repeated, and nothing is written', async t => {
+  for (const [name, make, change, place] of [
+    ['a step id', frozen, text => text.replaceAll('analysis', `analysis${FOREIGN}`), 'a step id under workflow.nodes'],
+    ['a waiting gate', frozen, text => text.replace(/^orchestrator:\n/m, `$&  gate_pending: {node: "approval${FOREIGN}"}\n`), 'the step id in orchestrator.gate_pending'],
+    ['a revise option', sentBack, text => text.replaceAll('send-back', `send-back${FOREIGN}`), 'an option id under workflow.nodes'],
+    ['a revise option no one has chosen yet', looped, text => text.replace(/reruns: \{/, `$&"redo${FOREIGN}": draft, `), 'an option id under workflow.nodes'],
+    ['the step a revise goes back to', looped, text => text.replace(/(reruns: \{[a-z-]+: )[a-z-]+/, `$1"draft${FOREIGN}"`), 'a step id under workflow.nodes'],
+    ['an option that sets a value', looped, text => text.replace(/( review-approval: \{.*)\}$/m, `$1, sets: {"go${FOREIGN}": {done: true}}}`), 'an option id under workflow.nodes'],
+    ['what a step waits on', frozen, text => text.replace(/needs: \[analysis\]/, `needs: ["analysis${FOREIGN}"]`), 'a step id under workflow.nodes'],
+    // The closing checkpoint offers one revise per key that holds a choice for approval.
+    ['a summary', frozen, text => `${text}node_summaries:\n  "analysis${FOREIGN}":\n    summary: "Done."\n`, 'a step id under node_summaries'],
+    ['a revise option of the closing checkpoint', frozen, text => text + heldRevise(`revise-${FOREIGN}`), 'the option of a revise under node_summaries'],
+    // The later one is applied first, and only then does a write name the earlier.
+    ['a revise option behind a later one', sentBack, text => `${text}  held-approval:\n    decisions:\n      - {option: "revise-${FOREIGN}", answered_by: "cockpit:ana", at: "2026-01-05T09:00:00Z"}\n`,
+      'the option of a revise under node_summaries'],
+  ]) {
+    await t.test(name, t => {
+      const run = make(t);
+      const text = change(fs.readFileSync(run.state, 'utf8'));
+      assert.ok(text.includes(FOREIGN), 'the case holds the name');
+      fs.writeFileSync(run.state, text);
+      const before = snapshot(run.root);
+      const result = resumeCheck(run);
+      assert.equal(result.code, 1, result.stdout);
+      assert.equal(result.json.code, 'state-unreadable');
+      assert.ok(result.json.message.includes(`: ${place} is not one the engine writes`), result.json.message);
+      assert.ok(!(result.stdout + result.stderr).includes(FOREIGN), 'the name is not repeated');
+      assert.deepEqual(snapshot(run.root), before);
+    });
+  }
+});
+
+test('resume-check: every key the writer takes resumes, a step\'s own id or not', t => {
+  const run = frozen(t);
+  write(run, { node_summaries: { My_Step: { summary: 'Noted.' }, 'phase.1': { summary: 'Noted.' } } });
+  assert.equal(resumeCheck(run).code, 0);
+});
+
+test('resume-check: an unrecorded answer that is no option id leaves the run resumable, and next asks for the id instead of repeating it', async t => {
+  for (const answer of ['Continue to the audit', "x'; id; '"]) {
+    await t.test(answer, t => {
+      const run = frozen(t);
+      fs.writeFileSync(run.state, `${fs.readFileSync(run.state, 'utf8').replace(/^( +approval: \{kind: gate, status: )pending/m, '$1completed')}`
+        + `node_summaries:\n  approval:\n    answer: {option: "${answer}", answered_by: "cockpit:ana", at: "2026-01-05T09:00:00Z", via: cockpit}\n`);
+      const { json } = resumeCheck(run);
+      assert.deepEqual(json.unfolded_answer, { gate: 'approval', option: answer });
+      assert.ok(json.next.startsWith('the answer at approval is not recorded: write node_summaries.approval flat through write-state — '
+        + '{"answer": "<the id of the option it names>", "answered_by": ..., "at": ..., "via": ...} from its answer block — before anything else'), json.next);
+      assert.ok(!json.next.includes(answer));
+    });
+  }
+});
+
 test('resume-check: no flag but --state and --no-open is taken', () => {
   assert.equal(verb(['resume-check', '--state=x', '--node=y']).code, 2);
 });

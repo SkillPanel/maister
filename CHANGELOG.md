@@ -22,6 +22,9 @@ in flight.
   checkpoint may carry `no_tests`, one sentence its request's question opens with, and the tests of
   an `update-branch` result may carry `search`. A driver that lists the values of `suite_run` adds
   this one. Keys and a value added only.
+- **A run whose state file holds a name Maister never writes is not resumed.** Step and option names go
+  into the commands a run prints, so a name put there by hand could run as a command of its own. The
+  message says where the name is, and nothing in the run's folder is changed.
 - **On Windows, the commands a run prints work in Git Bash and PowerShell.** Paths in them are now
   written with `/`, because Git Bash dropped every `\` from a path without a space and the command
   failed. On every system, the few printed commands that left a path with a space unquoted now quote it.
