@@ -47,7 +47,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { openRevision } from './revise.mjs';
 import { labelOf } from './display.mjs';
 import { reread } from './gate-brief.mjs';
-import { REPLIES, choicesToSettle, sameAnswer } from './change-replies.mjs';
+import { REPLIES, changesAskedOf, choicesToSettle, numberedLines, sameAnswer } from './change-replies.mjs';
 import { PROVENANCE_KEYS, decisionOf, noteInline, noteLines, riskOf, riskTagText, riskText } from './items.mjs';
 import { approvalKey, isOpenHeld, outstandingHeld } from './question-triage.mjs';
 // What each open product choice of the run stands at, from the one module that says.
@@ -137,7 +137,7 @@ function priorPhases({ state, background }) {
   const mirror = legacyMirrorWarning(doc);
   return {
     ok: true,
-    text: render(isPlainObject(nodes) ? nodes : {}, background, held, path.dirname(path.resolve(state)), choiceNotes(doc)) + revisionOf(doc, path.dirname(path.resolve(state))),
+    text: render(isPlainObject(nodes) ? nodes : {}, background, held, path.dirname(path.resolve(state)), choiceNotes(doc)) + revisionOf(doc, path.dirname(path.resolve(state))) + setChangesText(doc),
     errors: [],
     warnings: mirror === null ? [] : [mirror],
   };
@@ -173,6 +173,31 @@ function revisionOf(doc, runDir) {
     '',
     '',
   ].join('\n');
+}
+
+/**
+ * The note of each running step whose question set a person asked to change,
+ * under a heading of its own, for the delegates that step sends out. Its lines
+ * carry the numbers the step's brief gives them, after a checkpoint's.
+ */
+function setChangesText(doc) {
+  const nodes = isPlainObject(doc.workflow?.nodes) ? doc.workflow.nodes : {};
+  return Object.keys(nodes).filter(id => !['pending', 'completed', 'skipped'].includes(nodes[id]?.status ?? 'pending')).map(id => {
+    const all = numberedLines(changesAskedOf(doc, id));
+    const lines = all.filter(each => each.change.gate === undefined);
+    if (lines.length === 0) return '';
+    return [
+      `## Change requested — the question set of ${id}`,
+      '',
+      `The user answered the questions of \`${id}\` with a change to the whole set. The note is binding: apply it to the step's own output and keep what it does not touch.`,
+      '',
+      ...(all.length > 1 ? ['Note, one point per line:', ...lines.map(({ number, text }) => `${number}. ${text}`)] : [`Note: ${lines[0].text}`]),
+      '',
+      `Return what you did for each line; \`${id}\` records the replies (\`${REPLIES}\` on its summary).`,
+      '',
+      '',
+    ].join('\n');
+  }).join('');
 }
 
 /** The label the picker showed for `option` of `gate` in the run's definition, or null when the definition cannot be read. */

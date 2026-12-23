@@ -353,8 +353,8 @@ Where your host lets a subagent start subagents of its own, the run hands each o
 one subagent, the implementation runner and the verification runner, and your session makes one
 call per pass instead of several per step. You are asked exactly the same questions either way:
 
-- implementation: a group that failed again after moving up a tier, a group that skipped its test
-  step, or a wave past a model budget you set;
+- implementation: a group that failed again after moving up a tier, a planned test case a group
+  left out, or a wave past a model budget you set;
 - verification: a finding that needs your decision, a risky fix, or what to do once the automatic
   re-checks are spent.
 

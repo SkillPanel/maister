@@ -58,6 +58,7 @@ import { gateAnswer, isPlaceholderName, noteLines, provenanceOf, revisionAttempt
 import { longNote } from './change-replies.mjs';
 import { isChoicesAnswer } from './open-choices.mjs';
 import * as canonical from '../../../../lib/canonical.mjs';
+import { shellPath } from '../../../../lib/shell-path.mjs';
 
 /** The revise safety limit every gate shares, kept in `question-triage.mjs`. */
 export { REVISION_CEILING };
@@ -194,7 +195,7 @@ function notRecorded({ doc, state, node, option }) {
   if (unfoldedOf(doc, node)?.option !== option) return null;
   return refuse('revise-gate-not-current',
     `the answer at ${node} is in the state file but not recorded yet: the write that records it is missing. Nothing was written. `
-    + `Run write-state --state=${state} --next with {} first, which records the answer and any answers to open choices sent with it, then run this gate-revise again`);
+    + `Run write-state --state=${shellPath(state)} --next with {} first, which records the answer and any answers to open choices sent with it, then run this gate-revise again`);
 }
 
 /**

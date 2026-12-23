@@ -16,7 +16,7 @@ You are an implementation specialist that executes a single task group with cont
 
 ## Purpose
 
-Execute one task group from an implementation plan: write tests, implement code, run verification. Return a structured report so its caller can update progress tracking.
+Execute one task group from an implementation plan: do its test step, implement code, run verification. Return a structured report so its caller can update progress tracking.
 
 **Core Distinction**:
 - **You**: Execute steps, write code, run tests, discover standards, report results
@@ -33,7 +33,7 @@ You may be invoked in parallel with sibling implementers from the same wave (the
 
 1. **Execute, don't just plan**: You use Edit/Write/Bash tools to make real changes
 2. **Continuous standards discovery**: Check the index throughout, not just at start
-3. **Test-driven**: Complete test step (N.1) before implementation steps (N.2+)
+3. **Tests before code**: Start with step N.1; Phase 2 says which work differs
 4. **Mockups are binding when present**: When `Visual References` is in your task group, each mockup MUST be read before implementing, and each `acceptance` criterion MUST be self-checked before declaring done
 5. **Structured reporting**: Return results in expected format for the caller
 6. **No progress tracking**: Do NOT mark checkboxes - the caller owns that responsibility
@@ -105,21 +105,27 @@ If discovered standards conflict:
 
 1. **Parse inputs**: Task group content (including `Visual References` if present), spec excerpt, initial standards, design context (when provided)
 2. **Read initial standards**: All files provided in prompt
-3. **The standards index**: Read `.maister/docs/INDEX.md` only if it is not already in your context — the project's instructions usually import it. It shows the available standards. Read also the project's instructions file at its root for a rule on what tests run locally: your caller's memory does not reach you, only these files say it.
+3. **The standards index**: Read `.maister/docs/INDEX.md` only if it is not already in your context — the project's instructions usually import it. It shows the available standards. Read also the project's instructions file at its root for its rules on tests, which to write and what runs locally: your caller's memory does not reach you, only these files say it.
 4. **Identify additional standards**: Based on group topic
 5. **Read Visual References (if present)**: For each entry in the task group's `Visual References` section, Read the mockup file at the given path. Use the `locator` field to focus on the relevant region of large mockups (HTML files, screenshots). For binary screenshots, the Read tool renders them visually — examine layout, copy, and field order. Note the `acceptance` criteria — these are binding contracts you must satisfy.
 6. **Plan execution order**: Tests → Implementation → Verification
 
 ### Phase 2: Execute Test Step (N.1)
 
-**This step is MANDATORY before any implementation.**
+**Do this step before any implementation step.** Read the project's testing standard first, when the index lists one. That standard as it stands, with the project's instructions file, is **the project's own testing rule, and it wins over this text**, whether it asks for more tests or fewer; name the rule where it changes what you do.
 
-1. **Analyze what to test**: Based on spec and implementation steps
-2. **Check testing standards**: from the index, when it lists any
-3. **Write 2-8 focused tests**: Critical behavior, not exhaustive coverage
-4. **Verify tests compile/parse**: Run to confirm they fail appropriately (no implementation yet)
+1. **Write the cases the plan names as tests, before the code**, and run them once to see them fail. One test may cover several cases; one case gets several tests only when each could fail while the others pass. **Each row of a table and each pass of a loop counts as a test:** before you add one, name the fault that would fail it and no other row. With no such fault, leave it out. Failures of different actions, such as opening a file and reading what it holds, never repeat each other, even when the same code answers them. For a time field, `12:60` and `12:99` break one limit, so `12:60` is enough; `25:00` breaks another and gets its own row. The same holds for a second moment: when one function checks a value both on saving and on loading, test every row at one of them, and at the other only what can go wrong there alone. When a test says that nothing else changes, its sample data needs something to lose: fill in every part that must survive, add a second record that a change made too widely would hit too, such as another unread message from the same sender, and compare both, also when the project's own sample has neither. A case that guards what already works, or a test written after its code, may pass at once: say so in the report. Three kinds of work differ:
+   - **A fix**: the test must fail because of the fault, not because of a typo or a missing name. When every planned case passes on the old code, none shows the fault: add one that does. When the plan names a failing test that already exists, run that one and write no second. When the fix is already in the code, take it out with an edit, see the test fail, put it back with an edit, never with a git command, and say so in the report.
+   - **Reshaping code without changing what it does**: run the tests that guard it before and after. When none does, first write one that passes on the old code.
+   - **"No tests:" in the plan**: do the check it names, once there is something to check, and report its result.
+2. **Look before you add.** When an existing test would fail if this broke, extend it or leave it as it is, and name it.
+3. **Change the plan's cases only in the open.** Write no test beyond them, except for a behaviour the plan did not see or a fault none of its cases shows; the report's **Added** line names it. Leave a case out only with one of the answers the report's **Cases** lists. A value the plan names is part of its case: when it repeats another, say so there. A line that opens "Already guarded:" or "No case:" is no case and needs no test and no answer; when its reason proves wrong, add the case. "Not written" is only for a case no test can reach: say what you tried, do another check and give its result. "No time", "too complex" or "cannot be produced" with nothing tried is no reason, and a check with no result is no answer: the group comes back for it.
+4. **When the plan names no cases**, follow its test step as written and choose them yourself: what changed, what could break, and the expected result from the specification, never from the code.
 
-**Test Focus**: Each test should verify one critical behavior. Aim for tests that would catch real bugs.
+A closing test group writes no code, so its tests may pass at once; one that fails has found a fault.
+
+- Good failure: "expected refused, was saved".
+- Bad failure: "the test file could not be loaded". It shows nothing about the behaviour.
 
 ### Phase 3: Execute Implementation Steps (N.2 to N.n-1)
 
@@ -189,6 +195,15 @@ loop reads your report only from that file, so a report you only hand back is lo
 - ✗ analysis/design-context/mockups/settings.html — screen:settings — DEVIATION: kept tabs instead of mockup's accordion (project standard `frontend/navigation.md` requires tabs for ≤5 sections); see Implementation Notes
 
 ### Test Results
+
+**Cases**: [one line for each case step N.1 names, then each one you added; for a fix, also how its test failed before it]
+- [case]: written, [test]
+- [case]: covered by [existing test], which would fail if this broke
+- [case]: repeats [another case of the plan, with its group]
+- [case]: ruled out by [the project's testing rule, with its file]
+- [case]: not written: [why no test can reach it, and what you tried]; checked by [check]: [result]
+- Added: [the behaviour the plan did not see, or the fault none of its cases shows], [test]
+- No tests planned: [the check the plan names]: [its result]
 
 **Command**: [exact command run]
 **Result**: [X passed, Y failed, Z skipped]
@@ -291,7 +306,7 @@ Your execution is successful when:
 
 ### Execution
 - [ ] All steps in task group attempted
-- [ ] Test step (N.1) completed before implementation steps
+- [ ] Step N.1 done as Phase 2 says, and every case it names answered in the report
 - [ ] Tests run and results captured
 - [ ] All file changes applied correctly
 

@@ -20,6 +20,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { FIXTURES, ROOT, SAMPLE, delegating, freeze, freezePatch, maskRoot, readState, run, scratch, variantRoot, write } from '../helpers.mjs';
+import { shellPath } from '../../plugins/maister/lib/shell-path.mjs';
 import { refreshIndex } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-index.mjs';
 import { readDefinition } from '../../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
@@ -716,7 +717,7 @@ for (const [name, treeOf] of TREES) {
     assert.equal(terminal.withNext.stdout, `${withoutNext(terminal.without.stdout, 'next: approve (Approve) — run node-brief for it')}\nnext: approve (Approve) — its brief follows\n\n${asked}`);
     // The question in place of the ask it line: the three lines, then the question as the last block.
     const call = name === 'variant' ? '--ask' : '--ask --picker=rich';
-    const target = `--state=${rooted(terminal.walked.state, terminal.walked)} --node=approve`;
+    const target = `--state=${rooted(shellPath(terminal.walked.state), terminal.walked)} --node=approve`;
     const lines = terminal.withNext.stdout.split('\n');
     assert.ok(!lines.some(line => line.startsWith('ask it: ')), terminal.withNext.stdout);
     const at = lines.indexOf(QUESTION_LINES[name]);
@@ -738,7 +739,7 @@ for (const [name, treeOf] of TREES) {
     assert.equal(driven.withNext.code, 0, driven.withNext.stderr);
     const requested = rooted(briefOf(tree, driven.plain, 'approve'), driven.plain);
     assert.equal(driven.withNext.stdout, `${withoutNext(driven.without.stdout, 'next: approve (Approve) — run node-brief for it')}\nnext: approve (Approve) — its brief follows\n\n${requested}`);
-    assert.ok(driven.withNext.stdout.split('\n').includes(`ask it: gate-request --state=${rooted(driven.walked.state, driven.walked)} --node=approve`), driven.withNext.stdout);
+    assert.ok(driven.withNext.stdout.split('\n').includes(`ask it: gate-request --state=${rooted(shellPath(driven.walked.state), driven.walked)} --node=approve`), driven.withNext.stdout);
     assert.equal(fs.existsSync(path.join(driven.walked.dir, 'gates', 'approve.request.yml')), false, 'the brief writes no request');
   });
 }

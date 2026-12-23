@@ -211,6 +211,32 @@ test('the layout the planner writes counts the same boxes for every group, its c
   }
 });
 
+test('a plan that names its cases: they add no boxes, and a ticked "No tests" step leaves its group done, not skipped', () => {
+  const plan = read(path.join(FIXTURES, 'pages/plan/plan-with-cases.md'));
+  const stepsOf = text => deriveProgress(text, '').groups.map(each => [each.group, each.state]);
+  assert.deepEqual(stepsOf(plan), [[1, 'to_run'], [2, 'to_run'], ['M.1', 'to_run']]);
+  // Only the boxes are ticked: a case that counted as one would hold its group open.
+  const ticked = plan.replace(/- \[ \] /g, '- [x] ');
+  assert.equal(ticked.match(/- \[x\] /g).length, 11, 'three group lines and eight steps');
+  assert.deepEqual(stepsOf(ticked), [[1, 'done'], [2, 'done'], ['M.1', 'done']]);
+  assert.deepEqual(stepsOf(ticked.replace('- [x] 2.1 No tests: text only;', '- [ ] 2.1 No tests: text only;'))[1], [2, 'to_run'], 'its box counts like any other');
+  assert.deepEqual(doneBy(ticked), [true, true, true]);
+});
+
+test('group-done: a line saying a case is not tested stays as written, its step is ticked and the group is done', t => {
+  const run = planned(t);
+  const line = '  - Not tested: the queue is full: no test can start the queue; checked by a manual run: refused';
+  fs.writeFileSync(run.plan, PLAN.replace('- [ ] 1.2', `  - the queue is full: refused\n${line}\n- [ ] 1.2`));
+  waveStart(run, 1, '1');
+  // The runner's own note of a send-back is no heading, so the wave is still found.
+  fs.appendFileSync(run.log, '\nGroup 1 sent back for: the queue is full\n');
+  const { code, report, stderr } = groupDone(run, '1', 'Group 1 notes.');
+  assert.equal(code, 0, stderr);
+  assert.equal(report.groups[0].wave, 1);
+  assert.ok(read(run.plan).includes(`- [x] 1.1 Write the parser tests\n  - the queue is full: refused\n${line}\n- [x] 1.2`));
+  assert.equal(progress(run).groups[0].state, 'done');
+});
+
 test('group-done: several groups of one wave, returned one at a time, leave the siblings running', t => {
   const run = planned(t);
   waveStart(run, 1, '1,3');

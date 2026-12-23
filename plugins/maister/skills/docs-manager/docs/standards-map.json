@@ -1163,6 +1163,10 @@
     },
     {
       "path": "testing/test-writing.md",
+      "heading": "Test Every Fix"
+    },
+    {
+      "path": "testing/test-writing.md",
       "heading": "Fix the Code, Not the Test"
     },
     {

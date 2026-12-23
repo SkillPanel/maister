@@ -329,6 +329,7 @@ import { NOTE_LINE, NO_OPTIONS_LINE, QUESTION_LINE, REST_NOTE, TYPED_LINE, askTe
 import { anchoredFile, consume as consumeFile, readFileText } from '../../../lib/input-file.mjs';
 import { GROUP_ID_RULE, parseGroupList } from './lib/group-id.mjs';
 import { rowSuffix } from './lib/reference.mjs';
+import { shellPath, slashPath } from '../../../lib/shell-path.mjs';
 // Shared with the umbrella runtime too: one bounded read of a document on stdin.
 import { readStdin, STDIN_IDLE_MS } from '../../../lib/stdin.mjs';
 
@@ -1075,6 +1076,7 @@ async function runWriteState(flags) {
   // before the banner prints, so the relay line tells what the opener did.
   if (result.ok && result.banner) result.banner = module.bannerAfterOpen(result.banner, await openAfter(flags));
   if (result.ok && result.picked) await addThen(result, flags.state);
+  if (result.ok && result.reworked) await addChangeLines(result, flags.state);
   const code = reportWrite(result, input, 'writeRefused');
   // A choice to explain first: the walk would brief the gate with the plain
   // request, and the call printed above carries the explanations. An answer a
@@ -1102,6 +1104,20 @@ async function addThen(result, state) {
     for (const each of result.picked) if (each.gate !== null && !explained.has(each.gate)) each.then = thenLine({ state, gate: each.gate });
   } catch {
     // The pick's own lines still print.
+  }
+}
+
+/**
+ * The lines of each change to a question set a write recorded (`changeLines`
+ * in `lib/node-brief.mjs`), set as `changeLines`: the step is running, so no
+ * brief follows that would ask it to work on them.
+ */
+async function addChangeLines(result, state) {
+  try {
+    const changeLines = entryOf(await loadModule('node-brief.mjs'), 'changeLines', 'node-brief.mjs');
+    result.changeLines = result.reworked.flatMap(node => changeLines({ state, node }));
+  } catch (err) {
+    process.stderr.write(`warning: the lines of the change could not be printed (${err.message}); node-brief prints them\n`);
   }
 }
 
@@ -1339,6 +1355,8 @@ function reportWrite(result, input, rules) {
     if (!result.picked?.length) process.stdout.write('\n');
     for (const line of result.explain.flatMap(each => each.lines)) process.stdout.write(`${line}\n`);
   }
+  // What a person asked to change in the whole question set, line by line, with how to reply.
+  if (result.ok && result.changeLines?.length) process.stdout.write(`\n${result.changeLines.join('\n')}\n`);
   // A warning is not a refusal and must not read like one: the refusal contract
   // puts the code as the first stderr token, so these lines open with `warning:`
   // and name what did not happen. The dashboard is a projection of a write that
@@ -1686,7 +1704,7 @@ async function readInput(flags, what, { fileOf = patchFileOf, place = `<run>/${P
     }
     const routes = FILE_ONLY
       ? `Write it with your file tool to ${place}${how}, then name that file with --patch-file`
-      : `Send it by here-string (<<< '<json>') or name it with --patch-file=${place}`;
+      : `Send it by here-string (<<< '<json>') or name it with --patch-file=${shellPath(place)}`;
     if (read.refused === 'tty') throw new UsageError(`${what} was not given: stdin is a terminal. ${routes}`);
     if (read.refused === 'idle') {
       throw new UsageError(`${what} on stdin never ended (${read.bytes} bytes received, no end of input within`
@@ -2582,7 +2600,6 @@ async function runResumeCheck(flags) {
  * on stderr naming the call that prints it, and the exit code unchanged.
  */
 async function printResumeSection(module) {
-  const shellPath = file => (/\s/.test(file) ? `'${file.replace(/'/g, "'\\''")}'` : file);
   const at = 'references/gates.md § Driver-suspended mode — resume';
   const file = VERBS['resume-check'].module;
   if (entryOf(module, 'resumeSectionShown', file)()) {
@@ -2811,8 +2828,8 @@ async function runReference(flags) {
 
 /**
  * `scratch-dir` prints the new directory's absolute path as its one stdout
- * line, so the caller copies it as printed; a refusal's code first on stderr
- * at exit 1.
+ * line, with `/` on Windows too, so the caller copies it as printed into a
+ * command; a refusal's code first on stderr at exit 1.
  */
 async function runScratchDir(flags) {
   if (typeof flags.for !== 'string' || flags.for === '') throw new UsageError('scratch-dir needs --for: what the directory holds, a kebab label');
@@ -2825,7 +2842,7 @@ async function runScratchDir(flags) {
     for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
     return EXIT.REJECTED;
   }
-  process.stdout.write(`${result.path}\n`);
+  process.stdout.write(`${slashPath(result.path)}\n`);
   return EXIT.OK;
 }
 

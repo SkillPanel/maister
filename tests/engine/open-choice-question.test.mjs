@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE, FIXTURES, agyEngine, codexEngine, freeze, freezePatch, opencodeEngine, readState, run as runScript, scratch, sharedPlugin, variantRoot, verb } from '../helpers.mjs';
+import { shellPath } from '../../plugins/maister/lib/shell-path.mjs';
 import { answerLines, choicePicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { gateBrief } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 
@@ -85,7 +86,7 @@ function askedOn(run, { host = 'claude', flags = [], node = GATE } = {}) {
   return { lines: result.stdout.slice(0, at).split('\n'), call: JSON.parse(result.stdout.slice(at + 2)) };
 }
 
-const askCall = (run, node = GATE) => `gate-brief --state=${run.state} --node=${node} --ask --picker=rich`;
+const askCall = (run, node = GATE) => `gate-brief --state=${shellPath(run.state)} --node=${node} --ask --picker=rich`;
 const lineFor = (asked, label, named = '') => {
   const opening = `answer ${named}${JSON.stringify(label)}: `;
   return asked.lines.find(line => line.startsWith(opening))?.slice(opening.length);
@@ -209,7 +210,7 @@ test('the explanation is put into the question once and its file deleted; past a
   const line = lineFor(askedOn(run), 'Ask me first');
   assert.equal(line, 'never recorded — write {"explanation": "<what each way changes and for whom, and what the document says, in a few plain sentences>"} to the patch file — '
     + 'say which way the document leans to when it says so, and recommend none of your own, '
-    + `then run ${askCall(run)} --choices=explained --patch-file=${patch} and ask what it prints`);
+    + `then run ${askCall(run)} --choices=explained --patch-file=${shellPath(patch)} and ask what it prints`);
   const before = fs.readFileSync(run.state, 'utf8');
   fs.writeFileSync(patch, JSON.stringify({ explanation: 'Yes lets a reader wait.\nNo hides the book.' }));
   const explained = askedOn(run, { flags: ['--choices=explained', `--patch-file=${patch}`] });

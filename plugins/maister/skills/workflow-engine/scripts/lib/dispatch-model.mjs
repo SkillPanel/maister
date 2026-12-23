@@ -50,6 +50,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { BUILT_IN_AGENTS, locateTarget, pluginRoot, projectRoot } from './graph.mjs';
 import { projectRootOf } from './state.mjs';
 import { HANDED_IN_ENV, currentProjectBlock, frozenSubagents, modelShown, projectPart, readHandedIn, resolveAgent, rungsUsed, sameBlock } from './subagents.mjs';
+import { slashPath } from '../../../../lib/shell-path.mjs';
 
 const CHANGED = "note: .maister/config.yml's subagents block changed since this run started; this run keeps the settings it froze, and the edits apply to the next run";
 
@@ -91,7 +92,7 @@ const CODEX_CALL = 'note: on Codex each agent above is one spawn_agent call with
 /** The note, printed once for `agy`, that says how each agent above is called on the Antigravity CLI. */
 const AGY_CALL = () => 'note: on the Antigravity CLI each agent above is one invoke_subagent call: TypeName the agent\'s name without the plugin\'s prefix (Explore: research), '
   + 'Role a few words naming the job, Model as printed (left off when printed omit), no effort, '
-  + `and a Prompt whose first line is "Maister plugin root: ${pluginRoot()}" before the prompt. `
+  + `and a Prompt whose first line is "Maister plugin root: ${slashPath(pluginRoot())}" before the prompt. `
   + 'The call returns at once and the agent\'s result comes back as its message: end the turn and wait for every agent started before any step that reads its output';
 
 /**

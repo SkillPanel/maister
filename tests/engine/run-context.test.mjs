@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE_DIR, FIXTURES, ROOT, SAMPLE, codexRoot, freeze, run as runScript, scratch, sibling, variantRoot, verb, write } from '../helpers.mjs';
+import { shellPath, slashPath } from '../../plugins/maister/lib/shell-path.mjs';
 import { groundingPackLine } from '../../plugins/maister/skills/workflow-engine/scripts/lib/run-context.mjs';
 import { freezePatch, readState } from '../helpers.mjs';
 
@@ -23,12 +24,12 @@ const REFUSALS = ['run-context-state-unreadable', 'run-context-not-a-run', 'run-
 
 const ENGINE_SCRIPT = path.join(ENGINE_DIR, 'scripts', 'workflow.mjs');
 /** The scratch line for the run in `dir`: the engine's scratch-dir call inside the run, never the system temp directory. */
-const scratchOf = dir => `scratch: make any throwaway file — a helper script, a copy, a probe, a benchmark — in the directory node ${ENGINE_SCRIPT} scratch-dir --for=<what it holds> --state=${path.join(dir, 'orchestrator-state.yml')} makes and prints, inside the run and ignored by git, and leave it there; `
+const scratchOf = dir => `scratch: make any throwaway file — a helper script, a copy, a probe, a benchmark — in the directory node ${shellPath(ENGINE_SCRIPT)} scratch-dir --for=<what it holds> --state=${shellPath(path.join(dir, 'orchestrator-state.yml'))} makes and prints, inside the run and ignored by git, and leave it there; `
   + 'never the system temp directory or a literal /tmp path, which sit outside the project and can stop the run for a permission prompt — no cleanup step, no rm -rf. '
   + 'Name every path absolute and never cd, into it or into the task directory: a relative path is resolved from the project root, and a host may stop the run to ask for access to it; '
   + 'name any file you make for what it holds, never with a name that starts with report, summary, findings or analysis and ends in .md, which Claude Code refuses when a subagent writes it';
 /** The short scratch line (S3) for the run in `dir`. */
-const shortScratchOf = dir => `scratch: make any throwaway file in the directory node ${ENGINE_SCRIPT} scratch-dir --for=<what it holds> --state=${path.join(dir, 'orchestrator-state.yml')} makes and prints, inside the run and ignored by git; `
+const shortScratchOf = dir => `scratch: make any throwaway file in the directory node ${shellPath(ENGINE_SCRIPT)} scratch-dir --for=<what it holds> --state=${shellPath(path.join(dir, 'orchestrator-state.yml'))} makes and prints, inside the run and ignored by git; `
   + 'name every path absolute and never cd; your instructions carry the rest of the rule';
 const CONTRACT = 'summary contract: open every markdown artifact you write with ## TL;DR (at most 5 lines; The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out.), '
   + '## Key Decisions (- what you settled — what settles it; a recommendation goes in the TL;DR, never here) and ## Open Questions / Risks (- what could go wrong and for whom in one plain sentence, then the technical detail → what would change, or the later step of this run that settles it), omitting an empty section; '
@@ -42,7 +43,7 @@ function runContext(run, node) {
 
 /** The block the verb prints, built line by line from its parts. */
 function block({ taskPath, html, docs = [], pack = null, companions = [], contract = true, short = false }) {
-  const lines = ['## Run context', '', `task_path: ${taskPath}`, `html: ${html}`];
+  const lines = ['## Run context', '', `task_path: ${slashPath(taskPath)}`, `html: ${html}`];
   if (docs.length) lines.push('docs (read-only):', ...docs.map(doc => `- ${doc}`));
   else lines.push('docs: none');
   if (pack) lines.push(groundingPackLine(pack));

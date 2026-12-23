@@ -404,7 +404,8 @@ includes a Standards Compliance Checklist, which is checked after implementation
 ### `/maister:quick-bugfix [bug description]`
 
 A test-driven bug fix: analyzes the bug, presents a fix plan for approval, writes a failing test,
-fixes the bug and confirms the test passes. No task folder is created.
+fixes the bug and confirms the test passes. When no test can reach the bug, it says why and runs a
+check before and after the fix instead. No task folder is created.
 
 **When to use**: a reproducible bug whose cause is likely in a few files. When the bug turns out to
 be bigger (several subsystems, an unclear cause, architectural impact), it offers to switch to

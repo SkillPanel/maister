@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE, FIXTURES, OPERATOR, freeze, freezePatch, readState, run as runScript, scratch, scratchPlugin, variantRoot, verb } from '../helpers.mjs';
+import { shellPath } from '../../plugins/maister/lib/shell-path.mjs';
 import { currentAnswer, revisionAttempt } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
 import { choicesAt, owedCorrections, picksAt, runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 import { documentsOfRun } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
@@ -418,7 +419,7 @@ test('a pick prints chosen, correct, check and then, and the correction is owed 
   const lines = result.stdout.split('\n');
   const at = lines.indexOf(`chosen: ${QUESTION} Yes`);
   assert.ok(at > 0, result.stdout);
-  assert.deepEqual(lines.slice(at, at + 4), [`chosen: ${QUESTION} Yes`, CORRECT, CHECK, `then: node-brief --state=${run.state} --node=${GATE}`]);
+  assert.deepEqual(lines.slice(at, at + 4), [`chosen: ${QUESTION} Yes`, CORRECT, CHECK, `then: node-brief --state=${shellPath(run.state)} --node=${GATE}`]);
   assert.ok(!lines.some(line => line.startsWith('rebuild:')), 'no explainer is declared');
   // Sending the held pick again is no new answer: nothing is printed.
   assert.ok(!lands(run, pick({ way: 'way-1' })).stdout.includes('chosen:'));
@@ -501,7 +502,7 @@ test('a pick recorded with --next asks nothing while its correction is owed: the
     const run = configured(t, { config });
     const result = runScript(ENGINE, ['write-state', `--state=${run.state}`, '--next'], pick({ way: 'way-1' }), { CLAUDE_PROJECT_DIR: run.root });
     assert.equal(result.code, 0, result.stderr);
-    const then = `then: node-brief --state=${run.state} --node=${GATE}`;
+    const then = `then: node-brief --state=${shellPath(run.state)} --node=${GATE}`;
     assert.ok(result.stdout.includes(`${CORRECT}\n`), result.stdout);
     assert.ok(result.stdout.trimEnd().endsWith(then), `nothing is printed after the then line: ${result.stdout}`);
     assert.equal(statusOf(run, GATE), 'pending');

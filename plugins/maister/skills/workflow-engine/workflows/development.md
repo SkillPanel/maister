@@ -539,7 +539,8 @@ fix pass that fails leaves its findings open for the specification approval.
 
 **Does.** The planner reads the specification and the audit's findings: hand
 it `verification/spec-audit.md` when it exists (a project's overlay may disable
-the audit). When a design index exists, it must enumerate every screen and
+the audit), and `implementation/tdd-red-gate.md` when it exists: the failing test
+it records is the case of the group that fixes the defect. When a design index exists, it must enumerate every screen and
 component in it, map each task group to the ones it implements through the
 visual-reference field, and produce `implementation/visual-coverage.md` proving
 every screen is covered by at least one group. When no design index exists,
@@ -576,8 +577,8 @@ waves; it defaults to parallel.
 **The waves run in the executor's hand-off**: it hands them to the
 implementation runner when the run records `nested` delegation, and runs them
 here otherwise. Either way this node asks only the decisions the waves hand
-back — a group that failed after its escalation, a skipped test step, a wave
-past the model budget — and its summary comes from the summary the hand-off
+back — a group that failed after its escalation, a planned case left untested, a
+wave past the model budget — and its summary comes from the summary the hand-off
 returns. A summary whose `stopped` is set is a stop: record it as one.
 
 **After the skill returns**, run the engine's `sync-plan` verb once,
@@ -606,10 +607,14 @@ else left to the operator, it is taken without asking.
 **Re-run.** The note asks for a change to the code the groups wrote. Make it
 as one more task group: before invoking the skill, append to
 `implementation/implementation-plan.md` a group `### Task Group R<n>: <the
-change>`, `n` counting this step's re-runs, its steps the change and the tests
-that prove it, and its `**Dependencies:**`, `**Files to Modify:**`,
-`**Tier:**`, `**Serves:**` and `**Acceptance Criteria:**` lines in the form
-the planner writes them. The criteria speak of this group's own edits ("this
+change>`, `n` counting this step's re-runs. Its first step, `R<n>.1 Tests`,
+names each case as a plain bullet: the situation, the action and the expected
+result. When the note reports a fault, one case fails because of that fault.
+When there is nothing to test, or no test can reach the fault, the step reads
+`R<n>.1 No tests: <reason>; checked by <check>` instead. The steps of the
+change follow, and the last one runs those tests or that check. Its
+`**Dependencies:**`, `**Files to Modify:**`, `**Tier:**`, `**Serves:**` and
+`**Acceptance Criteria:**` lines take the form the planner writes them in. The criteria speak of this group's own edits ("this
 group changes only `<files>`"), never of the working tree against the last
 commit: the earlier groups' work sits in that tree uncommitted, and an
 implementer holding the tree to such a line would throw that work away. Never untick a finished group: the waves continue from
@@ -625,7 +630,9 @@ continuing on a red suite.
 **Does.** Re-run the test `tdd-red` wrote and **confirm that it now passes**.
 Record the test file, the command and the passing output in
 `implementation/tdd-green-gate.md`, beside the failing output `tdd-red`
-recorded, so the two read as one piece of evidence.
+recorded, so the two read as one piece of evidence. When `tdd-red` recorded no
+failing test, run the test or the check the plan names for that fault, and
+record it, why there was no failing test, and its result in the same file.
 
 > **SELF-CHECK**: is this the same test, run the same way, as `tdd-red`
 > recorded? A different test passing proves nothing about the defect.
@@ -633,8 +640,9 @@ recorded, so the two read as one piece of evidence.
 **Summary.** The passing test has no approval of its own: its summary is part
 of the stretch `verification-approval` closes. The `headline` carries the
 red-to-green evidence ("The failing test for the empty-tag crash now passes:
-red before the fix, green after it"). In `summary`, the test, the command and
-the pair of outcomes. In `risks`, any other test the change turned red, or a
+red before the fix, green after it"), or, with no failing test recorded, what
+was checked instead and its result. In `summary`, the test or the check, the
+command and the outcomes. In `risks`, any other test the change turned red, or a
 doubt that the passing run exercises the defect, as `open`, its `change` the
 return to the implementation that would settle it.
 

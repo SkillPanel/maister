@@ -115,7 +115,8 @@ jobs:
         run: node --test --test-shard=${{ matrix.part }}/${{ strategy.job-total }} tests/engine/*.test.mjs
 
   # The shell smoke on Windows, under each shell a host may run a command in,
-  # from paths written with `\` and holding a space. It reads the source tree,
+  # from paths written with `\` and holding a space, and then the commands the
+  # hooks and the engine print, also from paths with none. It reads the source tree,
   # so it needs no build. Every step runs whatever the step before it did, so
   # one run reports every shell.
   windows-shells:

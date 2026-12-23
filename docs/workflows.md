@@ -95,7 +95,8 @@ Without a description, the task is taken from your conversation.
    them at the specification checkpoint after the audit, which lists the stories nobody confirmed
 7. Specification audit: an independent check of every specification against the codebase, which
    fixes what has one obvious fix and asks you each finding that needs a decision
-8. Implementation planning: task groups, each with its tests
+8. Implementation planning: task groups, each naming the cases it tests, or why it has none and
+   what is checked instead
 9. Implementation: task groups in parallel waves (one at a time with `--sequential`)
 10. Passing test *(when the task fixes a bug)*: the failing test now passes
 11. Choosing the checks: asks whether to write a user guide (unless `--user-docs` or

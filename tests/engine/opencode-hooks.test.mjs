@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { opencodeRoot } from '../helpers.mjs';
+import { slashPath } from '../../plugins/maister/lib/shell-path.mjs';
 
 // The hooks the opencode build ships, run from the built tree the way the
 // plugin module starts them: Node on the script, the payload on stdin. The
@@ -301,7 +302,7 @@ test('the built reminder script prints Claude Code\'s SessionStart shape worded 
   const { hookSpecificOutput } = JSON.parse(result.stdout);
   assert.equal(hookSpecificOutput.hookEventName, 'SessionStart');
   const text = hookSpecificOutput.additionalContext;
-  assert.ok(text.includes(`installed at ${/\s/.test(tree) ? `'${tree}'` : tree}`), 'the plugin root is the tree the script sits in');
+  assert.ok(text.includes(`installed at ${slashPath(tree)}.`), 'the plugin root is the tree the script sits in');
   assert.match(text, /`question` tool/);
   assert.doesNotMatch(text, /AskUserQuestion|Skill tool|Task tool/);
 });

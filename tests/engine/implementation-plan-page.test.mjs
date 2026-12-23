@@ -161,3 +161,59 @@ test('a group serving hyphenated requirement ids links each into the specificati
   const shown = body(drawPage({ file: 'implementation-plan.md', markdown, run: RUN, template: implementationPlanTemplate({ log: () => read('work-log-before.md') }) }));
   assert.ok(shown.includes('serves requirements <span class="fam-link" data-kind="page" data-href="spec.html#sp-req-FR-9">FR-9</span> <span class="fam-link" data-kind="page" data-href="spec.html#sp-req-NFR-10.1">NFR-10.1</span>'));
 });
+
+/** One group's card, from its strip to its end. */
+const cardOf = (shown, id) => shown.slice(shown.indexOf(`<span class="over">Group ${id} `)).split('</article>')[0];
+const notesOf = card => card.split('<details class="tg-notes">')[1] ?? '';
+const plain = markdown => body(drawPage({ file: 'implementation-plan.md', markdown, run: null, template: implementationPlanTemplate() }));
+
+test('a group\'s cases stand openly under its first step, whole and escaped; the lines of a later step stay in the notes', () => {
+  const html = drawPage({ file: 'implementation-plan.md', markdown: read('plan-with-cases.md'), run: null, template: implementationPlanTemplate() });
+  const shown = body(html);
+  const card = cardOf(shown, '1');
+  const [above, notes] = [card.split('<details class="tg-notes">')[0], notesOf(card)];
+  const step = /<span>1\.1<\/span><\/span><div class="tg-tx">Tests<ul class="[^"]*">([\s\S]*?)<\/ul><\/div><\/li>/.exec(above);
+  assert.ok(step, 'the list is under the step it belongs to');
+  assert.equal(step[1].match(/<li>/g).length, 4);
+  assert.ok(step[1].includes('A guest edits a locked order: refused, order unchanged'));
+  assert.ok(step[1].includes('A title holding <code>&lt;b&gt;</code> or &lt;b&gt;bold&lt;/b&gt;: shown as typed'));
+  assert.ok(step[1].includes('keeps_the_last_saved_order_when_the_store_answers_with_an_error_after_the_second_try_too'), 'a long name is not cut');
+  assert.ok(step[1].includes('Already guarded: an empty title'));
+  assert.doesNotMatch(notes, /A guest edits/);
+  assert.ok(notes.includes('Reuse: the message bar') && !above.includes('Reuse: the message bar'));
+  assert.match(cardOf(shown, 'M.1'), /<span>M\.1\.1<\/span><\/span><div class="tg-tx">Tests<ul class="[^"]*">[\s\S]*?Reshaping only\./, 'a group whose id holds a dot');
+  assert.ok(shown.includes('<div class="t-sect">3 groups in 2 waves · 8 steps</div>'), 'a case is no step');
+  assert.match(shown, /Requirement Checks[\s\S]*already guarded by/);
+  assertPlainPage(html, ['A guest edits a locked order', 'Requirement Checks'], 'a plan that names its cases');
+});
+
+test('a "No tests" step is one line like any other, ticked when done', () => {
+  const markdown = read('plan-with-cases.md');
+  const line = box => `<li><span class="tg-mk">${box}<span>2.1</span></span><span class="tg-tx">No tests: text only; checked by the project&#39;s link check</span></li>`;
+  assert.ok(plain(markdown).includes(line('<span class="tg-box" data-mark="open">☐</span>')));
+  const done = cardOf(plain(markdown.replace(/- \[ \] 2\./g, '- [x] 2.')), '2');
+  assert.ok(done.includes(line('<span class="tg-box ok" data-mark="done">☑</span>')));
+  assert.match(done, /^<span class="over">Group 2 · done<\/span><\/div>/);
+});
+
+test('a case with no test is said under the ticked first step, whose group is done and not skipped', () => {
+  const line = '    - Not tested: The order fails to load: no test can reach the store; checked by a run with the store stopped: message shown\n';
+  const markdown = read('plan-with-cases.md').replace('  - [ ] 1.2 Refuse', `${line}  - [ ] 1.2 Refuse`).replace(/- \[ \] /g, '- [x] ');
+  const shown = plain(markdown);
+  const card = cardOf(shown, '1');
+  const step = /<li><span class="tg-mk"><span class="tg-box ok" data-mark="done">☑<\/span><span>1\.1<\/span><\/span><div class="tg-tx">Tests<ul class="[^"]*">([\s\S]*?)<\/ul><\/div><\/li>/.exec(card);
+  assert.ok(step, 'the step is ticked, with its lines under it');
+  assert.equal(step[1].match(/<li>/g).length, 5, 'the line is one of its own, after the four cases');
+  assert.ok(step[1].includes('Not tested: The order fails to load: no test can reach the store; checked by a run with the store stopped: message shown'));
+  assert.doesNotMatch(notesOf(card), /Not tested/);
+  assert.match(card, /^<span class="over">Group 1 · done<\/span><\/div>/);
+  assert.doesNotMatch(shown, /class="skipped"|steps? skipped/);
+});
+
+test('an older plan\'s line stands under its first step, and a first step left out keeps its cases', () => {
+  const old = cardOf(body(draw('before')), '1');
+  assert.match(old, /<span>1\.1<\/span><\/span><div class="tg-tx">Write 2 to 8 focused tests for the keys<ul class="[^"]*">\s*<li>Test only critical behaviours<\/li>\s*<\/ul><\/div><\/li>/);
+  assert.doesNotMatch(notesOf(old), /Test only critical behaviours/);
+  const left = cardOf(plain(read('plan-with-cases.md').replace('- [ ] 1.1 Tests', '- [~] 1.1 SKIPPED: no store to fail')), '1');
+  assert.match(left, /<li class="skipped">[\s\S]*?<div class="tg-tx"><span class="t-meta">Skipped: no store to fail<\/span><ul class="[^"]*">[\s\S]*?A guest edits a locked order/);
+});

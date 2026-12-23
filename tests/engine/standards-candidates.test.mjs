@@ -652,10 +652,11 @@ test('adds: the new rules of held groups, every rule of an added group, never a 
     [`${STD}/testing/test-writing.md`]: file('## Test Writing', current('testing/test-writing.md', 'Deterministic Tests')),
   });
   const report = candidates(root);
-  assert.deepEqual(report.counts, { found: 0, held: 0, team: 0, candidates: 3, recommended: 3, edited: 0 });
+  assert.deepEqual(report.counts, { found: 0, held: 0, team: 0, candidates: 4, recommended: 4, edited: 0 });
   assert.deepEqual(report.candidates.map(each => each.id), [
     'add:global/conventions#generated-files',
     'add:global/minimal-implementation#change-only-what-the-task-needs',
+    'add:testing/test-writing#test-every-fix',
     'add:testing/test-writing#fix-the-code-not-the-test',
   ]);
   const generated = byId(report, 'add:global/conventions#generated-files');
@@ -742,9 +743,9 @@ test('the full 2.2.x fixture: every rule classified once, every candidate recomm
   assert.deepEqual(first.held, []);
   const covered = first.candidates.flatMap(each => each.covers);
   assert.deepEqual([...covered].sort(), MAP.rules.map(rule => rule.id).sort(), 'each of the 113 rules is covered exactly once');
-  assert.deepEqual(first.counts, { found: 113, held: 0, team: 0, candidates: 83, recommended: 83, edited: 0 });
+  assert.deepEqual(first.counts, { found: 113, held: 0, team: 0, candidates: 84, recommended: 84, edited: 0 });
   const kinds = prefix => first.candidates.filter(each => each.id.startsWith(prefix)).length;
-  assert.deepEqual([kinds('update:'), kinds('remove:'), kinds('add:')], [47, 31, 5]);
+  assert.deepEqual([kinds('update:'), kinds('remove:'), kinds('add:')], [47, 31, 6]);
 
   // The backend group's line of the bulk question.
   const backend = first.candidates.filter(each => each.group === 'backend');

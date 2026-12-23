@@ -59,7 +59,7 @@ test('map shape: keys, counts, ids, fates and the order of the new rules', () =>
   assert.deepEqual(Object.keys(MAP), ['format', 'rules', 'new']);
   assert.equal(MAP.format, 1);
   assert.equal(MAP.rules.length, 113);
-  assert.equal(MAP.new.length, 11);
+  assert.equal(MAP.new.length, 12);
   const ids = new Set();
   for (const r of MAP.rules) {
     assert.deepEqual(Object.keys(r), ['id', 'path', 'heading', 'shipped', 'fate', 'home'], r.id);
@@ -99,7 +99,7 @@ test('map against the 2.2.x fixture and the bundled tree', () => {
   }
 
   const bundled = bundledRules();
-  assert.equal(bundled.length, 58);
+  assert.equal(bundled.length, 59);
   const bundledKeys = new Set(bundled.map(key));
   const homes = new Map();
   for (const r of MAP.rules) {
