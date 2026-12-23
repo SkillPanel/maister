@@ -1694,7 +1694,7 @@ async function freezePatchPlace(flags) {
  * `how` says where `place` is when its name alone does not. On a host told of
  * the file route alone (`FILE_ONLY`) every stdin message names only that route.
  */
-async function readInput(flags, what, { fileOf = patchFileOf, place = `<run>/${PATCH_FILE}`, how = '' } = {}) {
+async function readInput(flags, what, { fileOf = patchFileOf, place = null, how = '' } = {}) {
   if (flags['patch-file'] === undefined) {
     let read;
     try {
@@ -1702,9 +1702,11 @@ async function readInput(flags, what, { fileOf = patchFileOf, place = `<run>/${P
     } catch (err) {
       throw new UsageError(`${what} could not be read from stdin: ${err.message}`);
     }
+    // The default is a pattern, its `<run>` for the reader to fill in, so it is shown as it stands.
+    const pattern = `<run>/${PATCH_FILE}`;
     const routes = FILE_ONLY
-      ? `Write it with your file tool to ${place}${how}, then name that file with --patch-file`
-      : `Send it by here-string (<<< '<json>') or name it with --patch-file=${shellPath(place)}`;
+      ? `Write it with your file tool to ${place ?? pattern}${how}, then name that file with --patch-file`
+      : `Send it by here-string (<<< '<json>') or name it with --patch-file=${place === null ? pattern : shellPath(place)}`;
     if (read.refused === 'tty') throw new UsageError(`${what} was not given: stdin is a terminal. ${routes}`);
     if (read.refused === 'idle') {
       throw new UsageError(`${what} on stdin never ended (${read.bytes} bytes received, no end of input within`

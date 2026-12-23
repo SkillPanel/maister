@@ -5,22 +5,54 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { ENGINE, FIXTURES, ROOT, freeze, freezePatch, heldOpen, run as runScript, scratch, scratchTree, verb } from '../helpers.mjs';
-import { shellPath, slashPath } from '../../plugins/maister/lib/shell-path.mjs';
+import { shellPath, slashPath, unquoted } from '../../plugins/maister/lib/shell-path.mjs';
 
 // A command the engine or a hook prints is run as it stands, in bash, zsh, Git
 // Bash or PowerShell. Bash drops a bare `\`, so on Windows a path in a command
-// is written with `/`; elsewhere a `\` is part of a file's name and stays.
+// is written with `/`; elsewhere a `\` is part of a file's name and stays. A
+// path holding any character one of those shells reads is quoted, in a spelling
+// all of them read the same.
 
 const WINDOWS = process.platform === 'win32';
 
-test('a path in a command: / for \\ on Windows only, single quotes only around whitespace', () => {
+test('a path in a command: / for \\ on Windows only, quotes only around a character a shell reads', () => {
   for (const [platform, file, expected] of [
     ['win32', 'C:\\Users\\dana\\plugins\\maister', 'C:/Users/dana/plugins/maister'],
-    ['win32', 'C:\\Users\\Dana Smith\\it\'s', "'C:/Users/Dana Smith/it'\\''s'"],
-    ['linux', '/srv/a\\b/run', '/srv/a\\b/run'],
+    ['win32', 'C:\\Users\\RUNNER~1\\Temp', 'C:/Users/RUNNER~1/Temp'],
+    ['win32', 'C:\\src\\C#\\app', 'C:/src/C#/app'],
+    ['win32', 'C:\\Users\\Dana Smith\\run', "'C:/Users/Dana Smith/run'"],
+    ['win32', "C:\\Users\\Dana O'Neil", `"C:/Users/Dana O'Neil"`],
+    ['linux', '/home/łukasz/@scope/c++_1.0-b/x=5%/…', '/home/łukasz/@scope/c++_1.0-b/x=5%/…'],
+    ['linux', '/srv/a\\b/run', "'/srv/a\\b/run'"],
     ['darwin', '/Users/dana/a\\b c', "'/Users/dana/a\\b c'"],
   ]) assert.equal(shellPath(file, platform), expected, `${platform}: ${file}`);
+  for (const char of ' \t`$;&|<>(){}[]*?!#^,"') assert.equal(shellPath(`/srv/a${char}b`, 'linux'), `'/srv/a${char}b'`, char);
   assert.equal(slashPath('C:\\Program Files\\maister', 'win32'), 'C:/Program Files/maister', 'a folder named in a sentence gets no quotes');
+});
+
+// PowerShell ends a '…' string at a typographic quote too, and at the first
+// quote of bash's '\'' escape, and runs a $(…) after it.
+test('a path in a command: a quote never leaves a $ beside it outside quotes, in bash or in PowerShell', () => {
+  for (const quote of ["'", '‘', '’', '‚', '‛']) {
+    assert.equal(shellPath(`/srv/dana${quote}s`), `"/srv/dana${quote}s"`, 'nothing a shell reads inside "…"');
+    for (const live of ['$(id)', '`id`', '"', '”', '!', '\\']) {
+      assert.equal(shellPath(`/srv/a${quote}${live}b`, 'linux'), `'/srv/a'"${quote}"'${live}b'`, `${quote} beside ${live}`);
+    }
+  }
+});
+
+test('a quoted path is read back as it was, a bare one as it stands', () => {
+  for (const file of ['/srv/run', '/srv/a run', "/srv/dana's", "/srv/dana's $x", '/srv/a’`b`']) assert.equal(unquoted(shellPath(file, 'linux')), file);
+  assert.equal(unquoted("'/srv/dana'\\''s run'"), "/srv/dana's run", 'the escape a session writes in bash');
+  assert.equal(unquoted("references/it's.md"), "references/it's.md");
+});
+
+test('a resumed run\'s call holds a folder name a shell would run as one quoted word', t => {
+  const run = scratch(t, { name: '2026-01-05-a$(node)b' });
+  freeze(run);
+  const resumed = verb(['resume-check', `--state=${run.state}`]);
+  assert.equal(resumed.code, 0, resumed.stderr);
+  assert.ok(JSON.parse(resumed.stdout).step_call.endsWith(` node-brief --state='${slashPath(run.state)}' --node=analysis`), resumed.stdout);
 });
 
 test('under Windows the engine prints / where a session builds a command, and \\ in a path field a program compares', t => {
