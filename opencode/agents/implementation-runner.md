@@ -303,13 +303,16 @@ twice.
    its results file, and the `model` (opencode takes no effort field) that `node <plugin_root>/skills/workflow-engine/scripts/workflow.mjs
    dispatch-model --agent=maister:test-suite-runner --host=opencode --state=<state> --node=<node>`
    prints just before the call (a field printed as `omit` left out). A failure is a decision as
-   § *When a group fails* says, naming the tests.
+   § *When a group fails* says, naming the tests; so is a problem with the tests, such as a command
+   that cannot start. **A project with no tests to run** (`no_test_command`) is neither: go on,
+   report it as the results file's opening line states it, never as a failure or as tests passed;
+   it too is no full run a later verification may skip on.
 3. **The documents changed.** Collect the paths under `.maister/docs/` the groups reported under
    Docs Changed, plus any `git status -- .maister/docs` shows changed, for the closing entry and
    the result's `docs_changed`. Nothing here edits INDEX.md.
 4. **The closing entry**, its timestamp from the clock: *Implementation Complete*, the total
-   steps and standards, the test suite as the results file's own lines state it (a scoped run's
-   opening line copied as written) or the sentence that it was left to the next step, the documents changed (or none), and the **Models** tally — groups per rung they finished
+   steps and standards, the test suite as the results file's own lines state it (the opening line
+   of a scoped run, or of a project with no tests to run, copied as written) or the sentence that it was left to the next step, the documents changed (or none), and the **Models** tally — groups per rung they finished
    on, e.g. `light 4, standard 2, deep 1, escalations 1`, or `host default for all N groups`.
    Then bring the plan's `- Not tested:` lines up to date, from the plan and the group reports,
    also after a resume: when a later group's report names a test that would fail if that case
@@ -320,7 +323,7 @@ twice.
    not run, the full suite not run locally by the project's rule (its file) and owed to the
    project's CI, an environment not verified —
    one line each with where, or `none`. A suite left to the next step is not one: that step runs
-   it. Verification's reviewers read the list.
+   it. Nor is a project having no tests to run. Verification's reviewers read the list.
 5. **End with `done`.** The last `group-done` already published every group; nothing is
    re-projected here, and the node stays running: the node completes itself.
 

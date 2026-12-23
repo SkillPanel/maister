@@ -762,6 +762,10 @@ function verificationOf(state) {
     // The file of the project's rule a scoped run followed, beside
     // `scoped_by_rule`; null otherwise.
     suite_rule: context.suite_run === 'scoped_by_rule' && isPlainObject(context.suite_rule) ? scalar(context.suite_rule.file) : null,
+    // Why the project has no tests to run and where it was looked for, beside
+    // `no_test_command`; null otherwise.
+    suite_search: context.suite_run === 'no_test_command' && isPlainObject(context.suite_search)
+      ? { reason: scalar(context.suite_search.reason), looked_in: scalar(context.suite_search.looked_in) } : null,
     issues: list(context.issues_found).map(issueOf).filter((issue) => issue !== null),
     fixes: list(context.fixes_applied),
     reverify_count: typeof count === 'number' && Number.isFinite(count) ? count : 0,

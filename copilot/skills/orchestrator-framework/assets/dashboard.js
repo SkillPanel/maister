@@ -1104,6 +1104,11 @@ function suiteRunText(v) {
     return "Test suite: not run locally by the project's rule" + (v.suite_rule ? " (" + v.suite_rule + ")" : "") +
       "; the full suite is owed to the project's CI on the pushed head";
   }
+  /* A project with nothing to run tests with: said as that, never as passed; without its reason, not run. */
+  if (v.suite_run === "no_test_command") {
+    const s = v.suite_search;
+    return s && s.reason && s.looked_in ? "Test suite: no tests to run in this project (" + s.reason + "; looked in " + s.looked_in + ")" : SUITE_RUN_TEXT.not_run;
+  }
   return SUITE_RUN_TEXT[v.suite_run] || "Test suite: whether it ran is not recorded";
 }
 const VERDICT_TONE = { passed: "ok", passed_with_issues: "warn", failed: "crit" };

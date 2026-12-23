@@ -269,6 +269,11 @@ export function clip(text, max) {
   return `${(word > max / 2 ? cut.slice(0, word) : cut).trimEnd()}…`;
 }
 
+/** What a checkpoint says of a suite that did not run in full: owed to the project's CI, or no tests to run; '' for neither. */
+function suiteLine(checkpoint) {
+  return [checkpoint.owed_suite, checkpoint.no_tests].find(line => typeof line === 'string') ?? '';
+}
+
 /**
  * A recommendation's reason as a labels-only title carries it: whole when it
  * fits `REASON_MAX`, else the sentences that fit, else up to the last clause
@@ -557,8 +562,8 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   const handled = laterLine(checkpoint);
   const found = foundOf(checkpoint);
   const stories = storiesOf(checkpoint);
-  // The full suite owed to the project's CI: a line of its own under *Next*, never cut.
-  const owed = typeof checkpoint.owed_suite === 'string' ? checkpoint.owed_suite : '';
+  // The full suite owed to the project's CI, or no tests to run: a line of its own under *Next*, never cut.
+  const owed = suiteLine(checkpoint);
   const changes = askedCount(checkpoint);
   const unmet = (checkpoint.asked ?? []).filter(item => item.result !== 'done');
   const view = { unmet: Math.min(unmet.length, ASKED_CAP), held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), done: Infinity, found: Infinity };
@@ -1060,7 +1065,7 @@ export function detailBlocks(checkpoint) {
   if (unmarked !== null && typeof unmarked === 'object' && unmarked.option === null && typeof unmarked.reason === 'string' && unmarked.reason.trim() !== '') {
     nexts.push(`No option is recommended: ${sentenceOf(unmarked.reason)}`);
   }
-  if (typeof checkpoint.owed_suite === 'string') nexts.push(checkpoint.owed_suite);
+  if (suiteLine(checkpoint)) nexts.push(suiteLine(checkpoint));
   push('next', nexts.join('\n'));
   return blocks;
 }
@@ -1295,7 +1300,7 @@ function fittedQuestion(checkpoint, room) {
   const lines = glance(checkpoint, { companion: 'name', budget: room, cap: room });
   const size = list => list.join('\n').length;
   if (size(lines) <= room) return lines;
-  const kept = line => line.startsWith('Done: ') || line.startsWith('Next') || line === checkpoint.owed_suite;
+  const kept = line => line.startsWith('Done: ') || line.startsWith('Next') || (line !== '' && line === suiteLine(checkpoint));
   const out = [...lines];
   let gone = 0;
   const pointer = () => `(+${gone} more ${gone === 1 ? 'line' : 'lines'} under More details)`;
@@ -2473,8 +2478,8 @@ export function requestOf(checkpoint, summary, reask = null, said = {}) {
     node: checkpoint.node,
     kind: checkpoint.kind,
     ...(checkpoint.gate_kind ? { gate_kind: checkpoint.gate_kind } : {}),
-    // The full suite owed to the project's CI opens the question, which no cut reaches.
-    question: flowLine([reask === null ? '' : reaskLine(reask), checkpoint.owed_suite ?? '', checkpoint.ask].filter(Boolean).join(' ')),
+    // The full suite owed to the project's CI, or no tests to run, opens the question, which no cut reaches.
+    question: flowLine([reask === null ? '' : reaskLine(reask), suiteLine(checkpoint), checkpoint.ask].filter(Boolean).join(' ')),
     ...Object.fromEntries(['opening', 'first_risk', 'left_out'].filter(key => said[key]).map(key => [key, flowLine(said[key])])),
     ...(said.choices?.length ? { choices: said.choices } : {}),
     ...(checkpoint.asked?.length ? { asked: checkpoint.asked, ...(checkpoint.asked_more ? { asked_more: checkpoint.asked_more } : {}) } : {}),

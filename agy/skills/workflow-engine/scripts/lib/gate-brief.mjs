@@ -163,7 +163,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, areasNeedOf, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, markingContinueOf, nodeKindIn, resolve, reviseStretch, skipGuardAsks, turnOptionsOf } from './graph.mjs';
 import { displayOf, gateKindOf, headerOf, humanize, labelOf, openingOf, partAskOf, subjectRefOf, titleOf } from './display.mjs';
-import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, companionsOfRun, definitionPathOf, documentsOfRun, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
+import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, isSuiteSearch, companionsOfRun, definitionPathOf, documentsOfRun, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
 import { CHOICE_HEADER, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
@@ -495,7 +495,8 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const preferred = preferredContinue(doc, options, closing);
   const advised = revisions.spent ? null : advisedRevise(doc, options, closing);
   const withheld = withheldContinue(doc, recorded, byId, closing);
-  const owed = owedSuite(doc, recorded, byId, closing);
+  const owed = owedSuite(doc, recorded, closing);
+  const noTests = noTestsSentence(doc, recorded, closing);
   const leaning = leaningOf({ choices, picks, revisions, settling, advised, withheld });
   const recommended = asking === 'past' && choices.length ? null
     : leaning.settling?.option ?? recommend(options, closing.risks, preferred, leaning.advised, leaning.withheld);
@@ -569,7 +570,8 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   // Several continues each name where they lead; one keeps the single line.
   const several = walks.size > 1;
   // A suite the project's rule kept out of local runs: every form says once that it is owed to CI.
-  const owedLine = owed === null ? [] : [owedSentence(owed)];
+  // So does one in a project with no tests to run.
+  const owedLine = [...(owed === null ? [] : [owedSentence(owed)]), ...(noTests === null ? [] : [noTests])];
 
   // The driven form: one flow-safe line, the closing text alone, which a
   // gate request carries as its summary beside the checkpoint.
@@ -590,7 +592,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   }
   let built = null;
   const checkpointOf = () => (built ??= withDirections(buildCheckpoint({
-    doc, runDir, node, recorded, byId, titles, display: current.display, closing, ids, gateNode, options, walked, walks, recommended, preferred, revisions, gateId, held, choices, picks, ...leaning, owed, unreported, drawn,
+    doc, runDir, node, recorded, byId, titles, display: current.display, closing, ids, gateNode, options, walked, walks, recommended, preferred, revisions, gateId, held, choices, picks, ...leaning, owed, noTests, unreported, drawn,
     graph: current.drift ? null : graph, defaults: current.defaults, parent: parentOf(doc, runDir),
     approves: policyOf().matches ? policyOf().approves : [],
   }), directions, gateNode, current.display));
@@ -2494,7 +2496,7 @@ const KEEPS_MAX = 3;
  * product choices lead the open risks, and the answers given at this
  * checkpoint are its `picks`.
  */
-function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, closing, ids, gateNode, options, walked, walks = new Map(), recommended, preferred = null, revisions, gateId, held = [], choices = [], picks = [], approves = [], settling = null, advised = null, withheld = null, owed = null, unreported = false, drawn = null, graph = null, defaults = {}, parent = null }) {
+function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, closing, ids, gateNode, options, walked, walks = new Map(), recommended, preferred = null, revisions, gateId, held = [], choices = [], picks = [], approves = [], settling = null, advised = null, withheld = null, owed = null, noTests = null, unreported = false, drawn = null, graph = null, defaults = {}, parent = null }) {
   const title = id => titleOf(titles, id);
   // The frozen nodes alone: the reserved closing checkpoint's status entry is
   // never counted, and it stands after them all.
@@ -2774,6 +2776,8 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     // A suite the project's rule kept out of local runs is owed to its CI: one
     // sentence of its own, which every form draws on a line no cut reaches.
     ...(owed === null ? {} : { owed_suite: owedSentence(owed) }),
+    // A project with no tests to run says so the same way, in its place.
+    ...(noTests === null ? {} : { no_tests: noTests }),
     ...evidenceKey(evidenceFiles(doc, runDir, ids)),
     options: listed,
     approves,
@@ -4048,7 +4052,9 @@ function planLeft(plan) {
  *   (`passed` or `failed`) or that the implementation phase's run stands
  *   (`skipped`), or that a rule the project wrote down scoped it
  *   (`scoped_by_rule`, with the rule's file in `suite_rule`; without the
- *   file it reads as `not_run`). `not_run`, and a block without the key — a
+ *   file it reads as `not_run`), or that the project has no tests to run
+ *   (`no_test_command`, with `suite_search` saying why and where it was
+ *   looked for; without both it reads as `not_run`). `not_run`, and a block without the key — a
  *   run recorded before it existed — are never read as a suite that ran.
  * - **The node withholds it.** A closing node's summary names `recommends:
  *   {option: null, reason}`: work it could not confirm, such as a done-when
@@ -4069,6 +4075,7 @@ function withheldContinue(doc, recorded, byId, closing) {
       && (context.attempt === undefined || Number(context.attempt) === attemptOf(recorded?.[id]));
     let run = own && SUITE_RUNS.includes(context.suite_run) ? context.suite_run : null;
     if (run === 'scoped_by_rule' && !isSuiteRule(context.suite_rule)) run = 'not_run';
+    if (run === 'no_test_command' && !isSuiteSearch(context.suite_search)) run = 'not_run';
     if (run === 'not_run') return { reason: 'the full test suite did not run in verification; run it, or choose knowing nothing ran it' };
     if (run === null) return { reason: 'whether the full test suite ran in verification is not recorded; check it before going on' };
   }
@@ -4090,15 +4097,37 @@ function withheldContinue(doc, recorded, byId, closing) {
  * run neither pushes to nor reads, so the brief says it is owed, never that
  * it passed.
  */
-function owedSuite(doc, recorded, byId, closing) {
+function owedSuite(doc, recorded, closing) {
+  const context = currentCycle(doc, recorded, closing);
+  return context?.suite_run === 'scoped_by_rule' && isSuiteRule(context.suite_rule) ? scalarText(context.suite_rule.file) : null;
+}
+
+/** The most characters of a reason, and of the places looked in, the checkpoint's sentence shows; the dashboard has both whole. */
+const SEARCH_TEXT = 160;
+
+/**
+ * The one sentence saying the project has no tests to run, why, and where a
+ * test command was looked for, or null: the stretch's verification node
+ * recorded `suite_run: no_test_command` with its `suite_search` for its current
+ * attempt. It says what is missing, never that anything passed.
+ */
+function noTestsSentence(doc, recorded, closing) {
+  const context = currentCycle(doc, recorded, closing);
+  if (context?.suite_run !== 'no_test_command' || !isSuiteSearch(context.suite_search)) return null;
+  const shown = value => clip(scalarText(value).replace(/[.\s]+$/, ''), SEARCH_TEXT);
+  return `This project has no tests to run: ${shown(context.suite_search.reason)}. Looked in: ${shown(context.suite_search.looked_in)}.`;
+}
+
+/** The verification block when a node of the stretch wrote it on its current attempt, else null. */
+function currentCycle(doc, recorded, closing) {
   const context = isPlainObject(doc.verification_context) ? doc.verification_context : null;
-  if (context === null || context.suite_run !== 'scoped_by_rule' || !isSuiteRule(context.suite_rule)) return null;
+  if (context === null) return null;
   const skipped = new Set(closing.entries.filter(entry => entry.skipped).map(entry => entry.id));
   const ids = [closing.id, ...closing.entries.map(entry => entry.id)];
   const id = context.node;
   if (!ids.includes(id) || skipped.has(id)) return null;
   const own = context.attempt === undefined || Number(context.attempt) === attemptOf(recorded?.[id]);
-  return own ? scalarText(context.suite_rule.file) : null;
+  return own ? context : null;
 }
 
 /** The one sentence a way on carries when the full suite is owed to the project's CI. */

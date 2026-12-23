@@ -135,7 +135,7 @@ Returned to the invoking node on `close`, and by a standalone run:
 groups_done: 4            # of groups_total
 groups_total: 4
 models: "light 1, standard 3, escalations 1"   # for the node summary's model tally
-test_suite: "passed: 40 of 40"   # a scoped run: "full suite not run locally by the project's rule (<file>), owed to the project's CI; ran 12 tests in 3 classes: 12 passed"; left to the next step: "Full test suite not run here: <reason>"
+test_suite: "passed: 40 of 40"   # a scoped run: "full suite not run locally by the project's rule (<file>), owed to the project's CI; ran 12 tests in 3 classes: 12 passed"; no tests to run: "This project has no tests to run: <reason>. Looked in: <places>."; left to the next step: "Full test suite not run here: <reason>"
 docs_changed: []          # paths under .maister/docs/
 standard_candidates: []   # one line each, offered at finalization
 stopped: null             # or why a person stopped the waves

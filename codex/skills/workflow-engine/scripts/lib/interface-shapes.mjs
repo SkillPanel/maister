@@ -535,6 +535,7 @@ export const CHECKPOINT_KEYS = {
     ...asked,
     recommended: { type: 'object', required: true },
     owed_suite: { type: 'string', required: false },
+    no_tests: { type: 'string', required: false },
     evidence: paths(false),
     options: { type: 'array', required: true },
     approves: { type: 'array', required: true },
@@ -898,10 +899,11 @@ export const HANDED_IN_RECORD = {
  * suite ran: `passed`; `failed`; `skipped`, the implementation phase's full
  * run stands; `scoped_by_rule`, a rule written in the project's standards or
  * instructions file kept the full suite out of local runs and the tests it
- * names ran instead; `not_run`, anything else. Absent or null reads as not
+ * names ran instead; `no_test_command`, the project has nothing to run tests
+ * with, as `suite_search` says; `not_run`, anything else. Absent or null reads as not
  * recorded.
  */
-export const SUITE_RUNS = ['passed', 'failed', 'skipped', 'scoped_by_rule', 'not_run'];
+export const SUITE_RUNS = ['passed', 'failed', 'skipped', 'scoped_by_rule', 'no_test_command', 'not_run'];
 
 /**
  * `verification_context.suite_rule`, beside a `scoped_by_rule` run: the file
@@ -911,6 +913,17 @@ export const SUITE_RUNS = ['passed', 'failed', 'skipped', 'scoped_by_rule', 'not
 export const SUITE_RULE = {
   file: text,
   rule: text,
+};
+
+/**
+ * `verification_context.suite_search`, beside a `no_test_command` run: why the
+ * project has no tests to run, and where a test command was looked for. The
+ * test suite's `tests` block carries the same pair as `search`. Without both
+ * the run reads as `not_run`.
+ */
+export const SUITE_SEARCH = {
+  reason: text,
+  looked_in: text,
 };
 
 /**
@@ -1007,6 +1020,7 @@ export const UPDATE_BRANCH_TESTS = {
   skipped: count,
   command: { type: 'string|null', required: true },
   failed_on_base: { type: 'integer', required: false },
+  search: { type: 'object', required: false, keys: SUITE_SEARCH },
 };
 
 /** One other check the runner ran: lint, typecheck, build. */

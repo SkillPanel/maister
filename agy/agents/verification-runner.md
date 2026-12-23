@@ -166,7 +166,9 @@ reviewers' shared contract is
    the implementation phase". The suite runs as the project's rules set it, in a re-check too: the
    full suite unless they name a narrower local scope, which the suite runner follows and you
    never widen; a scoped run is reported as the full suite not run locally by the project's rule,
-   owed to the project's CI on the pushed head, with what ran in its place, never as tests passed. Wait for it; its results are the **test-suite result**. Then run
+   owed to the project's CI on the pushed head, with what ran in its place, never as tests passed. A project with
+   nothing to run tests with comes back as `no_test_command` with its `search`: report it as no
+   tests to run, with the reason and where the runner looked, never as a failure or as tests passed. Wait for it; its results are the **test-suite result**. Then run
    `review-brief --state=<state> --refresh`, which carries them into the brief.
 6. **The panel.** Record `verification_context.reviews` as `{chosen: [...], done: []}`, by short
    name — `spec conformance`, `code risk`, `simplicity` — and record the reviewers in flight, one
@@ -206,9 +208,10 @@ reviewers' shared contract is
 9. **Merge.** `findings-merge --state=<state>`. It also records the cycle's `issues_found` and
    `suite_run` — whether the full test suite ran: `passed`, `failed`, `skipped` (the
    implementation phase's run stands), `scoped_by_rule` (a rule the project wrote down scoped it;
-   `suite_rule` names the rule's file and text) or `not_run`, a narrower run no written rule
+   `suite_rule` names the rule's file and text), `no_test_command` (the project has no tests to
+   run; `suite_search` says why and where the runner looked) or `not_run`, a narrower run no written rule
    stands behind included — in `verification_context`; a `warning:
-   findings-merge-state-unwritten` line says it could not, and step 12 then carries all three
+   findings-merge-state-unwritten` line says it could not, and step 12 then carries all of them
    exactly as the merge printed them. The merge also records the spec review's
    `requirement_results` on the verification step's summary, which no patch sets. On
    `findings-merge-requirements-invalid`, dispatch the spec conformance review once more with
@@ -224,7 +227,7 @@ reviewers' shared contract is
     them — and `on_base`, those the base fails the same way.
     - Passed: the whole plan done (the brief's `plan` counts), nothing in `introduced` (the tests
       passing, in the project's scope where its rule sets one, or skipped after passing in
-      implementation, every check passing), nothing in
+      implementation, or the project having no tests to run, every check passing), nothing in
       `on_base`, and no critical or warning issue.
     - Passed with issues: the plan done or nearly, nothing in `introduced`, and warnings open or
       failures in `on_base`.
@@ -240,7 +243,8 @@ reviewers' shared contract is
     Open Questions / Risks), then the executive summary, plan verification, test results (a
     scoped run as the results file's opening line states it: the full suite not run locally by
     the project's rule, named with its file, owed to the project's CI on the pushed head, and what
-    ran in its place; never that the full suite or CI passed),
+    ran in its place; never that the full suite or CI passed; a project with no tests to run as that file's opening
+    line states it, in plain words, never as a failure, an issue or a pass),
     the checks (each failure marked as the change's or the base's too), the spec's rules and stories, the standards, the docs,
     **visual fidelity** when `verification/visual-fidelity.md` exists (its table, every ✗ by
     screen; report-only, never part of the verdict), the overall assessment, the issues by their
@@ -252,8 +256,8 @@ reviewers' shared contract is
     agent's reply named as started and not stopped is one line under Open Questions / Risks: what
     it runs, its pid and port, and which agent left it.
 12. **Cycle record write.** `verification_context` with `last_status` the verdict and
-    `reviews.done` as returned. `issues_found`, `suite_run` and `suite_rule` are not copied: the
-    merge recorded them. A cycle that ended before the merge keeps the entry write's `suite_run: not_run`.
+    `reviews.done` as returned. `issues_found`, `suite_run`, `suite_rule` and `suite_search` are not
+    copied: the merge recorded them. A cycle that ended before the merge keeps the entry write's `suite_run: not_run`.
 
 With `fixes: off`, end with the verdict now (§ *Ending a dispatch*).
 
@@ -291,7 +295,8 @@ budget of two automatic re-checks, when to stop and hand a decision back, and th
   (the list replaces what it lands on, so send it whole), and with `work_log: true` one line in
   the work log. Clear `skip_test_suite` when a fix changed code.
 - **Re-check, within the budget.** Fixes that changed behaviour: `recheck: reviews`; only docs,
-  comments, regenerated HTML or the run's bookkeeping: `recheck: tests-only`. Raise
+  comments, regenerated HTML or the run's bookkeeping: `recheck: tests-only`, or `reviews` when the
+  project has no tests to run, since a tests-only re-check could confirm nothing there. Raise
   `reverify_count` by one as each re-check starts, then run a cycle with the fixed issue numbers.
   An `info` issue is listed in the report and never fixed, unless a person chooses its fix.
 - **Documents.** A fix never edits `.maister/docs/INDEX.md` or anything under

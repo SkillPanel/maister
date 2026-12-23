@@ -700,7 +700,8 @@ the same rule, recorded as `user_docs_enabled`.
 
 - `skip_test_suite` — true here, because the implementation phase's full suite
   run stands; false when `implementation/test-suite-results.md` opens with the
-  full suite not run locally by the project's rule, which is no full run. The
+  full suite not run locally by the project's rule, or with the project having
+  no tests to run, neither of which is a full run. The
   fix loop clears it the moment a fix changes code.
 - `user_docs_enabled` — the user-guide answer, mirrored from the declared value.
 
@@ -769,7 +770,8 @@ which the verifier records every cycle, are not repeated.
 **Unchecked work recommends no way on** (the engine's `references/gates.md` § *Before every gate — the gate brief*). Whether the suite ran the gate reads from `verification_context.suite_run`
 itself: `not_run`, or not recorded, and it recommends neither continue;
 `scoped_by_rule` recommends as usual and says the full suite is owed to the
-project's CI. Each
+project's CI; `no_test_command` recommends as usual and says the project has no
+tests to run, so neither needs a risk of its own. Each
 done-when line of the task the verification could not confirm with evidence is
 an `open` risk naming the line ("Not confirmed: <the line>"); with any such
 line, or when the loop ended undecided, `recommends` is

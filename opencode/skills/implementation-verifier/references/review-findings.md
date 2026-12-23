@@ -35,14 +35,18 @@ paths relative to the repository's top.
   finding there that the change may predate the run.
 - **`tests`**: the cycle's test result (`pending` before the suite has run, `skipped` when the
   run skips it, `scoped_by_rule` with `scope: {file, rule}` when a rule the project wrote down
-  kept the full suite out of local runs, which leaves it owed to the project's CI), with `failed_on_base`, how many of its failures the base has too, when the
+  kept the full suite out of local runs, which leaves it owed to the project's CI,
+  `no_test_command` with `search: {reason, looked_in}` when the project has nothing to run tests
+  with), with `failed_on_base`, how many of its failures the base has too, when the
   runner established it. **`checks`**: the project's other checks (lint, format, typecheck,
   build), each `{name, command, status}` with `status` `passed` or `failed`, and
   `fails_on_base: true` on a failed one the base fails the same way, from the test-suite runner.
   **The test-suite runner alone files a failing test or check as a finding.** Every other reviewer
   reads them as context and reports only what a failure means beyond itself — the same edit also
   breaking a guarded pin, or a rule the failing code was meant to keep — never the failure
-  itself. `plan` holds the plan's group counts.
+  itself. One exception: a test file, a test framework or a test command you come across while
+  the result says `no_test_command` is a finding, since that result holds only where there is none.
+  `plan` holds the plan's group counts.
 - **`documents`**: the paths of the run's documents — spec, plan, work log, clarifications,
   audits, and `state`, whose phase summaries record the decisions. Open what your method needs.
 - **`profile`**: the project profile, its fields and `source` (§ The project profile).
@@ -182,7 +186,9 @@ one verdict per requirement and story the spec states, and per done-when line th
 The test-suite runner also writes a `tests` block, `{status, passed, failed, errors, skipped,
 command}` with `status` being `passed`, `passed_with_issues` or `failed` — or `scoped_by_rule`,
 with `scope: {file, rule}` naming the rule's file and text, when that rule scoped the run; its
-failures count as any run's. Its findings are the
+failures count as any run's — or `no_test_command`, with `search: {reason, looked_in}` saying why
+the project has no tests to run and where the runner looked, and no command or count; or `not_run`,
+tests that should have run and could not, which is a finding of its own. Its findings are the
 failures (`category: tests`, located at the test file). The brief reads the cycle's test result
 from that block. Beside it the runner writes a `checks` list, one `{name, command, status}` per
 other check it ran (lint, format, typecheck, build), `status` `passed` or `failed`; each failing

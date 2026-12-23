@@ -764,7 +764,7 @@ name (`question_id`), `by: operator`, with the question's text, the note's own w
 and the `answered_by`, `on_behalf_of` when it has one, and `at` of that revise, as the checkpoint's
 decision holds them. Give the step's current `attempt` and no `option`. Record it only when the note
 names the answer; otherwise leave the choice open and ask it. When the person also picked an answer to
-that choice beside the change, the pick stands: record nothing more. The step's brief prints the record
+that choice beside the change, or answered it in a follow-up since, that answer stands: record nothing more. The step's brief prints the record
 for each choice still open, with only the answer's words to fill in. The line of the note still gets
 its reply (`references/node-summaries.md` § *Replies to a change*).
 

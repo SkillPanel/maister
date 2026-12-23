@@ -1206,6 +1206,10 @@
           "required": true,
           "type": "object|null"
         },
+        "no_tests": {
+          "required": false,
+          "type": "string"
+        },
         "node": {
           "required": true,
           "type": "string"
@@ -3597,7 +3601,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.14",
+  "interface_version": "2.15",
   "mcp": {
     "servers": [],
     "tools": [
@@ -5946,8 +5950,21 @@
         "failed",
         "skipped",
         "scoped_by_rule",
+        "no_test_command",
         "not_run"
-      ]
+      ],
+      "search": {
+        "keys": {
+          "looked_in": {
+            "required": true,
+            "type": "string"
+          },
+          "reason": {
+            "required": true,
+            "type": "string"
+          }
+        }
+      }
     },
     "workflow_keys": [
       "source",
@@ -6095,6 +6112,20 @@
                 "passed": {
                   "required": true,
                   "type": "integer|null"
+                },
+                "search": {
+                  "keys": {
+                    "looked_in": {
+                      "required": true,
+                      "type": "string"
+                    },
+                    "reason": {
+                      "required": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": false,
+                  "type": "object"
                 },
                 "skipped": {
                   "required": true,

@@ -113,7 +113,7 @@ import { alwaysAskOf, autoContinued, continuedByDefault, frozenWorkflowConfig } 
 import { projectProfile } from './project-profile.mjs';
 import { baseAtFreeze } from './git-tree.mjs';
 import { CONTEXT_SHAPES } from './context-shapes.mjs';
-import { CHOICES_OPTION, GATE_MARK, MARK_PIN, OUTCOME_TITLE_MAX, REQUIREMENT_CHECK, REQUIREMENT_RESULT, REQUIREMENT_RESULTS, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUMMARY_CHECK_KEYS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_VERIFICATION_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
+import { CHOICES_OPTION, GATE_MARK, MARK_PIN, OUTCOME_TITLE_MAX, REQUIREMENT_CHECK, REQUIREMENT_RESULT, REQUIREMENT_RESULTS, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUITE_SEARCH, SUMMARY_CHECK_KEYS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_VERIFICATION_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
 import { directionsOf } from './directions.mjs';
 import { groupKey, groupSlug, groupValue } from './group-id.mjs';
 import { readApplied } from './standards-applied.mjs';
@@ -2123,7 +2123,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   const answeredAt = patch.node_summaries ? heldSummaries(doc) : {};
   if (patch.node_summaries) {
     const checked = requirementChecksOf(doc, patch.node_summaries, runDir, writeWarnings);
-    applySummaries(doc, withStandards(withReplies(typedOf(doc), patch.node_summaries, writeWarnings), runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
+    applySummaries(doc, withStandards(withReplies(typedOf(doc), patch.node_summaries, writeWarnings, out.before), runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
     if (checked.length) applyRequirementChecks(doc, checked, runDir, changed);
     intended.add('node_summaries');
   }
@@ -3826,7 +3826,8 @@ export { SUITE_RUNS };
  * refused, naming the values. Null clears it to not recorded. Beside it
  * `suite_rule`, the project's rule a `scoped_by_rule` run followed: null, or
  * its `file` and `rule`, each a non-empty string, since the gate names the
- * file.
+ * file; and `suite_search`, why a `no_test_command` run had nothing to run:
+ * null, or its `reason` and `looked_in`, which the gate shows.
  */
 function assertSuiteRun(value) {
   if (Object.hasOwn(value, 'suite_run') && value.suite_run !== null && !SUITE_RUNS.includes(value.suite_run)) {
@@ -3834,16 +3835,28 @@ function assertSuiteRun(value) {
       `verification_context.suite_run is ${JSON.stringify(value.suite_run)}, which is not one of ${SUITE_RUNS.join(', ')} or null. `
       + 'Nothing was written. Correct that value and send the write again');
   }
-  if (!Object.hasOwn(value, 'suite_rule') || value.suite_rule === null || isSuiteRule(value.suite_rule)) return;
-  throw new Refusal('state-patch-invalid',
-    `verification_context.suite_rule is ${oneLine(JSON.stringify(value.suite_rule))}, which is not null or {${keysOf(SUITE_RULE).join(', ')}}, each a non-empty string. `
-    + 'Nothing was written. Correct that value and send the write again');
+  for (const [key, shape] of [['suite_rule', SUITE_RULE], ['suite_search', SUITE_SEARCH]]) {
+    if (!Object.hasOwn(value, key) || value[key] === null || holdsTexts(value[key], shape)) continue;
+    throw new Refusal('state-patch-invalid',
+      `verification_context.${key} is ${oneLine(JSON.stringify(value[key]))}, which is not null or {${keysOf(shape).join(', ')}}, each a non-empty string. `
+      + 'Nothing was written. Correct that value and send the write again');
+  }
 }
 
 /** Whether `value` is a `suite_rule`: exactly its declared keys, each a non-empty string. */
 export function isSuiteRule(value) {
+  return holdsTexts(value, SUITE_RULE);
+}
+
+/** Whether `value` is a `suite_search`: exactly its declared keys, each a non-empty string. */
+export function isSuiteSearch(value) {
+  return holdsTexts(value, SUITE_SEARCH);
+}
+
+/** Whether `value` holds exactly the keys of `shape`, each a non-empty string. */
+function holdsTexts(value, shape) {
   if (!isPlainObject(value)) return false;
-  const keys = keysOf(SUITE_RULE);
+  const keys = keysOf(shape);
   return Object.keys(value).every(key => keys.includes(key))
     && keys.every(key => typeof value[key] === 'string' && value[key].trim() !== '');
 }
@@ -5246,7 +5259,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       } else {
         via ??= answerVia(parseState(doc.text()));
         const prior = heldOf(key)?.decisions;
-        entry.decisions = withoutPicked(typedNow(), key, withQuestionIds(typedNow(), key, entry.decisions), writeWarnings);
+        entry.decisions = withoutPicked(typedNow(), key, withQuestionIds(typedNow(), key, entry.decisions), writeWarnings, { driven: DRIVEN_VIA.has(via) });
         warnUnreasoned(key, entry.decisions, prior, writeWarnings);
         // Who answered the run's last question, when the Copilot build has a
         // report of it (`answerEvidence`): a pick no person gave is the host's.

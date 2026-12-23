@@ -63,7 +63,7 @@ The Task prompt MUST include:
 When the prompt carries `review_brief` — the verification loop always passes one — read that JSON first and follow the contract at its `contract` path, an absolute path to `<plugin root>/skills/implementation-verifier/references/review-findings.md` (the plugin root is the directory the session's plugin-root reminder names, or `plugin_root` when your prompt carries one):
 
 - **The brief first.** It holds the shared facts: `changed` (skip files marked `generated` or `data` unless a finding turns on them), `tests`, `documents` and `profile`. Read freely — per-file diffs against `base`, the files as they are now, history, callers, config, CI and build files — but review the range `base` to the working tree; a defect outside it is marked `outside_change` and counts only when critical. A deviation a recorded decision covers is not a finding.
-- **Write `verification/test-suite-findings.json`** beside your report, in the contract's schema, severity `critical`, `warning` or `info` only — even when you found nothing. Add the `tests` block — `{status, passed, failed, errors, skipped, command}`, with `failed_on_base` once Phase 4 has established it and `scope` on a run the project's rule scoped — which the brief reads the cycle's result from; each failure is a finding of category `tests`, located at its test file. Add the `checks` list — one `{name, command, status}` per other check you ran, `status` `passed` or `failed`, and `fails_on_base` on a failed one once Phase 4 has established it — and make each failing check a finding of category `tests`, located at the first file its output names. **You are the only one who files a failing test or check:** the reviewers read them from the brief as context and report only what a failure means beyond itself, so a failure you leave out is a failure nobody reports. You run the suite, in the project's scope, in a re-check too: answer the ids handed to you from that run.
+- **Write `verification/test-suite-findings.json`** beside your report, in the contract's schema, severity `critical`, `warning` or `info` only — even when you found nothing. Add the `tests` block — `{status, passed, failed, errors, skipped, command}`, with `failed_on_base` once Phase 4 has established it, `scope` on a run the project's rule scoped and `search` when the project has no tests to run — which the brief reads the cycle's result from; each failure is a finding of category `tests`, located at its test file. Add the `checks` list — one `{name, command, status}` per other check you ran, `status` `passed` or `failed`, and `fails_on_base` on a failed one once Phase 4 has established it — and make each failing check a finding of category `tests`, located at the first file its output names. **You are the only one who files a failing test or check:** the reviewers read them from the brief as context and report only what a failure means beyond itself, so a failure you leave out is a failure nobody reports. You run the suite, in the project's scope, in a re-check too: answer the ids handed to you from that run.
 - **Re-check mode**: when the brief's `mode` is `recheck` and your prompt names issue ids, answer each one `resolved` or `residual` from that run (the contract's § Re-check mode). Every failing test and check of the run is a finding, inside the fix diff or not: the suite is never held to the diff, and only a failure the base has the same way is set aside, by the merge. Write that cycle's markdown as `<report name>-recheck-<cycle>.md` beside your report path.
 
 Without a brief — the implementation phase's suite run — find the scope as the workflow below says and write only the results file your prompt names: the findings file and its contract belong to the verification loop, which always hands you a brief.
@@ -82,14 +82,20 @@ Determine the test command by checking (in order):
 1. `test_command` from orchestrator prompt (if provided)
 2. `package.json` scripts (`test`, `test:all`, `test:ci`)
 3. `Makefile` targets (`test`, `check`)
-4. `.maister/docs/project/tech-stack.md` for test framework info
-5. Common conventions: `npm test`, `pytest`, `go test ./...`, `mvn test`, `cargo test`
+4. The CI workflow's steps, the project's instructions file and its testing standards
+5. `.maister/docs/project/tech-stack.md` for test framework info
+6. Common conventions, where the project has the files that go with them: `npm test`, `pytest`, `go test ./...`, `mvn test`, `cargo test`
 
-If no test command can be identified, report failure with guidance.
+**When no test runs.** When the search finds no command, look for signs that there are tests all the same: test files or folders anywhere in the project, by the names its languages use; a test framework in a dependency manifest or a configuration file; a test the plan, the work log or the brief's `changed` names. A search that ends without a test run is one of two things:
+
+- **The project has no tests to run** — every place above was looked at, none holds a command, and there is no sign of a test. A documentation or prose project is the usual case. npm's own placeholder script, the one that prints "no test specified" and exits with an error, is no command. This is no failure and no regression, and you file no finding for it. The results file opens, under its heading, with one line, "This project has no tests to run: `<the reason>`. Looked in: `<the places>`.", and the `tests` block carries `status: "no_test_command"` and `search: {reason, looked_in}`, two short plain texts a person can read, with `command` and every count null. Never write that the tests or the suite passed.
+- **A problem with the tests** — a command that exists and cannot start (a missing dependency or tool), a suite that starts and finds no test (a run the project's rule scoped, in a change with no test in that scope, stays a scoped run), tests or a test framework with no command you could find, a place you could not read, or any doubt between the two. The `tests` block carries `status: "not_run"`, with the `command` when there is one, and you file one `critical` finding of category `tests` that says what is wrong and what would put it right. Without a brief, the results file and your reply say the same as a failure.
+
+The other checks run in both cases, and are reported as in any run.
 
 **The other checks.** Find the project's lint, format check, typecheck and build, from the same sources (`package.json` scripts such as `lint`, `format:check`, `typecheck`, `build`; `Makefile` targets; the CI workflow's steps). Run each that exists, read-only: a check that would rewrite files (`format` rather than `format:check`, `lint --fix`) is run in its check-only form or skipped with a note.
 
-**When the suite is skipped** — the prompt says the full suite already passed during implementation — run the other checks anyway, and write the `tests` block as skipped. The skip stands only for a full run: when `implementation/test-suite-results.md` says the full suite was not run there by the project's rule, a scoped run is no full run that stands: run the rule's scope now and report it as above.
+**When the suite is skipped** — the prompt says the full suite already passed during implementation — run the other checks anyway, and write the `tests` block as skipped. The skip stands only for a full run: when `implementation/test-suite-results.md` says the full suite was not run there by the project's rule, a scoped run is no full run that stands: run the rule's scope now and report it as above. Nor does one whose results open by saying the project has no tests to run: search again, since the work may have added some, and report what you find.
 
 ---
 
@@ -102,7 +108,7 @@ If no test command can be identified, report failure with guidance.
    - Error messages and stack traces for failures
 3. **Handle execution issues**:
    - Still running at the timeout: go on as *Waiting for the suite* says
-   - Command not found: Report with suggestions
+   - Command not found, or no test found by it: a problem with the tests, as Phase 1 says, with suggestions
    - Compilation errors: Report as critical
 4. **Leave nothing running.** A test or check command is a process you started: when you end it on a timeout, or it leaves a dev server, a watcher or a container behind, stop that before you return, on a failure path too, as `<plugin root>/skills/orchestrator-framework/references/started-processes.md` says, and name in your results file and your reply anything you could not stop. Never stop a process you did not start.
 
@@ -160,7 +166,8 @@ Delete the directory when done.
 |--------|----------|
 | ✅ All Passing | 100% pass rate |
 | ⚠️ Some Failures | 95-99% pass rate, no critical regressions |
-| ❌ Critical Failures | <95% pass rate OR regressions in unrelated areas |
+| ❌ Critical Failures | <95% pass rate OR regressions in unrelated areas OR a problem with the tests (Phase 1) |
+| No tests to run | The project has no test command and no sign of a test (Phase 1); never shown as passing |
 
 A failure the base has too (Phase 4) is never a regression.
 
@@ -175,9 +182,10 @@ Write test results to the results file your prompt names (`[task_path]/verificat
 ### Structured Result (returned to orchestrator)
 
 ```yaml
-status: "passed" | "passed_with_issues" | "failed"
+status: "passed" | "passed_with_issues" | "failed" | "no_test_command"
 
-test_command: "[command that was executed]"
+test_command: "[command that was executed]"   # null with no_test_command
+search: {reason: "[why there are no tests to run]", looked_in: "[the places]"}   # with no_test_command only
 
 metrics:
   total: [N]
@@ -240,7 +248,7 @@ A suite still running at the longest timeout is waited for, never started again,
 
 **Prerequisites**:
 - Implementation is complete (all coding done)
-- Project has a test suite
+- A test suite, or a project with none, which is reported as having no tests to run
 
 **Input**: Task path, task description, optional test command, review brief
 

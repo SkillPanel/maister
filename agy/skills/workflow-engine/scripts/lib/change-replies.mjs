@@ -20,11 +20,11 @@
 
 import { downstreamOf } from './graph.mjs';
 import { CHANGE_REASON_MAX, CHANGE_RESULTS, NOTE_LIMITS } from './interface-shapes.mjs';
-import { attemptNumber, choiceName, clipWords, decisionOf, gateAnswer, isChangeRecord, isPlaceholderName, noteInline, noteLines, oneLine, personShown } from './items.mjs';
-import { knownChoices, knownName, picksAt, runChoices } from './open-choices.mjs';
+import { attemptNumber, choiceKey, choiceName, clipWords, decisionOf, gateAnswer, isChangeRecord, isEarlierAnswer, isPlaceholderName, noteInline, noteLines, oneLine, personShown } from './items.mjs';
+import { knownChoices, knownName, picksAt, runChoices, wayNamed } from './open-choices.mjs';
 import { roundsAsked } from './question-set.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
-import { openRevision } from './revise.mjs';
+import { openRevision, openRevisions } from './revise.mjs';
 import { isPlainObject } from './state-read.mjs';
 
 /** The summary key the replies stand under. */
@@ -50,8 +50,11 @@ function changesOf(doc) {
   const open = openRevision(doc);
   const sent = open === null || !open.applied ? []
     : [{ gate: open.gate, reruns: open.reruns, note: open.note, stamp: { gate: open.gate, revision: open.revision }, revise: gateAnswer(decisionsOf(doc, open.gate)) }];
-  return [...sent, ...setChangesOf(doc)].map(change => ({ ...change, lines: noteLines(change.note) })).filter(change => change.lines.length > 0);
+  return withLines([...sent, ...setChangesOf(doc)]);
 }
+
+/** `changes`, each with the `lines` of its note; one whose note has none is left out. */
+const withLines = changes => changes.map(change => ({ ...change, lines: noteLines(change.note) })).filter(change => change.lines.length > 0);
 
 /**
  * Each step's change to its question set: the change record of its current
@@ -78,6 +81,30 @@ function setChangesAt(doc, node) {
 /** The changes `node` owes replies to, in the order it is asked them; none when no change names it. */
 export function changesAskedOf(doc, node) {
   return changesOf(doc).filter(change => change.reruns === node);
+}
+
+/**
+ * The changes whose lines a reply sent on `node` may name: those it is asked,
+ * and until the step closes also its set's latest change of this attempt once
+ * a follow-up was answered, so a reply can say what became of the line after
+ * it. Their order is the one the lines were numbered in.
+ */
+function changesRepliedTo(doc, node, closed) {
+  const asked = changesAskedOf(doc, node);
+  return closed ? asked : [...asked.filter(change => change.gate !== undefined), ...withLines(setChangesAt(doc, node).slice(-1))];
+}
+
+/**
+ * Whether the lines of the set's change in `changes` were numbered after those
+ * of a checkpoint's change that is no longer the one the run works on, as when
+ * a checkpoint on another branch sent the run back since: a number then names
+ * one line in the list the step was given and another in this one.
+ */
+function numbersMoved(doc, node, changes) {
+  const [first] = changes;
+  if (first === undefined || first.gate !== undefined) return false;
+  const then = openRevisions(doc).filter(each => each.applied && each.at <= first.revise.at);
+  return then.length > 0 && then.reduce((a, b) => (b.at > a.at ? b : a)).reruns === node;
 }
 
 /** The change a person asked for `node`'s question set in the round last answered, or null. */
@@ -154,17 +181,26 @@ export function mayAnswer({ gate, revise }) {
  */
 function noteCheck(doc, node, item) {
   if (!isPlainObject(item) || Object.hasOwn(item, 'option')) return null;
-  const changes = [...changesAskedOf(doc, node).filter(change => change.gate !== undefined), ...setChangesAt(doc, node)].filter(mayAnswer);
+  const changes = answeringChanges(doc, node);
   if (changes.length === 0) return null;
-  const known = knownChoices(doc);
-  const byId = [item.question_id ?? item.choice].find(id => typeof id === 'string' && known.has(id));
-  const question = decisionOf(item)?.question;
-  const name = byId === undefined ? known.get(choiceName(question)) : knownName(known, { choice: byId, question });
+  const { byId, name } = choiceOf(knownChoices(doc), item);
   if (name === undefined) return null;
   const checks = changes.map(change => checkAgainst(doc, node, item, { change, name, byId }));
   return checks.find(check => check.said && !check.missing.length && !check.wrong.length)
     ?? checks.findLast(check => (item.at ?? null) !== null && item.at === check.revise.at)
     ?? checks.findLast(check => check.said) ?? checks.at(-1);
+}
+
+/** The changes `node` works on whose note may hold an answer (`mayAnswer`): the checkpoint's, then every one to its question set in this attempt, by round. */
+function answeringChanges(doc, node) {
+  return [...changesAskedOf(doc, node).filter(change => change.gate !== undefined), ...setChangesAt(doc, node)].filter(mayAnswer);
+}
+
+/** The choice `item` answers, as `{byId, name}`: `byId` the id that names it, when one does, and `name` the one the run records it under, undefined for no choice it knows. */
+function choiceOf(known, item) {
+  const byId = [item.question_id ?? item.choice].find(id => typeof id === 'string' && known.has(id));
+  const question = decisionOf(item)?.question;
+  return { byId, name: byId === undefined ? known.get(choiceName(question)) : knownName(known, { choice: byId, question }) };
 }
 
 /** `noteCheck` of `item`, an answer to the choice `name`, against one change. */
@@ -295,12 +331,63 @@ function saidSince(doc, node, item, { change, name, choice }) {
 /** The longest question or answer a warning quotes, in characters. */
 const QUOTED = 160;
 
+/** The round a change came in. A checkpoint's came before any follow-up, so it counts with the first. */
+const roundOf = change => change.stamp.round ?? 1;
+
 /**
- * `decisions` of `node` without what `noteAnswer` reads as a second record of
- * a choice picked beside the change, each left out with a warning.
+ * The answer the person gave in a later round of this attempt to the choice
+ * `item`, sent on `node` as theirs, answers from the note of an earlier
+ * change, as `{name, given, same}`: `same` when both give one answer. Null
+ * when there is none.
+ *
+ * The change `item` comes from is the one whose time it carries. With no time
+ * it is the latest whose note gives the answer, when `item` names that
+ * change's person or a driver answers the run (`driven`); and there, where a
+ * person answers only through a request, an answer no note gives comes from
+ * none newer than the held one while no change is. A follow-up that asked under
+ * another id and in other words is not known to be about the choice.
  */
-export function withoutPicked(doc, node, decisions, warnings) {
+function answeredLater(doc, node, item, driven) {
+  if (!isPlainObject(item) || Object.hasOwn(item, 'option') || decisionOf(item)?.by !== 'operator' || heldAsSent(doc, node, item)) return null;
+  const changes = answeringChanges(doc, node);
+  if (changes.length === 0) return null;
+  const attempt = Number(nodesOf(doc)[node]?.attempt ?? 1);
+  if ((attemptNumber(item) ?? attempt) !== attempt) return null;
+  const known = knownChoices(doc);
+  const { name } = choiceOf(known, item);
+  if (name === undefined) return null;
+  const held = decisionsOf(doc, node);
+  const given = held.filter(each => each.by === 'operator' && !isChangeRecord(each) && !isEarlierAnswer(each, held)
+    && (attemptNumber(each) ?? 1) === attempt && choiceOf(known, each).name === name)
+    .reduce((last, each) => (last === null || Number(each.round ?? 1) > Number(last.round ?? 1) ? each : last), null);
+  const round = Number(given?.round ?? 1);
+  // One that carries the round itself was given there, not taken from a note.
+  if (round < 2 || Number(item.round ?? 0) >= round) return null;
+  const ways = choiceCalled(doc, name)?.ways ?? [];
+  const named = ({ revise }) => driven || (!isPlaceholderName(item.answered_by) && ['answered_by', 'on_behalf_of'].every(key => (item[key] ?? null) === (revise[key] ?? null)));
+  const from = (item.at ?? null) !== null ? changes.findLast(change => change.revise.at === item.at)
+    : changes.findLast(change => named(change) && saidIn(change.note, item.answer, ways)) ?? (driven ? changes.at(-1) : undefined);
+  if (from === undefined || roundOf(from) >= round) return null;
+  const way = wayNamed(item, ways);
+  return { name, given, same: choiceKey(item.answer) === choiceKey(given.answer) || (way !== null && way === wayNamed(given, ways)) };
+}
+
+/**
+ * `decisions` of `node` without the records, taken from a change's note, of a
+ * choice the person answered themselves: beside the change (`noteAnswer`), or
+ * in a later round (`answeredLater`). Each is left out with a warning, but for
+ * one that gives the later round's own answer again.
+ */
+export function withoutPicked(doc, node, decisions, warnings, { driven = false } = {}) {
   return decisions.filter(item => {
+    const later = answeredLater(doc, node, item, driven);
+    if (later !== null) {
+      if (!later.same) {
+        warnings.push(`choice-already-picked: an answer to ${later.name} on node_summaries.${node} was left out: the person answered that choice later, `
+          + `"${clipWords(oneLine(later.given.answer), QUOTED)}" in round ${later.given.round}, and the later answer stands`);
+      }
+      return false;
+    }
     if (noteAnswer(doc, node, item) !== 'picked') return true;
     warnings.push(`choice-already-picked: an answer to ${item.question_id} on node_summaries.${node} was left out: the person picked an answer to that choice beside the change, and the pick stands`);
     return false;
@@ -335,14 +422,17 @@ const listed = numbers => `${numbers.length === 1 ? 'line' : 'lines'} ${numbers.
  * it: laid over the replies the step already holds to the changes it works on,
  * in line order, those to a change of another checkpoint kept. What cannot be read as a
  * reply is dropped with a warning; a reply with no reason is kept with one.
+ * `before` holds each step's status ahead of the write: until a step has
+ * closed, a reply also replaces the one held for a line whose follow-up was
+ * answered since (`changesRepliedTo`).
  */
-export function withReplies(doc, summaries, warnings) {
+export function withReplies(doc, summaries, warnings, before = {}) {
   if (!isPlainObject(summaries)) return summaries;
   return Object.fromEntries(Object.entries(summaries).map(([node, value]) => {
     if (!isPlainObject(value) || !Object.hasOwn(value, REPLIES)) return [node, value];
     const { [REPLIES]: sent, ...entry } = value;
     const at = `node_summaries.${node}.${REPLIES}`;
-    const changes = changesAskedOf(doc, node);
+    const changes = changesRepliedTo(doc, node, before?.[node] === 'completed');
     if (changes.length === 0) {
       warnings.push(`change-reply-unasked: ${at} was left out: no change a person asked for sends this step back or reworks its question set, and only the step a change names replies to it`);
       return [node, entry];
@@ -353,9 +443,10 @@ export function withReplies(doc, summaries, warnings) {
     }
     const lines = numberedLines(changes);
     const replies = new Map();
+    const moved = numbersMoved(doc, node, changes);
     for (const item of sent) {
-      const reply = readReply(item, lines, replies, at, warnings);
-      if (reply !== null) replies.set(Number(item.line), reply);
+      const read = readReply(item, { lines, replies, moved, at }, warnings);
+      if (read !== null) replies.set(read.number, read.reply);
     }
     const held = heldReplies(doc, node);
     const others = held.filter(each => !changes.some(change => change.gate === each.gate));
@@ -367,14 +458,38 @@ export function withReplies(doc, summaries, warnings) {
 /** The reply in `held` to a numbered line, or undefined. */
 const replyTo = (held, { change, line }) => held.find(each => each.line === line && answers(change, each));
 
-function readReply(item, lines, replies, at, warnings) {
+/** The keys the writer puts on a reply for the change it answers. */
+const STAMP_KEYS = ['gate', 'revision', 'round', 'attempt'];
+
+/**
+ * The numbered line a reply sent as `line` names, or null when that is not
+ * clear. A reply is numbered in the one list its step was asked, but one copied
+ * from the record carries its change's stamp and its number in that change
+ * alone, so a stamped one must fit exactly one line, by either number.
+ */
+function lineNamed(item, line, lines, moved) {
+  const stamped = STAMP_KEYS.filter(key => (item[key] ?? null) !== null);
+  if (stamped.length === 0) return moved ? null : lines[line - 1];
+  const fits = lines.filter(each => (each.number === line || each.line === line) && stamped.every(key => String(each.change.stamp[key]) === String(item[key])));
+  return fits.length === 1 ? fits[0] : null;
+}
+
+function readReply(item, { lines, replies, moved, at }, warnings) {
   const line = isPlainObject(item) ? Number(item.line) : NaN;
   if (!Number.isInteger(line) || line < 1 || line > lines.length) {
     warnings.push(`change-reply-no-line: a reply in ${at} was left out: its line is ${JSON.stringify(isPlainObject(item) ? item.line ?? null : item)}, and the change has ${lines.length === 1 ? 'one line, 1' : `lines 1 to ${lines.length}`}`);
     return null;
   }
-  if (replies.has(line)) {
-    warnings.push(`change-reply-repeated: ${at} replies to line ${line} more than once; the first reply stands`);
+  const named = lineNamed(item, line, lines, moved);
+  if (named === null) {
+    warnings.push(`change-reply-unclear: the reply to line ${line} in ${at} was left out: ${moved
+      ? `another checkpoint sent the run back after the lines were numbered, so the number may name another line now. Send it again with ${JSON.stringify(lines[0].change.stamp)} beside it, its line counted in that change alone`
+      : `with the ${STAMP_KEYS.filter(key => (item[key] ?? null) !== null).join(' and ')} it carries it names no line, or more than one. Send it again as {line, result, reason} alone, its line counted in the one list of ${lines.length} the step was asked`}`);
+    return null;
+  }
+  const { number, change, line: own } = named;
+  if (replies.has(number)) {
+    warnings.push(`change-reply-repeated: ${at} replies to line ${number} more than once; the first reply stands`);
     return null;
   }
   if (!CHANGE_RESULTS.includes(item.result)) {
@@ -387,8 +502,7 @@ function readReply(item, lines, replies, at, warnings) {
   if (said === '' && item.result !== 'done') {
     warnings.push(`change-reply-reason-missing: the reply to line ${line} in ${at} is ${item.result} with no reason; say why in a write that sends the reply again`);
   }
-  const { change, line: own } = lines[line - 1];
-  return { line: own, result: item.result, ...(reason === '' ? {} : { reason }), ...change.stamp };
+  return { number, reply: { line: own, result: item.result, ...(reason === '' ? {} : { reason }), ...change.stamp } };
 }
 
 /** The warning a write owes when it completes a step with a line of a change left without a reply, one per change, or none. */

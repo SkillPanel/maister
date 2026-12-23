@@ -138,7 +138,7 @@ Before the commit, with the merge staged:
 
 3. Dispatch `maister:test-suite-runner` alone with the Task tool — the scratch directory as its `task_path`, the printed brief as its `review_brief`, a one-line `task_description` naming the merged ref and the branch (for example "Checks after merging origin/main into search-filters"), and the model and effort step 1 printed. No reviewers.
 
-A failure the runner marks as failing on the base (`failed_on_base`, `fails_on_base`) is reported as not caused by the branch. Failures that are not on the base are reported; they do not stop the commit. The runner writes its results to `verification/test-suite-findings.json` in the scratch directory: keep the directory until Step 9 has read that file. It may stay after that, since git ignores the scratch folder; never delete it before.
+A failure the runner marks as failing on the base (`failed_on_base`, `fails_on_base`) is reported as not caused by the branch. Failures that are not on the base are reported; they do not stop the commit. A project with no tests to run (`tests.status: no_test_command`) is reported as that, with the reason and where the runner looked, and with the other checks' results: it is no failure, and never tests passed. Tests that could not run (`not_run`) are reported as a problem. The runner writes its results to `verification/test-suite-findings.json` in the scratch directory: keep the directory until Step 9 has read that file. It may stay after that, since git ignores the scratch folder; never delete it before.
 
 ### Step 7: Commit, never push
 
@@ -194,7 +194,7 @@ Close with one report naming:
 
 - the merged ref and the merge commit (short sha and subject), or that the branch was already up to date;
 - each resolution, file by file, with what was kept and why;
-- the check results, base failures marked as not caused by the branch;
+- the check results, base failures marked as not caused by the branch, and a project with no tests to run said in those words, with the reason;
 - the run updated and its old → new base, or that its base was already past the merged tip, or "no run found, no start commit moved" with the pointer to `--run`, or that the run's base was left alone;
 - any refusal or note: the fetch fallback, an adopted merge, a refused move;
 - the result file, or why none was written;

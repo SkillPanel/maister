@@ -473,6 +473,13 @@ export function openRevision(doc) {
 
 /** `openRevision` with `at`, the stamp of the answer that sent the run back (`''` when it has none), for a reader that asks what happened since. */
 export function openRevisionAt(doc) {
+  const open = openRevisions(doc);
+  if (!open.length) return null;
+  return open.reduce((a, b) => (b.at > a.at ? b : a));
+}
+
+/** Every checkpoint whose last answer is a revise, each as `openRevisionAt` gives one, in no order: the latest is the one the run works on. */
+export function openRevisions(doc) {
   const recorded = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
   const open = [];
   for (const [gate, entry] of Object.entries(recorded)) {
@@ -500,8 +507,7 @@ export function openRevisionAt(doc) {
   }
   const held = heldRevision(doc);
   if (held) open.push(held);
-  if (!open.length) return null;
-  return open.reduce((a, b) => (b.at > a.at ? b : a));
+  return open;
 }
 
 /**

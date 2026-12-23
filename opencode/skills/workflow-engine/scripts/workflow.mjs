@@ -239,11 +239,11 @@
  *                  changed since those checks — read-only
  *   findings-merge --state, or --task-path; optional --cycle  JSON on stdout
  *                  (the cycle's reviewer findings merged into findings.json,
- *                  its counts, the issues_found projection, suite_run and
- *                  suite_rule) —
+ *                  its counts, the issues_found projection, suite_run,
+ *                  suite_rule and suite_search) —
  *                  writes under the run's verification/, and with --state
- *                  records issues_found, suite_run and suite_rule in the
- *                  run's verification_context
+ *                  records issues_found, suite_run, suite_rule and
+ *                  suite_search in the run's verification_context
  *   project-profile --patch-file (.maister/.project-profile.json) or the
  *                  detected profile as JSON on stdin; optional --fill
  *                                                          JSON on stdout
