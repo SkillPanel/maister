@@ -1023,6 +1023,16 @@
         "asked": {
           "items": {
             "keys": {
+              "before": {
+                "required": false,
+                "type": "string",
+                "values": [
+                  "done",
+                  "partly",
+                  "not_done",
+                  "not_said"
+                ]
+              },
               "line": {
                 "required": true,
                 "type": "integer"
@@ -1477,6 +1487,16 @@
         "asked": {
           "items": {
             "keys": {
+              "before": {
+                "required": false,
+                "type": "string",
+                "values": [
+                  "done",
+                  "partly",
+                  "not_done",
+                  "not_said"
+                ]
+              },
               "line": {
                 "required": true,
                 "type": "integer"
@@ -2827,6 +2847,16 @@
       "asked": {
         "items": {
           "keys": {
+            "before": {
+              "required": false,
+              "type": "string",
+              "values": [
+                "done",
+                "partly",
+                "not_done",
+                "not_said"
+              ]
+            },
             "line": {
               "required": true,
               "type": "integer"
@@ -3611,7 +3641,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.17",
+  "interface_version": "3.18",
   "mcp": {
     "servers": [],
     "tools": [
@@ -5639,6 +5669,16 @@
               "attempt": {
                 "required": false,
                 "type": "integer"
+              },
+              "before": {
+                "required": false,
+                "type": "string",
+                "values": [
+                  "done",
+                  "partly",
+                  "not_done",
+                  "not_said"
+                ]
               },
               "gate": {
                 "required": false,

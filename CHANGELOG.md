@@ -22,6 +22,14 @@ in flight.
   checkpoint may carry `no_tests`, one sentence its request's question opens with, and the tests of
   an `update-branch` result may carry `search`. A driver that lists the values of `suite_run` adds
   this one. Keys and a value added only.
+- **The next checkpoint tells you when a reply to your change was updated.** After you answer a
+  follow-up, a step may still update what it said of a line of your change. The checkpoint now lists
+  each such line, better or worse, with what it was before: "now not done (was done)", and why. Lines
+  whose result did not change are not repeated.
+- **For drivers: interface 3.18.** A line of `asked` may carry `before`, the result the person last
+  read: `done`, `partly`, `not_done` or `not_said`. It is on every line listed only because its reply
+  changed, and on no other; a line without it belongs to a change listed in full. A recorded reply may
+  carry it too. A key added only.
 - **On Windows, the commands a run prints work in Git Bash and PowerShell.** Paths in them are now
   written with `/`, because Git Bash dropped every `\` from a path without a space and the command
   failed. On every system, the few printed commands that left a path with a space unquoted now quote it.

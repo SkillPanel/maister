@@ -83,6 +83,9 @@ const ASKED_TEXT = 120;
 /** The words the count of a change's lines opens with. */
 const ASKED_HEADING = 'You asked for';
 
+/** The heading over the lines of a change whose reply became another one since the person read it. */
+const UPDATED_HEADING = 'Changes you asked for, updated since you last saw them';
+
 /** The heading over the choices the run made that wait for the user's approval. */
 const HELD_HEADING = 'Held for your approval';
 
@@ -565,8 +568,11 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   // The full suite owed to the project's CI, or no tests to run: a line of its own under *Next*, never cut.
   const owed = suiteLine(checkpoint);
   const changes = askedCount(checkpoint);
-  const unmet = (checkpoint.asked ?? []).filter(item => item.result !== 'done');
-  const view = { unmet: Math.min(unmet.length, ASKED_CAP), held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), done: Infinity, found: Infinity };
+  const { listed, updated, updatedMore } = askedParts(checkpoint);
+  const unmet = listed.filter(item => item.result !== 'done');
+  // A reply that got worse is what the person must not miss, so it comes first.
+  const news = [...updated.filter(gotWorse), ...updated.filter(item => !gotWorse(item))];
+  const view = { unmet: Math.min(unmet.length, ASKED_CAP), news: Math.min(news.length, ASKED_CAP), held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), done: Infinity, found: Infinity };
   const draw = () => {
     const out = [];
     if (checkpoint.headline) out.push(`Done: ${sentencesWithin(checkpoint.headline, view.done)}`);
@@ -575,6 +581,13 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
       const rest = unmet.length - view.unmet;
       out.push(`${changes}${rest > 0 ? ` (+${rest} more under More details)` : ''}${view.unmet > 0 ? ':' : '.'}`);
       out.push(...unmet.slice(0, view.unmet).map(item => `- ${clip(item.text, ASKED_TEXT)}: ${askedResult(item)}`));
+    }
+    if (view.news > 0) {
+      const rest = news.length + updatedMore - view.news;
+      out.push(`${UPDATED_HEADING}${rest > 0 ? ` (+${rest} more under More details)` : ''}:`);
+      out.push(...news.slice(0, view.news).map(item => `- ${clip(item.text, ASKED_TEXT)}: ${updatedResult(item)}`));
+    } else if (news.length) {
+      out.push(`${UPDATED_HEADING}: ${news.length + updatedMore}, under More details.`);
     }
     out.push(...nexts);
     if (owed) out.push(owed);
@@ -621,7 +634,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   // The owed-suite line and the count of what a later step handles are added
   // to what the glance holds, never traded for an item of it: the limits grow
   // by the room they take, a line each, short of what the question may hold.
-  const added = [owed, handled, changes].filter(Boolean);
+  const added = [owed, handled, changes, news.length ? UPDATED_HEADING : ''].filter(Boolean);
   const most = lines + added.length;
   const room = Math.min(budget + added.reduce((sum, line) => sum + line.length + 1, 0), Math.max(budget, cap));
   const fits = () => out.length <= most && size() <= room;
@@ -635,6 +648,10 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   }
   while (!fits() && view.unmet > 0) {
     view.unmet--;
+    out = draw();
+  }
+  while (!fits() && view.news > 0) {
+    view.news--;
     out = draw();
   }
   while (!fits() && view.risks > 1) {
@@ -793,9 +810,34 @@ function askedResult({ result, reason }) {
   return `${ASKED_WORDS[result] ?? 'the step did not say'}${reason ? ` — ${reason}` : ''}`;
 }
 
+/** What a line's reply became and what the person read before: `now done (was partly done) — <reason>`. */
+function updatedResult({ result, reason, before }) {
+  return `now ${ASKED_WORDS[result]} (${Object.hasOwn(ASKED_WORDS, before) ? `was ${ASKED_WORDS[before]}` : 'the step had not said'})${reason ? ` — ${reason}` : ''}`;
+}
+
+/** Whether a changed reply says less is done than the one before it. */
+function gotWorse({ result, before }) {
+  const order = Object.keys(ASKED_WORDS);
+  return order.includes(before) && order.indexOf(result) > order.indexOf(before);
+}
+
+/**
+ * `asked` in its two parts: the lines `listed` as asked, and those `updated`
+ * since the person read their reply, which carry `before` and come last. The
+ * lines past the limit are the last ones too, so they count with the updated
+ * ones when any is listed.
+ */
+function askedParts({ asked, asked_more: more = 0 }) {
+  const all = Array.isArray(asked) ? asked : [];
+  const updated = all.filter(item => Object.hasOwn(item, 'before'));
+  const listed = all.filter(item => !Object.hasOwn(item, 'before'));
+  return { listed, updated, listedMore: updated.length ? 0 : more, updatedMore: updated.length ? more : 0 };
+}
+
 /** `You asked for 3 changes: 2 done, 1 not done`, or '' when no change was asked for. */
-function askedCount({ asked, asked_more: more = 0 }) {
-  if (!Array.isArray(asked) || !asked.length) return '';
+function askedCount(checkpoint) {
+  const { listed: asked, listedMore: more } = askedParts(checkpoint);
+  if (!asked.length) return '';
   const total = asked.length + more;
   const count = result => asked.filter(item => item.result === result).length;
   const parts = Object.entries(ASKED_WORDS).map(([result, words]) => [count(result), words]);
@@ -807,7 +849,7 @@ function askedCount({ asked, asked_more: more = 0 }) {
 const DETAILS_GIVE_WAY = ['settled', 'followup', 'tradeoff', 'later', 'hosted', 'decided', 'fixed', 'choices', 'closed'];
 
 /** The kept blocks whose items give way from their end, in this order, when the room is still short. */
-const DETAILS_TRIMMED = ['open', 'asked', 'stories', 'held'];
+const DETAILS_TRIMMED = ['open', 'asked', 'updated', 'stories', 'held'];
 
 /**
  * The line a details question closes on, above its ask, when the write-up did
@@ -834,6 +876,7 @@ function shownAtFirst(question) {
     ['found', line => line.startsWith('Found: ')],
     ['files', line => line.startsWith('Review: ')],
     ['asked', line => line.startsWith(ASKED_HEADING)],
+    ['updated', line => line.startsWith(UPDATED_HEADING)],
     ['held', line => line.startsWith(HELD_HEADING)],
     ['stories', line => line.startsWith(STORIES_HEADING)],
     ['open', line => line.startsWith('Open risks')],
@@ -1000,12 +1043,10 @@ export function detailBlocks(checkpoint) {
   const blocks = [];
   const push = (kind, text, node) => blocks.push(node === undefined ? { kind, text } : { kind, text, node });
   if (checkpoint.headline) push('done', `Done: ${checkpoint.headline}`);
-  const changes = askedCount(checkpoint);
-  if (changes) {
-    const more = checkpoint.asked_more ?? 0;
-    push('asked', [`**${changes}**`, ...checkpoint.asked.map(item => `- ${item.line}. ${item.text} — ${askedResult(item)}`),
-      ...(more ? [`- ${more} more in the run's record, past the ${checkpoint.asked.length} listed here`] : [])].join('\n'));
-  }
+  const { listed, listedMore, updated, updatedMore } = askedParts(checkpoint);
+  const past = more => (more ? [`- ${more} more in the run's record, past the ${checkpoint.asked.length} listed here`] : []);
+  if (listed.length) push('asked', [`**${askedCount(checkpoint)}**`, ...listed.map(item => `- ${item.line}. ${item.text} — ${askedResult(item)}`), ...past(listedMore)].join('\n'));
+  if (updated.length) push('updated', [`**${UPDATED_HEADING}**`, ...updated.map(item => `- ${item.line}. ${item.text} — ${updatedResult(item)}`), ...past(updatedMore)].join('\n'));
   const held = heldOf(checkpoint);
   if (held.length) {
     push('held', [`**${HELD_HEADING}**`, ...held.map(item => `- ${item.question ? `${item.question}: ` : ''}${item.decision}${item.class ? ` (${classWords(item.class)})` : ''}${item.rationale ? ` — ${item.rationale}` : ''}${item.source ? ` — ${item.source}` : ''}`)].join('\n'));

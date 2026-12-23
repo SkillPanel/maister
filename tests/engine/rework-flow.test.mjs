@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { delegating, freeze, landedRequest, readState, run as runScript, scratch, scratchTree, suspendingEngine, verb, write as writeState } from '../helpers.mjs';
+import { delegating, freeze, landedRequest, maskRoot, readState, run as runScript, scratch, scratchTree, suspendingEngine, verb, write as writeState } from '../helpers.mjs';
 import { flow } from '../../plugins/maister/lib/canonical.mjs';
 
 // The whole driven flow of a change to a question set, through the stand-in
@@ -214,9 +214,10 @@ function linesRun(t) {
   return run;
 }
 
-/** Ask `ids` of `node`'s set and answer as the driver does; returns the write that recorded the answer. */
-function roundOf(engine, run, node, ids, block, { who = WHO, extra = {} } = {}) {
+/** Ask `ids` of `node`'s set, call `waiting`, and answer as the driver does, with `beside` in the same write; returns the write that recorded the answer. */
+function roundOf(engine, run, node, ids, block, { who = WHO, extra = {}, beside = {}, waiting = () => {} } = {}) {
   const asked = askOf(engine, run, node, ids, extra);
+  waiting();
   const file = path.join(run.dir, `gates/${node}.request.yml`);
   // The writer reads the questions here and the answer from the patch, so a note's line breaks need no block scalar.
   const kept = { ...block, ...who, ...(block.rework ? { rework: { note: block.rework.note.replace(/\n/g, ' ') } } : {}) };
@@ -224,7 +225,7 @@ function roundOf(engine, run, node, ids, block, { who = WHO, extra = {} } = {}) 
   fs.writeFileSync(run.state, fs.readFileSync(run.state, 'utf8')
     .replace(new RegExp(`^( {4}${node}: \\{.*?)status: suspended`, 'm'), '$1status: running')
     .replace(/^( {2}gate_pending: ).*$/m, '$1null'));
-  return write(run, { node_summaries: { [node]: { answer: { ...block, ...who } } } });
+  return write(run, { node_summaries: { [node]: { answer: { ...block, ...who }, ...beside } } });
 }
 
 /** The request `node`'s follow-up lands. */
@@ -751,7 +752,7 @@ function repliedRun(t, held) {
 }
 
 test('a reply sent again after the follow-up replaces the one held for its line, in an open write and in the closing one; a closed step\'s stands', t => {
-  const updated = [{ line: 1, result: 'done', round: 1, attempt: 1 }, { line: 2, result: 'done', round: 1, attempt: 1 }];
+  const updated = [{ line: 1, result: 'done', before: 'partly', round: 1, attempt: 1 }, { line: 2, result: 'done', round: 1, attempt: 1 }];
   for (const send of [run => reply(run, [{ line: 1, result: 'done' }]), run => closes(run, 'scoping', { change_replies: [{ line: 1, result: 'done' }] })]) {
     const run = repliedRun(t, [PARTLY, { line: 2, result: 'done' }]);
     const landed = send(run);
@@ -761,7 +762,7 @@ test('a reply sent again after the follow-up replaces the one held for its line,
     assert.deepEqual(changeCodes(reply(run, [{ line: 1, result: 'not_done', reason: 'Late.' }])), ['change-reply-unasked']);
     assert.deepEqual(summaryOf(run).change_replies, updated);
     closes(run, 'detailing');
-    assert.equal(Object.hasOwn(checkpointAt(run, 'approval'), 'asked'), false, 'the follow-up showed the change already');
+    assert.deepEqual(checkpointAt(run, 'approval').asked, [{ line: 1, text: 'Cover the tests too', result: 'done', before: 'partly' }], 'the line that changed, and not the one the follow-up showed as it is');
   }
 });
 
@@ -793,7 +794,7 @@ test('with a checkpoint\'s change open too, the numbers the step was given still
   const run = bothRun(t, TWO, BOTH);
   const landed = reply(run, [{ line: 3, result: 'done' }]);
   assert.deepEqual(changeCodes(landed), [], landed.stderr);
-  assert.deepEqual(summaryOf(run).change_replies, [...AT_GATE, { line: 1, result: 'done', round: 1, attempt: 2 }]);
+  assert.deepEqual(summaryOf(run).change_replies, [...AT_GATE, { line: 1, result: 'done', before: 'partly', round: 1, attempt: 2 }]);
   reply(run, [{ line: 1, result: 'not_done', reason: 'It grew.' }]);
   assert.deepEqual(summaryOf(run).change_replies.map(each => [each.gate ?? 'set', each.line, each.result]), [['approval', 1, 'not_done'], ['approval', 2, 'done'], ['set', 1, 'done']]);
 });
@@ -809,7 +810,7 @@ test('after a second change to the set its numbers mean the new lines, also once
   roundOf(engine, run, 'scoping', ['scope-breadth'], KEEP, { who: LAST });
   assert.deepEqual(changeCodes(reply(run, [{ line: 2, result: 'done' }])), ['change-reply-no-line']);
   assert.deepEqual(changeCodes(reply(run, [{ line: 1, result: 'done' }])), []);
-  assert.deepEqual(summaryOf(run).change_replies, [{ line: 1, result: 'done', round: 2, attempt: 1 }]);
+  assert.deepEqual(summaryOf(run).change_replies, [{ line: 1, result: 'done', before: 'not_said', round: 2, attempt: 1 }]);
 });
 
 test('a reply copied from the record, with its change\'s stamp, lands on that change\'s line or on none', t => {
@@ -818,7 +819,7 @@ test('a reply copied from the record, with its change\'s stamp, lands on that ch
   // Its own line 2 is the checkpoint's 2 in the one list: the stamp says which. Line 1 is the same.
   const clear = reply(run, [{ line: 1, result: 'done', ...stamp }, { line: 2, result: 'done', ...stamp }]);
   assert.deepEqual(changeCodes(clear), [], clear.stderr);
-  const held = [...AT_GATE, { line: 1, result: 'done', ...stamp }, { line: 2, result: 'done', ...stamp }];
+  const held = [...AT_GATE, { line: 1, result: 'done', before: 'partly', ...stamp }, { line: 2, result: 'done', before: 'not_said', ...stamp }];
   assert.deepEqual(summaryOf(run).change_replies, held);
   // 3 is the set's first line in the one list and its third in its own; the other stamps fit no line.
   for (const item of [{ line: 3, ...stamp }, { line: 1, round: 2, attempt: 2 }, { line: 5, gate: 'approval', revision: 1 }]) {
@@ -865,4 +866,200 @@ test('the brief says a reply may be sent again until the step closes', t => {
   for (const text of [recorded.stdout, briefOf(run)]) {
     assert.match(text, /^replies: .*; when a result changes before the step closes, send that line again under the same number$/m);
   }
+});
+
+// ---------------------------------------------------------------------------
+// the next checkpoint says which replies changed since the person read them
+// ---------------------------------------------------------------------------
+
+const DONE_TWO = { line: 2, result: 'done' };
+const WORSE = { line: 2, result: 'not_done', reason: 'The monthly report still reads it.' };
+const TESTS = 'Cover the tests too';
+const EXPORT = 'Drop the export';
+
+/** The steps up to `approval` closed, `scoping` with `more`. */
+function toApproval(run, more = {}) {
+  const landed = closes(run, 'scoping', more);
+  closes(run, 'detailing');
+  return landed;
+}
+/** The question `approval` asks in the terminal, its first form or the one after More details. */
+const questionAt = (run, ...flags) => {
+  const result = verb(['gate-brief', `--state=${run.state}`, '--node=approval', '--ask', '--picker=rich', ...flags]);
+  assert.equal(result.code, 0, result.stderr);
+  return JSON.parse(result.stdout.split('\n\n').slice(1).join('\n\n')).questions[0].question;
+};
+
+test('the checkpoint says which replies changed since the follow-up, better or worse, with what each was before', t => {
+  const run = repliedRun(t, [PARTLY, DONE_TWO]);
+  const landed = toApproval(run, { change_replies: [{ line: 1, result: 'done' }, WORSE] });
+  assert.deepEqual(changeCodes(landed), [], landed.stderr);
+  const asked = [{ line: 1, text: TESTS, result: 'done', before: 'partly' }, { line: 2, text: EXPORT, result: 'not_done', reason: WORSE.reason, before: 'done' }];
+  assert.deepEqual(checkpointAt(run, 'approval').asked, asked);
+  const request = checkpointAt(run, 'approval', '--request');
+  assert.deepEqual([request.asked, request.context.checkpoint.asked], [asked, asked]);
+  const question = questionAt(run);
+  assert.ok(question.includes([
+    'Changes you asked for, updated since you last saw them:',
+    '- Drop the export: now not done (was done) — The monthly report still reads it.',
+    '- Cover the tests too: now done (was partly done)',
+  ].join('\n')), question);
+  assert.doesNotMatch(question, /^You asked for/m);
+  const details = questionAt(run, '--details');
+  assert.ok(details.includes([
+    'Changes you asked for, updated since you last saw them:',
+    '- 1. Cover the tests too — now done (was partly done)',
+    '- 2. Drop the export — now not done (was done) — The monthly report still reads it.',
+  ].join('\n')), details);
+});
+
+test('a first reply sent after the follow-up says the step had not said, and nobody is told to send one', t => {
+  const run = repliedRun(t, [DONE_TWO]);
+  assert.deepEqual(changeCodes(toApproval(run, { change_replies: [{ line: 1, result: 'done' }] })), []);
+  assert.deepEqual(checkpointAt(run, 'approval').asked, [{ line: 1, text: TESTS, result: 'done', before: 'not_said' }]);
+  assert.match(questionAt(run), /^- Cover the tests too: now done \(the step had not said\)$/m);
+});
+
+test('a reply updated more than once is held against what the person read, a `before` the step sends is not taken, and one back where it was is no news', t => {
+  const run = repliedRun(t, [PARTLY, DONE_TWO]);
+  reply(run, [{ line: 1, result: 'not_done', reason: 'It grew.' }]);
+  reply(run, [{ line: 1, result: 'done', before: 'not_done' }]);
+  assert.deepEqual(summaryOf(run).change_replies[0], { line: 1, result: 'done', before: 'partly', round: 1, attempt: 1 });
+  reply(run, [{ ...PARTLY, before: 'done' }]);
+  assert.deepEqual(summaryOf(run).change_replies[0], { ...PARTLY, round: 1, attempt: 1 });
+  toApproval(run);
+  assert.equal(Object.hasOwn(checkpointAt(run, 'approval'), 'asked'), false);
+});
+
+test('an update sent with the follow-up\'s answer, or while the follow-up waits, is still told', t => {
+  const update = { change_replies: [{ line: 1, result: 'done' }] };
+  for (const how of [() => ({ beside: update }), run => ({ waiting: () => reply(run, update.change_replies) })]) {
+    const engine = suspendingEngine(t);
+    const run = linesRun(t);
+    roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note: TWO } });
+    reply(run, [PARTLY, DONE_TWO]);
+    roundOf(engine, run, 'scoping', ['scope-breadth'], KEEP, { who: LAST, ...how(run) });
+    toApproval(run);
+    assert.deepEqual(checkpointAt(run, 'approval').asked, [{ line: 1, text: TESTS, result: 'done', before: 'partly' }]);
+  }
+});
+
+test('a follow-up built again after an update lists the change whole, no line with `before`', t => {
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note: TWO } });
+  reply(run, [PARTLY, DONE_TWO]);
+  askOf(engine, run, 'scoping', ['scope-breadth']);
+  reply(run, [{ line: 1, result: 'done' }]);
+  assert.equal(summaryOf(run).change_replies[0].before, 'partly', 'the update waits to be told');
+  const again = askOf(engine, linesRunAgain(run), 'scoping', ['scope-breadth']);
+  const whole = [{ line: 1, text: TESTS, result: 'done' }, { line: 2, text: EXPORT, result: 'done' }];
+  assert.deepEqual([again.asked, again.context.checkpoint.asked], [whole, whole]);
+});
+
+test('an update between two follow-ups is told at the checkpoint', t => {
+  const run = repliedRun(t, [PARTLY, DONE_TWO]);
+  reply(run, [{ line: 1, result: 'done' }]);
+  const third = roundOf(suspendingEngine(t), run, 'scoping', ['scope-depth'], { answers: { 'scope-depth': 'keep' } }, { who: { ...LAST, at: '2026-01-05T12:00:00Z' } });
+  assert.deepEqual(changeCodes(third), []);
+  toApproval(run);
+  assert.deepEqual(checkpointAt(run, 'approval').asked, [{ line: 1, text: TESTS, result: 'done', before: 'partly' }]);
+});
+
+test('beside a checkpoint\'s own change only the updated line carries `before`, under the number its step was given', t => {
+  const run = bothRun(t, TWO, [...BOTH, { line: 4, result: 'done' }]);
+  toApproval(run, { change_replies: [{ ...WORSE, line: 4 }] });
+  assert.deepEqual(checkpointAt(run, 'approval').asked, [
+    { line: 1, text: 'Tighten it', result: 'done' }, { line: 2, text: 'Split it', result: 'done' },
+    { line: 4, text: EXPORT, result: 'not_done', reason: WORSE.reason, before: 'done' },
+  ]);
+  const both = ['You asked for 2 changes: 2 done.', 'Changes you asked for, updated since you last saw them:', '- Drop the export: now not done (was done) — The monthly report still reads it.'];
+  assert.ok(questionAt(run).includes(both.join('\n')), questionAt(run));
+  assert.match(questionAt(run, '--details'), /^You asked for 2 changes: 2 done:\n- 1\. Tighten it — done\n- 2\. Split it — done\nChanges you asked for, updated since you last saw them:\n- 4\. Drop the export — now not done/m);
+});
+
+test('more updated lines than the question lists are counted, and those past the limit too', t => {
+  const run = (() => {
+    const engine = suspendingEngine(t);
+    const made = linesRun(t);
+    const note = Array.from({ length: 23 }, (_, index) => `point ${index + 1}`).join('\n');
+    roundOf(engine, made, 'scoping', ['scope-breadth'], { rework: { note } });
+    roundOf(engine, made, 'scoping', ['scope-breadth'], KEEP, { who: LAST });
+    return made;
+  })();
+  toApproval(run, { change_replies: Array.from({ length: 23 }, (_, index) => ({ line: index + 1, result: 'done' })) });
+  const checkpoint = checkpointAt(run, 'approval');
+  assert.deepEqual([checkpoint.asked.length, checkpoint.asked_more], [20, 3]);
+  assert.match(questionAt(run), /^Changes you asked for, updated since you last saw them \(\+20 more under More details\):\n(- point \d: now done \(the step had not said\)\n){3}(?!- )/m);
+  assert.match(questionAt(run, '--details'), /^- 20\. point 20 — now done \(the step had not said\)\n- 3 more in the run's record, past the 20 listed here$/m);
+});
+
+test('with no result changed the checkpoint reads as it does without the later reply', t => {
+  const drawn = later => {
+    const run = repliedRun(t, [PARTLY, DONE_TWO]);
+    if (later) reply(run, later);
+    toApproval(run);
+    assert.equal(Object.hasOwn(checkpointAt(run, 'approval'), 'asked'), false);
+    return ['--checkpoint', '--request'].map(form => maskRoot(JSON.stringify(checkpointAt(run, 'approval', form)), run.root))
+      .concat(maskRoot(questionAt(run), run.root), maskRoot(questionAt(run, '--details'), run.root));
+  };
+  const plain = drawn(null);
+  assert.deepEqual(drawn([PARTLY, DONE_TWO]), plain, 'the same replies again');
+  assert.deepEqual(drawn([{ ...PARTLY, reason: 'Two of them are left.' }]), plain, 'other words for the same result');
+});
+
+test('an updated reply is told at the next checkpoint alone', t => {
+  const run = repliedRun(t, [PARTLY, DONE_TWO]);
+  toApproval(run, { change_replies: [{ line: 1, result: 'done' }] });
+  assert.equal(checkpointAt(run, 'approval').asked.length, 1);
+  write(run, { nodes: { approval: { status: 'completed' } }, node_summaries: { approval: { decisions: [{ option: 'continue', ...LAST, at: '2026-01-05T12:00:00Z' }] } } });
+  closes(run, 'build');
+  assert.equal(Object.hasOwn(checkpointAt(run, 'final-approval'), 'asked'), false);
+});
+
+test('after a second change to the set only its own updated lines are told, under its own numbers', t => {
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note: TWO } });
+  reply(run, [PARTLY, DONE_TWO]);
+  roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note: 'Add a date\nName the owner' } }, { who: LATER });
+  reply(run, [{ line: 1, result: 'done' }, { line: 2, result: 'done' }]);
+  roundOf(engine, run, 'scoping', ['scope-breadth'], KEEP, { who: LAST });
+  toApproval(run, { change_replies: [{ line: 2, result: 'partly', reason: 'One is unnamed.' }] });
+  assert.deepEqual(checkpointAt(run, 'approval').asked, [{ line: 2, text: 'Name the owner', result: 'partly', reason: 'One is unnamed.', before: 'done' }]);
+});
+
+test('an updated line is told at no checkpoint beside its step, after one that showed it, or in a later attempt, and a state without `before` tells nothing', async () => {
+  const { askedAt } = await import('../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs');
+  const stamp = { round: 1, attempt: 1 };
+  const doc = ({ before = { before: 'partly' }, attempt = 1, g = [], b = {} } = {}) => ({
+    workflow: { nodes: {
+      a: { kind: 'direct', needs: [], status: 'completed', attempt },
+      b: { kind: 'direct', needs: ['a'], status: 'completed' },
+      side: { kind: 'gate', needs: [], status: 'pending' },
+      g: { kind: 'gate', needs: ['b'], status: 'pending', reruns: { back: 'b' } },
+    } },
+    node_summaries: {
+      a: {
+        decisions: [
+          { decision: 'Asked for a change: x', by: 'operator', rework: true, question_id: 'a-rework', answer: 'x\ny', ...stamp, at: '2026-01-05T09:00:00Z', via: 'cockpit' },
+          { decision: 'Keep it', by: 'operator', question_id: 'a-breadth', question: 'Keep?', answer: 'Keep it', round: 2, attempt: 1, at: '2026-01-05T09:30:00Z', via: 'cockpit' },
+        ],
+        change_replies: [{ line: 1, result: 'done', ...stamp }, { line: 2, result: 'done', ...before, ...stamp }],
+      },
+      b,
+      g: { decisions: g },
+    },
+  });
+  const told = { line: 2, text: 'y', result: 'done', before: 'partly' };
+  assert.deepEqual(askedAt(doc(), 'g').asked, [told]);
+  assert.deepEqual(askedAt(doc(), 'held-approval').asked, [told]);
+  assert.equal(askedAt(doc(), 'side'), null);
+  assert.equal(askedAt(doc({ before: {} }), 'g'), null, 'a state written before the value was kept');
+  assert.equal(askedAt(doc({ attempt: 2 }), 'g'), null, 'the step runs again');
+  const back = { option: 'back', by: 'operator', attempt: 1, reruns: 'b', note: 'z', at: '2026-01-05T10:00:00Z' };
+  assert.deepEqual(askedAt(doc({ g: [back] }), 'g').asked, [{ line: 1, text: 'z' }], 'the checkpoint showed it, then sent a later step back');
+  // Another step's open change keeps the numbers it has today; the updated line counts on from it.
+  const open = { decisions: [{ decision: 'Asked for a change: z', by: 'operator', rework: true, question_id: 'b-rework', answer: 'z', ...stamp, at: '2026-01-05T09:40:00Z', via: 'cockpit' }] };
+  assert.deepEqual(askedAt(doc({ b: open }), 'g').asked, [{ line: 1, text: 'z' }, { ...told, line: 3 }]);
 });

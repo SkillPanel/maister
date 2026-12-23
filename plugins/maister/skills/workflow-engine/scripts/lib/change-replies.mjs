@@ -14,12 +14,14 @@
  * puts the change they answer on each (`gate` and `revision`, or `round` and
  * `attempt` for a set's), with the line's number in that change, so a reply to
  * an earlier change is never read as one to this change, and a line with no
- * reply reads as one the step did not speak to. Nothing here refuses a write,
- * and nothing is filled in for the step.
+ * reply reads as one the step did not speak to. A reply that became another
+ * result after a follow-up showed it also keeps, as `before`, the result the
+ * person read there, so the next checkpoint can say it changed. Nothing here
+ * refuses a write, and nothing is filled in for the step.
  */
 
 import { downstreamOf } from './graph.mjs';
-import { CHANGE_REASON_MAX, CHANGE_RESULTS, NOTE_LIMITS } from './interface-shapes.mjs';
+import { CHANGE_REASON_MAX, CHANGE_RESULTS, NOTE_LIMITS, NOT_SAID } from './interface-shapes.mjs';
 import { attemptNumber, choiceKey, choiceName, clipWords, decisionOf, gateAnswer, isChangeRecord, isEarlierAnswer, isPlaceholderName, noteInline, noteLines, oneLine, personShown } from './items.mjs';
 import { knownChoices, knownName, picksAt, runChoices, wayNamed } from './open-choices.mjs';
 import { roundsAsked } from './question-set.mjs';
@@ -62,13 +64,20 @@ const withLines = changes => changes.map(change => ({ ...change, lines: noteLine
  * request asked after it showed what became of it.
  */
 function setChangesOf(doc) {
-  const nodes = nodesOf(doc);
-  return frozenIds(nodes).flatMap(node => {
-    if (!isPlainObject(nodes[node]) || nodes[node].kind === 'gate') return [];
-    const round = roundsAsked(decisionsOf(doc, node), Number(nodes[node].attempt ?? 1));
-    return setChangesAt(doc, node).filter(change => change.stamp.round === round).slice(-1);
-  });
+  return latestSetChanges(doc).filter(change => change.stamp.round === roundsNow(doc, change));
 }
+
+/** The latest change asked of each step's question set in its current attempt, in the frozen order. */
+function latestSetChanges(doc) {
+  const nodes = nodesOf(doc);
+  return frozenIds(nodes).filter(node => isPlainObject(nodes[node]) && nodes[node].kind !== 'gate').flatMap(node => setChangesAt(doc, node).slice(-1));
+}
+
+/** How many rounds of the step whose question set `change` is about were answered in its attempt. */
+const roundsNow = (doc, { reruns, stamp }) => roundsAsked(decisionsOf(doc, reruns), stamp.attempt);
+
+/** Whether a round was answered after the one `change`, a change to a question set, came in. */
+const followedUp = (doc, change) => roundsNow(doc, change) > change.stamp.round;
 
 /** Every change asked of `node`'s question set in its current attempt, by round, those a follow-up has answered since included. */
 function setChangesAt(doc, node) {
@@ -424,7 +433,8 @@ const listed = numbers => `${numbers.length === 1 ? 'line' : 'lines'} ${numbers.
  * reply is dropped with a warning; a reply with no reason is kept with one.
  * `before` holds each step's status ahead of the write: until a step has
  * closed, a reply also replaces the one held for a line whose follow-up was
- * answered since (`changesRepliedTo`).
+ * answered since (`changesRepliedTo`). A reply the person has read (`wasShown`)
+ * keeps, as `before`, the result they read once its own is another.
  */
 export function withReplies(doc, summaries, warnings, before = {}) {
   if (!isPlainObject(summaries)) return summaries;
@@ -449,10 +459,29 @@ export function withReplies(doc, summaries, warnings, before = {}) {
       if (read !== null) replies.set(read.number, read.reply);
     }
     const held = heldReplies(doc, node);
+    for (const each of lines) {
+      const reply = replies.get(each.number);
+      if (reply === undefined || !wasShown(doc, each.change, entry)) continue;
+      const last = replyTo(held, each);
+      const before = last?.before ?? last?.result ?? NOT_SAID;
+      if (before !== reply.result) reply.before = before;
+    }
     const others = held.filter(each => !changes.some(change => change.gate === each.gate));
     entry[REPLIES] = [...others, ...lines.map(each => replies.get(each.number) ?? replyTo(held, each)).filter(reply => reply !== undefined)];
     return [node, entry];
   }));
+}
+
+/**
+ * Whether the person has read the replies held to `change`: a follow-up to it
+ * was answered, waits for its answer now, or is answered by this very write or
+ * by an answer the step holds and no write has recorded yet. `entry` is what
+ * the write sends on the step. A checkpoint's change has no follow-up.
+ */
+function wasShown(doc, change, entry) {
+  if (change.gate !== undefined) return false;
+  if (followedUp(doc, change) || doc.orchestrator?.gate_pending?.node === change.reruns) return true;
+  return [entry.answer, doc.node_summaries?.[change.reruns]?.answer].some(answer => isPlainObject(answer) && (answer.rework ?? null) === null);
 }
 
 /** The reply in `held` to a numbered line, or undefined. */
@@ -538,25 +567,42 @@ export function longNote(note) {
  * checkpoint's change is carried by the checkpoint that sent the run back and
  * by each one asked on the way to it; when that one is skipped, by the next one
  * after it. A set's is carried by the next checkpoint after its step. A
- * checkpoint on a branch beside a change carries nothing of it.
+ * checkpoint on a branch beside a change carries nothing of it. After them come
+ * the lines of a set's change whose reply became another one since a follow-up
+ * showed it, carried by that same next checkpoint, each with `before`.
  */
 export function askedAt(doc, gate) {
-  return askedOf(doc, changesOf(doc).filter(change => (change.gate === undefined ? carriesSet : carries)(doc, change, gate)));
+  const lines = numberedLines(changesOf(doc).filter(change => (change.gate === undefined ? carriesSet : carries)(doc, change, gate)));
+  return listOf(doc, [...lines, ...updatedLines(doc, gate, lines.length)]);
+}
+
+/**
+ * The lines whose reply changed since the person read it, for the checkpoint
+ * `gate`, numbered on from `from`. Each keeps its place in its own change, so
+ * the lines left out leave a gap and no number names another line.
+ */
+function updatedLines(doc, gate, from) {
+  let count = from;
+  return withLines(latestSetChanges(doc).filter(change => followedUp(doc, change) && carriesSet(doc, change, gate))).flatMap(change => {
+    const held = heldReplies(doc, change.reruns);
+    const updated = numberedLines([change]).map(each => ({ ...each, number: count + each.line, before: replyTo(held, each)?.before })).filter(each => each.before !== undefined);
+    if (updated.length) count += change.lines.length;
+    return updated;
+  });
 }
 
 /** What the request `node` asks after a change to its question set carries of that change alone, as `askedAt` gives it; null when its last round was no change. */
 export function askedInSet(doc, node) {
   const change = setChangeOf(doc, node);
-  return change === null ? null : askedOf(doc, [change]);
+  return change === null ? null : listOf(doc, numberedLines([change]));
 }
 
-/** `changes` as `{asked, more}`: their lines as one list within the limits, each with its reply; null with no change. */
-function askedOf(doc, changes) {
-  if (changes.length === 0) return null;
-  const lines = numberedLines(changes);
+/** Numbered `lines` as `{asked, more}`: one list within the limits, each with its reply; null with no line. */
+function listOf(doc, lines) {
+  if (lines.length === 0) return null;
   const asked = lines.slice(0, NOTE_LIMITS.lines).map(each => {
     const reply = replyTo(heldReplies(doc, each.change.reruns), each);
-    return { line: each.number, text: marked(each.text), ...(reply ? { result: reply.result, ...(reply.reason ? { reason: reply.reason } : {}) } : {}) };
+    return { line: each.number, text: marked(each.text), ...(reply ? { result: reply.result, ...(reply.reason ? { reason: reply.reason } : {}) } : {}), ...(each.before === undefined ? {} : { before: each.before }) };
   });
   return { asked, more: lines.length - asked.length };
 }
