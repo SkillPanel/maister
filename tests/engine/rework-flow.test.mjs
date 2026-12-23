@@ -640,3 +640,94 @@ test('a checkpoint that already showed a set\'s change does not show it again wh
   const back = { option: 'back', by: 'operator', attempt: 1, reruns: 'b', note: 'y', at: '2026-01-05T10:00:00Z' };
   assert.deepEqual(askedAt(doc([back]), 'g').asked, [{ line: 1, text: 'y' }]);
 });
+
+// ---------------------------------------------------------------------------
+// the newer answer stands: a later round's over the note of an earlier change
+// ---------------------------------------------------------------------------
+
+const NO = 'No, never lent books.';
+const answerCodes = result => warned(result).filter(code => /answer|picked/.test(code));
+const pickedLines = result => result.stderr.split('\n').filter(line => line.startsWith('warning: choice-already-picked:'));
+const roundTwo = run => answersOf(run).map(item => [item.by, item.answer, item.round, item.at]);
+
+test('the follow-up\'s answer stands over the older note\'s: the note\'s record is left out with one warning, with its time, without it, or naming nobody', t => {
+  for (const [what, less] of [['whole', []], ['no time', ['at']], ['nobody named', ['at', 'answered_by']]]) {
+    const at = openRun(t, CHOICE_NOTE);
+    followedUp(at, { id: CHOICE, question: QUESTION, picked: 'way-1' });
+    const item = Object.fromEntries(Object.entries({ ...at.record, answer: NO }).filter(([key]) => !less.includes(key)));
+    const landed = closes(at.run, 'detailing', { ...REPLIED, decisions: [item] });
+    assert.deepEqual(pickedLines(landed), [`warning: choice-already-picked: an answer to ${CHOICE} on node_summaries.detailing was left out: the person answered that choice later, "Yes" in round 2, and the later answer stands`], what);
+    assert.deepEqual(answerCodes(landed), ['choice-already-picked'], what);
+    assert.deepEqual(roundTwo(at.run), [['operator', 'Yes', 2, LAST.at]], what);
+  }
+});
+
+test('under a driver an answer in words no note gives does not replace the follow-up\'s either', t => {
+  const at = openRun(t, 'Think again about lent books in the queue');
+  followedUp(at, { id: CHOICE, question: QUESTION, picked: 'way-1' });
+  const { at: _at, ...untimed } = at.record;
+  for (const time of [{ at: WHO.at }, {}]) {
+    const landed = write(at.run, { node_summaries: { detailing: { decisions: [{ ...untimed, ...time, answer: 'Never' }] } } });
+    assert.deepEqual(answerCodes(landed), ['choice-already-picked'], landed.stderr);
+    assert.deepEqual(roundTwo(at.run), [['operator', 'Yes', 2, LAST.at]]);
+  }
+});
+
+test('a follow-up that asked in the choice\'s own words under another id is known to be about it; one in other words is not', t => {
+  const known = openRun(t, CHOICE_NOTE);
+  followedUp(known, { id: 'queue-lent', question: QUESTION, picked: 'way-1' });
+  const left = closes(known.run, 'detailing', { ...REPLIED, decisions: [{ ...known.record, answer: NO }] });
+  assert.deepEqual(answerCodes(left), ['choice-already-picked'], left.stderr);
+  assert.deepEqual(answersOf(known.run), []);
+  assert.deepEqual(heldFor(known.run, 'queue-lent').map(item => item.answer), ['Yes']);
+
+  const unknown = openRun(t, CHOICE_NOTE);
+  followedUp(unknown, { id: 'queue-lent', question: 'Should lent books be allowed to queue?', picked: 'way-1' });
+  const kept = closes(unknown.run, 'detailing', { ...REPLIED, decisions: [{ ...unknown.record, answer: NO }] });
+  assert.deepEqual(answerCodes(kept), [], kept.stderr);
+  assert.deepEqual(answersOf(unknown.run).map(item => item.answer), [NO]);
+});
+
+test('the same answer again is no conflict: the note\'s copy leaves the follow-up\'s record whole, and that record sent again is kept once', t => {
+  const at = openRun(t, CHOICE_NOTE);
+  followedUp(at, { id: CHOICE, question: QUESTION, picked: 'way-2' });
+  const held = answersOf(at.run);
+  assert.deepEqual(held.map(item => [item.answer, item.round]), [['No', 2]]);
+  for (const item of [{ ...at.record, answer: NO }, { ...at.record, answer: 'No' }, held[0], { ...at.record, answer: 'No', at: LAST.at }]) {
+    const landed = write(at.run, { node_summaries: { detailing: { decisions: [item] } } });
+    assert.deepEqual(answerCodes(landed), [], landed.stderr);
+    assert.deepEqual(roundTwo(at.run), [['operator', 'No', 2, LAST.at]]);
+  }
+});
+
+test('a change newer than the follow-up\'s answer wins with the answer its note gives', async t => {
+  const { withoutPicked } = await import('../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs');
+  // A checkpoint that sends the step back after the follow-up opens a new attempt.
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  write(run, { node_summaries: { scoping: { summary: 'Scoping.', risks: [`Your choice: ${QUESTION} → Yes — it waits | No — it stays out`] } } });
+  roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note: 'Think again about lent books' } });
+  roundOf(engine, run, 'scoping', [], { answers: { [CHOICE]: 'way-1' } }, { who: LATER, extra: { questions: [CHOICE_SET] } });
+  closes(run, 'scoping', REPLIED);
+  closes(run, 'detailing');
+  const sent = runScript(engine, ['gate-revise', `--state=${run.state}`, '--node=approval', '--option=send-back'], { note: CHOICE_NOTE, ...LAST });
+  assert.equal(sent.code, 0, sent.stderr);
+  opens(run, 'scoping');
+  const item = { by: 'operator', question_id: CHOICE, question: QUESTION, answer: NO, attempt: 2, answered_by: LAST.answered_by, at: LAST.at };
+  const landed = write(run, { node_summaries: { scoping: { decisions: [item] } } });
+  assert.deepEqual(answerCodes(landed), [], landed.stderr);
+  assert.deepEqual(heldFor(run, CHOICE, 'scoping').map(each => [each.answer, each.attempt ?? 1]), [['Yes', 1], [NO, 2]]);
+
+  // And so does a later change to the set in the same attempt, timed or not, over a first note that says the same.
+  const at = openRun(t, CHOICE_NOTE);
+  followedUp(at, { id: CHOICE, question: QUESTION, picked: 'way-1' });
+  const doc = JSON.parse(JSON.stringify(readState(at.run)));
+  const { decisions } = doc.node_summaries.detailing;
+  decisions.push({ ...decisions.find(each => each.rework === true), round: 3, at: '2026-01-05T12:00:00Z' });
+  const { at: _at, ...untimed } = { ...at.record, answer: NO };
+  for (const [time, kept] of [['2026-01-05T12:00:00Z', 1], [undefined, 1], [WHO.at, 0]]) {
+    const warnings = [];
+    assert.equal(withoutPicked(doc, 'detailing', [{ ...untimed, ...(time ? { at: time } : {}) }], warnings, { driven: true }).length, kept, String(time));
+    assert.equal(warnings.length, 1 - kept);
+  }
+});

@@ -20,8 +20,8 @@
 
 import { downstreamOf } from './graph.mjs';
 import { CHANGE_REASON_MAX, CHANGE_RESULTS, NOTE_LIMITS } from './interface-shapes.mjs';
-import { attemptNumber, choiceName, clipWords, decisionOf, gateAnswer, isChangeRecord, isPlaceholderName, noteInline, noteLines, oneLine, personShown } from './items.mjs';
-import { knownChoices, knownName, picksAt, runChoices } from './open-choices.mjs';
+import { attemptNumber, choiceKey, choiceName, clipWords, decisionOf, gateAnswer, isChangeRecord, isEarlierAnswer, isPlaceholderName, noteInline, noteLines, oneLine, personShown } from './items.mjs';
+import { knownChoices, knownName, picksAt, runChoices, wayNamed } from './open-choices.mjs';
 import { roundsAsked } from './question-set.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
 import { openRevision } from './revise.mjs';
@@ -154,17 +154,26 @@ export function mayAnswer({ gate, revise }) {
  */
 function noteCheck(doc, node, item) {
   if (!isPlainObject(item) || Object.hasOwn(item, 'option')) return null;
-  const changes = [...changesAskedOf(doc, node).filter(change => change.gate !== undefined), ...setChangesAt(doc, node)].filter(mayAnswer);
+  const changes = answeringChanges(doc, node);
   if (changes.length === 0) return null;
-  const known = knownChoices(doc);
-  const byId = [item.question_id ?? item.choice].find(id => typeof id === 'string' && known.has(id));
-  const question = decisionOf(item)?.question;
-  const name = byId === undefined ? known.get(choiceName(question)) : knownName(known, { choice: byId, question });
+  const { byId, name } = choiceOf(knownChoices(doc), item);
   if (name === undefined) return null;
   const checks = changes.map(change => checkAgainst(doc, node, item, { change, name, byId }));
   return checks.find(check => check.said && !check.missing.length && !check.wrong.length)
     ?? checks.findLast(check => (item.at ?? null) !== null && item.at === check.revise.at)
     ?? checks.findLast(check => check.said) ?? checks.at(-1);
+}
+
+/** The changes `node` works on whose note may hold an answer (`mayAnswer`): the checkpoint's, then every one to its question set in this attempt, by round. */
+function answeringChanges(doc, node) {
+  return [...changesAskedOf(doc, node).filter(change => change.gate !== undefined), ...setChangesAt(doc, node)].filter(mayAnswer);
+}
+
+/** The choice `item` answers, as `{byId, name}`: `byId` the id that names it, when one does, and `name` the one the run records it under, undefined for no choice it knows. */
+function choiceOf(known, item) {
+  const byId = [item.question_id ?? item.choice].find(id => typeof id === 'string' && known.has(id));
+  const question = decisionOf(item)?.question;
+  return { byId, name: byId === undefined ? known.get(choiceName(question)) : knownName(known, { choice: byId, question }) };
 }
 
 /** `noteCheck` of `item`, an answer to the choice `name`, against one change. */
@@ -295,12 +304,63 @@ function saidSince(doc, node, item, { change, name, choice }) {
 /** The longest question or answer a warning quotes, in characters. */
 const QUOTED = 160;
 
+/** The round a change came in. A checkpoint's came before any follow-up, so it counts with the first. */
+const roundOf = change => change.stamp.round ?? 1;
+
 /**
- * `decisions` of `node` without what `noteAnswer` reads as a second record of
- * a choice picked beside the change, each left out with a warning.
+ * The answer the person gave in a later round of this attempt to the choice
+ * `item`, sent on `node` as theirs, answers from the note of an earlier
+ * change, as `{name, given, same}`: `same` when both give one answer. Null
+ * when there is none.
+ *
+ * The change `item` comes from is the one whose time it carries. With no time
+ * it is the latest whose note gives the answer, when `item` names that
+ * change's person or a driver answers the run (`driven`); and there, where a
+ * person answers only through a request, an answer no note gives comes from
+ * none newer than the held one while no change is. A follow-up that asked under
+ * another id and in other words is not known to be about the choice.
  */
-export function withoutPicked(doc, node, decisions, warnings) {
+function answeredLater(doc, node, item, driven) {
+  if (!isPlainObject(item) || Object.hasOwn(item, 'option') || decisionOf(item)?.by !== 'operator' || heldAsSent(doc, node, item)) return null;
+  const changes = answeringChanges(doc, node);
+  if (changes.length === 0) return null;
+  const attempt = Number(nodesOf(doc)[node]?.attempt ?? 1);
+  if ((attemptNumber(item) ?? attempt) !== attempt) return null;
+  const known = knownChoices(doc);
+  const { name } = choiceOf(known, item);
+  if (name === undefined) return null;
+  const held = decisionsOf(doc, node);
+  const given = held.filter(each => each.by === 'operator' && !isChangeRecord(each) && !isEarlierAnswer(each, held)
+    && (attemptNumber(each) ?? 1) === attempt && choiceOf(known, each).name === name)
+    .reduce((last, each) => (last === null || Number(each.round ?? 1) > Number(last.round ?? 1) ? each : last), null);
+  const round = Number(given?.round ?? 1);
+  // One that carries the round itself was given there, not taken from a note.
+  if (round < 2 || Number(item.round ?? 0) >= round) return null;
+  const ways = choiceCalled(doc, name)?.ways ?? [];
+  const named = ({ revise }) => driven || (!isPlaceholderName(item.answered_by) && ['answered_by', 'on_behalf_of'].every(key => (item[key] ?? null) === (revise[key] ?? null)));
+  const from = (item.at ?? null) !== null ? changes.findLast(change => change.revise.at === item.at)
+    : changes.findLast(change => named(change) && saidIn(change.note, item.answer, ways)) ?? (driven ? changes.at(-1) : undefined);
+  if (from === undefined || roundOf(from) >= round) return null;
+  const way = wayNamed(item, ways);
+  return { name, given, same: choiceKey(item.answer) === choiceKey(given.answer) || (way !== null && way === wayNamed(given, ways)) };
+}
+
+/**
+ * `decisions` of `node` without the records, taken from a change's note, of a
+ * choice the person answered themselves: beside the change (`noteAnswer`), or
+ * in a later round (`answeredLater`). Each is left out with a warning, but for
+ * one that gives the later round's own answer again.
+ */
+export function withoutPicked(doc, node, decisions, warnings, { driven = false } = {}) {
   return decisions.filter(item => {
+    const later = answeredLater(doc, node, item, driven);
+    if (later !== null) {
+      if (!later.same) {
+        warnings.push(`choice-already-picked: an answer to ${later.name} on node_summaries.${node} was left out: the person answered that choice later, `
+          + `"${clipWords(oneLine(later.given.answer), QUOTED)}" in round ${later.given.round}, and the later answer stands`);
+      }
+      return false;
+    }
     if (noteAnswer(doc, node, item) !== 'picked') return true;
     warnings.push(`choice-already-picked: an answer to ${item.question_id} on node_summaries.${node} was left out: the person picked an answer to that choice beside the change, and the pick stands`);
     return false;

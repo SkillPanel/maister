@@ -5246,7 +5246,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       } else {
         via ??= answerVia(parseState(doc.text()));
         const prior = heldOf(key)?.decisions;
-        entry.decisions = withoutPicked(typedNow(), key, withQuestionIds(typedNow(), key, entry.decisions), writeWarnings);
+        entry.decisions = withoutPicked(typedNow(), key, withQuestionIds(typedNow(), key, entry.decisions), writeWarnings, { driven: DRIVEN_VIA.has(via) });
         warnUnreasoned(key, entry.decisions, prior, writeWarnings);
         // Who answered the run's last question, when the Copilot build has a
         // report of it (`answerEvidence`): a pick no person gave is the host's.
