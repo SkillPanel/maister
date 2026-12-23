@@ -144,6 +144,8 @@ contract's form, from a plugin copy and a project whose paths both hold a space:
 `validate`, `resolve`, the freeze, `run-context` and `node-brief` for a node, two node writes,
 `area-brief` at a node that declares no decision areas (its fallback warning, exit 0 and
 nothing on stdout), `gate-brief --json`, the dashboard projection and `resume-check`. It then starts each hook from its `hooks.json` entry, as the host does, with sample
-input. `--shell` takes `bash`, `zsh`, `pwsh`, `powershell` or `cmd`; cmd.exe lines quote with `"`,
+input. Last it takes the commands the hooks and the engine print out of their output and runs each as
+printed, once from paths with no space and once from paths with one; cmd.exe takes no single quotes,
+so it runs only the printed commands that hold none. `--shell` takes `bash`, `zsh`, `pwsh`, `powershell` or `cmd`; cmd.exe lines quote with `"`,
 every other shell's with `'`. CI runs it under bash on Ubuntu, and under pwsh, Windows PowerShell,
 cmd.exe and Git Bash on Windows, where the paths are written with `\`.
