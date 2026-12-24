@@ -16,6 +16,13 @@ in flight.
   test runner, the project's build tool, or the installed framework the project depends on, is used;
   nothing is installed or guessed. The results and the report say which command ran and that the project names none, with a
   note that starts no fix.
+- **Tests that could not run are reported the same way each time.** When the one command that fits a
+  project's tests is not installed, does not start or finds no test, the report names it, says that
+  it did not run the tests and why, and what would put it right. It no longer also says that the
+  tests "ran with" it.
+- **What a test run leaves behind is listed, never deleted.** Build output, caches, coverage and
+  files a test or check command rewrote stay where they are, and the test results name what is new
+  or changed. It is no issue and changes no result.
 - **The next checkpoint tells you when a reply to your change was updated.** After you answer a
   follow-up, a step may still update what it said of a line of your change. The checkpoint now lists
   each such line, better or worse, with what it was before: "now not done (was done)", and why. Lines
