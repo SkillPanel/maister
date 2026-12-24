@@ -23,8 +23,7 @@ import { run } from 'node:test';
 import { tap } from 'node:test/reporters';
 import { fileURLToPath } from 'node:url';
 
-/** A file under this many seconds is not listed, and one not listed counts as `UNLISTED`. */
-const LISTED_FROM = 2;
+/** The seconds a file the list does not hold counts as. */
 const UNLISTED = 1;
 
 /** `files` dealt into `total` parts by `seconds`, a map from file name to seconds. */
@@ -57,25 +56,26 @@ function main([which = '', ...files]) {
   process.exitCode = 1;
   let ran = 0;
   let failed = false;
-  const measured = new Map();
-  const count = ({ nesting, file, details }) => {
+  const mine = partsOf(files, total, listedSeconds())[part - 1];
+  const stream = run({ files: mine.map(file => path.resolve(file)), concurrency: true });
+  stream.on('test:pass', () => { ran += 1; });
+  stream.on('test:fail', ({ todo }) => {
     ran += 1;
-    if (nesting !== 0 || !file) return;
-    const name = path.basename(file);
-    measured.set(name, (measured.get(name) ?? 0) + details.duration_ms / 1000);
-  };
-  const stream = run({ files: partsOf(files, total, listedSeconds())[part - 1].map(file => path.resolve(file)), concurrency: true });
-  stream.on('test:pass', count);
-  stream.on('test:fail', data => {
-    count(data);
-    if (!data.todo) failed = true;
+    if (!todo) failed = true;
+  });
+  // A file ends with an event of its own, named for it. A test's own event names
+  // the file that defines the test, which may be a helper several files share.
+  const names = new Set(mine.map(file => path.basename(file)));
+  const measured = [];
+  stream.on('test:complete', ({ nesting, name, details }) => {
+    if (nesting === 0 && names.has(path.basename(name))) measured.push(`# seconds: ${Math.ceil(details.duration_ms / 1000)} ${path.basename(name)}\n`);
   });
   stream.on('end', () => {
     if (ran > 0 && !failed) process.exitCode = 0;
   });
   const report = stream.compose(tap);
   report.on('end', () => {
-    for (const [name, time] of measured) if (Math.round(time) >= LISTED_FROM) process.stdout.write(`# seconds: ${Math.round(time)} ${name}\n`);
+    process.stdout.write(measured.join(''));
   });
   report.pipe(process.stdout);
 }

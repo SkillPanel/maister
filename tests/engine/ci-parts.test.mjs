@@ -68,6 +68,9 @@ test('the longest file goes first, each to the part with the least to do', () =>
 test('a part passes only when every test in it ran and passed', t => {
   const root = scratchTree(t, {
     'pass.test.mjs': "import { test } from 'node:test';\ntest('fine', () => {});\n",
+    'shared.mjs': "import { test } from 'node:test';\nexport const shared = () => test('shared', () => {});\n",
+    'one.test.mjs': "import { shared } from './shared.mjs';\nshared();\n",
+    'two.test.mjs': "import { shared } from './shared.mjs';\nshared();\n",
     'todo.test.mjs': "import { test } from 'node:test';\ntest('later', { todo: true }, () => { throw new Error('not yet'); });\n",
     'fail.test.mjs': "import { test } from 'node:test';\ntest('broken', () => { throw new Error('no'); });\n",
     'load.test.mjs': "import './missing.mjs';\n",
@@ -85,6 +88,9 @@ test('a part passes only when every test in it ran and passed', t => {
     assert.equal(failed.status, 1, `${name}: ${failed.stdout}`);
     assert.match(failed.stdout, /^ok \d+ - fine$/m, `${name}: the other file still runs`);
   }
+  // The times are each test file's own, also when a helper defines its tests.
+  const timed = [...part('1/1', 'one', 'two').stdout.matchAll(/^# seconds: [1-9]\d* (\S+)$/gm)].map(([, name]) => name);
+  assert.deepEqual(timed.sort(), ['one.test.mjs', 'two.test.mjs']);
   // A part that would run nothing is refused or fails, never passed.
   assert.equal(part('2/2', 'pass').status, 1);
   for (const which of ['0/2', '3/2', '1', '']) assert.equal(part(which, 'pass').status, 2, which);
