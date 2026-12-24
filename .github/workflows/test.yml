@@ -71,10 +71,12 @@ jobs:
       - name: Test the engine verbs
         run: make test PART=${{ matrix.part }}/${{ strategy.job-total }}
 
-  # The engine suite on Windows, in parts as on Linux. The checkout keeps the
-  # runner's core.autocrlf, so every file .gitattributes leaves alone arrives
-  # with CRLF, as on an operator's machine. No `make` here: the runner does not
-  # ship it.
+  # The engine suite on Windows, in parts as on Linux, but dealt out by
+  # `tests/run-part.mjs` so they take about the same time: these are the slowest
+  # jobs here, and the longest of them sets how long a run takes. The checkout
+  # keeps the runner's core.autocrlf, so every file .gitattributes leaves alone
+  # arrives with CRLF, as on an operator's machine. No `make` here: the runner
+  # does not ship it.
   windows:
     strategy:
       fail-fast: false
@@ -112,7 +114,7 @@ jobs:
 
       - name: Test the engine verbs
         shell: bash
-        run: node --test --test-shard=${{ matrix.part }}/${{ strategy.job-total }} tests/engine/*.test.mjs
+        run: node tests/run-part.mjs ${{ matrix.part }}/${{ strategy.job-total }} tests/engine/*.test.mjs
 
   # The shell smoke on Windows, under each shell a host may run a command in,
   # from paths written with `\` and holding a space, and then the commands the

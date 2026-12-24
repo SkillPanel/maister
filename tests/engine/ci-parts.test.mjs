@@ -2,8 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 
-import { ROOT } from '../helpers.mjs';
+import { ROOT, scratchTree } from '../helpers.mjs';
+import { listedSeconds, partsOf } from '../run-part.mjs';
 
 // The shape of `.github/workflows/test.yml` that keeps every test run and
 // nothing published without them: the suite's parts, the one check over every
@@ -29,7 +31,7 @@ const conditionOf = name => JOBS[name].match(/^    if: (.+)$/m)?.[1];
 test('the suite runs in parts numbered 1 to n, each part to its end, the total taken from the list', () => {
   for (const [name, command] of [
     ['test', 'make test PART=${{ matrix.part }}/${{ strategy.job-total }}'],
-    ['windows', 'node --test --test-shard=${{ matrix.part }}/${{ strategy.job-total }} tests/engine/*.test.mjs'],
+    ['windows', 'node tests/run-part.mjs ${{ matrix.part }}/${{ strategy.job-total }} tests/engine/*.test.mjs'],
   ]) {
     const job = JOBS[name];
     const [, matrix] = job.match(/^      matrix:\n((?:        .+\n)+)/m);
@@ -41,6 +43,52 @@ test('the suite runs in parts numbered 1 to n, each part to its end, the total t
   }
   assert.match(read('Makefile'), /node --test \$\(if \$\(PART\),--test-shard=\$\(PART\)\) tests\/engine\/\*\.test\.mjs;/);
   assert.match(read('Makefile'), /^PART =$/m, 'make test alone is the whole suite');
+});
+
+test('the Windows parts hold every test file once, whatever the list of times says', () => {
+  const files = fs.readdirSync(path.join(ROOT, 'tests/engine')).filter(name => name.endsWith('.test.mjs')).map(name => `tests/engine/${name}`);
+  const listed = listedSeconds();
+  assert.ok(listed.size > 0, 'the list of times is read');
+  for (const seconds of [listed, new Map(), new Map([['gone.test.mjs', 500], ['ci-parts.test.mjs', 900]])]) {
+    for (const total of [1, 6, 7]) {
+      const parts = partsOf(files, total, seconds);
+      assert.equal(parts.length, total);
+      assert.ok(parts.every(part => part.length > 0));
+      assert.deepEqual(parts.flat().sort(), [...files].sort());
+      assert.deepEqual(partsOf([...files].reverse(), total, seconds), parts, 'each job deals the same parts, in whatever order it lists the files');
+    }
+  }
+});
+
+test('the longest file goes first, each to the part with the least to do', () => {
+  const seconds = new Map([['a', 10], ['b', 20], ['c', 30], ['d', 25]]);
+  assert.deepEqual(partsOf(['a', 'b', 'c', 'd', 'new'], 2, seconds), [['c', 'a', 'new'], ['d', 'b']]);
+});
+
+test('a part passes only when every test in it ran and passed', t => {
+  const root = scratchTree(t, {
+    'pass.test.mjs': "import { test } from 'node:test';\ntest('fine', () => {});\n",
+    'todo.test.mjs': "import { test } from 'node:test';\ntest('later', { todo: true }, () => { throw new Error('not yet'); });\n",
+    'fail.test.mjs': "import { test } from 'node:test';\ntest('broken', () => { throw new Error('no'); });\n",
+    'load.test.mjs': "import './missing.mjs';\n",
+    'exit.test.mjs': "import { test } from 'node:test';\ntest('fine', () => {});\nsetTimeout(() => process.exit(3), 20);\n",
+  });
+  // Node marks a test's process with this, and a runner that sees it runs no file.
+  const { NODE_TEST_CONTEXT: _, ...env } = process.env;
+  const part = (which, ...names) => spawnSync(process.execPath, [path.join(ROOT, 'tests/run-part.mjs'), which, ...names.map(name => path.join(root, `${name}.test.mjs`))], { encoding: 'utf8', env });
+
+  const passed = part('1/1', 'pass', 'todo');
+  assert.equal(passed.status, 0, passed.stdout + passed.stderr);
+  assert.match(passed.stdout, /^# tests 2$/m);
+  for (const name of ['fail', 'load', 'exit', 'absent']) {
+    const failed = part('1/1', 'pass', name);
+    assert.equal(failed.status, 1, `${name}: ${failed.stdout}`);
+    assert.match(failed.stdout, /^ok \d+ - fine$/m, `${name}: the other file still runs`);
+  }
+  // A part that would run nothing is refused or fails, never passed.
+  assert.equal(part('2/2', 'pass').status, 1);
+  for (const which of ['0/2', '3/2', '1', '']) assert.equal(part(which, 'pass').status, 2, which);
+  assert.equal(part('1/1').status, 2);
 });
 
 test('all-passed runs whatever the jobs did, and reads the result of every job that checks a push', () => {
