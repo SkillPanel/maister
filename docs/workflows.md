@@ -34,7 +34,8 @@ recommendation until you choose. This holds whoever approves the run's checkpoin
 or who may do it leaves it open in its document, as a line in the open questions that reads
 `Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>`. Before a checkpoint recommends going on, it asks each
 open choice of the steps it closes. A question offers each way, **Ask me first** and **Go on without
-choosing**, and none of them is recommended. Pick a way and the document says it, and the checkpoint
+choosing**, and none of them is recommended. When you asked for a change, the question also shows
+what became of it, a reply that got worse first. Pick a way and the document says it, and the checkpoint
 then asks for approval as usual. **Ask me first** explains what each way changes and for whom, then
 asks again; nothing is recorded. **Go on without choosing** keeps the choice as left open: later
 checkpoints do not ask it again, the dashboard and the next steps still show it, and a later step

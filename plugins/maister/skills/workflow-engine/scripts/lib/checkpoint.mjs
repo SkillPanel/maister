@@ -553,8 +553,12 @@ function laterLine(checkpoint) {
  * The owed-suite line, the count of what a later step handles and the count of
  * a change's lines are never
  * given up, and no item gives way to them: the limits grow by their room.
+ *
+ * `least` is set only for the question of an open choice: how many replies
+ * that got worse stay whole when the room runs short. That question also says
+ * how many of the replies it only counts got worse (`updatedLines`).
  */
-function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, cap = Infinity, ways = waysOf(checkpoint) }) {
+function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, cap = Infinity, ways = waysOf(checkpoint), least = null }) {
   const items = decided(checkpoint);
   const held = heldOf(checkpoint);
   const fixes = checkpoint.fixes ?? [];
@@ -572,10 +576,9 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   // The full suite owed to the project's CI, or no tests to run: a line of its own under *Next*, never cut.
   const owed = suiteLine(checkpoint);
   const changes = askedCount(checkpoint);
-  const { listed, updated, updatedMore } = askedParts(checkpoint);
+  const { listed } = askedParts(checkpoint);
+  const { news } = newsOf(checkpoint);
   const unmet = listed.filter(item => item.result !== 'done');
-  // A reply that got worse is what the person must not miss, so it comes first.
-  const news = [...updated.filter(gotWorse), ...updated.filter(item => !gotWorse(item))];
   const view = { unmet: Math.min(unmet.length, ASKED_CAP), news: Math.min(news.length, ASKED_CAP), held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), done: Infinity, found: Infinity };
   const draw = () => {
     const out = [];
@@ -586,13 +589,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
       out.push(`${changes}${rest > 0 ? ` (+${rest} more under More details)` : ''}${view.unmet > 0 ? ':' : '.'}`);
       out.push(...unmet.slice(0, view.unmet).map(item => `- ${clip(item.text, ASKED_TEXT)}: ${askedResult(item)}`));
     }
-    if (view.news > 0) {
-      const rest = news.length + updatedMore - view.news;
-      out.push(`${UPDATED_HEADING}${rest > 0 ? ` (+${rest} more under More details)` : ''}:`);
-      out.push(...news.slice(0, view.news).map(item => `- ${clip(item.text, ASKED_TEXT)}: ${updatedResult(item)}`));
-    } else if (news.length) {
-      out.push(`${UPDATED_HEADING}: ${news.length + updatedMore}, under More details.`);
-    }
+    out.push(...updatedLines(checkpoint, view.news, { sayWorse: least !== null }));
     out.push(...nexts);
     if (owed) out.push(owed);
     if (review) out.push(`Review: ${review}`);
@@ -654,7 +651,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     view.unmet--;
     out = draw();
   }
-  while (!fits() && view.news > 0) {
+  while (!fits() && view.news > (least ?? 0)) {
     view.news--;
     out = draw();
   }
@@ -838,6 +835,31 @@ function askedParts({ asked, asked_more: more = 0 }) {
   return { listed, updated, listedMore: updated.length ? 0 : more, updatedMore: updated.length ? more : 0 };
 }
 
+/** The updated replies in the order a question lists them, the ones that got worse first, since the person must not miss those, and how many did. */
+function newsOf(checkpoint) {
+  const { updated, updatedMore } = askedParts(checkpoint);
+  const worse = updated.filter(gotWorse);
+  return { news: [...worse, ...updated.filter(item => !gotWorse(item))], worse: worse.length, updatedMore };
+}
+
+/**
+ * The updated replies as a question's lines: the heading, with a count of
+ * those not `shown`, then the first `shown` of them, or the count alone; none
+ * when no reply was updated. With `sayWorse` the count says how many of the
+ * replies it stands for got worse.
+ */
+function updatedLines(checkpoint, shown, { sayWorse = false } = {}) {
+  const { news, worse, updatedMore } = newsOf(checkpoint);
+  if (!news.length) return [];
+  const rest = news.length + updatedMore - shown;
+  const hidden = sayWorse ? Math.max(0, worse - shown) : 0;
+  if (shown < 1) return [`${UPDATED_HEADING}: ${rest}, ${hidden ? `${hidden} worse, ` : ''}under More details.`];
+  return [
+    `${UPDATED_HEADING}${rest > 0 ? ` (+${rest} more${hidden ? `, ${hidden} worse,` : ''} under More details)` : ''}:`,
+    ...news.slice(0, shown).map(item => `- ${clip(item.text, ASKED_TEXT)}: ${updatedResult(item)}`),
+  ];
+}
+
 /** `You asked for 3 changes: 2 done, 1 not done`, or '' when no change was asked for. */
 function askedCount(checkpoint) {
   const { listed: asked, listedMore: more } = askedParts(checkpoint);
@@ -930,6 +952,11 @@ function shownAtFirst(question) {
  * the file the caller writes the whole brief to, and what gave way; `dropped` lists
  * it, empty when everything fit. The options are `picker`'s, More details
  * left out: the details are what is on screen.
+ *
+ * In the question of an open choice the updated replies that do not all fit
+ * are drawn as its first asking draws them (`updatedLines`), worse first and
+ * counted, and fewer than it listed when only that brings it within the limit:
+ * the first asking has no *Next* line to make room for.
  */
 export function detailsPicker(checkpoint, picker, briefPath) {
   const plain = text => unmarked(text)
@@ -971,7 +998,13 @@ export function detailsPicker(checkpoint, picker, briefPath) {
     if (!over()) break;
     block.gone = true;
   }
+  const replies = picker.choice ? blocks.find(block => block.kind === 'updated') : undefined;
+  const drawReplies = shown => Object.assign(replies, { lines: updatedLines(unmarkedAll(checkpoint), shown, { sayWorse: true }).map(pointedAtFile), cut: 0, asFirst: true });
   for (const block of DETAILS_TRIMMED.flatMap(kind => blocks.filter(each => each.kind === kind))) {
+    if (block === replies) {
+      for (let shown = newsOf(checkpoint).news.length - 1; over() && shown >= Math.max(1, block.shown?.items ?? 0); shown -= 1) drawReplies(shown);
+      continue;
+    }
     // Each keeps its heading and its first item, and every item the first asking listed.
     const least = 2 + Math.max(0, (block.shown?.items ?? 0) - 1);
     while (over() && block.lines.length > least) {
@@ -995,7 +1028,7 @@ export function detailsPicker(checkpoint, picker, briefPath) {
   // The last resort: a block the first asking showed, as it showed it, its
   // pointers to More details turned to the file line, which this question is
   // — only where that saves room, as naming it in that line costs some.
-  for (const block of [...DETAILS_GIVE_WAY, ...DETAILS_TRIMMED, 'files'].flatMap(kind => blocks.filter(each => each.kind === kind && each.shown))) {
+  for (const block of [...DETAILS_GIVE_WAY, ...DETAILS_TRIMMED, 'files'].flatMap(kind => blocks.filter(each => each.kind === kind && each.shown && !each.asFirst))) {
     if (!over()) break;
     const before = { lines: block.lines, cut: block.cut, size: textOf().length };
     block.lines = block.shown.lines.map(pointedAtFile);
@@ -1003,6 +1036,7 @@ export function detailsPicker(checkpoint, picker, briefPath) {
     block.asFirst = true;
     if (textOf().length >= before.size) Object.assign(block, { lines: before.lines, cut: before.cut, asFirst: false });
   }
+  for (let shown = (replies?.shown?.items ?? 0) - 1; over() && shown >= 0; shown -= 1) drawReplies(shown);
   // Only a question still past the limit cuts Done below what the first
   // asking showed, and only when that brings it within the limit: a cut that
   // leaves it past the limit would lose Done for nothing.
@@ -1024,7 +1058,7 @@ export function detailsPicker(checkpoint, picker, briefPath) {
 function pointedAtFile(line) {
   return line
     .replace(SENTENCE_CUT, '(The rest is in the file below.)')
-    .replace(/ more under More details\)/g, ' more in the file below)')
+    .replace(/ more(, \d+ worse,)? under More details\)/g, (_, worse = '') => ` more${worse} in the file below)`)
     .replace(/, under More details\.$/, ', in the file below.');
 }
 
@@ -1340,13 +1374,15 @@ export function richPicker(checkpoint, { also = '' } = {}) {
  * choice, one story — then goes whole, from the end, with one line saying how
  * many went and where they are. *Done*, *Next* and the owed-suite line never
  * go: they are what the person reads first and what the run owes; only a
- * first sentence of *Done* longer than the room itself is cut.
+ * first sentence of *Done* longer than the room itself is cut. With `least`
+ * (`glance`), the replies that got worse, or their count, never go either.
  */
-function fittedQuestion(checkpoint, room) {
-  const lines = glance(checkpoint, { companion: 'name', budget: room, cap: room });
+function fittedQuestion(checkpoint, room, least = null) {
+  const lines = glance(checkpoint, { companion: 'name', budget: room, cap: room, least });
+  const told = least !== null && newsOf(checkpoint).worse ? updatedLines(checkpoint, least, { sayWorse: true }) : [];
   const size = list => list.join('\n').length;
   if (size(lines) <= room) return lines;
-  const kept = line => line.startsWith('Done: ') || line.startsWith('Next') || (line !== '' && line === suiteLine(checkpoint));
+  const kept = line => line.startsWith('Done: ') || line.startsWith('Next') || (line !== '' && line === suiteLine(checkpoint)) || told.includes(line);
   const out = [...lines];
   let gone = 0;
   const pointer = () => `(+${gone} more ${gone === 1 ? 'line' : 'lines'} under More details)`;
@@ -2017,14 +2053,19 @@ export function notRecommendedFor(reason) {
  * on that takes no mark, going past is that continue, recorded as ever;
  * otherwise it asks which way on (`past`, the call that prints that question).
  *
- * The question opens as the checkpoint's does, what finished, what was found
- * and what to review, then says what a step advised or withheld, the
+ * The question opens as the checkpoint's does, what finished, what was found,
+ * the replies to a change the person asked for and what to review, then says what a step advised or withheld, the
  * `explanation` the person asked for, and how many choices wait. `passes` says
  * the checkpoint goes on by itself once nothing is open; `explained` is the
  * call "Ask me first" ends in. `closing` is what a details question keeps,
  * and `choice` what the answer lines read: its name and the options only
  * named. `shortened` is there only when the rich question had no room for the
  * whole explanation, and says how much of it is shown.
+ *
+ * Going past can approve the checkpoint, so a reply that got worse is the last
+ * thing the rich question gives up: the other choices' names, the answers
+ * given here and the explanation down to its first sentence give way before
+ * it. The second and third such reply go before that sentence does.
  */
 export function choicePicker(checkpoint, profile, { choices, codex = false, advised = null, withheld = null, explanation = null, passes = false, past, explained }) {
   const rich = profile === 'rich';
@@ -2067,19 +2108,28 @@ export function choicePicker(checkpoint, profile, { choices, codex = false, advi
     also,
   ].join('\n');
   const advice = advised === null ? null : options.find(option => option.id === advised.option);
-  const before = [
-    ...(shown.picks ?? []).map(pick => `You chose: ${pick.question} ${pick.answer}`),
+  const picks = shown.picks ?? [];
+  let chosen = picks.map(pick => `You chose: ${pick.question} ${pick.answer}`);
+  const suggested = [
     ...(advice ? [`The run suggests "${advice.label}"${advised.reason ? `: ${unmarked(advised.reason)}` : ''}`] : withheld ? [`The run recommends nothing here: ${unmarked(withheld.reason)}`] : []),
   ];
-  const waiting = others.length ? [`${choices.length} choices are open and this is the first. Then: ${others.map(each => `"${unmarked(questionShown(each.question))}"`).join('; ')}`] : [];
+  let waiting = others.length ? [`${choices.length} choices are open and this is the first. Then: ${others.map(each => `"${unmarked(questionShown(each.question))}"`).join('; ')}`] : [];
   const size = lines => lines.reduce((sum, line) => sum + line.length + 1, 0);
-  let room = rich ? QUESTION_MAX - closing.length - size([...before, ...waiting]) : Infinity;
+  const roomLeft = () => QUESTION_MAX - closing.length - size([...chosen, ...suggested, ...waiting]);
+  // The replies that got worse, as many as a question lists, and the room they take.
+  let worse = rich ? Math.min(newsOf(shown).worse, ASKED_CAP) : 0;
+  const told = () => (worse ? size(updatedLines(shown, worse, { sayWorse: true })) : 0);
+  if (worse && waiting.length && roomLeft() < OPENING_ROOM + told()) waiting = [`${choices.length} choices are open and this is the first; the others are under More details.`];
+  if (worse && chosen.length && roomLeft() < OPENING_ROOM + told()) chosen = [`You answered ${chosen.length} ${chosen.length === 1 ? 'choice' : 'choices'} here already.`];
+  let room = rich ? roomLeft() : Infinity;
   const about = [];
   let shortened = null;
   if (explanation !== null) {
     const label = 'About this choice: ';
     const whole = unmarked(explanation.replace(/\s+/g, ' ').trim());
-    const fitted = wholeSentences(whole, Math.max(0, room - label.length - 1 - OPENING_ROOM));
+    const spare = () => room - label.length - 1 - OPENING_ROOM - told();
+    while (worse > 1 && spare() < sentenceEnds(whole)[0]) worse -= 1;
+    const fitted = wholeSentences(whole, Math.max(0, spare()));
     if (fitted !== whole) {
       // Cut inside its first sentence, the text ends on no sentence of its own.
       shortened = whole.startsWith(fitted) ? `${sentenceEnds(fitted).length} of the ${sentenceEnds(whole).length} sentences` : 'only the start of the first sentence';
@@ -2088,7 +2138,7 @@ export function choicePicker(checkpoint, profile, { choices, codex = false, advi
     room -= size(about);
   }
   return {
-    question: [...openingOf(shown, room - 1), ...before, ...about, ...waiting, closing].join('\n'),
+    question: [...openingOf(shown, room - 1), ...chosen, ...suggested, ...about, ...waiting, closing].join('\n'),
     options: rows.slice(0, places),
     details: 'typed',
     closing,
@@ -2097,12 +2147,22 @@ export function choicePicker(checkpoint, profile, { choices, codex = false, advi
   };
 }
 
-/** *Done*, *Found* and *Review* as the checkpoint's own question opens with them, cut as it cuts them, within `room` characters. */
-function openingOf({ headline, closed, review }, room) {
-  const bare = { headline, review, closed: (closed ?? []).map(({ stories, ...each }) => each), options: [], next: null };
+/**
+ * *Done*, *Found*, the replies to a change and *Review* as the checkpoint's own
+ * question opens with them, cut as it cuts them, within `room` characters:
+ * with as many of the replies that got worse as fit, up to `ASKED_CAP`.
+ */
+function openingOf({ headline, closed, review, asked, asked_more }, room) {
+  const bare = { headline, review, asked, asked_more, closed: (closed ?? []).map(({ stories, ...each }) => each), options: [], next: null };
   const next = `Next: ${nextText(null)}`;
-  const limits = { companion: 'name', budget: Infinity };
-  const lines = room === Infinity ? glance(bare, limits) : fittedQuestion(bare, room + next.length + 1);
+  const within = room + next.length + 1;
+  const draw = least => (room === Infinity ? glance(bare, { companion: 'name', budget: Infinity, least }) : fittedQuestion(bare, within, least));
+  let least = Math.min(newsOf(bare).worse, ASKED_CAP);
+  let lines = draw(least);
+  while (least > 0 && lines.join('\n').length > within) {
+    least -= 1;
+    lines = draw(least);
+  }
   return lines.filter(line => line !== next);
 }
 
