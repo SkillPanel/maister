@@ -22,7 +22,8 @@ in flight.
   tests "ran with" it.
 - **What a test run leaves behind is listed, never deleted.** Build output, caches, coverage and
   files a test or check command rewrote stay where they are, and the test results name what is new
-  or changed. It is no issue and changes no result.
+  or changed. It is no issue and changes no result. When the run ends, those files are left out of
+  the commit it makes or suggests, unless the change needs them.
 - **The next checkpoint tells you when a reply to your change was updated.** After you answer a
   follow-up, a step may still update what it said of a line of your change. The checkpoint now lists
   each such line, better or worse, with what it was before: "now not done (was done)", and why. Lines
