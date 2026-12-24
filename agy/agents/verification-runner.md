@@ -244,7 +244,9 @@ reviewers' shared contract is
     scoped run as the results file's opening line states it: the full suite not run locally by
     the project's rule, named with its file, owed to the project's CI on the pushed head, and what
     ran in its place; never that the full suite or CI passed; a project with no tests to run as that file's opening
-    line states it, in plain words, never as a failure, an issue or a pass),
+    line states it, in plain words, never as a failure, an issue or a pass; tests run with a
+    command the project does not name, `tests.command_by_runner` in the brief, as that file's
+    opening line states it, the command included),
     the checks (each failure marked as the change's or the base's too), the spec's rules and stories, the standards, the docs,
     **visual fidelity** when `verification/visual-fidelity.md` exists (its table, every ✗ by
     screen; report-only, never part of the verdict), the overall assessment, the issues by their

@@ -114,8 +114,8 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     `scoped_by_rule`, a rule the project wrote down, recommends as usual, and each continue's
     consequence says in one sentence that the full suite was not run locally by that rule, names
     its file, and owes it to the project's CI on the pushed head.
-    `no_test_command`, no tests to run, recommends as usual too, and the brief says so in one
-    sentence from `suite_search`; without that key it reads as `not_run`.
+    `no_test_command`, no tests to run, recommends as usual too, and the brief says so, its
+    details why; without `suite_search` it reads as `not_run`.
   - **`gate_family`** — the policy family this node proposes for the gate that closes it, when
     that gate decides more than the node settled. A gate that only confirms answers a person
     already gave reads as the policy's own family for it, and the key is left out; one whose
@@ -1064,7 +1064,9 @@ dropped. Keep the person's lines as they typed them, one `\n` between two in the
 or reword them. The `reruns` step alone replies to each
 (`references/node-summaries.md` § *Replies to a change*), and the next checkpoint and its request
 carry them as `asked`: 20 lines at most, the rest counted in `asked_more`, and a line past 1000
-characters cut with what is left out counted. The record and the step's brief hold all of it, and
+characters cut with what is left out counted. `before`, the result the person last read, stands on
+every line listed only because its reply changed since a follow-up showed it, and on no other: a
+line without it belongs to a change listed in full. The record and the step's brief hold all of it, and
 `gate-revise` warns `revise-note-long`.
 
 When nothing is chosen and nothing typed, there is no note: ask the gate again from its brief.

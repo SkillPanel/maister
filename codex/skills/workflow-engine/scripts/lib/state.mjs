@@ -3853,6 +3853,14 @@ export function isSuiteSearch(value) {
   return holdsTexts(value, SUITE_SEARCH);
 }
 
+/**
+ * Whether a `tests` block says its command was the test runner's own choice,
+ * in a project that names none (`command_by_runner`): only beside a command.
+ */
+export function isRunnersCommand(value, command) {
+  return value === true && typeof command === 'string' && command.trim() !== '';
+}
+
 /** Whether `value` holds exactly the keys of `shape`, each a non-empty string. */
 function holdsTexts(value, shape) {
   if (!isPlainObject(value)) return false;

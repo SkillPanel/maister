@@ -38,7 +38,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isPlainObject, parse } from './state-read.mjs';
-import { isSuiteSearch, projectRootOf } from './state.mjs';
+import { isRunnersCommand, isSuiteSearch, projectRootOf } from './state.mjs';
 import { commitOf, findRepo, isAncestor } from './git-tree.mjs';
 import { stamp } from '../../../../lib/canonical.mjs';
 import {
@@ -347,7 +347,7 @@ function checksOf(file) {
   const textOrNull = value => (typeof value === 'string' ? value : null);
   let tests = null;
   if (isPlainObject(found.tests)) {
-    const { status, passed, failed, errors, skipped, command, failed_on_base: onBase, search } = found.tests;
+    const { status, passed, failed, errors, skipped, command, failed_on_base: onBase, search, command_by_runner: byRunner } = found.tests;
     tests = {
       status: textOrNull(status),
       passed: count(passed),
@@ -355,6 +355,7 @@ function checksOf(file) {
       errors: count(errors),
       skipped: count(skipped),
       command: textOrNull(command),
+      ...(isRunnersCommand(byRunner, command) ? { command_by_runner: true } : {}),
       ...(Number.isInteger(onBase) && onBase >= 0 ? { failed_on_base: onBase } : {}),
       ...(isSuiteSearch(search) ? { search: { reason: search.reason, looked_in: search.looked_in } } : {}),
     };

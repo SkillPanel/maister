@@ -241,6 +241,10 @@ export const NOTE_LIMITS = { lines: 20, line_chars: 1000 };
 /** What a step may reply to one line of a change. */
 export const CHANGE_RESULTS = ['done', 'partly', 'not_done'];
 
+/** What a person may have read of a line before its reply changed: a result, or that the step did not say. */
+export const NOT_SAID = 'not_said';
+const before = { type: 'string', required: false, values: [...CHANGE_RESULTS, NOT_SAID] };
+
 /** How long a reply's reason may run: one or two sentences. */
 export const CHANGE_REASON_MAX = 300;
 
@@ -248,7 +252,9 @@ export const CHANGE_REASON_MAX = 300;
  * The replies of the step a change names, on its own summary: one per line of
  * the note, numbered from 1, with a reason for anything but `done`. `gate` and
  * `revision` say which checkpoint's change is answered, `round` and `attempt`
- * which change to the step's question set; the writer sets them.
+ * which change to the step's question set; the writer sets them. It sets
+ * `before` too, the result the person last read, on a reply to a question
+ * set's change that became another one after a follow-up showed it.
  */
 export const SUMMARY_CHANGE_KEYS = {
   change_replies: {
@@ -260,6 +266,7 @@ export const SUMMARY_CHANGE_KEYS = {
         line: { type: 'integer', required: true },
         result: { type: 'string', required: true, values: CHANGE_RESULTS },
         reason: optionalText,
+        before,
         gate: optionalText,
         revision: { type: 'integer', required: false },
         round: { type: 'integer', required: false },
@@ -272,7 +279,10 @@ export const SUMMARY_CHANGE_KEYS = {
 /**
  * What the person last asked to change, at a checkpoint or in a whole question
  * set, in the order they wrote it, each line with the step's reply. A line with no `result` is
- * one the step did not speak to. `asked_more` counts the lines past the limit.
+ * one the step did not speak to. One with `before` belongs to a change a
+ * follow-up showed already: it is listed because its reply changed since, and
+ * the lines of that change which did not are left out. `asked_more` counts the
+ * lines past the limit.
  */
 const asked = {
   asked: {
@@ -285,6 +295,7 @@ const asked = {
         text,
         result: { type: 'string', required: false, values: CHANGE_RESULTS },
         reason: optionalText,
+        before,
       },
     },
   },
@@ -1019,6 +1030,7 @@ export const UPDATE_BRANCH_TESTS = {
   errors: count,
   skipped: count,
   command: { type: 'string|null', required: true },
+  command_by_runner: { type: 'boolean', required: false },
   failed_on_base: { type: 'integer', required: false },
   search: { type: 'object', required: false, keys: SUITE_SEARCH },
 };

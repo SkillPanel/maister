@@ -105,6 +105,7 @@ set. That step's brief prints each line of the note as `asked: <n>. <text>`. It 
 in words the person reads. A line another step must do is `not_done` with that reason, never left
 out. Reply from what changed, not from what was intended. The writer warns and never refuses: a line
 with no reply reads as not said, and a reply it cannot place is left out.
+The writer sets `before` itself; never send it.
 
 ## Lifting the summary block of an artifact
 

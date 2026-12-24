@@ -312,7 +312,7 @@ twice.
    the result's `docs_changed`. Nothing here edits INDEX.md.
 4. **The closing entry**, its timestamp from the clock: *Implementation Complete*, the total
    steps and standards, the test suite as the results file's own lines state it (the opening line
-   of a scoped run, or of a project with no tests to run, copied as written) or the sentence that it was left to the next step, the documents changed (or none), and the **Models** tally — groups per rung they finished
+   of a scoped run, of a project with no tests to run or of one that names no test command, copied as written) or the sentence that it was left to the next step, the documents changed (or none), and the **Models** tally — groups per rung they finished
    on, e.g. `light 4, standard 2, deep 1, escalations 1`, or `host default for all N groups`.
    Then bring the plan's `- Not tested:` lines up to date, from the plan and the group reports,
    also after a resume: when a later group's report names a test that would fail if that case

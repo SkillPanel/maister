@@ -37,7 +37,8 @@ paths relative to the repository's top.
   run skips it, `scoped_by_rule` with `scope: {file, rule}` when a rule the project wrote down
   kept the full suite out of local runs, which leaves it owed to the project's CI,
   `no_test_command` with `search: {reason, looked_in}` when the project has nothing to run tests
-  with), with `failed_on_base`, how many of its failures the base has too, when the
+  with; `command_by_runner: true` when the project names no test command and the runner chose
+  `command`), with `failed_on_base`, how many of its failures the base has too, when the
   runner established it. **`checks`**: the project's other checks (lint, format, typecheck,
   build), each `{name, command, status}` with `status` `passed` or `failed`, and
   `fails_on_base: true` on a failed one the base fails the same way, from the test-suite runner.
@@ -188,8 +189,10 @@ command}` with `status` being `passed`, `passed_with_issues` or `failed` — or 
 with `scope: {file, rule}` naming the rule's file and text, when that rule scoped the run; its
 failures count as any run's — or `no_test_command`, with `search: {reason, looked_in}` saying why
 the project has no tests to run and where the runner looked, and no command or count; or `not_run`,
-tests that should have run and could not, which is a finding of its own. Its findings are the
-failures (`category: tests`, located at the test file). The brief reads the cycle's test result
+tests that should have run and could not, which is a finding of its own. `command_by_runner:
+true` says the project names no test command and the runner chose the one in `command`. Its
+findings are the failures (`category: tests`, located at the test file), and beside
+`command_by_runner` one `info` saying so, which nobody has to act on. The brief reads the cycle's test result
 from that block. Beside it the runner writes a `checks` list, one `{name, command, status}` per
 other check it ran (lint, format, typecheck, build), `status` `passed` or `failed`; each failing
 check is also one of its findings. The brief carries the list as `checks`.

@@ -1023,6 +1023,16 @@
         "asked": {
           "items": {
             "keys": {
+              "before": {
+                "required": false,
+                "type": "string",
+                "values": [
+                  "done",
+                  "partly",
+                  "not_done",
+                  "not_said"
+                ]
+              },
               "line": {
                 "required": true,
                 "type": "integer"
@@ -1477,6 +1487,16 @@
         "asked": {
           "items": {
             "keys": {
+              "before": {
+                "required": false,
+                "type": "string",
+                "values": [
+                  "done",
+                  "partly",
+                  "not_done",
+                  "not_said"
+                ]
+              },
               "line": {
                 "required": true,
                 "type": "integer"
@@ -2827,6 +2847,16 @@
       "asked": {
         "items": {
           "keys": {
+            "before": {
+              "required": false,
+              "type": "string",
+              "values": [
+                "done",
+                "partly",
+                "not_done",
+                "not_said"
+              ]
+            },
             "line": {
               "required": true,
               "type": "integer"
@@ -3601,7 +3631,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "2.15",
+  "interface_version": "2.16",
   "mcp": {
     "servers": [],
     "tools": [
@@ -5630,6 +5660,16 @@
                 "required": false,
                 "type": "integer"
               },
+              "before": {
+                "required": false,
+                "type": "string",
+                "values": [
+                  "done",
+                  "partly",
+                  "not_done",
+                  "not_said"
+                ]
+              },
               "gate": {
                 "required": false,
                 "type": "string"
@@ -6096,6 +6136,10 @@
                 "command": {
                   "required": true,
                   "type": "string|null"
+                },
+                "command_by_runner": {
+                  "required": false,
+                  "type": "boolean"
                 },
                 "errors": {
                   "required": true,
