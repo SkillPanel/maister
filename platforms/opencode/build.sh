@@ -157,12 +157,8 @@ JS
 #    other hosts' dropped (render_host_passages). They are rendered before the
 #    prose rewrites, so each rewrite and its leftover check reads only the text
 #    opencode keeps.
-find "$OUT/skills" -name "*.md" | while read f; do
-  render_plain_picker "$f"
-done
-find "$OUT/skills" "$OUT/agents" -name "*.md" | while read f; do
-  render_host_passages opencode "$f"
-done
+render_plain_picker "$OUT/skills"
+render_host_passages opencode "$OUT/skills" "$OUT/agents"
 
 # 5. The prose rewrites, each from text the source holds; a rewrite whose text
 #    is missing stops the build, so a reworded source is never shipped half
@@ -416,9 +412,7 @@ if ! grep -rqF --include='*.md' '${CLAUDE_PLUGIN_ROOT}' "$OUT/skills" "$OUT/agen
   echo "build: no file names \${CLAUDE_PLUGIN_ROOT}; the plugin-root rewrite has nothing to rewrite" >&2
   exit 1
 fi
-find "$OUT/skills" "$OUT/agents" "$OUT/commands" -name "*.md" | while read f; do
-  sedi 's/\${CLAUDE_PLUGIN_ROOT}/<plugin root>/g' "$f"
-done
+sedi_md "$OUT/skills" "$OUT/agents" "$OUT/commands" -- 's/\${CLAUDE_PLUGIN_ROOT}/<plugin root>/g'
 if grep -rln --include='*.md' 'CLAUDE_PLUGIN_ROOT' "$OUT/skills" "$OUT/agents" "$OUT/commands" >&2; then
   echo "build: the plugin-root variable survives in another spelling in the files above" >&2
   exit 1
@@ -494,9 +488,7 @@ for pattern in '--host=claude' '`model` and `effort`'; do
     exit 1
   fi
 done
-find "$OUT" -name "*.md" | while read f; do
-  sedi -e 's/--host=claude/--host=opencode/g' -e 's/`model` and `effort`/`model` (opencode takes no effort field)/g' "$f"
-done
+sedi_md "$OUT" -- -e 's/--host=claude/--host=opencode/g' -e 's/`model` and `effort`/`model` (opencode takes no effort field)/g'
 
 # 7. The plugin module package.json names: opencode loads it to register the
 #    skills, the commands and the hooks. A build without it would install a

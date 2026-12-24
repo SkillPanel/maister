@@ -74,14 +74,10 @@ sedi '/"types":/d' "$OUT/.claude-plugin/plugin.json"
 
 # 2. Strip plugin prefix from command names: "maister:foo" → "foo"
 #    Plugin system adds the plugin-id prefix automatically
-find "$OUT/commands" -name "*.md" | while read f; do
-  sedi 's/^name: maister:/name: /' "$f"
-done
+sedi_md "$OUT/commands" -- 's/^name: maister:/name: /'
 
 # 3. Strip plugin prefix from skill names: "maister:foo" → "foo"
-find "$OUT/skills" -name "*.md" | while read f; do
-  sedi 's/^name: maister:/name: /' "$f"
-done
+sedi_md "$OUT/skills" -- 's/^name: maister:/name: /'
 
 # 4. Rewrite every remaining `maister:` reference into the name Copilot CLI
 #    registers for it. Copilot namespaces a plugin's commands, skills and agents
@@ -110,14 +106,11 @@ if [ "$NS" != maister ]; then
   exit 1
 fi
 AGENTS=$(find "$CORE/agents" -name "*.md" -exec basename {} .md \; | sort | paste -sd'|' -)
-find "$OUT" -name "*.md" | while read f; do
-  sedi -E \
-    -e "s#/maister:#/@@MAISTER_NS@@:#g" \
-    -e "s#maister:($AGENTS)([^A-Za-z0-9_-]|\$)#@@MAISTER_NS@@:\\1\\2#g" \
-    -e 's#maister:##g' \
-    -e "s#@@MAISTER_NS@@#$NS#g" \
-    "$f"
-done
+sedi_md "$OUT" -- -E \
+  -e "s#/maister:#/@@MAISTER_NS@@:#g" \
+  -e "s#maister:($AGENTS)([^A-Za-z0-9_-]|\$)#@@MAISTER_NS@@:\\1\\2#g" \
+  -e 's#maister:##g' \
+  -e "s#@@MAISTER_NS@@#$NS#g"
 if grep -rl --include='*.md' '@@MAISTER_NS@@' "$OUT" >&2; then
   echo "build: the placeholder @@MAISTER_NS@@ survives the prefix rewrite in the files above" >&2
   exit 1
@@ -150,9 +143,7 @@ done
 #    A path that only puts CLAUDE.md in a directory (`.claude/CLAUDE.md`) is
 #    turned first into AGENTS.md, which Copilot reads, so the general pass never
 #    leaves a directory in front of .github/.
-find "$OUT/skills" -name "*.md" | while read f; do
-  sedi -e 's#\.claude/CLAUDE\.md#AGENTS.md#g' -e 's/CLAUDE\.md/.github\/copilot-instructions.md/g' "$f"
-done
+sedi_md "$OUT/skills" -- -e 's#\.claude/CLAUDE\.md#AGENTS.md#g' -e 's/CLAUDE\.md/.github\/copilot-instructions.md/g'
 
 # 5a. Copilot resolves an @-import in .github/copilot-instructions.md against
 #     .github/, so the import of the docs index climbs to the project root. Only
@@ -168,9 +159,7 @@ sedi -e 's#^\(.*incorrect formats like .*\)$#\1 or @.maister/docs/INDEX.md (reso
 # 6. Replace AskUserQuestion with copilot's ask_user tool, and Claude Code's
 #    web tools with this host's: web_fetch by name, and web search as a plain
 #    phrase, since a session may offer no search tool at all.
-find "$OUT" -name "*.md" | while read f; do
-  sedi -e 's/AskUserQuestion/ask_user/g' -e 's/WebFetch/web_fetch/g' -e 's/WebSearch/web search/g' "$f"
-done
+sedi_md "$OUT" -- -e 's/AskUserQuestion/ask_user/g' -e 's/WebFetch/web_fetch/g' -e 's/WebSearch/web search/g'
 
 # 6a. Plan without a plan-mode tool. quick-plan and quick-bugfix enter Claude
 #     Code's plan mode with EnterPlanMode and leave it with ExitPlanMode; Copilot
@@ -187,9 +176,7 @@ rewrite_plan_mode "$OUT" ask_user "$COPILOT_OWN_PLAN_MODE" Copilot
 #     `explore`, lowercase, and its task tool takes the type as agent_type; a
 #     dispatch of `Explore` is refused as an unknown agent type. Only a
 #     dispatch's type is rewritten -- the word in prose stays.
-find "$OUT" -name "*.md" | while read f; do
-  sedi -E "s/subagent_type([=:][[:space:]]*[\"'\`]?)Explore([^A-Za-z]|\$)/agent_type\1explore\2/g" "$f"
-done
+sedi_md "$OUT" -- -E "s/subagent_type([=:][[:space:]]*[\"'\`]?)Explore([^A-Za-z]|\$)/agent_type\1explore\2/g"
 
 # 6b2. Name every dispatch's fields as Copilot's task tool takes them. It calls
 #      the agent type agent_type, and refuses a call that carries no `name` (a
@@ -197,26 +184,20 @@ done
 #      So `subagent_type` becomes `agent_type` everywhere, and each call block --
 #      a `subagent_type: "<agent>"` line of its own -- gets a `name` line after
 #      it, named for the agent. Prose dispatches are covered by TASK_RULE (8c).
-find "$OUT" -name "*.md" | while read f; do
-  sedi -E \
-    -e 's/^([[:space:]]*)subagent_type: "([A-Za-z0-9_:-]*:)?([A-Za-z0-9_-]+)"[[:space:]]*$/\1agent_type: "\2\3"\
+sedi_md "$OUT" -- -E \
+  -e 's/^([[:space:]]*)subagent_type: "([A-Za-z0-9_:-]*:)?([A-Za-z0-9_-]+)"[[:space:]]*$/\1agent_type: "\2\3"\
 \1name: "\3"/' \
-    -e 's/subagent_type/agent_type/g' \
-    "$f"
-done
+  -e 's/subagent_type/agent_type/g'
 
 # 6c. Give install commands in Copilot's form. Claude Code installs from a
 #     slash command and names the plugin `maister`; Copilot installs from its
 #     shell command under the manifest name. The 2.x line is the exception: its
 #     Copilot build ships as `maister-copilot`, so a 2.x install line names
 #     that build, ahead of the general rewrite that would name 2.x Claude Code's.
-find "$OUT" -name "*.md" | while read f; do
-  sedi -E \
-    -e 's#/plugin marketplace add #copilot plugin marketplace add #g' \
-    -e 's#/plugin (install|uninstall) maister@maister-plugins-2x#copilot plugin \1 maister-copilot@maister-plugins-2x#g' \
-    -e "s#/plugin (install|uninstall) maister@#copilot plugin \\1 $NS@#g" \
-    "$f"
-done
+sedi_md "$OUT" -- -E \
+  -e 's#/plugin marketplace add #copilot plugin marketplace add #g' \
+  -e 's#/plugin (install|uninstall) maister@maister-plugins-2x#copilot plugin \1 maister-copilot@maister-plugins-2x#g' \
+  -e "s#/plugin (install|uninstall) maister@#copilot plugin \\1 $NS@#g"
 
 # 6d. The hook scripts: Copilot's output shape and this variant's names. Each
 #     script names its shape on one line, `const HOOK_SHAPE = 'claude';`;
@@ -259,9 +240,7 @@ fi
 #     accepts without a word and runs another model in its place). Copilot's
 #     task tool also names the effort field `reasoning_effort`, so where prose
 #     names the two fields together the second takes that name.
-find "$OUT" -name "*.md" | while read f; do
-  sedi -e 's/--host=claude/--host=copilot/g' -e 's/`model` and `effort`/`model` and `reasoning_effort`/g' "$f"
-done
+sedi_md "$OUT" -- -e 's/--host=claude/--host=copilot/g' -e 's/`model` and `effort`/`model` and `reasoning_effort`/g'
 
 # 7. Rename the plugin-root variable in every exec form.
 #    CLAUDE_PLUGIN_ROOT is absent from the shell this CLI gives an agent -- it
@@ -273,9 +252,7 @@ done
 #    references and the commands, which run the engine's verbs too, only: hooks.json keeps CLAUDE_PLUGIN_ROOT, which the hooks do
 #    get, and no .mjs is rewritten for it -- the runtime code reads the variable at
 #    call time and already falls back to its own module location.
-find "$OUT/skills" "$OUT/commands" -name "*.md" | while read f; do
-  sedi 's/CLAUDE_PLUGIN_ROOT/MAISTER_PLUGIN_ROOT/g' "$f"
-done
+sedi_md "$OUT/skills" "$OUT/commands" -- 's/CLAUDE_PLUGIN_ROOT/MAISTER_PLUGIN_ROOT/g'
 
 # 8. Give every agent a tool allowlist without the agent tool.
 #    Copilot runs every subagent level under a session of its own, which a
@@ -378,16 +355,12 @@ done
 #    ask_user takes a message and a form — a page is a form of several
 #    properties, shown as tabs, and a multi-select an array property — and
 #    shows no previews (render_plain_picker in platforms/lib.sh).
-find "$OUT/skills" -name "*.md" | while read f; do
-  render_plain_picker "$f"
-done
+render_plain_picker "$OUT/skills"
 
 # 9b. Render the passages marked for one host, in every skill file and agent:
 #    Claude Code's are dropped, Copilot's uncommented and every other host's
 #    dropped (render_host_passages in platforms/lib.sh).
-find "$OUT/skills" "$OUT/agents" -name "*.md" | while read f; do
-  render_host_passages copilot "$f"
-done
+render_host_passages copilot "$OUT/skills" "$OUT/agents"
 
 # The variant's own install surface, staged after every substitution rather than
 # before. Copilot CLI chooses where a marketplace install lands, so the one
