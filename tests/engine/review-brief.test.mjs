@@ -476,7 +476,7 @@ test('review-brief: a project with no tests to run carries why and where it look
   assert.deepEqual(refreshed.json.tests.search, search);
 });
 
-test('review-brief: a command the runner chose is marked as its own, and only beside a command', t => {
+test('review-brief: a command the runner chose is marked as its own, and only beside a command whose tests ran', t => {
   const run = frozen(t);
   write(run, 'src/app.mjs', 'changed\n');
   const first = brief(run);
@@ -492,6 +492,11 @@ test('review-brief: a command the runner chose is marked as its own, and only be
   for (const extra of [{}, { command_by_runner: false }, { command_by_runner: 'yes' }, { command_by_runner: true, command: null }]) {
     assert.equal(Object.hasOwn(carried(extra), 'command_by_runner'), false, JSON.stringify(extra));
   }
+  const none = { passed: null, failed: null, errors: null, skipped: null };
+  const unrun = carried({ command_by_runner: true, status: 'not_run', ...none });
+  assert.deepEqual([unrun.status, unrun.command, Object.hasOwn(unrun, 'command_by_runner')], ['not_run', 'node --test', false], 'the command that fits stays, the mark goes');
+  const skipped = carried({ command_by_runner: true, status: 'skipped', ...none });
+  assert.deepEqual([skipped.status, skipped.command_by_runner], ['skipped', true], 'a suite skipped after a run by that command keeps the mark');
 });
 
 // A fix a later checkpoint sent back — what the browser checks found, which

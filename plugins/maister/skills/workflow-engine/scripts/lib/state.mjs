@@ -3855,10 +3855,11 @@ export function isSuiteSearch(value) {
 
 /**
  * Whether a `tests` block says its command was the test runner's own choice,
- * in a project that names none (`command_by_runner`): only beside a command.
+ * in a project that names none (`command_by_runner`): only beside a command,
+ * and never on `not_run`, where that command ran no test.
  */
-export function isRunnersCommand(value, command) {
-  return value === true && typeof command === 'string' && command.trim() !== '';
+export function isRunnersCommand({ command_by_runner: value, command, status }) {
+  return value === true && status !== 'not_run' && typeof command === 'string' && command.trim() !== '';
 }
 
 /** Whether `value` holds exactly the keys of `shape`, each a non-empty string. */

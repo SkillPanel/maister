@@ -547,11 +547,11 @@ function testsOf(doc, dir, number, recheck, warnings, { refreshing }) {
   const files = { results: TEST_RESULTS, findings: `${VERIFICATION}/${TEST_FINDINGS}` };
   const found = readJson(path.join(dir, TEST_FINDINGS));
   if (isPlainObject(found) && found.cycle === number && isPlainObject(found.tests)) {
-    const { status = null, passed = null, failed = null, errors = null, skipped = null, command = null, failed_on_base: onBase, scope, search, command_by_runner: byRunner } = found.tests;
+    const { status = null, passed = null, failed = null, errors = null, skipped = null, command = null, failed_on_base: onBase, scope, search } = found.tests;
     const failedOnBase = Number.isInteger(onBase) && onBase >= 0 ? { failed_on_base: onBase } : {};
     const scoped = isSuiteRule(scope) ? { scope: { file: scope.file, rule: scope.rule } } : {};
     const searched = isSuiteSearch(search) ? { search: { reason: search.reason, looked_in: search.looked_in } } : {};
-    const chosen = isRunnersCommand(byRunner, command) ? { command_by_runner: true } : {};
+    const chosen = isRunnersCommand(found.tests) ? { command_by_runner: true } : {};
     return { status, passed, failed, errors, skipped, command, ...chosen, ...failedOnBase, ...scoped, ...searched, ...files };
   }
   if (doc?.orchestrator?.options?.skip_test_suite === true && recheck !== 'tests-only') {
