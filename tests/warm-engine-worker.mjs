@@ -8,12 +8,18 @@
  * the modules it imports stay loaded, which is the whole saving.
  */
 
+import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { workerData } from 'node:worker_threads';
 
 const { port, answered } = workerData;
 const exit = process.exit.bind(process);
+
+// A write is synced to disk to outlive a crash of the machine, which no test
+// makes, and the scratch folders are gone within seconds: here the sync is
+// skipped, a large part of a call's time. A call in a process of its own syncs.
+fs.fsyncSync = () => {};
 
 let out = [];
 let err = [];
