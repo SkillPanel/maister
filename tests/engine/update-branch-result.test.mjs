@@ -145,6 +145,7 @@ for (const [said, extra, kept] of [
   ['a command the runner chose is marked as its own', { command_by_runner: true }, { command_by_runner: true }],
   ['a mark that is not true is left out', { command_by_runner: 'yes' }, {}],
   ['a mark with no command is left out', { command_by_runner: true, command: null }, {}],
+  ['a mark beside tests that did not run is left out', { command_by_runner: true, status: 'not_run', passed: null, failed: null, errors: null, skipped: null }, {}],
 ]) {
   test(`update-branch-result: ${said}`, t => {
     const { run: scratchRun, tip } = mergedRun(t);
@@ -156,7 +157,8 @@ for (const [said, extra, kept] of [
     const out = result([`--state=${scratchRun.state}`, `--checks=${findings}`], { outcome: 'merged', merged_ref: 'main', merged_tip: tip });
     assert.equal(out.code, 0, out.stderr);
     conforms(out.json.result);
-    assert.deepEqual(out.json.result.checks.tests, { ...tests, command: Object.hasOwn(extra, 'command') ? extra.command : tests.command, ...kept });
+    const { command_by_runner: _mark, ...others } = extra;
+    assert.deepEqual(out.json.result.checks.tests, { ...tests, ...others, ...kept });
   });
 }
 
