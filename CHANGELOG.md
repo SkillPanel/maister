@@ -20,6 +20,11 @@ in flight.
   follow-up, a step may still update what it said of a line of your change. The checkpoint now lists
   each such line, better or worse, with what it was before: "now not done (was done)", and why. Lines
   whose result did not change are not repeated.
+- **A choice asked before the checkpoint shows those replies too.** With a product choice still open,
+  that question comes first and also offers to go on, but it did not say what became of your change.
+  It now lists the same lines, worse first, also after "Ask me first" and on each further choice.
+  When room is short, a reply that got worse is the last to go, and the count of those left out says
+  how many got worse: "(+2 more, 1 worse, under More details)".
 - **For drivers: interface 3.18.** The `tests` of an `update-branch` result may carry
   `command_by_runner: true`, when the project names no test command and the test runner chose the one
   in `command`. A gate checkpoint's `no_tests` now holds the reason and the places
