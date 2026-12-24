@@ -110,8 +110,7 @@ assigned first and used in it, no redirection other than the here-string, no her
 shell-safety check refuses one holding a JSON object). Flag values are bare; a path holding a
 space goes in single quotes, never double quotes or a backslash. Every other command
 a run issues follows the same rule: one command per line, never several chained with `&&`, `;`
-or `|`, because a permission rule matches a single command and a chained line is offered only a
-dismissal.
+or `|`, because a permission rule matches one command.
 
 **The here-string** (*Before anything else*) is single-quoted, so nothing in it is expanded. An apostrophe inside the JSON is `'\''` — close the quote, an escaped quote, open
 it again: `{"summary":"the operator'\''s note"}`.
@@ -132,7 +131,7 @@ Every verb's flags, output and refusals are a row each in `references/verbs.md` 
 
 ## Operator visibility
 
-**How a run ends depends on who reads its end.** No commit is made or offered before the closing patch. A driver may bar run files from it.
+**How a run ends depends on who reads its end.** No commit is made or offered before the closing patch. A driver may bar run files from it. Leave out, and name, any unignored file the test results list as left behind, unless the change needs it.
 
 - **Under an absent or `terminal` driver a person reads it.** Write the closing patch, call
   `run-complete` and settle any refusal (`references/writing-state.md` § *When `run-complete`
@@ -257,17 +256,17 @@ visible message to the user with its lines copied as printed**, never only in yo
 first node's brief repeats them under `say:` until a node starts.
 
 > **SELF-CHECK before the call after the freeze**: does your message name the workflow and
-> task, the checkpoints, the directory and the dashboard link? If not, STOP and write it first.
+> task, the checkpoints, the directory and the dashboard link? If not, write it first.
 
 A retried freeze prints no banner: read the directory, the dashboard and the first phase off
-the state file, never from memory.
+the state file.
 
 ### Step 5: Decline the resume flags the graph cannot express
 
 `--from=PHASE` and `--reset-attempts` have no expression here: a resume recomputes the ready set
 from the frozen graph. **Name the flag that arrived as not taken, in one line, before the first
 node runs** — a step is sent back with a checkpoint's revise (`references/gates.md` § *Revising at
-a gate*) — and go on without it, never silently.
+a gate*) — and go on without it.
 
 ## When to use
 

@@ -190,7 +190,7 @@ with `scope: {file, rule}` naming the rule's file and text, when that rule scope
 failures count as any run's — or `no_test_command`, with `search: {reason, looked_in}` saying why
 the project has no tests to run and where the runner looked, and no command or count; or `not_run`,
 tests that should have run and could not, which is a finding of its own. `command_by_runner:
-true` says the project names no test command and the runner chose the one in `command`. Its
+true`, never beside `not_run`, says the project names no test command and the runner chose the one in `command`. Its
 findings are the failures (`category: tests`, located at the test file), and beside
 `command_by_runner` one `info` saying so, which nobody has to act on. The brief reads the cycle's test result
 from that block. Beside it the runner writes a `checks` list, one `{name, command, status}` per
