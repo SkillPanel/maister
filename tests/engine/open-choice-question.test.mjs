@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { ENGINE, FIXTURES, agyEngine, codexEngine, freeze, freezePatch, opencodeEngine, readState, run as runScript, scratch, sharedPlugin, variantRoot, verb } from '../helpers.mjs';
 import { shellPath } from '../../plugins/maister/lib/shell-path.mjs';
-import { answerLines, choicePicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+import { answerLines, choicePicker, detailsPicker, plainPicker, richPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { gateBrief } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 
 // An open product choice is asked in the terminal before the checkpoint it
@@ -357,4 +357,143 @@ test('going past one open choice speaks of it, and going past several says how m
   assert.equal(pastOf(['approve'], two), 'Runs the next step. The 2 open choices are recorded as left open by you; a later step that needs one asks you.');
   assert.equal(pastOf(['approve', 'approve-fast'], [one]), 'Asks which way on next. The choice is then recorded as left open by you.');
   assert.equal(pastOf(['approve', 'approve-fast'], two), 'Asks which way on next. The 2 open choices are then recorded as left open by you.');
+});
+
+// ---------------------------------------------------------------------------
+// the replies to a change, in the question asked first
+// ---------------------------------------------------------------------------
+
+const ONE = { choice: NAME, question: QUESTION, ways: [{ id: 'way-1', way: 'Yes' }, { id: 'way-2', way: 'No' }] };
+const THREE = [ONE,
+  { choice: 'choice-who-may-remove', question: SECOND, ways: [{ id: 'way-1', way: 'Its owner' }, { id: 'way-2', way: 'Anyone' }] },
+  { choice: 'choice-is-it-shown', question: 'Does a reader see how many wait before them?', ways: [{ id: 'way-1', way: 'Yes' }, { id: 'way-2', way: 'No' }] }];
+const HEADING = 'Changes you asked for, updated since you last saw them';
+const REVIEW = 'Review: docs/spec.md';
+const CLOSING = `${NOTHING}\n${QUESTION}\nAlso offered, not listed: Send back with notes, Abandon; name one to choose it. ${DETAILS}`;
+const WORSE = { line: 2, text: 'Drop the export', result: 'not_done', reason: 'The monthly report still reads it.', before: 'done' };
+const BETTER = { line: 1, text: 'Cover the tests too', result: 'done', before: 'partly' };
+const WORSE_LINE = '- Drop the export: now not done (was done) — The monthly report still reads it.';
+const BETTER_LINE = '- Cover the tests too: now done (was partly done)';
+/** A reply about as long as the engine records one. */
+const longReply = (line, result = 'not_done', before = 'done') => ({ line, text: `Point ${line} ${'names a screen '.repeat(7)}`.trim(), result, before, reason: `Reason ${line} ${'says why at length '.repeat(15)}`.trim() });
+const replyLines = text => text.split('\n').filter(line => line.startsWith('- '));
+
+const withAsked = (asked, more = {}) => ({
+  ask: 'Go on?', headline: 'Scoped the export.', closed: [], review: [{ path: 'docs/spec.md' }], next: null,
+  recommended: { option: null, reason: 'a product choice is still open' },
+  options: [
+    { id: 'go', label: 'Continue', effect: 'continue', consequence: 'Approves this and goes on.' },
+    { id: 'send-back', label: 'Send back with notes', effect: 'revise', suggestions: [] },
+    { id: 'abandon', label: 'Abandon', effect: 'stop' },
+  ],
+  ...(asked ? { asked } : {}), ...more,
+});
+const choiceOf = (checkpoint, { profile = 'rich', choices = [ONE], ...rest } = {}) => choicePicker(checkpoint, profile, { choices, past: 'CALL --choices=past', explained: 'CALL --choices=explained', ...rest });
+const sentencesOf = count => Array.from({ length: count }, (_, i) => `Sentence ${i + 1} says what one of the ways changes and for whom.`).join(' ');
+
+test('without replies the question asked first reads as it did, on both profiles, explained and with several choices open', () => {
+  const several = `3 choices are open and this is the first. Then: "${SECOND}"; "Does a reader see how many wait before them?"`;
+  const explained = 'About this choice: Yes lets a reader wait. No hides the book.';
+  for (const profile of ['rich', 'plain']) {
+    const drawn = (choices, explanation = null) => choiceOf(withAsked(null), { profile, choices, explanation }).question;
+    assert.equal(drawn([ONE]), `Done: Scoped the export.\n${REVIEW}\n${CLOSING}`);
+    assert.equal(drawn(THREE, 'Yes lets a reader wait.\nNo hides the book.'), `Done: Scoped the export.\n${REVIEW}\n${explained}\n${several}\n${CLOSING}`);
+  }
+  const answered = withAsked(null, { picks: [{ choice: 'x', question: 'Which one?', answer: 'The first' }] });
+  assert.equal(choiceOf(answered, { advised: { option: 'send-back', reason: 'It is short' } }).question,
+    `Done: Scoped the export.\n${REVIEW}\nYou chose: Which one? The first\nThe run suggests "Send back with notes": It is short\n${CLOSING}`);
+});
+
+test('the checkpoint\'s own question counts the replies it leaves out in its own words, worse or not', () => {
+  const asked = [1, 2, 3, 4].map(line => ({ ...WORSE, line }));
+  for (const picker of [richPicker, plainPicker]) {
+    const { question } = picker(withAsked(asked));
+    assert.ok(question.startsWith(`Done: Scoped the export.\n${HEADING} (+1 more under More details):\n${[WORSE_LINE, WORSE_LINE, WORSE_LINE].join('\n')}\nNext: `), question);
+  }
+});
+
+test('the question asked first shows the replies that changed, worse first, as the checkpoint\'s own question does', () => {
+  const checkpoint = withAsked([BETTER, WORSE]);
+  const lines = [`${HEADING}:`, WORSE_LINE, BETTER_LINE].join('\n');
+  for (const [profile, own] of [['rich', richPicker], ['plain', plainPicker]]) {
+    assert.equal(choiceOf(checkpoint, { profile }).question, `Done: Scoped the export.\n${lines}\n${REVIEW}\n${CLOSING}`);
+    assert.ok(own(checkpoint).question.includes(`\n${lines}\n`));
+  }
+});
+
+test('the replies of a change shown for the first time are in the question asked first too', () => {
+  const asked = [{ line: 1, text: 'Tighten it', result: 'done' }, { line: 2, text: 'Split it', result: 'not_done', reason: 'It is one screen.' }, { ...WORSE, line: 4 }];
+  const lines = ['You asked for 2 changes: 1 done, 1 not done:', '- Split it: not done — It is one screen.', `${HEADING}:`, WORSE_LINE].join('\n');
+  for (const profile of ['rich', 'plain']) assert.ok(choiceOf(withAsked(asked), { profile }).question.includes(`\n${lines}\n${REVIEW}\n`));
+});
+
+test('a count of replies left out says how many of them got worse, and keeps the plain words when none did', () => {
+  const four = change => [1, 2, 3, 4, 5].map(line => ({ ...change(line), line }));
+  for (const profile of ['rich', 'plain']) {
+    const headed = asked => choiceOf(withAsked(asked), { profile }).question.split('\n').find(line => line.startsWith(HEADING));
+    assert.equal(headed(four(() => WORSE)), `${HEADING} (+2 more, 2 worse, under More details):`);
+    assert.equal(headed(four(line => (line > 4 ? BETTER : WORSE))), `${HEADING} (+2 more, 1 worse, under More details):`);
+    assert.equal(headed(four(line => (line > 3 ? BETTER : WORSE))), `${HEADING} (+2 more under More details):`);
+    assert.equal(headed(four(() => BETTER)), `${HEADING} (+2 more under More details):`);
+  }
+});
+
+test('with no room for one reply the count is left, and says whether any got worse', () => {
+  const wordy = { ...ONE, question: `${'May a book that is lent out join the queue '.repeat(30)}?` };
+  const counted = asked => {
+    const { question, closing } = choiceOf(withAsked(asked), { choices: [wordy] });
+    assert.ok(question.length <= 1800 && question.endsWith(closing), String(question.length));
+    assert.deepEqual(replyLines(question), []);
+    return question.split('\n').find(line => line.startsWith(HEADING));
+  };
+  assert.equal(counted([longReply(1), longReply(2, 'done', 'partly'), longReply(3)]), `${HEADING}: 3, 2 worse, under More details.`);
+  assert.equal(counted([longReply(1, 'done', 'partly'), longReply(2, 'done', 'partly')]), `${HEADING}: 2, under More details.`);
+});
+
+test('a reply that got worse outlasts the better ones and the end of a long explanation', () => {
+  const asked = [1, 2, 3].map(line => longReply(line, 'done', 'partly')).concat({ ...WORSE, line: 4 });
+  const { question, shortened } = choiceOf(withAsked(asked), { choices: THREE, explanation: sentencesOf(40) });
+  assert.ok(question.length <= 1800, String(question.length));
+  assert.ok(question.includes(`\n${HEADING} (+3 more under More details):\n${WORSE_LINE}\n`), question);
+  assert.deepEqual(replyLines(question), [WORSE_LINE]);
+  assert.match(shortened, /^\d+ of the 40 sentences$/);
+  assert.ok(question.includes(`Then: "${SECOND}"`), 'the other choices keep their names while there is room');
+  assert.ok(question.endsWith(CLOSING), question);
+});
+
+test('several long replies that got worse: the names of the other choices go, then the explanation down to a sentence, then the last replies', () => {
+  const asked = [1, 2, 3].map(line => longReply(line)).concat({ ...BETTER, line: 4 });
+  const { question } = choiceOf(withAsked(asked), { choices: THREE, explanation: sentencesOf(40) });
+  assert.ok(question.length <= 1800, String(question.length));
+  assert.ok(question.includes('\nAbout this choice: Sentence 1 says what one of the ways changes and for whom.'), question);
+  assert.ok(question.includes('\n3 choices are open and this is the first; the others are under More details.\n'), question);
+  assert.ok(question.includes(`\n${HEADING} (+2 more, 1 worse, under More details):\n- Point 1 `), question);
+  assert.equal(replyLines(question).length, 2);
+  assert.ok(question.endsWith(CLOSING), question);
+
+  const alone = choiceOf(withAsked(asked)).question;
+  assert.ok(alone.length <= 1800 && alone.endsWith(CLOSING), String(alone.length));
+  assert.deepEqual(replyLines(alone).map(line => line.slice(0, 9)), ['- Point 1', '- Point 2', '- Point 3']);
+});
+
+test('the answers given at the checkpoint become a count before a reply that got worse goes', () => {
+  const picks = [1, 2, 3].map(each => ({ choice: `choice-${each}`, question: `Question ${each} ${'asks at some length '.repeat(18)}?`, answer: 'Yes' }));
+  const { question } = choiceOf(withAsked([longReply(1)], { picks }));
+  assert.ok(question.length <= 1800 && question.endsWith(CLOSING), String(question.length));
+  assert.ok(question.includes('\nYou answered 3 choices here already.\n'), question);
+  assert.equal(replyLines(question).length, 1);
+  assert.equal(choiceOf(withAsked([WORSE], { picks: picks.slice(0, 1) })).question.includes('\nYou chose: Question 1 '), true, 'they stay while there is room');
+});
+
+test('the details of the question asked first keep the replies, and a count drawn again points to the file', () => {
+  const asked = [1, 2, 3, 4].map(line => longReply(line));
+  const { question } = detailsPicker(withAsked(asked), choiceOf(withAsked(asked)), 'briefs/approval.md');
+  assert.ok(question.length <= 1800 && question.includes(`${NOTHING}\n${QUESTION}\n`), String(question.length));
+  assert.ok(question.includes(`\n${HEADING} (+2 more, 2 worse, in the file below):\n- Point 1 `), question);
+  assert.match(question, new RegExp(`\\nThe rest of the brief is in briefs/approval\\.md: .*${HEADING} in full`));
+  assert.doesNotMatch(question, /under More details/);
+
+  // Replies that all fit are listed whole, in the order they were asked.
+  const few = withAsked([BETTER, WORSE]);
+  assert.ok(detailsPicker(few, choiceOf(few), 'briefs/approval.md').question.includes(`\n${HEADING}:\n- 1. Cover the tests too — `));
 });

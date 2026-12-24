@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { delegating, freeze, landedRequest, maskRoot, readState, run as runScript, scratch, scratchTree, suspendingEngine, verb, write as writeState } from '../helpers.mjs';
+import { ENGINE, agyEngine, codexEngine, delegating, freeze, landedRequest, maskRoot, opencodeEngine, readState, run as runScript, scratch, scratchTree, suspendingEngine, variantRoot, verb, write as writeState } from '../helpers.mjs';
 import { flow } from '../../plugins/maister/lib/canonical.mjs';
 
 // The whole driven flow of a change to a question set, through the stand-in
@@ -992,6 +992,79 @@ test('more updated lines than the question lists are counted, and those past the
   assert.deepEqual([checkpoint.asked.length, checkpoint.asked_more], [20, 3]);
   assert.match(questionAt(run), /^Changes you asked for, updated since you last saw them \(\+20 more under More details\):\n(- point \d: now done \(the step had not said\)\n){3}(?!- )/m);
   assert.match(questionAt(run, '--details'), /^- 20\. point 20 — now done \(the step had not said\)\n- 3 more in the run's record, past the 20 listed here$/m);
+});
+
+/** One line of a step's open choices as its document gives it. */
+const choiceLine = question => `Your choice: ${question} → Yes — it waits | No — it stays out`;
+const CHOICES = ['May a lent book be queued?', 'May a reader leave the queue?', 'Is the queue shown to all?'];
+/** Each host's engine and the flags its question is asked with. */
+const ASKED_ON = {
+  claude: [() => ENGINE, ['--picker=rich']],
+  codex: [codexEngine, []],
+  copilot: [() => path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs'), []],
+  agy: [agyEngine, []],
+  opencode: [opencodeEngine, []],
+};
+/** What `approval` prints on a host: the lines above the call, and the question's text. */
+function askedOn(run, host, ...flags) {
+  const [engine, own] = ASKED_ON[host];
+  const result = runScript(engine(), ['gate-brief', `--state=${run.state}`, '--node=approval', '--ask', ...own, ...flags]);
+  assert.equal(result.code, 0, result.stderr);
+  const at = result.stdout.indexOf('\n\n{');
+  const call = JSON.parse(result.stdout.slice(at + 2));
+  return { lines: result.stdout.slice(0, at).split('\n'), text: call.message ?? call.questions[0].question };
+}
+const UPDATED_BOTH = [
+  'Changes you asked for, updated since you last saw them:',
+  '- Drop the export: now not done (was done) — The monthly report still reads it.',
+  '- Cover the tests too: now done (was partly done)',
+].join('\n');
+
+test('with a choice open the question asked first shows the changed replies, on every host and however it is asked', t => {
+  const run = repliedRun(t, [PARTLY, DONE_TWO]);
+  toApproval(run, { change_replies: [{ line: 1, result: 'done' }, WORSE], risks: [choiceLine(CHOICES[0])] });
+  const file = path.join(run.dir, '.state-patch.json');
+  for (const host of Object.keys(ASKED_ON)) {
+    for (const flags of [[], ['--choices=ask'], ['--choices=explained', `--patch-file=${file}`]]) {
+      if (flags.length > 1) fs.writeFileSync(file, JSON.stringify({ explanation: 'Yes lets a reader wait.' }));
+      const { text } = askedOn(run, host, ...flags);
+      assert.ok(text.includes(`\n${UPDATED_BOTH}\n`) && text.includes(`\n${CHOICES[0]}\n`), `${host} ${flags.join(' ')}: ${text}`);
+      assert.equal(text.includes('\nAbout this choice: Yes lets a reader wait.\n'), flags.length > 1);
+    }
+  }
+  const details = questionAt(run, '--details');
+  assert.ok(details.includes('- 2. Drop the export — now not done (was done)') && details.includes(`\n${CHOICES[0]}\n`), details);
+});
+
+test('the second and third of several choices show the changed replies again, and so does the checkpoint after them', t => {
+  const run = repliedRun(t, [PARTLY, DONE_TWO]);
+  toApproval(run, { change_replies: [{ line: 1, result: 'done' }, WORSE], risks: CHOICES.map(choiceLine) });
+  write(run, { orchestrator: { driver: { kind: 'terminal' } } });
+  for (const question of CHOICES) {
+    const { lines, text } = askedOn(run, 'claude');
+    assert.ok(text.includes(`\n${UPDATED_BOTH}\n`) && text.includes(`\n${question}\n`), text);
+    const line = lines.find(each => each.startsWith('answer "Yes": '));
+    write(run, JSON.parse(line.slice(line.indexOf('{'))));
+  }
+  const { text } = askedOn(run, 'claude');
+  assert.ok(text.includes(`\n${UPDATED_BOTH}\n`) && !text.includes('Nothing is recommended: each way'), text);
+});
+
+test('with a choice open, a reply sent again with the same result changes no question, and a driver\'s request keeps its `asked`', t => {
+  const drawn = later => {
+    const run = repliedRun(t, [PARTLY, DONE_TWO]);
+    toApproval(run, { risks: [choiceLine(CHOICES[0])], ...(later ? { change_replies: later } : {}) });
+    return Object.keys(ASKED_ON).map(host => maskRoot(askedOn(run, host).text, run.root));
+  };
+  const plain = drawn(null);
+  assert.deepEqual(drawn([PARTLY, DONE_TWO]), plain);
+  assert.ok(plain.every(text => !text.includes('you asked for')), plain[0]);
+
+  const run = repliedRun(t, [PARTLY, DONE_TWO]);
+  toApproval(run, { change_replies: [WORSE], risks: [choiceLine(CHOICES[0])] });
+  const request = checkpointAt(run, 'approval', '--request');
+  const asked = [{ line: 2, text: EXPORT, result: 'not_done', reason: WORSE.reason, before: 'done' }];
+  assert.deepEqual([request.asked, request.context.checkpoint.asked], [asked, asked]);
 });
 
 test('with no result changed the checkpoint reads as it does without the later reply', t => {
