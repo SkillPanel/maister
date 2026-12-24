@@ -5,12 +5,20 @@
 # PREVIOUS_INTERFACE.
 
 # Cross-platform sed in-place (macOS needs '' arg, Linux doesn't)
+if [[ "$OSTYPE" == "darwin"* ]]; then SED_INPLACE=(sed -i ''); else SED_INPLACE=(sed -i); fi
 sedi() {
-  if [[ "$OSTYPE" == "darwin"* ]]; then
-    sed -i '' "$@"
-  else
-    sed -i "$@"
-  fi
+  "${SED_INPLACE[@]}" "$@"
+}
+
+# sedi over every *.md file under the folders before `--`, with the sed
+# arguments after it. One sed takes many files: a process per file is most of
+# what a build costs on Windows, where starting one is slow.
+#   sedi_md DIR... -- SED_ARG...
+sedi_md() {
+  local dirs=()
+  while [ "$1" != -- ]; do dirs+=("$1"); shift; done
+  shift
+  find "${dirs[@]}" -name "*.md" -exec "${SED_INPLACE[@]}" "$@" {} +
 }
 
 # The output folder, resolved against the current directory with its symlinks
@@ -155,20 +163,26 @@ rewrite_plan_mode() {
 #      <!-- rich-picker -->            <!-- plain-picker
 #      … Claude Code only …            … tools without previews …
 #      <!-- /rich-picker -->           -->
-#    Each marker sits on a line of its own.
+#    Each marker sits on a line of its own. Every *.md file under the paths
+#    given is rendered, many to one awk: a file's kept lines are written back
+#    once it was read whole, when the next one opens or the input ends.
 render_plain_picker() {
-  awk '
+  find "$@" -name "*.md" -exec awk '
+    function flush() { if (file != "") { printf "%s", text > file; close(file) } text = "" }
+    FNR == 1 { flush(); file = FILENAME; rich = plain = 0 }
+    END { flush() }
     /^[[:space:]]*<!-- rich-picker -->[[:space:]]*$/  { rich = 1; next }
     /^[[:space:]]*<!-- \/rich-picker -->[[:space:]]*$/ { rich = 0; next }
     rich { next }
     /^[[:space:]]*<!-- plain-picker[[:space:]]*$/ { plain = 1; next }
     plain && /^[[:space:]]*-->[[:space:]]*$/ { plain = 0; next }
-    { print }
-  ' "$1" > "$1.tmp" && mv "$1.tmp" "$1"
-  sedi 's/--picker=rich/--picker=plain/g' "$1"
+    { text = text $0 "\n" }
+  ' {} +
+  sedi_md "$@" -- 's/--picker=rich/--picker=plain/g'
 }
 
-# Render the passages marked for one host ($1) in one file ($2).
+# Render the passages marked for one host ($1) in every *.md file under the
+# paths after it, the way render_plain_picker takes them.
 #    Where the hosts are told different things — what two calls may share a
 #    message, how a question is asked — the source holds each, marked, one
 #    marker to a line:
@@ -180,15 +194,20 @@ render_plain_picker() {
 #    other host's comment is dropped whole. Host and picker passages never nest
 #    (make validate refuses it), so each kind is resolved on its own.
 render_host_passages() {
-  awk -v host="$1" '
+  local host="$1"
+  shift
+  find "$@" -name "*.md" -exec awk -v host="$host" '
+    function flush() { if (file != "") { printf "%s", text > file; close(file) } text = "" }
+    FNR == 1 { flush(); file = FILENAME; claude = open = 0 }
+    END { flush() }
     /^[[:space:]]*<!-- claude-code -->[[:space:]]*$/  { claude = 1; next }
     /^[[:space:]]*<!-- \/claude-code -->[[:space:]]*$/ { claude = 0; next }
     claude { next }
     /^[[:space:]]*<!-- (copilot|codex|agy|opencode)[[:space:]]*$/ { open = 1; kept = ($0 ~ ("<!-- " host "[[:space:]]*$")); next }
     open && /^[[:space:]]*-->[[:space:]]*$/ { open = 0; next }
     open && !kept { next }
-    { print }
-  ' "$2" > "$2.tmp" && mv "$2.tmp" "$2"
+    { text = text $0 "\n" }
+  ' {} +
 }
 
 # The shared write primitives, the state reader and the spelling of a path in a

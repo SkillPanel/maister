@@ -101,9 +101,7 @@ rm -rf "$OUT/.claude-plugin"
 # 2. Strip the plugin prefix from skill and command names: Codex lists a
 #    plugin's skills as `<plugin>:<name>` itself, so `name: maister:foo` would
 #    be listed as maister:maister:foo.
-find "$OUT/skills" "$OUT/commands" -name "*.md" | while read f; do
-  sedi 's/^name: maister:/name: /' "$f"
-done
+sedi_md "$OUT/skills" "$OUT/commands" -- 's/^name: maister:/name: /'
 
 # 3. Commands become skills. A Codex plugin ships no slash commands, and a
 #    commands/ folder left in the tree is migrated by Codex into duplicate
@@ -132,9 +130,7 @@ rmdir "$OUT/commands"
 #    in `codex exec`, so every `/maister:<name>` becomes that. Every other
 #    `maister:<name>` stays as written: Codex lists the plugin's skills under
 #    that prefix, and the agent prose names the definition files.
-find "$OUT" -name "*.md" | while read f; do
-  sedi 's#/maister:#$maister:#g' "$f"
-done
+sedi_md "$OUT" -- 's#/maister:#$maister:#g'
 if grep -rln --include='*.md' '/maister:' "$OUT" >&2; then
   echo "build: a /maister: command survives the rewrite in the files above; Codex has no plugin slash commands" >&2
   exit 1
@@ -427,9 +423,7 @@ for pattern in '--host=claude' '`model` and `effort`'; do
     exit 1
   fi
 done
-find "$OUT" -name "*.md" | while read f; do
-  sedi -e 's/--host=claude/--host=codex/g' -e 's/`model` and `effort`/`model` and `reasoning_effort`/g' "$f"
-done
+sedi_md "$OUT" -- -e 's/--host=claude/--host=codex/g' -e 's/`model` and `effort`/`model` and `reasoning_effort`/g'
 
 # 8. The plugin root. A Codex session's shell holds no plugin-root variable, so
 #    a skill command naming ${CLAUDE_PLUGIN_ROOT} would name an empty one; it
@@ -441,9 +435,7 @@ if ! grep -rqF --include='*.md' '${CLAUDE_PLUGIN_ROOT}' "$OUT/skills"; then
   echo "build: no skill names \${CLAUDE_PLUGIN_ROOT}; the plugin-root rewrite has nothing to rewrite" >&2
   exit 1
 fi
-find "$OUT/skills" "$OUT/agents" -name "*.md" | while read f; do
-  sedi 's/\${CLAUDE_PLUGIN_ROOT}/<plugin root>/g' "$f"
-done
+sedi_md "$OUT/skills" "$OUT/agents" -- 's/\${CLAUDE_PLUGIN_ROOT}/<plugin root>/g'
 if grep -rln --include='*.md' 'CLAUDE_PLUGIN_ROOT' "$OUT/skills" "$OUT/agents" >&2; then
   echo "build: the plugin-root variable survives in another spelling in the files above" >&2
   exit 1
@@ -452,16 +444,12 @@ fi
 # 9. The question picker, rendered for a tool without option previews: Codex's
 #    question tool takes up to three questions of up to three options each,
 #    with a description per option and no preview (render_plain_picker).
-find "$OUT/skills" -name "*.md" | while read f; do
-  render_plain_picker "$f"
-done
+render_plain_picker "$OUT/skills"
 
 # 9b. The passages marked for one host, in every skill file and agent:
 #     Claude Code's are dropped, Codex's uncommented and Copilot's dropped
 #     (render_host_passages).
-find "$OUT/skills" "$OUT/agents" -name "*.md" | while read f; do
-  render_host_passages codex "$f"
-done
+render_host_passages codex "$OUT/skills" "$OUT/agents"
 
 # 9c. Questions. Codex's question tool is `request_user_input`: at most three
 #     questions to a call, each with two or three options of its own and a
