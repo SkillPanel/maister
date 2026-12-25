@@ -1583,7 +1583,7 @@ export function answerLines({ options, directions = null, choice = null, details
     return [
       ...lines,
       ...choice.named.map(option => `answer named ${JSON.stringify(option.title)}: ${meaning(option)}`),
-      ...(typed ? [`answer typed: the person's own words — a listed or named option is that option; "details" is More details; ${OWN_WORDS}`] : []),
+      ...(typed ? [`answer typed: the person's own words — a listed or named option is that option; "details" is More details; ${ownWords(choice)}`] : []),
     ];
   }
   // Typed for want of a place, "details" asks the same question again only through a call that says which.
@@ -1596,8 +1596,20 @@ export function answerLines({ options, directions = null, choice = null, details
 /** What an explanation of an open choice says of the ways, for every line that asks for one. */
 export const EXPLAINING = 'say which way the document leans to when it says so, and recommend none of your own';
 
-/** How words typed at an open choice's question answer it. */
-const OWN_WORDS = 'anything else answers the choice: record it with "words" in place of "way"';
+/**
+ * How words typed at an open choice's question answer it, and what becomes of
+ * a detail they leave out: the document's recommendation, since the run makes
+ * none here, else one more question, asked through the engine so that a host's
+ * report of who answered covers the pick.
+ */
+const OWN_WORDS = 'anything else answers the choice: record it with "words" in place of "way". '
+  + 'A detail those words leave out: use the one the document recommends, add it to "words" as "(<detail>, as the document recommends)", and say which you used in your reply and in the document. '
+  + 'When the document recommends none, record nothing yet: ask once more, now, by the "Ask me first" call, its explanation naming the missing detail and two to four complete answers, then record both answers together in "words"';
+
+/** The same, and while the checkpoint has another choice open, what is said of words that settle that one too. */
+const ownWords = choice => (choice.more
+  ? `${OWN_WORDS}; when the words also settle another open choice, first tell the person which question and what you take as its answer, then record it under that choice's own name`
+  : OWN_WORDS);
 
 /** An option that asks something before it is an answer: the call that prints that question. */
 function asksFirstLine(call) {
@@ -1733,7 +1745,7 @@ export function codexAnswerLines(picker, { gate, noteCall, details }) {
   }));
   const directions = picker.directions ?? null;
   const choice = picker.choice ?? null;
-  const typed = choice !== null ? `; ${OWN_WORDS}` : directions === null ? '' : `; any other note: ${typedReading(directions, gate)}`;
+  const typed = choice !== null ? `; ${ownWords(choice)}` : directions === null ? '' : `; any other note: ${typedReading(directions, gate)}`;
   return [
     ...answerLines({ options, directions, choice }, { gate, noteCall, typed: false }),
     `answer None of the above: its note is the person's own words — "details" is More details, never recorded: write out what ${details} prints, then ask this again; an option's name, listed or not, is that option, recorded as its line says; with no note nobody answered: ask again${typed}`,
@@ -1832,7 +1844,7 @@ export function agyAnswerLines(picker, { gate, noteCall, details }) {
   const more = picker.options.filter(option => option.details).map(option => `answer ${JSON.stringify(option.label)}: never recorded — write out what ${details} prints, then ask this again`);
   const directions = picker.directions ?? null;
   const choice = picker.choice ?? null;
-  const typed = choice !== null ? `; "details" is More details, never recorded: write out what ${details} prints, then ask this again; ${OWN_WORDS}`
+  const typed = choice !== null ? `; "details" is More details, never recorded: write out what ${details} prints, then ask this again; ${ownWords(choice)}`
     : directions === null ? '' : `; any other words: ${typedReading(directions, gate)}`;
   return [
     ...answerLines({ options, directions, choice }, { gate, noteCall, typed: false }),
@@ -1938,7 +1950,7 @@ export function opencodeAnswerLines(picker, { gate, noteCall, details }) {
   const more = picker.options.find(option => option.details);
   const directions = picker.directions ?? null;
   const choice = picker.choice ?? null;
-  const typed = choice !== null ? `; ${OWN_WORDS}` : directions === null ? '' : `; any other words: ${typedReading(directions, gate)}`;
+  const typed = choice !== null ? `; ${ownWords(choice)}` : directions === null ? '' : `; any other words: ${typedReading(directions, gate)}`;
   return [
     ...answerLines({ options, directions, choice }, { gate, noteCall, typed: false }),
     ...(more ? [`answer ${JSON.stringify(shown.get(more.id) ?? unrecommended(more.label))}: never recorded — write out what ${details} prints, then ask this again`] : []),
@@ -2178,7 +2190,7 @@ export function choicePicker(checkpoint, profile, { choices, codex = false, advi
     options: rows.slice(0, places),
     details: 'typed',
     closing,
-    choice: { name: choice, named },
+    choice: { name: choice, named, ...(others.length ? { more: true } : {}) },
     ...(shortened === null ? {} : { shortened }),
   };
 }

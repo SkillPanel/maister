@@ -19,6 +19,19 @@ started the run (a sub-run's freeze copies its parent's); the engine only reads 
 `question-sets` in it the driver cannot carry a question set. Decide this once, when the run
 starts, like the gate mode.
 
+**From the first question a step asks:**
+
+- **One choice, one name.** When a document of this step already marks the choice, ask it in the
+  marked line's own words and no others, any context in its options, and record those words as its
+  `question`. A document written after you asked uses your question's words. In other words, under another id,
+  the next checkpoint asks it again (*A product choice left open*).
+- **A typed answer is used in full.** For a detail it leaves out, use the recommended one and say
+  which you used, in your reply and in the document. Ask again only when nothing was recommended,
+  once, with complete answers (*How a question is asked*).
+- **An answer is recorded once,** under the question that was asked. Never make up an id for a
+  question nobody asked: what else the words settle goes in that answer's `decision` and in the
+  document.
+
 ## How a question is asked
 
 **A decision a delegate returns is asked.** It is never skipped, never accepted on your behalf
@@ -34,13 +47,13 @@ something" whose only effect is a second question asking what kind of thing to a
 
 **Every answer offered is complete.** Picked as written, it can be carried out with no second
 question: the limit, the time or the case it depends on stands in it ("until 21:30, then hold it
-until the morning", never "a set limit"). An option that needs a detail is split into complete
+until 9:00", never "a set limit"). An option that needs a detail is split into complete
 ones, the two to four likeliest. "More details", "Investigate first" and "Choose individually" are
 ways to answer, not answers. This holds in session, in a question set and for a decision area.
 
-**An answer in the person's own words may leave a detail open.** Take the recommended detail, or
-the safest when none is recommended, and say in the document that you took it and what it is. Ask
-again only when the detail changes what people get, and then with complete answers.
+**An answer in the person's own words may leave a detail open.** Use the recommended detail, and tell
+the person which one you used, in your reply and in the document. Ask again only when nothing was
+recommended, once, and then with complete answers.
 
 **A recommended set is offered as one single choice, never as empty checkboxes**, since a
 multi-select cannot pre-tick anything. Offer the bundles instead, as one single-select — "Every

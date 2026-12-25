@@ -33,7 +33,7 @@ const shortScratchOf = dir => `scratch: make any throwaway file in the directory
   + 'name every path absolute and never cd; your instructions carry the rest of the rule';
 const CONTRACT = 'summary contract: open every markdown artifact you write with ## TL;DR (at most 5 lines; The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out.), '
   + '## Key Decisions (- what you settled — what settles it; a recommendation goes in the TL;DR, never here) and ## Open Questions / Risks (- what could go wrong and for whom in one plain sentence, then the technical detail → what would change, or the later step of this run that settles it), omitting an empty section; '
-  + 'a product choice you could not settle, one that changes what people get or who may do something, is written "- Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>", every way with what it changes and complete as picked, its details in it ("until 21:30, then hold it until the morning", never "a set limit"), the two to four likeliest; a choice the step also asks as a question is marked in that question\'s exact words, one already answered not at all; '
+  + 'a product choice you could not settle, one that changes what people get or who may do something, is written "- Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>", every way with what it changes and complete as picked, its details in it ("until 21:30, then hold it until 9:00", never "a set limit"), the two to four likeliest; a choice the step also asks as a question is marked in that question\'s exact words, one already answered not at all; '
   + 'a risk that an earlier phase or a document you were given lists, and that is still open, is copied word for word with its change, reworded only when its meaning changed; a risk never names a role as the one who decides; '
   + `the full contract is § 7 of ${PATTERNS}`;
 
@@ -584,4 +584,16 @@ test('run-context (codex build): the standards index is listed even when CLAUDE.
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stdout, /^docs \(read-only\):$/m);
   assert.ok(result.stdout.split('\n').includes(`- ${path.join(docs, 'INDEX.md')}`), result.stdout);
+});
+
+test('run-context: a document written after a question was answered is given the question and the answer', t => {
+  const run = scratch(t);
+  freeze(run, { definition: RUN_CONTEXT });
+  const answered = () => runContext(run, 'draft').stdout.split('\n').filter(line => line.startsWith('answered: '));
+  assert.equal(write(run, { nodes: { draft: { status: 'running' } } }).code, 0);
+  assert.deepEqual(answered(), []);
+  const item = { by: 'operator', decision: 'No limit', question_id: 'repeats', question: 'May a loan be renewed more than once?', answer: 'No limit', answered_by: 'dana', at: '2026-01-05T09:00:00Z' };
+  const settled = { by: 'run', decision: 'SQLite', question: 'Which store?', answer: 'SQLite', rationale: 'The code uses it.' };
+  assert.equal(write(run, { node_summaries: { draft: { summary: 'S.', decisions: [item, settled] } } }).code, 0);
+  assert.deepEqual(answered(), ['answered: "May a loan be renewed more than once?" → "No limit" — say it under Key Decisions in these words, never as a "Your choice:" line']);
 });

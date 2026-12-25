@@ -8,6 +8,27 @@ in flight.
 
 ### What's new
 
+- **A question you answered inside a step is less likely to come back at the checkpoint.** A report
+  could mark a choice in one wording and the step ask it in another, so you answered it twice. The
+  run now prints the words and the name of each open choice a report marks before the step asks. The
+  step still has to use them; when it does not, the checkpoint asks.
+- **Under a driver, an answer copied onto a question nobody asked no longer counts as yours.** A step
+  could put your name and the time of your answers on a question of its own. That is now recorded as
+  the run's own, with a warning, and an open choice it claimed to settle is asked at the next
+  checkpoint.
+- **The example for a complete answer names an hour.** The rule for the answers you are offered showed
+  one that left the time open, "until the morning". It now says "until 9:00".
+- **Steps are told what to do with a detail you leave out of a typed answer.** They and the checkpoints
+  are now to use the recommended detail and tell you which one, and to ask once, right away, when nothing was
+  recommended. This rests on the session following the instruction.
+- **Steps are told to say so when one sentence answers two questions.** When what you type also settles
+  another open choice, a checkpoint is told to say so before it records it, and a step never to make
+  up a question you were not asked. This rests on the session following the instruction. When the
+  same words are recorded for two choices of a checkpoint, the run prints a reminder to tell you.
+- **A recommendation to go on no longer calls a choice open that you just answered.** Its reason was written
+  before your answer. The reason for going on is now dropped as your answer is recorded, and the
+  session is asked to judge the recommendation again. A step that recommended a change, or nothing at
+  all, keeps its reason.
 - **The label over a question names what it is about.** A long label was cut to its first words, so
   "Held, no claim yet" became "Held, no", or it read "Question 2". A label that does not fit now gives
   way to the question's own short name, "Held text", and a cut never ends on a word such as "no" or

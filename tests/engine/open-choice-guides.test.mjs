@@ -121,7 +121,7 @@ test('whoever explains a choice says where the document leans and recommends not
 
 test('every answer offered is complete: the choice rule, the question rule and the summary contract each say so', () => {
   const picked = /Picked as written, it can be carried out with no second question/;
-  const example = '"until 21:30, then hold it until the morning", never "a set limit"';
+  const example = '"until 21:30, then hold it until 9:00", never "a set limit"';
   for (const at of ['references/node-summaries.md § Open product choices', 'references/in-node-questions.md § How a question is asked']) {
     const text = folded(printed([at]));
     assert.match(text, picked, at);
@@ -133,8 +133,12 @@ test('every answer offered is complete: the choice rule, the question rule and t
   assert.match(contract, /with too many combinations, the two to four likeliest/);
   // What the person's own words leave open is settled once, not asked by habit.
   const asked = folded(printed(['references/in-node-questions.md § How a question is asked']));
-  assert.match(asked, /Take the recommended detail, or the safest when none is recommended, and say in the document that you took it/);
-  assert.match(asked, /Ask again only when the detail changes what people get, and then with complete answers/);
+  assert.match(asked, /Use the recommended detail, and tell the person which one you used, in your reply and in the document/);
+  assert.match(asked, /Ask again only when nothing was recommended, once, and then with complete answers/);
+  assert.doesNotMatch(asked, /the safest|changes what people get/);
+  assert.match(folded(printed(['references/in-node-questions.md § In-node questions'])), /An answer is recorded once,\*\* under the question that was asked. Never make up an id for a question nobody asked/);
+  const opening = folded(printed(['references/in-node-questions.md § In-node questions']));
+  assert.match(opening, /For a detail it leaves out, use the recommended one and say which you used, in your reply and in the document. Ask again only when nothing was recommended, once, with complete answers/);
 });
 
 test('an earlier open point is repeated word for word: the summary rule, the checkpoint rule and the contract agree', () => {
@@ -153,4 +157,17 @@ test('an answer settles a choice only under its name or in its words, and no tex
   assert.match(questions, /a "Yes" to one question never settles another/);
   assert.match(questions, /never record an answer a second time under another name/);
   for (const name of ['node-summaries.md', 'in-node-questions.md', 'writing-state.md']) assert.doesNotMatch(reference(name), /names exactly one of its ways|send it again with `question_id`/, name);
+});
+
+test('the rules a step needs at its first question stand in the opening it is told to print, and a step that can be asked writes first', () => {
+  const opening = folded(printed(['references/in-node-questions.md § In-node questions']));
+  assert.match(opening, /From the first question a step asks/);
+  assert.match(opening, /ask it in the marked line's own words and no others, any context in its options, and record those words as its `question`/);
+  assert.match(opening, /A document written after you asked uses your question's words/);
+  for (const [name, heading] of [['development', 'codebase-analysis'], ['development', 'gap-analysis'], ['performance', 'codebase-analysis'], ['migration', 'current-state-analysis']]) {
+    const guide = folded(readText(path.join(ENGINE_DIR, 'workflows', `${name}.md`)));
+    const section = guide.slice(guide.indexOf(`## \`${heading}\``));
+    const does = section.slice(0, section.indexOf('**Asks.**'));
+    assert.match(does, /The write names each choice the (report|analysis) marks and the words to ask it in/, `${name} ${heading}`);
+  }
 });
