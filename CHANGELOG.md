@@ -23,8 +23,9 @@ in flight.
   recommended. This rests on the session following the instruction.
 - **Steps are told to say so when one sentence answers two questions.** When what you type also settles
   another open choice, a checkpoint is told to say so before it records it, and a step never to make
-  up a question you were not asked. This rests on the session following the instruction. When the
-  same words are recorded for two choices of a checkpoint, the run prints a reminder to tell you.
+  up a question you were not asked. This rests on the session following the instruction, and
+  it may tell you only afterwards. The run prints a reminder for it only when both answers are recorded
+  in the same words, not when one is recorded as an option you picked or with a detail added.
 - **A recommendation to go on no longer calls a choice open that you just answered.** Its reason was written
   before your answer. The reason for going on is now dropped as your answer is recorded, and the
   session is asked to judge the recommendation again. A step that recommended a change, or nothing at
@@ -32,7 +33,7 @@ in flight.
 - **The label over a question names what it is about.** A long label was cut to its first words, so
   "Held, no claim yet" became "Held, no", or it read "Question 2". A label that does not fit now gives
   way to the question's own short name, "Held text", and a cut never ends on a word such as "no" or
-  "when". A number is left only when neither has a word that fits.
+  "when". A number, such as "Area 1", is still left when the first words that fit are all small ones.
 - **The line above several questions reads right for every step.** On a host that asks through a form,
   it could say "Answer all 4 to continue decide the rules for the shop." It now says "This step goes
   on once all 4 questions are answered." A driver gets the same line.
@@ -41,16 +42,18 @@ in flight.
   say "the research ends with it".
 - **An open point at a checkpoint starts with a capital.** It read as written, often in lower case. A
   name in code, a path or code at its start keeps its own spelling.
-- **On a host that asks through a form, a product decision opens with no answer filled in.** One key press
-  could accept a rule nobody had read. A question, a decision area, or a checkpoint that picks a
-  direction, approves held choices or confirms stories now waits for a pick; the recommended option is
-  still marked. A question that is known not to be about the product, and every other checkpoint, opens
-  on the recommendation as before.
+- **On a host that asks through a form, a product decision is sent with no answer filled in.** This holds
+  for a question, a decision area, and a checkpoint that picks a direction, approves held choices or
+  confirms stories; the recommended option is still marked. A question that is known not to be about
+  the product, and every other checkpoint, is sent with the recommendation filled in as before.
+  **Copilot CLI does not show the difference yet:** it still opens on the first answer, the recommended
+  one, so one press of Enter accepts it. Read the question before you press it.
 - **A product design's stories have names.** The problem statement and the checkpoint's list opened each
   story with a key and "(drafted)". Steps are now told to open it with a short name in plain words, to
   state a decision without the account that made it, and to say in an offered answer what people see,
   not an error code.
-- **A wide table or drawing on a page shows that it scrolls.** A shadow stands at the side that has more.
+- **A wide table on a page shows that it scrolls.** A shadow stands at the side that has more. On a wide
+  drawing it is mostly covered, and shows only as a thin strip above and below the text.
 - **A page no longer prints UTC beside local times.** A document's page showed UTC wherever its script did
   not run. The time now appears only as the reader's own; without scripts the line leaves it out.
 - **The dashboard shows how each requirement came out.** The verification card lists the requirements not
