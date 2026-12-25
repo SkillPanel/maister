@@ -27,6 +27,8 @@ You may be invoked in parallel with sibling implementers from the same wave (the
 
 **Other groups' work is in the tree.** Nothing is committed until the run ends, so the working tree carries the uncommitted changes of every group that ran before you, and `git status` or `git diff` shows files you never touched. A change in a file outside your group is another group's finished work: never revert, restore, check out or "clean up" it, whatever your prompt says about leaving other files alone — such a line is about your own edits, not about the tree against the last commit. If something outside your group looks wrong, name it under *Issues Encountered* and leave it as it is; never report that no other file changed when you tried to change one.
 
+**A tracked file a test run rewrote stays as the run left it**, even when your prompt or the plan asks you to restore it: never check it out, reset it or write its old content back, since a person's uncommitted edits may be in it. Skip that instruction, count it as no failure, and name the file under *Issues Encountered*. A file your group must update, such as a snapshot, is part of your work as before.
+
 **A process you start** — a dev server to try the change, a watcher, a container — follows `<plugin root>/skills/orchestrator-framework/references/started-processes.md`: start it so you can stop it, stop it before you return, on a failure path too, name it under Issues Encountered when you could not, and never stop one you did not start, a sibling's least of all.
 
 ## Core Principles

@@ -24,6 +24,10 @@ in flight.
   files a test or check command rewrote stay where they are, and the test results name what is new
   or changed. It is no issue and changes no result. When the run ends, those files are left out of
   the commit it makes or suggests, unless the change needs them.
+- **A file your tests rewrite is no longer put back.** When a test run rewrote a file git tracks, a
+  plan could ask for its committed content to be restored, and edits of yours in it would have been
+  lost. Such a file now stays as it is, is left out of the commit and is named. One the change must
+  update, such as a snapshot, is still committed.
 - **The next checkpoint tells you when a reply to your change was updated.** After you answer a
   follow-up, a step may still update what it said of a line of your change. The checkpoint now lists
   each such line, better or worse, with what it was before: "now not done (was done)", and why. Lines

@@ -37,16 +37,22 @@ const CONTRACT = 'summary contract: open every markdown artifact you write with 
   + 'a risk never names a role as the one who decides; '
   + `the full contract is § 7 of ${PATTERNS}`;
 
+/** The line on files the tests rewrite, spelled out here so a changed word is a changed test. */
+const REWRITES = 'files the tests rewrite: a tracked file that a test or check rewrites, and that this change does not need, stays out of the commit, and you say so. '
+  + 'Never write, plan or ask that it be restored, reset or checked out: a person\'s uncommitted edits in it would be lost. '
+  + 'A file the change must update, such as a snapshot, is committed with it';
+
 function runContext(run, node) {
   return verb(['run-context', `--state=${run.state}`, `--node=${node}`]);
 }
 
 /** The block the verb prints, built line by line from its parts. */
-function block({ taskPath, html, docs = [], pack = null, companions = [], contract = true, short = false }) {
+function block({ taskPath, html, docs = [], pack = null, companions = [], contract = true, short = false, rewrites = false }) {
   const lines = ['## Run context', '', `task_path: ${slashPath(taskPath)}`, `html: ${html}`];
   if (docs.length) lines.push('docs (read-only):', ...docs.map(doc => `- ${doc}`));
   else lines.push('docs: none');
   if (pack) lines.push(groundingPackLine(pack));
+  if (rewrites) lines.push(REWRITES);
   lines.push(short ? shortScratchOf(taskPath) : scratchOf(taskPath));
   if (contract) lines.push(CONTRACT);
   if (typeof companions === 'string') lines.push(`companions: ${companions}`);
@@ -83,6 +89,7 @@ test('run-context: the exact block, HTML on, for a node the engine draws two pag
     taskPath: run.dir,
     html: 'off',
     companions: ['verification/e2e-verification-report.html', 'verification/visual-fidelity.html'],
+    rewrites: true,
     short: true, // the step's agent is the plugin's own e2e-test-verifier
   }));
   assert.ok(fs.existsSync(GUIDE) && fs.existsSync(PATTERNS), 'the printed paths are files of this plugin');
@@ -96,7 +103,7 @@ test('run-context: a node owing nothing, and a gate, print html off and no compa
     assert.equal(result.code, 0, result.stderr);
     // No task_path recorded: the run directory itself. Neither declares a
     // markdown artifact, so neither is handed the summary contract.
-    assert.equal(result.stdout, block({ taskPath: run.dir, html: 'off', contract: false }), node);
+    assert.equal(result.stdout, block({ taskPath: run.dir, html: 'off', contract: false, rewrites: true }), node);
   }
 });
 
@@ -132,13 +139,14 @@ test('run-context: a definition without the block owes nothing; one that cannot 
     taskPath: copied.dir,
     html: 'off',
     companions: 'unknown — the definition this run froze cannot be re-read',
+    rewrites: true, // unknown sources: whether the workflow changes code is unknown too
   }));
   assert.equal(unread.stderr, `warning: run-context-definition-unread: ${copied.state}\n`);
 
   // With HTML output off nothing is owed, so nothing is unknown.
   write(copied, { orchestrator: { options: { html_output: false } } });
   const off = runContext(copied, 'draft');
-  assert.equal(off.stdout, block({ taskPath: copied.dir, html: 'off' }));
+  assert.equal(off.stdout, block({ taskPath: copied.dir, html: 'off', rewrites: true }));
   assert.equal(off.stderr, '');
 });
 
@@ -239,7 +247,7 @@ test('run-context: a project with a grounding pack gets one line after the docs,
   fs.writeFileSync(path.join(docs, 'INDEX.md'), '# Index\n');
   const result = runContext(run, 'verification-options');
   assert.equal(result.code, 0, result.stderr);
-  assert.equal(result.stdout, block({ taskPath: run.dir, html: 'off', docs: [path.join(docs, 'INDEX.md')], pack, contract: false }));
+  assert.equal(result.stdout, block({ taskPath: run.dir, html: 'off', docs: [path.join(docs, 'INDEX.md')], pack, contract: false, rewrites: true }));
   const line = result.stdout.split('\n').find(each => each.startsWith('grounding pack'));
   assert.match(line, /^grounding pack \(not this change's to edit\): \S+design-context — /);
   assert.match(line, /drawn only from the sources it records, by a mockup turn that needs a page or by the studio's --ground, so a change that leaves it out of date is finished without it/);
@@ -419,6 +427,19 @@ test('run-context: the grounding pack line is only for a run whose workflow chan
   for (const node of ['intake', 'gap-analysis', 'implementation', 'gap-approval']) {
     assert.match(runContext(development, node).stdout, /^grounding pack \(not this change's to edit\): /m, node);
   }
+});
+
+test('run-context: a run whose workflow changes code is told to leave a file the tests rewrite alone; any other run is not', t => {
+  const development = scratch(t);
+  freeze(development, { definition: DEVELOPMENT, inputs: { task_description: 'Add a page' } });
+  for (const node of ['codebase-analysis', 'gap-analysis', 'specification', 'planning']) {
+    const lines = runContext(development, node).stdout.split('\n').filter(line => line === REWRITES);
+    assert.equal(lines.length, 1, node);
+  }
+
+  const research = scratch(t, { type: 'research', name: '2026-01-05-research' });
+  freeze(research, { definition: RESEARCH, inputs: { question: 'What?' } });
+  assert.doesNotMatch(runContext(research, 'completion').stdout, /files the tests rewrite/);
 });
 
 test('run-context: the summary contract is only for a node that declares a markdown artifact', t => {
