@@ -22,8 +22,8 @@ starts, like the gate mode.
 **From the first question a step asks:**
 
 - **One choice, one name.** When a document of this step already marks the choice, ask it in the
-  marked line's own words, any context after them, and record those words as its `question`. A
-  document written after you asked uses your question's words. In other words, under another id,
+  marked line's own words and no others, any context in its options, and record those words as its
+  `question`. A document written after you asked uses your question's words. In other words, under another id,
   the next checkpoint asks it again (*A product choice left open*).
 - **A typed answer is used in full.** For a detail it leaves out, use the recommended one and say
   which you used, in your reply and in the document. Ask again only when nothing was recommended,

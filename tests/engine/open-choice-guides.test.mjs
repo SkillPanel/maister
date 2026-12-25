@@ -162,7 +162,7 @@ test('an answer settles a choice only under its name or in its words, and no tex
 test('the rules a step needs at its first question stand in the opening it is told to print, and a step that can be asked writes first', () => {
   const opening = folded(printed(['references/in-node-questions.md § In-node questions']));
   assert.match(opening, /From the first question a step asks/);
-  assert.match(opening, /ask it in the marked line's own words, any context after them, and record those words as its `question`/);
+  assert.match(opening, /ask it in the marked line's own words and no others, any context in its options, and record those words as its `question`/);
   assert.match(opening, /A document written after you asked uses your question's words/);
   for (const [name, heading] of [['development', 'codebase-analysis'], ['development', 'gap-analysis'], ['performance', 'codebase-analysis'], ['migration', 'current-state-analysis']]) {
     const guide = folded(readText(path.join(ENGINE_DIR, 'workflows', `${name}.md`)));
