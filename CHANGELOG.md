@@ -25,6 +25,9 @@ in flight.
   another open choice, a checkpoint is told to say so before it records it, and a step never to make
   up a question you were not asked. This rests on the session following the instruction. When the
   same words are recorded for two choices of a checkpoint, the run prints a reminder to tell you.
+- **A recommendation no longer calls a choice open that you just answered.** Its reason was written
+  before your answer. It is now dropped as your answer is recorded, and the step is asked to judge the
+  recommendation again.
 - **The answers you are offered carry their details.** A choice could offer "a set limit" and then
   come back to ask which one. Steps are now told to write the details into each answer, "until 21:30,
   then hold it until 9:00", and to offer the two to four likeliest when there are many combinations.

@@ -656,9 +656,10 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     // judged; `noteUse`: what of a person's note this write relied on (`assertPersonAnswered`);
     // `picks`: the answers to open choices this write newly records (`sentPicks`), and `explain`
     // the choices a driver's answer asks about first, `{gate, choices}` (`explainFirst`);
-    // `reworked`: the steps whose question set this write records a change to.
-    const out = { changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [], leftOut: [], reworked: [] };
+    // `reworked`: the steps whose question set this write records a change to;
+    // `answered`: the open choices answered before it (`answeredChoices`).
     const answeredBefore = answeredChoices(doc.text());
+    const out = { answered: answeredBefore, changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [], leftOut: [], reworked: [] };
     for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped, requirementResults)) allowed.add(key);
     const text = doc.text();
     selfCheck(text, state, allowed);
@@ -1889,6 +1890,11 @@ function answeredChoices(text) {
   return found;
 }
 
+/** The choices of the run answered otherwise than `answeredBefore` (`answeredChoices`) holds them. */
+function freshAnswers(typed, answeredBefore) {
+  return runChoices(typed).filter(each => each.state === 'answered' && answeredBefore.get(each.choice) !== `${each.at}|${each.way ?? ''}|${each.answer}`);
+}
+
 /**
  * What a write prints for each answer to an open choice it newly records, as
  * data: `[{gate, name, lines}]`, `gate` the checkpoint that holds a pick or
@@ -1896,15 +1902,15 @@ function answeredChoices(text) {
  * which goes on by the `next:` line. `lines` are `chosen:`, `correct:`
  * (left out with no document to correct), and for a pick `check:` and, once no
  * choice of the checkpoint is left unanswered and a step it closes declares an
- * explainer that is on disk, `rebuild:`. Never throws: documents or a
+ * explainer that is on disk, `rebuild:`, then a `recommend:` for each closed
+ * step whose recommendation was made before the answers. Never throws: documents or a
  * definition that cannot be read give fewer lines.
  */
 function pickedLines(text, runDir, answeredBefore) {
   if (!text.includes('choice-')) return [];
   try {
     const typed = parseState(text);
-    const fresh = runChoices(typed).filter(each => each.state === 'answered'
-      && answeredBefore.get(each.choice) !== `${each.at}|${each.way ?? ''}|${each.answer}`);
+    const fresh = freshAnswers(typed, answeredBefore);
     if (fresh.length === 0) return [];
     const documentsOf = documentsOfRun(typed, runDir);
     const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
@@ -1934,6 +1940,8 @@ function pickedLines(text, runDir, answeredBefore) {
             const page = explainerState(typed, runDir, id);
             if (page !== null && page.off === undefined && fs.existsSync(path.resolve(runDir, page.path))) lines.push(rebuildLine(page.path));
           }
+          // Several picks in one write ask it once, after the last.
+          if (!CLOSED_STATUSES.includes(nodes[gate]?.status) && fresh.findLast(other => other.at === gate) === each) lines.push(...recommendLines(typed, gate, graphNodes()));
         }
       }
       // A checkpoint an option beside the picks answered goes on by the `next:` line, never its brief.
@@ -2170,6 +2178,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   judgeGates(doc, typedNow, judged, changed, writeWarnings, runDir);
   approveHeld(doc, fresh, graphOf, changed, runDir);
   leaveChoicesOpen(doc, fresh, graphOf, changed, runDir);
+  dropAnsweredReasons(doc, out.answered, patch, graphOf, changed);
   if (regress !== null) clearRedo(doc, regress, changed);
   reconcileChoices(doc, changed, notes);
   warnLeftOut(doc, out.leftOut, writeWarnings);
@@ -9461,6 +9470,53 @@ function clearRedo(doc, regress, changed) {
     doc.set(['node_summaries', id], block(id, { ...summary, decisions }, 2));
     if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
   }
+}
+
+/**
+ * The continue each step that closes the checkpoint `gate` recommends there,
+ * `[{id, option, reason}]` with `reason` null when it carries none. A
+ * recommendation withheld (`option: null`) and one naming a revise speak of
+ * unfinished work, which no answer to a choice changes, and are left out.
+ */
+function recommendedContinues(typed, gate, byId) {
+  const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
+  const options = byId.get(gate)?.options;
+  return closedSteps(typed, gate, byId).flatMap(id => {
+    const named = isPlainObject(summaries[id]) ? summaries[id].recommends : null;
+    if (!isPlainObject(named) || typeof named.option !== 'string' || !isPlainObject(options) || !Object.hasOwn(options, named.option)) return [];
+    const option = options[named.option];
+    if ((isPlainObject(option) ? option.effect : option) !== 'continue') return [];
+    return [{ id, option: named.option, reason: oneLine(named.reason) || null }];
+  });
+}
+
+/**
+ * The reason of each recommendation made before a person answered an open
+ * choice at its checkpoint, dropped as this write records that answer: it was
+ * written with the choice open and may say so. The option stays, and the brief
+ * gives a reason of its own until the step sends one judged with the answer
+ * (`recommendLines`). One this very write sends is kept.
+ */
+function dropAnsweredReasons(doc, answeredBefore, patch, graphOf, changed) {
+  if (!doc.text().includes('choice-')) return;
+  const typed = typedOf(doc);
+  const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
+  const gates = [...new Set(freshAnswers(typed, answeredBefore).map(each => each.at))].filter(id => nodes[id]?.kind === 'gate' && !CLOSED_STATUSES.includes(nodes[id].status));
+  if (!gates.length) return;
+  const byId = new Map((graphOf()?.nodes ?? []).map(node => [node.id, node]));
+  for (const { id, reason } of gates.flatMap(gate => recommendedContinues(typed, gate, byId))) {
+    if (reason === null || isPlainObject(patch.node_summaries?.[id]?.recommends)) continue;
+    const { reason: _reason, ...recommends } = typed.node_summaries[id].recommends;
+    doc.set(['node_summaries', id], block(id, { ...typed.node_summaries[id], recommends }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+  }
+}
+
+/** The line for each recommendation that lost its reason to an answer (`dropAnsweredReasons`), asking for one judged with it. */
+function recommendLines(typed, gate, byId) {
+  return recommendedContinues(typed, gate, byId).filter(each => each.reason === null)
+    .map(({ id, option }) => `recommend: ${id} recommended "${option}" before these answers, so its reason is no longer shown. `
+      + `Judge it again from the answers and send node_summaries.${id}.recommends {"option": …, "reason": …}`);
 }
 
 /**

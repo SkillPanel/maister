@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE, ENGINE_DIR, FIXTURES, freeze, freezePatch, run as runScript, scratch, sharedPlugin, verb, delegating } from '../helpers.mjs';
+import { choiceName } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
 import { readDefinition } from '../../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
 
 // Every gate request the engine builds says which option it recommends and
@@ -97,6 +98,7 @@ const HELD = { id: 'held-question', question: 'Which finish?', options: [{ id: '
 function lands(run, patch, engine = ENGINE) {
   const result = runScript(engine, ['write-state', `--state=${run.state}`], patch);
   assert.equal(result.code, 0, result.stderr);
+  return result;
 }
 
 /** What `gate-brief` prints for `gate` with `flags`; the whole text, or the JSON it holds. */
@@ -258,4 +260,42 @@ test('a choice left open changes no later recommendation, suggestion or question
     return { checkpoint, question, options };
   };
   assert.deepEqual(later([CHOICE, 'open: thin corpus']), later(['open: thin corpus']));
+});
+
+test('a reason written before the open choices were answered is no longer shown: the option stays, and the step is asked to judge it again', t => {
+  const STALE = 'the queue is still open, and the rest is ready';
+  const advised = { recommends: { option: 'publish-draft', reason: STALE } };
+  const asks = 'recommend: review recommended "publish-draft" before these answers, so its reason is no longer shown. '
+    + 'Judge it again from the answers and send node_summaries.review.recommends {"option": …, "reason": …}';
+  const recommendIn = result => result.stdout.split('\n').filter(line => line.startsWith('recommend: '));
+
+  const run = atReview(t, { draft: { risks: [CHOICE, SECOND] }, review: advised });
+  assert.deepEqual(recommendIn(lands(run, pick({ way: 'way-1' }))), [], 'another choice is still open');
+  const second = choiceName('Who may remove a book?');
+  const last = lands(run, { node_summaries: { [GATE]: { decisions: [{ choice: second, way: 'way-1' }] } } });
+  assert.deepEqual(recommendIn(last), [asks]);
+  assert.ok(last.stdout.indexOf('recommend: ') < last.stdout.indexOf('then: '), last.stdout);
+  const checkpoint = recommends(run, 'publish-draft', 'nothing open blocks going on');
+  assert.doesNotMatch(JSON.stringify(checkpoint), /still open/);
+
+  const together = atReview(t, { draft: { risks: [CHOICE, SECOND] }, review: advised });
+  const two = lands(together, { node_summaries: { [GATE]: { decisions: [{ choice: NAME, way: 'way-1' }, { choice: second, way: 'way-1' }] } } });
+  assert.deepEqual(recommendIn(two), [asks], 'two answers in one write ask it once');
+
+  // Judged again, the new reason is the one shown, and a later write keeps it.
+  const FRESH = 'both answers fit the draft as it is';
+  lands(run, { node_summaries: { review: { recommends: { option: 'publish-draft', reason: FRESH } } } });
+  lands(run, { node_summaries: { draft: { summary: 'Drafted again.' } } });
+  recommends(run, 'publish-draft', FRESH);
+
+  // Sent beside the answer it stands; a revise and a recommendation withheld speak of unfinished work and stay.
+  const beside = atReview(t, { draft: { risks: [CHOICE] }, review: advised });
+  const both = lands(beside, { node_summaries: { ...pick({ way: 'way-1' }).node_summaries, review: { recommends: { option: 'publish-draft', reason: FRESH } } } });
+  assert.deepEqual(recommendIn(both), []);
+  recommends(beside, 'publish-draft', FRESH);
+  for (const option of ['send-back', null]) {
+    const kept = atReview(t, { draft: { risks: [CHOICE] }, review: { recommends: { option, reason: 'the intro is too long' } } });
+    assert.deepEqual(recommendIn(lands(kept, pick({ way: 'way-1' }))), []);
+    recommends(kept, option, 'the intro is too long');
+  }
 });
