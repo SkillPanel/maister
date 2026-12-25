@@ -5,11 +5,12 @@
  * the same handful of run facts: where the task directory is, the style guide
  * when it writes an explainer, the project documentation to read, the
  * grounding pack it must leave alone, how to make a scratch copy, what a
- * markdown artifact opens with, and which pages the engine draws for it. Each
+ * markdown artifact opens with, what to leave alone when the tests rewrite a
+ * tracked file, and which pages the engine draws for it. Each
  * paragraph is printed only where it is used: the summary contract for a node
- * that declares a markdown artifact, the grounding pack in a run whose workflow
- * changes code. When the definition the run froze cannot be re-read, both are
- * printed. Left to the orchestrating model, each of those is
+ * that declares a markdown artifact, the grounding pack and the rewritten files
+ * in a run whose workflow changes code. When the definition the run froze cannot
+ * be re-read, all three are printed. Left to the orchestrating model, each of those is
  * a sentence it must remember to compose into every prompt, and the one that
  * is forgotten is never noticed — the delegate does its work without it. So the
  * facts are fetched, the way `prior-context` fetches the prior phases'
@@ -106,6 +107,16 @@ export function groundingPackLine(pack) {
     + '(mockups and design intent) is a different folder and is read as before';
 }
 
+/**
+ * The one line the block carries on tracked files a test run rewrites, in a run
+ * whose workflow changes code. The analysis is the first step to notice such a
+ * file, and what it advises travels through the specification and the plan into
+ * every later prompt, so the line reaches each step that could ask for a restore.
+ */
+const REWRITTEN_FILES = 'files the tests rewrite: a tracked file that a test or check rewrites, and that this change does not need, stays out of the commit, and you say so. '
+  + 'Never write, plan or ask that it be restored, reset or checked out: a person\'s uncommitted edits in it would be lost. '
+  + 'A file the change must update, such as a snapshot, is committed with it';
+
 /** The scheme of a node that starts a sub-run, whose files land in the child's task directory. */
 const WORKFLOW_SCHEME = 'workflow:';
 
@@ -150,8 +161,9 @@ function helpersAreOwn(doc, runDir, sources, declared, node) {
 
 const CONTRACT = 'summary contract: open every markdown artifact you write with ## TL;DR (at most 5 lines; The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out.), '
   + '## Key Decisions (- what you settled — what settles it; a recommendation goes in the TL;DR, never here) and ## Open Questions / Risks (- what could go wrong and for whom in one plain sentence, then the technical detail → what would change, or the later step of this run that settles it), omitting an empty section; '
-  + 'a product choice you could not settle, one that changes what people get or who may do something, is written "- Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>", every way with what it changes; '
-  + 'a risk never names a role as the one who decides; '
+  + 'a product choice you could not settle, one that changes what people get or who may do something, is written "- Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>", every way with what it changes and complete as picked, its details in it ("until 21:30, then hold it until the morning", never "a set limit"), the two to four likeliest; '
+  + 'a choice the step also asks as a question is marked in that question\'s exact words, one already answered not at all; '
+  + 'a risk that an earlier phase or a document you were given lists, and that is still open, is copied word for word with its change, reworded only when its meaning changed; a risk never names a role as the one who decides; '
   + `the full contract is § 7 of ${PATTERNS}`;
 
 const UNKNOWN = 'companions: unknown — the definition this run froze cannot be re-read';
@@ -186,8 +198,8 @@ export function runContext({ state, node }) {
   const warnings = [];
 
   // The definition the run froze, read once: what the node declares decides the
-  // contract line, the workflow's changes_code the pack line, and the owed pages
-  // the companions. Unreadable, both lines print.
+  // contract line, the workflow's changes_code the pack line and the rewritten
+  // files line, and the owed pages the companions. Unreadable, all three print.
   const sources = readSources(doc, runDir);
   const owing = sources === null ? null : companionsOfRun(doc, runDir, sources);
   const declared = owing === null ? null : declaredNode(owing.definition, node);
@@ -216,6 +228,7 @@ export function runContext({ state, node }) {
 
   const docs = docsOf(doc, root);
   const pack = path.resolve(root, GROUNDING_PACK);
+  const code = sources === null || changesCode(sources);
   const text = [
     '## Run context',
     '',
@@ -223,7 +236,8 @@ export function runContext({ state, node }) {
     `html: ${html}`,
     ...(explainer === null ? [] : [explainerLine(explainer)]),
     ...(docs.length ? ['docs (read-only):', ...docs.map(file => `- ${file}`)] : ['docs: none']),
-    ...(isDirectory(pack) && (sources === null || changesCode(sources)) ? [groundingPackLine(pack)] : []),
+    ...(isDirectory(pack) && code ? [groundingPackLine(pack)] : []),
+    ...(code ? [REWRITTEN_FILES] : []),
     scratchLine(state, helpersAreOwn(doc, runDir, sources, declared, node)),
     ...(declared === null || writesMarkdown(declared) ? [CONTRACT] : []),
     ...companions,

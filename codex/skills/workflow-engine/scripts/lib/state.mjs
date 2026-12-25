@@ -105,7 +105,7 @@ import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsTo
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, attemptNumber, choiceKey, choiceName, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, markedChoice, oneLine, provenanceOf, questionShown, riskOf, withPersonActor, withProvenance } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, markedChoice, oneLine, provenanceOf, questionShown, riskOf, withPersonActor, withProvenance } from './items.mjs';
 import { QUESTION_SET_REFUSALS, asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -375,9 +375,10 @@ const RESERVED_VALUES = ['task_path', 'run_id'];
  * The three keys of the pending-gate marker, and the two patterns its non-id
  * fields obey.
  *
- * `MIDNIGHT` is a separate test rather than a tighter pattern: a pattern that
- * excluded it would also exclude the one legal midnight, and the rule is
- * "measured, not formatted", which is a claim about where the value came from.
+ * `MIDNIGHT` is a separate test rather than a tighter pattern: the rule is
+ * "measured, not formatted", which is a claim about where the value came from,
+ * not about its spelling. A measured one never reads midnight: `stamp()` in the
+ * shared `canonical.mjs` writes the second after it.
  */
 const PENDING_KEYS = ['node', 'request', 'since'];
 const REQUEST_PATH = /^gates\/[a-z0-9-]+\.request\.yml$/;
@@ -5545,7 +5546,7 @@ function sentChoices(risks, node, held, typedNow, notes, writeWarnings = []) {
       read.choice = named;
     }
     const stored = storedChoice(item, read, marked.tag);
-    const settlement = settle(read.choice, [read.risk], read.ways, [node]);
+    const settlement = settle(read.choice, [read.risk], read.ways);
     if (settlement !== null) {
       if (!readsSettled(stored, settlement)) notes?.push(`${at} repeats the choice "${read.risk}", ${settledWords(settlement)}`);
       return settledChoice(stored, settlement);
@@ -5622,7 +5623,7 @@ function warnLeftOut(doc, leftOut, writeWarnings) {
     if (!open.has(choice) || told.has(choice)) continue;
     told.add(choice);
     writeWarnings.push(`choice-left-out:${node} — node_summaries.${node}.risks leaves out the choice "${question}", which nobody has answered, so it is kept and still asked. `
-      + `If the person answered it, record their answer with question_id: ${choice}. If its question was reworded, send the new wording with choice: ${choice}. `
+      + `If the person answered it and no step holds that answer yet, record it with question_id: ${choice}. If its question was reworded, send the new wording with choice: ${choice}. `
       + `If it no longer matters, send ${JSON.stringify({ risk: question, tag: 'followup', choice })}, or tag it tradeoff where the work already settled it`);
   }
 }
@@ -5658,8 +5659,8 @@ function documentChoiceNames(doc, runDir, nodeId) {
  * A step that gets an open choice this way while its summary holds a person's
  * answer that names no choice its documents mark, by `question_id` or by the
  * question's words, gets one `choice-answer-unnamed:<node>` warning naming
- * each choice left open (`unnamedAnswerWarning`): the answer may be the one the
- * step asked in its own words. The choices stay open either way.
+ * each choice left open (`unnamedAnswerWarning`). They stay open and the next
+ * checkpoint asks them: nothing shows that the answer was given to one.
  */
 function liftChoices(doc, before, runDir, changed, notes, writeWarnings = []) {
   try {
@@ -5691,13 +5692,13 @@ function liftChoices(doc, before, runDir, changed, notes, writeWarnings = []) {
           markedKeys.add(choiceKey(choice.question));
           if (choice.tag !== 'open' || names.has(name) || names.has(choice.choice)) continue;
           const key = choiceKey(choice.question);
-          const person = answered.some(item => item.question_id === name || item.question_id === choice.choice || choiceKey(decisionOf(item)?.question) === key);
+          const person = answered.some(item => item.question_id === name || item.question_id === choice.choice || askedKey(decisionOf(item)?.question) === key);
           if (person) continue;
           names.add(name);
           // A later copy in the same words joins this name.
           known.set(choice.choice, name);
           const stored = { risk: choice.question, tag: 'open', ways: choice.ways, choice: name };
-          const settlement = settle(name, [choice.question], choice.ways, [id], [choice.choice]);
+          const settlement = settle(name, [choice.question], choice.ways, [choice.choice]);
           risks.push(settlement === null ? stored : settledChoice(stored, settlement));
           if (settlement === null) {
             leftOpen.push({ question: choice.question, name });
@@ -5709,7 +5710,7 @@ function liftChoices(doc, before, runDir, changed, notes, writeWarnings = []) {
         }
       }
       if (!added) continue;
-      const unnamed = answered.some(item => !markedNames.has(item.question_id) && !markedKeys.has(choiceKey(decisionOf(item)?.question)));
+      const unnamed = answered.some(item => !markedNames.has(item.question_id) && !markedKeys.has(askedKey(decisionOf(item)?.question)));
       if (leftOpen.length && unnamed) {
         const warning = unnamedAnswerWarning(id, leftOpen);
         if (!writeWarnings.some(each => each.startsWith(`choice-answer-unnamed:${id} `))) writeWarnings.push(warning);
@@ -5725,16 +5726,13 @@ function liftChoices(doc, before, runDir, changed, notes, writeWarnings = []) {
 /**
  * The warning for a step whose person's answer names no choice its documents
  * mark, while `open` — `{question, name}` each — stay open: it names each one,
- * and how the answer settles it.
+ * and that the next checkpoint asks it, with nothing to write until then.
  */
 function unnamedAnswerWarning(node, open) {
   const listed = open.map(({ question, name }) => `"${question}" (choice: ${name})`);
   const them = listed.length > 1 ? `the choices ${listed.slice(0, -1).join(', ')} and ${listed.at(-1)} stay open` : `the choice ${listed[0]} stays open`;
-  const settles = open.length > 1
-    ? 'If that answer settles one, send the answer again with its question_id set to the choice\'s name'
-    : `If that answer settles it, send the answer again with question_id: ${open[0].name}`;
   return `choice-answer-unnamed:${node} — ${node} recorded a person's answer that names no choice its documents mark, so ${them}. `
-    + `${settles}; otherwise leave ${open.length > 1 ? 'them' : 'it'} open, and the next checkpoint asks ${open.length > 1 ? 'them' : 'it'}`;
+    + `Write nothing for ${open.length > 1 ? 'them' : 'it'}: the next checkpoint asks ${open.length > 1 ? 'them' : 'it'}, and an answer is never recorded a second time under another name`;
 }
 
 /**

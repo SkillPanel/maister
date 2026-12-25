@@ -251,7 +251,7 @@ Left out: [what is not covered; leave the line out when nothing is]
 [Omit section entirely when none]
 
 ## Open Questions / Risks
-- [unresolved design question or risk]
+- [unresolved design question or risk — one an earlier phase or a document you were given lists, and that is still open, copied word for word with its change, reworded only when its meaning changed]
 [Omit section entirely when none]
 
 ## Design Overview

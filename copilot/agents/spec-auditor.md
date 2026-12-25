@@ -204,6 +204,7 @@ Left out: [what is not covered; leave the line out when nothing is]
 
 ## Open Questions / Risks
 - [gap in plain words, e.g. "no test checks an unknown customer listed before a known one"] → [what would change in the spec to close it]
+- Your choice: [question, word for word the `title` of its finding]? → [way] — [what it changes] | [way] — [what it changes]
 [Omit section entirely when none]
 ```
 
@@ -228,7 +229,7 @@ findings:
     change: "[the concrete change to the spec, or what a person has to decide]"
     # Only on a finding that needs a decision — the caller asks it as one question:
     name: "export-scope"        # kebab-case, at most 21 characters (spec-audit-findings-<name> fits a 41-character question id), naming the finding
-    title: "[the finding in one plain sentence]"
+    title: "[the finding in one plain sentence; for a product choice, its question, word for word as the report marks it]"
     evidence: "[spec section and file:line, what is wrong]"
     cites:                      # the places it rests on: files with their line range, the spec or report section by its anchor (no #)
       - {path: "src/export.ts", lines: {start: 12, end: 30}}

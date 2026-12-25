@@ -164,7 +164,7 @@ import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, areasNeedOf, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, markingContinueOf, nodeKindIn, resolve, reviseStretch, skipGuardAsks, turnOptionsOf } from './graph.mjs';
 import { displayOf, gateKindOf, headerOf, humanize, labelOf, openingOf, partAskOf, subjectRefOf, titleOf } from './display.mjs';
 import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, isSuiteSearch, companionsOfRun, definitionPathOf, documentsOfRun, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
-import { CHOICE_HEADER, NO_TESTS, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
+import { CHOICE_HEADER, NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, BY_WORKFLOW, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
@@ -596,12 +596,16 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
     graph: current.drift ? null : graph, defaults: current.defaults, parent: parentOf(doc, runDir),
     approves: policyOf().matches ? policyOf().approves : [],
   }), directions, gateNode, current.display));
+  // What a person reads in session is drawn from a copy that marks the open
+  // points they already went past; the checkpoint itself carries no mark.
+  const past = wentPast({ doc, runDir, recorded, byId, node, titles, display: current.display });
+  const drawnFrom = checkpoint => withPast(checkpoint, past, closing);
   // Every form carries the panel an editor extension draws above the question,
   // whichever form was asked for: a gate may be asked from any of them. The
   // panel is display only, so one that cannot be built costs the brief nothing.
   let panel = null;
   try {
-    panel = panelFor(node, checkpointOf(), runDir, Object.hasOwn(titles ?? {}, node) ? titles[node] : null);
+    panel = panelFor(node, drawnFrom(checkpointOf()), runDir, Object.hasOwn(titles ?? {}, node) ? titles[node] : null);
   } catch {
     panel = null;
   }
@@ -653,11 +657,12 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   // rich profile's chip is, takes the short header.
   const short = picker !== 'plain' || SHIPPED_HOST === 'codex' || SHIPPED_HOST === 'opencode';
   const header = short ? checkpoint.header : titleOf(titles, Object.hasOwn(titles ?? {}, node) ? node : closing.id);
-  const asked = askedOf({ checkpoint, choices, asking, explanation, picker, state, advised, withheld, passes: autoContinued(workflowConfigOf(doc)).includes(node), shape, header, warnings });
+  const read = drawnFrom(checkpoint);
+  const asked = askedOf({ checkpoint: read, choices, asking, explanation, picker, state, advised, withheld, passes: autoContinued(workflowConfigOf(doc)).includes(node), shape, header, warnings });
   return {
     ok: true,
     picker: asked,
-    more_details: moreDetails(checkpoint),
+    more_details: moreDetails(read),
     checkpoint,
     panel: panelOver(panel, asked, choices),
     errors: [],
@@ -3231,6 +3236,62 @@ function laterWhileAhead(item, recorded) {
   if (status !== null && status !== 'completed' && status !== 'skipped') return item;
   const { step: _step, ...rest } = item;
   return { ...rest, tag: 'open' };
+}
+
+/** What an open point compares by at a later checkpoint: its text and its change, so a new change is a new point. */
+function pointKey({ risk, change }) {
+  return `${itemKey(risk)}\n${itemKey(change ?? '')}`;
+}
+
+/**
+ * The open points a person already read and went past before the checkpoint
+ * `node`, as a set of `pointKey`s. A step two checkpoints close is gathered at
+ * both, and a later step may name an earlier point again, so the same point
+ * would be listed at each.
+ *
+ * Only what the person is sure to have read counts. The earlier checkpoint is
+ * one their own answer continued: not the project's config, a host or someone
+ * answering for them. Its question listed the point itself, among the first
+ * `RISK_CAP` it had to list, and as open: one it showed as a later step's to
+ * settle is new once nothing settled it. Checkpoints are read in the frozen
+ * order, since each left out what the ones before it had listed.
+ */
+function wentPast({ doc, runDir, recorded, byId, node, titles, display }) {
+  const past = new Set();
+  const sources = summarySources(doc);
+  const order = frozenIds(recorded);
+  for (const gate of order.slice(0, Math.max(0, order.indexOf(node)))) {
+    if (!isGate(recorded, byId, gate) || entryOf(recorded, gate).status !== 'completed') continue;
+    const answer = currentAnswer(sources.flatMap(source => source(gate))[0]?.decisions);
+    if (answer?.by !== 'operator' || answer.actor?.kind !== 'person' || !continuesOf(byId.get(gate)?.options).some(([id]) => id === answer.option)) continue;
+    const { direct, stretch } = closingCandidates(recorded, byId, gate);
+    const ids = [...direct, ...stretch];
+    const closed = direct.length ? closingStretch(doc, recorded, direct, stretch, titles, true, byId) : null;
+    if (closed === null) continue;
+    const handled = new Set(ids.flatMap(id => summaryOf(sources, id)?.risks ?? []).map(riskOf)
+      .filter(risk => risk?.tag === 'later').map(risk => itemKey(risk.risk)));
+    const read = distinct(ledBySubject(closed, subjectOfGate({ doc, runDir, display, gate, ids, byId })).entries.flatMap(entry => entry.risks), item => riskOf(item)?.risk ?? '')
+      .map(riskOf).filter(risk => risk !== null && !risk.ways);
+    const stops = read.filter(risk => risk.tag === 'stop').length;
+    const listed = read.filter(risk => risk.tag === 'open' && !handled.has(itemKey(risk.risk)) && !past.has(pointKey(risk)));
+    for (const risk of listed.slice(0, Math.max(0, RISK_CAP - stops))) past.add(pointKey(risk));
+  }
+  return past;
+}
+
+/**
+ * A copy of `checkpoint` whose open points in `past` are marked, for what a
+ * person reads in session.
+ * A choice is never one of them, nor a stop, nor a point any step of the
+ * stretch `closing` holds with a new change: a checkpoint lists a text once,
+ * so the change it shows may be the earlier step's.
+ */
+function withPast(checkpoint, past, closing) {
+  if (past.size === 0) return checkpoint;
+  const renewed = new Set(closing.entries.flatMap(entry => entry.risks).map(riskOf)
+    .filter(risk => risk?.tag === 'open' && !past.has(pointKey(risk))).map(risk => itemKey(risk.risk)));
+  const open = checkpoint.risks.open.map(risk => (!risk.ways && past.has(pointKey(risk)) && !renewed.has(itemKey(risk.risk)) ? { ...risk, went_past: true } : risk));
+  return { ...checkpoint, risks: { ...checkpoint.risks, open } };
 }
 
 /**

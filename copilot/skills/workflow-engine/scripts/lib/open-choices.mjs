@@ -20,7 +20,7 @@
  * `[{path, kind, text}]` (`documentsOfRun` in `state.mjs`).
  */
 
-import { choiceKey, choiceName, decisionOf, isChangeRecord, isEarlierAnswer, oneLine, questionShown, riskOf } from './items.mjs';
+import { askedKey, choiceKey, choiceName, decisionOf, isChangeRecord, isEarlierAnswer, oneLine, questionShown, riskOf } from './items.mjs';
 import { readDocument } from './document-opening.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
 import { closingCandidates } from './gate-brief.mjs';
@@ -112,7 +112,9 @@ function answerText(item) {
  * words it was asked in: `{state: 'answered', answer, way?, at, item}`,
  * `{state: 'left-open', at, item?}`, or null for one nobody settled. `at` is the
  * checkpoint or step that holds the record. `ways` turns an answer given in a
- * step into the way it names.
+ * step into the way it names. An answer settles a choice only under its name or
+ * in its words (`askedKey`): the same step, person, time or way never shows that
+ * two questions are one, since a "Yes" to a small one fits every yes-or-no.
  */
 export function settlements(doc) {
   const picks = new Map();
@@ -131,7 +133,7 @@ export function settlements(doc) {
     for (const item of decisions) {
       const read = decisionOf(item);
       if (read?.by !== 'operator' || isChangeRecord(item) || isEarlierAnswer(item, decisions)) continue;
-      answers.push({ at: id, item: isMap(item) ? item : read, name: isMap(item) ? item.question_id : undefined, key: choiceKey(read.question) });
+      answers.push({ at: id, item: isMap(item) ? item : read, name: isMap(item) ? item.question_id : undefined, key: askedKey(read.question) });
     }
     // Only a sub-run's step records one as left open on the risk itself.
     if (nodes[id]?.kind !== 'workflow') continue;
@@ -140,16 +142,13 @@ export function settlements(doc) {
       if (read?.ways && read.left_open && !left.has(read.choice)) left.set(read.choice, { at: id });
     }
   }
-  return (name, questions = [], ways = [], steps = [], aliases = []) => {
+  return (name, questions = [], ways = [], aliases = []) => {
     const names = new Set([name, ...aliases]);
     const pick = [...names].map(each => picks.get(each)).filter(Boolean).reduce(later, undefined);
     if (pick) return { state: 'answered', answer: oneLine(pick.item.answer), ...(typeof pick.item.way === 'string' ? { way: pick.item.way } : {}), ...pick };
     const keys = new Set(questions.map(choiceKey).filter(key => key !== ''));
-    const holders = new Set(steps);
     const given = answers.filter(each => names.has(each.name)).reduce(later, undefined)
-      ?? answers.filter(each => keys.has(each.key)).reduce(later, undefined)
-      // A step that asked it in other words, under a name of its own: the answer names one of its ways.
-      ?? answers.filter(each => holders.has(each.at) && !String(each.name ?? '').startsWith('choice-') && wayNamed(each.item, ways) !== null).reduce(later, undefined);
+      ?? answers.filter(each => keys.has(each.key)).reduce(later, undefined);
     if (given) {
       const text = answerText(given.item);
       const way = ways.find(each => each.way.toLowerCase() === text.toLowerCase()) ?? wayNamed(given.item, ways);
@@ -248,7 +247,7 @@ export function runChoices(doc) {
   if (found.size === 0) return [];
   const settle = settlements(doc);
   return [...found].map(([choice, { node, nodes: holders, read, questions, aliases }]) => {
-    const settled = settle(choice, questions, read.ways, holders, aliases);
+    const settled = settle(choice, questions, read.ways, aliases);
     return {
       choice, question: read.risk, ways: read.ways, state: 'unanswered', ...(settled ?? awaited(read, nodes)),
       node, nodes: [...new Set(holders)], names: [...new Set([choice, ...aliases, ...questions.map(choiceName)])],

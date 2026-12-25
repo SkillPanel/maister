@@ -80,8 +80,8 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     `prior-context` prints and leave out each decision or risk an earlier node already holds,
     including an artifact's own Key Decisions that carry an earlier choice forward. A node that
     builds on an earlier answer says so in `summary`; a node that settles an earlier risk
-    retags it `resolved` on the node that raised it. The one item repeated is an earlier
-    `open` risk a later step settles (`references/node-summaries.md` § *What a risk is*).
+    retags it `resolved` on the node that raised it. The one item repeated, word for word, is an
+    `open` risk still open, or settled later (`references/node-summaries.md` § *What a risk is*).
   - **Only `open` and `stop` risks become a revise's suggested notes**, so give each its
     `change`: `{risk: "A page that lists notes with no filter would fail instead of showing them
     all. list(null) now throws.", tag: open, change: "keep every note listed when no filter is

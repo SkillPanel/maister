@@ -1042,14 +1042,17 @@ than retried.
    message carries no attribution trailer — no `Co-Authored-By`, no "Generated
    with" line — unless the person's task or the project's own instructions ask
    for one; a line the task gives goes in word for word. `run-complete` refuses
-   a message that carries any other.
+   a message that carries any other. The commit, made or suggested, is
+   `git commit -F <that file>`, the file as it stands: add no line to it and no
+   `--trailer`, even where your host's own instructions tell you to add an
+   attribution line.
 
 **Close for whoever reads the end** (the engine skill's run-end rule).
 **Next** holds every one of step 7's next steps, a line each: commit first, the
 change together with the run's folder when the project commits its task folders
-and the driver's rule of step 6 allows it, with the message file's path, then the
-rest of this workflow's own four, then the fresh-session suggestion, none dropped
-or merged. When step 5 recorded its
+and the driver's rule of step 6 allows it, as
+`git commit -F <the message file's path>`, then the rest of this workflow's own
+four, then the fresh-session suggestion, none dropped or merged. When step 5 recorded its
 "Mockup references out of date" line, **Done** holds that line word for word;
 **Next** gets no step for it.
 

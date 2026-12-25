@@ -264,7 +264,7 @@ Left out: [what is not covered; leave the line out when nothing is]
 [Omit section entirely when none — a recommendation goes in the TL;DR and the report's recommendations, never here]
 
 ## Open Questions / Risks
-- [unresolved question or low-confidence area the user should know about — one that changes what people get or who may do something and that you could not settle is written "- Your choice: [question]? → [way] — [what it changes] | [way] — [what it changes]", copied word for word when an earlier document of the run marks the same choice, never naming a role as the one who decides]
+- [unresolved question or low-confidence area the user should know about — one that changes what people get or who may do something and that you could not settle is written "- Your choice: [question]? → [way] — [what it changes] | [way] — [what it changes]", every way complete as picked, its details in it (a limit, a time, what happens past it), two to four of them, copied word for word when an earlier document of the run marks the same choice, never naming a role as the one who decides]
 [Omit section entirely when none]
 ```
 
