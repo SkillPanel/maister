@@ -1364,7 +1364,8 @@ test('rules: an area with no recommendation takes the same form, in product desi
 
 /** One second-level section of a markdown file under the engine, its lines joined. */
 function proseOf(file, heading) {
-  const text = fs.readFileSync(path.join(ENGINE_DIR, file), 'utf8');
+  // A Windows checkout ends the lines of a markdown file with CRLF.
+  const text = fs.readFileSync(path.join(ENGINE_DIR, file), 'utf8').replace(/\r\n/g, '\n');
   const [, body] = text.split(`\n## ${heading}\n`);
   assert.ok(body, `${file} has a section "${heading}"`);
   return body.split(/\n## /)[0].replace(/\s+/g, ' ');
