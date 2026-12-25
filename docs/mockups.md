@@ -358,8 +358,9 @@ inside a workflow are the same kind of folder.
 - **Quick design.** When a decision turns on layout or presentation, `/maister:quick-design` draws
   one sketch per option in a single turn, under the task's `mockups/` folder beside `decision.md`.
   It writes its decision areas as `decision-areas.json`, also beside `decision.md`, and hands the
-  file to the turn, so the gallery lists each sketch under its area and option. Its one question
-  set also lets you ask for mockups or skip them.
+  file to the turn, so the gallery lists each sketch under its area and option. When an
+  option changes a screen, its one question set also lets you ask for mockups or skip them; when
+  none does, you can still ask for them in your own words.
 
 **Making chosen screens binding.** Hand a finished design to development with
 `/maister:development --design=<task folder or decision.md>`, or name the product-design task

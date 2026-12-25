@@ -13,6 +13,9 @@ in flight.
   until the morning", and with many combinations you get the two to four likeliest. You can still
   answer in your own words: a detail you leave out is taken as recommended, or as the safest, and the
   document says so. You are asked again only when it changes what people get.
+- **Quick design asks about mockups only when a screen is affected.** When no option changes what a
+  screen shows or how it is laid out, the question is gone. The decision still says that no mockups
+  were made and why, and you can still ask for them in your own words.
 - **A question about a project with no tests says so in one short sentence.** "This project has no
   tests to run." replaces a line that ran to several hundred characters and could be cut in the
   middle. Why, and where a test command was looked for, is whole under More details.

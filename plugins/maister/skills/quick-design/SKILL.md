@@ -62,7 +62,9 @@ Write the frame in the session, a few lines each:
 - **Mockups: yes or no, and why.** Mockups are made when the decision turns on how something looks
   or is laid out: placing, grouping or showing information on a screen, comparing layouts, a new
   screen or card. A decision about behaviour, data, policy or wording only gets none. Write the
-  choice with its reason, e.g. "Mockups: yes — the options differ in card layout".
+  choice with its reason, e.g. "Mockups: yes — the options differ in card layout". When no option
+  changes what a screen shows or how it is laid out, the line says so: "Mockups: no, no option
+  changes a screen".
 
 ### 3. Options
 
@@ -119,12 +121,15 @@ One recommended option per area, with the reason it wins against the runner-up i
 ### 5. The decision step
 
 One `AskUserQuestion` call holds the whole decision: one question per decision area, plus one
-question for the mockups.
+question for the mockups when a screen is affected.
 
 - **Each area question** names the area and what it decides. Its options are that area's options,
   the recommended one first, carrying the recommendation's reason in its description; every other
   option's description carries its main pro and con and its cost.
-- **The mockup question** offers the override. When mockups were skipped: "Decide without
+- **The mockup question** is asked only when an option of any area changes what a screen shows or
+  how it is laid out. Otherwise it is left out, and the decision's mockup line still says no and
+  why. A person who asks for mockups in their own words gets them, as "Show me mockups first"
+  does. When it is asked, it offers the override. When mockups were skipped: "Decide without
   mockups" (recommended) and "Show me mockups first". When they were made: "Keep the mockups"
   (recommended) and "Skip the mockups". The frame's reason goes in the recommended option's
   description.
@@ -144,7 +149,7 @@ question for the mockups.
   sketch stays in its file, which its option names, and "Show me mockups first" is the way to
   see sketches not made yet before answering.
   An area with sketches offers at most three option rows, the recommended one first, and "Show me other options" as its last row, four rows at most. An area without sketches offers all its options as rows, as before. Options past the three rows are named in the question text by the not-listed line, `Also offered, not listed: <option titles>; name one to choose it.`, and a typed option name chooses one. The question text of each area with sketches ends with the two lines, after its own text: "Any option can be made clickable: name it with the word clickable." and "Words that name a screen go to the next drawing as a comment on it."
-  A typed answer (the free-text choice the picker adds) is the decision for that area, unless it is a clickable request or a comment, which the paragraphs after this step take.
+  A typed answer (the free-text choice the picker adds) is the decision for that area, unless it asks for mockups, or is a clickable request or a comment, which the paragraphs after this step take.
 <!-- /rich-picker -->
 <!-- copilot
   The call is one form with one property per question, each `"type": "string"` — the question tool refuses a
@@ -160,6 +165,7 @@ question for the mockups.
   question's are `mockups` and "Mockups". The recommended option's label ends with "(Recommended)".
   One or two areas and the mockup question are one call. Three areas and the mockup question are
   four questions, so two calls: the three area questions first, then the mockup question alone.
+  Without the mockup question, up to three areas are one call.
   When an answer in the first call asks for another drawing (other options, a clickable option or a
   comment), draw it and ask the set again before the mockup question.
   An area with sketches lists two options, the recommended one first, and "Show me other options"
@@ -169,8 +175,8 @@ question for the mockups.
   each area with sketches ends with the two lines, after its own text: "Any option can be made
   clickable: name it with the word clickable." and "Words that name a screen go to the next drawing
   as a comment on it." The person types an option's name or such words in the note of None of the
-  above, which the host adds itself; the note is the decision for that area, unless it is a
-  clickable request or a comment, which the paragraphs after this step take.
+  above, which the host adds itself; the note is the decision for that area, unless it asks for
+  mockups, or is a clickable request or a comment, which the paragraphs after this step take.
 -->
 <!-- agy
   The call is one form with one property per question, each `"type": "string"` — the question tool refuses a
