@@ -73,7 +73,7 @@ function inOrder(html, texts) {
 test('the page shows the card and tiles, the ledger, the chosen direction, one record per area, then trade-offs and risks, with the line gaining its clause', () => {
   const html = draw();
   const page = body(html);
-  assert.ok(html.includes('18:41 UTC</time> · answers as the run records them</div>'));
+  assert.ok(html.includes('data-lead=" · "></time> · answers as the run records them</div>'));
   inOrder(page, [
     '<div class="over">Design decisions</div>',
     '<section class="card flat fs-sum">',

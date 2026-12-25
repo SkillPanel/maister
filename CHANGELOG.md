@@ -29,6 +29,8 @@ in flight.
   story with a key and "(drafted)"; they now open with a short name in plain words. A decision is stated
   without the account that made it, and an offered answer says what people see, not an error code.
 - **A wide table or drawing on a page shows that it scrolls.** A shadow stands at the side that has more.
+- **A page no longer prints UTC beside local times.** A document's page showed UTC wherever its script did
+  not run. The time now appears only as the reader's own; without scripts the line leaves it out.
 - **The answers you are offered carry their details.** A choice could offer "a set limit" and then
   come back to ask which one. Steps are now told to write the details into each answer, "until 21:30,
   then hold it until 9:00", and to offer the two to four likeliest when there are many combinations.

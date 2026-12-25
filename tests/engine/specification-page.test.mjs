@@ -80,7 +80,7 @@ test('a requirement row names the stories it serves and the sections that settle
 
 test('the line under the title gains the record clause, and "after its audit" once the audit phase has completed; the audit mark follows it', () => {
   const before = draw('spec.md');
-  assert.ok(before.includes('2 Dec, 19:31 UTC</time> · marks and counts from the run&#39;s record</div>'));
+  assert.ok(before.includes('data-lead=" · "></time> · marks and counts from the run&#39;s record</div>'));
   assert.doesNotMatch(before, /changed by the audit/, 'no audit marks before the audit has completed');
   const early = draw('spec.md', 'spec.md', { ...RUN, audit: { completed: false, requirements: ['2'] } });
   assert.doesNotMatch(early, /changed by the audit/, 'a fix named before the phase completed shows no mark');

@@ -63,7 +63,7 @@ test('the page holds its parts in order: over-label, title, the phase line, the 
   const order = [
     at('<div class="over">Product brief</div>'),
     at('>Product brief: the sample viewer, manifest first</h1>'),
-    at('Written by the phase Product brief · <time datetime="2026-12-02T19:02:41Z">2 Dec, 19:02 UTC</time>'),
+    at('<div class="t-meta" title="2026-12-02T19:02:41Z">Written by the phase Product brief<time datetime="2026-12-02T19:02:41Z" data-lead=" · "></time></div>'),
     at('<h2 class="over" id="tldr">TL;DR</h2>'),
     at('id="key-decisions">Key Decisions</h2>'),
     at('id="open-questions--risks">Open Questions / Risks</h2>'),
@@ -172,7 +172,7 @@ test('the family script marks the section being read and leaves third-level head
     getAttribute: name => row.attrs[name] ?? null,
     classList: { toggle: (name, on) => (on ? row.classes.add(name) : row.classes.delete(name)), add: name => row.classes.add(name) },
   });
-  const time = { getAttribute: () => '2026-12-02T19:02:41Z', textContent: '2 Dec, 19:02 UTC' };
+  const time = { getAttribute: () => '2026-12-02T19:02:41Z', textContent: '' };
   const bodyClasses = new Set();
   const document = {
     createElement: fakeElement,
@@ -186,7 +186,7 @@ test('the family script marks the section being read and leaves third-level head
   assert.deepEqual(rows.map(row => row.classes.has('cur')), [false, true, false], 'the section being read is marked');
   assert.deepEqual(subs.map(sub => sub.hidden), [false, true], 'only its own third-level headings show');
   assert.ok(bodyClasses.has('dark'), 'the system set to dark turns the page dark');
-  assert.match(time.textContent, /^\d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2}$/, 'the time is rewritten without the zone');
+  assert.match(time.textContent, /^\d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2}$/, 'the empty time is filled, without a zone');
 });
 
 test('on the plan\'s page the family script hides the "Progress as recorded" line, reads the run\'s data every five seconds by a script element, and reloads only when the progress moved', () => {
