@@ -41,7 +41,7 @@ something" whose only effect is a second question asking what kind of thing to a
 
 **Every answer offered is complete.** Picked as written, it can be carried out with no second
 question: the limit, the time or the case it depends on stands in it ("until 21:30, then hold it
-until the morning", never "a set limit"). An option that needs a detail is split into complete
+until 9:00", never "a set limit"). An option that needs a detail is split into complete
 ones, the two to four likeliest. "More details", "Investigate first" and "Choose individually" are
 ways to answer, not answers. This holds in session, in a question set and for a decision area.
 

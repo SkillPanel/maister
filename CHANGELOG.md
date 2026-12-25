@@ -16,6 +16,8 @@ in flight.
   could put your name and the time of your answers on a question of its own. That is now recorded as
   the run's own, with a warning, and an open choice it claimed to settle is asked at the next
   checkpoint.
+- **The example for a complete answer names an hour.** The rule for the answers you are offered showed
+  one that left the time open, "until the morning". It now says "until 9:00".
 - **The answers you are offered carry their details.** A choice could offer "a set limit" and then
   come back to ask which one. Steps are now told to write the details into each answer, "until 21:30,
   then hold it until 9:00", and to offer the two to four likeliest when there are many combinations.

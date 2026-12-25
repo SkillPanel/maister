@@ -121,7 +121,7 @@ test('whoever explains a choice says where the document leans and recommends not
 
 test('every answer offered is complete: the choice rule, the question rule and the summary contract each say so', () => {
   const picked = /Picked as written, it can be carried out with no second question/;
-  const example = '"until 21:30, then hold it until the morning", never "a set limit"';
+  const example = '"until 21:30, then hold it until 9:00", never "a set limit"';
   for (const at of ['references/node-summaries.md § Open product choices', 'references/in-node-questions.md § How a question is asked']) {
     const text = folded(printed([at]));
     assert.match(text, picked, at);
