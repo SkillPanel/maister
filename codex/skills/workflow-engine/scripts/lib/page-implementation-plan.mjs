@@ -30,7 +30,7 @@
 import path from 'node:path';
 import { escapeHtml } from '../../../mockup-studio/scripts/lib/render.mjs';
 import { blocksHtml, inlineHtml } from './markdown.mjs';
-import { plainText, utcText } from './page.mjs';
+import { plainText, timeElement } from './page.mjs';
 import { PLAN_WORDS, readPlanGroups } from './page-shape.mjs';
 import { REVERT_HEADING, deriveProgress, stampOf } from './dashboard.mjs';
 import { groupAlternation, groupKey } from './group-id.mjs';
@@ -67,13 +67,13 @@ function joined(items) {
 
 const counted = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-/** A stamp as a time element when it is a zoned ISO time, else as written. */
-function timeHtml(stamp) {
+/** A stamp after its `lead` as a time element when it is a zoned ISO time (`timeElement`), else both as written. */
+function timeHtml(stamp, lead) {
   if (typeof stamp !== 'string' || stamp === '') return '';
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/.test(stamp)) {
-    return `<time datetime="${attr(stamp)}">${escapeHtml(utcText(stamp))}</time>`;
+    return timeElement(stamp, lead);
   }
-  return escapeHtml(stamp);
+  return escapeHtml(`${lead}${stamp}`);
 }
 
 /** The time between two stamps as "2 h 30 min", or null when either is not a time. */
@@ -219,11 +219,10 @@ function compose({ blocks, markdown = '', summary, others, preamble = [], option
       const second = [
         `${done} of ${counted(plan.groups.length, 'group', 'groups')} done`,
         `${stepsDone} of ${counted(steps, 'step', 'steps')}`,
-        lastStarted ? `since ${timeHtml(lastStarted.started)}` : null,
-      ].filter(Boolean);
+      ];
       const width = n => `${Math.round((n / plan.groups.length) * 1000) / 10}%`;
       const meter = `<div class="meter"><i class="ok" style="width:${width(done)}"></i><i class="run" style="width:${width(running.length)}"></i></div>`;
-      return `<div class="band pl-lead">\n<div class="over">Now</div>\n<div class="t-sect">${escapeHtml(capital(first.join(' · ')) || 'Work going')}</div>\n${meter}\n<div class="t-meta">${second.join(' · ')}</div>${asOf}\n</div>`;
+      return `<div class="band pl-lead">\n<div class="over">Now</div>\n<div class="t-sect">${escapeHtml(capital(first.join(' · ')) || 'Work going')}</div>\n${meter}\n<div class="t-meta">${second.join(' · ')}${lastStarted ? timeHtml(lastStarted.started, ' · since ') : ''}</div>${asOf}\n</div>`;
     }
     const sentBack = new Set(reverts.map(entry => entry.key)).size;
     const stamps = plan.groups.map(atOf).filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b));
@@ -282,7 +281,7 @@ function compose({ blocks, markdown = '', summary, others, preamble = [], option
       if (open(group)) return card;
       const state = STATES[stateOf(group)];
       const at = atOf(group);
-      const end = [`${state.word}${at ? ` ${timeHtml(at)}` : ''}`, counted(group.steps.length, 'step', 'steps'), group.facts.tier].filter(Boolean).join(' · ');
+      const end = [`${state.word}${at ? timeHtml(at, ' ') : ''}`, counted(group.steps.length, 'step', 'steps'), group.facts.tier].filter(Boolean).join(' · ');
       return `<details class="tg-fold"><summary class="fold tg-closed"><span class="caret">▸</span><span class="dot ${state.dot}"></span><span class="tg-w"><b>${escapeHtml(group.id)}</b> ${inlineHtml(group.title, noLinks)}</span><span class="end">${end}</span></summary>\n${card}\n</details>`;
     });
     parts.push(`<div class="tg-list">\n${list.join('\n')}\n</div>`);
@@ -296,7 +295,7 @@ function compose({ blocks, markdown = '', summary, others, preamble = [], option
     const at = atOf(group);
     const inWaves = waves.filter(wave => wave.groups.some(id => keyOf(id) === keyOf(group.id)));
     const wave = inWaves.length ? inWaves[inWaves.length - 1].wave : null;
-    const stamp = at ? ` ${stateKey === 'running' ? 'since ' : ''}${timeHtml(at)}` : '';
+    const stamp = at ? timeHtml(at, stateKey === 'running' ? ' since ' : ' ') : '';
     const skipped = group.steps.filter(step => step.task === 'struck').length;
     const strip = `<div class="tg-strip"><span class="over">Group ${escapeHtml(group.id)}${wave === null ? '' : ` · wave ${wave}`} · ${state.word}${stamp}</span>${skipped ? `<span class="pill">${counted(skipped, 'step', 'steps')} skipped</span>` : ''}</div>`;
 
@@ -317,7 +316,7 @@ function compose({ blocks, markdown = '', summary, others, preamble = [], option
 
     const lastRevert = [...reverts].reverse().find(entry => entry.key === keyOf(group.id));
     const why = stateKey === 'reverted' && lastRevert
-      ? `<div class="tg-why t-body"><b>Sent back at ${timeHtml(lastRevert.at)}.</b> The work log records: ${escapeHtml(lastRevert.reason)}</div>`
+      ? `<div class="tg-why t-body"><b>Sent back${timeHtml(lastRevert.at, ' at ')}.</b> The work log records: ${escapeHtml(lastRevert.reason)}</div>`
       : '';
 
     const stepItems = group.steps.map(step => {

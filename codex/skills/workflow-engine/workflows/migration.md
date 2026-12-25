@@ -41,8 +41,9 @@ today, and the seams that hold it to the rest of the codebase. A description
 naming only the target sends the explorers to code that does not exist yet.
 
 After the skill returns, write the current system's description and its
-technologies into `migration_context.current_system`, then run the
-clarification round below.
+technologies into `migration_context.current_system`, the step still running.
+The write names each choice the analysis marks and the words to ask it in. Then
+run the clarification round below.
 
 **Asks.** One page of at most four tabs, one for each thing about the target
 system or the constraints that the analysis could not settle, each stating what

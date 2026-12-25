@@ -205,6 +205,11 @@ function answeringChanges(doc, node) {
   return [...changesAskedOf(doc, node).filter(change => change.gate !== undefined), ...setChangesAt(doc, node)].filter(mayAnswer);
 }
 
+/** Whether a change `node` works on, whose note may hold an answer, came in at the time `at`. */
+export function isChangeTime(doc, node, at) {
+  return answeringChanges(doc, node).some(change => change.revise?.at === at);
+}
+
 /** The choice `item` answers, as `{byId, name}`: `byId` the id that names it, when one does, and `name` the one the run records it under, undefined for no choice it knows. */
 function choiceOf(known, item) {
   const byId = [item.question_id ?? item.choice].find(id => typeof id === 'string' && known.has(id));

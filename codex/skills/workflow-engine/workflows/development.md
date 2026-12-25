@@ -134,8 +134,10 @@ design.
 
 ## `codebase-analysis`
 
-**Does.** After the skill returns, write the analysis summary, the key files
-and the primary language into state.
+**Does.** After the skill returns, and before you ask anything, write the
+analysis summary, the key files and the primary language into state, the step
+still running. The write names each choice the report marks and the words to ask
+it in.
 
 **Asks.** The clarifications, as **one page of at most four tabs**, only what
 the analysis could not settle, each tab's options two or three answers drawn
@@ -171,7 +173,8 @@ assessment as returned, never adjusted by your own sense of the change's size.
 characteristics — a reproducible defect, whether existing code is modified,
 whether new entities are created, whether data operations are involved, and
 whether the task is UI-heavy — under `task_context.task_characteristics`, and
-the risk level to `task_context.risk_level`.
+the risk level to `task_context.risk_level`. The write names each choice the
+analysis marks and the words to ask it in.
 
 > **SELF-CHECK**: re-read the state file and confirm the five characteristics
 > match what the analyzer returned. A run that recorded four of five continues

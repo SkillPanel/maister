@@ -205,10 +205,15 @@ question; after that, its gap becomes a question or an assumption.
 **Does.** Write `analysis/problem-statement.md` from the scope, the explore briefs
 and the answers: the problem, the users and what exists; the constraints, from the
 standards read and the decisions taken; the success criteria; the user stories,
-each journey-level, id `user-story-<topic>`, marked drafted (engine
+each journey-level (engine
 `references/in-node-questions.md` § *Stories and pages*, its *One topic is one drafted
 story* rule); and what is
-out of scope. When the `work_context` folder exists, read it as well, images and
+out of scope. A person reads this document at the next checkpoint, so each story opens
+with a short name of its own in bold and plain words, as in "**Share with a guest.** As a
+member, I …", and one line above the stories says they are drafts until confirmed there: no
+id and no mark on a story. Its id, for the documents that need one, is `user-story-` and
+that name as a slug. A decision is stated as what was decided, never with the account or the
+name of who answered. When the `work_context` folder exists, read it as well, images and
 PDFs opened with the session's own file tool: it is background, never a
 specification, and nothing in it is changed.
 
@@ -234,7 +239,7 @@ summary carries no `recommends`: the checkpoint has one way on. When the scope
 recommends quick-design, the risk
 `{risk: "<the bounded question>: one bounded question", tag: stop}` makes the gate
 recommend `use-quick-design`. The drafted stories go in `stories`, one string a story
-on one line, which the checkpoint lists under "Stories to confirm"; never in `summary`,
+on one line, opening with its name as in the statement and carrying no id, which the checkpoint lists under "Stories to confirm"; never in `summary`,
 where they would be said twice, and never in `risks`: a story is confirmed or
 corrected through `revise-problem`, not a risk. `risks` holds the stop and what
 could actually go wrong. The artifacts are the problem statement (`role: primary`)
@@ -634,8 +639,8 @@ numbered second-level section per screen or step, as `1. <title>`, opening with 
 paragraph labelled **Serves** in bold that lists story ids separated by commas, or
 `all`; and a second-level `Out of scope` holding a list.
 
-The user stories from `analysis/problem-statement.md` open it, each by its id and
-whole. A story the direction changes is restated as changed, and is an `open` risk.
+The user stories from `analysis/problem-statement.md` open it, each whole and under its
+id: `user-story-` and the story's name there as a slug. A story the direction changes is restated as changed, and is an `open` risk.
 
 Once it is written, run `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs draw-pages --file=<task path>/analysis/feature-spec.md`. It prints one `shape-departure:` line for each place the document departs from that form, whether or not the run draws a page for it, and never changes the document. Correct what the lines name, once, and run it again; a line that remains is a warning in `summary`. A `no-page:` line is not a failure.
 
@@ -724,7 +729,7 @@ is the usual case for "Change the screens and brief".
    pointing at them rather than repeating them. It opens on a first-level title naming
    the design (`# <what is designed>: product brief`), the summary block after it:
    - **Core**, always: the problem, the users, the constraints, the success and
-     acceptance criteria, condensed; and the user stories, each by its id and whole —
+     acceptance criteria, condensed; and the user stories, each under its name and whole —
      never condensed;
    - **Persona cards**;
    - **What the run ended with**, in one plain sentence: a feature specification

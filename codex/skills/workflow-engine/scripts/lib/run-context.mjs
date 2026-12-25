@@ -59,6 +59,7 @@ import { isMarkdown, owedCompanions } from './companions.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { changesCodeOf, pluginRoot } from './graph.mjs';
 import { HELD_APPROVAL } from './question-triage.mjs';
+import { attemptNumber, decisionOf, isChangeRecord, isEarlierAnswer, oneLine } from './items.mjs';
 // The host this tree is built for; the Copilot build switches the constant.
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { shellPath, slashPath } from '../../../../lib/shell-path.mjs';
@@ -161,7 +162,7 @@ function helpersAreOwn(doc, runDir, sources, declared, node) {
 
 const CONTRACT = 'summary contract: open every markdown artifact you write with ## TL;DR (at most 5 lines; The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out.), '
   + '## Key Decisions (- what you settled — what settles it; a recommendation goes in the TL;DR, never here) and ## Open Questions / Risks (- what could go wrong and for whom in one plain sentence, then the technical detail → what would change, or the later step of this run that settles it), omitting an empty section; '
-  + 'a product choice you could not settle, one that changes what people get or who may do something, is written "- Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>", every way with what it changes and complete as picked, its details in it ("until 21:30, then hold it until the morning", never "a set limit"), the two to four likeliest; '
+  + 'a product choice you could not settle, one that changes what people get or who may do something, is written "- Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>", every way with what it changes and complete as picked, its details in it ("until 21:30, then hold it until 9:00", never "a set limit"), the two to four likeliest; '
   + 'a choice the step also asks as a question is marked in that question\'s exact words, one already answered not at all; '
   + 'a risk that an earlier phase or a document you were given lists, and that is still open, is copied word for word with its change, reworded only when its meaning changed; a risk never names a role as the one who decides; '
   + `the full contract is § 7 of ${PATTERNS}`;
@@ -239,10 +240,27 @@ export function runContext({ state, node }) {
     ...(isDirectory(pack) && code ? [groundingPackLine(pack)] : []),
     ...(code ? [REWRITTEN_FILES] : []),
     scratchLine(state, helpersAreOwn(doc, runDir, sources, declared, node)),
-    ...(declared === null || writesMarkdown(declared) ? [CONTRACT] : []),
+    ...(declared === null || writesMarkdown(declared) ? [CONTRACT, ...answeredLines(doc, node, entry)] : []),
     ...companions,
   ];
   return { ok: true, text: `${text.join('\n')}\n`, errors: [], warnings };
+}
+
+/**
+ * One `answered:` line for each answer a person has given inside the step in
+ * its current attempt, for the document written after it: a question already
+ * answered is no open choice, and its words are the ones the person read.
+ */
+function answeredLines(doc, node, entry) {
+  const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
+  const held = Object.hasOwn(summaries, node) && Array.isArray(summaries[node]?.decisions) ? summaries[node].decisions : [];
+  const attempt = attemptNumber(entry) ?? 1;
+  return held.flatMap(item => {
+    const read = decisionOf(item);
+    const question = oneLine(read?.question);
+    if (read?.by !== 'operator' || question === '' || isChangeRecord(item) || isEarlierAnswer(item, held) || (attemptNumber(item) ?? 1) !== attempt) return [];
+    return [`answered: "${question}" → "${oneLine(item.answer) || oneLine(read.decision)}" — say it under Key Decisions in these words, never as a "Your choice:" line`];
+  });
 }
 
 /**

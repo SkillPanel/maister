@@ -27,7 +27,7 @@ import { agyQuestion, codexQuestion, flowLine, markedLabel, opencodeQuestion, un
 import {
   CHECKPOINT_KIND, CHECKPOINT_VERSION, QUESTION_ADDRESSEES, QUESTION_ANSWER_REWORK, QUESTION_SUBJECT, QUESTION_SUBJECT_KINDS, SUBJECT_ABOUT_CHARS, SUBJECT_ABOUT_WORDS, canonicalKeys,
 } from './interface-shapes.mjs';
-import { distinctHeaders, fittedHeader } from './display.mjs';
+import { HEADER_MAX, distinctHeaders, fittedHeader, humanize } from './display.mjs';
 import { citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { attemptNumber, decisionOf, isHostAnswer, oneLine, provenanceOf } from './items.mjs';
 import { FAMILY_NAME } from './policy.mjs';
@@ -168,7 +168,7 @@ export function subjectOf(value) {
 /**
  * Check a question set as a node wrote it, and fill what it left out. Returns
  * `{ok: true, set}` with every question normalised — `multi_select` false and
- * `allow_other` true unless said, `header` from the id, `default` the
+ * `allow_other` true unless said, `header` within a chip (`headersOf`), `default` the
  * recommended option (or options) — or `{ok: false, errors}`, each error naming
  * the question and the field, and `code` the refusal it has a code of its own
  * for (`QUESTION_SET_REFUSALS`) when one of them is such a fault. A key sent
@@ -191,7 +191,6 @@ export function checkSet(input) {
     return { ok: false, errors };
   }
   const ids = new Set();
-  const headerSources = [];
   let triageRefused = false;
   const questions = input.questions.map((sent, index) => {
     const where = isMap(sent) && isText(sent.id) ? `question "${sent.id}"` : `questions[${index}]`;
@@ -264,12 +263,9 @@ export function checkSet(input) {
     } else if (recommended.length) {
       fallback = multi ? recommended : recommended[0];
     }
-    // A header longer than a chip comes out as its leading whole words, never cut in a word.
-    headerSources[index] = isText(question.header) ? question.header : sentenceOf(String(question.id ?? ''));
-    const header = clipHeader(headerSources[index], `Question ${index + 1}`);
     return {
       id: question.id,
-      header,
+      header: question.header,
       question: question.question,
       ...(isText(question.why) ? { why: question.why } : {}),
       multi_select: multi,
@@ -289,8 +285,7 @@ export function checkSet(input) {
     };
   });
   if (errors.length) return triageRefused ? { ok: false, errors, code: QUESTION_SET_REFUSALS.triage } : { ok: false, errors };
-  // No two questions of one set read alike on their chips.
-  distinctHeaders(headerSources, index => `Question ${index + 1}`).forEach((header, index) => { questions[index].header = header; });
+  headersOf(questions).forEach((header, index) => { questions[index].header = header; });
   return { ok: true, set: { ask: input.ask ?? null, headline: input.headline ?? null, questions } };
 }
 
@@ -438,10 +433,35 @@ export function addressed(questions, { routes }) {
   return { questions: kept, warnings };
 }
 
-/** An id as a header in plain sentence case: `tag-case` reads "Tag case". */
-function sentenceOf(id) {
-  const words = id.replace(/[-_]+/g, ' ').trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
+/**
+ * The headers of a set's questions, no two alike (`distinctHeaders`). A cut
+ * name may lose its meaning ("Held, no" of "Held, no claim yet"), and nothing
+ * here can tell when it did, so a name that fits whole comes before any cut
+ * one: the header as sent when it fits, else the id's own words when they do,
+ * else the header's leading whole words, else the id's, else "Question N".
+ */
+function headersOf(questions) {
+  const names = idNames(questions.map(question => question.id));
+  const fits = text => text !== '' && [...text].length <= HEADER_MAX;
+  const sources = questions.map(({ header }, index) => {
+    const sent = isText(header) ? header.replace(/\s+/g, ' ').trim() : '';
+    if (fits(sent)) return sent;
+    if (fits(names[index])) return names[index];
+    return fittedHeader(sent, '') === '' ? names[index] : sent;
+  });
+  return distinctHeaders(sources, index => `Question ${index + 1}`);
+}
+
+/**
+ * Each id as words, without the words every id of the set opens with: of
+ * `quiet-hours-start` and `quiet-hours-end`, "Start" and "End". An id those
+ * words are the whole of keeps them, and so does the only id of a set.
+ */
+function idNames(ids) {
+  const words = ids.map(id => id.split('-').filter(Boolean));
+  let shared = 0;
+  while (words.length > 1 && words.every(each => each.length > shared && each[shared] === words[0][shared])) shared += 1;
+  return words.map(each => humanize((each.length > shared ? each.slice(shared) : each).join('-')));
 }
 
 /**
@@ -458,19 +478,19 @@ const QUESTION_HEADER = 'Question';
 /**
  * The checkpoint a question set is carried in: the same envelope a gate's has —
  * version, kind, node, header, ask, headline, progress, run — with the
- * questions in place of a gate's options. `title` names the asking node; the
- * ask and the headline are generated from it where the node gave none.
+ * questions in place of a gate's options. `title` names the asking node, for
+ * the ask where the node gave none. The headline never holds it: a title may
+ * be a command or a name, and no sentence around it reads right for both.
  */
 export function questionCheckpoint({ set, node, title, header, progress, run, asked = {} }) {
   const count = set.questions.length;
-  const lowered = title.charAt(0).toLowerCase() + title.slice(1);
   return {
     version: CHECKPOINT_VERSION,
     kind: CHECKPOINT_KIND.question,
     node,
     header,
     ask: set.ask ?? `${title}: ${count} ${count === 1 ? 'question' : 'questions'} to answer`,
-    headline: set.headline ?? `Answer ${count === 1 ? 'it' : `all ${count}`} to continue ${lowered}.`,
+    headline: set.headline ?? `This step goes on once ${count === 1 ? 'the question is' : `all ${count} questions are`} answered.`,
     progress,
     // `person_act`, a proposed `family` and a reader's `reader` have done their
     // work once the set is checked and classed: the checkpoint a reader renders
@@ -495,12 +515,14 @@ export function questionCheckpoint({ set, node, title, header, progress, run, as
  * recommendation — and the recommended option's title reads `(Recommended)`.
  * A single choice is a string whose choices are the options, each its id as
  * the value and its label as the title; a multi-select is an array of them;
- * the default is the set's default. Built here so the session passes it as it
+ * only the questions `filled` names open with their default filled in, and the
+ * others open empty, so that one key press never accepts a product decision
+ * (`filledIds`). Built here so the session passes it as it
  * stands: a form composed by hand dropped the labels and the descriptions and
  * left the user choosing between bare ids. Plain text throughout, because the
  * tool shows markdown as typed.
  */
-export function setForm(checkpoint) {
+export function setForm(checkpoint, filled = new Set()) {
   const properties = {};
   for (const question of checkpoint.questions) {
     const choices = question.options.map(option => ({
@@ -513,7 +535,7 @@ export function setForm(checkpoint) {
     for (const option of question.options.filter(each => each.description)) lines.push(unmarked(`${option.label}: ${option.description}`));
     const recommended = question.options.filter(option => option.recommended).map(option => option.label);
     if (recommended.length) lines.push(unmarked(`Recommended: ${recommended.join(LABEL_JOIN)}.`));
-    const fallback = question.default === undefined ? {} : { default: question.default };
+    const fallback = question.default === undefined || !filled.has(question.id) ? {} : { default: question.default };
     properties[question.id] = question.multi_select
       ? { type: 'array', title: question.header, description: lines.join('\n'), items: { anyOf: choices }, ...fallback }
       : { type: 'string', title: question.header, description: lines.join('\n'), oneOf: choices, ...fallback };

@@ -146,13 +146,15 @@ const NOT_DECLARED = `${WARNING.missing}:not-declared`;
  * The question tool's call for an area, for `area-brief --ask`: the verb loads
  * this module alone. It carries the choice and nothing else: what to check is
  * asked after it, only when "Investigate first" is chosen (`checkOf`), since a
- * second field is one every other answer has to pass over empty.
+ * second field is one every other answer has to pass over empty. An area is a
+ * choice about the product, so its form opens with no answer filled in, unless
+ * the area is marked for the technical person (`technical`).
  */
 export function formOf(picker) {
   if (SHIPPED_HOST === 'codex') return codexAreaForm(picker).call;
   if (SHIPPED_HOST === 'agy') return agyAreaForm(picker).call;
   if (SHIPPED_HOST === 'opencode') return opencodeAreaForm(picker).call;
-  return pickerForm(picker);
+  return pickerForm(picker, { filled: picker.technical === true });
 }
 
 /** What to check, asked as typed text once "Investigate first" is chosen; null when the area does not offer it. */
@@ -238,7 +240,7 @@ export function opencodeAreaForm(picker) {
  * `picker`, `write-up`, `set` or `check` (no area: the file's usability); `areas` the `--area` ids (exactly one for the
  * first two forms, which the entry point checks); `picker` the profile.
  */
-export function areaBrief({ state, node, areas: ids = [], form, picker = 'rich', patchFile = null, details = false }) {
+export function areaBrief({ state, node, areas: ids = [], form, picker = 'rich', patchFile = null, details = false, asked: calling = false }) {
   let doc;
   try {
     doc = parse(fs.readFileSync(state, 'utf8'));
@@ -313,7 +315,8 @@ export function areaBrief({ state, node, areas: ids = [], form, picker = 'rich',
     const asked = areaDetailsPicker(area, all, first, added, brief.shown, chosen);
     return { ...first, ...asked, ...(asked.dropped.length ? { brief: brief.shown, brief_file: brief.file } : {}), warnings };
   }
-  if (form === 'picker') return { ...areaPicker(area, all, picker, added, chosen), warnings };
+  // `technical` is for the call alone (`formOf`): the printed picker never carries it.
+  if (form === 'picker') return { ...areaPicker(area, all, picker, added, chosen), ...(calling && area.addressee === 'technical' ? { technical: true } : {}), warnings };
   return { ok: true, text: areaDetails(area, all, added, chosen), errors: [], warnings };
 }
 

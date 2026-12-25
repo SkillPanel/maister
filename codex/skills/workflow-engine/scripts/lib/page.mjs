@@ -62,7 +62,6 @@ function isSummaryHeading(block) {
   return SUMMARY_HEADINGS.some(heading => sameHeading(block.text, heading));
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 let assets = null;
 
@@ -94,12 +93,16 @@ export function pageNameOf(file, blocks = []) {
   return base;
 }
 
-/** A stamp as static UTC text, "D Mon, HH:MM UTC", or null when it is not a time. */
-export function utcText(stamp) {
-  const at = new Date(String(stamp ?? ''));
-  if (stamp === null || stamp === undefined || Number.isNaN(at.getTime())) return null;
-  const two = n => String(n).padStart(2, '0');
-  return `${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]}, ${two(at.getUTCHours())}:${two(at.getUTCMinutes())} UTC`;
+/**
+ * A stamp as a `<time>` with no text, after `lead`, the words that hold only
+ * beside a time (" · ", " since "). The reader's own local time goes in when
+ * the page opens (`localTimes` in `family.js`), and `family.css` shows the
+ * lead before it. The page never prints a time of its own: UTC reads wrong
+ * beside the local times of the pages around it, and a local one would make a
+ * redrawn page differ from machine to machine. With no script neither shows.
+ */
+export function timeElement(stamp, lead) {
+  return `<time datetime="${escapeHtml(stamp)}" data-lead="${escapeHtml(lead)}"></time>`;
 }
 
 /**
@@ -234,12 +237,17 @@ function bodyFacts(name, run, more = []) {
   return facts.map(([key, value]) => ` ${key}="${escapeHtml(value)}"`).join('');
 }
 
-/** "Written by the phase <title> · <time>", the time only once the phase completed; absent with no run. A template's `clause` ends it. */
+/**
+ * "Written by the phase <title> · <time>", the time only once the phase
+ * completed and its stamp whole in the line's title; absent with no run. A
+ * template's `clause` ends it.
+ */
 function writtenLine(run, clause = '') {
   if (!run || !run.phase || !run.phase.title) return null;
-  const when = utcText(run.phase.completed);
-  const time = when === null ? '' : ` · <time datetime="${escapeHtml(String(run.phase.completed))}">${escapeHtml(when)}</time>`;
-  return `<div class="t-meta">Written by the phase ${escapeHtml(run.phase.title)}${time}${clause === '' ? '' : ` · ${escapeHtml(clause)}`}</div>`;
+  const stamp = String(run.phase.completed ?? '');
+  const timed = stamp !== '' && !Number.isNaN(Date.parse(stamp));
+  const time = timed ? timeElement(stamp, ' · ') : '';
+  return `<div class="t-meta"${timed ? ` title="${escapeHtml(stamp)}"` : ''}>Written by the phase ${escapeHtml(run.phase.title)}${time}${clause === '' ? '' : ` · ${escapeHtml(clause)}`}</div>`;
 }
 
 /** The blocks before the first section, and each section: a first- or second-level heading and what follows it. */

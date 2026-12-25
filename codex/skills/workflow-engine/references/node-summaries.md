@@ -146,7 +146,7 @@ ordinary open risk, with a note saying why. A choice a later step settles is no 
 after the arrow which step, and is a `later` risk.
 
 **Every way is complete.** Picked as written, it can be carried out with no second question, its
-details in it: "until 21:30, then hold it until the morning", never "a set limit". A way that needs a
+details in it: "until 21:30, then hold it until 9:00", never "a set limit". A way that needs a
 detail is split into complete ones. When the details give more than four, write the two to four
 likeliest: the person can always answer in their own words. What such an answer leaves open:
 `references/in-node-questions.md` § *How a question is asked*.

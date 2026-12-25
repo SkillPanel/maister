@@ -437,7 +437,7 @@ function heldLine(item) {
 /**
  * What the closed steps drafted for the person to confirm, in their order.
  */
-function storiesOf(checkpoint) {
+export function storiesOf(checkpoint) {
   return (checkpoint.closed ?? []).flatMap(each => each.stories ?? []);
 }
 
@@ -1132,18 +1132,18 @@ export function detailBlocks(checkpoint) {
   const risks = checkpoint.risks ?? {};
   // An open item that names the option settling it says so by the option's label.
   const settledBy = risk => (checkpoint.options ?? []).find(option => option.id === risk.option)?.label ?? null;
-  const riskLine = risk => `- ${risk.ways ? riskText(risk) : risk.risk}${risk.change ? ` → ${risk.change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}${risk.went_past ? ' (you already went past this one)' : ''}`;
+  const riskLine = (risk, text = risk.risk) => `- ${risk.ways ? riskText(risk) : text}${risk.change ? ` → ${risk.change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}${risk.went_past ? ' (you already went past this one)' : ''}`;
   // What is new comes first, then what the person already went past.
   const all = openRisks(checkpoint);
   const open = [...all.filter(risk => !risk.went_past), ...all.filter(risk => risk.went_past)];
-  if (open.length) push('open', ['**Open**', ...open.map(riskLine)].join('\n'));
+  if (open.length) push('open', ['**Open**', ...open.map(risk => riskLine(risk, capitalized(risk.risk)))].join('\n'));
   // Nothing to answer here: each names the step of this run that settles it.
   if (risks.later?.length) {
     push('later', [`**${LATER_HEADING}**`, ...risks.later.map(risk => `- ${risk.step_title ?? risk.step}: ${riskLine(risk).slice(2)}`)].join('\n'));
   }
-  if (risks.tradeoff?.length) push('tradeoff', ['**Trade-offs accepted**', ...risks.tradeoff.map(riskLine)].join('\n'));
-  if (risks.followup?.length) push('followup', ['**Follow-ups**', ...risks.followup.map(riskLine)].join('\n'));
-  if (risks.resolved?.length) push('settled', ['**Settled**', ...risks.resolved.map(riskLine)].join('\n'));
+  if (risks.tradeoff?.length) push('tradeoff', ['**Trade-offs accepted**', ...risks.tradeoff.map(risk => riskLine(risk))].join('\n'));
+  if (risks.followup?.length) push('followup', ['**Follow-ups**', ...risks.followup.map(risk => riskLine(risk))].join('\n'));
+  if (risks.resolved?.length) push('settled', ['**Settled**', ...risks.resolved.map(risk => riskLine(risk))].join('\n'));
   if (checkpoint.review?.length) {
     push('files', ['**Files**', ...checkpoint.review.map(each => `- ${each.path}${each.label ? ` — ${each.label}` : ''}${each.html ? ` (HTML: ${each.html})` : ''}`)].join('\n'));
   }
@@ -1373,7 +1373,7 @@ export function richPicker(checkpoint, { also = '' } = {}) {
     recommended: option.recommended,
     ...answerFields(option, 'rich'),
   }));
-  const shown = unmarkedAll(checkpoint);
+  const shown = shownOf(checkpoint);
   // With every slot taken the question asks for "details" typed, before the options left unlisted.
   const typed = options.length >= PICKER_SLOTS.rich;
   const closing = [shown.ask, typed ? DETAILS_TYPED : '', also].filter(Boolean).join(' ');
@@ -1468,7 +1468,7 @@ function sentencesFitted(sentences, max) {
  * anything is cut: a cut item never keeps half a pair of backticks.
  */
 export function plainPicker(checkpoint) {
-  const shown = unmarkedAll(checkpoint);
+  const shown = shownOf(checkpoint);
   const question = [...glance(shown, { companion: 'name', lines: Infinity, budget: Infinity }), shown.ask].join('\n');
   const options = ordered(shown).map(option => ({
     id: option.id,
@@ -1486,11 +1486,13 @@ export const FORM_PROPERTY = 'decision';
  * A labels-only picker as the asking tool's own arguments: the question whole
  * as the message, and a form of one property whose choices are the options in
  * order, each its id as the value and its label as the title, the recommended
- * one as the default. Built here so the session passes it as it stands: a form
+ * one as the default, unless `filled` is false: a form whose answer decides
+ * what the product does opens empty, so that one key press never accepts it.
+ * Built here so the session passes it as it stands: a form
  * composed by hand reworded the message, dropped options and added fields.
  */
-export function formOf({ question, header, options }) {
-  const recommended = options.find(option => option.recommended);
+export function formOf({ question, header, options }, { filled = true } = {}) {
+  const recommended = filled ? options.find(option => option.recommended) : undefined;
   const property = {
     type: 'string',
     title: header,
@@ -1581,7 +1583,7 @@ export function answerLines({ options, directions = null, choice = null, details
     return [
       ...lines,
       ...choice.named.map(option => `answer named ${JSON.stringify(option.title)}: ${meaning(option)}`),
-      ...(typed ? [`answer typed: the person's own words — a listed or named option is that option; "details" is More details; ${OWN_WORDS}`] : []),
+      ...(typed ? [`answer typed: the person's own words — a listed or named option is that option; "details" is More details; ${ownWords(choice)}`] : []),
     ];
   }
   // Typed for want of a place, "details" asks the same question again only through a call that says which.
@@ -1594,8 +1596,20 @@ export function answerLines({ options, directions = null, choice = null, details
 /** What an explanation of an open choice says of the ways, for every line that asks for one. */
 export const EXPLAINING = 'say which way the document leans to when it says so, and recommend none of your own';
 
-/** How words typed at an open choice's question answer it. */
-const OWN_WORDS = 'anything else answers the choice: record it with "words" in place of "way"';
+/**
+ * How words typed at an open choice's question answer it, and what becomes of
+ * a detail they leave out: the document's recommendation, since the run makes
+ * none here, else one more question, asked through the engine so that a host's
+ * report of who answered covers the pick.
+ */
+const OWN_WORDS = 'anything else answers the choice: record it with "words" in place of "way". '
+  + 'A detail those words leave out: use the one the document recommends, add it to "words" as "(<detail>, as the document recommends)", and say which you used in your reply and in the document. '
+  + 'When the document recommends none, record nothing yet: ask once more, now, by the "Ask me first" call, its explanation naming the missing detail and two to four complete answers, then record both answers together in "words"';
+
+/** The same, and while the checkpoint has another choice open, what is said of words that settle that one too. */
+const ownWords = choice => (choice.more
+  ? `${OWN_WORDS}; when the words also settle another open choice, first tell the person which question and what you take as its answer, then record it under that choice's own name`
+  : OWN_WORDS);
 
 /** An option that asks something before it is an answer: the call that prints that question. */
 function asksFirstLine(call) {
@@ -1731,7 +1745,7 @@ export function codexAnswerLines(picker, { gate, noteCall, details }) {
   }));
   const directions = picker.directions ?? null;
   const choice = picker.choice ?? null;
-  const typed = choice !== null ? `; ${OWN_WORDS}` : directions === null ? '' : `; any other note: ${typedReading(directions, gate)}`;
+  const typed = choice !== null ? `; ${ownWords(choice)}` : directions === null ? '' : `; any other note: ${typedReading(directions, gate)}`;
   return [
     ...answerLines({ options, directions, choice }, { gate, noteCall, typed: false }),
     `answer None of the above: its note is the person's own words — "details" is More details, never recorded: write out what ${details} prints, then ask this again; an option's name, listed or not, is that option, recorded as its line says; with no note nobody answered: ask again${typed}`,
@@ -1830,7 +1844,7 @@ export function agyAnswerLines(picker, { gate, noteCall, details }) {
   const more = picker.options.filter(option => option.details).map(option => `answer ${JSON.stringify(option.label)}: never recorded — write out what ${details} prints, then ask this again`);
   const directions = picker.directions ?? null;
   const choice = picker.choice ?? null;
-  const typed = choice !== null ? `; "details" is More details, never recorded: write out what ${details} prints, then ask this again; ${OWN_WORDS}`
+  const typed = choice !== null ? `; "details" is More details, never recorded: write out what ${details} prints, then ask this again; ${ownWords(choice)}`
     : directions === null ? '' : `; any other words: ${typedReading(directions, gate)}`;
   return [
     ...answerLines({ options, directions, choice }, { gate, noteCall, typed: false }),
@@ -1936,7 +1950,7 @@ export function opencodeAnswerLines(picker, { gate, noteCall, details }) {
   const more = picker.options.find(option => option.details);
   const directions = picker.directions ?? null;
   const choice = picker.choice ?? null;
-  const typed = choice !== null ? `; ${OWN_WORDS}` : directions === null ? '' : `; any other words: ${typedReading(directions, gate)}`;
+  const typed = choice !== null ? `; ${ownWords(choice)}` : directions === null ? '' : `; any other words: ${typedReading(directions, gate)}`;
   return [
     ...answerLines({ options, directions, choice }, { gate, noteCall, typed: false }),
     ...(more ? [`answer ${JSON.stringify(shown.get(more.id) ?? unrecommended(more.label))}: never recorded — write out what ${details} prints, then ask this again`] : []),
@@ -1990,6 +2004,26 @@ function unmarkedAll(value) {
   if (Array.isArray(value)) return value.map(unmarkedAll);
   if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, field]) => [key, unmarkedAll(field)]));
   return value;
+}
+
+/**
+ * The checkpoint as a picker draws it: `unmarkedAll`, its open points opening
+ * with a capital (`capitalized`), read before the backticks go, since they are
+ * what says that a first word is a name in code.
+ */
+function shownOf(checkpoint) {
+  const open = checkpoint.risks?.open;
+  const risks = open ? { ...checkpoint.risks, open: open.map(risk => (risk.ways ? risk : { ...risk, risk: capitalized(risk.risk) })) } : checkpoint.risks;
+  return unmarkedAll({ ...checkpoint, risks });
+}
+
+/** What no plain word holds: a digit, a path's or a name's punctuation, or a capital after its first letter. */
+const CODE_WORD = /[\d_/\\.$@()=<>#`]|^.+\p{Lu}/u;
+
+/** `text` opening with a capital letter, unless its first word is a name in code, a path or code. */
+function capitalized(text) {
+  const first = /^\S*/.exec(text)[0].replace(/[.,;:!?]+$/, '');
+  return CODE_WORD.test(first) ? text : text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** An option's title on a labels-only picker: its label and, after a dash, what it does. */
@@ -2083,7 +2117,7 @@ export function notRecommendedFor(reason) {
  */
 export function choicePicker(checkpoint, profile, { choices, codex = false, advised = null, withheld = null, explanation = null, passes = false, past, explained }) {
   const rich = profile === 'rich';
-  const shown = unmarkedAll(checkpoint);
+  const shown = shownOf(checkpoint);
   const [{ choice, question, ways }, ...others] = choices;
   const asked = unmarked(questionShown(question));
   const options = ordered(shown);
@@ -2156,7 +2190,7 @@ export function choicePicker(checkpoint, profile, { choices, codex = false, advi
     options: rows.slice(0, places),
     details: 'typed',
     closing,
-    choice: { name: choice, named },
+    choice: { name: choice, named, ...(others.length ? { more: true } : {}) },
     ...(shortened === null ? {} : { shortened }),
   };
 }
@@ -2249,7 +2283,7 @@ const CODEX_NAMED_CLOSE = ' — choose None of the above and name one in its not
 export function directionPicker(checkpoint, profile, texts) {
   const block = checkpoint.directions;
   const { roles } = block;
-  const shown = unmarkedAll(checkpoint);
+  const shown = shownOf(checkpoint);
   const rich = profile === 'rich';
   const byId = new Map(shown.options.map(option => [option.id, option]));
   const marking = byId.get(roles.mark) ?? null;
