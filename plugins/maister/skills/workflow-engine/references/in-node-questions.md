@@ -32,6 +32,16 @@ one an answer that can be folded in as it stands, beside the option that changes
 user's own words through Other folded in as typed. Never offer an option such as "add
 something" whose only effect is a second question asking what kind of thing to add.
 
+**Every answer offered is complete.** Picked as written, it can be carried out with no second
+question: the limit, the time or the case it depends on stands in it ("until 21:30, then hold it
+until the morning", never "a set limit"). An option that needs a detail is split into complete
+ones, the two to four likeliest. "More details", "Investigate first" and "Choose individually" are
+ways to answer, not answers. This holds in session, in a question set and for a decision area.
+
+**An answer in the person's own words may leave a detail open.** Take the recommended detail, or
+the safest when none is recommended, and say in the document that you took it and what it is. Ask
+again only when the detail changes what people get, and then with complete answers.
+
 **A recommended set is offered as one single choice, never as empty checkboxes**, since a
 multi-select cannot pre-tick anything. Offer the bundles instead, as one single-select — "Every
 suggested item (Recommended) / Only the first / Choose individually" — the
@@ -681,6 +691,10 @@ with `finding-brief`:
   "recommended": 0, "reason": "One guard closes the crash"}]}
 ```
 
+A finding that is a product choice has the choice's question as its `title`, and a report that marks it
+(`Your choice:`) uses that title word for word, so the answer settles both. The verb adds "how should
+it be settled?" to the title it asks, which counts as no other wording.
+
 `id` is kebab-case, unique, and short enough that `<node>-findings-<id>` keeps the question id rule
 (*When a question suspends*): at most 41 characters in all, so an id has at most 31 less the node id's
 length — 21 at `spec-audit`, 19 at `verification`, 15 at `issue-resolution` — and a longer one
@@ -994,11 +1008,17 @@ records the answer.
 marked — asks it the same way: under the choice's name, which `prior-context` prints beside it as
 `choice: <name>`, and in the marked line's own words. As it records the answer, it rewrites the marked
 line in each of its documents into the decided wording: the line leaves Open Questions / Risks and the
-answer stands under Key Decisions. An answer at a step that holds or marks the choice and names exactly
-one of its ways settles it as well, so the checkpoint after the step never asks it again; a document
-that still marks it gets one warning to say the answer. A step that marks a choice and asks about it
-in the same step records the answer under the choice's name, whatever words it asked in; when it
-cannot tell the name, the write's `choice-answer-unnamed` warning prints it.
+answer stands under Key Decisions. A document
+that still marks it gets one warning to say the answer.
+
+**One choice, one wording.** An answer settles a choice only when the question was asked under the
+choice's name or in its words; case, spacing and closing punctuation aside. The same step, person,
+time or answer proves nothing: a "Yes" to one question never settles another. So a step that asks
+first and writes its document after gives the writer each asked question word for word, with its id
+and its answer. The document marks one still open in exactly those words, and states an answered one
+under Key Decisions, unmarked. A choice marked in other words stays open and the next checkpoint asks
+it, as the write's `choice-answer-unnamed` warning says. Write nothing for it: never record an answer a
+second time under another name.
 
 **A choice settled in a revise note** is recorded on the step the revise sent back, under the choice's
 name (`question_id`), `by: operator`, with the question's text, the note's own words as the `answer`,

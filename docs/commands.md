@@ -416,7 +416,9 @@ be bigger (several subsystems, an unclear cause, architectural impact), it offer
 Settles one small design question in the session: frames it, lays out two to four options per
 decision area with pros, cons and a rough cost, recommends one, and asks every decision area in one
 question set. When the decision turns on layout or presentation it sketches one mockup per option
-with the mockup studio; the same question set lets you ask for mockups or skip them.
+with the mockup studio. When an option changes a screen, the same question set lets you ask for
+mockups or skip them; otherwise it does not bring them up, and you can still ask for them in your
+own words.
 
 Writes `decision.md` under `.maister/tasks/design/YYYY-MM-DD-name/`: about a page with the context,
 the options considered, the decision and its reason, consequences, unknowns to check and proposed

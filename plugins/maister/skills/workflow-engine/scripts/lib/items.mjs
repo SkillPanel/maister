@@ -470,6 +470,19 @@ export function choiceKey(question) {
   return unstyled(String(question ?? '').normalize('NFC')).toLowerCase().replace(/\s+/g, ' ').replace(/[\p{P}\s]+$/u, '').trim();
 }
 
+/** What the engine adds to a finding's title when it asks it as a question (`finding-brief`). */
+export const FINDING_ASK = ' — how should it be settled?';
+
+/**
+ * An asked question in the words a choice is compared by: `choiceKey` of it
+ * without `FINDING_ASK`, which the engine added, so a finding asked under its
+ * title and a document that marks that title name one choice.
+ */
+export function askedKey(question) {
+  const text = String(question ?? '').trim();
+  return choiceKey(text.endsWith(FINDING_ASK) ? text.slice(0, -FINDING_ASK.length) : text);
+}
+
 /**
  * The name a choice goes by across the run, `choice-<words>-<hash>`: the
  * question's leading words, left out when it has none in `a-z0-9`, and a hash

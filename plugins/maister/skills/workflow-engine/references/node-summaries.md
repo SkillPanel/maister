@@ -35,8 +35,10 @@ did not ask (`references/in-node-questions.md` § *When nobody can be asked*), a
 a person's answer — recorded with the question it answered, never credited to anyone else; the
 writer stamps who answered, how and when (`answered_by`, `via`, `at`), and an answer sent again keeps its `at`. An answer a driver brought carries the driver's time or none, never the engine's. A folded answer also carries `chosen`, the ids of the options chosen as a list (one id for a single choice), beside its `answer`, and leaves it out when the answer was the person's own words; the key is never `option`, which on a decision means a checkpoint's answer. A phase's `decisions` hold only what that
 phase settled: an earlier phase's decision or answer, whoever gave it and however reworded, is
-never restated as its own. Its `risks` likewise hold only what it raised: a risk an earlier phase
-recorded stays there, never restated, but for the one a later step settles (§ *What a risk is*).
+never restated as its own. Its `risks` likewise hold only what it raised, but for an earlier
+one still open or settled by a later step (§ *What a risk is*). **An earlier open point keeps its
+words.** A step or a document that names one still open copies its `risk` and `change` word for word,
+so a checkpoint shows it once. Reword it only when its meaning changed: it is then a new point.
 
 **The run settles only what the sort settles** (`references/in-node-questions.md`, *A fact is
 what no answer would change*): a `by: run` item is a fact or housekeeping, and its `rationale`
@@ -103,8 +105,8 @@ set. That step's brief prints each line of the note as `asked: <n>. <text>`. It 
 **every** line in `change_replies`, on its closing write, or for a set before it asks again:
 `result` is `done`, `partly` or `not_done`, the last two with a `reason` of at most 300 characters,
 in words the person reads. A line another step must do is `not_done` with that reason, never left
-out. Reply from what changed, not from what was intended. The writer warns and never refuses: a line
-with no reply reads as not said, and a reply it cannot place is left out.
+out. Reply from what changed, not from what was intended. The writer never refuses: a line with no
+reply reads as not said, and a reply it cannot place is left out.
 The writer sets `before` itself; never send it.
 
 ## Lifting the summary block of an artifact
@@ -143,6 +145,12 @@ the above" or "Unanswered", and none called recommended by a mark. An item that 
 ordinary open risk, with a note saying why. A choice a later step settles is no such line: it says
 after the arrow which step, and is a `later` risk.
 
+**Every way is complete.** Picked as written, it can be carried out with no second question, its
+details in it: "until 21:30, then hold it until the morning", never "a set limit". A way that needs a
+detail is split into complete ones. When the details give more than four, write the two to four
+likeliest: the person can always answer in their own words. What such an answer leaves open:
+`references/in-node-questions.md` § *How a question is asked*.
+
 **The writer keeps one typed record.** A risk with ways carries `ways` (`{id, way, brings?}`, ids
 `way-1`, `way-2`, … in written order), its name `choice`, and, once it has gone past or been
 answered, `left_open` or `answer` — the writer's own, a patch's are dropped. The name is
@@ -163,8 +171,7 @@ approval. Left open: the person went past it, and a later step that needs the an
 its name (`references/in-node-questions.md` § *A product choice left open*). Answered: recorded as
 a pick on the checkpoint or as an answer inside a step, and the document is corrected to say it,
 the marked line taken out and the answer put under Key Decisions. An answer inside a step settles the
-choice when it is asked under the choice's name or in its words, or, at a step that holds or marks it,
-when it names exactly one of its ways. The same question in several documents is one choice; two
+choice only when it was asked under the choice's name or in its words, whatever way it names. The same question in several documents is one choice; two
 questions that only offer the same ways stay two. A checkpoint leaves out a left-open one and
 lists an answered one as resolved.
 
@@ -172,8 +179,7 @@ lists an answered one as resolved.
 
 A run's state says which standards its work applied, in the two spellings the candidate store's
 applied record uses (`<plugin root>/skills/docs-manager/references/standard-candidates.md` § *Closing a candidate*),
-so a reader can join the two: a lesson applied into file F, rule R, and the runs that applied F,
-R. One standard is `{file, rule}`: `file` the standards file, relative to the root of the
+so a reader can join the two. One standard is `{file, rule}`: `file` the standards file, relative to the root of the
 repository the run runs in, with forward slashes, inside `.maister/docs/`; `rule` the `###`
 heading in it, as the file writes it, or null when no one rule was named. **Only the state
 writer records them, from a table, never from a list someone copied**: a `standards_applied`,
@@ -190,9 +196,8 @@ is not a row. One row per rule; the Rule cell is empty when the file was followe
 plan marks done, in the plan's order, `{group, wave, standards_applied}`. `group-done` reads each
 accepted group's report, and its state write records the item; a group that returns again
 replaces its item, and one whose checkboxes were cleared leaves the list at the next
-`wave-start` or `group-done`. The same write lists each done group's report that is on disk in
-the step's `artifacts`, once, and drops a listed one whose file is gone, so a closing write
-names only the files the step itself wrote. A planning step sends how many task groups its plan holds as
+`wave-start` or `group-done`. The same write lists each done group's report on disk in the
+step's `artifacts` and drops one whose file is gone, so a closing write names only the step's own files. A planning step sends how many task groups its plan holds as
 `task_group_count`. A state written before that name existed may hold the number under the
 planning step's `task_groups`: a number there is that older count and never this record, so a
 reader takes a list as the record and a number as the count.
@@ -202,22 +207,10 @@ of the run, from the task directory, that holds its table — its report or its 
 writer reads the table in that write and records `standards_applied` on the step's summary;
 `standards_from: null` clears it. A step that sends none records nothing.
 
-```yaml
-node_summaries:
-  implementation:
-    task_groups:
-      - {group: 1, wave: 1, standards_applied: [{file: .maister/docs/standards/backend/api.md, rule: "Paginate list endpoints"}]}
-      - {group: 2, wave: 1, standards_applied: null}
-  hotfix:
-    standards_from: implementation/change-report.md
-    standards_applied: [{file: .maister/docs/standards/global/naming.md, rule: null}]
-```
-
 **Reading it.** `standards_applied` is a list or null. Null is *not recorded*, never "none
-applied" — and so is a group with no item, a step with no `standards_applied`, and every run
-written before these were recorded; only an empty list says none was applied. At most 64 rows of
-a table are read: past that the rest are dropped, and `standards_kept`, beside the list, says how
-many standards the list holds; it is there only then. A row that cannot be used is dropped, and
+applied", and so is a group with no item, a step with no `standards_applied` and a run older than
+the record; only an empty list says none was applied. At most 64 rows of a table are read; the rest
+are dropped, and `standards_kept`, there only then, says how many it holds. A row that cannot be used is dropped, and
 a rule its file does not hold is recorded as null, each with one `warning:` line and never a
 refusal (`references/verbs.md` § *Refusals*, the table of warnings). The record covers the
 implementation plan's task groups and the steps that name a file: verification's fix passes and
@@ -229,14 +222,7 @@ work done outside a run record nothing.
 requirement stands now, and only the writer records it. `findings-merge` writes it from the spec
 conformance review. A step after the verification that checks requirements itself, as the browser
 checks do, sends what it checked on its own summary:
-
-```yaml
-node_summaries:
-  e2e-verification:
-    requirements_checked: [{id: R5, result: open}, {id: R6, result: met}]
-```
-
-The list stays there as that step's record, and the same write brings `requirement_results` up to
+`requirements_checked: [{id: R5, result: open}, {id: R6, result: met}]`. The list stays there as that step's record, and the same write brings `requirement_results` up to
 date. An `open` one turns open and names the step as `step`, beside the `finding` it may already
 have. A `met` one drops that step's `step`, and is met unless a finding or another step still
 leaves it open: a passing check never closes a review's finding. A requirement the step does not
@@ -249,7 +235,7 @@ and warns `requirement-results-absent:<node>`.
 ## In the words of the reader
 
 `summary`, `decisions` and `risks` are read by the operator, at a gate and on the dashboard, so
-write them in the operator's words: what was found and what it means, never a state key, a value
+write them in the operator's words: what was found and what it means, no state key, a value
 name, an internal flag or a slug used as a label ("no UI work, so no mockups" — not "ui_heavy
 false, mockups off"). List decisions and risks most important first, and lead each with a short
 sentence that stands on its own: a gate question shows the first three of each by that sentence
@@ -262,8 +248,8 @@ holds, never by its file path or file name, and never by a term the workflow use
 parts or files ("The delivery scope lists the two repositories this change touches" — not "The
 scope is outputs/delivery-scope.yml"; "The four planning files are ready" — not "All four
 hand-over files are present"). The files a reader may open are what `artifacts` and the
-checkpoint's Review list are for. A path keeps its place only as something the reader acts on,
-after the thing it belongs to is named: the page a step's guide has its headline say to open,
+checkpoint's Review list are for. A path stays only as something the reader acts on,
+after the thing is named: the page a step's guide has its headline say to open,
 the file a `change` says to edit, the place in the code a risk's later sentences give.
 
 **A risk opens with what could go wrong, and for whom.** Its first sentence is the consequence in

@@ -275,6 +275,20 @@ test('a typed clickable request runs a prototype turn with clickable set to that
   assert.match(comment, /carries no decision/);
 });
 
+test('the mockup question is asked only when an option changes a screen, and mockups can still be asked for in the person\'s own words', () => {
+  const { shared, rich, hosts } = decisionStep();
+  // Outside the host markers, so every build keeps the condition.
+  assert.match(shared, /one question per decision area, plus one question for the mockups when a screen is affected\./);
+  assert.match(shared, /\*\*The mockup question\*\* is asked only when an option of any area changes what a screen shows or how it is laid out\. Otherwise it is left out, and the decision's mockup line still says no and why\./);
+  assert.match(shared, /A person who asks for mockups in their own words gets them, as "Show me mockups first" does\./);
+  assert.match(flat('skills/quick-design/SKILL.md'), /the line says so: "Mockups: no, no option changes a screen"\./);
+  // A typed request for mockups is no decision for the area it was typed at.
+  for (const [host, passage] of [['rich', rich], ['codex', hosts.codex]]) assert.match(passage, /unless it asks for mockups, or is a clickable request or a comment/, host);
+  // The one passage that splits its calls by count says what the count is without the question.
+  assert.match(hosts.codex, /Without the mockup question, up to three areas are one call\./);
+  for (const root of [variantRoot(), codexRoot(), agyRoot(), opencodeRoot()]) assert.match(squash(builtStep(root)), /\*\*The mockup question\*\* is asked only when an option of any area changes what a screen shows/, root);
+});
+
 /** Step 5 as the build at `root` ships it, its line breaks kept; the Antigravity CLI build may move it to a file of its own. */
 function builtStep(root) {
   const dir = path.join(root, 'skills/quick-design');

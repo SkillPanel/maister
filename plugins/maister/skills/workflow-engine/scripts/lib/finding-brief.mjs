@@ -88,7 +88,7 @@ import { declaredQuestionIds } from './question-triage.mjs';
 import { QUESTION_ID, QUESTION_ID_MAX, clipHeader, roundsAsked } from './question-set.mjs';
 import { answeredIds, changedLastRound } from './gate-brief.mjs';
 import { distinctHeaders } from './display.mjs';
-import { oneLine } from './items.mjs';
+import { FINDING_ASK, oneLine } from './items.mjs';
 import { checkCites, citesKey, evidenceKey, isCite, repositoryOf } from './evidence.mjs';
 
 /** The severities a finding may carry, most severe first: the order the questions are asked in. */
@@ -338,7 +338,7 @@ function questionOf(finding, declared) {
   return {
     id: `${declared}-${finding.id}`,
     header: headerOf(finding.id),
-    question: `${title} — how should it be settled?`,
+    question: `${title}${FINDING_ASK}`,
     why: `${severity}: ${evidence}`,
     multi_select: false,
     options,

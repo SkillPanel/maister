@@ -8,6 +8,26 @@ in flight.
 
 ### What's new
 
+- **Every answer you are offered can be carried out as it stands.** A choice could offer "a set limit"
+  and then come back to ask which one. Each answer now holds its details, "until 21:30, then hold it
+  until the morning", and with many combinations you get the two to four likeliest. You can still
+  answer in your own words: a detail you leave out is taken as recommended, or as the safest, and the
+  document says so. You are asked again only when it changes what people get.
+- **Quick design asks about mockups only when a screen is affected.** When no option changes what a
+  screen shows or how it is laid out, the question is gone. The decision still says that no mockups
+  were made and why, and you can still ask for them in your own words.
+- **An open point you went past is not listed again at every checkpoint.** In the terminal, the next
+  checkpoint counts it, "1 open point you already went past, under More details", and lists what is
+  new. It is listed again when its text or the change it proposes is different, and a reason to stop
+  is always listed. Later steps and documents now repeat such a point word for word, so it no longer
+  comes back in new words. A driver still gets every point, as before.
+- **A "Yes" to one question no longer settles another.** An answer could count for a different open
+  choice of the same step because it happened to fit one of its ways: "Yes" to a dark mode could
+  settle who may delete customer records. An answer now settles a choice only when it was asked under
+  that choice's name or in its words; any other choice stays open and is asked at the next checkpoint.
+- **An answer to an audit's finding is not asked for twice.** When a report marks the finding as a
+  choice in the same words, your one answer settles both. A run no longer records your answer a second
+  time under another name, which could make a driver stop the run.
 - **A question about a project with no tests says so in one short sentence.** "This project has no
   tests to run." replaces a line that ran to several hundred characters and could be cut in the
   middle. Why, and where a test command was looked for, is whole under More details.
