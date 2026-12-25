@@ -8,6 +8,31 @@ in flight.
 
 ### What's new
 
+- **The label over a question names what it is about.** A long label was cut to its first words, so
+  "Held, no claim yet" became "Held, no", or it read "Question 2". A label that does not fit now gives
+  way to the question's own short name, "Held text", and a cut never ends on a word such as "no" or
+  "when". A number is left only when neither has a word that fits.
+- **The line above several questions reads right for every step.** On a host that asks through a form,
+  it could say "Answer all 4 to continue decide the rules for the shop." It now says "This step goes
+  on once all 4 questions are answered." A driver gets the same line.
+- **A finished research says what it does in either place.** The ways to finish at a research checkpoint
+  said "the run closes with it", which was untrue when the research ran inside another workflow. They now
+  say "the research ends with it".
+- **An open point at a checkpoint starts with a capital.** It read as written, often in lower case. A
+  name in code, a path or code at its start keeps its own spelling.
+- **On a host that asks through a form, a product decision opens with no answer filled in.** One key press
+  could accept a rule nobody had read. A question, a decision area, or a checkpoint that picks a
+  direction, approves held choices or confirms stories now waits for a pick; the recommended option is
+  still marked. A question that is known not to be about the product, and every other checkpoint, opens
+  on the recommendation as before.
+- **A product design's stories have names.** The problem statement and the checkpoint's list opened each
+  story with a key and "(drafted)"; they now open with a short name in plain words. A decision is stated
+  without the account that made it, and an offered answer says what people see, not an error code.
+- **A wide table or drawing on a page shows that it scrolls.** A shadow stands at the side that has more.
+- **A page no longer prints UTC beside local times.** A document's page showed UTC wherever its script did
+  not run. The time now appears only as the reader's own; without scripts the line leaves it out.
+- **The dashboard shows how each requirement came out.** The verification card lists the requirements not
+  met, with the issue or the step that found it, then the ones not confirmed; the met ones fold away.
 - **The answers you are offered carry their details.** A choice could offer "a set limit" and then
   come back to ask which one. Steps are now told to write the details into each answer, "until 21:30,
   then hold it until 9:00", and to offer the two to four likeliest when there are many combinations.

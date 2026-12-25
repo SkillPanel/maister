@@ -357,6 +357,53 @@ test('the figures kept: the about strip, the phase rows and their pills, the rig
   assert.ok(html.includes('Waiting for <code>dashboard-data.js</code>…'), 'the page\'s only line until the data is read');
 });
 
+test('the verification card says how each requirement came out: not met first with its reason, then not confirmed, the met ones folded', () => {
+  const data = going();
+  data.phases[4].name = 'Browser checks';
+  data.verification = {
+    status: 'passed_with_issues', suite_run: 'passed', fixes: [], reverify_count: 0,
+    issues: [{ id: 1, severity: 'warning', description: 'The export drops the <last> row' }],
+    requirements: [
+      { id: 'R1', text: 'List the reports', group: 'Browsing', result: 'met' },
+      { id: 'R9', text: 'An export is written to the audit log', group: 'Exporting', result: 'open' },
+      { id: 'R3', text: 'Export as <CSV>', group: 'Exporting', result: 'open', finding: 1 },
+      { id: 'R7', text: 'The list keeps its filter', result: 'open', step: data.phases[4].id },
+      { id: 'R8', text: 'Export twice', result: 'open', finding: 4 },
+      { id: 'done-when-1', text: 'The button downloads a file', result: 'met' },
+    ],
+  };
+  const card = page().verificationCard(data);
+  assert.ok(card.includes('<div class="over">Requirements</div><div class="db-line t-meta">3 not met · 1 not confirmed · 2 met</div>'), card);
+  const lines = [
+    '<span class="pill crit">not met</span> Export as &lt;CSV&gt;<div class="t-meta">R3 · Exporting · issue 1: The export drops the &lt;last&gt; row</div>',
+    '<span class="pill crit">not met</span> The list keeps its filter<div class="t-meta">R7 · found by Browser checks</div>',
+    '<span class="pill crit">not met</span> Export twice<div class="t-meta">R8 · issue 4</div>',
+    '<span class="pill warn">not confirmed</span> An export is written to the audit log<div class="t-meta">R9 · Exporting · no reason recorded</div>',
+    '<span class="doc-w">2 met</span>',
+    'List the reports<div class="t-meta">R1 · Browsing</div>',
+    'The button downloads a file<div class="t-meta">Done when</div>',
+    '<div class="over">Issues</div>',
+  ].map(line => {
+    const at = card.indexOf(line);
+    assert.ok(at !== -1, `the card holds ${line}\n${card}`);
+    return at;
+  });
+  assert.deepEqual(lines, [...lines].sort((a, b) => a - b), 'in that order');
+  assert.doesNotMatch(card, /<details[^>]*\bopen\b/, 'the met ones stay folded');
+});
+
+test('the verification card with every requirement met shows the count and the fold alone, and with none recorded says nothing of them', () => {
+  const data = going();
+  data.verification = { status: 'passed', suite_run: 'passed', issues: [], fixes: [], reverify_count: 0, requirements: [{ id: 'R1', text: 'List the reports', result: 'met' }] };
+  const card = page().verificationCard(data);
+  assert.ok(card.includes('<div class="db-line t-meta">1 met</div>') && card.includes('<span class="doc-w">1 met</span>'), card);
+  assert.doesNotMatch(card, /not met|not confirmed/);
+  for (const requirements of [undefined, null, []]) {
+    data.verification.requirements = requirements;
+    assert.doesNotMatch(page().verificationCard(data), /Requirements|<div class="over">Issues/);
+  }
+});
+
 test('the page loads dashboard.js and nothing else; neither file calls a network or stores anything; the data is read every five seconds', () => {
   assert.deepEqual(html.match(/<script\b[^>]*>/g), ['<script src="dashboard.js">']);
   assert.ok(html.includes('<script src="dashboard.js"></script>'));

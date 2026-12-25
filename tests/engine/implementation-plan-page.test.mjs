@@ -72,7 +72,7 @@ test('before any wave: the tiles, the band "The plan", every wave worked out, an
 test('while the work goes: the band "Now", the waves run and planned, a group sent back kept with its mark and planned again, and only running, sent back or skipped-step groups open', () => {
   const shown = body(draw('going'));
   assert.ok(shown.includes('<div class="over">Now</div>\n<div class="t-sect">Wave 3 of 5 · groups 5 and 6 running side by side · group 4 sent back</div>'));
-  assert.ok(shown.includes('<div class="t-meta">3 of 7 groups done · 8 of 18 steps · since <time datetime="2026-12-02T20:57:00Z">2 Dec, 20:57 UTC</time></div>'));
+  assert.ok(shown.includes('<div class="t-meta">3 of 7 groups done · 8 of 18 steps<time datetime="2026-12-02T20:57:00Z" data-lead=" · since "></time></div>'));
   assert.ok(shown.includes('<p class="t-meta">Waves 1 to 3 are as the work log records them; waves 4 and 5 are worked out from each group&#39;s dependencies and files.</p>'));
   // Group 4 stands in wave 3 with its mark and in wave 4 to run again; it is counted once.
   assert.match(shown, /<span>Wave 3<\/span><span class="pill">3 side by side<\/span><\/div><div class="wv-lane"><a class="wv-g back" href="#task-group-4-the-capture-verb">/);
@@ -80,13 +80,34 @@ test('while the work goes: the band "Now", the waves run and planned, a group se
   assert.ok(shown.includes('<b>7</b>groups'));
   assert.deepEqual(open(shown), ['4', '5', '6']);
   assert.deepEqual(closed(shown), ['1', '2', '3', '7']);
-  assert.ok(shown.includes('<div class="tg-why t-body"><b>Sent back at <time datetime="2026-12-02T21:09:00Z">2 Dec, 21:09 UTC</time>.</b> The work log records: two tests name one browser tool; the implementer rewrites them</div>'));
-  assert.ok(shown.includes('<span class="over">Group 5 · wave 3 · running since <time datetime="2026-12-02T20:57:00Z">2 Dec, 20:57 UTC</time></span>'));
-  assert.ok(shown.includes('<span class="end">done <time datetime="2026-12-02T20:22:00Z">2 Dec, 20:22 UTC</time> · 3 steps · deep</span>'), 'a closed row: state and stamp, steps, tier');
+  assert.ok(shown.includes('<div class="tg-why t-body"><b>Sent back<time datetime="2026-12-02T21:09:00Z" data-lead=" at "></time>.</b> The work log records: two tests name one browser tool; the implementer rewrites them</div>'));
+  assert.ok(shown.includes('<span class="over">Group 5 · wave 3 · running<time datetime="2026-12-02T20:57:00Z" data-lead=" since "></time></span>'));
+  assert.ok(shown.includes('<span class="end">done<time datetime="2026-12-02T20:22:00Z" data-lead=" "></time> · 3 steps · deep</span>'), 'a closed row: state and stamp, steps, tier');
   assert.ok(shown.includes('<a href="#task-group-1-manifest-keys-and-the-turn-file">1</a>'), '"after" links to the group it waits for');
   assert.ok(shown.includes('serves requirements <span class="fam-link" data-kind="page" data-href="spec.html#sp-req-9">9</span>'), 'requirements are page spans into the specification\'s page');
   assert.ok(shown.includes('<div class="t-meta pl-asof">Progress as recorded when wave 3 started.</div>'));
   assert.match(shown, /data-fam-progress="3:3"/);
+});
+
+test('the page prints no time of its own, reads whole without one, and is the same bytes in any time zone', () => {
+  const zone = process.env.TZ;
+  try {
+    const drawn = ['Pacific/Auckland', 'America/Los_Angeles'].map(name => {
+      process.env.TZ = name;
+      return draw('going');
+    });
+    assert.equal(drawn[0], drawn[1]);
+    const shown = body(drawn[0]);
+    assert.doesNotMatch(shown, /UTC/);
+    // Without scripts every time is empty, and no word is left waiting for one.
+    const read = shown.replace(/<[^>]*>/g, '');
+    assert.match(read, /^3 of 7 groups done · 8 of 18 steps$/m);
+    assert.match(read, /Sent back\. The work log records:/);
+    assert.match(read, /Group 5 · wave 3 · running/);
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
 });
 
 test('once every group is done: the band "Done" with what was skipped, what was sent back and the time taken, and only the group holding a skipped step open', () => {

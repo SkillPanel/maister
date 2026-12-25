@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE_DIR, FIXTURES, delegating, freeze, scratch, verb, write } from '../helpers.mjs';
+import { ENGINE_DIR, FIXTURES, delegating, freeze, readState, scratch, verb, write } from '../helpers.mjs';
 import {
   DESCRIPTION_MAX, QUESTION_MAX, moreDetails, plainPicker, richPicker,
 } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
@@ -119,6 +119,39 @@ test('problem checkpoint: the plain question carries Found and the same whole it
   assert.doesNotMatch(question.join('\n'), /…/);
 });
 
+test('problem checkpoint: an open point opens with a capital in the question and in More details, a name in code as written', t => {
+  const stated = [
+    ['a guest could see a private event.', 'A guest could see a private event.'],
+    ['re-sent links stay valid.', 'Re-sent links stay valid.'],
+    ['`rating` is dropped on import.', 'rating is dropped on import.'],
+    ['retry.mjs sends the link twice.', 'retry.mjs sends the link twice.'],
+    ['src/links holds old tokens.', 'src/links holds old tokens.'],
+    ['payment_id is not checked.', 'payment_id is not checked.'],
+    ['iPhone guests see no page.', 'iPhone guests see no page.'],
+    ['--force skips the check.', '--force skips the check.'],
+  ];
+  // A question lists three, so the cases are asked three at a time.
+  for (let from = 0; from < stated.length; from += 3) {
+    const cases = stated.slice(from, from + 3);
+    const run = atProblemGate(t, INTAKE, { ...PROBLEM, decisions: [], risks: cases.map(([risk]) => ({ risk, tag: 'open' })) });
+    for (const profile of ['rich', 'plain']) {
+      const picker = pickerOf(run, profile);
+      const lines = picker.question.split('\n');
+      for (const [, shown] of cases) assert.ok(lines.includes(`- ${shown}`), `${profile}: ${shown}\n${picker.question}`);
+      const details = picker.more_details.replaceAll('`', '').split('\n');
+      for (const [, shown] of cases) assert.ok(details.includes(`- ${shown}`), `${profile} More details: ${shown}`);
+    }
+    assert.deepEqual(readState(run).node_summaries.problem.risks.map(risk => risk.risk), cases.map(([risk]) => risk), 'the record keeps the step\'s own words');
+    const checkpoint = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=problem-approval', '--checkpoint']).stdout);
+    assert.deepEqual(checkpoint.risks.open.map(risk => risk.risk), cases.map(([risk]) => risk), 'and so does what a driver reads');
+  }
+});
+
+test('problem checkpoint: a reason to stop keeps its own words after its mark', t => {
+  const run = atProblemGate(t, INTAKE, { ...PROBLEM, decisions: [], risks: [{ risk: 'one bounded question', tag: 'stop' }] });
+  assert.match(pickerOf(run, 'plain').question, /^- Recommends stopping: one bounded question$/m);
+});
+
 test('problem checkpoint: no Found when Done was drawn from the summary', t => {
   const { headline, ...rest } = PROBLEM;
   for (const profile of ['rich', 'plain']) {
@@ -164,6 +197,19 @@ test('problem checkpoint: each drafted story shows on a line of its own in both 
   }
   for (const story of STORIES) assert.ok(forms.oneline.includes(story), forms.oneline);
   assert.ok(forms.oneline.includes('Stories to confirm: '), forms.oneline);
+});
+
+test('problem checkpoint: with stories to confirm the form opens with nothing filled in, without them on the recommended option', t => {
+  const answerOf = problem => {
+    const { form, options } = pickerOf(atProblemGate(t, INTAKE, problem), 'plain');
+    const recommended = options.find(option => option.recommended);
+    assert.ok(recommended.label.endsWith('(Recommended)'), 'the recommendation stays marked');
+    return [form.requestedSchema.properties.decision.default, recommended.id];
+  };
+  const [confirming] = answerOf({ ...PROBLEM, stories: STORIES });
+  assert.equal(confirming, undefined);
+  const [plain, recommended] = answerOf(PROBLEM);
+  assert.equal(plain, recommended);
 });
 
 test('problem checkpoint: the stories sit ahead of the risks and count as neither a risk nor a decision', t => {

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE_DIR, freeze, run as runScript, scratch, variantRoot, verb, delegating, write as writeState } from '../helpers.mjs';
+import { ENGINE_DIR, freeze, readState, run as runScript, scratch, variantRoot, verb, delegating, write as writeState } from '../helpers.mjs';
+import { flow } from '../../plugins/maister/lib/canonical.mjs';
 import { QUESTION_LINE, REST_NOTE, askText, gateTarget, printedAsk, recordAsk } from '../../plugins/maister/skills/workflow-engine/scripts/lib/ask-record.mjs';
 import { QUESTION_MAX, detailsPicker, richPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { foldedAsk } from '../../plugins/maister/skills/workflow-engine/scripts/lib/node-brief.mjs';
@@ -216,7 +217,7 @@ test('ask --patch-file: a question set in a terminal run is one call, each optio
   const guide = properties['user-docs'];
   assert.equal(guide.title, 'User guide');
   assert.deepEqual(guide.oneOf, [{ const: 'off', title: 'No guide (Recommended)' }, { const: 'on', title: 'Write a guide' }]);
-  assert.equal(guide.default, 'off');
+  assert.equal(guide.default, undefined, 'nothing says this is no product choice, so nothing is filled in');
   for (const line of ['Write an end-user guide for this change?', 'Test suite: passed in implementation; runs again after any fix.',
     'No guide: The change adds no public surface.', 'Write a guide: A usage guide with screenshots.', 'Recommended: No guide.']) {
     assert.ok(guide.description.split('\n').includes(line), `the description carries "${line}"`);
@@ -230,6 +231,49 @@ test('ask --patch-file: a question set in a terminal run is one call, each optio
   assert.match(candidates.description, /^Null is not absent: Reject an explicit null; a missing key takes the default\. Suggested: global\/validation\.md\. Seen in src\/validate\.js\.$/m);
   assert.doesNotMatch(candidates.description, /Recommended/);
   assert.equal(candidates.default, undefined);
+});
+
+/** The form's property for one question, `fields` over a set question with a recommended first option. */
+function propertyFor(t, fields, summary = null) {
+  const run = asking(t);
+  if (summary) {
+    // What the state writer records when a run classes its questions, put in place as it lands on disk.
+    const text = fs.readFileSync(run.state, 'utf8');
+    const placed = text.replace(/^node_summaries:.*\n/m, `node_summaries:\n  verification-options: ${flow(summary)}\n`);
+    assert.notEqual(placed, text, 'the summary is in place');
+    fs.writeFileSync(run.state, placed);
+    assert.deepEqual(Object.keys(readState(run).node_summaries['verification-options']), Object.keys(summary));
+  }
+  const file = path.join(run.dir, '.state-patch.json');
+  fs.writeFileSync(file, JSON.stringify({ questions: [{
+    id: 'late-texts', question: 'What happens to a late text?', options: [{ id: 'hold', label: 'Hold it', recommended: true }, { id: 'send', label: 'Send it' }], ...fields,
+  }] }));
+  return callOf(brief(run, 'verification-options', '--ask', `--patch-file=${file}`)).requestedSchema.properties['late-texts'];
+}
+
+test('ask --patch-file: the form fills an answer in only for a question known to be no product choice', t => {
+  const classed = (value, id = 'late-texts') => ({ summary: 'Asking.', asked_triage: { [id]: { version: 1, class: value, family: 'any' } } });
+  const cases = [
+    ['nothing tells', undefined, {}],
+    ['a default the step set itself', undefined, { default: 'send' }],
+    ['a triage the step wrote itself', undefined, { triage: { version: 1, class: 'record', family: 'any' } }],
+    ['about who may do it', undefined, { subject: { kind: 'role', about: 'who sends texts' } }],
+    ['marked for the technical person', 'hold', { addressee: 'technical' }],
+    ['marked for the technical person, with a default of its own', 'send', { addressee: 'technical', default: 'send' }],
+    ['classed decide-alone', 'hold', {}, classed('decide-alone')],
+    ['classed record', 'hold', {}, classed('record')],
+    ['classed record, worded as a choice', undefined, { question: 'Who may send a late text?' }, classed('record')],
+    ['classed consult', undefined, {}, classed('consult')],
+    ['classed approve', undefined, {}, classed('approve')],
+    ['another question classed', undefined, {}, classed('record', 'early-texts')],
+  ];
+  for (const [name, expected, fields, summary] of cases) {
+    const property = propertyFor(t, fields, summary);
+    assert.equal(property.default, expected, name);
+    assert.equal(Object.hasOwn(property, 'default'), expected !== undefined, `${name}: no empty key`);
+    assert.ok(property.oneOf.some(choice => choice.title === 'Hold it (Recommended)'), `${name}: the recommendation stays marked`);
+    assert.match(property.description, /^Recommended: Hold it\.$/m, name);
+  }
 });
 
 /** A one-question set whose options are as given, asked through the form. */
@@ -248,7 +292,7 @@ test('ask --patch-file: a label already marked (Recommended) and flagged recomme
   assert.deepEqual(form.oneOf, [{ const: 'reject', title: 'Return 400 (Recommended)' }, { const: 'ignore', title: 'Ignore it' }]);
   assert.ok(form.description.split('\n').includes('Recommended: Return 400.'), form.description);
   assert.doesNotMatch(form.description, /\(Recommended\)/);
-  assert.equal(form.default, 'reject');
+  assert.equal(form.default, undefined);
 });
 
 test('ask --patch-file: a mark typed into a label alone recommends that option, and a doubled one is read once', t => {
@@ -257,7 +301,7 @@ test('ask --patch-file: a mark typed into a label alone recommends that option, 
     { id: 'reject', label: 'Return 400 (Recommended) (recommended)' },
   ]);
   assert.deepEqual(form.oneOf.map(choice => choice.title), ['Ignore it', 'Return 400 (Recommended)']);
-  assert.equal(form.default, 'reject', 'the typed mark is the recommendation the form defaults to');
+  assert.equal(form.default, undefined);
 });
 
 test('ask --patch-file: a typed mark on one option gives way to the flag on another, and is dropped', t => {
@@ -266,7 +310,7 @@ test('ask --patch-file: a typed mark on one option gives way to the flag on anot
     { id: 'reject', label: 'Return 400', recommended: true },
   ]);
   assert.deepEqual(form.oneOf.map(choice => choice.title), ['Ignore it', 'Return 400 (Recommended)']);
-  assert.equal(form.default, 'reject');
+  assert.equal(form.default, undefined);
 });
 
 test('ask --patch-file: a recommendation written only as a description\'s "Recommended:" recommends that option, the reason kept', t => {
@@ -275,7 +319,7 @@ test('ask --patch-file: a recommendation written only as a description\'s "Recom
     { id: 'on', label: 'Write a user guide', description: 'A usage guide in the task directory.' },
   ]);
   assert.deepEqual(form.oneOf, [{ const: 'off', title: 'No user guide (Recommended)' }, { const: 'on', title: 'Write a user guide' }]);
-  assert.equal(form.default, 'off');
+  assert.equal(form.default, undefined);
   assert.ok(form.description.includes('The change has no UI and the README documents it.'), form.description);
   assert.doesNotMatch(form.description, /Recommended: the change/);
 });
@@ -286,7 +330,7 @@ test('ask --patch-file: a description\'s "Recommended:" gives way to a flag or a
     { id: 'on', label: 'Write a user guide', recommended: true },
   ]);
   assert.deepEqual(flagged.oneOf.map(choice => choice.title), ['No user guide', 'Write a user guide (Recommended)']);
-  assert.equal(flagged.default, 'on');
+  assert.equal(flagged.default, undefined);
 
   const typed = formOf(t, [
     { id: 'off', label: 'No user guide', description: 'Recommended: nothing to document.' },

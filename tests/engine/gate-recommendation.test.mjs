@@ -151,7 +151,7 @@ test('an open choice recommends nothing, an advised revise included, and the cho
     { risk: 'thin corpus', node: 'draft' },
   ]);
   const { question, more_details: details } = brief(run, ['--json', '--picker=rich', '--choices=past']);
-  assert.match(question, /Open risks:\n- thin corpus\n(?!- )/);
+  assert.match(question, /Open risks:\n- Thin corpus\n(?!- )/);
   assert.doesNotMatch(question, /^- .*lent out/m);
   assert.match(details, /- Your choice: Can a book that is lent out join the reading queue\? → Yes — it waits for its return \| No/);
 

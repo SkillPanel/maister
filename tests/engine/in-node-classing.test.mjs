@@ -1345,6 +1345,7 @@ test('held-approval: every form carries the held list, the stretch, the end of t
   assert.ok([...rich.header].length <= 12, rich.header);
 
   const plainPicker = JSON.parse(heldBrief(run, '--json', '--picker=plain').stdout);
+  assert.equal(Object.hasOwn(plainPicker.form.requestedSchema.properties.decision, 'default'), false, 'approving held choices is never filled in for the person');
   assert.deepEqual(plainPicker.options.map(each => each.id), ['continue', 'revise-choosing', 'revise-tidy', 'revise-closing', 'stop', 'more-details']);
 });
 

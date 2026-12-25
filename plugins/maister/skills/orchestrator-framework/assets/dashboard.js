@@ -1112,7 +1112,7 @@ function suiteRunText(v) {
   return SUITE_RUN_TEXT[v.suite_run] || "Test suite: whether it ran is not recorded";
 }
 const VERDICT_TONE = { passed: "ok", passed_with_issues: "warn", failed: "crit" };
-function hasVerification(v) { return !!(v && (v.status || v.suite_run || list(v.issues).length)); }
+function hasVerification(v) { return !!(v && (v.status || v.suite_run || list(v.issues).length || list(v.requirements).length)); }
 function severityCounts(v) {
   const sev = {};
   for (const i of list(v.issues)) { const s = i.severity || "info"; sev[s] = (sev[s] || 0) + 1; }
@@ -1127,7 +1127,37 @@ function verificationLine(v) {
     '<span class="t-meta">' + esc(parts.join(" · ")) + '</span></div>';
 }
 
-function verificationCard(v) {
+/* What came of each requirement: the ones not met first, with what leaves them open, then the ones
+   recorded open with no reason, which nothing confirmed, and the met ones under a fold. */
+function requirementsPart(d) {
+  const all = list(d.verification.requirements);
+  if (!all.length) return "";
+  const has = x => x !== undefined && x !== null && x !== "";
+  const met = all.filter(r => r.result === "met");
+  const open = all.filter(r => r.result !== "met");
+  const unmet = open.filter(r => has(r.finding) || has(r.step));
+  const unsure = open.filter(r => !has(r.finding) && !has(r.step));
+  const issues = list(d.verification.issues);
+  const reasons = r => {
+    const issue = has(r.finding) ? issues.find(i => String(i.id) === String(r.finding)) : null;
+    return [
+      has(r.finding) ? "issue " + r.finding + (issue && issue.description ? ": " + issue.description : "") : "",
+      has(r.step) ? "found by " + phaseName(d, r.step) : ""
+    ];
+  };
+  /* A line of the task itself has an id the run made up, so it is named by what it is. */
+  const where = r => [/^done-when-\d+$/.test(r.id) ? "Done when" : r.id, r.group];
+  const line = (r, tone, word, why) => '<div class="db-line t-body">' + (word ? '<span class="pill ' + tone + '">' + word + '</span> ' : "") + esc(r.text || r.id) +
+    '<div class="t-meta">' + esc(where(r).concat(why).filter(Boolean).join(" · ")) + '</div></div>';
+  const counts = [[unmet, "not met"], [unsure, "not confirmed"], [met, "met"]].filter(c => c[0].length).map(c => c[0].length + " " + c[1]);
+  return '<div class="over">Requirements</div><div class="db-line t-meta">' + esc(counts.join(" · ")) + '</div>' +
+    unmet.map(r => line(r, "crit", "not met", reasons(r))).join("") +
+    unsure.map(r => line(r, "warn", "not confirmed", ["no reason recorded"])).join("") +
+    (met.length ? fold(met.length + " met", "", met.map(r => line(r, "", "", [])).join("")) : "");
+}
+
+function verificationCard(d) {
+  const v = d.verification;
   if (!hasVerification(v)) return "";
   const issues = list(v.issues);
   const fixedSet = new Set(list(v.fixes).map(f => typeof f === "string" ? f : (f.finding || f.issue || f.description || "")));
@@ -1140,6 +1170,7 @@ function verificationCard(v) {
     (v.status ? '<div class="db-kv db-line"><span class="pill ' + (VERDICT_TONE[v.status] || "") + '">' + esc(String(v.status).replace(/_/g, " ")) + '</span>' +
       (v.reverify_count ? '<span class="t-meta">(' + plural(v.reverify_count, "re-run") + ')</span>' : "") + '</div>' : "") +
     '<div class="db-line t-meta">' + esc(suiteRunText(v)) + '</div>' +
+    requirementsPart(d) + (list(v.requirements).length ? '<div class="over">Issues</div>' : "") +
     (sorted.length ? sorted.map(i =>
       '<div class="db-line t-body issue' + (isFixed(i) ? ' fixed' : '') + '"><span class="sev ' + esc(i.severity || "info") + '">' + esc(i.severity || "info") + '</span>' +
       esc(i.description || "") +
@@ -1230,7 +1261,7 @@ function pageHtml(d, now) {
     leadBand(d, now) +
     '<div class="cols2 db-cols">' +
       '<div class="stack">' + phasesCard(d, now) + documentsCard(d) + '</div>' +
-      '<div class="stack">' + verificationCard(d.verification) + decisionsCard(d) + risksCard(d) + characteristicsCard(d.characteristics) + '</div>' +
+      '<div class="stack">' + verificationCard(d) + decisionsCard(d) + risksCard(d) + characteristicsCard(d.characteristics) + '</div>' +
     '</div>' +
     allFiles(d) +
     '<div class="db-foot t-meta">Workflow dashboard · data: <code>dashboard-data.js</code> · read again every 5 s</div>';

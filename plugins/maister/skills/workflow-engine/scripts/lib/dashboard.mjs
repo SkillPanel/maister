@@ -219,7 +219,7 @@ export function render(view, { now }) {
     task: taskOf(state),
     characteristics: characteristicsOf(state),
     phases: phasesOf(state, icons, titles, labels, gates, progress, declared, verifier, executor, where),
-    verification: verificationOf(state),
+    verification: verificationOf(state, verifier),
   };
   // The key documents whose HTML page the project's config turned off, by
   // declared path: the page drops their cards and keeps them under their
@@ -750,10 +750,17 @@ function numberedIssue(id, rest) {
  * `fixes` passes through verbatim — a fix may be a string or an object, and the
  * viewer guards it for both — while `issues` is normalized by `issueOf`,
  * because an issue is an object and the viewer does not guard it.
+ *
+ * `requirements`, the results of the step that runs the reviews, is additive:
+ * there only when some are recorded, each entry as the state holds it, in the
+ * specification's order.
  */
-function verificationOf(state) {
+function verificationOf(state, verifier) {
   const context = isPlainObject(state.verification_context) ? state.verification_context : {};
   const count = context.reverify_count;
+  const summaries = isPlainObject(state.node_summaries) ? state.node_summaries : {};
+  const summary = summaries[verifier ?? 'verification'];
+  const requirements = isPlainObject(summary) ? list(summary.requirement_results).filter(isPlainObject) : [];
   return {
     status: scalar(context.last_status),
     // Whether the cycle's full test suite ran; null when the run never
@@ -769,6 +776,7 @@ function verificationOf(state) {
     issues: list(context.issues_found).map(issueOf).filter((issue) => issue !== null),
     fixes: list(context.fixes_applied),
     reverify_count: typeof count === 'number' && Number.isFinite(count) ? count : 0,
+    ...(requirements.length ? { requirements } : {}),
   };
 }
 

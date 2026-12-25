@@ -164,7 +164,7 @@ import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, areasNeedOf, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, markingContinueOf, nodeKindIn, resolve, reviseStretch, skipGuardAsks, turnOptionsOf } from './graph.mjs';
 import { displayOf, gateKindOf, headerOf, humanize, labelOf, openingOf, partAskOf, subjectRefOf, titleOf } from './display.mjs';
 import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, isSuiteSearch, companionsOfRun, definitionPathOf, documentsOfRun, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
-import { CHOICE_HEADER, NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker } from './checkpoint.mjs';
+import { CHOICE_HEADER, NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker, storiesOf } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, BY_WORKFLOW, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
@@ -194,7 +194,7 @@ import { declaredIdOf, effectiveCeiling, loadPolicy, triageFor } from './policy.
 import { withoutClosingSections } from './group-id.mjs';
 import { planFileOf } from './plan-path.mjs';
 import { roleOf } from './step-role.mjs';
-import { HELD_APPROVAL, REVISION_CEILING, declaredQuestionIds, declaredReworkIds, frozenIds, gateHeldRevises, gateTriage, heldApprovalBlockers, heldApprovalLabel, heldApprovalOptions, isHeld, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
+import { HELD_APPROVAL, REVISION_CEILING, choiceWorded, declaredQuestionIds, declaredReworkIds, frozenIds, gateHeldRevises, gateTriage, heldApprovalBlockers, heldApprovalLabel, heldApprovalOptions, isHeld, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
 
 /** The warning `workflow.mjs` records for a format this build does not know. */
 const NEWER_FORMAT = 'newer-format';
@@ -851,7 +851,7 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
     const { call, labels } = opencodeSetForm(checkpoint);
     return { ok: true, ask: call, labels, panel: null, errors: [], warnings };
   }
-  if (form === 'ask') return { ok: true, ask: setForm(checkpoint), panel: null, errors: [], warnings };
+  if (form === 'ask') return { ok: true, ask: setForm(checkpoint, filledIds(checkpoint.questions, own.asked_triage)), panel: null, errors: [], warnings };
   // The panel a pending set shows: display only, as a gate's is, so one that
   // cannot be built costs the brief nothing. The asking node is running, so it
   // is the phase the status line names, counted the same way.
@@ -1149,13 +1149,14 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
  * session alone: the picker carries nothing of it.
  */
 function askedOf({ checkpoint, choices, asking, explanation, picker, state, advised = null, withheld = null, passes = false, shape, header, warnings }) {
-  if (!choices.length) return pickerWith(picker, shape(checkpoint), header);
+  const filled = !settlesProduct(checkpoint);
+  if (!choices.length) return pickerWith(picker, shape(checkpoint), header, { filled });
   const ask = `gate-brief ${gateTarget(state, checkpoint.node)} --ask${picker === 'rich' ? ' --picker=rich' : ''}`;
   if (asking === 'past') {
     // Asked again with the full brief, the question still goes past the choices.
     const shaped = shape({ ...checkpoint, past_choices: true });
     const call = `${ask} --details --choices=past`;
-    return pickerWith(picker, { ...shaped, options: shaped.options.map(option => (option.details ? { ...option, call } : option)), details_call: call }, header);
+    return pickerWith(picker, { ...shaped, options: shaped.options.map(option => (option.details ? { ...option, call } : option)), details_call: call }, header, { filled });
   }
   if (asking === null && checkpoint.options.some(option => option.recommended && option.effect === 'stop')) {
     const on = new Set(checkpoint.options.filter(option => option.effect === 'continue').map(option => option.id));
@@ -1163,7 +1164,7 @@ function askedOf({ checkpoint, choices, asking, explanation, picker, state, advi
     const shaped = shape(checkpoint);
     return pickerWith(picker, {
       ...shaped, options: shaped.options.map(held), ...(shaped.directions ? { directions: { ...shaped.directions, named: shaped.directions.named.map(held) } } : {}),
-    }, header);
+    }, header, { filled });
   }
   const patch = patchFileIn(state);
   const { shortened, ...shaped } = choicePicker(checkpoint, picker, {
@@ -1180,6 +1181,32 @@ function askedOf({ checkpoint, choices, asking, explanation, picker, state, advi
   return pickerWith(picker, shaped, CHOICE_HEADER);
 }
 
+/**
+ * Whether going on at this checkpoint decides what the product does: it picks
+ * a direction, approves choices held for the person, or confirms stories. Its
+ * form then opens with no answer filled in, the recommended one still marked.
+ */
+function settlesProduct(checkpoint) {
+  return Boolean(checkpoint.directions) || (checkpoint.held ?? []).length > 0 || storiesOf(checkpoint).length > 0;
+}
+
+/**
+ * The questions of a set whose form opens with the default filled in: only
+ * those known to be no product choice — kept as `addressee: technical`, or
+ * classed below a choice by the state writer (the node's `asked_triage`) and
+ * not worded as one. A question nothing tells apart opens empty, and so does
+ * one whose own `default` the step set: that says what a non-answer takes,
+ * which the request still carries, not what a person is about to accept.
+ */
+function filledIds(questions, askedTriage) {
+  const classes = isPlainObject(askedTriage) ? askedTriage : {};
+  const below = id => Object.hasOwn(classes, id) && CLASSED_BELOW_CHOICE.includes(classes[id]?.class);
+  return new Set(questions.filter(question => question.addressee === 'technical' || (below(question.id) && !choiceWorded(question))).map(question => question.id));
+}
+
+/** The triage classes that leave a question no choice of the person's. */
+const CLASSED_BELOW_CHOICE = ['decide-alone', 'record'];
+
 /** The run's one patch file, beside its state, as a shell reads its path. */
 function patchFileIn(state) {
   return shellPath(path.join(path.dirname(path.resolve(state)), '.state-patch.json'));
@@ -1195,9 +1222,10 @@ function panelOver(panel, asked, choices) {
  * the asking tool takes as it stands, then its fields under their header. On
  * a Codex build the plain profile's form is the call Codex's question tool
  * takes, with its label map beside it, and on an Antigravity CLI build the
- * call of its own question tool, likewise.
+ * call of its own question tool, likewise. `filled` false leaves the form's
+ * answer empty (`settlesProduct`).
  */
-function pickerWith(picker, shaped, header) {
+function pickerWith(picker, shaped, header, { filled = true } = {}) {
   const fields = { ...shaped, header };
   if (picker === 'plain' && SHIPPED_HOST === 'codex') {
     const { call, labels } = codexGateForm(fields);
@@ -1211,7 +1239,7 @@ function pickerWith(picker, shaped, header) {
     const { call, labels } = opencodeGateForm(fields);
     return { picker, form: call, labels, ...fields };
   }
-  return picker === 'plain' ? { picker, form: formOf(fields), ...fields } : { picker, ...fields };
+  return picker === 'plain' ? { picker, form: formOf(fields, { filled }), ...fields } : { picker, ...fields };
 }
 
 /** The options the rich picker has room for. */

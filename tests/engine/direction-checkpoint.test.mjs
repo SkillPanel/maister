@@ -254,6 +254,8 @@ test('answer lines: a direction row writes its mark, the more and clickable rows
 
 test('plain: every direction, a clickable row for the one that moves, the stop and More details, the more row last; the form\'s values are the row ids', t => {
   const { picker } = pickerOf(directionRun(t), { picker: 'plain' });
+  assert.equal(Object.hasOwn(picker.form.requestedSchema.properties.decision, 'default'), false, 'no direction is filled in for the person');
+  assert.ok(picker.options.some(option => option.recommended && option.label.endsWith('(Recommended)')), 'the recommended one stays marked');
   assert.deepEqual(picker.options.map(option => option.id), [
     'choose-direction/calm', 'choose-direction/bold', 'choose-direction/split', 'make-clickable/bold', 'stop-design', 'more-details', 'more-directions',
   ]);

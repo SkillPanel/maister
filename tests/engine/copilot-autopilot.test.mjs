@@ -68,7 +68,7 @@ test('autopilot (variant): two questions a person answered in one call stay the 
   reach(runDir, { nodes: { analysis: { status: 'running' } } });
   const columns = 'choice-which-columns-should-the-fd6120c6';
   const call = {
-    message: 'Answer all 2 to continue.\nAnalysis: 2 questions to answer',
+    message: 'This step goes on once all 2 questions are answered.\nAnalysis: 2 questions to answer',
     requestedSchema: { type: 'object', properties: {
       [columns]: { type: 'string', title: 'CSV columns', oneOf: [{ const: 'book-details', title: 'Title, author, pages, and status (Recommended)' }, { const: 'include-id', title: 'Those four columns plus book ID' }] },
       'empty-queue-export': { type: 'string', title: 'Empty list', oneOf: [{ const: 'unavailable', title: 'Keep it visible but unavailable (Recommended)' }, { const: 'headers-only', title: 'Allow a download with headers only' }] },

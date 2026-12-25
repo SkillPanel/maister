@@ -757,7 +757,7 @@ test('rich: the research convergence gate recommending no design goes on to what
     'the open risk comes ahead of the decision');
   // The recommended continue is the one that finishes without the design, and says what the answer leads to.
   assert.equal(rich.options[0].label, 'Continue to final summary (Recommended)');
-  assert.equal(rich.options[0].description, 'Accepts the chosen approaches as the result; the run closes with them. Design declined when the run started.');
+  assert.equal(rich.options[0].description, 'Accepts the chosen approaches as the result; the research ends with them. Design declined when the run started.');
   const plain = pickerOf(run, 'convergence-approval', 'plain');
   assert.equal(plain.options.find(option => option.id === 'revise-convergence').label,
     'Ask the decision areas again — Asks you the decision areas again with your note, then returns here.');
@@ -774,7 +774,7 @@ test('rich: the research convergence gate recommends the design when nothing nam
   const rich = pickerOf(run, 'convergence-approval', 'rich');
   assert.deepEqual(rich.options.slice(0, 2).map(option => [option.label, option.description]), [
     ['Continue to the design (Recommended)', 'Accepts the chosen approaches; the run goes on to design a solution from them.'],
-    ['Continue to final summary', 'Accepts the chosen approaches as the result; the run closes with them.'],
+    ['Continue to final summary', 'Accepts the chosen approaches as the result; the research ends with them.'],
   ]);
 });
 

@@ -86,7 +86,7 @@ test('header rule: a gate with no declared header takes whole words of its title
   assert.equal(headerOf(display({ gate: 'Implementation approval', impl: 'Coding the change' }), 'gate', 'impl'), 'Coding');
 });
 
-test('header rule: an in-node question\'s header, given or from its id, is whole words, else its number', () => {
+test('header rule: an in-node question\'s header, given or from its id, is whole words, and a name that fits whole beats a cut one', () => {
   const option = id => ({ id, label: id, description: `Takes ${id}.` });
   const checked = checkSet({
     questions: [
@@ -96,7 +96,7 @@ test('header rule: an in-node question\'s header, given or from its id, is whole
     ],
   });
   assert.ok(checked.ok, JSON.stringify(checked.errors));
-  assert.deepEqual(checked.set.questions.map(question => question.header), ['Tag case', 'Where', 'Question 3']);
+  assert.deepEqual(checked.set.questions.map(question => question.header), ['Tag case', 'Storage', 'Scope']);
 });
 
 test('header rule: the Codex and opencode headers take whole words too', () => {
@@ -163,4 +163,41 @@ test('header rule: a question set whose headers fit to the same words is told ap
   const headers = checked.set.questions.map(question => question.header);
   assert.deepEqual(headers, ['Location', 'Format', 'Scope']);
   assertDistinct(headers);
+});
+
+// A cut can lose what a header means, and nothing in the engine can tell when
+// it did. So a name that fits whole comes first: the header as sent, else the
+// id's own words without the ones every id of the set opens with; only then a cut.
+
+/** The headers `checkSet` gives questions of these `[id, header?]` pairs. */
+function headersFor(...pairs) {
+  const checked = checkSet({
+    questions: pairs.map(([id, header]) => ({
+      id, ...(header === undefined ? {} : { header }), question: 'Which?', options: [{ id: 'one', label: 'One' }, { id: 'two', label: 'Two' }],
+    })),
+  });
+  assert.ok(checked.ok, JSON.stringify(checked.errors));
+  return checked.set.questions.map(question => question.header);
+}
+
+test('header rule: a header that does not fit gives way to its id\'s own words when those fit whole', () => {
+  assert.deepEqual(headersFor(['quiet-hours-held-text', 'Held, no claim yet'], ['quiet-hours-start', 'Notifications'], ['quiet-hours-end', 'Until']),
+    ['Held text', 'Start', 'Until'], 'the words every id opens with are left out, and a header that fits is kept as sent');
+  assert.deepEqual(headersFor(['quiet-hours', 'Notifications'], ['quiet-hours-end', 'Notifications']), ['Quiet hours', 'End'], 'an id that is only the shared words keeps them');
+  assert.deepEqual(headersFor(['late-text', 'Notifications']), ['Late text'], 'the only id of a set shares nothing');
+  assert.deepEqual(headersFor(['public-api', 'Notifications'], ['export', 'Export']), ['Public API', 'Export']);
+});
+
+test('header rule: with no name that fits whole, the header is cut, then the id, then the question is numbered', () => {
+  assert.deepEqual(headersFor(['rules-notification-hold', 'Held, no claim yet'], ['rules-start', 'Start']), ['Held', 'Start'], 'never "Held, no"');
+  assert.deepEqual(headersFor(['tag-case-on-every-input', 'Internationalisation']), ['Tag case']);
+  assert.deepEqual(headersFor(['internationalisation', 'Internationalisation']), ['Question 1']);
+});
+
+test('header rule: a cut never ends on a word that needs the next one', () => {
+  for (const [text, header] of [['Held, no claim yet', 'Held'], ['Texts not sent yet', 'Texts'], ['Rules that apply', 'Rules'], ['Late if unread today', 'Late']]) {
+    assert.equal(fittedHeader(text, 'Question 1'), header);
+  }
+  assert.equal(fittedHeader('Send when', 'Question 1'), 'Send when', 'a header that fits is never changed');
+  assert.deepEqual(distinctHeaders(['Reminder no limit', 'Reminder limit set'], index => `Question ${index + 1}`), ['No limit', 'Limit set'], 'words shared with another header give way, a "no" never does');
 });

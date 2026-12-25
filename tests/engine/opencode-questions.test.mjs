@@ -243,7 +243,7 @@ test('set: a multi-select is one question with multiple: true, never split nor r
   assert.equal(scope.multiple, false);
   assert.deepEqual(scope.options.map(option => option.label), ['Drop it (Recommended)', 'Keep it']);
   assert.equal(follow.multiple, true);
-  assert.equal(follow.header, 'Follow-up');
+  assert.equal(follow.header, 'Follow ups');
   assert.deepEqual(follow.options.map(option => option.label), ['File alpha', 'File beta', 'File gamma', 'File delta', 'File epsilon']);
   assert.deepEqual(readJson(run.dir, LABELS), [
     { id: 'scope', labels: { 'Drop it': 'drop', 'Keep it': 'keep' } },

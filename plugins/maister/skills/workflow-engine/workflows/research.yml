@@ -180,17 +180,17 @@ display:
     foundation-approval:
       continue-to-brainstorming: "Accepts the report; the run goes on to weigh ways to act on it."
       continue-to-design: "Accepts the report; the run goes on to design a solution from it."
-      finish-with-research: "Accepts the report as the result; the run closes with it."
+      finish-with-research: "Accepts the report as the result; the research ends with it."
       revise-research: "Sends the research back with your note, then asks you again."
     findings-approval:
-      continue-to-completion: "Accepts the report as the result; the run closes with it."
+      continue-to-completion: "Accepts the report as the result; the research ends with it."
       revise-research: "Sends the research back with your note, then asks you again."
     convergence-approval:
       continue-to-design: "Accepts the chosen approaches; the run goes on to design a solution from them."
-      finish-without-design: "Accepts the chosen approaches as the result; the run closes with them."
+      finish-without-design: "Accepts the chosen approaches as the result; the research ends with them."
       revise-convergence: "Asks you the decision areas again with your note, then returns here."
     design-approval:
-      continue-to-completion: "Accepts the design; the run closes."
+      continue-to-completion: "Accepts the design; the research ends."
       revise-design: "Sends the design back with your note, then asks you again."
 
   # The step and artifact key a checkpoint leads its review list with, per gate.

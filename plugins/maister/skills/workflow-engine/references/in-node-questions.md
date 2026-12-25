@@ -274,7 +274,9 @@ the call's arguments as JSON, below a `question:` line: pass the JSON whole and 
 `requestedSchema` with `type` and `required` included. It holds every question of the set as one
 form, a property per question keyed by the question's id, and it carries what the tool would
 otherwise hide: each option's description, the question's `why` and the recommendation ride in
-the property's description, and the recommended option's title reads `(Recommended)`. The
+the property's description, and the recommended option's title reads `(Recommended)`. The engine fills an answer in
+only where the question is known to be no product choice; add no `default` of your own to one it
+left empty. The
 answer names each question by its id and each choice by its option id; record it as above,
 with the chosen option's label as the answer. The patch file is deleted once the call is
 printed. Write the set as plain text, because the form shows markdown as typed: no `**` and no
@@ -913,14 +915,21 @@ taking their defaults. These rules hold:
   into a label, or a description opening "Recommended:", is read as that flag when nothing else
   says which option is meant; the request states the outcome, every option of a question with a
   recommendation `recommended` true or false and no label or description keeping the words, so
-  nothing reading it has a recommendation left to work out. `header` is a short
-  sentence-case title; where two of one set would read alike on their chips, the engine keeps
+  nothing reading it has a recommendation left to work out. `header` is a
+  sentence-case title of at most 12 characters, spaces counted, that names the subject on its
+  own ("Held texts"): a picker shows no more. In place of a longer one the engine shows the
+  question's `id` in words, less the words every id of the set opens with, and cuts at a whole
+  word only what still does not fit, so end the id on the words that name the subject too
+  (`quiet-hours-held-texts`). Where two of one set would read alike, the engine keeps
   the words that set them apart, else numbers them. `details`, optional, is the question's full write-up as markdown, shown
   on demand beside it; `area-brief` writes it for each decision area. The multi-choice flag and `allow_other` (the operator's own words, on
   unless said) are per question; the flag is read under the question tool's own spelling too. `default` is what a non-answer would take, the recommendation when
   absent. `triage` is carried as written; for a decision area the engine writes it when a
   matching policy classes the area. `addressee`, optional, is `technical` on a question for the
   step's technical person (*A technical choice*), and is left out on every other.
+- **An option says what people will see or get**, in words they know from using the product. A code,
+  a constant, a field or a message id stands in a label or description only when it is itself what is
+  decided, and then after the plain words: "Tell them the link has expired", never "Return E410".
 - **A recommendation names its evidence.** A question with a recommended option whose reason
   rests on an artifact lists it in `evidence`: paths relative to the task directory, or to the
   repository when no such file is in the task directory — `["analysis/gap-analysis.md",

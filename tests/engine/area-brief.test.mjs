@@ -768,7 +768,8 @@ test('area-brief --ask: the call alone, built from the plain picker — every al
   assert.equal(decision.title, plain.header);
   assert.deepEqual(decision.oneOf, plain.options.map(option => ({ const: option.id, title: option.label })));
   assert.equal(decision.oneOf.at(-1).const, 'more-details');
-  assert.equal(decision.default, plain.options.find(option => option.recommended).id);
+  assert.equal(Object.hasOwn(decision, 'default'), false, 'an area is a product choice: no answer is filled in');
+  assert.ok(decision.oneOf[0].title.endsWith('(Recommended)'), 'and the recommendation stays marked');
   // The printed call is recorded beside the state for the host's hand-over;
   // the write-up under --details leaves the record as it was.
   const record = path.join(path.dirname(run.state), '.ask.json');
@@ -905,6 +906,16 @@ test('area-brief --patch-file feeds gate-brief --request: details and triage on 
   setOf(plain);
   const unclassed = JSON.parse(passed(ENGINE, ['gate-brief', `--state=${plain.state}`, `--node=${plain.node}`, '--request', `--patch-file=${plain.patch}`]).stdout);
   assert.ok(unclassed.context.checkpoint.questions.every(question => question.details && !Object.hasOwn(question, 'triage')));
+});
+
+test('area-brief --ask: only an area marked for the technical person opens with the recommendation filled in', t => {
+  const run = atConvergence(t);
+  markAreas(run, [], doc => { doc.areas.find(area => area.id === 'storage').addressee = 'technical'; });
+  const asked = brief(run, ['--area=storage', '--ask']);
+  assert.equal(asked.code, 0, asked.stderr);
+  const plain = JSON.parse(brief(run, ['--area=storage', '--json', '--picker=plain']).stdout);
+  assert.equal(JSON.parse(asked.stdout).requestedSchema.properties.decision.default, plain.options.find(option => option.recommended).id);
+  assert.equal(Object.hasOwn(plain, 'technical'), false, 'the printed picker carries no key for it');
 });
 
 test('area-brief --patch-file carries an area\'s addressee, and the request keeps it only once the reader\'s verdict is on its entry', t => {
@@ -1362,7 +1373,7 @@ test('sketches: the plain picker offers investigate-first before More details, a
   assert.deepEqual(Object.keys(properties), ['decision'], 'no second field to pass over empty');
   assert.deepEqual(required, ['decision']);
   assert.deepEqual(properties.decision.oneOf.at(-2), { const: 'investigate-first', title: 'Investigate first' });
-  assert.equal(properties.decision.default, 'same-db');
+  assert.equal(Object.hasOwn(properties.decision, 'default'), false);
 
   // On Copilot what to check follows the call as words, asked only once "Investigate first" is chosen.
   const copilot = runScript(path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs'), ['area-brief', `--state=${run.state}`, `--node=${run.node}`, '--area=storage', '--ask']);

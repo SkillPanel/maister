@@ -1357,3 +1357,36 @@ test('rules: an area with no recommendation takes the same form, in product desi
   assert.doesNotMatch(research, /you have not yet chosen between/i);
   assert.match(research, /\{decision, by:\s+default, question_id\}/, 'the recorded default of an area with a recommendation stays');
 });
+
+// ---------------------------------------------------------------------------
+// what the guide tells a writer about the words a person reads
+// ---------------------------------------------------------------------------
+
+/** One second-level section of a markdown file under the engine, its lines joined. */
+function proseOf(file, heading) {
+  const text = fs.readFileSync(path.join(ENGINE_DIR, file), 'utf8');
+  const [, body] = text.split(`\n## ${heading}\n`);
+  assert.ok(body, `${file} has a section "${heading}"`);
+  return body.split(/\n## /)[0].replace(/\s+/g, ' ');
+}
+
+test('guide: the problem statement names each story in plain words, with no id, no mark and nobody\'s account', () => {
+  const problem = proseOf('workflows/product-design.md', '`problem`');
+  assert.doesNotMatch(problem, /marked drafted/);
+  assert.doesNotMatch(problem, /id `user-story-<topic>`/);
+  assert.match(problem, /each story opens with a short name of its own in bold and plain words/);
+  assert.match(problem, /says they are drafts until confirmed there: no id and no mark on a story/);
+  assert.match(problem, /never with the account or the name of who answered/);
+  assert.match(problem, /opening with its name as in the statement and carrying no id/, 'and the checkpoint\'s list reads the same');
+});
+
+test('guide: the feature specification takes each story\'s id from its name, so its fixed form still holds', () => {
+  const specification = proseOf('workflows/product-design.md', '`specification`');
+  assert.match(specification, /`user-story-` and the story's name there as a slug/);
+  assert.match(specification, /third-level `user-story-<id> \(confirmed\)`/);
+});
+
+test('guide: an option says what people see or get, a code only when it is what is decided', () => {
+  assert.match(proseOf('references/in-node-questions.md', 'When a question suspends'), /\*\*An option says what people will see or get\*\*/);
+  assert.match(proseOf('references/decision-areas.md', 'The shape'), /A title and a description say what people will see or get/);
+});

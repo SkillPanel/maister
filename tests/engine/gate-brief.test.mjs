@@ -188,7 +188,7 @@ test('gate-brief --json: carries the full brief as more_details, every item whol
   for (const text of ['Reviewed the draft.', 'Drafted the guide.', 'Kept the glossary: new operators asked for it', 'Wrote it for new operators']) {
     assert.ok(details.includes(text), `${text} in ${details}`);
   }
-  assert.match(details, /\*\*Open\*\*\n- section 2 contradicts the summary\n- the intro repeats the title/);
+  assert.match(details, /\*\*Open\*\*\n- Section 2 contradicts the summary\n- The intro repeats the title/);
 });
 
 test('gate-brief --json: the glance keeps the risks, a stop first, ahead of the decisions; a stop risk focuses Stop', t => {
@@ -1271,7 +1271,7 @@ test('picker: a risk two nodes recorded is one suggestion and one Open line, and
   assert.deepEqual(revise.suggestions.map(each => each.note), ['section 2 is thin — Expand section 2'],
     'the restated risk is offered once, nearest the gate');
   const open = result.more_details.split('\n\n').find(block => block.startsWith('**Open**')).split('\n').slice(1);
-  assert.deepEqual(open, ['- section 2 is thin → Expand section 2']);
+  assert.deepEqual(open, ['- Section 2 is thin → Expand section 2']);
 
   const same = atReview(t, {
     draft: { risks: [{ risk: 'The intro repeats the title', tag: 'open', change: 'Expand section 2.' }] },
