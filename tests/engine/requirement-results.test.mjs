@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE_DIR, freeze, readState, scratch, verb, write } from '../helpers.mjs';
+import { ENGINE_DIR, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
 
 // `requirement_results`: one verdict per specification requirement and per
 // done-when line the task states, from the spec conformance reviewer's
@@ -315,4 +315,17 @@ test('requirement-results: an open info finding may name a requirement that is m
   assert.deepEqual(entry(run, 'R1'), { id: 'R1', text: 'List the reports', group: 'Browsing', result: 'met' });
   const [finding] = merged(run).findings;
   assert.deepEqual([finding.status, finding.refs], ['open', ['R1']]);
+});
+
+test('requirement-results: the dashboard\'s data carries them as recorded, each open one\'s issue findable, and no key when none are', t => {
+  const run = project(t);
+  write(run, {});
+  assert.equal(Object.hasOwn(readDashboard(run).verification, 'requirements'), false);
+  assert.equal(cycleOne(run).code, 0);
+  write(run, {});
+  const { verification } = readDashboard(run);
+  assert.deepEqual(verification.requirements, JSON.parse(JSON.stringify(recorded(run))));
+  const open = verification.requirements.find(each => each.id === 'R3');
+  const issue = verification.issues.find(each => String(each.id) === String(open.finding));
+  assert.match(issue.description, /CSV export is missing/);
 });
