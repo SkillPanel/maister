@@ -58,6 +58,10 @@ function atCheckpoint(t, risks = [FORM], review = {}) {
 /** The engine with a policy that holds a question for approval. */
 const QUESTIONS = sharedPlugin({ policy: fs.readFileSync(path.join(FIXTURES, 'policy/questions.json'), 'utf8') });
 
+/** What the line on typed words says of a detail they leave out. */
+const DETAIL_LEFT_OUT = 'A detail those words leave out: use the one the document recommends, add it to "words" as "(<detail>, as the document recommends)", and say which you used in your reply and in the document. '
+  + 'When the document recommends none, record nothing yet: ask once more, now, by the "Ask me first" call, its explanation naming the missing detail and two to four complete answers, then record both answers together in "words"';
+
 /** A run at its closing checkpoint, one question held, with an option `recommended` or with no choice yet, and one choice open. */
 function heldAtClose(t, recommended) {
   const run = scratch(t);
@@ -124,7 +128,12 @@ test('two, three and four ways fill each host\'s places in one order, none recom
     'Done: Reviewed the guide.', NOTHING, QUESTION, `Also offered, not listed: Send back with notes, Abandon; name one to choose it. ${DETAILS}`,
   ].toSpliced(1, 0, ...call.questions[0].question.split('\n').filter(line => line.startsWith('Review: '))));
   assert.equal(askedOn(run, { host: 'copilot' }).call.requestedSchema.properties.decision.title, 'Choice');
-  assert.equal(lines.at(-1), 'answer typed: the person\'s own words — a listed or named option is that option; "details" is More details; anything else answers the choice: record it with "words" in place of "way"');
+  assert.equal(lines.at(-1), 'answer typed: the person\'s own words — a listed or named option is that option; "details" is More details; anything else answers the choice: record it with "words" in place of "way". '
+    + DETAIL_LEFT_OUT);
+  for (const host of Object.keys(HOSTS)) {
+    const typed = askedOn(run, { host }).lines.filter(line => line.includes(DETAIL_LEFT_OUT));
+    assert.equal(typed.length, 1, `${host} says once what becomes of a detail left out`);
+  }
 
   // Every printed call is taken by the writer as printed, and the checkpoint is then asked as usual.
   for (const [label, named, check] of [

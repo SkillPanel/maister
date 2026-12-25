@@ -25,6 +25,9 @@ starts, like the gate mode.
   marked line's own words, any context after them, and record those words as its `question`. A
   document written after you asked uses your question's words. In other words, under another id,
   the next checkpoint asks it again (*A product choice left open*).
+- **A typed answer is used in full.** For a detail it leaves out, use the recommended one and say
+  which you used, in your reply and in the document. Ask again only when nothing was recommended,
+  once, with complete answers (*How a question is asked*).
 
 ## How a question is asked
 
@@ -45,9 +48,9 @@ until 9:00", never "a set limit"). An option that needs a detail is split into c
 ones, the two to four likeliest. "More details", "Investigate first" and "Choose individually" are
 ways to answer, not answers. This holds in session, in a question set and for a decision area.
 
-**An answer in the person's own words may leave a detail open.** Take the recommended detail, or
-the safest when none is recommended, and say in the document that you took it and what it is. Ask
-again only when the detail changes what people get, and then with complete answers.
+**An answer in the person's own words may leave a detail open.** Use the recommended detail, and tell
+the person which one you used, in your reply and in the document. Ask again only when nothing was
+recommended, once, and then with complete answers.
 
 **A recommended set is offered as one single choice, never as empty checkboxes**, since a
 multi-select cannot pre-tick anything. Offer the bundles instead, as one single-select — "Every

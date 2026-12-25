@@ -1594,8 +1594,15 @@ export function answerLines({ options, directions = null, choice = null, details
 /** What an explanation of an open choice says of the ways, for every line that asks for one. */
 export const EXPLAINING = 'say which way the document leans to when it says so, and recommend none of your own';
 
-/** How words typed at an open choice's question answer it. */
-const OWN_WORDS = 'anything else answers the choice: record it with "words" in place of "way"';
+/**
+ * How words typed at an open choice's question answer it, and what becomes of
+ * a detail they leave out: the document's recommendation, since the run makes
+ * none here, else one more question, asked through the engine so that a host's
+ * report of who answered covers the pick.
+ */
+const OWN_WORDS = 'anything else answers the choice: record it with "words" in place of "way". '
+  + 'A detail those words leave out: use the one the document recommends, add it to "words" as "(<detail>, as the document recommends)", and say which you used in your reply and in the document. '
+  + 'When the document recommends none, record nothing yet: ask once more, now, by the "Ask me first" call, its explanation naming the missing detail and two to four complete answers, then record both answers together in "words"';
 
 /** An option that asks something before it is an answer: the call that prints that question. */
 function asksFirstLine(call) {

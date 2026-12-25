@@ -133,8 +133,11 @@ test('every answer offered is complete: the choice rule, the question rule and t
   assert.match(contract, /with too many combinations, the two to four likeliest/);
   // What the person's own words leave open is settled once, not asked by habit.
   const asked = folded(printed(['references/in-node-questions.md § How a question is asked']));
-  assert.match(asked, /Take the recommended detail, or the safest when none is recommended, and say in the document that you took it/);
-  assert.match(asked, /Ask again only when the detail changes what people get, and then with complete answers/);
+  assert.match(asked, /Use the recommended detail, and tell the person which one you used, in your reply and in the document/);
+  assert.match(asked, /Ask again only when nothing was recommended, once, and then with complete answers/);
+  assert.doesNotMatch(asked, /the safest|changes what people get/);
+  const opening = folded(printed(['references/in-node-questions.md § In-node questions']));
+  assert.match(opening, /For a detail it leaves out, use the recommended one and say which you used, in your reply and in the document. Ask again only when nothing was recommended, once, with complete answers/);
 });
 
 test('an earlier open point is repeated word for word: the summary rule, the checkpoint rule and the contract agree', () => {
