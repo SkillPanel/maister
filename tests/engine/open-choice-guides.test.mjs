@@ -154,3 +154,16 @@ test('an answer settles a choice only under its name or in its words, and no tex
   assert.match(questions, /never record an answer a second time under another name/);
   for (const name of ['node-summaries.md', 'in-node-questions.md', 'writing-state.md']) assert.doesNotMatch(reference(name), /names exactly one of its ways|send it again with `question_id`/, name);
 });
+
+test('the rules a step needs at its first question stand in the opening it is told to print, and a step that can be asked writes first', () => {
+  const opening = folded(printed(['references/in-node-questions.md § In-node questions']));
+  assert.match(opening, /From the first question a step asks/);
+  assert.match(opening, /ask it in the marked line's own words, any context after them, and record those words as its `question`/);
+  assert.match(opening, /A document written after you asked uses your question's words/);
+  for (const [name, heading] of [['development', 'codebase-analysis'], ['development', 'gap-analysis'], ['performance', 'codebase-analysis'], ['migration', 'current-state-analysis']]) {
+    const guide = folded(readText(path.join(ENGINE_DIR, 'workflows', `${name}.md`)));
+    const section = guide.slice(guide.indexOf(`## \`${heading}\``));
+    const does = section.slice(0, section.indexOf('**Asks.**'));
+    assert.match(does, /The write names each choice the (report|analysis) marks and the words to ask it in/, `${name} ${heading}`);
+  }
+});

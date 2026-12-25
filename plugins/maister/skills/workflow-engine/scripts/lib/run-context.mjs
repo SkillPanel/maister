@@ -59,6 +59,7 @@ import { isMarkdown, owedCompanions } from './companions.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { changesCodeOf, pluginRoot } from './graph.mjs';
 import { HELD_APPROVAL } from './question-triage.mjs';
+import { attemptNumber, decisionOf, isChangeRecord, isEarlierAnswer, oneLine } from './items.mjs';
 // The host this tree is built for; the Copilot build switches the constant.
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { shellPath, slashPath } from '../../../../lib/shell-path.mjs';
@@ -239,10 +240,27 @@ export function runContext({ state, node }) {
     ...(isDirectory(pack) && code ? [groundingPackLine(pack)] : []),
     ...(code ? [REWRITTEN_FILES] : []),
     scratchLine(state, helpersAreOwn(doc, runDir, sources, declared, node)),
-    ...(declared === null || writesMarkdown(declared) ? [CONTRACT] : []),
+    ...(declared === null || writesMarkdown(declared) ? [CONTRACT, ...answeredLines(doc, node, entry)] : []),
     ...companions,
   ];
   return { ok: true, text: `${text.join('\n')}\n`, errors: [], warnings };
+}
+
+/**
+ * One `answered:` line for each answer a person has given inside the step in
+ * its current attempt, for the document written after it: a question already
+ * answered is no open choice, and its words are the ones the person read.
+ */
+function answeredLines(doc, node, entry) {
+  const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
+  const held = Object.hasOwn(summaries, node) && Array.isArray(summaries[node]?.decisions) ? summaries[node].decisions : [];
+  const attempt = attemptNumber(entry) ?? 1;
+  return held.flatMap(item => {
+    const read = decisionOf(item);
+    const question = oneLine(read?.question);
+    if (read?.by !== 'operator' || question === '' || isChangeRecord(item) || isEarlierAnswer(item, held) || (attemptNumber(item) ?? 1) !== attempt) return [];
+    return [`answered: "${question}" → "${oneLine(item.answer) || oneLine(read.decision)}" — say it under Key Decisions in these words, never as a "Your choice:" line`];
+  });
 }
 
 /**

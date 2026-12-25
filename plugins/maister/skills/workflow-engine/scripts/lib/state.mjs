@@ -101,7 +101,7 @@ import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, do
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
 import { longNote, noteAnswer, notThePersons, repliesOwed, unsaidAnswer, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
-import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
+import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
@@ -2146,6 +2146,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (patch.nodes && runDir !== null) assertDelegates(doc, out.before, runDir, graphOf);
   if (patch.nodes && runDir !== null) assertDeliveryScope(doc, out.before, runDir, graphOf, notes);
   if (patch.nodes && runDir !== null) liftChoices(doc, out.before, runDir, changed, notes, writeWarnings);
+  if ((patch.node_summaries || patch.context) && runDir !== null) nameMarkedChoices(doc, patch, out.before, runDir, notes);
   // The document as it now stands, parsed once for the passes below and again
   // only after a pass that changed it.
   let typed = null;
@@ -5720,6 +5721,37 @@ function liftChoices(doc, before, runDir, changed, notes, writeWarnings = []) {
     }
   } catch {
     // A document or definition that cannot be read adds nothing.
+  }
+}
+
+/**
+ * One note for each choice a document of a step still at work marks and nobody
+ * has settled, on a write that sends that step's summary or the run's context
+ * block: the words to ask it in and the name its answer goes under, while the
+ * step can still ask it. A
+ * choice the write's own `question_set` asks already is left out, and so is a
+ * step in a run where no question reaches a person. It records nothing, and a
+ * document or definition that cannot be read gives no note.
+ */
+function nameMarkedChoices(doc, patch, before, runDir, notes) {
+  try {
+    const typed = typedOf(doc);
+    const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
+    const sent = isPlainObject(patch.node_summaries) ? patch.node_summaries : {};
+    const ids = Object.keys(nodes).filter(id => nodes[id]?.kind !== 'gate' && nodes[id]?.status === 'running' && before[id] === 'running'
+      && (patch.context || Object.hasOwn(sent, id)));
+    if (!ids.length || !canAsk(typed)) return;
+    const documentsOf = documentsOfRun(typed, runDir);
+    const inSet = questionSets(typed);
+    for (const id of ids) {
+      for (const { path: file, question, name } of markedUnasked(typed, documentsOf(id), Object.hasOwn(sent, id) ? sent[id]?.question_set?.questions : [])) {
+        notes.push(`${file} marks the choice "${question}". If you ask it, ask it in exactly these words${inSet
+          ? ', under an id of this step; in other words the next checkpoint asks it again'
+          : ` and record its answer with question_id: ${name}; under another id and in other words the next checkpoint asks it again`}`);
+      }
+    }
+  } catch {
+    // Nothing can be read, so there is nothing to name.
   }
 }
 

@@ -135,3 +135,49 @@ test('an answer that fits no way of a choice marked in other words leaves it ope
   assert.doesNotMatch(`${result.stdout}${result.stderr}`, /send the answer again/);
   assert.deepEqual(requested(run).choices.map(each => each.question), [QUESTION]);
 });
+
+// ---------------------------------------------------------------------------
+// the choice named while the step can still ask it
+// ---------------------------------------------------------------------------
+
+const namedIn = result => `${result.stdout}\n${result.stderr}`.split('\n').filter(line => line.includes('marks the choice'));
+const starts = run => assert.equal(write(run, { nodes: { draft: { status: 'running' } } }).code, 0);
+const NAMED = `note: outputs/draft.md marks the choice "${QUESTION}". If you ask it, ask it in exactly these words and record its answer with question_id: ${NAME}; under another id and in other words the next checkpoint asks it again`;
+
+test('a write on a step still at work names each choice its document marks; asked so, the checkpoint asks nothing again', t => {
+  for (const patch of [{ node_summaries: { draft: { summary: 'S.' } } }, { context: { found: 'a queue' } }]) {
+    const run = marking(t);
+    starts(run);
+    assert.deepEqual(namedIn(write(run, patch)), [NAMED]);
+    // Both ways to say which question was answered: its name, or its words under any id.
+    const given = { ...person, decision: 'Yes', answer: 'Yes', ...(patch.context ? { question_id: 'lent', question: QUESTION } : { question_id: NAME, question: `${QUESTION} The shelf holds ten.` }) };
+    const closed = complete(run, { summary: 'S.', decisions: [given] });
+    assert.deepEqual([...warningsOf(closed), ...namedIn(closed)], []);
+    assert.equal(Object.hasOwn(requested(run), 'choices'), false);
+  }
+});
+
+test('nothing is named for a settled choice, one the sent set asks, a closing write, or a write that sends neither summary nor context', t => {
+  const run = marking(t);
+  assert.deepEqual(namedIn(write(run, { nodes: { draft: { status: 'running' } } })), []);
+  const setOf = question => ({ questions: [{ id: 'lent', question, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }] }] });
+  const sends = question_set => write(run, { node_summaries: { draft: { question_set } } });
+  assert.deepEqual(namedIn(sends(setOf(QUESTION))), []);
+  assert.deepEqual(namedIn(sends(setOf('Should lent books be queued?'))), [NAMED]);
+  assert.deepEqual(namedIn(write(run, { node_summaries: { draft: { summary: 'S.', decisions: [{ ...person, decision: 'Yes', question_id: NAME, question: QUESTION, answer: 'Yes' }] } } })), []);
+  const other = marking(t);
+  assert.deepEqual(namedIn(complete(other, { summary: 'S.' })), []);
+});
+
+test('under a driver that carries question sets the words alone are named, and one that carries none is told nothing', t => {
+  for (const features of [['question-sets'], []]) {
+    const run = marking(t);
+    const text = fs.readFileSync(run.state, 'utf8');
+    assert.match(text, /^orchestrator:\n/m);
+    fs.writeFileSync(run.state, text.replace(/^ {2}driver:.*\n(?: {4}.*\n)*/m, '').replace(/^orchestrator:\n/m, `orchestrator:\n  driver: {kind: cockpit, cwd: /work, features: [${features.join(', ')}]}\n`));
+    starts(run);
+    const named = namedIn(write(run, { node_summaries: { draft: { summary: 'S.' } } }));
+    assert.deepEqual(named, features.length
+      ? [`note: outputs/draft.md marks the choice "${QUESTION}". If you ask it, ask it in exactly these words, under an id of this step; in other words the next checkpoint asks it again`] : []);
+  }
+});

@@ -585,3 +585,15 @@ test('run-context (codex build): the standards index is listed even when CLAUDE.
   assert.match(result.stdout, /^docs \(read-only\):$/m);
   assert.ok(result.stdout.split('\n').includes(`- ${path.join(docs, 'INDEX.md')}`), result.stdout);
 });
+
+test('run-context: a document written after a question was answered is given the question and the answer', t => {
+  const run = scratch(t);
+  freeze(run, { definition: RUN_CONTEXT });
+  const answered = () => runContext(run, 'draft').stdout.split('\n').filter(line => line.startsWith('answered: '));
+  assert.equal(write(run, { nodes: { draft: { status: 'running' } } }).code, 0);
+  assert.deepEqual(answered(), []);
+  const item = { by: 'operator', decision: 'No limit', question_id: 'repeats', question: 'May a loan be renewed more than once?', answer: 'No limit', answered_by: 'dana', at: '2026-01-05T09:00:00Z' };
+  const settled = { by: 'run', decision: 'SQLite', question: 'Which store?', answer: 'SQLite', rationale: 'The code uses it.' };
+  assert.equal(write(run, { node_summaries: { draft: { summary: 'S.', decisions: [item, settled] } } }).code, 0);
+  assert.deepEqual(answered(), ['answered: "May a loan be renewed more than once?" → "No limit" — say it under Key Decisions in these words, never as a "Your choice:" line']);
+});

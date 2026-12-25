@@ -19,6 +19,13 @@ started the run (a sub-run's freeze copies its parent's); the engine only reads 
 `question-sets` in it the driver cannot carry a question set. Decide this once, when the run
 starts, like the gate mode.
 
+**From the first question a step asks:**
+
+- **One choice, one name.** When a document of this step already marks the choice, ask it in the
+  marked line's own words, any context after them, and record those words as its `question`. A
+  document written after you asked uses your question's words. In other words, under another id,
+  the next checkpoint asks it again (*A product choice left open*).
+
 ## How a question is asked
 
 **A decision a delegate returns is asked.** It is never skipped, never accepted on your behalf

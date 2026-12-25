@@ -206,6 +206,31 @@ export function knownName(known, { choice, question }) {
 }
 
 /**
+ * The open choices the documents of `documents` (`[{path, kind, text}]`) mark
+ * that nobody has settled and `questions`, the set the step is about to ask,
+ * does not ask: each `{path, question, name}`, once, `name` the one the run
+ * records it under. A question asks a choice by its id or in its words, as an
+ * answer settles one (`settlements`).
+ */
+export function markedUnasked(doc, documents, questions = []) {
+  const known = knownChoices(doc);
+  const settle = settlements(doc);
+  const asked = list(questions).filter(isMap);
+  const ids = new Set(asked.map(each => each.id));
+  const keys = new Set(asked.map(each => askedKey(each.question)));
+  const found = new Map();
+  for (const { path, kind, text } of documents) {
+    if (kind !== 'document') continue;
+    for (const choice of readDocument(text).choices) {
+      const name = knownName(known, choice);
+      if (choice.tag !== 'open' || found.has(name) || ids.has(name) || ids.has(choice.choice) || keys.has(choiceKey(choice.question))) continue;
+      if (settle(name, [choice.question], choice.ways, [choice.choice]) === null) found.set(name, { path, question: questionShown(choice.question), name });
+    }
+  }
+  return [...found.values()];
+}
+
+/**
  * The step a choice read `later` was handed to: `{waits}` while it is still to
  * settle it, `{ended}` once it has finished or been skipped, so nothing will;
  * empty for any other choice.

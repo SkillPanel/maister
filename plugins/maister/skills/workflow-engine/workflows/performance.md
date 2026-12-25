@@ -31,7 +31,10 @@ failure.
 what steers the explorers toward database query patterns, hot code paths, I/O
 operations, caching layers, connection management and schema or migration
 files. A description that names only the symptom sends them nowhere in
-particular. After the skill returns, ask the round below inline.
+particular. After the skill returns, and before you ask anything, write the
+analysis summary and the key files into state, the step still running. The write
+names each choice the report marks and the words to ask it in. Then ask the
+round below inline.
 
 **Asks.** One page of at most four tabs:
 
