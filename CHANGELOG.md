@@ -26,8 +26,9 @@ in flight.
   still marked. A question that is known not to be about the product, and every other checkpoint, opens
   on the recommendation as before.
 - **A product design's stories have names.** The problem statement and the checkpoint's list opened each
-  story with a key and "(drafted)"; they now open with a short name in plain words. A decision is stated
-  without the account that made it, and an offered answer says what people see, not an error code.
+  story with a key and "(drafted)". Steps are now told to open it with a short name in plain words, to
+  state a decision without the account that made it, and to say in an offered answer what people see,
+  not an error code.
 - **A wide table or drawing on a page shows that it scrolls.** A shadow stands at the side that has more.
 - **A page no longer prints UTC beside local times.** A document's page showed UTC wherever its script did
   not run. The time now appears only as the reader's own; without scripts the line leaves it out.
