@@ -68,7 +68,8 @@ Write the frame in the session, a few lines each:
 
 Per decision area, two to four concrete options. Each says what changes, its pros, its cons and a
 rough cost (small, medium or large, with what drives it). Options are real alternatives a person
-could pick, never a strawman beside the favourite.
+could pick, never a strawman beside the favourite. Each is complete: picked as written, it needs no
+second question, so a limit or a time it depends on stands in it.
 
 **When mockups are on**, run the `maister:mockup-studio` skill through the Skill tool once, for
 one sketch turn in this session — never through the workflow, and with no run context: one small

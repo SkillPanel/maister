@@ -143,6 +143,12 @@ the above" or "Unanswered", and none called recommended by a mark. An item that 
 ordinary open risk, with a note saying why. A choice a later step settles is no such line: it says
 after the arrow which step, and is a `later` risk.
 
+**Every way is complete.** Picked as written, it can be carried out with no second question, its
+details in it: "until 21:30, then hold it until the morning", never "a set limit". A way that needs a
+detail is split into complete ones. When the details give more than four, write the two to four
+likeliest: the person can always answer in their own words. What such an answer leaves open:
+`references/in-node-questions.md` § *How a question is asked*.
+
 **The writer keeps one typed record.** A risk with ways carries `ways` (`{id, way, brings?}`, ids
 `way-1`, `way-2`, … in written order), its name `choice`, and, once it has gone past or been
 answered, `left_open` or `answer` — the writer's own, a patch's are dropped. The name is
@@ -190,9 +196,8 @@ is not a row. One row per rule; the Rule cell is empty when the file was followe
 plan marks done, in the plan's order, `{group, wave, standards_applied}`. `group-done` reads each
 accepted group's report, and its state write records the item; a group that returns again
 replaces its item, and one whose checkboxes were cleared leaves the list at the next
-`wave-start` or `group-done`. The same write lists each done group's report that is on disk in
-the step's `artifacts`, once, and drops a listed one whose file is gone, so a closing write
-names only the files the step itself wrote. A planning step sends how many task groups its plan holds as
+`wave-start` or `group-done`. The same write lists each done group's report on disk in the
+step's `artifacts` and drops one whose file is gone, so a closing write names only the step's own files. A planning step sends how many task groups its plan holds as
 `task_group_count`. A state written before that name existed may hold the number under the
 planning step's `task_groups`: a number there is that older count and never this record, so a
 reader takes a list as the record and a number as the count.
@@ -202,22 +207,10 @@ of the run, from the task directory, that holds its table — its report or its 
 writer reads the table in that write and records `standards_applied` on the step's summary;
 `standards_from: null` clears it. A step that sends none records nothing.
 
-```yaml
-node_summaries:
-  implementation:
-    task_groups:
-      - {group: 1, wave: 1, standards_applied: [{file: .maister/docs/standards/backend/api.md, rule: "Paginate list endpoints"}]}
-      - {group: 2, wave: 1, standards_applied: null}
-  hotfix:
-    standards_from: implementation/change-report.md
-    standards_applied: [{file: .maister/docs/standards/global/naming.md, rule: null}]
-```
-
 **Reading it.** `standards_applied` is a list or null. Null is *not recorded*, never "none
-applied" — and so is a group with no item, a step with no `standards_applied`, and every run
-written before these were recorded; only an empty list says none was applied. At most 64 rows of
-a table are read: past that the rest are dropped, and `standards_kept`, beside the list, says how
-many standards the list holds; it is there only then. A row that cannot be used is dropped, and
+applied", and so is a group with no item, a step with no `standards_applied` and a run older than
+the record; only an empty list says none was applied. At most 64 rows of a table are read; the rest
+are dropped, and `standards_kept`, there only then, says how many the list holds. A row that cannot be used is dropped, and
 a rule its file does not hold is recorded as null, each with one `warning:` line and never a
 refusal (`references/verbs.md` § *Refusals*, the table of warnings). The record covers the
 implementation plan's task groups and the steps that name a file: verification's fix passes and

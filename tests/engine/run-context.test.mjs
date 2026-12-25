@@ -33,7 +33,7 @@ const shortScratchOf = dir => `scratch: make any throwaway file in the directory
   + 'name every path absolute and never cd; your instructions carry the rest of the rule';
 const CONTRACT = 'summary contract: open every markdown artifact you write with ## TL;DR (at most 5 lines; The first sentence of the TL;DR says what the person gets, in plain words that make sense alone: no file, function or path names, and never opening with yes, no or mostly. Add one line starting exactly `Left out:` when something is left out.), '
   + '## Key Decisions (- what you settled — what settles it; a recommendation goes in the TL;DR, never here) and ## Open Questions / Risks (- what could go wrong and for whom in one plain sentence, then the technical detail → what would change, or the later step of this run that settles it), omitting an empty section; '
-  + 'a product choice you could not settle, one that changes what people get or who may do something, is written "- Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>", every way with what it changes; '
+  + 'a product choice you could not settle, one that changes what people get or who may do something, is written "- Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>", every way with what it changes and complete as picked, its details in it ("until 21:30, then hold it until the morning", never "a set limit"), the two to four likeliest; '
   + 'a risk never names a role as the one who decides; '
   + `the full contract is § 7 of ${PATTERNS}`;
 

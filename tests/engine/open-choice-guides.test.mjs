@@ -118,3 +118,21 @@ test('whoever explains a choice says where the document leans and recommends not
   assert.equal(lines.length, 2);
   assert.ok(lines[1].includes(rule), lines[1]);
 });
+
+test('every answer offered is complete: the choice rule, the question rule and the summary contract each say so', () => {
+  const picked = /Picked as written, it can be carried out with no second question/;
+  const example = '"until 21:30, then hold it until the morning", never "a set limit"';
+  for (const at of ['references/node-summaries.md § Open product choices', 'references/in-node-questions.md § How a question is asked']) {
+    const text = folded(printed([at]));
+    assert.match(text, picked, at);
+    assert.ok(text.includes(example), at);
+    assert.match(text, /the two to four likeliest/, at);
+  }
+  const contract = folded(readText(path.join(ENGINE_DIR, '..', 'orchestrator-framework', 'references', 'orchestrator-patterns.md')));
+  assert.match(contract, /Every way is complete: picked as written, it needs no second question, its details in it/);
+  assert.match(contract, /with too many combinations, the two to four likeliest/);
+  // What the person's own words leave open is settled once, not asked by habit.
+  const asked = folded(printed(['references/in-node-questions.md § How a question is asked']));
+  assert.match(asked, /Take the recommended detail, or the safest when none is recommended, and say in the document that you took it/);
+  assert.match(asked, /Ask again only when the detail changes what people get, and then with complete answers/);
+});

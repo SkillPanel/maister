@@ -8,6 +8,11 @@ in flight.
 
 ### What's new
 
+- **Every answer you are offered can be carried out as it stands.** A choice could offer "a set limit"
+  and then come back to ask which one. Each answer now holds its details, "until 21:30, then hold it
+  until the morning", and with many combinations you get the two to four likeliest. You can still
+  answer in your own words: a detail you leave out is taken as recommended, or as the safest, and the
+  document says so. You are asked again only when it changes what people get.
 - **A question about a project with no tests says so in one short sentence.** "This project has no
   tests to run." replaces a line that ran to several hundred characters and could be cut in the
   middle. Why, and where a test command was looked for, is whole under More details.

@@ -32,6 +32,16 @@ one an answer that can be folded in as it stands, beside the option that changes
 user's own words through Other folded in as typed. Never offer an option such as "add
 something" whose only effect is a second question asking what kind of thing to add.
 
+**Every answer offered is complete.** Picked as written, it can be carried out with no second
+question: the limit, the time or the case it depends on stands in it ("until 21:30, then hold it
+until the morning", never "a set limit"). An option that needs a detail is split into complete
+ones, the two to four likeliest. "More details", "Investigate first" and "Choose individually" are
+ways to answer, not answers. This holds in session, in a question set and for a decision area.
+
+**An answer in the person's own words may leave a detail open.** Take the recommended detail, or
+the safest when none is recommended, and say in the document that you took it and what it is. Ask
+again only when the detail changes what people get, and then with complete answers.
+
 **A recommended set is offered as one single choice, never as empty checkboxes**, since a
 multi-select cannot pre-tick anything. Offer the bundles instead, as one single-select — "Every
 suggested item (Recommended) / Only the first / Choose individually" — the
