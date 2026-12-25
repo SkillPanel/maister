@@ -15,6 +15,9 @@ in flight.
 - **The line above several questions reads right for every step.** On a host that asks through a form,
   it could say "Answer all 4 to continue decide the rules for the shop." It now says "This step goes
   on once all 4 questions are answered." A driver gets the same line.
+- **A finished research says what it does in either place.** The ways to finish at a research checkpoint
+  said "the run closes with it", which was untrue when the research ran inside another workflow. They now
+  say "the research ends with it".
 - **The answers you are offered carry their details.** A choice could offer "a set limit" and then
   come back to ask which one. Steps are now told to write the details into each answer, "until 21:30,
   then hold it until 9:00", and to offer the two to four likeliest when there are many combinations.
