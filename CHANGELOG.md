@@ -52,17 +52,17 @@ in flight.
   the message file as it stands. A co-author line your CLI adds by default is left out, unless you or
   your project's instructions ask for one. `/maister:quick-bugfix` does the same, and so does
   `/maister:update-branch` for its merge commit.
-- **A question asked in the first second after midnight UTC works.** A driven run's request made in
+- **Under a driver, a question asked in the first second after midnight UTC works.** A request made in
   that second was refused.
-- **The next checkpoint tells you when a reply to your change was updated.** After you answer a
+- **Under a driver, the next checkpoint tells you when a reply to your change was updated.** This is for
+  a change you asked for in a whole question set, which a terminal does not offer. After you answer a
   follow-up, a step may still update what it said of a line of your change. The checkpoint now lists
   each such line, better or worse, with what it was before: "now not done (was done)", and why. Lines
   whose result did not change are not repeated.
-- **A choice asked before the checkpoint shows those replies too.** With a product choice still open,
+- **A choice asked before the checkpoint says what became of your change.** With a product choice still open,
   that question comes first and also offers to go on, but it did not say what became of your change.
-  It now lists the same lines, worse first, also after "Ask me first" and on each further choice.
-  When room is short, a reply that got worse is the last to go, and the count of those left out says
-  how many got worse: "(+2 more, 1 worse, under More details)".
+  It now says so, "You asked for 3 changes: 2 done, 1 not done", with the lines still open, also after
+  "Ask me first" and on each further choice.
 - **For drivers: interface 3.18.** The `tests` of an `update-branch` result may carry
   `command_by_runner: true`, when the project names no test command and the test runner chose the one
   in `command`. A gate checkpoint's `no_tests` now holds the reason and the places
@@ -94,17 +94,17 @@ in flight.
 - **A plan no longer takes a near miss for a test.** "Already guarded" names a test only when it would
   fail in that very situation, and a failure that "cannot be produced" still gets its case. A builder
   that leaves such a case without a test says what it tried.
-- **A change you ask for in a whole question set is answered line by line too.** Until now this worked
+- **Under a driver, a change you ask for in a whole question set is answered line by line too.** Until now this worked
   only for a change at a checkpoint. The step is asked each line of your note and replies to each:
   done, partly or not done, with the reason. The questions it asks next show the replies. When it asks
   nothing more, the next checkpoint shows them. When a step owes you both, your checkpoint's lines
   come first and the question set's follow in the same list.
 - **An answer to an open choice in that note counts as yours,** on the same proof as in a checkpoint's
   note, so you are not asked it again.
-- **Your newer answer stands over your older note.** When a follow-up asks about a choice your note had
+- **Under a driver, your newer answer stands over your older note.** When a follow-up asks about a choice your note had
   settled and you answer it another way, the step can no longer put the note's answer back in its
   place. The older one is left out with a warning. A change you ask for after that wins as before.
-- **A step can update its reply to a line of your change.** A line it called "partly" because it still
+- **Under a driver, a step can update its reply to a line of such a change.** A line it called "partly" because it still
   had to ask you the rest can now become "done" once you have answered, until the step closes. A
   reply that could belong to more than one line is left out with a warning.
 - **For drivers: interface 3.16.** A follow-up question request and its checkpoint may carry `asked`
