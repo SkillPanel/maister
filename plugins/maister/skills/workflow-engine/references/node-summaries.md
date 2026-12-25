@@ -171,8 +171,7 @@ approval. Left open: the person went past it, and a later step that needs the an
 its name (`references/in-node-questions.md` § *A product choice left open*). Answered: recorded as
 a pick on the checkpoint or as an answer inside a step, and the document is corrected to say it,
 the marked line taken out and the answer put under Key Decisions. An answer inside a step settles the
-choice when it is asked under the choice's name or in its words, or, at a step that holds or marks it,
-when it names exactly one of its ways. The same question in several documents is one choice; two
+choice only when it was asked under the choice's name or in its words, whatever way it names. The same question in several documents is one choice; two
 questions that only offer the same ways stay two. A checkpoint leaves out a left-open one and
 lists an answered one as resolved.
 

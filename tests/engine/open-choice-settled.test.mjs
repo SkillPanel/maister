@@ -93,16 +93,17 @@ function settledAtTheGap({ run, printed }) {
   return sent;
 }
 
-test('a choice the gap analysis asked in its own words, under its own name, is settled by the way the person picked, and the checkpoint recommends going on', t => {
+test('a choice the gap analysis asked in its own words, under its own name, stays open though the answer names one of its ways, and the checkpoint asks it', t => {
   const answer = {
     decision: 'Formal: "Welcome to the api service."', by: 'operator', question_id: 'tone',
     question: 'How should the welcome line at the top of the api README sound to new contributors?',
     answer: 'Formal: "Welcome to the api service."', chosen: ['formal'], recommended: null, as_recommended: null,
   };
-  const steps = answeredInStep(t, answer);
-  settledAtTheGap(steps);
-  const risks = readState(steps.run).node_summaries['gap-analysis'].risks;
-  assert.deepEqual(risks.map(each => [each.tag, each.answer]), [['resolved', 'Formal']], 'the step holds it as answered');
+  const { run } = answeredInStep(t, answer);
+  const state = readState(run);
+  assert.deepEqual(runChoices(state).map(each => [each.question, each.state]), [[TONE, 'unanswered']]);
+  assert.deepEqual(request(run, 'gap-approval').choices.map(each => each.question), [TONE]);
+  assert.deepEqual(state.node_summaries['gap-analysis'].decisions.map(each => each.question_id), ['tone'], 'the answer is recorded once, as it was asked');
 });
 
 test('a choice asked under its own name settles it the same way, and once the documents say the answer nothing is owed', t => {

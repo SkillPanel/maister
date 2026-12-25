@@ -143,9 +143,8 @@ never refusals — the write lands and the exit code does not move:
 - **`choice-answer-unnamed:<node>`** — the write completed a step whose documents mark a choice it
   added as open, while the step's summary holds a person's answer that names no choice it marks,
   by `question_id` or by the question's words. The choice stays open and the next checkpoint asks
-  it; the warning names each one. If that answer settles one, send it again with `question_id`
-  set to the choice's name (`references/in-node-questions.md` § *A product choice left open*);
-  otherwise leave it open.
+  it; the warning names each one. Write nothing for it: an answer is never recorded a second time
+  under another name (`references/in-node-questions.md` § *A product choice left open*).
 - **`choice-way-bare:<node>`** — an open choice has a way that does not say what it changes, so the
   person would choose between bare names. Write it in the document and send `risks` again.
 - **`choice-left-out:<node>`** — a step that ran again closed with `risks` that leave out a choice nobody

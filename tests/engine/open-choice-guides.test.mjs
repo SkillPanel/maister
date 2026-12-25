@@ -145,3 +145,12 @@ test('an earlier open point is repeated word for word: the summary rule, the che
   const contract = folded(readText(path.join(ENGINE_DIR, '..', 'orchestrator-framework', 'references', 'orchestrator-patterns.md')));
   assert.match(contract, /A risk that an earlier phase or a document you were given lists, and that is still open, is copied word for word with its change/);
 });
+
+test('an answer settles a choice only under its name or in its words, and no text asks for it a second time', () => {
+  const reference = name => folded(readText(path.join(ENGINE_DIR, 'references', name)));
+  assert.match(reference('node-summaries.md'), /settles the choice only when it was asked under the choice's name or in its words/);
+  const questions = reference('in-node-questions.md');
+  assert.match(questions, /a "Yes" to one question never settles another/);
+  assert.match(questions, /never record an answer a second time under another name/);
+  for (const name of ['node-summaries.md', 'in-node-questions.md', 'writing-state.md']) assert.doesNotMatch(reference(name), /names exactly one of its ways|send it again with `question_id`/, name);
+});
