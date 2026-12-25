@@ -135,6 +135,9 @@
 .fam td { padding:6px 10px; border-bottom:1px solid var(--border); vertical-align:top; }
 .fam .scrollbox { overflow-x:auto; border:1px solid var(--border); border-radius:10px; background:var(--surface); }
 .fam pre.diagram { margin:0; padding:10px 12px; font-size:11.5px; line-height:16px; background:var(--surface-2); border-radius:7px; overflow-x:auto; color:var(--text); }
+/* A shadow at the side that has more: two layers stay at the edges, and two that move with the content cover them at its ends. */
+.fam .scrollbox, .fam pre.diagram { --edge:var(--surface); --more:color-mix(in srgb,var(--faint) 45%,transparent); background:linear-gradient(to right,var(--edge) 40%,transparent) left/32px 100% no-repeat local, linear-gradient(to left,var(--edge) 40%,transparent) right/32px 100% no-repeat local, linear-gradient(to right,var(--more),transparent) left/10px 100% no-repeat scroll, linear-gradient(to left,var(--more),transparent) right/10px 100% no-repeat scroll, var(--edge); }
+.fam pre.diagram { --edge:var(--surface-2); }
 
 /* layout parts */
 .fam .dl-about code { flex:none; }
@@ -166,6 +169,8 @@
 .fam .doc-hint { margin:12px 8px 0; }
 .fam .doc-tbl { min-width:640px; }
 .fam .doc-tbl th:first-child, .fam .doc-tbl td:first-child { position:sticky; left:0; background:var(--surface); box-shadow:1px 0 0 var(--border); }
+/* The pinned column covers the shadow at the left, so its edge marks what is under it; a cell's own shadow is not drawn everywhere in a collapsed table. */
+.fam .doc-tbl th:first-child::after, .fam .doc-tbl td:first-child::after { content:""; position:absolute; top:0; bottom:0; left:100%; width:1px; background:var(--border); }
 .fam .doc-tbl tr:last-child td { border-bottom:0; }
 .fam .row { padding-top:4px; padding-bottom:4px; }
 .fam .pinned.doc-pin { padding-left:16px; padding-right:16px; }
@@ -474,8 +479,9 @@ body.fam { margin:0; min-height:100vh; }
   .fam .doc-split { grid-template-columns:minmax(0,1fr); }
   .fam details::details-content { content-visibility:visible; display:block; }
   .fam a[href]::after { content:none; }
-  .fam .scrollbox, .fam pre.diagram { overflow:visible; }
+  .fam .scrollbox, .fam pre.diagram { overflow:visible; background:var(--edge); }
   .fam .doc-tbl { min-width:0; }
+  .fam .doc-tbl th:first-child::after, .fam .doc-tbl td:first-child::after { content:none; }
   .fam table, .fam pre, .fam .scrollbox, .fam img { break-inside:avoid; }
   .fam h1, .fam h2, .fam h3, .fam h4 { break-after:avoid; }
   .fam .card { box-shadow:none; }
