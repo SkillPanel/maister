@@ -20,6 +20,11 @@ in flight.
   say "the research ends with it".
 - **An open point at a checkpoint starts with a capital.** It read as written, often in lower case. A
   name in code, a path or code at its start keeps its own spelling.
+- **On a host that asks through a form, a product decision opens with no answer filled in.** One key press
+  could accept a rule nobody had read. A question, a decision area, or a checkpoint that picks a
+  direction, approves held choices or confirms stories now waits for a pick; the recommended option is
+  still marked. A question that is known not to be about the product, and every other checkpoint, opens
+  on the recommendation as before.
 - **The answers you are offered carry their details.** A choice could offer "a set limit" and then
   come back to ask which one. Steps are now told to write the details into each answer, "until 21:30,
   then hold it until 9:00", and to offer the two to four likeliest when there are many combinations.

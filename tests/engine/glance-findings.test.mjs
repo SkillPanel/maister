@@ -199,6 +199,19 @@ test('problem checkpoint: each drafted story shows on a line of its own in both 
   assert.ok(forms.oneline.includes('Stories to confirm: '), forms.oneline);
 });
 
+test('problem checkpoint: with stories to confirm the form opens with nothing filled in, without them on the recommended option', t => {
+  const answerOf = problem => {
+    const { form, options } = pickerOf(atProblemGate(t, INTAKE, problem), 'plain');
+    const recommended = options.find(option => option.recommended);
+    assert.ok(recommended.label.endsWith('(Recommended)'), 'the recommendation stays marked');
+    return [form.requestedSchema.properties.decision.default, recommended.id];
+  };
+  const [confirming] = answerOf({ ...PROBLEM, stories: STORIES });
+  assert.equal(confirming, undefined);
+  const [plain, recommended] = answerOf(PROBLEM);
+  assert.equal(plain, recommended);
+});
+
 test('problem checkpoint: the stories sit ahead of the risks and count as neither a risk nor a decision', t => {
   const run = atProblemGate(t, INTAKE, { ...PROBLEM, stories: STORIES });
   const lines = pickerOf(run, 'rich').question.split('\n');

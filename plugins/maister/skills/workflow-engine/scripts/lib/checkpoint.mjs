@@ -437,7 +437,7 @@ function heldLine(item) {
 /**
  * What the closed steps drafted for the person to confirm, in their order.
  */
-function storiesOf(checkpoint) {
+export function storiesOf(checkpoint) {
   return (checkpoint.closed ?? []).flatMap(each => each.stories ?? []);
 }
 
@@ -1486,11 +1486,13 @@ export const FORM_PROPERTY = 'decision';
  * A labels-only picker as the asking tool's own arguments: the question whole
  * as the message, and a form of one property whose choices are the options in
  * order, each its id as the value and its label as the title, the recommended
- * one as the default. Built here so the session passes it as it stands: a form
+ * one as the default, unless `filled` is false: a form whose answer decides
+ * what the product does opens empty, so that one key press never accepts it.
+ * Built here so the session passes it as it stands: a form
  * composed by hand reworded the message, dropped options and added fields.
  */
-export function formOf({ question, header, options }) {
-  const recommended = options.find(option => option.recommended);
+export function formOf({ question, header, options }, { filled = true } = {}) {
+  const recommended = filled ? options.find(option => option.recommended) : undefined;
   const property = {
     type: 'string',
     title: header,

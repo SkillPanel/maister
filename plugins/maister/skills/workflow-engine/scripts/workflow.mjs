@@ -2345,7 +2345,7 @@ async function runAreaBrief(flags) {
   const patchFile = set ? patchFileOf(flags, { absentOk: true }) : null;
   const module = await loadModule(VERBS['area-brief'].module);
   const render = entryOf(module, 'areaBrief', VERBS['area-brief'].module);
-  const result = render({ state: flags.state, node: flags.node, areas, form, picker: asked ? 'plain' : picker, patchFile, details: !asked && flags.details === true });
+  const result = render({ state: flags.state, node: flags.node, areas, form, picker: asked ? 'plain' : picker, patchFile, details: !asked && flags.details === true, asked });
   if (!result.ok) for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
   if (!result.ok && (form !== 'picker' || asked)) refuseRules('areaBrief');
   for (const warning of result.warnings || []) process.stderr.write(`warning: ${warning}\n`);

@@ -515,12 +515,14 @@ export function questionCheckpoint({ set, node, title, header, progress, run, as
  * recommendation — and the recommended option's title reads `(Recommended)`.
  * A single choice is a string whose choices are the options, each its id as
  * the value and its label as the title; a multi-select is an array of them;
- * the default is the set's default. Built here so the session passes it as it
+ * only the questions `filled` names open with their default filled in, and the
+ * others open empty, so that one key press never accepts a product decision
+ * (`filledIds`). Built here so the session passes it as it
  * stands: a form composed by hand dropped the labels and the descriptions and
  * left the user choosing between bare ids. Plain text throughout, because the
  * tool shows markdown as typed.
  */
-export function setForm(checkpoint) {
+export function setForm(checkpoint, filled = new Set()) {
   const properties = {};
   for (const question of checkpoint.questions) {
     const choices = question.options.map(option => ({
@@ -533,7 +535,7 @@ export function setForm(checkpoint) {
     for (const option of question.options.filter(each => each.description)) lines.push(unmarked(`${option.label}: ${option.description}`));
     const recommended = question.options.filter(option => option.recommended).map(option => option.label);
     if (recommended.length) lines.push(unmarked(`Recommended: ${recommended.join(LABEL_JOIN)}.`));
-    const fallback = question.default === undefined ? {} : { default: question.default };
+    const fallback = question.default === undefined || !filled.has(question.id) ? {} : { default: question.default };
     properties[question.id] = question.multi_select
       ? { type: 'array', title: question.header, description: lines.join('\n'), items: { anyOf: choices }, ...fallback }
       : { type: 'string', title: question.header, description: lines.join('\n'), oneOf: choices, ...fallback };

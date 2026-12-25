@@ -274,7 +274,9 @@ the call's arguments as JSON, below a `question:` line: pass the JSON whole and 
 `requestedSchema` with `type` and `required` included. It holds every question of the set as one
 form, a property per question keyed by the question's id, and it carries what the tool would
 otherwise hide: each option's description, the question's `why` and the recommendation ride in
-the property's description, and the recommended option's title reads `(Recommended)`. The
+the property's description, and the recommended option's title reads `(Recommended)`. The engine fills an answer in
+only where the question is known to be no product choice; add no `default` of your own to one it
+left empty. The
 answer names each question by its id and each choice by its option id; record it as above,
 with the chosen option's label as the answer. The patch file is deleted once the call is
 printed. Write the set as plain text, because the form shows markdown as typed: no `**` and no
