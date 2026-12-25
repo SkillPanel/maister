@@ -434,16 +434,21 @@ export function claimLock(lockPath, { code, unwritable = code }) {
 }
 
 /**
- * The timestamp — whole seconds, UTC, never a formatted midnight.
+ * The timestamp — whole seconds, UTC, never midnight.
+ *
+ * In the first second of a UTC day it reads one second later. Midnight to the
+ * second is the mark of a date somebody formatted, and the state writer refuses
+ * it as a marker's `since`, so a request made in that second would be refused.
+ * The times stay in order: that second and the next read the same.
  *
  * One expression, so every timestamp this plugin writes is spelled the same way.
  * An earlier spelling, `state.mjs`'s deleted `timestamp()`, produced the same
  * bytes from a different expression (`toISOString().slice(0, 19)` plus a `Z`)
- * — equivalent, not identical. Recorded here so a reviewer checking "behaviour
+ * — equivalent then, but for that second. Recorded here so a reviewer checking "behaviour
  * unchanged" across that deletion does not have to re-derive it.
  */
 export function stamp() {
-  return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+  return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z').replace('T00:00:00Z', 'T00:00:01Z');
 }
 
 function isPlainObject(value) {

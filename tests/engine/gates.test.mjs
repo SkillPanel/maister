@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { stamp } from '../../plugins/maister/lib/canonical.mjs';
+import { pendingMarker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 import { FIXTURES, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
 
 // The request-writing verb is not part of this edition, so a suspend is set up
@@ -134,6 +136,7 @@ for (const [label, marker] of [
   ['a marker missing since', { node: 'approval', request: 'gates/approval.request.yml' }],
   ['a marker with an extra key', { ...MARKER, answer: 'continue' }],
   ['a request file named for another node', { ...MARKER, request: 'gates/other.request.yml' }],
+  ['a since at midnight to the second, a date somebody formatted', { ...MARKER, since: '2026-01-05T00:00:00Z' }],
   ['a since that is not a measured UTC time', { ...MARKER, since: '2026-01-05 09:00' }],
   ['a marker sent as text', 'approval'],
 ]) {
@@ -275,4 +278,54 @@ test('terminal: an answer written in session records its values in that write, a
   assert.doesNotMatch(again.stdout, /^workflow\.nodes\./m);
   assert.equal(unstamped(fs.readFileSync(run.state, 'utf8')), unstamped(before));
   assert.equal(nextAfterBuild(run).node, 'docs');
+});
+
+// The writer refuses midnight as a marker's `since`, so the engine's own clock
+// never writes it: in that one second it reads a second later.
+
+/** What `call` returns with this process's clock standing at `iso`. */
+function clockAt(iso, call) {
+  const Real = globalThis.Date;
+  globalThis.Date = class extends Real {
+    constructor(...args) { super(...(args.length ? args : [iso])); }
+  };
+  try { return call(); } finally { globalThis.Date = Real; }
+}
+
+/** The environment of a child whose clock stands at `iso`. */
+const childClockAt = iso => ({
+  NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(`const Real = Date; globalThis.Date = class extends Real { constructor(...args) { super(...(args.length ? args : ["${iso}"])); } };`).replaceAll("'", '%27')}`,
+});
+
+test('a request made in the second of midnight UTC lands, stamped one second later', t => {
+  const run = scratch(t, { fixture: 'gate' });
+  freeze(run, { orchestrator: { driver: { kind: 'cockpit', cwd: '/work' } } });
+  write(run, { nodes: { analysis: { status: 'completed' } } });
+  const since = clockAt('2026-01-05T00:00:00.400Z', stamp);
+  write(run, { orchestrator: { gate_pending: pendingMarker({ node: 'approval', since, doc: readState(run), session: null }) }, nodes: { approval: { status: 'suspended' } } });
+  assert.deepEqual(readState(run).orchestrator.gate_pending, { ...MARKER, since: '2026-01-05T00:00:01Z' });
+});
+
+test('stamp: only the second of midnight moves, and never past the next one', () => {
+  for (const [clock, expected] of [
+    ['2026-01-04T23:59:59.999Z', '2026-01-04T23:59:59Z'],
+    ['2026-01-05T00:00:00.000Z', '2026-01-05T00:00:01Z'],
+    ['2026-01-05T00:00:00.999Z', '2026-01-05T00:00:01Z'],
+    ['2026-01-05T00:00:01.000Z', '2026-01-05T00:00:01Z'],
+    ['2026-01-05T00:00:02.000Z', '2026-01-05T00:00:02Z'],
+    ['2026-01-05T12:00:00.000Z', '2026-01-05T12:00:00Z'],
+  ]) assert.equal(clockAt(clock, stamp), expected, clock);
+});
+
+test('two writes of one run stamped with the same second after midnight both land', t => {
+  const run = scratch(t, { fixture: 'gate' });
+  freeze(run);
+  const at = (iso, patch) => {
+    const result = verb(['write-state', `--state=${run.state}`], patch, childClockAt(iso));
+    assert.equal(result.code, 0, result.stderr);
+  };
+  at('2026-01-05T00:00:00.400Z', { nodes: { analysis: { status: 'running' } } });
+  at('2026-01-05T00:00:01.400Z', { nodes: { analysis: { status: 'completed' } } });
+  const { status, started, completed } = readState(run).workflow.nodes.analysis;
+  assert.deepEqual({ status, started, completed }, { status: 'completed', started: '2026-01-05T00:00:01Z', completed: '2026-01-05T00:00:01Z' });
 });

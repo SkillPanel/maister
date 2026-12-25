@@ -32,6 +32,8 @@ in flight.
   the message file as it stands. A co-author line your CLI adds by default is left out, unless you or
   your project's instructions ask for one. `/maister:quick-bugfix` does the same, and so does
   `/maister:update-branch` for its merge commit.
+- **A question asked in the first second after midnight UTC works.** A driven run's request made in
+  that second was refused.
 - **The next checkpoint tells you when a reply to your change was updated.** After you answer a
   follow-up, a step may still update what it said of a line of your change. The checkpoint now lists
   each such line, better or worse, with what it was before: "now not done (was done)", and why. Lines

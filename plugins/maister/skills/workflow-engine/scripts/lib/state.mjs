@@ -375,9 +375,10 @@ const RESERVED_VALUES = ['task_path', 'run_id'];
  * The three keys of the pending-gate marker, and the two patterns its non-id
  * fields obey.
  *
- * `MIDNIGHT` is a separate test rather than a tighter pattern: a pattern that
- * excluded it would also exclude the one legal midnight, and the rule is
- * "measured, not formatted", which is a claim about where the value came from.
+ * `MIDNIGHT` is a separate test rather than a tighter pattern: the rule is
+ * "measured, not formatted", which is a claim about where the value came from,
+ * not about its spelling. A measured one never reads midnight: `stamp()` in the
+ * shared `canonical.mjs` writes the second after it.
  */
 const PENDING_KEYS = ['node', 'request', 'since'];
 const REQUEST_PATH = /^gates\/[a-z0-9-]+\.request\.yml$/;
