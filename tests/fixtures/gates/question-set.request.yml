@@ -11,7 +11,7 @@ context:
     node: analysis
     header: Scope
     ask: "Scope analysis: 3 questions to answer"
-    headline: "Answer all 3 to continue scope analysis."
+    headline: "This step goes on once all 3 questions are answered."
     progress: {node: 1, nodes_total: 4}
     questions:
       - id: tag-filter

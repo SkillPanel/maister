@@ -625,7 +625,7 @@ test('hand-over: registered for ask_user in the variant only', () => {
 const OUTCOME = 'question outcome';
 /** One question call asking two questions at once, as a session sent it. */
 const BATCHED = {
-  message: 'Answer all 2 to continue gap analysis.\nGap analysis: 2 questions to answer',
+  message: 'This step goes on once all 2 questions are answered.\nGap analysis: 2 questions to answer',
   requestedSchema: { type: 'object', properties: {
     'choice-which-columns-should-the-fd6120c6': { type: 'string', title: 'CSV columns', oneOf: [{ const: 'book-details', title: 'Title, author, pages, and status (Recommended)' }, { const: 'include-id', title: 'Those four columns plus book ID' }], default: 'book-details' },
     'empty-queue-export': { type: 'string', title: 'Empty list', oneOf: [{ const: 'unavailable', title: 'Keep Export CSV visible but unavailable, with an explanation (Recommended)' }, { const: 'headers-only', title: 'Allow a download with column headers and no book rows' }], default: 'unavailable' },

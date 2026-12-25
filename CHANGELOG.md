@@ -8,6 +8,13 @@ in flight.
 
 ### What's new
 
+- **The label over a question names what it is about.** A long label was cut to its first words, so
+  "Held, no claim yet" became "Held, no", or it read "Question 2". A label that does not fit now gives
+  way to the question's own short name, "Held text", and a cut never ends on a word such as "no" or
+  "when". A number is left only when neither has a word that fits.
+- **The line above several questions reads right for every step.** On a host that asks through a form,
+  it could say "Answer all 4 to continue decide the rules for the shop." It now says "This step goes
+  on once all 4 questions are answered." A driver gets the same line.
 - **The answers you are offered carry their details.** A choice could offer "a set limit" and then
   come back to ask which one. Steps are now told to write the details into each answer, "until 21:30,
   then hold it until 9:00", and to offer the two to four likeliest when there are many combinations.

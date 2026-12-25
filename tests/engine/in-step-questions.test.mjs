@@ -8,7 +8,7 @@ import { flow } from '../../plugins/maister/lib/canonical.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
 import { scanState } from '../../plugins/maister/lib/state-scan.mjs';
 import { isEarlierAnswer } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
-import { checkSet, roundsAsked } from '../../plugins/maister/skills/workflow-engine/scripts/lib/question-set.mjs';
+import { checkSet, questionCheckpoint, roundsAsked } from '../../plugins/maister/skills/workflow-engine/scripts/lib/question-set.mjs';
 
 // A question a node asks inside itself suspends to the operator only under a
 // cockpit driver that lists `question-sets`. The node writes its set to the
@@ -94,7 +94,7 @@ test('request: a question set becomes one kind: question request, the committed 
   assert.equal(checkpoint.version, 1);
   assert.equal(checkpoint.kind, 'question');
   assert.equal(checkpoint.ask, 'Scope analysis: 3 questions to answer');
-  assert.equal(checkpoint.headline, 'Answer all 3 to continue scope analysis.');
+  assert.equal(checkpoint.headline, 'This step goes on once all 3 questions are answered.');
   assert.deepEqual(checkpoint.questions.map(question => question.default), ['all', undefined, ['timestamp', 'operator']],
     'the default is the recommendation, absent when nothing is recommended');
   assert.deepEqual(checkpoint.questions.map(question => question.allow_other), [true, false, true]);
@@ -106,6 +106,19 @@ test('request: a question set becomes one kind: question request, the committed 
   delete fixture.context.checkpoint.run;
   delete checkpoint.run;
   assert.deepEqual(request, fixture);
+});
+
+test('the sentence over a question set holds for any step title and any count, and a sent one is kept', () => {
+  const at = (count, sent = {}) => questionCheckpoint({
+    set: { ask: null, headline: null, ...sent, questions: Array.from({ length: count }, (_, index) => ({ id: `q-${index}`, options: [] })) },
+    node: 'rules', title: 'Decide the rules for the shop', header: 'Rules', progress: {}, run: {},
+  });
+  assert.equal(at(4).headline, 'This step goes on once all 4 questions are answered.');
+  assert.equal(at(4).ask, 'Decide the rules for the shop: 4 questions to answer');
+  assert.equal(at(1).headline, 'This step goes on once the question is answered.');
+  assert.equal(at(1).ask, 'Decide the rules for the shop: 1 question to answer');
+  const sent = at(2, { ask: 'Two rules are open', headline: 'The shop rules need you.' });
+  assert.deepEqual([sent.ask, sent.headline], ['Two rules are open', 'The shop rules need you.']);
 });
 
 test('request: a recommendation read from a label mark or a "Recommended:" description is stated in the written request, leaving a second reader nothing to derive', t => {

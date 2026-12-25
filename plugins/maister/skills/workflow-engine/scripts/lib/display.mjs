@@ -89,8 +89,14 @@ export function isTitle(value) {
   return typeof value === 'string' && value.trim() !== '' && !TITLE_BREAKS.test(value);
 }
 
-/** Small words a header never ends on: "Setting the" reads as cut where "Setting" does not. */
-const HEADER_TAIL_WORDS = new Set(['a', 'an', 'and', 'at', 'by', 'for', 'from', 'in', 'into', 'of', 'on', 'or', 'the', 'to', 'with']);
+/** Small words a header never opens on once the words it shares with another are gone; "no" stays, which turns a meaning round. */
+const HEADER_LEAD_WORDS = new Set(['a', 'an', 'and', 'at', 'by', 'for', 'from', 'in', 'into', 'of', 'on', 'or', 'the', 'to', 'with']);
+
+/** Small words a cut header never ends on, each needing the word after it: "Setting the" and "Held, no" read as cut where "Setting" and "Held" do not. */
+const HEADER_TAIL_WORDS = new Set([
+  'a', 'an', 'and', 'any', 'are', 'as', 'at', 'be', 'but', 'by', 'every', 'for', 'from', 'how', 'if', 'in', 'into', 'is', 'its', 'no', 'not', 'of', 'on', 'or',
+  'per', 'than', 'that', 'the', 'their', 'this', 'to', 'what', 'when', 'where', 'which', 'who', 'whose', 'why', 'with', 'without', 'your',
+]);
 
 /**
  * `text` as a header a picker's chip shows whole, never cut inside a word and
@@ -136,7 +142,7 @@ export function distinctHeaders(names, fallbackOf) {
     while (words.every(each => each.length > shared && key(each[shared]) === key(words[0][shared]))) shared += 1;
     const rest = words.map(each => {
       const left = each.slice(shared);
-      while (left.length && HEADER_TAIL_WORDS.has(key(left[0]))) left.shift();
+      while (left.length && HEADER_LEAD_WORDS.has(key(left[0]))) left.shift();
       const text = left.join(' ');
       return text === '' ? '' : fittedHeader(text.charAt(0).toUpperCase() + text.slice(1), '');
     });
