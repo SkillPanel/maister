@@ -555,7 +555,7 @@ test('with two changes in one attempt an answer is held to the note that gives i
   }
 });
 
-test('an answer given in the follow-up itself is not held to the note, asked by the choice\'s name or by another', t => {
+test('an answer given in the follow-up itself is not held to the note, and stands for the choice only when asked by its name', t => {
   const own = openRun(t, 'Think again about lent books in the queue');
   followedUp(own, { id: CHOICE, question: QUESTION, picked: 'way-1' });
   const [folded] = answersOf(own.run);
@@ -568,10 +568,14 @@ test('an answer given in the follow-up itself is not held to the note, asked by 
     const { at: _at, ...untimed } = other.record;
     const landed = closes(other.run, 'detailing', { decisions: [{ ...untimed, ...time, answer: 'Yes' }] });
     assert.equal(unfound(landed).length, count, `${JSON.stringify(time)}: ${landed.stderr}`);
+    // With the follow-up's own name and time on a question it never asked, it is a copy, and the run's own.
+    const copy = time.at === LAST.at;
+    assert.equal(notTheirs(landed).length, copy ? 1 : 0, landed.stderr);
+    assert.deepEqual(heldFor(other.run, CHOICE).map(item => item.by), [copy ? 'run' : 'operator']);
     // Words the person did not give there are held to the note as before.
     const again = openRun(t, 'Think again about lent books in the queue');
     followedUp(again, { id: 'queue-lent', question: 'Should lent books be allowed to queue?', picked: 'way-1' });
-    assert.equal(unfound(closes(again.run, 'detailing', { decisions: [{ ...untimed, ...time, answer: 'No' }] })).length, 1, JSON.stringify(time));
+    assert.equal(unfound(closes(again.run, 'detailing', { decisions: [{ ...untimed, ...time, answer: 'No' }] })).length, copy ? 0 : 1, JSON.stringify(time));
   }
 });
 
@@ -1135,4 +1139,91 @@ test('an updated line is told at no checkpoint beside its step, after one that s
   // Another step's open change keeps the numbers it has today; the updated line counts on from it.
   const open = { decisions: [{ decision: 'Asked for a change: z', by: 'operator', rework: true, question_id: 'b-rework', answer: 'z', ...stamp, at: '2026-01-05T09:40:00Z', via: 'cockpit' }] };
   assert.deepEqual(askedAt(doc({ b: open }), 'g').asked, [{ line: 1, text: 'z' }, { ...told, line: 3 }]);
+});
+
+// ---------------------------------------------------------------------------
+// a person's name and time copied onto a question nobody asked
+// ---------------------------------------------------------------------------
+
+const MARKS = ['What does a release with no date say when no claim was closed?', 'How are several open claims named after a release?'];
+const MARK_WAYS = [[{ id: 'way-1', way: 'The plain release', brings: 'the date is dropped' }, { id: 'way-2', way: 'Another wording', brings: 'you write it' }],
+  [{ id: 'way-1', way: 'One sentence each', brings: 'each claim is named' }, { id: 'way-2', way: 'One sentence for all', brings: 'a row links each' }]];
+const markLine = index => `Your choice: ${MARKS[index]} → ${MARK_WAYS[index].map(each => `${each.way} — ${each.brings}`).join(' | ')}`;
+const REPORT = `# Report\n\n## TL;DR\nYou get a panel.\n\n## Open Questions / Risks\n- ${markLine(0)}\n- ${markLine(1)}\n`;
+const copiesOf = (names, who = WHO) => MARKS.map((question, index) => ({
+  decision: `Settled ${index}`, by: 'operator', question_id: names[index], question, answer: 'Keep it', recommended: 'Keep it', as_recommended: true, ...who,
+}));
+const notTheirs = result => result.stderr.split('\n').filter(line => line.startsWith('warning: answer-not-the-persons:'));
+
+/** `scoping`, whose report marks two choices, asked two of its own questions in other words and answered; `beside` lands with the answer. */
+async function copiedRun(t, { report = REPORT, beside = {}, ids = ['scope-breadth', 'scope-depth'], extra = {} } = {}) {
+  const { choiceName } = await import('../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs');
+  const engine = suspendingEngine(t);
+  const root = scratchTree(t, { 'set-lines.yml': `${LINES_DEFINITION.replace('    uses: direct:scoping\n', '    uses: direct:scoping\n    outputs: {artifacts: {report: outputs/report.md}}\n')}document_kinds:\n  scoping: {report: document}\n`, 'set-lines.md': LINES_PROSE });
+  const run = scratch(t, { name: '2026-01-05-set-lines' });
+  freeze(run, { definition: path.join(root, 'set-lines.yml'), orchestrator: { driver: COCKPIT } });
+  write(run, { nodes: { scoping: { status: 'running' } } });
+  fs.mkdirSync(path.join(run.dir, 'outputs'), { recursive: true });
+  fs.writeFileSync(path.join(run.dir, 'outputs/report.md'), report);
+  const names = MARKS.map(choiceName);
+  const folded = roundOf(engine, run, 'scoping', ids, { answers: Object.fromEntries([...ids, ...(extra.questions ?? []).map(each => each.id)].map(id => [id, 'keep'])) }, { beside: typeof beside === 'function' ? beside(names) : beside, extra });
+  return { engine, run, names, folded };
+}
+
+const RESOLVED = {
+  'with its ways': (name, index) => ({ risk: MARKS[index], tag: 'resolved', ways: MARK_WAYS[index], choice: name, answer: 'Keep it' }),
+  'without its ways': (name, index) => ({ risk: MARKS[index], tag: 'resolved', choice: name, answer: 'Keep it' }),
+  'as its words alone': (_name, index) => `resolved: ${MARKS[index]}`,
+};
+
+test('an answer copied onto a marked choice nobody asked is the run\'s own, and the next checkpoint still asks the choice', async t => {
+  for (const [shape, risk] of Object.entries(RESOLVED)) {
+    for (const once of [true, false]) {
+      const what = `${shape}, ${once ? 'in the write that records the answers' : 'in a later one'}`;
+      const sent = names => ({ decisions: copiesOf(names), risks: names.map(risk) });
+      const { run, names, folded } = await copiedRun(t, { beside: once ? sent : {} });
+      const landed = once ? folded : closes(run, 'scoping', sent(names));
+      const warnings = notTheirs(landed);
+      assert.equal(warnings.length, 2, `${what}: ${landed.stderr}`);
+      assert.equal(warnings[0], `warning: answer-not-the-persons:scoping — the answer "Keep it" to "${MARKS[0]}" was sent as a person's and is recorded as the run's own: `
+        + 'it carries the name and time of the answers to this step\'s questions, and none of those was asked under its question_id. '
+        + 'The person\'s answer stands under the question that was asked; record nothing more for it', what);
+      if (once) closes(run, 'scoping');
+      const { decisions } = summaryOf(run);
+      assert.deepEqual(decisions.filter(item => item.by === 'operator').map(item => item.question_id), ['scope-breadth', 'scope-depth'], what);
+      const copies = decisions.filter(item => names.includes(item.question_id));
+      assert.deepEqual(copies.map(item => [item.by, ...['answered_by', 'at', 'via', 'actor'].map(key => Object.hasOwn(item, key))]), names.map(() => ['run', false, false, false, false]), what);
+      closes(run, 'detailing');
+      const [request] = [verb(['gate-brief', `--state=${run.state}`, '--node=approval', '--request'])];
+      assert.equal(request.code, 0, request.stderr);
+      assert.deepEqual((JSON.parse(request.stdout).choices ?? []).map(each => [each.choice, each.ways.map(way => way.id)]), names.map(name => [name, ['way-1', 'way-2']]), what);
+    }
+  }
+});
+
+test('a resolved item for a choice the report no longer marks is left open beside the copy that claimed to settle it', async t => {
+  const { run, names } = await copiedRun(t, { report: '# Report\n\n## TL;DR\nYou get a panel.\n' });
+  const landed = closes(run, 'scoping', { decisions: copiesOf(names).slice(0, 1), risks: [RESOLVED['without its ways'](names[0], 0)] });
+  assert.equal(notTheirs(landed).length, 1, landed.stderr);
+  assert.deepEqual(summaryOf(run).risks.map(each => [each.risk, each.tag, Object.hasOwn(each, 'answer')]), [[MARKS[0], 'open', false]]);
+});
+
+test('an answer the set asked under the choice\'s name, one with another time, and one a terminal run records stay the person\'s', async t => {
+  const shared = await copiedRun(t, { ids: ['scope-breadth'], extra: await (async () => {
+    const { choiceName } = await import('../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs');
+    return { questions: [keepOrDrop('scope-breadth'), ...MARKS.map((question, index) => ({ id: choiceName(question), question, options: MARK_WAYS[index].map((way, place) => ({ id: place ? 'drop' : 'keep', label: way.way })) }))] };
+  })() });
+  const landed = closes(shared.run, 'scoping', { decisions: summaryOf(shared.run).decisions });
+  assert.deepEqual(notTheirs(landed), []);
+  assert.deepEqual(summaryOf(shared.run).decisions.map(item => item.by), ['operator', 'operator', 'operator']);
+  // Reworded by the session, it is still the question the set asked.
+  assert.deepEqual(notTheirs(write(shared.run, { node_summaries: { scoping: { decisions: copiesOf(shared.names) } } })), []);
+
+  const timed = await copiedRun(t);
+  assert.deepEqual(notTheirs(closes(timed.run, 'scoping', { decisions: copiesOf(timed.names, LATER) })), []);
+
+  const session = await copiedRun(t);
+  fs.writeFileSync(session.run.state, fs.readFileSync(session.run.state, 'utf8').replace(/^ {2}driver:.*\n(?: {4}.*\n)*/m, ''));
+  assert.equal(readState(session.run).orchestrator.driver, undefined);
+  assert.deepEqual(notTheirs(closes(session.run, 'scoping', { decisions: copiesOf(session.names) })), []);
 });

@@ -12,6 +12,10 @@ in flight.
   could mark a choice in one wording and the step ask it in another, so you answered it twice. The
   run now prints the words and the name of each open choice a report marks before the step asks. The
   step still has to use them; when it does not, the checkpoint asks.
+- **Under a driver, an answer copied onto a question nobody asked no longer counts as yours.** A step
+  could put your name and the time of your answers on a question of its own. That is now recorded as
+  the run's own, with a warning, and an open choice it claimed to settle is asked at the next
+  checkpoint.
 - **The answers you are offered carry their details.** A choice could offer "a set limit" and then
   come back to ask which one. Steps are now told to write the details into each answer, "until 21:30,
   then hold it until 9:00", and to offer the two to four likeliest when there are many combinations.

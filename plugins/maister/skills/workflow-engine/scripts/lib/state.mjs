@@ -100,7 +100,7 @@ import { foldStages, resolveStages, stageLayers } from './stages.mjs';
 import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, listableGate, locateWorkflow, markingContinueOf, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
-import { longNote, noteAnswer, notThePersons, repliesOwed, unsaidAnswer, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
+import { isChangeTime, longNote, noteAnswer, notThePersons, repliesOwed, unsaidAnswer, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -5278,14 +5278,24 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         const turned = (item, credit) => {
           if (!heldAsTheRuns(item, prior)) writeWarnings.push(notThePersons(typedNow(), key, item, credit));
         };
+        const copies = [];
+        const copied = item => {
+          const is = copiedStamp(item, entry, key, { typed: typedNow(), held: heldOf(key), runDir });
+          if (is) copies.push(item);
+          return is;
+        };
         const settled = evidence === null
-          ? runSettled(entry.decisions, via, prior, turned)
+          ? runSettled(entry.decisions, via, prior, turned, copied)
           : hostSettled(entry.decisions, prior, {
             evidence,
             fromNote: item => noteAnswer(typedNow(), key, item) === 'note',
             needsApproval: item => classes() && approvalClassed(item, key, typedNow(), runDir, classing.policyNow),
             turned,
           });
+        if (copies.length) {
+          const risks = reopenedByCopies(entry.risks ?? heldOf(key)?.risks, copies, () => documentChoices(doc, runDir, key));
+          if (risks !== null) entry.risks = risks;
+        }
         for (const item of settled) {
           // One folded from a request, or already held, was not taken from the note in this write.
           if (!isPlainObject(item) || FOLDED_ANSWERS.has(item) || isRecordedAnswer(item, prior)) continue;
@@ -5629,21 +5639,45 @@ function warnLeftOut(doc, leftOut, writeWarnings) {
   }
 }
 
-/** The names of the choices the step's documents of kind `document` mark; empty when none can be read. */
-function documentChoiceNames(doc, runDir, nodeId) {
-  const names = new Set();
+/** The choices the step's documents of kind `document` mark, as `readDocument` gives them; none when none can be read. */
+function documentChoices(doc, runDir, nodeId) {
   try {
     const typed = typedOf(doc);
-    const kinds = documentKindsOfRun(typed, runDir);
-    if (kinds === null) return names;
-    for (const each of documentsOnDisk(typed, kinds, runDir, nodeId)) {
-      if (each.kind !== 'document') continue;
-      for (const choice of readDocument(each.text).choices) names.add(choice.choice);
-    }
+    const kinds = runDir === null ? null : documentKindsOfRun(typed, runDir);
+    if (kinds === null) return [];
+    return documentsOnDisk(typed, kinds, runDir, nodeId).filter(each => each.kind === 'document').flatMap(each => readDocument(each.text).choices);
   } catch {
-    return names;
+    return [];
   }
-  return names;
+}
+
+/** The names of the choices the step's documents of kind `document` mark; empty when none can be read. */
+function documentChoiceNames(doc, runDir, nodeId) {
+  return new Set(documentChoices(doc, runDir, nodeId).map(each => each.choice));
+}
+
+/**
+ * `risks` with each item open again that calls a choice resolved which only
+ * `copies` settle, answers no person gave (`copiedStamp`): named by the copy's
+ * `question_id`, or by its question's words. An item that still holds its ways
+ * is left to `reconcileChoices`; one without them takes them from the line the
+ * step's documents mark (`marked`), so the next checkpoint can ask it, and
+ * where none marks it stays an open risk. Null when there is no such item.
+ */
+function reopenedByCopies(risks, copies, marked) {
+  if (!Array.isArray(risks)) return null;
+  const names = new Set(copies.flatMap(item => [item.question_id, choiceName(decisionOf(item)?.question ?? '')]));
+  let changed = false;
+  const out = risks.map(item => {
+    const read = riskOf(item);
+    if (read === null || read.tag !== 'resolved' || read.ways || !choiceNamesOf(item).some(name => names.has(name))) return item;
+    changed = true;
+    const { answer: _answer, ...rest } = isPlainObject(item) ? item : { risk: read.risk };
+    const own = choiceNamesOf(item);
+    const line = marked().find(each => own.includes(each.choice));
+    return line === undefined ? { ...rest, tag: 'open' } : storedChoice(rest, { risk: line.question, ways: line.ways, choice: line.choice }, 'open');
+  });
+  return changed ? out : null;
 }
 
 /**
@@ -6536,11 +6570,24 @@ const FOLDED_ANSWERS = new WeakSet();
  * it; one carrying `on_behalf_of` names the person it was relayed for, and is
  * kept too. At the terminal an in-session answer arrives bare, so nothing is
  * judged. `turned(item, {owner, why})` is told of each item so credited.
+ *
+ * One that does name a person is still no person's when `copied(item)` says its
+ * name and time were taken from the answers to this step's own question set
+ * (`copiedStamp`): it is recorded `by: run` too, with all four of them dropped.
  */
-function runSettled(decisions, via, prior = null, turned = () => {}) {
+function runSettled(decisions, via, prior = null, turned = () => {}, copied = () => false) {
   if (!DRIVEN_VIA.has(via) || !Array.isArray(decisions)) return decisions;
   return decisions.map(item => {
     if (!isPlainObject(item) || decisionOf(item)?.by !== 'operator') return item;
+    if (copied(item)) {
+      const { answered_by: _who, at: _at, via: _via, actor: _actor, ...rest } = item;
+      turned(item, {
+        owner: 'the run\'s own',
+        why: 'it carries the name and time of the answers to this step\'s questions, and none of those was asked under its question_id. '
+          + 'The person\'s answer stands under the question that was asked; record nothing more for it',
+      });
+      return { ...rest, by: 'run' };
+    }
     if (!isPlaceholderName(item.answered_by) || Object.hasOwn(item, 'via') || Object.hasOwn(item, 'actor')) return item;
     if (FOLDED_ANSWERS.has(item) || isRecordedAnswer(item, prior)) return item;
     // A relayed answer names the person it came from: it is theirs, not the run's.
@@ -6553,6 +6600,38 @@ function runSettled(decisions, via, prior = null, turned = () => {}) {
     });
     return { ...rest, by: 'run' };
   });
+}
+
+/**
+ * Whether `item`, sent on task node `node` as a person's, only copies the name
+ * and time of an answer to the node's own question set onto a `question_id`
+ * that set never asked. The set's ids are those of the node's request file, of
+ * the questions a classing write left to ask, and of every answer folded from a
+ * request, in this write or held. An answer folded here, one the node already
+ * holds under that id, and one with the time of a change the person asked for
+ * (`isChangeTime`: its note may settle a choice nobody asked) is no copy.
+ */
+function copiedStamp(item, entry, node, { typed, held, runDir }) {
+  const { question_id: id, at, answered_by: who } = item;
+  if (typeof id !== 'string' || id === '' || typeof at !== 'string' || typeof who !== 'string' || FOLDED_ANSWERS.has(item) || isChangeRecord(item)) return false;
+  const prior = (Array.isArray(held?.decisions) ? held.decisions : []).filter(each => isPlainObject(each) && decisionOf(each)?.by === 'operator');
+  if (prior.some(each => each.question_id === id) || isChangeTime(typed, node, at)) return false;
+  const now = entry.decisions.filter(each => FOLDED_ANSWERS.has(each));
+  if (now.some(each => isChangeRecord(each) && each.at === at)) return false;
+  const asked = new Set([...askedIds(node, runDir), ...Object.keys(held?.asked_triage ?? {}), ...Object.keys(entry.asked_triage ?? {})]);
+  const answers = [...now, ...prior.filter(each => asked.has(each.question_id) || Object.hasOwn(each, 'chosen'))].filter(each => !isChangeRecord(each));
+  for (const each of answers) asked.add(each.question_id);
+  return !asked.has(id) && answers.some(each => each.at === at && each.answered_by === who);
+}
+
+/** The ids of the questions in `node`'s own request file; none when there is no such file or it cannot be read. */
+function askedIds(node, runDir) {
+  if (runDir === null) return [];
+  try {
+    return (requestQuestions(parseState(fs.readFileSync(path.join(runDir, 'gates', `${node}${REQUEST_SUFFIX}`), 'utf8'))) ?? []).map(each => each.id);
+  } catch {
+    return [];
+  }
 }
 
 /**
