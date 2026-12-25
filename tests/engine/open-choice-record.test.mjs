@@ -556,3 +556,33 @@ test('a resumed run lists choices_owed and puts the correction first in next', t
   assert.ok(!Object.hasOwn(done, 'choices_owed'));
   assert.ok(!done.next.includes('correct:'));
 });
+
+test('one sentence recorded for two choices lands with a note naming both; a short answer, a way and other words draw none', async t => {
+  const { choiceName } = await import('../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs');
+  const FIRST = 'Until when may a late text go out?';
+  const THEN = 'What happens to a late text that misses the latest time?';
+  const risks = [`Your choice: ${FIRST} → 21:00 — early | 22:00 — late`, `Your choice: ${THEN} → Sent anyway — at night | Dropped — nobody reads it`];
+  const [one, two] = [FIRST, THEN].map(choiceName);
+  const said = 'Not too late, and otherwise the next morning';
+  const sent = (run, decisions) => {
+    const result = lands(run, { node_summaries: { [GATE]: { decisions } } });
+    return `${result.stdout}\n${result.stderr}`.split('\n').filter(line => line.includes('the words recorded for'));
+  };
+  const NOTE = `note: the words recorded for "${THEN}" are also recorded for "${FIRST}". `
+    + 'If the person typed them once, tell them now that they also settled this question, and what you took as the answer';
+  for (const [first, then, expected] of [
+    [{ words: said }, { words: said }, [NOTE]],
+    [{ words: `${said}.` }, { words: 'otherwise the next morning' }, [NOTE]],
+    [{ words: 'Yes' }, { words: 'Yes' }, []],
+    [{ way: 'way-1' }, { words: said }, []],
+    [{ words: said }, { words: 'Send it anyway at night' }, []],
+  ]) {
+    const together = atCheckpoint(t, { text: '# Draft\n', risks });
+    assert.deepEqual(sent(together, [{ choice: one, ...first }, { choice: two, ...then }]), expected, JSON.stringify([first, then]));
+    assert.equal(picksAt(readState(together), GATE).length, 2);
+    const apart = atCheckpoint(t, { text: '# Draft\n', risks });
+    assert.deepEqual(sent(apart, [{ choice: one, ...first }]), []);
+    assert.deepEqual(sent(apart, [{ choice: two, ...then }]), expected, 'in a write of its own');
+    assert.deepEqual(sent(apart, [{ choice: two, ...then }]), [], 'the same pick again is no news');
+  }
+});

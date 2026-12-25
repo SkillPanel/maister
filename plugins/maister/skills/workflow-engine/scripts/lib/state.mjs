@@ -9245,6 +9245,8 @@ function sentPicks(key, decisions, { typed, gate, graph, held, at, runDir, notes
   const route = answerVia(typed);
   const taken = new Map();
   const out = [];
+  // The answers this write newly records that a person gave in session.
+  const own = [];
   decisions.forEach((item, index) => {
     if (!isSentChoice(item)) {
       out.push(item);
@@ -9300,9 +9302,40 @@ function sentPicks(key, decisions, { typed, gate, graph, held, at, runDir, notes
     const [stamped] = stampAnswers([recorded], runDir, route);
     const whole = withRedo(stamped, redo, { typed, key, where, notes });
     taken.set(name, whole);
-    if (!brought) picks?.push({ gate: key, item: whole });
+    if (!brought) {
+      picks?.push({ gate: key, item: whole });
+      own.push(whole);
+    }
   });
+  noteSharedWords(own, kept.filter(isPick), notes);
   return [...taken.values(), ...out];
+}
+
+/** The fewest words an answer has before two records of it are taken for one sentence: "Yes" is typed often. */
+const SHARED_WORDS_MIN = 3;
+
+/**
+ * One note for each of `own`, the answers a person just gave in their own
+ * words, whose words are also recorded for another choice of the checkpoint,
+ * held before (`held`) or given earlier in the same write: the same, or one
+ * whole inside the other. One sentence may well settle two questions, so
+ * nothing is refused; the session is asked to tell the person.
+ */
+function noteSharedWords(own, held, notes) {
+  const wordsOf = item => (Object.hasOwn(item, 'way') ? '' : choiceKey(item.answer));
+  const same = (one, other) => {
+    const [short, long] = one.length <= other.length ? [one, other] : [other, one];
+    return short.split(' ').length >= SHARED_WORDS_MIN && ` ${long} `.includes(` ${short} `);
+  };
+  const names = new Set(own.map(item => item.choice));
+  const before = held.filter(each => !names.has(each.choice));
+  for (const item of own) {
+    const other = before.find(each => same(wordsOf(each), wordsOf(item)));
+    before.push(item);
+    if (other === undefined) continue;
+    notes?.push(`the words recorded for "${questionShown(item.question)}" are also recorded for "${questionShown(other.question)}". `
+      + 'If the person typed them once, tell them now that they also settled this question, and what you took as the answer');
+  }
 }
 
 /** One answer to `choice` as a checkpoint records it: `given` is `{way?, answer}`, `stamp` who gave it, when and how. */

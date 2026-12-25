@@ -28,6 +28,9 @@ starts, like the gate mode.
 - **A typed answer is used in full.** For a detail it leaves out, use the recommended one and say
   which you used, in your reply and in the document. Ask again only when nothing was recommended,
   once, with complete answers (*How a question is asked*).
+- **An answer is recorded once,** under the question that was asked. Never make up an id for a
+  question nobody asked: what else the words settle goes in that answer's `decision` and in the
+  document.
 
 ## How a question is asked
 

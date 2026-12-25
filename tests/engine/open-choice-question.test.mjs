@@ -163,7 +163,10 @@ test('with two open choices the first is asked and the second named; the answer 
   const first = askedOn(run);
   const text = first.call.questions[0].question;
   assert.ok(text.includes(`\n2 choices are open and this is the first. Then: "${SECOND}"\n${NOTHING}\n${QUESTION}\n`), text);
+  const ALSO = `${DETAIL_LEFT_OUT}; when the words also settle another open choice, first tell the person which question and what you take as its answer, then record it under that choice's own name`;
+  for (const host of Object.keys(HOSTS)) assert.equal(askedOn(run, { host }).lines.filter(line => line.endsWith(ALSO)).length, 1, host);
   lands(run, patchIn(lineFor(first, 'Yes')));
+  for (const host of Object.keys(HOSTS)) assert.equal(askedOn(run, { host }).lines.some(line => line.includes('another open choice')), false, `${host}: the last one open`);
   const next = askedOn(run).call.questions[0];
   assert.deepEqual(next.options.map(option => option.label).slice(0, 2), ['Its owner', 'Anyone']);
   assert.ok(next.question.includes(`\nYou chose: ${QUESTION} Yes\n`), next.question);
