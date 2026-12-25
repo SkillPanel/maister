@@ -64,7 +64,8 @@ from "forgot". An area left open is asked with no option marked and no default.
 **Plain text.** Every string in the file is plain text. Inline code in backticks is allowed — the
 `rich` profile keeps it, the plain profile drops the backticks — but no bold and no list markers:
 the verb adds its own emphasis and its own lists, and a string that carries either renders twice
-over. No string names a file, a command or a way to answer either: each one is read as a
+over. A title and a description say what people will see or get, by the rule on an option in
+`references/in-node-questions.md` § *When a question suspends*. No string names a file, a command or a way to answer either: each one is read as a
 question, its why or an option (`references/in-node-questions.md` § *How a question is asked*, its *A question says
 what is decided* rule). This is guidance, not checked.
 

@@ -927,6 +927,9 @@ taking their defaults. These rules hold:
   absent. `triage` is carried as written; for a decision area the engine writes it when a
   matching policy classes the area. `addressee`, optional, is `technical` on a question for the
   step's technical person (*A technical choice*), and is left out on every other.
+- **An option says what people will see or get**, in words they know from using the product. A code,
+  a constant, a field or a message id stands in a label or description only when it is itself what is
+  decided, and then after the plain words: "Tell them the link has expired", never "Return E410".
 - **A recommendation names its evidence.** A question with a recommended option whose reason
   rests on an artifact lists it in `evidence`: paths relative to the task directory, or to the
   repository when no such file is in the task directory — `["analysis/gap-analysis.md",
