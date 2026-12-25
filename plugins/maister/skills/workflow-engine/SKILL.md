@@ -7,8 +7,8 @@ user-invocable: false
 # Workflow Engine
 
 Turns a definition's graph into a run, one ready set at a time, with every state change written
-by a script rather than by a model holding a file open. The grammar a definition is written in is
-[`references/grammar.md` § *3. The definition*](references/grammar.md) and the sections after it; this skill executes it and does not restate it.
+by a script. The grammar a definition is written in is
+[`references/grammar.md` § *3. The definition*](references/grammar.md) and the sections after it.
 
 **A dispatched run is told by its `dispatch_id`**: its `orchestrator.driver` is a `cockpit`
 driver carrying one, or the legacy `kind: dispatch`. It suspends on its gates like any `cockpit`
@@ -159,14 +159,14 @@ Every verb's flags, output and refusals are a row each in `references/verbs.md` 
 
 ## Operator visibility
 
-**How a run ends depends on who reads its end.** No commit is made or offered before the closing patch. A driver may bar run files from it. Leave out, and name, any unignored file the test results list as left behind, unless the change needs it.
+**How a run ends depends on who reads its end.** No commit is made or offered before the closing patch. A driver may bar run files from it. Its message carries no attribution line, not even the host's default, unless the person or project asks. Leave out, and name, any unignored file the test results list as left behind, unless the change needs it.
 
 - **Under an absent or `terminal` driver a person reads it.** Write the closing patch, call
   `run-complete` and settle any refusal (`references/writing-state.md` § *When `run-complete`
   refuses*); on success write the wrap-up its `wrap-up sections:` line names
   (`references/writing-state.md` § *Ending the run — the wrap-up*).
 - **Under a `cockpit` or `dispatch` driver tooling reads it.** After the closing patch, print all the
-  operator should read — the executive summary, next steps, dashboard link — before
+  operator should read — summary, next steps, dashboard link — before
   `run-complete`, and echo its lines, its marker last; never type a marker it did not print. A
   turn that ends at a sub-run ends on the typed `WAITING-SUBRUN` line (`references/sub-runs.md` § *Walk two*).
 

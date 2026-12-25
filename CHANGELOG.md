@@ -28,6 +28,10 @@ in flight.
   plan could ask for its committed content to be restored, and edits of yours in it would have been
   lost. Such a file now stays as it is, is left out of the commit and is named. One the change must
   update, such as a snapshot, is still committed.
+- **A commit carries the prepared message and nothing more.** The commit a run makes or suggests uses
+  the message file as it stands. A co-author line your CLI adds by default is left out, unless you or
+  your project's instructions ask for one. `/maister:quick-bugfix` does the same, and so does
+  `/maister:update-branch` for its merge commit.
 - **The next checkpoint tells you when a reply to your change was updated.** After you answer a
   follow-up, a step may still update what it said of a line of your change. The checkpoint now lists
   each such line, better or worse, with what it was before: "now not done (was done)", and why. Lines
