@@ -16,6 +16,11 @@ in flight.
 - **Quick design asks about mockups only when a screen is affected.** When no option changes what a
   screen shows or how it is laid out, the question is gone. The decision still says that no mockups
   were made and why, and you can still ask for them in your own words.
+- **An open point you went past is not listed again at every checkpoint.** In the terminal, the next
+  checkpoint counts it, "1 open point you already went past, under More details", and lists what is
+  new. It is listed again when its text or the change it proposes is different, and a reason to stop
+  is always listed. Later steps and documents now repeat such a point word for word, so it no longer
+  comes back in new words. A driver still gets every point, as before.
 - **A question about a project with no tests says so in one short sentence.** "This project has no
   tests to run." replaces a line that ran to several hundred characters and could be cut in the
   middle. Why, and where a test command was looked for, is whole under More details.

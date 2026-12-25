@@ -136,3 +136,12 @@ test('every answer offered is complete: the choice rule, the question rule and t
   assert.match(asked, /Take the recommended detail, or the safest when none is recommended, and say in the document that you took it/);
   assert.match(asked, /Ask again only when the detail changes what people get, and then with complete answers/);
 });
+
+test('an earlier open point is repeated word for word: the summary rule, the checkpoint rule and the contract agree', () => {
+  const summaries = folded(printed(['references/node-summaries.md § Who settled a decision']));
+  assert.match(summaries, /A step or a document that names one still open copies its `risk` and `change` word for word, so a checkpoint shows it once\. Reword it only when its meaning changed/);
+  assert.doesNotMatch(summaries, /never restated, but for/);
+  assert.match(folded(readText(GATES)), /The one item repeated, word for word, is an `open` risk still open, or settled later/);
+  const contract = folded(readText(path.join(ENGINE_DIR, '..', 'orchestrator-framework', 'references', 'orchestrator-patterns.md')));
+  assert.match(contract, /A risk that an earlier phase or a document you were given lists, and that is still open, is copied word for word with its change/);
+});

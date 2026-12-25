@@ -30,6 +30,10 @@ how it is built, and that no standard or existing code decides, is asked too, an
 a technical choice. A step's own recommendation is never listed as decided: it stays a
 recommendation until you choose. This holds whoever approves the run's checkpoints.
 
+**An open point you already went past.** A checkpoint in the terminal lists an open point once. When
+you went on past it and nothing about it changed, later checkpoints only count it ("1 open point you
+already went past") and list it under More details. A reason to stop is always listed.
+
 **An open choice at a checkpoint.** A step that cannot settle a choice about what the product does
 or who may do it leaves it open in its document, as a line in the open questions that reads
 `Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>`. Before a checkpoint recommends going on, it asks each

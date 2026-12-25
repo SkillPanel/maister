@@ -71,7 +71,7 @@ const REASON_MAX = 120;
 const ABBREVIATION = /(?:^|[\s(])(?:e\.g|i\.e|etc|vs|cf)$/i;
 
 /** How many open risks a glance shows. */
-const RISK_CAP = 3;
+export const RISK_CAP = 3;
 
 /** How many fixes the run applied a glance lists under their count. */
 const FIXED_CAP = 3;
@@ -513,6 +513,16 @@ function choicesAfterStop(checkpoint) {
 }
 
 /**
+ * The open points the person already went past at an earlier checkpoint
+ * (`went_past`, set on the copy a picker draws from), in one line a glance
+ * carries: how many, and where they are listed. '' when there is none.
+ */
+function pastLine(checkpoint) {
+  const count = listedRisks(checkpoint).filter(risk => risk.went_past).length;
+  return count ? `${count} open ${count === 1 ? 'point' : 'points'} you already went past, under More details.` : '';
+}
+
+/**
  * What a later step of the run settles, in one line a glance carries: how
  * many, and where they are listed. '' when there is none. A count and never a
  * list: nothing here waits on the person, who is still told it is there.
@@ -526,7 +536,7 @@ function laterLine(checkpoint) {
  * The checkpoint at a glance, as lines: *Done*, *Found* — what the closed step
  * found, its summary (`foundOf`) — *Next*, one line for each of `ways` when
  * there are several, named by its label — *Review*, the risks still open — a
- * stop first — how many a later step handles (`laterLine`), how many fixes the
+ * stop first, one already gone past only counted (`pastLine`) — how many a later step handles (`laterLine`), how many fixes the
  * run applied and up to three of them, the
  * decisions the run made and the user's own choices counted. An open risk is
  * what the user weighs before going on, so it comes ahead of the fixes and the
@@ -550,7 +560,7 @@ function laterLine(checkpoint) {
  * is never cut, nor the line under it saying the full suite is owed to the
  * project's CI.
  *
- * The owed-suite line, the count of what a later step handles and the count of
+ * The owed-suite line, the counts of what was gone past and of what a later step handles and the count of
  * a change's lines are never
  * given up, and no item gives way to them: the limits grow by their room.
  *
@@ -565,7 +575,8 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   const nexts = ways.length > 1
     ? ways.map(option => `Next (${lowered(option.label)}): ${nextText(option.next)}`)
     : [`Next: ${nextText(ways.length === 1 ? ways[0].next : checkpoint.next)}`];
-  const risks = listedRisks(checkpoint);
+  const risks = listedRisks(checkpoint).filter(risk => !risk.went_past);
+  const past = pastLine(checkpoint);
   const waiting = choicesAfterStop(checkpoint);
   const review = reviewText(checkpoint.review, companion);
   const choices = choicesLine(checkpoint);
@@ -610,6 +621,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     } else if (risks.length) {
       out.push(`Open risks: ${risks.length}, under More details.`);
     }
+    if (past) out.push(past);
     out.push(...waiting);
     if (handled) out.push(handled);
     if (view.fixes > 0) {
@@ -632,10 +644,10 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   };
   let out = draw();
   const size = () => out.join('\n').length;
-  // The owed-suite line and the count of what a later step handles are added
+  // The owed-suite line and the counts of what was gone past and of what a later step handles are added
   // to what the glance holds, never traded for an item of it: the limits grow
   // by the room they take, a line each, short of what the question may hold.
-  const added = [owed, handled, changes, news.length ? UPDATED_HEADING : ''].filter(Boolean);
+  const added = [owed, past, handled, changes, news.length ? UPDATED_HEADING : ''].filter(Boolean);
   const most = lines + added.length;
   const room = Math.min(budget + added.reduce((sum, line) => sum + line.length + 1, 0), Math.max(budget, cap));
   const fits = () => out.length <= most && size() <= room;
@@ -1120,8 +1132,10 @@ export function detailBlocks(checkpoint) {
   const risks = checkpoint.risks ?? {};
   // An open item that names the option settling it says so by the option's label.
   const settledBy = risk => (checkpoint.options ?? []).find(option => option.id === risk.option)?.label ?? null;
-  const riskLine = risk => `- ${risk.ways ? riskText(risk) : risk.risk}${risk.change ? ` → ${risk.change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}`;
-  const open = openRisks(checkpoint);
+  const riskLine = risk => `- ${risk.ways ? riskText(risk) : risk.risk}${risk.change ? ` → ${risk.change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}${risk.went_past ? ' (you already went past this one)' : ''}`;
+  // What is new comes first, then what the person already went past.
+  const all = openRisks(checkpoint);
+  const open = [...all.filter(risk => !risk.went_past), ...all.filter(risk => risk.went_past)];
   if (open.length) push('open', ['**Open**', ...open.map(riskLine)].join('\n'));
   // Nothing to answer here: each names the step of this run that settles it.
   if (risks.later?.length) {

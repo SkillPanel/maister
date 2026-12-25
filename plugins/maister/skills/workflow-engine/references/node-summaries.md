@@ -35,8 +35,10 @@ did not ask (`references/in-node-questions.md` § *When nobody can be asked*), a
 a person's answer — recorded with the question it answered, never credited to anyone else; the
 writer stamps who answered, how and when (`answered_by`, `via`, `at`), and an answer sent again keeps its `at`. An answer a driver brought carries the driver's time or none, never the engine's. A folded answer also carries `chosen`, the ids of the options chosen as a list (one id for a single choice), beside its `answer`, and leaves it out when the answer was the person's own words; the key is never `option`, which on a decision means a checkpoint's answer. A phase's `decisions` hold only what that
 phase settled: an earlier phase's decision or answer, whoever gave it and however reworded, is
-never restated as its own. Its `risks` likewise hold only what it raised: a risk an earlier phase
-recorded stays there, never restated, but for the one a later step settles (§ *What a risk is*).
+never restated as its own. Its `risks` likewise hold only what it raised, but for an earlier
+one still open or settled by a later step (§ *What a risk is*). **An earlier open point keeps its
+words.** A step or a document that names one still open copies its `risk` and `change` word for word,
+so a checkpoint shows it once. Reword it only when its meaning changed: it is then a new point.
 
 **The run settles only what the sort settles** (`references/in-node-questions.md`, *A fact is
 what no answer would change*): a `by: run` item is a fact or housekeeping, and its `rationale`
@@ -103,8 +105,8 @@ set. That step's brief prints each line of the note as `asked: <n>. <text>`. It 
 **every** line in `change_replies`, on its closing write, or for a set before it asks again:
 `result` is `done`, `partly` or `not_done`, the last two with a `reason` of at most 300 characters,
 in words the person reads. A line another step must do is `not_done` with that reason, never left
-out. Reply from what changed, not from what was intended. The writer warns and never refuses: a line
-with no reply reads as not said, and a reply it cannot place is left out.
+out. Reply from what changed, not from what was intended. The writer never refuses: a line with no
+reply reads as not said, and a reply it cannot place is left out.
 The writer sets `before` itself; never send it.
 
 ## Lifting the summary block of an artifact
@@ -178,8 +180,7 @@ lists an answered one as resolved.
 
 A run's state says which standards its work applied, in the two spellings the candidate store's
 applied record uses (`<plugin root>/skills/docs-manager/references/standard-candidates.md` § *Closing a candidate*),
-so a reader can join the two: a lesson applied into file F, rule R, and the runs that applied F,
-R. One standard is `{file, rule}`: `file` the standards file, relative to the root of the
+so a reader can join the two. One standard is `{file, rule}`: `file` the standards file, relative to the root of the
 repository the run runs in, with forward slashes, inside `.maister/docs/`; `rule` the `###`
 heading in it, as the file writes it, or null when no one rule was named. **Only the state
 writer records them, from a table, never from a list someone copied**: a `standards_applied`,
@@ -210,7 +211,7 @@ writer reads the table in that write and records `standards_applied` on the step
 **Reading it.** `standards_applied` is a list or null. Null is *not recorded*, never "none
 applied", and so is a group with no item, a step with no `standards_applied` and a run older than
 the record; only an empty list says none was applied. At most 64 rows of a table are read; the rest
-are dropped, and `standards_kept`, there only then, says how many the list holds. A row that cannot be used is dropped, and
+are dropped, and `standards_kept`, there only then, says how many it holds. A row that cannot be used is dropped, and
 a rule its file does not hold is recorded as null, each with one `warning:` line and never a
 refusal (`references/verbs.md` § *Refusals*, the table of warnings). The record covers the
 implementation plan's task groups and the steps that name a file: verification's fix passes and
@@ -222,14 +223,7 @@ work done outside a run record nothing.
 requirement stands now, and only the writer records it. `findings-merge` writes it from the spec
 conformance review. A step after the verification that checks requirements itself, as the browser
 checks do, sends what it checked on its own summary:
-
-```yaml
-node_summaries:
-  e2e-verification:
-    requirements_checked: [{id: R5, result: open}, {id: R6, result: met}]
-```
-
-The list stays there as that step's record, and the same write brings `requirement_results` up to
+`requirements_checked: [{id: R5, result: open}, {id: R6, result: met}]`. The list stays there as that step's record, and the same write brings `requirement_results` up to
 date. An `open` one turns open and names the step as `step`, beside the `finding` it may already
 have. A `met` one drops that step's `step`, and is met unless a finding or another step still
 leaves it open: a passing check never closes a review's finding. A requirement the step does not
@@ -242,7 +236,7 @@ and warns `requirement-results-absent:<node>`.
 ## In the words of the reader
 
 `summary`, `decisions` and `risks` are read by the operator, at a gate and on the dashboard, so
-write them in the operator's words: what was found and what it means, never a state key, a value
+write them in the operator's words: what was found and what it means, no state key, a value
 name, an internal flag or a slug used as a label ("no UI work, so no mockups" — not "ui_heavy
 false, mockups off"). List decisions and risks most important first, and lead each with a short
 sentence that stands on its own: a gate question shows the first three of each by that sentence
@@ -255,8 +249,8 @@ holds, never by its file path or file name, and never by a term the workflow use
 parts or files ("The delivery scope lists the two repositories this change touches" — not "The
 scope is outputs/delivery-scope.yml"; "The four planning files are ready" — not "All four
 hand-over files are present"). The files a reader may open are what `artifacts` and the
-checkpoint's Review list are for. A path keeps its place only as something the reader acts on,
-after the thing it belongs to is named: the page a step's guide has its headline say to open,
+checkpoint's Review list are for. A path stays only as something the reader acts on,
+after the thing is named: the page a step's guide has its headline say to open,
 the file a `change` says to edit, the place in the code a risk's later sentences give.
 
 **A risk opens with what could go wrong, and for whom.** Its first sentence is the consequence in
