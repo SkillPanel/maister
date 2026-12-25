@@ -248,8 +248,8 @@ holds, never by its file path or file name, and never by a term the workflow use
 parts or files ("The delivery scope lists the two repositories this change touches" — not "The
 scope is outputs/delivery-scope.yml"; "The four planning files are ready" — not "All four
 hand-over files are present"). The files a reader may open are what `artifacts` and the
-checkpoint's Review list are for. A path stays only as something the reader acts on,
-after the thing is named: the page a step's guide has its headline say to open,
+checkpoint's Review list are for. A path keeps its place only as something the reader acts on,
+after the thing it belongs to is named: the page a step's guide has its headline say to open,
 the file a `change` says to edit, the place in the code a risk's later sentences give.
 
 **A risk opens with what could go wrong, and for whom.** Its first sentence is the consequence in
