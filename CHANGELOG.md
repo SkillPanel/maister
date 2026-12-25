@@ -18,14 +18,14 @@ in flight.
   checkpoint.
 - **The example for a complete answer names an hour.** The rule for the answers you are offered showed
   one that left the time open, "until the morning". It now says "until 9:00".
-- **A detail you leave out of a typed answer is no longer lost.** Steps and checkpoints are now told
-  to use the recommended detail and tell you which one, and to ask once, right away, when nothing was
+- **Steps are told what to do with a detail you leave out of a typed answer.** They and the checkpoints
+  are now to use the recommended detail and tell you which one, and to ask once, right away, when nothing was
   recommended. This rests on the session following the instruction.
-- **One sentence that answers two questions is said back to you.** When what you type also settles
+- **Steps are told to say so when one sentence answers two questions.** When what you type also settles
   another open choice, a checkpoint is told to say so before it records it, and a step never to make
   up a question you were not asked. This rests on the session following the instruction. When the
   same words are recorded for two choices of a checkpoint, the run prints a reminder to tell you.
-- **A recommendation no longer calls a choice open that you just answered.** Its reason was written
+- **A recommendation to go on no longer calls a choice open that you just answered.** Its reason was written
   before your answer. The reason for going on is now dropped as your answer is recorded, and the
   session is asked to judge the recommendation again. A step that recommended a change, or nothing at
   all, keeps its reason.
