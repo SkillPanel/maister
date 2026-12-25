@@ -169,7 +169,7 @@ writes the commit message to `commit-message.txt` in the task directory and, onc
 finished, names the next steps: commit, review the diff, open a pull request, deploy. Commit then, not
 before, so no checkout carries an unfinished copy of the run. The message carries no attribution line, such
 as `Co-Authored-By`, unless your project's instructions ask for one or your task gives the line
-word for word.
+word for word. The commit uses that file as it stands, with nothing added (`git commit -F`).
 
 `--part=NAME` names the part a run builds when it is one part of a larger delivery, and the plan checkpoint's question names it.
 
