@@ -16,7 +16,7 @@ const OPTIONS = [
   { id: 'way-2', label: '14 days', description: 'two weeks' },
   { id: 'way-3', label: '7 days, then ask', description: 'the reader is asked first' },
 ];
-const FORMS = ['7 days', '7 days (Recommended)', '"7 days"', '“7 days”', 'way-1', '7 days — a reminder goes out after a week', '7 days: a reminder goes out after a week', '7 Days.'];
+const FORMS = ['7 days', '7 days (Recommended)', '"7 days"', '“7 days”', 'way-1', '7 days — a reminder goes out after a week', '7 days: a reminder goes out after a week', '7 days (a reminder goes out after a week.)', '7 Days.'];
 const EARLIER = '2026-01-05T09:05:00Z';
 const LATER = '2026-01-05T11:00:00Z';
 const QUESTION = 'How long is a book held?';
@@ -65,10 +65,26 @@ test('with no options known, only the mark, quotation marks, case and spacing ar
   assert.equal(sameGiven({ option: 'continue' }, { option: 'continue (Recommended)' }), false, 'a checkpoint\'s option is compared as it is');
 });
 
+test('other words are another answer, though they carry the option id of the one before', () => {
+  const held = { answer: '7 days', chosen: ['way-1'] };
+  for (const options of [() => OPTIONS, () => []]) {
+    for (const words of ['7 days, tied to the return', 'Say nothing at all', '14 days', '7 days, then ask', ['Say nothing at all']]) {
+      assert.equal(sameGiven(held, { answer: words, chosen: ['way-1'] }, options), false, `${words}`);
+      assert.equal(sameGiven({ answer: 'way-1' }, { answer: words, chosen: ['way-1'] }, options), false, `${words}, the held answer being the id`);
+    }
+    assert.equal(sameGiven(held, { decision: 'Say nothing at all', chosen: ['way-1'] }, options), false, 'no answer, only the id');
+    assert.equal(sameGiven(held, { answer: '7 days (Recommended)', chosen: ['way-1'] }, options), true);
+    assert.equal(sameGiven(held, { answer: 'way-1' }, options), true);
+  }
+  const alike = [{ id: 'a', label: 'Keep it' }, { id: 'b', label: 'Keep it (Recommended)' }];
+  assert.equal(sameGiven({ answer: 'Keep it', chosen: ['a'] }, { answer: '"Keep it"', chosen: ['a'] }, () => alike), true, 'the id tells two like labels apart');
+});
+
 test('several options picked are the same answer in any order, and never with one more', () => {
   const pair = { answer: '7 days, 14 days', chosen: ['way-1', 'way-2'] };
   assert.equal(sameGiven(pair, { answer: ['14 days', '7 days (Recommended)'] }, () => OPTIONS), true);
   assert.equal(sameGiven(pair, { answer: '7 days' }, () => OPTIONS), false);
+  assert.equal(sameGiven(pair, { answer: '7 days, 14 days and a note', chosen: ['way-1', 'way-2'] }, () => OPTIONS), false);
 });
 
 for (const [where, driver] of [['a terminal', null], ['a driver', COCKPIT]]) {
@@ -128,6 +144,43 @@ test('a copy that gives another answer never replaces the person\'s', t => {
   const result = send(run, [HELD, answered('14 days', { question_id: 'hold-again', answered_by: 'dana', via: 'cockpit' })]);
   assert.equal(decisions(run).find(item => item.question_id === 'hold').answer, '7 days');
   assert.equal(notTheirs(result).length, 1, result.stderr);
+});
+
+test('under a driver, other words sent with the held option id are the run\'s, and never take the person\'s name or time', t => {
+  const run = asked(t, { driver: COCKPIT, held: [{ ...HELD, chosen: ['way-1'], via: 'cockpit' }] });
+  const result = send(run, [answered('7 days, tied to the return', { chosen: ['way-1'] })]);
+  const items = decisions(run);
+  assert.deepEqual(items.filter(item => item.answered_by === 'dana' || item.at === EARLIER).map(item => item.answer).filter(answer => answer !== '7 days'), []);
+  assert.equal(items.find(item => item.answer === '7 days, tied to the return').by, 'run');
+  assert.equal(notTheirs(result).length, 1, result.stderr);
+});
+
+test('an answer said again without its question id is the one held, not a second one', t => {
+  for (const driver of [null, COCKPIT]) {
+    for (const form of FORMS) {
+      const run = asked(t, { driver });
+      const { question_id: _id, ...bare } = answered(form);
+      const result = send(run, [bare]);
+      assert.deepEqual(decisions(run).map(item => [item.question_id, item.by, item.answered_by, item.at]), [['hold', 'operator', 'dana', EARLIER]], form);
+      assert.deepEqual(notTheirs(result), [], form);
+    }
+  }
+  const other = asked(t);
+  const { question_id: _id, ...bare } = answered('14 days');
+  send(other, [bare]);
+  assert.equal(decisions(other).find(item => item.question_id === 'hold').answer, '7 days', 'another answer takes no id');
+});
+
+test('under a driver, an answer held without a question id stays the person\'s when it is said again', t => {
+  const { question_id: _id, ...held } = HELD;
+  const run = asked(t, { driver: COCKPIT, request: false, held: [held] });
+  const { question_id: _none, ...bare } = answered('7 days');
+  const result = send(run, [bare]);
+  assert.deepEqual(decisions(run).map(item => [item.by, item.answered_by, item.at]), [['operator', 'dana', EARLIER]]);
+  assert.deepEqual(notTheirs(result), []);
+  const changed = asked(t, { driver: COCKPIT, request: false, held: [held] });
+  send(changed, [{ ...bare, decision: 'Keep it', answer: 'Keep it' }]);
+  assert.deepEqual(decisions(changed).filter(item => item.answer === 'Keep it').map(item => item.by), ['run'], 'other words are the run\'s');
 });
 
 test('a finished checkpoint\'s answer sent again without a name keeps the name it has, and one asked again does not', t => {

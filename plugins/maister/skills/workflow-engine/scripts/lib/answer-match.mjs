@@ -32,7 +32,7 @@ function plain(text) {
 function isDescribed(text, label, description) {
   if (label === '' || description === '' || !text.startsWith(label)) return false;
   const rest = text.slice(label.length);
-  return /^\s*[—–:.,(-]/.test(rest) && [rest, rest.replace(/\)$/, '')].some(each => each.replace(/^\s*[—–:.,(-]\s*/, '') === description);
+  return /^\s*[—–:.,(-]/.test(rest) && [rest, rest.replace(/\)$/, '')].some(each => each.replace(/^\s*[—–:.,(-]\s*/, '').replace(/[.\s]+$/, '') === description);
 }
 
 /** The ids of the options of `options` that `text` names whole. */
@@ -45,44 +45,63 @@ function namedBy(text, options) {
   }).map(option => option.id);
 }
 
+/** The option ids an item records beside its words: `chosen`, or a choice's `way`. */
+function recordedIds(item) {
+  return Array.isArray(item.chosen) ? item.chosen : isText(item.way) ? [item.way] : [];
+}
+
+/** Whether `text` is the labels of the options `ids` one after another, in any order, and nothing else. */
+function listsLabels(text, ids, options) {
+  const labels = ids.map(id => plain(options.find(option => option.id === id)?.label ?? '')).sort((a, b) => b.length - a.length);
+  if (labels.length < 2 || labels.includes('')) return false;
+  let rest = plain(text);
+  for (const label of labels) {
+    if (!rest.includes(label)) return false;
+    rest = rest.replace(label, () => ' ');
+  }
+  return /^(?:[\s,;&+]|\band\b)*$/.test(rest);
+}
+
 /**
  * What an item's answer names among `options`: `{ids}`, the options it chose,
- * `{unclear: true}` for words that fit two, or `{}` for none. The ids an item
- * records, `chosen` or a choice's `way`, say it before its words do.
+ * `{unclear: true}` for words that fit two, or `{}` for none. Its words say it.
+ * The ids it records only tell apart what the words leave open, since an answer
+ * sent with other words may still carry the ids of the one before.
  */
 function choiceOf(item, options) {
-  const recorded = Array.isArray(item.chosen) ? item.chosen : isText(item.way) ? [item.way] : [];
-  if (recorded.length && recorded.every(id => options.some(option => option.id === id))) return { ids: recorded };
+  const recorded = recordedIds(item);
   const parts = Array.isArray(item.answer) ? item.answer : [item.answer];
   if (!parts.length || !parts.every(isText)) return {};
+  if (parts.length === 1 && listsLabels(parts[0], recorded, options)) return { ids: recorded };
   const named = parts.map(part => namedBy(part, options));
-  if (named.some(ids => ids.length > 1)) return { unclear: true };
-  return named.every(ids => ids.length === 1) ? { ids: named.map(([id]) => id) } : {};
+  if (named.every(ids => ids.length === 1)) return { ids: named.map(([id]) => id) };
+  if (!named.some(ids => ids.length > 1)) return {};
+  return parts.length === 1 && recorded.length === 1 && named[0].includes(recorded[0]) ? { ids: recorded } : { unclear: true };
 }
 
 const sameSet = (a, b) => a.length === b.length && a.every(id => b.includes(id));
 
-/** Whether `item` records the one option id that `other` gives as its words. */
-function saysIdOf(item, other) {
-  const ids = Array.isArray(item.chosen) ? item.chosen : isText(item.way) ? [item.way] : [];
-  return ids.length === 1 && isText(ids[0]) && isText(other.answer) && plain(other.answer) === plain(ids[0]);
+/** Whether `sent` gives as its words the one option id that `held` records. */
+function saysIdOf(held, sent) {
+  const ids = recordedIds(held);
+  return ids.length === 1 && isText(ids[0]) && isText(sent.answer) && plain(sent.answer) === plain(ids[0]);
 }
 
 /**
- * Do two answers to one question give the same answer: the same checkpoint
- * option, else the same answer, else the same decision? `optionsOf()` gives the
- * question's options, `[{id, label, description}]`, empty when the run does not
- * know them; it is called only when the words alone do not settle it.
+ * Does `sent` give the answer `held` gives to the same question: the same
+ * checkpoint option, else the same answer, else the same decision? `optionsOf()`
+ * gives the question's options, `[{id, label, description}]`, empty when the run
+ * does not know them; it is called only when the words alone do not settle it.
  */
-export function sameGiven(a, b, optionsOf = () => []) {
-  if (typeof a.option === 'string' || typeof b.option === 'string') return a.option === b.option;
-  if (!Object.hasOwn(a, 'answer') && !Object.hasOwn(b, 'answer')) return decisionOf(a)?.decision === decisionOf(b)?.decision;
-  if (Array.isArray(a.chosen) && Array.isArray(b.chosen) && !sameSet(a.chosen, b.chosen)) return false;
-  if (JSON.stringify(a.answer ?? null) === JSON.stringify(b.answer ?? null)) return true;
+export function sameGiven(held, sent, optionsOf = () => []) {
+  if (typeof held.option === 'string' || typeof sent.option === 'string') return held.option === sent.option;
+  if (!Object.hasOwn(held, 'answer') && !Object.hasOwn(sent, 'answer')) return decisionOf(held)?.decision === decisionOf(sent)?.decision;
+  if (Array.isArray(held.chosen) && Array.isArray(sent.chosen) && !sameSet(held.chosen, sent.chosen)) return false;
+  if (JSON.stringify(held.answer ?? null) === JSON.stringify(sent.answer ?? null)) return true;
   const options = optionsOf();
-  const [one, two] = [choiceOf(a, options), choiceOf(b, options)];
+  const [one, two] = [choiceOf(held, options), choiceOf(sent, options)];
   if (one.unclear || two.unclear) return false;
   if (one.ids && two.ids) return sameSet(one.ids, two.ids);
-  if (saysIdOf(a, b) || saysIdOf(b, a)) return true;
-  return isText(a.answer) && isText(b.answer) && plain(a.answer) !== '' && plain(a.answer) === plain(b.answer);
+  if (saysIdOf(held, sent)) return true;
+  return isText(held.answer) && isText(sent.answer) && plain(held.answer) !== '' && plain(held.answer) === plain(sent.answer);
 }

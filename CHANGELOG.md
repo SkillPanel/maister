@@ -15,7 +15,8 @@ in flight.
   checkpoint or in a question still says "you", and documents already written stay as they are.
 - **An answer said again keeps the first time it was given.** A step that records your answer a second time may
   write it as the option's name with "(Recommended)" after it, in quotation marks, with its description, or as the
-  option's id. Each of these is now read as the same answer, so the first time stays. Under a driver the name of
+  option's id, or leave out which question it answers. Each of these is now read as the same answer, so the first
+  time stays. Other words are another answer, whatever option id comes with them. Under a driver the name of
   the person who gave it stays too, and no warning says the answer is not theirs. An option's id or description is
   recognised only where the run still holds the question's options. Another answer, or the same one with a time of
   its own, still counts as a new answer.

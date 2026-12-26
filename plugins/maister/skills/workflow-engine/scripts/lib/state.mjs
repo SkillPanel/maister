@@ -5286,7 +5286,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         via ??= answerVia(parseState(doc.text()));
         const prior = heldOf(key)?.decisions;
         const same = answerMatcher(typedNow(), key, runDir);
-        entry.decisions = withoutPicked(typedNow(), key, withQuestionIds(typedNow(), key, entry.decisions), writeWarnings, { driven: DRIVEN_VIA.has(via) });
+        entry.decisions = withoutPicked(typedNow(), key, withHeldIds(withQuestionIds(typedNow(), key, entry.decisions), prior, same), writeWarnings, { driven: DRIVEN_VIA.has(via) });
         warnUnreasoned(key, entry.decisions, prior, writeWarnings);
         // Who answered the run's last question, when the Copilot build has a
         // report of it (`answerEvidence`): a pick no person gave is the host's.
@@ -6815,9 +6815,32 @@ function approvalClassed(item, node, typed, runDir, policyNow) {
   return triage?.class === 'approve';
 }
 
-/** Is `item` a current operator answer `prior` already holds, sent again? */
+/**
+ * `decisions` with the held `question_id` on an answer sent again without one:
+ * the same answer (`same`) to a question in the same words. Left out, the
+ * repeat would stand beside the answer it repeats, as another one.
+ */
+function withHeldIds(decisions, prior, same) {
+  if (!Array.isArray(decisions) || !Array.isArray(prior)) return decisions;
+  const current = prior.filter(other => isPlainObject(other) && typeof other.question_id === 'string' && other.question_id !== ''
+    && decisionOf(other)?.by === 'operator' && !isChangeRecord(other) && !isEarlierAnswer(other, prior));
+  return decisions.map(item => {
+    if (!isPlainObject(item) || (item.question_id ?? '') !== '' || decisionOf(item)?.by !== 'operator' || isChangeRecord(item)) return item;
+    const asked = askedKey(decisionOf(item)?.question);
+    if (asked === '') return item;
+    const ids = new Set(current.filter(other => askedKey(decisionOf(other)?.question) === asked && same(other, item)).map(other => other.question_id));
+    const [id] = ids;
+    if (ids.size !== 1 || decisions.some(other => isPlainObject(other) && other.question_id === id)) return item;
+    return { ...item, question_id: id };
+  });
+}
+
+/** Is `item` a current operator answer `prior` already holds, sent again? One with no `question_id` is known by its words throughout (`repeats`). */
 function isRecordedAnswer(item, prior, same = sameGiven) {
-  if (!Array.isArray(prior) || typeof item.question_id !== 'string') return false;
+  if (!Array.isArray(prior)) return false;
+  if ((item.question_id ?? '') === '') {
+    return prior.some(other => isPlainObject(other) && decisionOf(other)?.by === 'operator' && !isEarlierAnswer(other, prior) && repeats(other, item, same));
+  }
   return prior.some(other => isPlainObject(other) && other.question_id === item.question_id
     && decisionOf(other)?.by === 'operator' && !isEarlierAnswer(other, prior) && same(other, item));
 }
