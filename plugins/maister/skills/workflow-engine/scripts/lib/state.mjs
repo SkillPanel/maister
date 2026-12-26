@@ -5302,7 +5302,8 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         };
         const copies = [];
         const copied = item => {
-          const why = copiedStamp(item, entry, key, { typed: typedNow(), held: heldOf(key), runDir, same });
+          const why = copiedStamp(item, entry, key, { typed: typedNow(), held: heldOf(key), runDir, same })
+            ?? unaskedChoice(item, entry, key, { typed: typedNow(), held: heldOf(key), runDir, marked: () => documentChoiceNames(doc, runDir, key) });
           if (why !== null) copies.push(item);
           return why;
         };
@@ -5683,14 +5684,14 @@ function documentChoiceNames(doc, runDir, nodeId) {
 /**
  * `risks` with each item open again that calls a choice resolved which only
  * `copies` settle, answers no person gave (`copiedStamp`): named by the copy's
- * `question_id`, or by its question's words. An item that still holds its ways
+ * `question_id` or `choice`, or by its question's words. An item that still holds its ways
  * is left to `reconcileChoices`; one without them takes them from the line the
  * step's documents mark (`marked`), so the next checkpoint can ask it, and
  * where none marks it stays an open risk. Null when there is no such item.
  */
 function reopenedByCopies(risks, copies, marked) {
   if (!Array.isArray(risks)) return null;
-  const names = new Set(copies.flatMap(item => [item.question_id, choiceName(decisionOf(item)?.question ?? '')]));
+  const names = new Set(copies.flatMap(item => [item.question_id, item.choice, choiceName(decisionOf(item)?.question ?? '')]));
   let changed = false;
   const out = risks.map(item => {
     const read = riskOf(item);
@@ -6674,7 +6675,8 @@ function sameQuestion(held, item, current) {
  *
  * One that does name a person is still no person's when `copied(item)` says why
  * its name, with its time or without one, was taken from another answer
- * (`copiedStamp`): it is recorded `by: run` too, with all four of them dropped.
+ * (`copiedStamp`), or that the choice it settles was asked of nobody
+ * (`unaskedChoice`): it is recorded `by: run` too, with all four of them dropped.
  */
 function runSettled(decisions, via, prior = null, { turned = () => {}, copied = () => null, same = sameGiven } = {}) {
   if (!DRIVEN_VIA.has(via) || !Array.isArray(decisions)) return decisions;
@@ -6756,6 +6758,43 @@ function copiedStamp(item, entry, node, { typed, held, runDir, same: sameAnswer 
   function saysAgain(each) {
     return answerWords(each) === answerWords(item) || sameAnswer({ ...each, answer: decisionOf(each)?.answer }, { ...item, answer: decisionOf(item)?.answer });
   }
+}
+
+/**
+ * Why `item`, sent on task node `node` under a person's name, is none of
+ * theirs though it copies no answer `copiedStamp` knows, or null when it may
+ * be: it settles an open product choice nobody answered in this run and this
+ * step did not ask, and nothing says where the answer came from. It names the
+ * choice by `question_id`, `choice` or its question's words, and carries no
+ * time, a time no answer of that person has, or no `question_id` at all.
+ *
+ * It is the person's when it was folded from a request, relayed
+ * (`on_behalf_of`), given by a change's note or time, or when the step asked
+ * that question. One that names no open choice the run knows is not judged: a
+ * step may record what a person said of anything else.
+ */
+function unaskedChoice(item, entry, node, { typed, held, runDir, marked }) {
+  const { at, answered_by: who } = item;
+  if (isPlaceholderName(who) || FOLDED_ANSWERS.has(item) || isChangeRecord(item) || Object.hasOwn(item, 'option')) return null;
+  if ((item[ON_BEHALF_OF] ?? null) !== null || (hasTime(item) && isChangeTime(typed, node, at)) || noteGives(typed, node, item)) return null;
+  const namesOf = each => [each.question_id, each.choice, wordsName(decisionOf(each)?.question)].filter(name => typeof name === 'string' && name !== '');
+  const known = knownChoices(typed);
+  const names = new Set(namesOf(item).flatMap(name => [name, known.get(name) ?? name]));
+  const named = list => list.some(name => names.has(name) || names.has(known.get(name)));
+  const raised = [...(Array.isArray(entry.risks) ? entry.risks : []), ...(Array.isArray(held?.risks) ? held.risks : [])]
+    .filter(risk => riskOf(risk)?.ways || (isPlainObject(risk) && typeof risk.choice === 'string')).flatMap(choiceNamesOf);
+  if (![...names].some(name => known.has(name)) && !named(raised) && !named([...marked()])) return null;
+  const answers = Object.values(isPlainObject(typed.node_summaries) ? typed.node_summaries : {})
+    .flatMap(summary => (isPlainObject(summary) && Array.isArray(summary.decisions) ? summary.decisions : []))
+    .concat(entry.decisions.filter(each => FOLDED_ANSWERS.has(each)))
+    .filter(each => isPlainObject(each) && decisionOf(each)?.by === 'operator' && !isLeftOpen(each));
+  if (answers.some(each => isChangeRecord(each) ? hasTime(item) && each.at === at : named(namesOf(each)))) return null;
+  const asked = askedQuestions(node, runDir).flatMap(each => [each.id, wordsName(each.question)]);
+  if (named([...asked, ...Object.keys(held?.asked_triage ?? {}), ...Object.keys(entry.asked_triage ?? {})])) return null;
+  const nobody = 'and nobody was asked that choice';
+  if (!hasTime(item)) return `it names a person and no time, ${nobody}`;
+  if (!answers.some(each => each.at === at && each.answered_by === who)) return `it carries a time that no answer of that person has, ${nobody}`;
+  return (item.question_id ?? '') === '' ? `it carries the time of another answer and no question_id, ${nobody}` : null;
 }
 
 /** The words of a recorded answer as two are compared, '' for one that gives none. */

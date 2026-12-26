@@ -1204,6 +1204,45 @@ test('an answer copied onto a marked choice nobody asked is the run\'s own, and 
   }
 });
 
+test('a choice nobody was asked stays open when a person\'s name is put on it, whatever time or id comes with it or is missing', async t => {
+  const NO_TIME = 'it names a person and no time, and nobody was asked that choice';
+  const NO_SUCH = 'it carries a time that no answer of that person has, and nobody was asked that choice';
+  const NO_ID = 'it carries the time of another answer and no question_id, and nobody was asked that choice';
+  const bare = ({ question_id: _id, ...item }) => item;
+  const cases = [
+    ['a time no answer has', item => ({ ...item, ...LATER }), NO_SUCH],
+    ['a name the run does not know, no time', item => ({ ...item, ...UNTIMED, answered_by: 'robin', at: undefined }), NO_TIME],
+    ['a name the run does not know, the time of the set', item => ({ ...item, answered_by: 'robin' }), NO_SUCH],
+    ['no question_id, no time', item => ({ ...bare(item), at: undefined }), NO_TIME],
+    ['no question_id, a time no answer has', item => ({ ...bare(item), ...LATER }), NO_SUCH],
+    ['no question_id, the time of the set', item => bare(item), NO_ID],
+    ['the choice under `choice`', (item, name) => ({ ...bare(item), question: undefined, choice: name, ...LATER }), NO_SUCH],
+  ];
+  for (const [what, change, why] of cases) {
+    const { run, names } = await copiedRun(t);
+    const landed = closes(run, 'scoping', { decisions: copiesOf(names).slice(0, 1).map(item => JSON.parse(JSON.stringify(change(item, names[0])))), risks: [RESOLVED['without its ways'](names[0], 0)] });
+    assert.deepEqual(notTheirs(landed).map(line => line.includes(`is recorded as the run's own: ${why}. `)), [true], `${what}: ${landed.stderr}`);
+    const settled = summaryOf(run).decisions.at(-1);
+    assert.deepEqual([settled.by, settled.answered_by, settled.at], ['run', undefined, undefined], what);
+    closes(run, 'detailing');
+    const request = verb(['gate-brief', `--state=${run.state}`, '--node=approval', '--request']);
+    assert.ok((JSON.parse(request.stdout).choices ?? []).some(each => each.choice === names[0]), `${what}: ${request.stdout}`);
+
+    // The same at the terminal is the person's, as they said it in session.
+    const session = await copiedRun(t);
+    fs.writeFileSync(session.run.state, fs.readFileSync(session.run.state, 'utf8').replace(/^ {2}driver:.*\n(?: {4}.*\n)*/m, ''));
+    assert.deepEqual(notTheirs(closes(session.run, 'scoping', { decisions: copiesOf(names).slice(0, 1).map(item => JSON.parse(JSON.stringify(change(item, names[0])))) })), [], what);
+    assert.equal(summaryOf(session.run).decisions.at(-1).by, 'operator', what);
+  }
+});
+
+test('a person\'s words on what is no open choice of the run stay theirs, with no id and no time', async t => {
+  const { run } = await copiedRun(t);
+  const landed = closes(run, 'scoping', { decisions: [{ decision: 'The queue comes first, chosen by a person', by: 'operator', answered_by: 'dana' }, { decision: 'Weekly', by: 'operator', question_id: 'rhythm', question: 'How often?', answer: 'Weekly', ...LATER }] });
+  assert.deepEqual(notTheirs(landed), []);
+  assert.deepEqual(summaryOf(run).decisions.slice(-2).map(item => [item.by, item.answered_by]), [['operator', 'dana'], ['operator', LATER.answered_by]]);
+});
+
 test('a resolved item for a choice the report no longer marks is left open beside the copy that claimed to settle it', async t => {
   const { run, names } = await copiedRun(t, { report: '# Report\n\n## TL;DR\nYou get a panel.\n' });
   const landed = closes(run, 'scoping', { decisions: copiesOf(names).slice(0, 1), risks: [RESOLVED['without its ways'](names[0], 0)] });
@@ -1211,7 +1250,7 @@ test('a resolved item for a choice the report no longer marks is left open besid
   assert.deepEqual(summaryOf(run).risks.map(each => [each.risk, each.tag, Object.hasOwn(each, 'answer')]), [[MARKS[0], 'open', false]]);
 });
 
-test('an answer the set asked under the choice\'s name, one with another time, and one a terminal run records stay the person\'s', async t => {
+test('an answer the set asked under the choice\'s name, one whose time another step\'s answer has, and one a terminal run records stay the person\'s', async t => {
   const shared = await copiedRun(t, { ids: ['scope-breadth'], extra: await (async () => {
     const { choiceName } = await import('../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs');
     return { questions: [keepOrDrop('scope-breadth'), ...MARKS.map((question, index) => ({ id: choiceName(question), question, options: MARK_WAYS[index].map((way, place) => ({ id: place ? 'drop' : 'keep', label: way.way })) }))] };
@@ -1219,11 +1258,15 @@ test('an answer the set asked under the choice\'s name, one with another time, a
   const landed = closes(shared.run, 'scoping', { decisions: summaryOf(shared.run).decisions });
   assert.deepEqual(notTheirs(landed), []);
   assert.deepEqual(summaryOf(shared.run).decisions.map(item => item.by), ['operator', 'operator', 'operator']);
-  // Reworded by the session, it is still the question the set asked.
-  assert.deepEqual(notTheirs(write(shared.run, { node_summaries: { scoping: { decisions: copiesOf(shared.names) } } })), []);
+  // In other words with the time of the answer held, it takes nothing's place: the person's own answers stay.
+  const held = summaryOf(shared.run).decisions;
+  const reworded = notTheirs(write(shared.run, { node_summaries: { scoping: { decisions: copiesOf(shared.names) } } }));
+  assert.deepEqual(reworded.map(line => line.includes('is not recorded: the answer the person gave')), [true, true]);
+  assert.deepEqual(summaryOf(shared.run).decisions, held);
 
   const timed = await copiedRun(t);
-  assert.deepEqual(notTheirs(closes(timed.run, 'scoping', { decisions: copiesOf(timed.names, LATER) })), []);
+  closes(timed.run, 'scoping');
+  assert.deepEqual(notTheirs(closes(timed.run, 'detailing', { decisions: copiesOf(timed.names) })), []);
 
   const session = await copiedRun(t);
   fs.writeFileSync(session.run.state, fs.readFileSync(session.run.state, 'utf8').replace(/^ {2}driver:.*\n(?: {4}.*\n)*/m, ''));
@@ -1231,17 +1274,16 @@ test('an answer the set asked under the choice\'s name, one with another time, a
   assert.deepEqual(notTheirs(closes(session.run, 'scoping', { decisions: copiesOf(session.names) })), []);
 });
 
-test('with no time, an answer relayed, by a name the run does not know, held before or given elsewhere, and one in a terminal run stay as sent', async t => {
+test('with no time, an answer relayed, held before or given elsewhere, and one in a terminal run stay as sent', async t => {
   const first = names => copiesOf(names, UNTIMED).slice(0, 1);
-  for (const [what, item] of [['relayed for a person', { on_behalf_of: 'kim' }], ['a name nobody in the run has', { answered_by: 'robin' }]]) {
-    const { run, names } = await copiedRun(t);
-    assert.deepEqual(notTheirs(closes(run, 'scoping', { decisions: first(names).map(each => ({ ...each, ...item })) })), [], what);
-  }
+  const relayed = await copiedRun(t);
+  assert.deepEqual(notTheirs(closes(relayed.run, 'scoping', { decisions: first(relayed.names).map(each => ({ ...each, on_behalf_of: 'kim' })) })), []);
 
   // One an earlier version let in is held as it is: sent again, it is no news.
   const older = await copiedRun(t);
-  closes(older.run, 'scoping', { decisions: first(older.names).map(each => ({ ...each, answered_by: 'robin' })) });
-  fs.writeFileSync(older.run.state, fs.readFileSync(older.run.state, 'utf8').replaceAll('robin', 'dana'));
+  closes(older.run, 'scoping', { decisions: first(older.names).map(each => ({ ...each, on_behalf_of: 'kim' })) });
+  fs.writeFileSync(older.run.state, fs.readFileSync(older.run.state, 'utf8').replace(/^ *on_behalf_of: .*\n/m, ''));
+  assert.deepEqual(summaryOf(older.run).decisions.map(item => item.on_behalf_of), [undefined, undefined, undefined]);
   assert.deepEqual(notTheirs(write(older.run, { node_summaries: { scoping: { decisions: first(older.names) } } })), []);
   assert.deepEqual(summaryOf(older.run).decisions.map(item => item.by), ['operator', 'operator', 'operator']);
 
