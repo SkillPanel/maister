@@ -304,19 +304,13 @@ const asked = {
 
 /**
  * The driven gate request, as `gate-brief --request` returns it. On a gate,
- * `opening` is the first sentence of the document it is about, else the
- * step's headline; `first_risk` the first sentence of the first risk that is
- * no choice; `left_out` what that document says it leaves out; and `choices`
- * the product choices still open, never among `options`.
+ * `choices` holds the product choices still open, never among `options`.
  */
 export const GATE_REQUEST = {
   node: text,
   kind: { type: 'string', required: true, values: Object.values(CHECKPOINT_KIND) },
   gate_kind: gateKind,
   question: text,
-  opening: optionalText,
-  first_risk: optionalText,
-  left_out: optionalText,
   choices: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_CHOICE } },
   ...asked,
   context: { type: 'object', required: true, keys: REQUEST_CONTEXT },

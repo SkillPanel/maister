@@ -4,15 +4,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
-import { ENGINE, FIXTURES, freeze, freezePatch, landedRequest, readState, run as runScript, scratch, suspendingEngine } from '../helpers.mjs';
+import { ENGINE, FIXTURES, freeze, freezePatch, landedRequest, maskRoot, readState, run as runScript, scratch, suspendingEngine } from '../helpers.mjs';
 import { shellPath } from '../../plugins/maister/lib/shell-path.mjs';
 import { refreshIndex } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-index.mjs';
 import { picksAt, runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 import { CHECKPOINT_OPEN_RISK, GATE_REQUEST, REQUEST_CHOICE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/interface-shapes.mjs';
 
 // What a driver is told of an open product choice: the gate's request carries
-// the choice as data beside the options, none of them recommended, and opens
-// with the first sentence of the document the checkpoint is about. And what a
+// the choice as data beside the options, none of them recommended, and no line
+// a driver reads from the checkpoint or its document itself. And what a
 // driver sends back: the five folding steps of `references/gates.md`, *A
 // checkpoint answered with picks*, replayed with file edits, then the write
 // that turns the block into recorded answers.
@@ -22,65 +22,77 @@ const QUESTION = 'Can a book that is lent out join the reading queue?';
 const NAME = 'choice-can-a-book-that-is-lent-a9f51352';
 const CHOICE = `Your choice: ${QUESTION} → Yes — it waits for its return | No`;
 const WAYS = [{ id: 'way-1', way: 'Yes', brings: 'it waits for its return' }, { id: 'way-2', way: 'No' }];
-const KEYS = ['opening', 'first_risk', 'left_out', 'choices'];
+/** What a driver builds for itself from the checkpoint and its document, so no request says it. */
+const DRIVER_BUILT = ['opening', 'first_risk', 'left_out'];
 
 function lands(run, patch) {
   const result = runScript(ENGINE, ['write-state', `--state=${run.state}`], patch);
   assert.equal(result.code, 0, result.stderr);
 }
 
-/** The request of the review loop's first checkpoint, whose draft declares a delivery scope and a brief, on disk as `text`. */
-function requestWith(t, { text = null, draft = {}, review = {} } = {}) {
+/**
+ * The request of the review loop's first checkpoint, whose draft declares a delivery scope and a brief, on disk as
+ * `text`; the definition picks the brief as the checkpoint's subject. `explanations` explain its choices.
+ */
+function requestWith(t, { text, draft = {}, review = {}, explanations = null }) {
   const run = scratch(t);
   const dir = path.join(run.dir, '..', '..', 'definitions');
   fs.mkdirSync(dir, { recursive: true });
   const definition = path.join(dir, 'asking.yml');
   fs.writeFileSync(definition, fs.readFileSync(path.join(FIXTURES, 'definitions/revise.yml'), 'utf8')
-    .replace('{doc: outputs/draft.md}', '{delivery_scope: outputs/delivery-scope.yml, brief: outputs/draft.md}'));
+    .replace('{doc: outputs/draft.md}', '{delivery_scope: outputs/delivery-scope.yml, brief: outputs/draft.md}')
+    .replace(/^display:\r?\n/m, head => `${head}  subjects:\n    ${GATE}: draft.brief\n`));
   fs.copyFileSync(path.join(FIXTURES, 'definitions/revise.md'), path.join(dir, 'asking.md'));
   freeze(run, { definition });
   fs.mkdirSync(path.join(run.dir, 'outputs'), { recursive: true });
   fs.copyFileSync(path.join(FIXTURES, 'runs/team-calendar-sharing/outputs/delivery-scope.yml'), path.join(run.dir, 'outputs/delivery-scope.yml'));
-  if (text !== null) fs.writeFileSync(path.join(run.dir, 'outputs/draft.md'), text);
+  fs.writeFileSync(path.join(run.dir, 'outputs/draft.md'), text);
+  // Two notes to review fill the list beside the brief, so the scope is a file only the request names.
+  const notes = ['outputs/loans.md', 'outputs/returns.md'];
+  for (const file of notes) fs.writeFileSync(path.join(run.dir, file), '# Notes\n');
   lands(run, {
     nodes: { draft: { status: 'completed', values: { needs_figures: false } }, figures: { status: 'skipped' }, 'side-note': { status: 'completed' }, review: { status: 'completed' } },
-    node_summaries: { draft: { summary: 'Drafted.', ...draft }, review: { summary: 'Reviewed the guide. It reads well.', ...review } },
+    node_summaries: { draft: { summary: 'Drafted.', artifacts: notes.map(file => ({ path: file, role: 'review' })), ...draft }, review: { summary: 'Reviewed the guide. It reads well.', ...review } },
   });
-  const result = runScript(ENGINE, ['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--request']);
+  const patch = path.join(run.dir, '.state-patch.json');
+  if (explanations !== null) fs.writeFileSync(patch, JSON.stringify({ explanations }));
+  const result = runScript(ENGINE, ['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--request',
+    ...(explanations === null ? [] : ['--choices=explained', `--patch-file=${patch}`])]);
   assert.equal(result.code, 0, result.stderr);
   return JSON.parse(result.stdout);
 }
 
-const said = request => Object.fromEntries(KEYS.filter(key => Object.hasOwn(request, key)).map(key => [key, request[key]]));
-
-test('the request opens with the document, names the first risk that is no choice, what is left out and each choice, and leaves out what it cannot say', t => {
+test('the request carries each open choice with its explanation and the files after the review list, and no line a driver builds itself', t => {
   const text = '# Guide\n\n## TL;DR\nYou get a "queue"\nfor lent books. It is short.\nLeft out: covers and ratings.\n\n## Open Questions / Risks\n- None.\n';
-  const request = requestWith(t, {
-    text,
-    draft: { risks: [CHOICE, { risk: 'A lent book may never return. It then waits.', tag: 'later', step: 'publish' }, 'trade-off: no covers'] },
-    review: { risks: ['open: Two readers may want one book. Nothing orders them.'] },
-  });
-  assert.equal(request.context.checkpoint.subject.kind, 'delivery-scope');
-  assert.deepEqual(said(request), {
-    opening: "You get a 'queue' for lent books.",
-    first_risk: 'Two readers may want one book.',
-    left_out: 'covers and ratings.',
-    choices: [{ choice: NAME, question: QUESTION, ways: WAYS, node: 'draft' }],
-  });
-  assert.deepEqual(request.options.map(option => [option.id, option.effect, option.recommended]),
-    [['publish-draft', 'continue', undefined], ['send-back', 'revise', undefined], ['abandon', 'stop', undefined]]);
-  assert.deepEqual(Object.keys(request).filter(key => !Object.hasOwn(GATE_REQUEST, key)), []);
-  assert.deepEqual(Object.keys(request.choices[0]).filter(key => !Object.hasOwn(REQUEST_CHOICE, key)), []);
-  const asked = request.context.checkpoint.risks.open.find(risk => risk.choice === NAME);
-  assert.deepEqual(Object.keys(asked).filter(key => !Object.hasOwn(CHECKPOINT_OPEN_RISK, key)), []);
-  assert.ok(!Object.hasOwn(request.context.checkpoint, 'picks'), 'nothing was picked yet');
+  const review = { risks: ['open: Two readers may want one book. Nothing orders them.'] };
+  for (const file of [text, text.replace(/\n/g, '\r\n')]) {
+    const request = requestWith(t, {
+      text: file,
+      draft: { risks: [CHOICE, { risk: 'A lent book may never return. It then waits.', tag: 'later', step: 'publish' }, 'trade-off: no covers'] },
+      review,
+      explanations: { [NAME]: 'Yes keeps the\nbook "waiting".' },
+    });
+    const { checkpoint } = request.context;
+    // The document has an opening and a line on what it leaves out, and the checkpoint a risk that is no choice.
+    assert.deepEqual(checkpoint.subject, { path: 'outputs/draft.md', kind: 'brief' });
+    assert.ok(checkpoint.risks.open.some(risk => risk.risk.startsWith('Two readers may want one book.') && !risk.choice));
+    assert.deepEqual(DRIVER_BUILT.filter(key => Object.hasOwn(request, key)), []);
 
-  // A choice alone is no risk to name; a stop comes before an open one.
-  assert.deepEqual(Object.keys(said(requestWith(t, { text, draft: { risks: [CHOICE] } }))), ['opening', 'left_out', 'choices']);
-  assert.equal(requestWith(t, { draft: { risks: ['open: thin corpus', 'recommend stop: no reader asked'] } }).first_risk, 'no reader asked');
-  // No document, or one with no opening: the checkpoint's own headline.
-  assert.deepEqual(said(requestWith(t)), { opening: 'Reviewed the guide.' });
-  assert.deepEqual(said(requestWith(t, { text: '# Guide\n\nJust words.\n' })), { opening: 'Reviewed the guide.' });
+    assert.deepEqual(request.choices, [{ choice: NAME, question: QUESTION, ways: WAYS, node: 'draft', explanation: 'Yes keeps the book \'waiting\'.' }]);
+    assert.deepEqual(checkpoint.more_artifacts, ['outputs/delivery-scope.yml']);
+    assert.deepEqual(request.context.artifacts, [...checkpoint.review.map(each => each.path), 'outputs/delivery-scope.yml']);
+    assert.deepEqual(request.options.map(option => [option.id, option.effect, option.recommended]),
+      [['publish-draft', 'continue', undefined], ['send-back', 'revise', undefined], ['abandon', 'stop', undefined]]);
+    assert.deepEqual(Object.keys(request).filter(key => !Object.hasOwn(GATE_REQUEST, key)), []);
+    assert.deepEqual(Object.keys(request.choices[0]).filter(key => !Object.hasOwn(REQUEST_CHOICE, key)), []);
+    const asked = checkpoint.risks.open.find(risk => risk.choice === NAME);
+    assert.deepEqual(Object.keys(asked).filter(key => !Object.hasOwn(CHECKPOINT_OPEN_RISK, key)), []);
+    assert.ok(!Object.hasOwn(checkpoint, 'picks'), 'nothing was picked yet');
+  }
+
+  // With no open choice the request carries neither the choices nor any of the three.
+  const plain = requestWith(t, { text, review });
+  assert.deepEqual([...DRIVER_BUILT, 'choices'].filter(key => Object.hasOwn(plain, key)), []);
 });
 
 // ---------------------------------------------------------------------------
@@ -310,6 +322,42 @@ test('a plain continue from an older driver leaves every choice open, with who a
   assert.deepEqual(items.slice(1).map(item => [item.decision, item.left_open, item.answered_by, item.at]),
     [QUESTION, SECOND, THIRD].map(question => [`Left open: ${question}`, true, WHO.answered_by, WHO.at]));
   assert.deepEqual(runChoices(readState(run)).map(each => each.state), ['left-open', 'left-open', 'left-open']);
+});
+
+test('a request file a driver wrote its own lines into is answered as one without them, with no refusal and no warning', t => {
+  const engine = suspendingEngine(t);
+  const answered = lines => {
+    const run = driven(t, engine);
+    const said = [];
+    const heard = result => said.push(maskRoot(result.stdout, run.root), maskRoot(result.stderr, run.root));
+    const asked = () => {
+      const request = suspend(engine, run);
+      edit(requestFile(run), text => text.replace(/^options:$/m, () => [...lines, 'options:'].join('\n')));
+      assert.equal(DRIVER_BUILT.every(key => Object.hasOwn(landedRequest(run, GATE), key)), lines.length > 0);
+      heard(call(engine, ['resume-check', `--state=${run.state}`, '--no-open']));
+      return request;
+    };
+    const request = asked();
+    const [one, two, three] = namesOf(run);
+    fold(run, request, picksBlock({ [one]: 'way-1', [two]: 'way-2', [three]: 'way-1' }));
+    heard(revalidate(engine, run));
+    assert.deepEqual(recorded(run), [[one, 'way-1', 'Yes'], [two, 'way-2', 'Anyone'], [three, 'way-1', 'Two weeks']]);
+
+    // With every choice answered the checkpoint itself is asked, and continued.
+    asked();
+    STEPS[2](run, { option: 'publish-draft', ...WHO }, GATE);
+    STEPS[3](run, { option: 'publish-draft', ...WHO }, GATE);
+    edit(run.state, text => text.replace(new RegExp(`^( {4}${GATE}: \\{.*status: )\\w+`, 'm'), '$1completed'));
+    STEPS[5](run);
+    heard(revalidate(engine, run));
+    assert.equal(entryAt(run).status, 'completed');
+    const decision = readState(run).node_summaries[GATE].decisions.find(item => item.option === 'publish-draft');
+    assert.deepEqual([decision.by, decision.answered_by, decision.at], ['operator', WHO.answered_by, WHO.at]);
+    return { said, summary: readState(run).node_summaries[GATE], entry: entryAt(run) };
+  };
+  const plain = answered([]);
+  assert.deepEqual(answered(['opening: "You get a queue."', 'first_risk: "Two readers may want one book."', 'left_out: "covers and ratings."']), plain);
+  assert.doesNotMatch(plain.said.join('\n'), /opening:|first_risk|left_out/);
 });
 
 test('after two picks the first revise is revision 1 with ten left, and no patch sets the count it rests on', t => {

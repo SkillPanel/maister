@@ -628,8 +628,8 @@ test('the file declares an html sketch\'s version stylesheet and its transient d
   assert.deepEqual(studio.layout.versions.transient, LAYOUT.versions.transient, 'published from the layout the scripts use');
 });
 
-test('the file is at interface version 3.18, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold, and the requirement results of a verification with their refusal, and a workflow\'s stages with the freeze\'s stage refusals, and the requirements a later step checked, and the line an option\'s gallery card shows, and the context keys with the brief entry keys, and the open choices of a checkpoint with the opening check, and the gate-answer verb with its refusal, and a summary\'s outcome title, and the option outcomes, the opening checkpoint\'s headline and reason, and the checkpoint subjects a definition\'s display block gives, and the files a gate request carries after its review list, and the refusal of a question\'s triage that is not an object, and the steps an edition prepares before they close, and where a run\'s plan is and what an implementation step\'s next move carries, and the lines of a change with the reply to each', () => {
-  assert.equal(INTERFACE.interface_version, '3.18');
+test('the file is at interface version 4.0, the request\'s opening, first risk and left-out line removed, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold, and the requirement results of a verification with their refusal, and a workflow\'s stages with the freeze\'s stage refusals, and the requirements a later step checked, and the line an option\'s gallery card shows, and the context keys with the brief entry keys, and the open choices of a checkpoint with the opening check, and the gate-answer verb with its refusal, and a summary\'s outcome title, and the option outcomes, the opening checkpoint\'s headline and reason, and the checkpoint subjects a definition\'s display block gives, and the files a gate request carries after its review list, and the refusal of a question\'s triage that is not an object, and the steps an edition prepares before they close, and where a run\'s plan is and what an implementation step\'s next move carries, and the lines of a change with the reply to each', () => {
+  assert.equal(INTERFACE.interface_version, '4.0');
   const askedLine = {
     line: { type: 'integer', required: true }, text: { type: 'string', required: true },
     result: { type: 'string', required: false, values: ['done', 'partly', 'not_done'] }, reason: { type: 'string', required: false },
@@ -1275,9 +1275,10 @@ test('the file publishes the rework request key, the question answer block and t
       }
     } else if (before !== after) lost.push(where);
   })(committed, INTERFACE, '');
-  // The one key a major step removed: a gate checkpoint's grants. Allowed
-  // whether or not the committed file still holds it.
-  const removed = ['.checkpoint.keys.gate.grants'];
+  // The keys major steps removed: a gate checkpoint's grants, and the lines of
+  // a request a driver builds itself. Allowed whether or not the committed
+  // file still holds them.
+  const removed = ['.checkpoint.keys.gate.grants', ...['opening', 'first_risk', 'left_out'].map(key => `.gate_request.keys.${key}`)];
   assert.deepEqual(lost.filter(where => !removed.includes(where)), [], 'nothing else the committed file held is removed or changed');
 });
 
@@ -1300,7 +1301,8 @@ test('every row of the choices and opening interface is in the file, as addition
   assert.deepEqual(Object.keys(gate.picks.items.keys).sort(), ['answer', 'choice', 'question', 'redo']);
   assert.deepEqual(Object.keys(gate.picks.items.keys.redo.keys).sort(), ['because', 'option']);
   assert.equal(gate.picks.required, false);
-  for (const key of ['opening', 'first_risk', 'left_out', 'choices']) assert.equal(INTERFACE.gate_request.keys[key].required, false, `a request may carry ${key}`);
+  assert.equal(INTERFACE.gate_request.keys.choices.required, false, 'a request may carry choices');
+  for (const key of ['opening', 'first_risk', 'left_out']) assert.ok(!Object.hasOwn(INTERFACE.gate_request.keys, key), `a request carries no ${key}`);
   assert.deepEqual(Object.keys(INTERFACE.gate_request.keys.choices.items.keys).sort(), ['choice', 'explanation', 'node', 'question', 'ways']);
   assert.deepEqual(INTERFACE.gate_answer.keys.picks, optional('object'));
   assert.deepEqual(INTERFACE.gate_answer.keys.ask_first, optional('array', { items: { type: 'string' } }));
@@ -1323,11 +1325,11 @@ test('every row of the choices and opening interface is in the file, as addition
   assert.ok(INTERFACE.engine.verbs['write-state'].refusals.includes('state-choice-unknown'));
 });
 
-test('nothing interface 3.7 held is gone or changed, and the step is minor', () => {
+test('nothing interface 3.7 held is gone or changed: what 4.0 removed came after it', () => {
   // The fixture is the file as 3.7 was published, less its `generated` line.
   const before = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'interface-3.7.json'), 'utf8'));
   const [major, minor] = INTERFACE.interface_version.split('.').map(Number);
-  assert.ok(major === 3 && minor > 7, INTERFACE.interface_version);
+  assert.ok(major > 3 || (major === 3 && minor > 7), INTERFACE.interface_version);
   const gone = [];
   (function walk(was, now, at) {
     if (Array.isArray(was)) {

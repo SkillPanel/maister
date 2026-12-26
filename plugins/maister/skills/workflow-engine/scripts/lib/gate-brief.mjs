@@ -163,7 +163,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, areasNeedOf, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, markingContinueOf, nodeKindIn, resolve, reviseStretch, skipGuardAsks, turnOptionsOf } from './graph.mjs';
 import { displayOf, gateKindOf, headerOf, humanize, labelOf, openingOf, partAskOf, subjectRefOf, titleOf } from './display.mjs';
-import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, isSuiteSearch, companionsOfRun, definitionPathOf, documentsOfRun, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
+import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, isSuiteSearch, companionsOfRun, definitionPathOf, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
 import { NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, openChoiceHeader, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker, storiesOf } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
@@ -185,7 +185,6 @@ export { noteForm } from './checkpoint.mjs';
 import { checkCites, checkEvidence, checkSketches, citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { subjectByRef, subjectKey, subjectOf } from './gate-subject.mjs';
 import { choicesHeld, chosenAt, specificationFacts, storyShown, summaryShown } from './summary-shown.mjs';
-import { readDocument } from './document-opening.mjs';
 import { askedAt, askedInSet, askedKeys } from './change-replies.mjs';
 import { choicesAt, holdsUnrecordedPicks, picksAt, runChoices } from './open-choices.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
@@ -639,7 +638,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         `--reask=${reask} is not a revise option this gate offers (${revises.length ? revises.join(', ') : 'it offers none'}); `
         + 'correct the --reask argument to the revise the operator chose — no state write fixes this', warnings);
     }
-    const request = requestOf(checkpoint, onelineText().trimEnd(), asked, saidToDriver({ doc, closing, choices, headline: checkpoint.headline, ids, byId, runDir, explanations }));
+    const request = requestOf(checkpoint, onelineText().trimEnd(), asked, saidToDriver({ choices, explanations }));
     const policy = policyOf();
     for (const message of policy.warnings) warnings.push({ code: 'policy-refused', message });
     if (policy.ceiling !== null) request.ceiling = policy.ceiling;
@@ -1106,7 +1105,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
         + 'correct the --reask argument to the revise the operator chose — no state write fixes this', warnings);
     }
     const oneline = fit(closing, DRIVEN, [], placeOf(doc, runDir), held);
-    const request = requestOf(checkpoint, oneline.trimEnd(), asked, saidToDriver({ doc, closing, choices, headline: checkpoint.headline, ids, byId, runDir, explanations }));
+    const request = requestOf(checkpoint, oneline.trimEnd(), asked, saidToDriver({ choices, explanations }));
     const { policy, hash, warnings: refused } = loadPolicy();
     for (const message of refused) warnings.push({ code: 'policy-refused', message });
     const ceiling = effectiveCeiling({ orchestrator: doc.orchestrator, policy, policyHash: hash });
@@ -4056,61 +4055,15 @@ function closingShown(closing, { doc, runDir }) {
   };
 }
 
-/** The order a driver's first risk is taken in: what stops the run, what is open, what a later step settles, what was accepted. */
-const FIRST_RISK_TAGS = ['stop', 'open', 'later', 'tradeoff'];
-
-/**
- * What a gate's request tells a driver beside its question (`requestOf`): the
- * first sentence of the checkpoint's document, else `headline`; the first
- * sentence of its first risk that is no choice; what the document leaves out;
- * and the unanswered choices. The document is the first subject kind whose
- * file is markdown, so a scope written as data never opens a brief's gate.
- */
-function saidToDriver({ doc, closing, choices, headline, ids, byId, runDir, explanations = null }) {
-  const markdown = { get: id => ({ outputs: { artifacts: Object.fromEntries(Object.entries(byId.get(id)?.outputs?.artifacts ?? {}).filter(([, file]) => /\.md$/i.test(file))) } }) };
-  const subject = subjectOf({ ids, byId: markdown, runDir });
-  let read = null;
-  try {
-    if (subject !== null) read = readDocument(fs.readFileSync(path.join(runDir, subject.path), 'utf8'));
-  } catch {
-    read = null; // A document that cannot be read leaves the step's own words.
-  }
-  if (read?.first == null) read = declaredOpening(doc, runDir, ids) ?? read;
-  const risks = closing.risks.map(riskOf).filter(risk => risk !== null && !risk.ways);
-  const first = FIRST_RISK_TAGS.map(tag => risks.find(risk => risk.tag === tag)).find(Boolean);
+/** What a gate's request tells a driver beside its question (`requestOf`): the unanswered choices, each with its explanation when one was sent. */
+function saidToDriver({ choices, explanations = null }) {
   return {
-    opening: read?.first ?? headline,
-    first_risk: first ? firstSentence(first.risk) : null,
-    left_out: read?.leftOut ?? null,
     choices: choices.map(({ choice, question, ways, node }) => ({
       choice, question: questionShown(question), ways, node,
       // One line with no double quote, as a driver's request carries its other sentences.
       ...(explanations !== null && Object.hasOwn(explanations, choice) ? { explanation: scalarText(explanations[choice]).replace(/"/g, "'") } : {}),
     })),
   };
-}
-
-/**
- * The opening of the first markdown document the steps `ids` declare as a
- * `document` (the run's document kinds), the latest step first and its
- * documents in declared order, read as `readDocument` reads it; null when none
- * is on disk with an opening. What a checkpoint whose subject is no document
- * tells a driver.
- */
-function declaredOpening(doc, runDir, ids) {
-  try {
-    const documentsOf = documentsOfRun(doc, runDir);
-    for (const id of ids) {
-      for (const each of documentsOf(id)) {
-        if (each.kind !== 'document' || !/\.md$/i.test(each.path)) continue;
-        const read = readDocument(each.text);
-        if (read.first !== null) return read;
-      }
-    }
-  } catch {
-    // A definition or document that cannot be read leaves the step's own words.
-  }
-  return null;
 }
 
 /** Why the explanations sent for a request cannot go with it, or null: each is for a product choice of the run, by its name. */
