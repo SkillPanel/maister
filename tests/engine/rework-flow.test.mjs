@@ -1263,6 +1263,21 @@ test('with no time, an answer relayed, by a name the run does not know, held bef
     assert.deepEqual(sent.map(item => [item.by, item.answered_by]), [['operator', 'dana'], ['run', undefined]], step);
   }
 
+  // Another answer to a question the person answered is theirs only with a time of its own.
+  for (const step of ['scoping', 'detailing']) {
+    for (const [time, by] of [[{}, 'run'], [{ at: LATER.at }, 'operator']]) {
+      const own = await copiedRun(t, { ids: ['scope-breadth', 'no-date'], extra: { questions: [keepOrDrop('scope-breadth'), { ...keepOrDrop('no-date'), question: MARKS[0] }] } });
+      if (step === 'detailing') closes(own.run, 'scoping');
+      for (const id of step === 'detailing' ? [own.names[0], 'no-date'] : [own.names[0]]) {
+        const landed = closes(own.run, step, { decisions: first([id]).map(each => ({ ...each, ...time, answer: 'Drop it' })) });
+        const what = `${step}, ${id}, ${by}`;
+        assert.deepEqual(notTheirs(landed).map(line => line.includes('it carries no time, and the person who is named answered this question in other words. ')), by === 'run' ? [true] : [], `${what}: ${landed.stderr}`);
+        assert.deepEqual(summaryOf(own.run, step).decisions.filter(item => item.question_id === id).map(item => [item.by, item.answer]), [[by, 'Drop it']], what);
+        assert.equal(summaryOf(own.run).decisions.find(item => item.question_id === 'no-date').answer, 'Keep it', what);
+      }
+    }
+  }
+
   const session = await copiedRun(t);
   fs.writeFileSync(session.run.state, fs.readFileSync(session.run.state, 'utf8').replace(/^ {2}driver:.*\n(?: {4}.*\n)*/m, ''));
   assert.equal(readState(session.run).orchestrator.driver, undefined);

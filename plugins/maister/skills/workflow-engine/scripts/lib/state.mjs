@@ -5292,9 +5292,9 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         };
         const copies = [];
         const copied = item => {
-          const is = copiedStamp(item, entry, key, { typed: typedNow(), held: heldOf(key), runDir });
-          if (is) copies.push(item);
-          return is;
+          const why = copiedStamp(item, entry, key, { typed: typedNow(), held: heldOf(key), runDir });
+          if (why !== null) copies.push(item);
+          return why;
         };
         const settled = evidence === null
           ? runSettled(entry.decisions, via, prior, turned, copied)
@@ -6583,21 +6583,20 @@ const FOLDED_ANSWERS = new WeakSet();
  * kept too. At the terminal an in-session answer arrives bare, so nothing is
  * judged. `turned(item, {owner, why})` is told of each item so credited.
  *
- * One that does name a person is still no person's when `copied(item)` says its
- * name, with its time or without one, was taken from another answer
+ * One that does name a person is still no person's when `copied(item)` says why
+ * its name, with its time or without one, was taken from another answer
  * (`copiedStamp`): it is recorded `by: run` too, with all four of them dropped.
  */
-function runSettled(decisions, via, prior = null, turned = () => {}, copied = () => false) {
+function runSettled(decisions, via, prior = null, turned = () => {}, copied = () => null) {
   if (!DRIVEN_VIA.has(via) || !Array.isArray(decisions)) return decisions;
   return decisions.map(item => {
     if (!isPlainObject(item) || decisionOf(item)?.by !== 'operator') return item;
-    if (copied(item)) {
+    const why = copied(item);
+    if (why !== null) {
       const { answered_by: _who, at: _at, via: _via, actor: _actor, ...rest } = item;
       turned(item, {
         owner: 'the run\'s own',
-        why: `${hasTime(item) ? 'it carries the name and time of the answers to this step\'s questions, and none of those was asked under its question_id'
-          : 'it carries the name of a person who answered other questions and no time, and this step asked nothing under its question_id'}. `
-          + 'The person\'s answer stands under the question that was asked; record nothing more for it',
+        why: `${why}. The person's answer stands under the question that was asked; record nothing more for it`,
       });
       return { ...rest, by: 'run' };
     }
@@ -6616,8 +6615,8 @@ function runSettled(decisions, via, prior = null, turned = () => {}, copied = ()
 }
 
 /**
- * Whether `item`, sent on task node `node` as a person's, only copies the name
- * and time of an answer to the node's own question set onto a `question_id`
+ * Why `item`, sent on task node `node` as a person's, is none of theirs, or
+ * null when it may be: it only copies the name and time of an answer to the node's own question set onto a `question_id`
  * that set never asked. The set's ids are those of the node's request file, of
  * the questions a classing write left to ask, and of every answer folded from a
  * request, in this write or held. An answer folded here, one the node already
@@ -6627,32 +6626,48 @@ function runSettled(decisions, via, prior = null, turned = () => {}, copied = ()
  * One with no time copies the name alone: an answer a person gives under a
  * driver comes in with its time. It is a copy when that person answered
  * anything in this run, unless it was relayed (`on_behalf_of`), the note of a
- * change gives it (`noteGives`), or the person's answer to that same choice,
- * known by its id or by the words of its question, stands in the run and is
- * only said again here.
+ * change gives it (`noteGives`), or it says again what the person last answered
+ * to that same choice, known by its id or by the words of its question. In
+ * other words than theirs it is a copy too: nothing tells a rewording from
+ * another answer, which would take the place of the one the person gave.
  */
 function copiedStamp(item, entry, node, { typed, held, runDir }) {
   const { question_id: id, at, answered_by: who } = item;
-  if (typeof id !== 'string' || id === '' || typeof who !== 'string' || FOLDED_ANSWERS.has(item) || isChangeRecord(item)) return false;
+  if (typeof id !== 'string' || id === '' || typeof who !== 'string' || FOLDED_ANSWERS.has(item) || isChangeRecord(item)) return null;
   const timed = hasTime(item);
-  if (timed && typeof at !== 'string') return false;
-  if (!timed && (isPlaceholderName(who) || (item[ON_BEHALF_OF] ?? null) !== null)) return false;
+  if (timed && typeof at !== 'string') return null;
+  if (!timed && (isPlaceholderName(who) || (item[ON_BEHALF_OF] ?? null) !== null)) return null;
   const prior = (Array.isArray(held?.decisions) ? held.decisions : []).filter(each => isPlainObject(each) && decisionOf(each)?.by === 'operator');
-  if (prior.some(each => each.question_id === id) || (timed ? isChangeTime(typed, node, at) : noteGives(typed, node, item))) return false;
+  if (prior.some(each => each.question_id === id) || (timed ? isChangeTime(typed, node, at) : noteGives(typed, node, item))) return null;
   const now = entry.decisions.filter(each => FOLDED_ANSWERS.has(each));
-  if (now.some(each => isChangeRecord(each) && each.at === at)) return false;
+  if (now.some(each => isChangeRecord(each) && each.at === at)) return null;
   const asked = new Set([...askedIds(node, runDir), ...Object.keys(held?.asked_triage ?? {}), ...Object.keys(entry.asked_triage ?? {})]);
   const answers = [...now, ...prior.filter(each => asked.has(each.question_id) || Object.hasOwn(each, 'chosen'))].filter(each => !isChangeRecord(each));
   for (const each of answers) asked.add(each.question_id);
-  if (asked.has(id)) return false;
-  if (timed) return answers.some(each => each.at === at && each.answered_by === who);
+  if (asked.has(id)) return null;
+  if (timed) {
+    return answers.some(each => each.at === at && each.answered_by === who)
+      ? 'it carries the name and time of the answers to this step\'s questions, and none of those was asked under its question_id' : null;
+  }
   const theirs = [...now, ...prior, ...Object.entries(isPlainObject(typed.node_summaries) ? typed.node_summaries : {}).filter(([key]) => key !== node)
     .flatMap(([, summary]) => (isPlainObject(summary) && Array.isArray(summary.decisions) ? summary.decisions : []))]
     .filter(each => isPlainObject(each) && decisionOf(each)?.by === 'operator' && each.answered_by === who);
   // A step asks a marked choice under an id of its own, so the words of the question name it too.
   const namesOf = each => [each.question_id, each.choice, wordsName(decisionOf(each)?.question)].filter(name => typeof name === 'string' && name !== '');
   const names = new Set(namesOf(item));
-  return theirs.length > 0 && !theirs.some(each => namesOf(each).some(name => names.has(name)));
+  const same = theirs.filter(each => !isChangeRecord(each) && namesOf(each).some(name => names.has(name)));
+  if (same.length === 0) {
+    return theirs.length ? 'it carries the name of a person who answered other questions and no time, and this step asked nothing under its question_id' : null;
+  }
+  const last = same.reduce((latest, each) => ((each.at ?? '') > latest ? each.at : latest), '');
+  const said = answerWords(item);
+  return said === '' || same.some(each => (each.at ?? '') === last && [said, ''].includes(answerWords(each))) ? null
+    : 'it carries no time, and the person who is named answered this question in other words';
+}
+
+/** The words of a recorded answer as two are compared, '' for one that gives none. */
+function answerWords(item) {
+  return choiceKey(decisionOf(item)?.answer);
 }
 
 /** The name the words of an asked question give (`askedKey`), or null for no words. */
