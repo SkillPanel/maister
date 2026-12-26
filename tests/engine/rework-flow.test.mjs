@@ -1253,6 +1253,16 @@ test('with no time, an answer relayed, by a name the run does not know, held bef
   assert.deepEqual(notTheirs(closes(again.run, 'detailing', { decisions: first([name]) })), []);
   assert.deepEqual(summaryOf(again.run, 'detailing').decisions.map(item => [item.by, item.answered_by]), [['operator', 'dana']]);
 
+  // Asked in the marked choice's words under an id of the step's own, then said again under the choice's.
+  for (const step of ['scoping', 'detailing']) {
+    const own = await copiedRun(t, { ids: ['scope-breadth', 'no-date'], extra: { questions: [keepOrDrop('scope-breadth'), { ...keepOrDrop('no-date'), question: MARKS[0] }] } });
+    if (step === 'detailing') closes(own.run, 'scoping');
+    const landed = closes(own.run, step, { decisions: copiesOf(own.names, UNTIMED) });
+    assert.deepEqual(notTheirs(landed).map(line => line.includes(MARKS[1])), [true], `${step}: only the choice nobody asked is a copy: ${landed.stderr}`);
+    const sent = summaryOf(own.run, step).decisions.filter(item => own.names.includes(item.question_id));
+    assert.deepEqual(sent.map(item => [item.by, item.answered_by]), [['operator', 'dana'], ['run', undefined]], step);
+  }
+
   const session = await copiedRun(t);
   fs.writeFileSync(session.run.state, fs.readFileSync(session.run.state, 'utf8').replace(/^ {2}driver:.*\n(?: {4}.*\n)*/m, ''));
   assert.equal(readState(session.run).orchestrator.driver, undefined);

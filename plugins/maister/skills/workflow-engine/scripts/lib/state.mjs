@@ -6627,8 +6627,9 @@ function runSettled(decisions, via, prior = null, turned = () => {}, copied = ()
  * One with no time copies the name alone: an answer a person gives under a
  * driver comes in with its time. It is a copy when that person answered
  * anything in this run, unless it was relayed (`on_behalf_of`), the note of a
- * change gives it (`noteGives`), or the person's answer to that same choice
- * stands elsewhere in the run and is only said again here.
+ * change gives it (`noteGives`), or the person's answer to that same choice,
+ * known by its id or by the words of its question, stands in the run and is
+ * only said again here.
  */
 function copiedStamp(item, entry, node, { typed, held, runDir }) {
   const { question_id: id, at, answered_by: who } = item;
@@ -6645,12 +6646,19 @@ function copiedStamp(item, entry, node, { typed, held, runDir }) {
   for (const each of answers) asked.add(each.question_id);
   if (asked.has(id)) return false;
   if (timed) return answers.some(each => each.at === at && each.answered_by === who);
-  const elsewhere = Object.entries(isPlainObject(typed.node_summaries) ? typed.node_summaries : {}).filter(([key]) => key !== node)
-    .flatMap(([, summary]) => (isPlainObject(summary) && Array.isArray(summary.decisions) ? summary.decisions : []))
+  const theirs = [...now, ...prior, ...Object.entries(isPlainObject(typed.node_summaries) ? typed.node_summaries : {}).filter(([key]) => key !== node)
+    .flatMap(([, summary]) => (isPlainObject(summary) && Array.isArray(summary.decisions) ? summary.decisions : []))]
     .filter(each => isPlainObject(each) && decisionOf(each)?.by === 'operator' && each.answered_by === who);
-  const names = new Set([id, choiceName(decisionOf(item)?.question ?? '')]);
-  if (elsewhere.some(each => names.has(each.question_id) || names.has(each.choice))) return false;
-  return elsewhere.length > 0 || [...now, ...prior].some(each => each.answered_by === who);
+  // A step asks a marked choice under an id of its own, so the words of the question name it too.
+  const namesOf = each => [each.question_id, each.choice, wordsName(decisionOf(each)?.question)].filter(name => typeof name === 'string' && name !== '');
+  const names = new Set(namesOf(item));
+  return theirs.length > 0 && !theirs.some(each => namesOf(each).some(name => names.has(name)));
+}
+
+/** The name the words of an asked question give (`askedKey`), or null for no words. */
+function wordsName(question) {
+  const key = askedKey(question);
+  return key === '' ? null : choiceName(key);
 }
 
 /** Whether `item` says when it was given: an `at` that is absent, null or empty says nothing. */
