@@ -26,16 +26,15 @@ in flight.
   account name. The step is no longer handed the name with the chosen direction, and is told to leave it out of the
   brief and the explainer; that part rests on the session following the instruction. The page of the design
   decisions says "a person" for a person's choice, so it still differs from the run's own and holds for whoever
-  opens the file. The name stays in the run's
-  record, and the dashboard shows it.
+  opens the file. The name stays in the run's record, and under a driver the dashboard shows it.
 - **A wide table or drawing on a page shows that it scrolls.** A shadow stands at the side that has more, over
   the whole height, also behind code in a drawing or a table cell. A table's first column stays in place and
   marks its edge with a line instead.
 - **The session is reminded to tell you when one sentence may have settled a second question.** What
   you type for one open choice can settle another. The run now reminds the session whenever it
-  records your own words for a choice it may not have asked, naming the question and the answer taken. Telling you rests on the session
-  following that. On Claude Code the run cannot always see whether a question was asked, so the
-  session may be reminded of one it did ask.
+  records your own words for a choice it may not have asked, naming the question and the answer
+  taken. Telling you rests on the session following that. On Claude Code the run cannot always see
+  whether a question was asked, so the session may be reminded of one it did ask.
 - **On Copilot CLI, one press of Enter no longer accepts a product decision.** A question that may
   decide what the product does, a decision area, an open choice of a report, or a checkpoint with
   nothing recommended opens on "No answer yet". That is never recorded as your answer. The answers
