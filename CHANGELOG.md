@@ -8,6 +8,9 @@ in flight.
 
 ### What's new
 
+- **A wide table or drawing on a page shows that it scrolls.** A shadow stands at the side that has more, over
+  the whole height, also behind code in a drawing or a table cell. A table's first column stays in place and
+  marks its edge with a line instead.
 - **A question you answered inside a step is less likely to come back at the checkpoint.** A report
   could mark a choice in one wording and the step ask it in another, so you answered it twice. The
   run now prints the words and the name of each open choice a report marks before the step asks. The
@@ -52,8 +55,6 @@ in flight.
   story with a key and "(drafted)". Steps are now told to open it with a short name in plain words, to
   state a decision without the account that made it, and to say in an offered answer what people see,
   not an error code.
-- **A wide table on a page shows that it scrolls.** A shadow stands at the side that has more. On a wide
-  drawing it is mostly covered, and shows only as a thin strip above and below the text.
 - **A page no longer prints UTC beside local times.** A document's page showed UTC wherever its script did
   not run. The time now appears only as the reader's own; without scripts the line leaves it out.
 - **The dashboard shows how each requirement came out.** The verification card lists the requirements not
