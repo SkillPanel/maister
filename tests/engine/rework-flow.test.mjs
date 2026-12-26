@@ -568,8 +568,8 @@ test('an answer given in the follow-up itself is not held to the note, and stand
     const { at: _at, ...untimed } = other.record;
     const landed = closes(other.run, 'detailing', { decisions: [{ ...untimed, ...time, answer: 'Yes' }] });
     assert.equal(unfound(landed).length, count, `${JSON.stringify(time)}: ${landed.stderr}`);
-    // With the follow-up's own name and time on a question it never asked, it is a copy, and the run's own.
-    const copy = time.at === LAST.at;
+    // With the follow-up's own name on a question it never asked, and its time or none, it is a copy, and the run's own.
+    const copy = time.at !== WHO.at;
     assert.equal(notTheirs(landed).length, copy ? 1 : 0, landed.stderr);
     assert.deepEqual(heldFor(other.run, CHOICE).map(item => item.by), [copy ? 'run' : 'operator']);
     // Words the person did not give there are held to the note as before.
@@ -1150,6 +1150,8 @@ const MARK_WAYS = [[{ id: 'way-1', way: 'The plain release', brings: 'the date i
   [{ id: 'way-1', way: 'One sentence each', brings: 'each claim is named' }, { id: 'way-2', way: 'One sentence for all', brings: 'a row links each' }]];
 const markLine = index => `Your choice: ${MARKS[index]} → ${MARK_WAYS[index].map(each => `${each.way} — ${each.brings}`).join(' | ')}`;
 const REPORT = `# Report\n\n## TL;DR\nYou get a panel.\n\n## Open Questions / Risks\n- ${markLine(0)}\n- ${markLine(1)}\n`;
+/** The person's name copied without the time of the answer it was taken from. */
+const UNTIMED = { answered_by: WHO.answered_by, via: WHO.via };
 const copiesOf = (names, who = WHO) => MARKS.map((question, index) => ({
   decision: `Settled ${index}`, by: 'operator', question_id: names[index], question, answer: 'Keep it', recommended: 'Keep it', as_recommended: true, ...who,
 }));
@@ -1178,15 +1180,16 @@ const RESOLVED = {
 
 test('an answer copied onto a marked choice nobody asked is the run\'s own, and the next checkpoint still asks the choice', async t => {
   for (const [shape, risk] of Object.entries(RESOLVED)) {
-    for (const once of [true, false]) {
-      const what = `${shape}, ${once ? 'in the write that records the answers' : 'in a later one'}`;
-      const sent = names => ({ decisions: copiesOf(names), risks: names.map(risk) });
+    for (const [once, who] of [[true, WHO], [false, WHO], [true, UNTIMED], [false, UNTIMED], [false, { ...UNTIMED, at: null }]]) {
+      const what = `${shape}, ${once ? 'in the write that records the answers' : 'in a later one'}, ${who.at ? 'timed' : 'untimed'}`;
+      const sent = names => ({ decisions: copiesOf(names, who), risks: names.map(risk) });
       const { run, names, folded } = await copiedRun(t, { beside: once ? sent : {} });
       const landed = once ? folded : closes(run, 'scoping', sent(names));
       const warnings = notTheirs(landed);
       assert.equal(warnings.length, 2, `${what}: ${landed.stderr}`);
       assert.equal(warnings[0], `warning: answer-not-the-persons:scoping — the answer "Keep it" to "${MARKS[0]}" was sent as a person's and is recorded as the run's own: `
-        + 'it carries the name and time of the answers to this step\'s questions, and none of those was asked under its question_id. '
+        + (who.at ? 'it carries the name and time of the answers to this step\'s questions, and none of those was asked under its question_id. '
+          : 'it carries the name of a person who answered other questions and no time, and this step asked nothing under its question_id. ')
         + 'The person\'s answer stands under the question that was asked; record nothing more for it', what);
       if (once) closes(run, 'scoping');
       const { decisions } = summaryOf(run);
@@ -1226,4 +1229,32 @@ test('an answer the set asked under the choice\'s name, one with another time, a
   fs.writeFileSync(session.run.state, fs.readFileSync(session.run.state, 'utf8').replace(/^ {2}driver:.*\n(?: {4}.*\n)*/m, ''));
   assert.equal(readState(session.run).orchestrator.driver, undefined);
   assert.deepEqual(notTheirs(closes(session.run, 'scoping', { decisions: copiesOf(session.names) })), []);
+});
+
+test('with no time, an answer relayed, by a name the run does not know, held before or given elsewhere, and one in a terminal run stay as sent', async t => {
+  const first = names => copiesOf(names, UNTIMED).slice(0, 1);
+  for (const [what, item] of [['relayed for a person', { on_behalf_of: 'kim' }], ['a name nobody in the run has', { answered_by: 'robin' }]]) {
+    const { run, names } = await copiedRun(t);
+    assert.deepEqual(notTheirs(closes(run, 'scoping', { decisions: first(names).map(each => ({ ...each, ...item })) })), [], what);
+  }
+
+  // One an earlier version let in is held as it is: sent again, it is no news.
+  const older = await copiedRun(t);
+  closes(older.run, 'scoping', { decisions: first(older.names).map(each => ({ ...each, answered_by: 'robin' })) });
+  fs.writeFileSync(older.run.state, fs.readFileSync(older.run.state, 'utf8').replaceAll('robin', 'dana'));
+  assert.deepEqual(notTheirs(write(older.run, { node_summaries: { scoping: { decisions: first(older.names) } } })), []);
+  assert.deepEqual(summaryOf(older.run).decisions.map(item => item.by), ['operator', 'operator', 'operator']);
+
+  // Asked and answered in one step, said again in the next.
+  const { choiceName } = await import('../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs');
+  const name = choiceName(MARKS[0]);
+  const again = await copiedRun(t, { ids: ['scope-breadth', name], extra: { questions: [keepOrDrop('scope-breadth'), { ...keepOrDrop(name), question: MARKS[0] }] } });
+  closes(again.run, 'scoping');
+  assert.deepEqual(notTheirs(closes(again.run, 'detailing', { decisions: first([name]) })), []);
+  assert.deepEqual(summaryOf(again.run, 'detailing').decisions.map(item => [item.by, item.answered_by]), [['operator', 'dana']]);
+
+  const session = await copiedRun(t);
+  fs.writeFileSync(session.run.state, fs.readFileSync(session.run.state, 'utf8').replace(/^ {2}driver:.*\n(?: {4}.*\n)*/m, ''));
+  assert.equal(readState(session.run).orchestrator.driver, undefined);
+  assert.deepEqual(notTheirs(closes(session.run, 'scoping', { decisions: first(session.names) })), []);
 });

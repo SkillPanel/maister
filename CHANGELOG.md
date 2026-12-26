@@ -31,6 +31,30 @@ in flight.
 - **A wide table or drawing on a page shows that it scrolls.** A shadow stands at the side that has more, over
   the whole height, also behind code in a drawing or a table cell. A table's first column stays in place and
   marks its edge with a line instead.
+- **The session is reminded to tell you when one sentence may have settled a second question.** What
+  you type for one open choice can settle another. The run now reminds the session whenever it
+  records your own words for a choice it may not have asked, naming the question and the answer taken. Telling you rests on the session
+  following that. On Claude Code the run cannot always see whether a question was asked, so the
+  session may be reminded of one it did ask.
+- **On Copilot CLI, one press of Enter no longer accepts a product decision.** A question that may
+  decide what the product does, a decision area, an open choice of a report, or a checkpoint with
+  nothing recommended opens on "No answer yet". That is never recorded as your answer. The answers
+  stand below it, a recommended one still marked. Asking the question again rests on the session.
+  A question known not to change the product, and every other checkpoint, still opens on the
+  recommendation.
+- **A label uses later words of a name before it falls back to a number.** "What a renewal gives" and
+  "When renewing is refused" were labelled "Area 1" and "Area 2"; they now read "Renewal" and
+  "Refused". A choice a report leaves open is labelled by its own question, "First text" or "How
+  long", where each of them read "Choice". Two labels shown together still differ, and a number or
+  "Choice" is left only when no word fits.
+- **Advice written before your answers goes, whatever it recommended.** A step's reason could still
+  call a choice open that you had just answered. When it recommended a change, or nothing at all,
+  the reason is now dropped as your answer is recorded, as it was already for going on. What it
+  recommended stays, and the session is asked to judge it again. A reason that still holds is gone
+  too until it does.
+- **Under a driver, an answer copied without its time no longer counts as yours.** A step could put
+  your name on a question nobody asked and leave the time out. It is now recorded as the run's own,
+  with a warning, and an open choice it claimed to settle is asked at the next checkpoint.
 - **A question you answered inside a step is less likely to come back at the checkpoint.** A report
   could mark a choice in one wording and the step ask it in another, so you answered it twice. The
   run now prints the words and the name of each open choice a report marks before the step asks. The
@@ -47,16 +71,14 @@ in flight.
 - **Steps are told to say so when one sentence answers two questions.** When what you type also settles
   another open choice, a checkpoint is told to say so before it records it, and a step never to make
   up a question you were not asked. This rests on the session following the instruction, and
-  it may tell you only afterwards. The run prints a reminder for it only when both answers are recorded
-  in the same words, not when one is recorded as an option you picked or with a detail added.
+  it may tell you only afterwards.
 - **A recommendation to go on no longer calls a choice open that you just answered.** Its reason was written
   before your answer. The reason for going on is now dropped as your answer is recorded, and the
-  session is asked to judge the recommendation again. A step that recommended a change, or nothing at
-  all, keeps its reason.
+  session is asked to judge the recommendation again.
 - **The label over a question names what it is about.** A long label was cut to its first words, so
   "Held, no claim yet" became "Held, no", or it read "Question 2". A label that does not fit now gives
   way to the question's own short name, "Held text", and a cut never ends on a word such as "no" or
-  "when". A number, such as "Area 1", is still left when the first words that fit are all small ones.
+  "when".
 - **The line above several questions reads right for every step.** On a host that asks through a form,
   it could say "Answer all 4 to continue decide the rules for the shop." It now says "This step goes
   on once all 4 questions are answered." A driver gets the same line.
@@ -65,12 +87,6 @@ in flight.
   say "the research ends with it".
 - **An open point at a checkpoint starts with a capital.** It read as written, often in lower case. A
   name in code, a path or code at its start keeps its own spelling.
-- **On a host that asks through a form, a product decision is sent with no answer filled in.** This holds
-  for a question, a decision area, and a checkpoint that picks a direction, approves held choices or
-  confirms stories; the recommended option is still marked. A question that is known not to be about
-  the product, and every other checkpoint, is sent with the recommendation filled in as before.
-  **Copilot CLI does not show the difference yet:** it still opens on the first answer, the recommended
-  one, so one press of Enter accepts it. Read the question before you press it.
 - **A product design's stories have names.** The problem statement and the checkpoint's list opened each
   story with a key and "(drafted)". Steps are now told to open it with a short name in plain words, to
   state a decision without the account that made it, and to say in an offered answer what people see,

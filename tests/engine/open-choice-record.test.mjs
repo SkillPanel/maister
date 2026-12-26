@@ -557,32 +557,46 @@ test('a resumed run lists choices_owed and puts the correction first in next', t
   assert.ok(!done.next.includes('correct:'));
 });
 
-test('one sentence recorded for two choices lands with a note naming both; a short answer, a way and other words draw none', async t => {
+test('an answer to a choice that may not have been asked draws a note naming it, and one that was asked draws none', async t => {
   const { choiceName } = await import('../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs');
   const FIRST = 'Until when may a late text go out?';
   const THEN = 'What happens to a late text that misses the latest time?';
   const risks = [`Your choice: ${FIRST} → 21:00 — early | 22:00 — late`, `Your choice: ${THEN} → Sent anyway — at night | Dropped — nobody reads it`];
   const [one, two] = [FIRST, THEN].map(choiceName);
-  const said = 'Not too late, and otherwise the next morning';
-  const sent = (run, decisions) => {
-    const result = lands(run, { node_summaries: { [GATE]: { decisions } } });
-    return `${result.stdout}\n${result.stderr}`.split('\n').filter(line => line.includes('the words recorded for'));
-  };
-  const NOTE = `note: the words recorded for "${THEN}" are also recorded for "${FIRST}". `
-    + 'If the person typed them once, tell them now that they also settled this question, and what you took as the answer';
-  for (const [first, then, expected] of [
-    [{ words: said }, { words: said }, [NOTE]],
-    [{ words: `${said}.` }, { words: 'otherwise the next morning' }, [NOTE]],
-    [{ words: 'Yes' }, { words: 'Yes' }, []],
-    [{ way: 'way-1' }, { words: said }, []],
-    [{ words: said }, { words: 'Send it anyway at night' }, []],
+  const sent = (run, decisions, engine = ENGINE) => notesOf(lands(run, { node_summaries: { [GATE]: { decisions } } }, engine)).filter(line => line.includes('is recorded as the person\'s answer to'));
+  const TELL = 'that what they typed also settled this question, what you took as the answer, and any detail it leaves open, such as an hour or an amount';
+  const unasked = (answer, question) => `note: "${answer}" is recorded as the person's answer to "${question}", which was not asked. Tell the person now, before anything else: ${TELL}`;
+  const unseen = (answer, question) => `note: "${answer}" is recorded as the person's answer to "${question}", and the run cannot see whether this question was asked. `
+    + `If you asked it, ignore this. If not, tell the person now, before anything else: ${TELL}`;
+  const REST = 'Send what is left the next morning';
+  const fresh = () => atCheckpoint(t, { text: '# Draft\n', risks });
+
+  for (const [what, first, then, apart, together] of [
+    ['the first picked, the second in words', { way: 'way-1' }, { words: REST }, [unseen(REST, THEN)], [unasked(REST, THEN)]],
+    ['a detail added to each', { words: 'Not too late (21:00, as the document recommends)' }, { words: `${REST} (at 9:00)` }, [unseen(`${REST} (at 9:00)`, THEN)], [unasked(`${REST} (at 9:00)`, THEN)]],
+    ['a listed way for the second', { words: 'Not too late' }, { way: 'way-1' }, [], [unasked('Sent anyway', THEN)]],
   ]) {
-    const together = atCheckpoint(t, { text: '# Draft\n', risks });
-    assert.deepEqual(sent(together, [{ choice: one, ...first }, { choice: two, ...then }]), expected, JSON.stringify([first, then]));
-    assert.equal(picksAt(readState(together), GATE).length, 2);
-    const apart = atCheckpoint(t, { text: '# Draft\n', risks });
-    assert.deepEqual(sent(apart, [{ choice: one, ...first }]), []);
-    assert.deepEqual(sent(apart, [{ choice: two, ...then }]), expected, 'in a write of its own');
-    assert.deepEqual(sent(apart, [{ choice: two, ...then }]), [], 'the same pick again is no news');
+    const each = fresh();
+    assert.deepEqual(sent(each, [{ choice: one, ...first }]), [], `${what}: the first was asked`);
+    assert.deepEqual(sent(each, [{ choice: two, ...then }]), apart, `${what}: in a write of its own`);
+    assert.deepEqual(sent(each, [{ choice: two, ...then }]), [], `${what}: sent again, it is no news`);
+    for (const decisions of [[{ choice: one, ...first }, { choice: two, ...then }], [{ choice: two, ...then }, { choice: one, ...first }]]) {
+      const both = fresh();
+      assert.deepEqual(sent(both, decisions), together, `${what}: in one write`);
+      assert.equal(picksAt(readState(both), GATE).length, 2);
+    }
   }
+
+  const ahead = fresh();
+  assert.deepEqual(sent(ahead, [{ choice: two, words: REST }]), [unasked(REST, THEN)], 'words for a choice whose turn has not come');
+  assert.deepEqual(sent(ahead, [{ choice: two, words: 'Drop it' }]), [], 'an answer corrected');
+
+  // A note that a person answered the last question says it was asked.
+  const engine = path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs');
+  const noted = fresh();
+  const answers = value => fs.writeFileSync(path.join(noted.dir, '.ask.result.json'), `${JSON.stringify({ outcome: 'person', at: '2026-01-05T10:00:00.000Z', questions: ['decision'], answers: value, ...(value === REST ? { typed: ['decision'] } : {}) })}\n`);
+  answers(`${one}/way-1`);
+  assert.deepEqual(sent(noted, [{ choice: one, way: 'way-1' }], engine), []);
+  answers(REST);
+  assert.deepEqual(sent(noted, [{ choice: two, words: REST }], engine), []);
 });

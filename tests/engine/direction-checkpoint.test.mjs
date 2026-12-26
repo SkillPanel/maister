@@ -261,7 +261,7 @@ test('plain: every direction, a clickable row for the one that moves, the stop a
   ]);
   assert.equal(picker.options[0].label, 'Calm list — Calm list as the whole screen. 1 screen. Why recommended: Fewest steps for a first visit. (Recommended)');
   const { oneOf } = picker.form.requestedSchema.properties.decision;
-  assert.deepEqual(oneOf.map(each => each.const), picker.options.map(option => option.id));
+  assert.deepEqual(oneOf.map(each => each.const), ['', ...picker.options.map(option => option.id)], 'the form opens on the entry that decides nothing');
   assert.equal(new Set(oneOf.map(each => each.title)).size, oneOf.length, 'labels are unique');
   assert.ok(picker.question.includes(CLICKABLE_LINE) && picker.question.includes(COMMENT_LINE));
 });

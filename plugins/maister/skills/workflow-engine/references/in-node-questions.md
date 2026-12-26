@@ -288,10 +288,10 @@ the call's arguments as JSON, below a `question:` line: pass the JSON whole and 
 form, a property per question keyed by the question's id, and it carries what the tool would
 otherwise hide: each option's description, the question's `why` and the recommendation ride in
 the property's description, and the recommended option's title reads `(Recommended)`. The engine fills an answer in
-only where the question is known to be no product choice; add no `default` of your own to one it
-left empty. The
-answer names each question by its id and each choice by its option id; record it as above,
-with the chosen option's label as the answer. The patch file is deleted once the call is
+only where the question is known to be no product choice. Any other opens on "No answer yet", whose
+value is empty: never record it, ask that question again in a set of its own, and add no `default`
+to it. The answer names each question by its id and each choice by its option id; record it as
+above, with the chosen option's label as the answer. The patch file is deleted once the call is
 printed. Write the set as plain text, because the form shows markdown as typed: no `**` and no
 backticks. A header is a short noun phrase in sentence case, with nothing after its last word
 — the form adds a colon of its own — and every word spelled out: "Specification", never

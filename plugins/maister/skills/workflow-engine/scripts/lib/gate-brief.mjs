@@ -164,7 +164,7 @@ import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, areasNeedOf, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, markingContinueOf, nodeKindIn, resolve, reviseStretch, skipGuardAsks, turnOptionsOf } from './graph.mjs';
 import { displayOf, gateKindOf, headerOf, humanize, labelOf, openingOf, partAskOf, subjectRefOf, titleOf } from './display.mjs';
 import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, isSuiteSearch, companionsOfRun, definitionPathOf, documentsOfRun, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
-import { CHOICE_HEADER, NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker, storiesOf } from './checkpoint.mjs';
+import { NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, openChoiceHeader, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker, storiesOf } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, BY_WORKFLOW, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
@@ -659,7 +659,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const short = picker !== 'plain' || SHIPPED_HOST === 'codex' || SHIPPED_HOST === 'opencode';
   const header = short ? checkpoint.header : titleOf(titles, Object.hasOwn(titles ?? {}, node) ? node : closing.id);
   const read = drawnFrom(checkpoint);
-  const asked = askedOf({ checkpoint: read, choices, asking, explanation, picker, state, advised, withheld, passes: autoContinued(workflowConfigOf(doc)).includes(node), shape, header, warnings });
+  const asked = askedOf({ checkpoint: read, choices, picks, asking, explanation, picker, state, advised, withheld, passes: autoContinued(workflowConfigOf(doc)).includes(node), shape, header, warnings });
   return {
     ok: true,
     picker: asked,
@@ -1126,7 +1126,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
     return richPicker({ ...each, options: each.options.filter(option => option.effect !== 'revise' || listed.includes(option)) }, { also: alsoOffered(rest) });
   };
   // The closing checkpoint reads no step's advice and never passes by itself.
-  const asked = askedOf({ checkpoint, choices, asking, explanation, picker, state, shape, header: picker === 'plain' ? HELD_HEADER : HELD_CHIP, warnings });
+  const asked = askedOf({ checkpoint, choices, picks, asking, explanation, picker, state, shape, header: picker === 'plain' ? HELD_HEADER : HELD_CHIP, warnings });
   return {
     ok: true,
     picker: asked,
@@ -1149,7 +1149,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
  * explanation the question has no room for is named in `warnings`, to the
  * session alone: the picker carries nothing of it.
  */
-function askedOf({ checkpoint, choices, asking, explanation, picker, state, advised = null, withheld = null, passes = false, shape, header, warnings }) {
+function askedOf({ checkpoint, choices, picks, asking, explanation, picker, state, advised = null, withheld = null, passes = false, shape, header, warnings }) {
   const filled = !settlesProduct(checkpoint);
   if (!choices.length) return pickerWith(picker, shape(checkpoint), header, { filled });
   const ask = `gate-brief ${gateTarget(state, checkpoint.node)} --ask${picker === 'rich' ? ' --picker=rich' : ''}`;
@@ -1179,7 +1179,7 @@ function askedOf({ checkpoint, choices, asking, explanation, picker, state, advi
         + 'to show all of it, write a shorter explanation to the patch file and run this call again before you ask',
     });
   }
-  return pickerWith(picker, shaped, CHOICE_HEADER);
+  return pickerWith(picker, shaped, openChoiceHeader(choices[0].question, picks.map(pick => pick.question)));
 }
 
 /**
@@ -4190,8 +4190,8 @@ function withheldContinue(doc, recorded, byId, closing) {
   for (const id of ids) {
     const named = Object.hasOwn(summaries, id) && isPlainObject(summaries[id]) ? summaries[id].recommends : null;
     if (!isPlainObject(named) || named.option !== null) continue;
-    if (typeof named.reason !== 'string' || named.reason.trim() === '') continue;
-    return { reason: scalarText(named.reason) };
+    // One whose reason an answer dropped (`dropAnsweredReasons`) still recommends nothing.
+    return { reason: typeof named.reason === 'string' && named.reason.trim() !== '' ? scalarText(named.reason) : JUDGED_BEFORE };
   }
   return null;
 }
@@ -4240,6 +4240,10 @@ function owedSentence(file) {
   return `The full test suite was not run locally, by the project's rule in ${file}; it is owed to the project's CI on the pushed head.`;
 }
 
+/** Why nothing, or a change, is recommended once an answer dropped the step's own reason, until the step judges it again. */
+const JUDGED_BEFORE = 'it was last judged before your answers';
+const ADVISED_BEFORE = 'it was recommended before your answers';
+
 /**
  * The revise a closing node's summary names under `recommends`, `{option,
  * reason}`, or null: a node that finds its own work short of what was agreed
@@ -4257,7 +4261,7 @@ function advisedRevise(doc, options, closing) {
   for (const id of ids) {
     const named = Object.hasOwn(summaries, id) && isPlainObject(summaries[id]) ? summaries[id].recommends : null;
     if (!isPlainObject(named) || !revises.includes(named.option)) continue;
-    const reason = typeof named.reason === 'string' && named.reason.trim() !== '' ? scalarText(named.reason) : null;
+    const reason = typeof named.reason === 'string' && named.reason.trim() !== '' ? scalarText(named.reason) : ADVISED_BEFORE;
     return { option: named.option, reason };
   }
   return null;

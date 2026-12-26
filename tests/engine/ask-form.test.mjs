@@ -216,7 +216,7 @@ test('ask --patch-file: a question set in a terminal run is one call, each optio
 
   const guide = properties['user-docs'];
   assert.equal(guide.title, 'User guide');
-  assert.deepEqual(guide.oneOf, [{ const: 'off', title: 'No guide (Recommended)' }, { const: 'on', title: 'Write a guide' }]);
+  assert.deepEqual(guide.oneOf, [NO_ANSWER, { const: 'off', title: 'No guide (Recommended)' }, { const: 'on', title: 'Write a guide' }]);
   assert.equal(guide.default, undefined, 'nothing says this is no product choice, so nothing is filled in');
   for (const line of ['Write an end-user guide for this change?', 'Test suite: passed in implementation; runs again after any fix.',
     'No guide: The change adds no public surface.', 'Write a guide: A usage guide with screenshots.', 'Recommended: No guide.']) {
@@ -232,6 +232,9 @@ test('ask --patch-file: a question set in a terminal run is one call, each optio
   assert.doesNotMatch(candidates.description, /Recommended/);
   assert.equal(candidates.default, undefined);
 });
+
+/** The entry a question opens on when no answer is filled in, and which is none. */
+const NO_ANSWER = { const: '', title: 'No answer yet' };
 
 /** The form's property for one question, `fields` over a set question with a recommended first option. */
 function propertyFor(t, fields, summary = null) {
@@ -271,6 +274,9 @@ test('ask --patch-file: the form fills an answer in only for a question known to
     const property = propertyFor(t, fields, summary);
     assert.equal(property.default, expected, name);
     assert.equal(Object.hasOwn(property, 'default'), expected !== undefined, `${name}: no empty key`);
+    // The marker stands on the first entry: with nothing filled in, that entry decides nothing.
+    assert.deepEqual(property.oneOf.filter(choice => choice.const === ''), expected === undefined ? [NO_ANSWER] : [], name);
+    assert.equal(property.oneOf[0].const === '', expected === undefined, name);
     assert.ok(property.oneOf.some(choice => choice.title === 'Hold it (Recommended)'), `${name}: the recommendation stays marked`);
     assert.match(property.description, /^Recommended: Hold it\.$/m, name);
   }
@@ -289,7 +295,7 @@ test('ask --patch-file: a label already marked (Recommended) and flagged recomme
     { id: 'reject', label: 'Return 400 (Recommended)', recommended: true },
     { id: 'ignore', label: 'Ignore it' },
   ]);
-  assert.deepEqual(form.oneOf, [{ const: 'reject', title: 'Return 400 (Recommended)' }, { const: 'ignore', title: 'Ignore it' }]);
+  assert.deepEqual(form.oneOf, [NO_ANSWER, { const: 'reject', title: 'Return 400 (Recommended)' }, { const: 'ignore', title: 'Ignore it' }]);
   assert.ok(form.description.split('\n').includes('Recommended: Return 400.'), form.description);
   assert.doesNotMatch(form.description, /\(Recommended\)/);
   assert.equal(form.default, undefined);
@@ -300,7 +306,7 @@ test('ask --patch-file: a mark typed into a label alone recommends that option, 
     { id: 'ignore', label: 'Ignore it' },
     { id: 'reject', label: 'Return 400 (Recommended) (recommended)' },
   ]);
-  assert.deepEqual(form.oneOf.map(choice => choice.title), ['Ignore it', 'Return 400 (Recommended)']);
+  assert.deepEqual(form.oneOf.map(choice => choice.title), [NO_ANSWER.title, 'Ignore it', 'Return 400 (Recommended)']);
   assert.equal(form.default, undefined);
 });
 
@@ -309,7 +315,7 @@ test('ask --patch-file: a typed mark on one option gives way to the flag on anot
     { id: 'ignore', label: 'Ignore it (Recommended)' },
     { id: 'reject', label: 'Return 400', recommended: true },
   ]);
-  assert.deepEqual(form.oneOf.map(choice => choice.title), ['Ignore it', 'Return 400 (Recommended)']);
+  assert.deepEqual(form.oneOf.map(choice => choice.title), [NO_ANSWER.title, 'Ignore it', 'Return 400 (Recommended)']);
   assert.equal(form.default, undefined);
 });
 
@@ -318,7 +324,7 @@ test('ask --patch-file: a recommendation written only as a description\'s "Recom
     { id: 'off', label: 'No user guide', description: 'Recommended: the change has no UI and the README documents it.' },
     { id: 'on', label: 'Write a user guide', description: 'A usage guide in the task directory.' },
   ]);
-  assert.deepEqual(form.oneOf, [{ const: 'off', title: 'No user guide (Recommended)' }, { const: 'on', title: 'Write a user guide' }]);
+  assert.deepEqual(form.oneOf, [NO_ANSWER, { const: 'off', title: 'No user guide (Recommended)' }, { const: 'on', title: 'Write a user guide' }]);
   assert.equal(form.default, undefined);
   assert.ok(form.description.includes('The change has no UI and the README documents it.'), form.description);
   assert.doesNotMatch(form.description, /Recommended: the change/);
@@ -329,20 +335,20 @@ test('ask --patch-file: a description\'s "Recommended:" gives way to a flag or a
     { id: 'off', label: 'No user guide', description: 'Recommended: nothing to document.' },
     { id: 'on', label: 'Write a user guide', recommended: true },
   ]);
-  assert.deepEqual(flagged.oneOf.map(choice => choice.title), ['No user guide', 'Write a user guide (Recommended)']);
+  assert.deepEqual(flagged.oneOf.map(choice => choice.title), [NO_ANSWER.title, 'No user guide', 'Write a user guide (Recommended)']);
   assert.equal(flagged.default, undefined);
 
   const typed = formOf(t, [
     { id: 'off', label: 'No user guide', description: 'Recommended: nothing to document.' },
     { id: 'on', label: 'Write a user guide (Recommended)' },
   ]);
-  assert.deepEqual(typed.oneOf.map(choice => choice.title), ['No user guide', 'Write a user guide (Recommended)']);
+  assert.deepEqual(typed.oneOf.map(choice => choice.title), [NO_ANSWER.title, 'No user guide', 'Write a user guide (Recommended)']);
 
   const refused = formOf(t, [
     { id: 'off', label: 'No user guide', description: 'Recommended: nothing to document.', recommended: false },
     { id: 'on', label: 'Write a user guide' },
   ]);
-  assert.deepEqual(refused.oneOf.map(choice => choice.title), ['No user guide', 'Write a user guide']);
+  assert.deepEqual(refused.oneOf.map(choice => choice.title), [NO_ANSWER.title, 'No user guide', 'Write a user guide']);
   assert.equal(refused.default, undefined);
 
   // A description that only mentions a recommendation further in is not read as one.
@@ -350,7 +356,7 @@ test('ask --patch-file: a description\'s "Recommended:" gives way to a flag or a
     { id: 'off', label: 'No user guide', description: 'Skips the guide the review recommended.' },
     { id: 'on', label: 'Write a user guide' },
   ]);
-  assert.deepEqual(mention.oneOf.map(choice => choice.title), ['No user guide', 'Write a user guide']);
+  assert.deepEqual(mention.oneOf.map(choice => choice.title), [NO_ANSWER.title, 'No user guide', 'Write a user guide']);
 });
 
 test('ask --patch-file: a set that fails its check is refused and the file kept; a gate takes no set', t => {

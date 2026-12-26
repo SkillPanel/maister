@@ -63,7 +63,7 @@ test('a reworded answer naming no choice leaves it open with one warning, and th
   const asked = runScript(ENGINE, ['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--ask', '--picker=rich']);
   assert.equal(asked.code, 0, asked.stderr);
   const call = JSON.parse(asked.stdout.slice(asked.stdout.indexOf('\n\n{') + 2));
-  assert.equal(call.questions[0].header, 'Choice');
+  assert.equal(call.questions[0].header, 'Book');
   assert.ok(call.questions[0].question.includes(QUESTION), call.questions[0].question);
   assert.deepEqual(call.questions[0].options.slice(0, 2).map(option => option.label), ['Yes', 'No']);
 

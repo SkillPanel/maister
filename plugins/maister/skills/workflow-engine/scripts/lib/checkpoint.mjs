@@ -46,7 +46,7 @@ import path from 'node:path';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 import { CODEX_ASK, OPENCODE_ASK, REQUEST_SUGGESTION, keysOf } from './interface-shapes.mjs';
 import { answerPatch, classWords, hostLabel, questionShown, riskText } from './items.mjs';
-import { fittedHeader, outcomeOf } from './display.mjs';
+import { choiceHeader, outcomeOf, wordsHeader } from './display.mjs';
 
 /**
  * Most characters of a question on the picker with descriptions. Claude Code
@@ -1479,6 +1479,17 @@ export function plainPicker(checkpoint) {
   return withDetails('plain', question, options);
 }
 
+/**
+ * The entry a single choice with no answer filled in opens on. The tool puts
+ * its marker on the first entry whether or not the form names a default, so
+ * that entry decides nothing: its value is empty, which comes back as no
+ * answer (`emptyAnswer` in the state writer, and the after-question hook).
+ */
+export const NO_ANSWER = { const: '', title: 'No answer yet' };
+
+/** `choices` of a single choice that opens with no answer filled in, `NO_ANSWER` first. */
+export const openChoices = choices => [NO_ANSWER, ...choices];
+
 /** The one property of a labels-only picker's form, by which the answer comes back. */
 export const FORM_PROPERTY = 'decision';
 
@@ -1487,16 +1498,18 @@ export const FORM_PROPERTY = 'decision';
  * as the message, and a form of one property whose choices are the options in
  * order, each its id as the value and its label as the title, the recommended
  * one as the default, unless `filled` is false: a form whose answer decides
- * what the product does opens empty, so that one key press never accepts it.
+ * what the product does opens empty (`openChoices`), so that one key press
+ * never accepts it.
  * Built here so the session passes it as it stands: a form
  * composed by hand reworded the message, dropped options and added fields.
  */
 export function formOf({ question, header, options }, { filled = true } = {}) {
   const recommended = filled ? options.find(option => option.recommended) : undefined;
+  const choices = options.map(option => ({ const: option.id, title: option.label }));
   const property = {
     type: 'string',
     title: header,
-    oneOf: options.map(option => ({ const: option.id, title: option.label })),
+    oneOf: recommended ? choices : openChoices(choices),
     ...(recommended ? { default: recommended.id } : {}),
   };
   return {
@@ -1676,10 +1689,10 @@ export const CODEX_DETAILS = {
   context: 'For the full context, choose None of the above and write "details" in its note.',
 };
 
-/** `text` within a Codex header's characters, of whole words (`fittedHeader`). */
+/** `text` within a Codex header's characters, of whole words (`wordsHeader`). */
 export function codexHeader(text) {
   const chars = [...String(text ?? '')];
-  return chars.length <= CODEX_ASK.header ? chars.join('') : fittedHeader(chars.join(''), 'Question');
+  return chars.length <= CODEX_ASK.header ? chars.join('') : wordsHeader(chars.join(''), 'Question');
 }
 
 /**
@@ -1886,10 +1899,10 @@ export function agyNoteCallOf(option, revise) {
 // opencode's question tool
 // ---------------------------------------------------------------------------
 
-/** `text` within an opencode header's characters, of whole words (`fittedHeader`). */
+/** `text` within an opencode header's characters, of whole words (`wordsHeader`). */
 export function opencodeHeader(text) {
   const chars = [...String(text ?? '')];
-  return chars.length <= OPENCODE_ASK.header ? chars.join('') : fittedHeader(chars.join(''), 'Question');
+  return chars.length <= OPENCODE_ASK.header ? chars.join('') : wordsHeader(chars.join(''), 'Question');
 }
 
 /**
@@ -2057,8 +2070,11 @@ function withDetails(profile, question, options) {
 // an open product choice's picker
 // ---------------------------------------------------------------------------
 
-/** The header of an open choice's question, on every host. */
-export const CHOICE_HEADER = 'Choice';
+/** The header of an open choice's question when no word of it fits, on every host. */
+const CHOICE_HEADER = 'Choice';
+
+/** The header of the open choice `question`, on every host, told apart from `others`, the questions listed before it at its checkpoint. */
+export const openChoiceHeader = (question, others = []) => choiceHeader(unmarked(questionShown(question)), others.map(other => unmarked(questionShown(other))), CHOICE_HEADER);
 
 /** What a way does when its document says nothing of what it brings. */
 const WAY_RECORDED = 'Recorded as your answer; the document then says it.';
