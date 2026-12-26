@@ -293,6 +293,14 @@ test('under a driver, an answer passed on for somebody to a second question unde
     assert.deepEqual(decisions(run).map(item => [item.question, item.by, item.on_behalf_of]), [[QUESTION, 'operator', undefined], ['And in August?', 'operator', 'Ana']], JSON.stringify(extra));
     assert.deepEqual(notTheirs(result), [], JSON.stringify(extra));
   }
+  // The held answer was passed on for the same person: with no name, it is that one said again.
+  for (const extra of [{}, { at: LATER }]) {
+    const run = asked(t, { driver: COCKPIT, held: [{ ...COCKPIT_HELD, on_behalf_of: 'Ana' }] });
+    const before = decisions(run);
+    const result = send(run, [answered('7 days', { question: 'And in August?', on_behalf_of: 'Ana', ...extra })]);
+    assert.deepEqual(decisions(run), before, JSON.stringify(extra));
+    assert.equal(notTheirs(result).length, 1, JSON.stringify(extra));
+  }
 });
 
 test('under a driver, no answer under an id with two questions gets the account\'s name when all is sent again without names', t => {

@@ -6617,8 +6617,9 @@ function keepPersonsAnswers(typed, node, decisions, prior, same, warnings) {
     const person = [current, held].map(list => list.findLast(each => sameQuestion(each, item))).find(Boolean) ?? current.findLast(each => sameQuestion(each, item, current));
     if (person === undefined) {
       const under = (item.question_id ?? '') === '' ? [] : current.filter(each => each.question_id === item.question_id);
-      // One passed on for somebody names whose it is: it is theirs, to another question.
-      if (!isPlaceholderName(item.answered_by) || (item[ON_BEHALF_OF] ?? null) !== null || under.length !== 1 || !same(under[0], item)) return true;
+      if (!isPlaceholderName(item.answered_by) || under.length !== 1 || !same(under[0], item)) return true;
+      // One passed on for somebody else than the held one names whose it is: it is theirs, to another question.
+      if ((item[ON_BEHALF_OF] ?? null) !== null && item[ON_BEHALF_OF] !== under[0][ON_BEHALF_OF]) return true;
       warnings.push(rewordedStays(node, item));
       return false;
     }
