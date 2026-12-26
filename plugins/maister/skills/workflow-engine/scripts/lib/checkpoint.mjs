@@ -2639,9 +2639,8 @@ function typedReading(directions, gate) {
  * note: the same gate is asked again, every option still offered, and the
  * question opens with a sentence saying that revise needs one.
  *
- * `said` holds what a gate's brief read for a driver, each key absent when
- * there is nothing to say: `opening`, `first_risk` and `left_out`, which fold
- * as the question does, and `choices`, the product choices still open.
+ * `said` holds what a gate's brief read for a driver: `choices`, the product
+ * choices still open, absent from the request when there is none.
  */
 export function requestOf(checkpoint, summary, reask = null, said = {}) {
   return {
@@ -2650,7 +2649,6 @@ export function requestOf(checkpoint, summary, reask = null, said = {}) {
     ...(checkpoint.gate_kind ? { gate_kind: checkpoint.gate_kind } : {}),
     // The full suite owed to the project's CI, or no tests to run, opens the question, which no cut reaches.
     question: flowLine([reask === null ? '' : reaskLine(reask), suiteLine(checkpoint), checkpoint.ask].filter(Boolean).join(' ')),
-    ...Object.fromEntries(['opening', 'first_risk', 'left_out'].filter(key => said[key]).map(key => [key, flowLine(said[key])])),
     ...(said.choices?.length ? { choices: said.choices } : {}),
     ...(checkpoint.asked?.length ? { asked: checkpoint.asked, ...(checkpoint.asked_more ? { asked_more: checkpoint.asked_more } : {}) } : {}),
     context: {

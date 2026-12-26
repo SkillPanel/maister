@@ -554,10 +554,8 @@ came without its note is asked again with (*Revising at a gate*), never beside `
 (`references/node-summaries.md` § *Open product choices*) is read from the steps the checkpoint
 closes, never from a document. The checkpoint lists it first under `risks.open` with its `ways` and
 `choice`, and the picks given there under `picks`. **An open point with `choice` and `ways` needs an
-answer; any other open point is a note**, and nothing waits on it. The request adds, each only when it has
-something to say, `opening` (the first sentence of the checkpoint's document, else the step's
-headline), `first_risk` (the first risk that is no choice), `left_out` (the document's left-out
-line) and `choices`, `{choice, question, ways, node, explanation?}` in the order raised. Ways are
+answer; any other open point is a note**, and nothing waits on it. The request adds, only while a choice
+is open, `choices`, `{choice, question, ways, node, explanation?}` in the order raised. Ways are
 never among `options`, which stay the checkpoint's own, none recommended while a choice is open.
 `--choices` says how the choice is asked, with `--ask`, `--json`, `--checkpoint` or `--request`
 (`gate-request` takes it too): `ask` asks it even beside a recommended stop, `past` asks the

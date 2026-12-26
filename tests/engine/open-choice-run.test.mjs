@@ -273,7 +273,6 @@ test('a research run through a driver: the request is about the report and carri
 
   const request = requested(run, gate, engine);
   assert.equal(request.context.checkpoint.subject.kind, 'report');
-  assert.deepEqual([request.opening, request.first_risk, request.left_out], ['You get a queue of the books you want to read next.', 'Few readers were asked.', 'covers and ratings.']);
   assert.ok(request.options.every(option => !option.recommended));
   const [{ choice, question, ways }] = request.choices;
   assert.deepEqual([question, ways.map(each => each.way)], [QUESTION, ['Yes', 'No']]);
