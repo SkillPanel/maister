@@ -8,6 +8,12 @@ in flight.
 
 ### What's new
 
+- **An answer said again keeps the first time it was given.** A step that records your answer a second time may
+  write it as the option's name with "(Recommended)" after it, in quotation marks, with its description, or as the
+  option's id. Each of these is now read as the same answer, so the first time stays. Under a driver the name of
+  the person who gave it stays too, and no warning says the answer is not theirs. An option's id or description is
+  recognised only where the run still holds the question's options. Another answer, or the same one with a time of
+  its own, still counts as a new answer.
 - **A checkpoint no longer proposes what you have already chosen.** After the choices were answered, research still
   opened with "Proposed: …", which could be the way that lost. Once you answer a choice a step raised, a headline
   that opens with "Proposed", "Recommended" or "Suggested" says "Chosen: …" instead, and such sentences leave
