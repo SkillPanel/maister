@@ -26,8 +26,8 @@
  * a closing bracket joins two parts (`<plugin>@<marketplace>`,
  * `${package}@${version}`) and passes, and so does a link, `@[…](…)`, the
  * form of an import line. And the two places a run is told how to
- * name who chose — the product design guide and the explainer writer — must
- * each carry the rule's words, "without an `@` before the name", so the rule
+ * write that a person chose — the product design guide and the explainer writer
+ * — must each carry the rule's words, "never by name or account", so the rule
  * cannot be dropped from them unnoticed; a tree without the file is skipped.
  *
  * Usage: `node tests/person-text-lint.mjs [--root=<dir>] [--variant=<dir>]`.
@@ -62,7 +62,7 @@ const YAML_KEY = /^\s*(?:-\s+)?[A-Za-z_][\w.-]*:\s*$/;
 const LINE_END = /^\s*(?:#.*)?$/;
 const MENTION_REASON = 'an @ before a person\'s name notifies that account where the text is pasted; name the person without it';
 const MENTION = /(^|[^\w})\]>@])@(?=\$\{|<[A-Za-z_]|\{[A-Za-z_]|\[[A-Za-z_][^\]\n]*\](?!\())/g;
-const NAMING_RULE = 'without an `@` before the name';
+const NAMING_RULE = 'never by name or account';
 const NAMING_FILES = ['skills/workflow-engine/workflows/product-design.md', 'agents/explainer-writer.md'];
 
 /**
@@ -140,7 +140,7 @@ export function lintRoot(root, variant = path.resolve(root, DEFAULT_VARIANT)) {
       const file = path.join(dir, name);
       if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8').includes(NAMING_RULE)) continue;
       const shown = path.relative(root, file).split(path.sep).join('/');
-      failures.push(`FAIL: ${shown}: does not carry "${NAMING_RULE}": it says how to name who chose, and must keep the rule`);
+      failures.push(`FAIL: ${shown}: does not carry "${NAMING_RULE}": it says how to write that a person chose, and must keep the rule`);
     }
   }
   return failures;

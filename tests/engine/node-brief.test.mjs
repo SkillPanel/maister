@@ -1929,7 +1929,7 @@ test('node-brief: a step after a marked gate prints the mark, its pins, every re
     const result = nodeBrief(run.state, node);
     assert.equal(result.code, 0, result.stderr);
     assert.deepEqual(markLines(result.stdout), [
-      'mark: Calm list (calm) — v002, marked by Ola',
+      'mark: Calm list (calm) — v002',
       'pin: calm-list — Keep the share badge (top right)',
       'pin: calm-detail — Fold the history',
       'remark: Earlier attempt: too dense',
@@ -1941,7 +1941,7 @@ test('node-brief: a step after a marked gate prints the mark, its pins, every re
 
 test('node-brief: a mark written as text says so, and a step ahead of the gate or a run with no mark prints no mark line', t => {
   const run = markRun(t, { drawn: false, answer: { mark: { version: null, direction: 'bold' } } });
-  assert.deepEqual(markLines(nodeBrief(run.state, 'convergence').stdout), ['mark: Bold board (bold) — written as text, marked by Ola']);
+  assert.deepEqual(markLines(nodeBrief(run.state, 'convergence').stdout), ['mark: Bold board (bold) — written as text']);
   assert.deepEqual(markLines(nodeBrief(run.state, 'sketches').stdout), [], 'a step the gate comes after');
   const bare = markRun(t);
   assert.deepEqual(markLines(nodeBrief(bare.state, 'convergence').stdout), []);
@@ -1949,7 +1949,7 @@ test('node-brief: a mark written as text says so, and a step ahead of the gate o
 
 test('node-brief: a mark recorded with an @ before the name prints the name without it, and the record keeps it', t => {
   const run = markRun(t, { drawn: false, answer: { answered_by: '@Ola', mark: { version: null, direction: 'bold' } } });
-  assert.deepEqual(markLines(nodeBrief(run.state, 'convergence').stdout), ['mark: Bold board (bold) — written as text, marked by Ola']);
+  assert.deepEqual(markLines(nodeBrief(run.state, 'convergence').stdout), ['mark: Bold board (bold) — written as text']);
   assert.match(fs.readFileSync(run.state, 'utf8'), /answered_by: "?@Ola"?/, 'state keeps the name as recorded');
 });
 

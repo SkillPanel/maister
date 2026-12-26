@@ -184,6 +184,7 @@ import { shellPath } from '../../../../lib/shell-path.mjs';
 export { noteForm } from './checkpoint.mjs';
 import { checkCites, checkEvidence, checkSketches, citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { subjectByRef, subjectKey, subjectOf } from './gate-subject.mjs';
+import { chosenAt, requirementCounts, storyShown, summaryShown } from './summary-shown.mjs';
 import { readDocument } from './document-opening.mjs';
 import { askedAt, askedInSet, askedKeys } from './change-replies.mjs';
 import { choicesAt, holdsUnrecordedPicks, picksAt, runChoices } from './open-choices.mjs';
@@ -409,7 +410,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   }
 
   // The product choices still open at this gate, and the answers given at it.
-  closing = withoutLeftOpen(doc, closing);
+  closing = closingShown(withoutLeftOpen(doc, closing), { doc, runDir });
   const choices = choicesAt(doc, node, byId);
   const unasked = unaskedExplained({ doc, node, choices, explanations });
   if (unasked !== null) return refuse('state-choice-unknown', unasked, warnings);
@@ -1010,14 +1011,14 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
   const answered = order.filter(id => gateId(id) && entryOf(recorded, id).status === 'completed').at(-1);
   const since = answered === undefined ? order : order.slice(order.indexOf(answered) + 1);
   const ids = since.filter(id => !gateId(id) && (entryOf(recorded, id).status ?? 'pending') !== 'pending');
-  const closing = withoutLeftOpen(doc, (ids.length ? closingStretch(doc, recorded, ids, [], titles, true) : null) ?? {
+  const closing = closingShown(withoutLeftOpen(doc, (ids.length ? closingStretch(doc, recorded, ids, [], titles, true) : null) ?? {
     id: HELD_APPROVAL,
     entries: [{ id: HELD_APPROVAL, summary: NOTHING_SINCE, headline: null, fixes: [], decisions: [], risks: [], skipped: true }],
     sections: [{ title: null, text: NOTHING_SINCE }],
     fixes: [],
     decisions: [],
     risks: [],
-  });
+  }), { doc, runDir });
 
   // The options, and what each revise re-runs: its node and every frozen node
   // whose needs reach it, in frozen order.
@@ -4035,6 +4036,23 @@ function withoutLeftOpen(doc, closing) {
     return !risk?.ways || !left.has(risk.choice);
   });
   return { ...closing, risks: kept(closing.risks), entries: closing.entries.map(entry => ({ ...entry, risks: kept(entry.risks) })) };
+}
+
+/**
+ * The closing stretch in the words a person reads (`summary-shown.mjs`): each
+ * entry's headline, summary and stories, and the section drawn from it. The
+ * summary was written as the step closed; the record keeps it as written.
+ */
+function closingShown(closing, { doc, runDir }) {
+  const counts = requirementCounts(doc, runDir);
+  const choices = runChoices(doc);
+  const entries = closing.entries.map(entry => summaryShown(entry, { requirements: counts[entry.id], chosen: chosenAt(choices, entry.id) }));
+  return {
+    ...closing,
+    entries,
+    sections: closing.sections.map((section, index) => ({ ...section, text: entries[index]?.summary ?? section.text })),
+    ...(closing.stories === undefined ? {} : { stories: closing.stories.map(storyShown) }),
+  };
 }
 
 /** The order a driver's first risk is taken in: what stops the run, what is open, what a later step settles, what was accepted. */

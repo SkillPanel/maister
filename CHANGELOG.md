@@ -8,6 +8,28 @@ in flight.
 
 ### What's new
 
+- **A checkpoint no longer proposes what you have already chosen.** After the choices were answered, research still
+  opened with "Proposed: …", which could be the way that lost. Once you answer a choice a step raised, a headline
+  that opens with "Proposed", "Recommended" or "Suggested" says "You chose: …" instead, and such sentences leave
+  the summary, at the checkpoint and on the dashboard. A proposal worded another way is not recognised; research is
+  told to state findings there, which rests on the session following the instruction.
+- **The checkpoint counts the requirements the specification has now.** An audit could add two after the summary
+  said "with 7 requirements". The engine reads the number from the document, for the checkpoint and the dashboard,
+  where the summary plainly states a total. A phrase that goes on, such as "with 2 requirements nobody had asked
+  for", stays as written, and so does a text with two such numbers. The rest of the sentence is the session's: the
+  audit step is told to send it corrected when a fix changed what it says.
+- **Stories have names in development too.** The specification checkpoint listed each story under a key such as
+  `user-story-quiet-night`. It now reads "Quiet night", as do the specification's page and the dashboard. A
+  driver's request carries the same words. The documents and the run's record keep the key. Steps are told to use
+  the name in decisions, risks and the explainer, which rests on the session following the instruction.
+- **A product design's documents no longer name who chose.** The finished brief said "chosen in v001 by" and an
+  account name. The step is no longer handed the name with the chosen direction, and is told to leave it out of the
+  brief and the explainer; that part rests on the session following the instruction. The page of the design
+  decisions says "You" for a person's choice, so it still differs from the run's own. The name stays in the run's
+  record, and the dashboard shows it.
+- **A wide table or drawing on a page shows that it scrolls.** A shadow stands at the side that has more, over
+  the whole height, also behind code in a drawing or a table cell. A table's first column stays in place and
+  marks its edge with a line instead.
 - **A question you answered inside a step is less likely to come back at the checkpoint.** A report
   could mark a choice in one wording and the step ask it in another, so you answered it twice. The
   run now prints the words and the name of each open choice a report marks before the step asks. The
@@ -52,8 +74,6 @@ in flight.
   story with a key and "(drafted)". Steps are now told to open it with a short name in plain words, to
   state a decision without the account that made it, and to say in an offered answer what people see,
   not an error code.
-- **A wide table on a page shows that it scrolls.** A shadow stands at the side that has more. On a wide
-  drawing it is mostly covered, and shows only as a thin strip above and below the text.
 - **A page no longer prints UTC beside local times.** A document's page showed UTC wherever its script did
   not run. The time now appears only as the reader's own; without scripts the line leaves it out.
 - **The dashboard shows how each requirement came out.** The verification card lists the requirements not
@@ -472,7 +492,6 @@ in flight.
   `${stages.<name>.on}`. For drivers: interface 3.6 adds the stage keys under `grammar`, each
   workflow's `stages` under `workflow_declarations`, `stages` in the workflow block's keys and the
   `state-freeze-stage*` refusals of `write-state`.
-- **The brief and the explainer name who chose plainly.** Product design's brief and explainer name the person who chose the direction by their recorded name, never as an `@` mention.
 - **Verification records a result for each requirement.** Each requirement and story of the
   specification, and each done-when line of the task, is recorded as met or open, an open one with
   the finding that leaves it open, and moves to met under the same id once that finding is fixed.

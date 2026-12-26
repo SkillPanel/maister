@@ -233,8 +233,10 @@ outcome the classing write gives it.
 the file does not exist, write that text to the path verbatim, once; never
 append to it, edit it or annotate it. Record the verdict in state.
 
-**Summary.** This entry leads the specification approval, so the `headline`
-names what the specification plans, then the audit's final verdict, how many
+**Summary.** The specification's entry leads the specification approval and was
+written before this step: when a fix or a decision here changed what its
+`headline` or `summary` says, send both corrected in this same write, under
+`specification`. This entry's `headline` names what the specification plans, then the audit's final verdict, how many
 findings the run fixed and what it means for planning; the verdict, the counts by severity and how
 many were fixed in `summary`; each finding the audit settled as a `by: audit`
 decision. The risks follow that fix pass, step 6.

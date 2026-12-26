@@ -1,0 +1,138 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { scratchTree } from '../helpers.mjs';
+
+import { storyTitle } from '../../plugins/maister/skills/workflow-engine/scripts/lib/page-shape.mjs';
+import { chosenAt, requirementCounts, storyShown, summaryShown } from '../../plugins/maister/skills/workflow-engine/scripts/lib/summary-shown.mjs';
+
+// A step's recorded summary in the words a person reads: a story by its name.
+
+test('a story\'s name is its key in words, with or without the prefix, and a bare number is "Story 3"', () => {
+  assert.equal(storyTitle('user-story-quiet-night'), 'Quiet night');
+  assert.equal(storyTitle('quiet-night'), 'Quiet night');
+  assert.equal(storyTitle('user-story-3'), 'Story 3');
+  assert.equal(storyTitle('user-story-2-stage-import'), '2 stage import');
+});
+
+test('a story line opens with the name; a line that already has a plain name, or no key, is itself', () => {
+  const cases = [
+    ['user-story-quiet-night: a reader gets no text at night', 'Quiet night: a reader gets no text at night'],
+    ['`user-story-quiet-night` (drafted): a reader gets no text', 'Quiet night: a reader gets no text'],
+    ['**user-story-quiet-night** — a reader gets no text', 'Quiet night: a reader gets no text'],
+    ['**user-story-quiet-night:** a reader gets no text', 'Quiet night: a reader gets no text'],
+    ['user-story-quiet-night: replaces user-story-late-run', 'Quiet night: replaces "Late run"'],
+    ['Share with a guest: as a member, I share my calendar', 'Share with a guest: as a member, I share my calendar'],
+    ['a reader gets no text at night', 'a reader gets no text at night'],
+  ];
+  for (const [line, shown] of cases) assert.equal(storyShown(line), shown);
+});
+
+test('a key in the headline or the summary reads as the name in quotes, a path or a longer word stays, and the record is not touched', () => {
+  const entry = {
+    headline: 'The spec settles `user-story-quiet-night` and user-story-late-run.',
+    summary: 'See spec.html#user-story-quiet-night and docs/user-story-list.md. No user-story-tag-note yet.',
+    stories: ['user-story-quiet-night: no text at night'],
+    risks: [{ risk: 'user-story-quiet-night is drafted', tag: 'open' }],
+  };
+  const before = structuredClone(entry);
+  const shown = summaryShown(entry);
+  assert.equal(shown.headline, 'The spec settles "Quiet night" and "Late run".');
+  assert.equal(shown.summary, 'See spec.html#user-story-quiet-night and docs/user-story-list.md. No "Tag note" yet.');
+  assert.deepEqual(shown.stories, ['Quiet night: no text at night']);
+  assert.deepEqual(shown.risks, before.risks, 'items are matched by their words, so they stay');
+  assert.deepEqual(entry, before);
+});
+
+const TABLE = rows => ['# Spec', '', '## Core Requirements', '', '| Id | Requirement | Serves | Settled in |', '|---|---|---|---|', ...Array.from({ length: rows }, (_, at) => `| ${at + 1} | Rule ${at + 1} | all | |`), ''].join('\n');
+
+test('a stated total reads as the document\'s count, a number in digits or in words', () => {
+  const cases = [
+    ['It sends from 9:00, with 7 requirements; the call keeps working.', 'It sends from 9:00, with 9 requirements; the call keeps working.'],
+    ['It keeps seven requirements: tags and notes.', 'It keeps nine requirements: tags and notes.'],
+    ['The late text quotes the date, in 6 requirements.', 'The late text quotes the date, in 9 requirements.'],
+    ['A spec with 7 requirements and 3 stories.', 'A spec with 9 requirements and 3 stories.'],
+    ['A spec with 1 requirement', 'A spec with 9 requirements'],
+    ['A spec with 9 requirements.', 'A spec with 9 requirements.'],
+  ];
+  for (const [headline, shown] of cases) assert.equal(summaryShown({ headline }, { requirements: 9 }).headline, shown);
+  assert.equal(summaryShown({ headline: 'A spec with 2 requirements.' }, { requirements: 1 }).headline, 'A spec with 1 requirement.');
+  assert.equal(summaryShown({ headline: 'A spec with two requirements.' }, { requirements: 14 }).headline, 'A spec with 14 requirements.');
+});
+
+test('a number with a qualifier after it, one that is no total, and a text stating two stay as recorded', () => {
+  for (const headline of [
+    'It ends with 2 requirements nobody had asked for.',
+    'The plan covers 7 requirements of the 9.',
+    'The spec has 2 requirements left open.',
+    'The audit adds 2 requirements.',
+    'It changes the wording in 2 requirements.',
+    'The spec has 7 requirements, and the export keeps 2 requirements.',
+  ]) assert.equal(summaryShown({ headline }, { requirements: 9 }).headline, headline);
+  assert.equal(summaryShown({ headline: 'A spec with 7 requirements.' }).headline, 'A spec with 7 requirements.', 'no count read');
+});
+
+test('the count is read from the specification a step\'s summary names, with either line ending, and from no other file', t => {
+  const root = scratchTree(t, {
+    'run/implementation/spec.md': TABLE(9).replaceAll('\n', '\r\n'),
+    'run/other/spec.md': '# Spec\n\n## Core Requirements\n\n- a rule in prose\n',
+    'spec.md': TABLE(4),
+  });
+  const doc = { node_summaries: {
+    specification: { artifacts: [{ path: 'analysis/requirements.md' }, { path: 'implementation/spec.md', html: 'implementation/spec.html' }] },
+    windows: { artifacts: ['implementation\\spec.md'] },
+    prose: { artifacts: ['other/spec.md'] },
+    missing: { artifacts: ['gone/spec.md'] },
+    outside: { artifacts: ['../spec.md'] },
+    planning: { artifacts: ['implementation/implementation-plan.md'] },
+    bare: null,
+  } };
+  assert.ok(fs.existsSync(path.join(root, 'run', 'implementation', 'spec.md')));
+  assert.deepEqual(requirementCounts(doc, path.join(root, 'run')), { specification: 9, windows: 9 });
+});
+
+const choice = (question, answer, more = {}) => ({ node: 'research', question, state: answer === undefined ? 'unanswered' : 'answered', answer, ...more });
+const PROPOSED = {
+  headline: 'Proposed: text about each late book at most three times. This is judgement.',
+  summary: 'Proposal: at most three texts, e.g. seven days apart, then stop. Confidence is low. The project sets no limit.',
+};
+
+test('while nobody has answered, or a choice was gone past, a proposal stands as recorded', () => {
+  assert.equal(chosenAt([choice('How often?')], 'research'), null);
+  assert.equal(chosenAt([choice('How often?', undefined, { state: 'left-open' })], 'research'), null);
+  assert.equal(chosenAt([choice('How often?', 'Once', { node: 'design' })], 'research'), null, 'another step\'s choice');
+  assert.deepEqual(summaryShown(PROPOSED, { chosen: null }), PROPOSED);
+});
+
+test('once a choice is answered the headline says what was chosen and the proposal leaves the summary', () => {
+  const chosen = chosenAt([choice('How often', '3 texts, 7 days apart'), choice('For each book?', 'Yes.'), choice('And then?')], 'research');
+  assert.equal(chosen, 'You chose: How often? 3 texts, 7 days apart. For each book? Yes.');
+  const shown = summaryShown(PROPOSED, { chosen });
+  assert.deepEqual(shown, { headline: chosen, summary: 'Confidence is low. The project sets no limit.' });
+  for (const headline of ['The recommendation is one text.', 'Suggested: one text.', 'recommended: one text']) {
+    assert.equal(summaryShown({ headline, summary: 'One.' }, { chosen }).headline, chosen);
+  }
+  const found = { headline: 'No latest hour is set: every proposal was refused.', summary: 'Two proposals differ.\nNeither is built.' };
+  assert.deepEqual(summaryShown(found, { chosen }), found, 'a finding stands');
+});
+
+test('a summary that is only a proposal, with a headline or without, reads as what was chosen and never as nothing', () => {
+  const chosen = 'You chose: How often? Once.';
+  for (const entry of [{ headline: 'Proposed: twice.', summary: 'Proposed: twice.' }, { headline: null, summary: 'Proposed: twice.' }]) {
+    assert.deepEqual(summaryShown(entry, { chosen }), { headline: chosen, summary: chosen });
+  }
+  assert.equal(summaryShown({ headline: null, summary: 'Proposed: twice. No source was read.' }, { chosen }).headline, chosen);
+});
+
+test('many choices show as many whole pairs as a headline holds, then a count, and one long pair is cut at a word', () => {
+  const many = Array.from({ length: 6 }, (_, at) => choice(`What happens at step ${at + 1} of the reminder?`, `The way called number ${at + 1}`));
+  const said = chosenAt(many, 'research');
+  assert.ok(said.length <= 220, `${said.length}`);
+  assert.match(said, /^You chose: What happens at step 1 of the reminder\? The way called number 1\. .* And [2-5] more choices\.$/);
+  const long = chosenAt([choice('How often?', 'word '.repeat(80))], 'research');
+  assert.ok(long.length <= 220 && /word…$/.test(long), long);
+  const longFirst = chosenAt([choice('How often?', 'word '.repeat(80)), choice('For whom?', 'All')], 'research');
+  assert.ok(longFirst.length <= 220 && /word… And 1 more choice\.$/.test(longFirst), longFirst);
+});

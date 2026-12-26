@@ -131,6 +131,19 @@ test('inline code wraps where it would overflow and stays whole where it fits, a
   assert.ok(css.indexOf('.fam .row[hidden]') > css.indexOf('.fam .row { display:flex'), 'the hidden rule comes after the row\'s display');
 });
 
+test('code in a drawing or a scrolling table lets the box\'s shadow through on screen, and is printed on its own colour as before', () => {
+  const css = asset('family.css');
+  const print = css.indexOf('@media print', css.indexOf('/* Printed:'));
+  assert.ok(print > 0);
+  const [screen, printed] = [css.slice(0, print), css.slice(print)];
+  const solid = selector => declarationsOf(screen, selector).filter(rule => /background/.test(rule)).at(-1) ?? '';
+  assert.match(solid('.fam pre.diagram code'), /background:\s*none/, 'a drawing\'s text has no background of its own');
+  for (const selector of ['.fam .scrollbox code', '.fam.dark .scrollbox code']) {
+    assert.match(solid(selector), /background:\s*rgba\([^)]*,\s*\.\d+\)/, `${selector}: a see-through tint`);
+  }
+  assert.match(printed, /\.fam pre\.diagram code, \.fam \.scrollbox code, \.fam\.dark \.scrollbox code \{ background:var\(--surface-2\); \}/);
+});
+
 test('a click outside the open "Pages" menu closes it and leaves the focus where it was, a click on the control or in the menu does not, and Escape keeps working afterwards', () => {
   const { document, window, bar } = opened();
   deliver(document, window, DATA);

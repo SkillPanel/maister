@@ -1040,7 +1040,7 @@ test('direction-approval: the mark is the continue, its text the direction and i
 
   write(run, { nodes: { convergence: { status: 'running' } } });
   const lines = verb(['node-brief', `--state=${run.state}`, '--node=convergence']).stdout.split('\n');
-  assert.ok(lines.some(line => /^mark: Calm list \(calm\) — v001, marked by /.test(line)), lines.join('\n'));
+  assert.ok(lines.some(line => /^mark: Calm list \(calm\) — v001$/.test(line)), lines.join('\n'));
   assert.ok(lines.includes('pin: calm-list — Keep the share badge'), lines.join('\n'));
   const card = verb(['area-brief', `--state=${run.state}`, '--node=convergence', '--area=storage', '--json', '--picker=rich']);
   assert.equal(card.code, 0, card.stderr);

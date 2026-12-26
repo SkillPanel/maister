@@ -407,7 +407,7 @@ passes by itself or the run that started this one already approved the problem.
 - **Brief** — it names the brief you approve. Approve the brief, change the screens and the brief,
   change the brief only, or stop. Approving it does not adopt a design rule nobody asked you about:
   each proposed rule is asked as a card of its own, and the brief records the answer.
-  The brief names the chosen direction and who chose it, the clickable page as the interaction
+  The brief names the chosen direction and its version, never who chose it, the clickable page as the interaction
   reference when there is one, and the remarks as evidence.
 
 With nothing drawn, the directions are written out as text, and the direction checkpoint still
@@ -423,7 +423,8 @@ stakeholders: what is being built, what was decided and why, on one page linked 
 The directions and the final screens are versions under `analysis/mockups/versions/`, and every
 version stays there, with its pictures in `captures/` when a browser tool took them;
 `analysis/mockups/index.html` is the shell to browse them in. The chosen direction is recorded with
-its version and who chose it, and the dashboard and the decisions document name it. A clickable
+its version and who chose it. The dashboard names both; the decisions document names the direction, and
+never the person. A clickable
 version sits beside the direction it makes clickable, and its page stays with that version. The
 final screens are the chosen direction's screens with the changes you decided; the other directions
 are dropped from them. Pass the task directory to development:

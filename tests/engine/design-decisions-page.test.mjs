@@ -100,12 +100,12 @@ test('the ledger reads one row per area: the choice, as recommended or not, who 
   const ledger = /<div class="lrows dd-ledger">[^]*?<\/div><h2|<div class="lrows dd-ledger">[^]*?(?=<h2 class="t-sect" id="the-chosen)/.exec(page)[0];
   assert.ok(ledger.includes('<a class="lrow" href="#dd-area-storage"><span class="id">1</span><div class="words dd-pair"><b>Storage</b><span>Same database</span></div><span class="go">›</span><div class="labels"><span class="pill ok">as recommended</span><span>You, in the terminal</span><span>sketch storage-same-db</span></div></a>'));
   assert.ok(ledger.includes('<b>Access model</b><span>not chosen yet</span>'));
-  assert.ok(ledger.includes('<span class="pill warn">not as recommended</span><span>Ola, in the terminal</span><span>sketch sharing-screen-dialog</span>'));
+  assert.ok(ledger.includes('<span class="pill warn">not as recommended</span><span>You, in the terminal</span><span>sketch sharing-screen-dialog</span>'));
   const none = body(draw({ resources: [] }));
   assert.ok(none.includes('<span>no sketch</span>'));
 });
 
-test('who chose reads in the dashboard\'s words: You, a named person, a relayed answer, in the terminal, Analysis, Audit, Default, Project config', () => {
+test('who chose reads as You for any person, a relayed answer too, and by its source otherwise: in the terminal, Analysis, Audit, Default, Project config', () => {
   const words = (fields) => {
     const html = body(draw({ decisions: [operator('storage', { answer: 'Same database', chosen: ['same-db'], ...fields })] }));
     return /<a class="lrow" href="#dd-area-storage">[^]*?<\/a>/.exec(html)[0];
@@ -113,9 +113,9 @@ test('who chose reads in the dashboard\'s words: You, a named person, a relayed 
   assert.ok(words({}).includes('<span>You, in the terminal</span>'));
   assert.ok(words({ via: undefined }).includes('<span>You, in the terminal</span>'));
   assert.ok(words({ via: 'cockpit' }).includes('<span>You</span>'));
-  assert.ok(words({ via: 'cockpit', answered_by: 'Ola' }).includes('<span>Ola</span>'));
-  assert.ok(words({ answered_by: 'Ola' }).includes('<span>Ola, in the terminal</span>'));
-  assert.ok(words({ via: 'cockpit', answered_by: 'Ola', on_behalf_of: 'Lee' }).includes('<span>Lee (via Ola)</span>'));
+  assert.ok(words({ via: 'cockpit', answered_by: 'Ola' }).includes('<span>You</span>'));
+  assert.ok(words({ answered_by: 'Ola' }).includes('<span>You, in the terminal</span>'));
+  assert.ok(words({ via: 'cockpit', answered_by: 'Ola', on_behalf_of: 'Lee' }).includes('<span>You</span>'));
   assert.ok(words({ answered_by: 'operator' }).includes('<span>You, in the terminal</span>'));
   assert.ok(words({ by: 'run' }).includes('<span>Analysis</span>'));
   assert.ok(words({ by: 'audit' }).includes('<span>Audit</span>'));
@@ -196,7 +196,7 @@ test('case: an area answered in more than one round shows each round in order, t
   const page = body(draw());
   const record = /<h3 class="t-row dd-h3" id="dd-area-sharing-screen">[^]*?<div class="over">Why/.exec(page)[0];
   inOrder(record, ['<div class="over">Answers</div>', '<b>Round 1</b> · A check asked for <span class="pill">replaced by round 2</span>', '<b>Round 2</b> · Share dialog <span class="pill ok">in effect</span>']);
-  assert.ok(record.includes('chosen by Ola, in the terminal, in the second round'));
+  assert.ok(record.includes('chosen by You, in the terminal, in the second round'));
   assert.equal((page.match(/in effect/g) ?? []).length, 1);
   const single = body(draw({ decisions: [DECISIONS[0]] }));
   assert.doesNotMatch(single, /Round 1/);
@@ -333,24 +333,24 @@ test('the chosen direction is drawn from the mark: title, version, who marked, p
   assert.equal(page.split('id="dd-direction"').length, 2, 'one section');
   inOrder(page, ['id="dd-decisions"', 'id="dd-direction"', 'id="dd-areas"']);
   const section = page.slice(page.indexOf('id="dd-direction"'), page.indexOf('id="dd-areas"'));
-  inOrder(section, ['Calm list', 'version v002', 'chosen by Ola', 'Pins', 'calm-list', 'Keep the share badge', 'top right', 'Remarks', 'Guests are rare', 'Fold the history']);
+  inOrder(section, ['Calm list', 'version v002', 'chosen by You, in the terminal', 'Pins', 'calm-list', 'Keep the share badge', 'top right', 'Remarks', 'Guests are rare', 'Fold the history']);
   assert.ok(!section.includes('Shown as written'));
   assertPlainPage(html);
 });
 
-test('the chosen direction names who chose without an @ before the name, relayed or not', () => {
+test('the page says a person chose and never names them, whoever gave or relayed the answer', () => {
   const at = body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: { ...MARK, provenance: { ...MARK.provenance, answered_by: '@Ola' } } }));
-  assert.ok(at.includes('chosen by Ola, in the terminal'));
-  assert.ok(!at.includes('@Ola'));
+  assert.ok(at.includes('chosen by You, in the terminal'), 'a person chose, not the run');
+  assert.doesNotMatch(at, /\bOla\b/);
   const relayed = body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: { ...MARK, provenance: { ...MARK.provenance, answered_by: '@Ola', on_behalf_of: '@Lee', via: 'cockpit' } } }));
-  assert.ok(relayed.includes('chosen by Lee (via Ola)'));
-  assert.ok(!relayed.includes('@'+'Lee') && !relayed.includes('@'+'Ola'));
+  assert.ok(relayed.includes('chosen by You</span>'));
+  assert.doesNotMatch(relayed, /\b(?:Lee|Ola)\b/);
 });
 
 test('the chosen direction links its clickable page and is counted with the answers as recommended or not', () => {
   const page = body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: { ...MARK, as_recommended: false, clickable: { version: 'v003', page: 'mockups/versions/v003/prototype.html' } } }));
   const section = page.slice(page.indexOf('id="dd-direction"'), page.indexOf('id="dd-areas"'));
-  inOrder(section, ['not as recommended', 'chosen by Ola', 'Clickable page', 'mockups/versions/v003/prototype.html', 'Open the clickable page', 'Pins']);
+  inOrder(section, ['not as recommended', 'chosen by You', 'Clickable page', 'mockups/versions/v003/prototype.html', 'Open the clickable page', 'Pins']);
   const not = text => Number(/answers as recommended · (\d+) not/.exec(text)[1]);
   assert.equal(not(page), not(body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: MARK }))) + 1, 'one more choice that was not the recommended one');
   assert.ok(!body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: MARK })).includes('Clickable page'), 'no row with no page');

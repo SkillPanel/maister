@@ -64,11 +64,18 @@ test('the specification page shows its views in order: goal, summary card and ti
   assert.doesNotMatch(html, /priority/i, 'no priority anywhere');
 });
 
+test('a story is shown by its name on its card, in the scope band and in links, never by its key; its anchor stays', () => {
+  const html = body(draw('spec.md'));
+  assert.ok(html.includes('<b class="sp-link">Choose option</b>'));
+  assert.ok(html.includes('<h3 class="t-row" id="user-story-choose-option-confirmed">Choose option</h3>'));
+  assert.doesNotMatch(html.replace(/<[^>]*>/g, ' '), /user-story-/);
+});
+
 test('a requirement row names the stories it serves and the sections that settle it, and a Requirement section opens in place', () => {
   const html = body(draw('spec.md'));
-  assert.ok(html.includes('serves <a href="#user-story-choose-option-confirmed">choose-option</a> <span class="fs-settle">settled in <a href="#manifest-keys">Manifest keys ›</a></span>'));
+  assert.ok(html.includes('serves <a href="#user-story-choose-option-confirmed">Choose option</a> <span class="fs-settle">settled in <a href="#manifest-keys">Manifest keys ›</a></span>'));
   assert.ok(html.includes('serves <span class="pill">every story</span>'), 'all reads "every story"');
-  assert.ok(html.includes('serves <a href="#user-story-choose-option-confirmed">choose-option</a> <a href="#user-story-start-viewer-drafted-not-confirmed">start-viewer</a>'), 'story ids with and without their prefix both link');
+  assert.ok(html.includes('serves <a href="#user-story-choose-option-confirmed">Choose option</a> <a href="#user-story-start-viewer-drafted-not-confirmed">Start viewer</a>'), 'story ids with and without their prefix both link');
   assert.ok(html.includes('settled in <a href="#the-shell-page">The shell page ›</a> <a href="#manifest-keys">Manifest keys ›</a>'));
   assert.match(html, /<details class="fs-under"[^>]*><summary class="over"><span class="caret">▸<\/span> Requirement <code>2<\/code>, in full<\/summary>\n<p class="t-read doc-col">The interface file lists each addition/);
   assert.equal((html.match(/Requirement <code>/g) ?? []).length, 1, 'only the requirement with a section opens');
@@ -153,7 +160,7 @@ test('case: requirements not in the fixed form are the section as written under 
 test('case: a feature specification shows "Screens and steps" in the requirements\' place, one row per numbered section with the stories its Serves line names', () => {
   const html = body(draw('feature-spec.md', 'feature-spec.md'));
   inOrder(html, ['<h2 class="t-sect" id="sp-scope">Scope</h2>', '<h2 class="t-sect" id="sp-screens">Screens and steps <span class="doc-n">2</span></h2>', '<h2 class="t-sect" id="user-stories">Stories', '<h2 class="t-sect" id="1-the-list">1. The list</h2>', '<h2 class="t-sect" id="2-the-compare-view">2. The compare view</h2>']);
-  assert.ok(html.includes('<span class="id">1</span><span class="words"><a href="#1-the-list">The list</a></span><span class="go">›</span><div class="labels">serves <a href="#user-story-pick-confirmed">pick</a> <a href="#user-story-compare-drafted-not-confirmed">compare</a></div>'));
+  assert.ok(html.includes('<span class="id">1</span><span class="words"><a href="#1-the-list">The list</a></span><span class="go">›</span><div class="labels">serves <a href="#user-story-pick-confirmed">Pick</a> <a href="#user-story-compare-drafted-not-confirmed">Compare</a></div>'));
   assert.ok(html.includes('serves <span class="pill">every story</span>'));
   assert.ok(html.includes('<a href="#sp-screens"><b>2</b>screens and steps</a>'));
   assert.doesNotMatch(html, /Served by requirements/);

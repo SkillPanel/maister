@@ -27,6 +27,9 @@ const STORIES = [
   'user-story-filter-by-tag: a reader picks a tag in the list, and only notes carrying it stay listed',
   'user-story-remove-tag: a note owner removes a tag from the note header, and the note leaves that filter',
 ];
+/** A story as the checkpoint lists it: by its name, never by its key. */
+const NAMES = { 'user-story-tag-note': 'Tag note', 'user-story-filter-by-tag': 'Filter by tag', 'user-story-remove-tag': 'Remove tag' };
+const shown = story => story.replace(/^[^:]+/, key => NAMES[key]);
 
 /** A file's text in LF: a Windows checkout gives markdown CRLF. */
 const textOf = file => fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
@@ -142,7 +145,7 @@ test('stories that are all facts: nothing is asked, the spec marks them drafted,
   for (const name of ['full', 'rich', 'plain']) {
     const lines = surfaces[name].split('\n');
     assert.ok(lines.some(line => /^(\*\*)?Stories to confirm(\*\*|:)?/.test(line)), `${name}: the heading\n${surfaces[name]}`);
-    for (const story of STORIES) assert.ok(lines.includes(`- ${story}`), `${name}: ${story}\n${surfaces[name]}`);
+    for (const story of STORIES.map(shown)) assert.ok(lines.includes(`- ${story}`), `${name}: ${story}\n${surfaces[name]}`);
   }
   assert.match(surfaces.oneline, /Stories to confirm: /);
 
@@ -189,7 +192,7 @@ test('a story with a real fork is still asked, alone, and only the unconfirmed s
 
   const checkpoint = JSON.parse(brief(run, '--checkpoint'));
   const listed = checkpoint.closed.flatMap(each => each.stories ?? []);
-  assert.deepEqual(listed, unconfirmed, 'the confirmed story is not listed to confirm');
+  assert.deepEqual(listed, unconfirmed.map(shown), 'the confirmed story is not listed to confirm');
 });
 
 test('a run that asks no story and no assumption passes every completeness check, through run-complete', t => {

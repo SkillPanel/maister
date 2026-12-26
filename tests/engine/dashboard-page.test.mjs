@@ -370,18 +370,20 @@ test('the verification card says how each requirement came out: not met first wi
       { id: 'R7', text: 'The list keeps its filter', result: 'open', step: data.phases[4].id },
       { id: 'R8', text: 'Export twice', result: 'open', finding: 4 },
       { id: 'done-when-1', text: 'The button downloads a file', result: 'met' },
+      { id: 'user-story-quiet-night', text: 'A reader gets no text at night', group: 'User Stories', result: 'met' },
     ],
   };
   const card = page().verificationCard(data);
-  assert.ok(card.includes('<div class="over">Requirements</div><div class="db-line t-meta">3 not met · 1 not confirmed · 2 met</div>'), card);
+  assert.ok(card.includes('<div class="over">Requirements</div><div class="db-line t-meta">3 not met · 1 not confirmed · 3 met</div>'), card);
   const lines = [
     '<span class="pill crit">not met</span> Export as &lt;CSV&gt;<div class="t-meta">R3 · Exporting · issue 1: The export drops the &lt;last&gt; row</div>',
     '<span class="pill crit">not met</span> The list keeps its filter<div class="t-meta">R7 · found by Browser checks</div>',
     '<span class="pill crit">not met</span> Export twice<div class="t-meta">R8 · issue 4</div>',
     '<span class="pill warn">not confirmed</span> An export is written to the audit log<div class="t-meta">R9 · Exporting · no reason recorded</div>',
-    '<span class="doc-w">2 met</span>',
+    '<span class="doc-w">3 met</span>',
     'List the reports<div class="t-meta">R1 · Browsing</div>',
     'The button downloads a file<div class="t-meta">Done when</div>',
+    'A reader gets no text at night<div class="t-meta">Quiet night · User Stories</div>',
     '<div class="over">Issues</div>',
   ].map(line => {
     const at = card.indexOf(line);

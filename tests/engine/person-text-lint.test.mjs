@@ -122,7 +122,7 @@ test('person-text-lint: an @ that joins two parts, a link or a CSS rule is no me
 });
 
 test('person-text-lint: the guide and the explainer writer must keep the naming rule', t => {
-  const rule = 'Name who chose without an `@` before the name.\n';
+  const rule = 'Refer to who chose never by name or account.\n';
   const clean = lint(`--root=${plant(t, {
     'plugins/maister/skills/workflow-engine/workflows/product-design.md': rule,
     'plugins/maister/agents/explainer-writer.md': rule,
@@ -135,8 +135,8 @@ test('person-text-lint: the guide and the explainer writer must keep the naming 
   })}`);
   assert.equal(dropped.code, 1, dropped.stdout + dropped.stderr);
   assert.deepEqual(failLines(dropped), [
-    'FAIL: plugins/maister/agents/explainer-writer.md: does not carry "without an `@` before the name": it says how to name who chose, and must keep the rule',
-    'FAIL: dist/copilot/skills/workflow-engine/workflows/product-design.md: does not carry "without an `@` before the name": it says how to name who chose, and must keep the rule',
+    'FAIL: plugins/maister/agents/explainer-writer.md: does not carry "never by name or account": it says how to write that a person chose, and must keep the rule',
+    'FAIL: dist/copilot/skills/workflow-engine/workflows/product-design.md: does not carry "never by name or account": it says how to write that a person chose, and must keep the rule',
   ]);
 });
 
