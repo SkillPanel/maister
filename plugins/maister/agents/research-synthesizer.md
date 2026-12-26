@@ -327,7 +327,7 @@ Left out: [what is not covered; leave the line out when nothing is]
 
 ```yaml
 status: "success" | "failed"
-headline: "[...]"   # one sentence, at most 220 characters: the answer the research reached; the node summary's headline
+headline: "[...]"   # one sentence, at most 220 characters: the answer the research reached, and where the report leaves a choice open what was found, never a proposal; the node summary's headline
 report_path: "outputs/research-report.md"
 synthesis_path: "analysis/synthesis.md"
 confidence: "high" | "medium" | "low"

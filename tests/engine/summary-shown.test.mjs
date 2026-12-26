@@ -6,7 +6,7 @@ import path from 'node:path';
 import { scratchTree } from '../helpers.mjs';
 
 import { storyTitle } from '../../plugins/maister/skills/workflow-engine/scripts/lib/page-shape.mjs';
-import { requirementCounts, storyShown, summaryShown } from '../../plugins/maister/skills/workflow-engine/scripts/lib/summary-shown.mjs';
+import { chosenAt, requirementCounts, storyShown, summaryShown } from '../../plugins/maister/skills/workflow-engine/scripts/lib/summary-shown.mjs';
 
 // A step's recorded summary in the words a person reads: a story by its name.
 
@@ -91,4 +91,48 @@ test('the count is read from the specification a step\'s summary names, with eit
   } };
   assert.ok(fs.existsSync(path.join(root, 'run', 'implementation', 'spec.md')));
   assert.deepEqual(requirementCounts(doc, path.join(root, 'run')), { specification: 9, windows: 9 });
+});
+
+const choice = (question, answer, more = {}) => ({ node: 'research', question, state: answer === undefined ? 'unanswered' : 'answered', answer, ...more });
+const PROPOSED = {
+  headline: 'Proposed: text about each late book at most three times. This is judgement.',
+  summary: 'Proposal: at most three texts, e.g. seven days apart, then stop. Confidence is low. The project sets no limit.',
+};
+
+test('while nobody has answered, or a choice was gone past, a proposal stands as recorded', () => {
+  assert.equal(chosenAt([choice('How often?')], 'research'), null);
+  assert.equal(chosenAt([choice('How often?', undefined, { state: 'left-open' })], 'research'), null);
+  assert.equal(chosenAt([choice('How often?', 'Once', { node: 'design' })], 'research'), null, 'another step\'s choice');
+  assert.deepEqual(summaryShown(PROPOSED, { chosen: null }), PROPOSED);
+});
+
+test('once a choice is answered the headline says what was chosen and the proposal leaves the summary', () => {
+  const chosen = chosenAt([choice('How often', '3 texts, 7 days apart'), choice('For each book?', 'Yes.'), choice('And then?')], 'research');
+  assert.equal(chosen, 'You chose: How often? 3 texts, 7 days apart. For each book? Yes.');
+  const shown = summaryShown(PROPOSED, { chosen });
+  assert.deepEqual(shown, { headline: chosen, summary: 'Confidence is low. The project sets no limit.' });
+  for (const headline of ['The recommendation is one text.', 'Suggested: one text.', 'recommended: one text']) {
+    assert.equal(summaryShown({ headline, summary: 'One.' }, { chosen }).headline, chosen);
+  }
+  const found = { headline: 'No latest hour is set: every proposal was refused.', summary: 'Two proposals differ.\nNeither is built.' };
+  assert.deepEqual(summaryShown(found, { chosen }), found, 'a finding stands');
+});
+
+test('a summary that is only a proposal, with a headline or without, reads as what was chosen and never as nothing', () => {
+  const chosen = 'You chose: How often? Once.';
+  for (const entry of [{ headline: 'Proposed: twice.', summary: 'Proposed: twice.' }, { headline: null, summary: 'Proposed: twice.' }]) {
+    assert.deepEqual(summaryShown(entry, { chosen }), { headline: chosen, summary: chosen });
+  }
+  assert.equal(summaryShown({ headline: null, summary: 'Proposed: twice. No source was read.' }, { chosen }).headline, chosen);
+});
+
+test('many choices show as many whole pairs as a headline holds, then a count, and one long pair is cut at a word', () => {
+  const many = Array.from({ length: 6 }, (_, at) => choice(`What happens at step ${at + 1} of the reminder?`, `The way called number ${at + 1}`));
+  const said = chosenAt(many, 'research');
+  assert.ok(said.length <= 220, `${said.length}`);
+  assert.match(said, /^You chose: What happens at step 1 of the reminder\? The way called number 1\. .* And [2-5] more choices\.$/);
+  const long = chosenAt([choice('How often?', 'word '.repeat(80))], 'research');
+  assert.ok(long.length <= 220 && /word…$/.test(long), long);
+  const longFirst = chosenAt([choice('How often?', 'word '.repeat(80)), choice('For whom?', 'All')], 'research');
+  assert.ok(longFirst.length <= 220 && /word… And 1 more choice\.$/.test(longFirst), longFirst);
 });

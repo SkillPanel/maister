@@ -52,7 +52,7 @@ import { HELD_APPROVAL, approvalKey, approvalsOf, frozenIds } from './question-t
 import { GROUP_HEADING, duplicateGroups, groupAlternation, groupIdsIn, groupKey, groupValue, sectionBoundaries } from './group-id.mjs';
 import { planGroupsOf, plannedWaves } from './planned-waves.mjs';
 import { roleOf } from './step-role.mjs';
-import { summaryShown } from './summary-shown.mjs';
+import { chosenAt, summaryShown } from './summary-shown.mjs';
 
 // ---------------------------------------------------------------------------
 // the frozen vocabularies
@@ -347,11 +347,12 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
   const nodeSummaries = isPlainObject(state.node_summaries) ? state.node_summaries : {};
   const named = namesPeople(state);
   const approvers = approversOf(state, named);
-  const choices = new Map(runChoices(state).map(each => [each.choice, each]));
+  const raised = runChoices(state);
+  const choices = new Map(raised.map(each => [each.choice, each]));
 
   return frozenIds(nodes).map(id => {
     const node = isPlainObject(nodes[id]) ? nodes[id] : {};
-    const summary = summaryShown(pick(summaries, id), { requirements: requirements[id] });
+    const summary = summaryShown(pick(summaries, id), { requirements: requirements[id], chosen: chosenAt(raised, id) });
     const status = Object.hasOwn(STATUS_MIRROR, node.status) ? STATUS_MIRROR[node.status] : STATUS_FALLBACK;
     const text = typeof summary.summary === 'string' && summary.summary !== '' ? summary.summary : null;
 

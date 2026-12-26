@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
-import { ENGINE, ENGINE_DIR, FIXTURES, agyEngine, codexEngine, delegating, freeze, landedRequest, opencodeEngine, readState, run as runScript, scratch, sibling, suspendingEngine, variantRoot } from '../helpers.mjs';
+import { ENGINE, ENGINE_DIR, FIXTURES, agyEngine, codexEngine, delegating, freeze, landedRequest, opencodeEngine, readDashboard, readState, run as runScript, scratch, sibling, suspendingEngine, variantRoot } from '../helpers.mjs';
 import { refreshIndex } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-index.mjs';
 import { choicesAt, picksAt, runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 
@@ -493,4 +493,27 @@ test('at every checkpoint of every built-in, under a driver and on the five host
   }
   const gates = Object.keys(INPUTS).flatMap(name => fs.readFileSync(path.join(WORKFLOWS, `${name}.yml`), 'utf8').match(/^ {2}[\w-]+:\n {4}type: gate$/gm).map(line => `${name} ${line.trim().split(':')[0]}`));
   assert.deepEqual(asking.sort(), gates.filter(gate => !gate.endsWith('planning-approval-publish')).sort());
+});
+
+test('a research report that proposed a way: the checkpoint and the dashboard propose until the choice is answered, then say what was chosen, and the record stays', t => {
+  const run = scratch(t, { type: 'research' });
+  const graph = freeze(run, { definition: path.join(WORKFLOWS, 'research.yml'), inputs: { question: 'May a lent book join the queue?' } });
+  put(run, 'outputs/research-report.md', documentOf([FORM, SECOND_FORM]));
+  const headline = 'Proposed: a lent book joins the queue. This is judgement.';
+  const summary = 'Proposal: yes, and it waits. Confidence is low. The project sets no rule today.';
+  const values = { 'research-foundation': { confidence_level: 'low', conclusions: 'No rule' } };
+  upTo(run, 'foundation-approval', { graph, values, summaries: { 'research-foundation': { headline, summary, artifacts: ['outputs/research-report.md'] } } });
+  const phase = () => readDashboard(run).phases.find(each => each.id === 'research-foundation');
+  assert.equal(phase().headline, headline);
+
+  const gate = 'foundation-approval';
+  const first = asked(run, gate);
+  lands(run, first.patchFor('No'));
+  const chosen = `You chose: ${QUESTION} No.`;
+  const { headline: done, closed } = JSON.parse(call(['gate-brief', `--state=${run.state}`, `--node=${gate}`, '--checkpoint']));
+  assert.equal(done, chosen);
+  assert.equal(closed.find(each => each.node === 'research-foundation').summary, 'Confidence is low. The project sets no rule today.');
+  assert.equal(phase().headline, chosen);
+  assert.equal(phase().summary, 'Confidence is low. The project sets no rule today.');
+  assert.equal(readState(run).node_summaries['research-foundation'].headline, headline);
 });
