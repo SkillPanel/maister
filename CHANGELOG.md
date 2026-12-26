@@ -113,9 +113,11 @@ in flight.
 - **The line above several questions reads right for every step.** On a host that asks through a form,
   it could say "Answer all 4 to continue decide the rules for the shop." It now says "This step goes
   on once all 4 questions are answered." A driver gets the same line.
-- **A finished research says what it does in either place.** The ways to finish at a research checkpoint
-  said "the run closes with it", which was untrue when the research ran inside another workflow. They now
-  say "the research ends with it".
+- **Finishing a research no longer promises an end while a choice is open.** The option said "the research ends
+  with it", or in an older version "the run closes with it", and right after it that a later step asks you about the
+  choice you left open. It now says what you accept: "Accepts the report as the result of the research." The ways to finish after the
+  brainstorming and the design read the same way, and approving a product brief no longer adds "the run then closes".
+  Where the run goes next stands in the option's name and the line that opens with "Next", as before.
 - **An open point at a checkpoint starts with a capital.** It read as written, often in lower case. A
   name in code, a path or code at its start keeps its own spelling.
 - **A product design's stories have names.** The problem statement and the checkpoint's list opened each

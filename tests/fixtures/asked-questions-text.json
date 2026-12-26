@@ -5965,11 +5965,11 @@
           "node": "brief-approval",
           "options": [
             {
-              "consequence": "Approves the brief and its screens as what to build; the run then closes.",
+              "consequence": "Approves the brief and its screens as what to build.",
               "effect": "continue",
               "id": "approve-brief",
               "label": "Approve the brief",
-              "outcome": "Approves the brief and its screens as what to build; the run then closes.",
+              "outcome": "Approves the brief and its screens as what to build.",
               "recommended": true
             },
             {
@@ -6079,7 +6079,7 @@
         },
         "options": [
           {
-            "description": "Approves the brief and its screens as what to build; the run then closes.",
+            "description": "Approves the brief and its screens as what to build.",
             "effect": "continue",
             "id": "approve-brief",
             "label": "Approve the brief",
@@ -6574,11 +6574,11 @@
           "node": "brief-approval",
           "options": [
             {
-              "consequence": "Approves the brief and its screens as what to build; the run then closes.",
+              "consequence": "Approves the brief and its screens as what to build.",
               "effect": "continue",
               "id": "approve-brief",
               "label": "Approve the brief",
-              "outcome": "Approves the brief and its screens as what to build; the run then closes.",
+              "outcome": "Approves the brief and its screens as what to build.",
               "recommended": true
             },
             {
@@ -6688,7 +6688,7 @@
         },
         "options": [
           {
-            "description": "Approves the brief and its screens as what to build; the run then closes.",
+            "description": "Approves the brief and its screens as what to build.",
             "effect": "continue",
             "id": "approve-brief",
             "label": "Approve the brief",
@@ -7122,7 +7122,7 @@
         "header": "Brief",
         "options": [
           {
-            "description": "Approves the brief and its screens as what to build; the run then closes.",
+            "description": "Approves the brief and its screens as what to build.",
             "id": "approve-brief",
             "label": "Approve the brief (Recommended)"
           },
@@ -7263,7 +7263,7 @@
               }
             },
             {
-              "consequence": "Accepts the chosen approaches as the result; the research ends with them.",
+              "consequence": "Accepts the chosen approaches as the result of the research.",
               "effect": "continue",
               "id": "finish-without-design",
               "label": "Continue to final summary",
@@ -7279,7 +7279,7 @@
                 ],
                 "title": "Final summary"
               },
-              "outcome": "Accepts the chosen approaches as the result; the research ends with them.",
+              "outcome": "Accepts the chosen approaches as the result of the research.",
               "recommended": false,
               "sets": {
                 "design_enabled": false
@@ -7349,7 +7349,7 @@
             "recommended": true
           },
           {
-            "description": "Accepts the chosen approaches as the result; the research ends with them.",
+            "description": "Accepts the chosen approaches as the result of the research.",
             "effect": "continue",
             "id": "finish-without-design",
             "label": "Continue to final summary"
@@ -7406,11 +7406,11 @@
           "node": "design-approval",
           "options": [
             {
-              "consequence": "Accepts the design; the research ends.",
+              "consequence": "Accepts the design as the result of the research.",
               "effect": "continue",
               "id": "continue-to-completion",
               "label": "Continue to final summary",
-              "outcome": "Accepts the design; the research ends.",
+              "outcome": "Accepts the design as the result of the research.",
               "recommended": true
             },
             {
@@ -7470,7 +7470,7 @@
         },
         "options": [
           {
-            "description": "Accepts the design; the research ends.",
+            "description": "Accepts the design as the result of the research.",
             "effect": "continue",
             "id": "continue-to-completion",
             "label": "Continue to final summary",
@@ -7528,11 +7528,11 @@
           "node": "findings-approval",
           "options": [
             {
-              "consequence": "Accepts the report as the result; the research ends with it.",
+              "consequence": "Accepts the report as the result of the research.",
               "effect": "continue",
               "id": "continue-to-completion",
               "label": "Continue to solution brainstorming",
-              "outcome": "Accepts the report as the result; the research ends with it.",
+              "outcome": "Accepts the report as the result of the research.",
               "recommended": true
             },
             {
@@ -7592,7 +7592,7 @@
         },
         "options": [
           {
-            "description": "Accepts the report as the result; the research ends with it.",
+            "description": "Accepts the report as the result of the research.",
             "effect": "continue",
             "id": "continue-to-completion",
             "label": "Continue to solution brainstorming",
@@ -7697,7 +7697,7 @@
               }
             },
             {
-              "consequence": "Accepts the report as the result; the research ends with it.",
+              "consequence": "Accepts the report as the result of the research.",
               "effect": "continue",
               "id": "finish-with-research",
               "label": "Continue to final summary",
@@ -7723,7 +7723,7 @@
                 ],
                 "title": "Final summary"
               },
-              "outcome": "Accepts the report as the result; the research ends with it.",
+              "outcome": "Accepts the report as the result of the research.",
               "recommended": false,
               "sets": {
                 "brainstorming_enabled": false,
@@ -7800,7 +7800,7 @@
             "label": "Continue to the design, skip brainstorming"
           },
           {
-            "description": "Accepts the report as the result; the research ends with it.",
+            "description": "Accepts the report as the result of the research.",
             "effect": "continue",
             "id": "finish-with-research",
             "label": "Continue to final summary"
@@ -7889,7 +7889,7 @@
               }
             },
             {
-              "consequence": "Accepts the chosen approaches as the result; the research ends with them.",
+              "consequence": "Accepts the chosen approaches as the result of the research.",
               "effect": "continue",
               "id": "finish-without-design",
               "label": "Continue to final summary",
@@ -7905,7 +7905,7 @@
                 ],
                 "title": "Final summary"
               },
-              "outcome": "Accepts the chosen approaches as the result; the research ends with them.",
+              "outcome": "Accepts the chosen approaches as the result of the research.",
               "recommended": false,
               "sets": {
                 "design_enabled": false
@@ -7975,7 +7975,7 @@
             "recommended": true
           },
           {
-            "description": "Accepts the chosen approaches as the result; the research ends with them.",
+            "description": "Accepts the chosen approaches as the result of the research.",
             "effect": "continue",
             "id": "finish-without-design",
             "label": "Continue to final summary"
@@ -8032,11 +8032,11 @@
           "node": "design-approval",
           "options": [
             {
-              "consequence": "Accepts the design; the research ends.",
+              "consequence": "Accepts the design as the result of the research.",
               "effect": "continue",
               "id": "continue-to-completion",
               "label": "Continue to final summary",
-              "outcome": "Accepts the design; the research ends.",
+              "outcome": "Accepts the design as the result of the research.",
               "recommended": true
             },
             {
@@ -8096,7 +8096,7 @@
         },
         "options": [
           {
-            "description": "Accepts the design; the research ends.",
+            "description": "Accepts the design as the result of the research.",
             "effect": "continue",
             "id": "continue-to-completion",
             "label": "Continue to final summary",
@@ -8154,11 +8154,11 @@
           "node": "findings-approval",
           "options": [
             {
-              "consequence": "Accepts the report as the result; the research ends with it.",
+              "consequence": "Accepts the report as the result of the research.",
               "effect": "continue",
               "id": "continue-to-completion",
               "label": "Continue to solution brainstorming",
-              "outcome": "Accepts the report as the result; the research ends with it.",
+              "outcome": "Accepts the report as the result of the research.",
               "recommended": true
             },
             {
@@ -8218,7 +8218,7 @@
         },
         "options": [
           {
-            "description": "Accepts the report as the result; the research ends with it.",
+            "description": "Accepts the report as the result of the research.",
             "effect": "continue",
             "id": "continue-to-completion",
             "label": "Continue to solution brainstorming",
@@ -8323,7 +8323,7 @@
               }
             },
             {
-              "consequence": "Accepts the report as the result; the research ends with it.",
+              "consequence": "Accepts the report as the result of the research.",
               "effect": "continue",
               "id": "finish-with-research",
               "label": "Continue to final summary",
@@ -8349,7 +8349,7 @@
                 ],
                 "title": "Final summary"
               },
-              "outcome": "Accepts the report as the result; the research ends with it.",
+              "outcome": "Accepts the report as the result of the research.",
               "recommended": false,
               "sets": {
                 "brainstorming_enabled": false,
@@ -8426,7 +8426,7 @@
             "label": "Continue to the design, skip brainstorming"
           },
           {
-            "description": "Accepts the report as the result; the research ends with it.",
+            "description": "Accepts the report as the result of the research.",
             "effect": "continue",
             "id": "finish-with-research",
             "label": "Continue to final summary"
@@ -8466,7 +8466,7 @@
             "label": "Continue to the design (Recommended)"
           },
           {
-            "description": "Accepts the chosen approaches as the result; the research ends with them.",
+            "description": "Accepts the chosen approaches as the result of the research.",
             "id": "finish-without-design",
             "label": "Continue to final summary"
           },
@@ -8487,7 +8487,7 @@
         "header": "Design",
         "options": [
           {
-            "description": "Accepts the design; the research ends.",
+            "description": "Accepts the design as the result of the research.",
             "id": "continue-to-completion",
             "label": "Continue to final summary (Recommended)"
           },
@@ -8513,7 +8513,7 @@
         "header": "Research",
         "options": [
           {
-            "description": "Accepts the report as the result; the research ends with it.",
+            "description": "Accepts the report as the result of the research.",
             "id": "continue-to-completion",
             "label": "Continue to solution brainstorming (Recommended)"
           },
@@ -8549,7 +8549,7 @@
             "label": "Continue to the design, skip brainstorming"
           },
           {
-            "description": "Accepts the report as the result; the research ends with it.",
+            "description": "Accepts the report as the result of the research.",
             "id": "finish-with-research",
             "label": "Continue to final summary"
           },

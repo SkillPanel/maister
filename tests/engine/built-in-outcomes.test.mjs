@@ -43,6 +43,18 @@ function after(nodes, id) {
 
 const effectOf = effect => effect?.effect ?? effect;
 
+test('no continue promises an end: beside it an open choice may still be asked, or left for later work', () => {
+  for (const file of BUILTINS) {
+    const { name, nodes, display } = load(file);
+    for (const [gate, node] of gatesOf(nodes)) {
+      for (const [option, effect] of Object.entries(node.options ?? {})) {
+        if (effectOf(effect) !== 'continue') continue;
+        assert.doesNotMatch(display.option_outcomes?.[gate]?.[option] ?? '', /\b(?:ends|closes)\b/, `${name}/${gate}/${option}`);
+      }
+    }
+  }
+});
+
 test('every continue and revise option of every built-in gate has an outcome sentence', () => {
   const missing = [];
   let count = 0;

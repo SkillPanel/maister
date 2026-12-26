@@ -224,7 +224,7 @@ display:
       comment-on-screen: "Redraws the screen you comment on, then asks you again."
       correct-scope: "Sends the scope back with your note; the problem and the directions are worked out again, then you are asked again."
     brief-approval:
-      approve-brief: "Approves the brief and its screens as what to build; the run then closes."
+      approve-brief: "Approves the brief and its screens as what to build."
       change-screens-and-brief: "Sends the screens and the brief back with your note, then asks you again."
       change-brief: "Sends the brief alone back with your note, then asks you again."
 
