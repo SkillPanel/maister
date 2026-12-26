@@ -16,6 +16,12 @@ in flight.
   it may not have asked, naming the question and the answer taken. Telling you rests on the session
   following that. On Claude Code the run cannot always see whether a question was asked, so the
   session may be reminded of one it did ask.
+- **On Copilot CLI, one press of Enter no longer accepts a product decision.** A question that may
+  decide what the product does, a decision area, an open choice of a report, or a checkpoint with
+  nothing recommended opens on "No answer yet". That is never recorded as your answer. The answers
+  stand below it, a recommended one still marked. Asking the question again rests on the session.
+  A question known not to change the product, and every other checkpoint, still opens on the
+  recommendation.
 - **A question you answered inside a step is less likely to come back at the checkpoint.** A report
   could mark a choice in one wording and the step ask it in another, so you answered it twice. The
   run now prints the words and the name of each open choice a report marks before the step asks. The
@@ -49,12 +55,6 @@ in flight.
   say "the research ends with it".
 - **An open point at a checkpoint starts with a capital.** It read as written, often in lower case. A
   name in code, a path or code at its start keeps its own spelling.
-- **On a host that asks through a form, a product decision is sent with no answer filled in.** This holds
-  for a question, a decision area, and a checkpoint that picks a direction, approves held choices or
-  confirms stories; the recommended option is still marked. A question that is known not to be about
-  the product, and every other checkpoint, is sent with the recommendation filled in as before.
-  **Copilot CLI does not show the difference yet:** it still opens on the first answer, the recommended
-  one, so one press of Enter accepts it. Read the question before you press it.
 - **A product design's stories have names.** The problem statement and the checkpoint's list opened each
   story with a key and "(drafted)". Steps are now told to open it with a short name in plain words, to
   state a decision without the account that made it, and to say in an offered answer what people see,

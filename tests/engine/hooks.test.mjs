@@ -542,6 +542,20 @@ for (const [label, tree] of [['source', SOURCE], ['variant', VARIANT]]) {
     assert.equal(again.stdout, '');
   });
 
+  test(`hand-over and outcome (${label}): a retyped call without the "No answer yet" entry is still the printed question`, t => {
+    const open = structuredClone(CALL);
+    delete open.requestedSchema.properties.decision.default;
+    const retyped = { ...structuredClone(open), message: RETYPED.message };
+    open.requestedSchema.properties.decision.oneOf.unshift({ const: '', title: 'No answer yet' });
+    const { root } = project(t, [{ name: '2026-11-03-a', call: open }]);
+    assert.deepEqual(handedArgs(tree, handOver(tree, root, retyped).json), open);
+
+    const noted = outcomeRoot(t);
+    const dir = outcomeRun(noted, '2026-11-03-a', { call: open, active: false });
+    outcome(tree, noted, retyped, 'User responded: continue-to-planning');
+    assert.deepEqual([noteIn(dir)?.outcome, noteIn(dir)?.answers, noteIn(dir)?.typed], ['person', 'continue-to-planning', undefined]);
+  });
+
   test(`hand-over (${label}): a call already equal to the record passes untouched, and the record is used up`, t => {
     const { root, dirs } = project(t, [{ name: '2026-11-03-a' }]);
     assert.equal(handOver(tree, root, CALL).stdout, '');
@@ -744,7 +758,7 @@ for (const [label, tree] of [['source', SOURCE], ['variant', VARIANT]]) {
     assert.equal(noteIn(dir).outcome, 'host', 'the host answering is still recorded as the host');
   });
 
-  test(`${OUTCOME} (${label}): an empty answer is never a person's; a property left empty is neither answered nor listed`, t => {
+  test(`${OUTCOME} (${label}): an empty answer is never a person's; a property left empty is not answered, and listed as empty alone`, t => {
     const root = outcomeRoot(t);
     const dir = outcomeRun(root, '2026-11-03-a', { call: CALL });
     for (const text of ['User responded: ', 'User responded:', 'User selected:   ']) {
@@ -755,6 +769,9 @@ for (const [label, tree] of [['source', SOURCE], ['variant', VARIANT]]) {
     const form = outcomeRun(root, '2026-11-03-b', { call: FORM });
     outcome(tree, root, FORM, 'User responded: scope=wide, extras=, note= ');
     assert.deepEqual([noteIn(form).outcome, noteIn(form).answers, noteIn(form).questions], ['person', { scope: 'wide' }, ['scope']]);
+    assert.deepEqual(noteIn(form).empty, ['extras', 'note']);
+    outcome(tree, root, FORM, 'User responded: scope=wide, extras=a, note=fine');
+    assert.equal(noteIn(form).empty, undefined);
     outcome(tree, root, FORM, 'User responded: scope=, extras=, note=');
     assert.deepEqual([noteIn(form).outcome, noteIn(form).answers], ['none', undefined]);
   });

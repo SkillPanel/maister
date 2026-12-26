@@ -1479,6 +1479,17 @@ export function plainPicker(checkpoint) {
   return withDetails('plain', question, options);
 }
 
+/**
+ * The entry a single choice with no answer filled in opens on. The tool puts
+ * its marker on the first entry whether or not the form names a default, so
+ * that entry decides nothing: its value is empty, which comes back as no
+ * answer (`emptyAnswer` in the state writer, and the after-question hook).
+ */
+export const NO_ANSWER = { const: '', title: 'No answer yet' };
+
+/** `choices` of a single choice that opens with no answer filled in, `NO_ANSWER` first. */
+export const openChoices = choices => [NO_ANSWER, ...choices];
+
 /** The one property of a labels-only picker's form, by which the answer comes back. */
 export const FORM_PROPERTY = 'decision';
 
@@ -1487,16 +1498,18 @@ export const FORM_PROPERTY = 'decision';
  * as the message, and a form of one property whose choices are the options in
  * order, each its id as the value and its label as the title, the recommended
  * one as the default, unless `filled` is false: a form whose answer decides
- * what the product does opens empty, so that one key press never accepts it.
+ * what the product does opens empty (`openChoices`), so that one key press
+ * never accepts it.
  * Built here so the session passes it as it stands: a form
  * composed by hand reworded the message, dropped options and added fields.
  */
 export function formOf({ question, header, options }, { filled = true } = {}) {
   const recommended = filled ? options.find(option => option.recommended) : undefined;
+  const choices = options.map(option => ({ const: option.id, title: option.label }));
   const property = {
     type: 'string',
     title: header,
-    oneOf: options.map(option => ({ const: option.id, title: option.label })),
+    oneOf: recommended ? choices : openChoices(choices),
     ...(recommended ? { default: recommended.id } : {}),
   };
   return {

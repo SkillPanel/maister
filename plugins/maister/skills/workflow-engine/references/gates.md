@@ -616,7 +616,9 @@ questions.
    JSON, below a `question:` line: the JSON is the call's arguments, whole — the question
    whole as the `message`, and one property, `decision`, whose choices are the options in
    order, each option's id as the value and its label as the title, the recommended one first,
-   reading `(Recommended)`, and the default, More details last. **Pass the JSON as the
+   reading `(Recommended)`, and the default, More details last. With no default, as where the
+   answer decides what the product does, "No answer yet" stands before them, its value empty:
+   that is nobody's answer, so record nothing and run `ask again:`. **Pass the JSON as the
    arguments, unchanged, its `requestedSchema` with `type` and `required` included.** There is
    nothing else to build it from: never run `gate-brief --json` for a gate
    asked in session, never turn the choices into a bare list of ids, never drop More details,

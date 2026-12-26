@@ -766,10 +766,10 @@ test('area-brief --ask: the call alone, built from the plain picker — every al
   assert.equal(call.message, plain.question);
   const decision = call.requestedSchema.properties.decision;
   assert.equal(decision.title, plain.header);
-  assert.deepEqual(decision.oneOf, plain.options.map(option => ({ const: option.id, title: option.label })));
+  assert.deepEqual(decision.oneOf, [{ const: '', title: 'No answer yet' }, ...plain.options.map(option => ({ const: option.id, title: option.label }))]);
   assert.equal(decision.oneOf.at(-1).const, 'more-details');
   assert.equal(Object.hasOwn(decision, 'default'), false, 'an area is a product choice: no answer is filled in');
-  assert.ok(decision.oneOf[0].title.endsWith('(Recommended)'), 'and the recommendation stays marked');
+  assert.ok(decision.oneOf[1].title.endsWith('(Recommended)'), 'and the recommendation stays marked');
   // The printed call is recorded beside the state for the host's hand-over;
   // the write-up under --details leaves the record as it was.
   const record = path.join(path.dirname(run.state), '.ask.json');

@@ -6924,9 +6924,10 @@ export { ASK_RESULT, ASK_RESULT_USED };
  * as Codex's does: only a current one counts. opencode takes the Codex rule
  * too: its typed reply is the fallback when its question form is dismissed.
  *
- * Otherwise `{person: true, questions, answers, typed, bound, text}` for a
+ * Otherwise `{person: true, questions, empty, answers, typed, bound, text}` for a
  * current note whose outcome is `person` — `questions` the property ids the
- * question asked, `answers` the parsed value(s) or undefined, `typed` the
+ * question asked, `empty` those of the same form left without an answer,
+ * `answers` the parsed value(s) or undefined, `typed` the
  * properties the person answered in their own words, `text` the note as read,
  * which `retireNote` retires only while the file still holds it — and
  * `{person: false, host, questions}` for anything else: a `host` or `none`
@@ -6955,7 +6956,7 @@ export function answerEvidence(runDir, state, host = SHIPPED_HOST) {
   const ids = list => (Array.isArray(list) ? list.filter(id => typeof id === 'string') : []);
   if (isPlainObject(note) && note.outcome === 'host') return { person: false, host: true, questions: ids(note.questions) };
   if (!isPlainObject(note) || note.outcome !== 'person' || emptyAnswer(note.answers)) return { person: false, host: false, questions: [] };
-  return { person: true, questions: ids(note.questions), answers: note.answers, typed: ids(note.typed), bound: note.bound === true, text };
+  return { person: true, questions: ids(note.questions), empty: ids(note.empty), answers: note.answers, typed: ids(note.typed), bound: note.bound === true, text };
 }
 
 /**
@@ -6984,14 +6985,15 @@ function emptyAnswer(answers) {
  *   note that is not bound and asked the checkpoint form's property, and whose
  *   value is that way's or the person's own words (`choseWay`).
  * - `{kind: 'step', questionId}` — an in-step answer: covered by any note
- *   that is not bound, and by a bound one only for the question ids it lists.
+ *   that is not bound, and by a bound one only for the question ids it lists;
+ *   never for one the form showed and the person left empty.
  *
  * Without a person's note nothing is covered.
  */
 export function answerCovered(evidence, answer) {
   if (!evidence?.person) return false;
   const { questions, bound } = evidence;
-  if (answer.kind === 'step') return !bound || questions.includes(answer.questionId);
+  if (answer.kind === 'step') return !evidence.empty?.includes(answer.questionId) && (!bound || questions.includes(answer.questionId));
   if (bound) return false;
   if (answer.kind === 'choice') return questions.includes(FORM_PROPERTY) && choseWay(evidence, answer.choice, answer.way);
   const checkpoint = questions.includes(FORM_PROPERTY) && chose(evidence, answer.option, answer.mark);

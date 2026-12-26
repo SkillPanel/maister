@@ -613,6 +613,16 @@ test('autopilot (variant): an empty answer is never a person\'s, at a checkpoint
   isHostPick(stepAnswers(step)[0], 'an in-step answer under an empty person note');
 });
 
+test('autopilot (variant): of two questions in one form, the one left on "No answer yet" is never the person\'s', t => {
+  const step = scratch(t);
+  freeze(step);
+  noteWith(step.dir, { questions: ['scope'], empty: ['depth'], answers: { scope: 'Narrow' } });
+  const item = (id, answer) => ({ decision: answer, by: 'operator', question_id: id, question: `${id}?`, answer });
+  wrote(variantEngine(), step, { node_summaries: { analysis: { decisions: [item('scope', 'Narrow'), item('depth', 'Deep')] } } });
+  assert.equal(stepAnswers(step).find(each => each.question_id === 'scope').by, 'operator');
+  isHostPick(stepAnswers(step).find(each => each.question_id === 'depth'), 'the question left empty');
+});
+
 test('autopilot (variant): a person\'s note is cleared by the in-step answer that used it, and narrowed to the questions still open', t => {
   const person = item => ({ decision: item.answer, by: 'operator', question: `${item.question_id}?`, ...item });
 

@@ -110,7 +110,8 @@ test('two, three and four ways fill each host\'s places in one order, none recom
     for (const [index, run] of runs.entries()) {
       const { call } = askedOn(run, { host });
       const shown = (table[host] ?? table.copilot)[index];
-      assert.deepEqual(HOSTS[host].labels(call), shown, `${host}, ${index + 2} ways`);
+      // Copilot's form opens on the entry that decides nothing; no other host has one.
+      assert.deepEqual(HOSTS[host].labels(call), host === 'copilot' ? ['No answer yet', ...shown] : shown, `${host}, ${index + 2} ways`);
       assert.doesNotMatch(JSON.stringify(call), /\(Recommended\)|"default"/);
       const rest = [...all[index].slice(shown.length), 'Send back with notes', 'Abandon'];
       const named = host === 'codex'
