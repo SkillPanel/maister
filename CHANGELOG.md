@@ -26,7 +26,8 @@ in flight.
   when a detail was filled in; the rest are counted, as before. Where the
   question runs out of room, your own words are shortened first, never the question or a detail filled in, and what
   still does not fit is counted. More details lists the same answers: when it runs out of room there, the finding you
-  read in the first question goes first. A checkpoint with no such answer reads as before.
+  read in the first question goes first. A checkpoint with no such answer asks the same first question as before; its
+  More details may name the files on one line, so that the open risks keep their room.
 - **An answer said again keeps the first time it was given.** A step that records your answer a second time may
   write it as the option's name with "(Recommended)" after it, in quotation marks, with its description, or as the
   option's id, or leave out which question it answers. Each of these is now read as the same answer, so the first
@@ -35,9 +36,10 @@ in flight.
   recognised only where the run still holds the question's options. Another answer, or the same one with a time of
   its own, still counts as a new answer, except for what a driven run leaves out, below.
 - **An answer taken from your change's note keeps the time of the note.** Under a driver, an answer a step took from
-  the note of the change you asked for could be recorded with no time, or with the time the step got to it. When it
-  names you and your note holds its words, it now takes the time you asked for the change, and the choice it answers
-  when the step left that out. Where the choice cannot be told, it is recorded as sent, with neither.
+  the note of the change you asked for could be recorded with no time. When it comes without one, names you, and your
+  note holds its words, it now takes the time you asked for the change, and the choice it answers when the step left
+  that out. Where the choice cannot be told, it is recorded as sent, with neither. A time the step put on it itself
+  stays.
 - **A checkpoint no longer proposes what you have already chosen.** After the choices were answered, research still
   opened with "Proposed: …", which could be the way that lost. Once you answer a choice a step raised, a headline
   that opens with "Proposed", "Recommended" or "Suggested" says "Chosen: …" instead, and such sentences leave
@@ -78,9 +80,9 @@ in flight.
   taken, and gives the sentence to tell you. It does so for a listed answer too when the choice's turn had
   not come. When its turn had come, it does so only where the answer was recorded within seconds of the question
   being printed, too soon for you to have been asked; a session that takes longer over it is not reminded.
-  Telling you rests on the session, which often says little or nothing. The checkpoint lists your answers under
-  "You chose" only while another choice is open, not when it asks you to approve, so look under Key Decisions in the
-  document before you do. On Claude Code the run cannot always see whether a question was asked, so the session
+  Telling you rests on the session, which often says little or nothing. The checkpoint lists the
+  answers to its open choices under "You chose", also when it asks you to approve, so check them there before you
+  do. On Claude Code the run cannot always see whether a question was asked, so the session
   may be reminded of one it did ask.
 - **On Copilot CLI, one press of Enter no longer accepts a product decision.** A question that may
   decide what the product does, a decision area, an open choice of a report, or a checkpoint with
@@ -108,14 +110,16 @@ in flight.
   Now yours stays with its name and time, the other words are not recorded, and the warning quotes both. A new
   answer still replaces the old one when it comes with a name and a time of its own, for somebody else, or from the note of
   a change you asked for.
-- **Under a driver, your answer said again never gets the machine's account name.** Sent again with no name and
+- **Under a driver, your answer said again no longer gets the machine's account name.** Sent again with no name and
   another time, it could be recorded as given by whoever's account the run uses. Your name and the first time now
-  stay, with a warning. The same holds when the question comes back in other words under the same name.
+  stay, with a warning. The same holds when the question comes back in other words under the same name. An
+  answer passed on for somebody, sent without the name of who passed it on, can still get it.
 - **Under a driver, a choice nobody asked you stays open.** A step could put your name on an open choice with a time
   none of your answers has, or without saying which question it answers, and the choice read as settled by you. It is now
   recorded as the run's own, with a warning, and the next checkpoint asks the choice. An answer somebody passed on
   for you, one from the note of a change you asked for, and one to a question the step did ask stay yours. The engine can tell only
-  where the item names a choice the run holds open; your name on anything else is taken as sent.
+  where the item names a choice the run holds open; your name on anything else is taken as sent, and so is a choice sent with the time of an
+  answer you gave at another step.
 - **A question you answered inside a step is less likely to come back at the checkpoint.** A report
   could mark a choice in one wording and the step ask it in another, so you answered it twice. The
   run now prints the words and the name of each open choice a report marks before the step asks. The
