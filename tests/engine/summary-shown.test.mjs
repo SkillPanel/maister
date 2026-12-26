@@ -6,7 +6,7 @@ import path from 'node:path';
 import { scratchTree } from '../helpers.mjs';
 
 import { storyTitle } from '../../plugins/maister/skills/workflow-engine/scripts/lib/page-shape.mjs';
-import { chosenAt, specificationFacts, storyShown, summaryShown } from '../../plugins/maister/skills/workflow-engine/scripts/lib/summary-shown.mjs';
+import { choicesHeld, chosenAt, specificationFacts, storyShown, summaryShown } from '../../plugins/maister/skills/workflow-engine/scripts/lib/summary-shown.mjs';
 
 // A step's recorded summary in the words a person reads: a story by its name.
 
@@ -152,4 +152,60 @@ test('many choices show as many whole pairs as a headline holds, then a count, a
   assert.ok(long.length <= 220 && /word…$/.test(long), long);
   const longFirst = chosenAt([choice('How often?', 'word '.repeat(80)), choice('For whom?', 'All')], 'research');
   assert.ok(longFirst.length <= 220 && /word… And 1 more choice\.$/.test(longFirst), longFirst);
+});
+
+const LATE = 'Until when in the evening may a late text go out?';
+const MISSED = 'What happens to a late text that misses the latest time?';
+const TWO = [choice(LATE, 'until 21:00'), choice(MISSED, 'It is dropped')];
+/** `text` as the summary of `research`, whose choices are `choices`, and as its headline, with other risks beside them. */
+const shownFor = (text, choices, risks = []) => {
+  const all = choices.map(each => ({ nodes: [each.node], ...each }));
+  const recorded = { headline: text, summary: text, risks };
+  const before = structuredClone(recorded);
+  const shown = summaryShown(recorded, { chosen: chosenAt(all, 'research'), held: choicesHeld({ node_summaries: { research: recorded } }, all, 'research') });
+  assert.deepEqual(recorded, before, 'the record stays as written');
+  return shown;
+};
+
+test('once every choice is answered, the clause that calls them open goes and the rest of its sentence stays', () => {
+  const cases = [
+    ['The code sends every text at once, and the notes end with nothing decided, so both points are still to be chosen. Two readers complained.',
+      'The code sends every text at once, and the notes end with nothing decided. Two readers complained.'],
+    ['The texts go out at any hour; two choices about when they go are still open.', 'The texts go out at any hour.'],
+    ['No hour is set, but the two questions remain unanswered. Confidence is high.', 'No hour is set. Confidence is high.'],
+    ['Both points are still open. No hour is set.', 'No hour is set.'],
+    ['No hour is set; until when in the evening a late text may go out is still your choice.', 'No hour is set.'],
+  ];
+  for (const [text, left] of cases) {
+    const shown = shownFor(text, TWO);
+    assert.equal(shown.summary, left);
+    assert.equal(shown.headline, left);
+  }
+  assert.equal(shownFor('No hour is set; the choice is yours to decide.', TWO.slice(0, 1)).summary, 'No hour is set.');
+});
+
+test('a headline that only calls the choices open says what was chosen', () => {
+  const chosen = `Chosen: ${LATE} until 21:00. ${MISSED} It is dropped.`;
+  assert.deepEqual(shownFor('Both points are still to be chosen.', TWO), { headline: chosen, summary: chosen, risks: [] });
+});
+
+test('a step that holds a choice another step raised no longer calls it open either, and keeps its own proposals', () => {
+  const held = TWO.map(each => ({ ...each, node: 'questions', nodes: ['questions', 'research'] }));
+  assert.equal(shownFor('Proposed: one text. No hour is set, so both points are still open.', held).summary, 'Proposed: one text. No hour is set.');
+});
+
+test('a sentence that says more, speaks of something else, or is still true stays as recorded', () => {
+  const open = [choice(LATE, 'until 21:00'), choice(MISSED)];
+  const points = Array.from({ length: 2 }, (_, at) => ({ risk: `Unknown ${at}`, tag: 'open' }));
+  for (const [why, text, choices, risks] of [
+    ['one is unanswered', 'No hour is set, so both points are still to be chosen.', open],
+    ['the unanswered one by its question', 'No hour is set; what happens to a late text that misses the latest time is still open.', open],
+    ['another count', 'No hour is set, so three points are still open.', TWO],
+    ['details of an answer', 'Two details of that are still open: the hour and the words.', TWO],
+    ['news after it', 'Both points are still open because the notes end there.', TWO],
+    ['no choice of the step', 'Where the list is kept overnight is still open.', TWO],
+    ['a condition', 'Until the notes are found, both points are still open.', TWO],
+    ['what was so then', 'In October both points were still open.', TWO],
+    ['the two points may be its open risks', 'No hour is set, so both points are still open.', TWO, points],
+  ]) assert.equal(shownFor(text, choices, risks).summary, text, why);
 });

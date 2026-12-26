@@ -17,9 +17,13 @@ in flight.
 - **A checkpoint no longer proposes what you have already chosen.** After the choices were answered, research still
   opened with "Proposed: …", which could be the way that lost. Once you answer a choice a step raised, a headline
   that opens with "Proposed", "Recommended" or "Suggested" says "Chosen: …" instead, and such sentences leave
-  the summary, at the checkpoint and on the dashboard. A proposal worded another way is not recognised, nor is a
-  sentence that still calls the choice open; research is told to state findings there, which rests on the session
-  following the instruction.
+  the summary, at the checkpoint and on the dashboard. A proposal worded another way is not recognised; research is
+  told to state findings there, which rests on the session following the instruction.
+- **A summary no longer calls a choice open after you answered it.** A checkpoint could still say "both points are
+  still to be chosen" above your two answers. Once every choice it speaks of is answered, such a sentence, or the
+  end of one, is left out at the checkpoint, in a driver's request and on the dashboard; the run's record keeps it.
+  It goes only where it counts the step's choices or repeats one's question. One in other words, or one that says
+  more, stays as written.
 - **The checkpoint counts the requirements the specification has now.** An audit could add two after the summary
   said "with 7 requirements". The engine reads the number from the document, for the checkpoint and the dashboard,
   where the summary plainly states a total. A phrase that goes on, such as "with 2 requirements nobody had asked

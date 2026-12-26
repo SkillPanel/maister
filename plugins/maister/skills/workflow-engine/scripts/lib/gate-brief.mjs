@@ -184,7 +184,7 @@ import { shellPath } from '../../../../lib/shell-path.mjs';
 export { noteForm } from './checkpoint.mjs';
 import { checkCites, checkEvidence, checkSketches, citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { subjectByRef, subjectKey, subjectOf } from './gate-subject.mjs';
-import { chosenAt, specificationFacts, storyShown, summaryShown } from './summary-shown.mjs';
+import { choicesHeld, chosenAt, specificationFacts, storyShown, summaryShown } from './summary-shown.mjs';
 import { readDocument } from './document-opening.mjs';
 import { askedAt, askedInSet, askedKeys } from './change-replies.mjs';
 import { choicesAt, holdsUnrecordedPicks, picksAt, runChoices } from './open-choices.mjs';
@@ -4047,7 +4047,7 @@ function closingShown(closing, { doc, runDir }) {
   const facts = specificationFacts(doc, runDir);
   const storyIds = closing.entries.flatMap(entry => facts[entry.id]?.storyIds ?? []);
   const choices = runChoices(doc);
-  const entries = closing.entries.map(entry => summaryShown(entry, { ...facts[entry.id], chosen: chosenAt(choices, entry.id) }));
+  const entries = closing.entries.map(entry => summaryShown(entry, { ...facts[entry.id], chosen: chosenAt(choices, entry.id), held: choicesHeld(doc, choices, entry.id) }));
   return {
     ...closing,
     entries,
