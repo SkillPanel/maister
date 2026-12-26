@@ -244,6 +244,41 @@ test('an open choice answered inside a step the checkpoint closes is listed ther
   assert.deepEqual(answersAt(doc, GATE), []);
 });
 
+test('an answer under a choice\'s name is listed though no step holds the choice any more, and so is any answer with a detail filled in', t => {
+  const answer = (question, words, extra = {}) => ({ by: 'operator', decision: words, question, answer: words, ...extra });
+  const run = atCheckpoint(t, []);
+  lands(run, { node_summaries: { draft: { decisions: [
+    answer(QUESTION, 'After a few days (7 days, as the document recommends)', { question_id: NAME }),
+    answer('Which colour has the sign?', 'A warm one (red, as the document recommends)', { question_id: 'sign-colour' }),
+    answer('Where does the sign stand?', 'At the door', { question_id: 'sign-place' }),
+    { by: 'run', decision: 'Weekly', question_id: 'choice-how-often-is-it-read-a9f51353', question: 'How often is it read?', rationale: 'As today.' },
+  ] } } });
+  const lines = [`You chose: ${QUESTION} After a few days (7 days, as the document recommends)`, 'You chose: Which colour has the sign? A warm one (red, as the document recommends)'];
+  for (const host of Object.keys(HOSTS)) {
+    const text = textOf(askedOn(run, { host }).call);
+    assert.deepEqual(text.split('\n').filter(line => line.startsWith('You chose: ')), lines, `${host}: ${text}`);
+  }
+  assert.ok(textOf(askedOn(run, { flags: ['--details'] }).call).includes(lines.map(line => line.replace('You chose: ', '- ')).join('\n')));
+  // Answered again in a later step, the later answer stands, once.
+  lands(run, { node_summaries: { review: { decisions: [answer(QUESTION, 'Yes', { question_id: NAME })] } } });
+  assert.deepEqual(answersAt(readState(run), GATE).map(each => each.answer), ['Yes', 'A warm one (red, as the document recommends)']);
+});
+
+test('More details lists every answer the first question listed, and an open risk, before it repeats what was found', t => {
+  const { run } = answeredMany(t, 4);
+  const summary = `Reviewed the guide. ${'The guide says nothing on this point and nobody could name a rule for it. '.repeat(9).trim()}`;
+  const risks = [1, 2, 3].map(at => `Nobody knows how often case ${at} comes up, so any number of days could be too short for the readers it is meant to help`);
+  lands(run, { node_summaries: { review: { summary, risks } } });
+  const first = textOf(askedOn(run).call);
+  const details = textOf(askedOn(run, { flags: ['--details'] }).call);
+  assert.ok(details.length <= 1800, `${details.length}`);
+  for (const at of [1, 2, 3, 4]) {
+    for (const [where, text] of [['first', first], ['details', details]]) assert.match(text, new RegExp(`What happens in case ${at} of the late texts\\? Not too late[^\\n]*\\(${at}:00, as the document recommends\\)`), `${where}: ${text}`);
+  }
+  assert.match(details, /\nOpen( risks \(\+2 more in the file below\))?:\n- Nobody knows how often case 1 comes up/, details);
+  assert.match(details, /The rest of the brief is in /);
+});
+
 test('several ways on ask which one after the choice, and a checkpoint with none offers no going past', t => {
   const run = scratch(t);
   freeze(run, { definition: OPTIONAL });

@@ -98,18 +98,41 @@ export function picksAt(doc, gate) {
   return itemsAt(doc, gate, isPick);
 }
 
+/** The form `choiceName` gives a choice's name. */
+const CHOICE_NAME = /^choice-(?:[a-z0-9-]+-)?[0-9a-f]{8}$/;
+
 /**
  * The answers a person approves with the checkpoint `gate`, for it to list:
- * the picks recorded there, then each open choice of the steps it closes that
- * was answered inside one of them, `{choice, question, answer}`. One answered
- * at another checkpoint was listed there.
+ * the picks recorded there, then what was answered inside a step it closes,
+ * `{choice, question, answer}`: each open choice, and each answer the document
+ * added a detail to, whatever question it answers, since the person may not
+ * have seen that detail. A choice answered at another checkpoint was listed
+ * there.
+ *
+ * A step that corrected its document before it recorded the answer holds the
+ * choice no longer, so an answer under a choice's name counts by that name.
  */
 export function answersAt(doc, gate, byId = new Map()) {
   const picks = picksAt(doc, gate);
-  const given = runChoices(doc).filter(each => each.state === 'answered' && each.at !== gate);
-  if (given.length === 0) return picks;
   const closed = new Set(closedSteps(doc, gate, byId));
-  return [...picks, ...given.filter(each => closed.has(each.at) && each.nodes.some(id => closed.has(id))).map(({ choice, question, answer }) => ({ choice, question, answer }))];
+  const choices = runChoices(doc);
+  const known = new Set(choices.flatMap(each => each.names));
+  const given = new Map(choices.filter(each => each.state === 'answered' && each.at !== gate && closed.has(each.at)).map(({ choice, question, answer }) => [choice, { choice, question, answer }]));
+  for (const { id, entry } of summariesOf(doc)) {
+    if (!closed.has(id)) continue;
+    for (const item of list(entry.decisions)) {
+      const read = decisionOf(item);
+      if (read?.by !== 'operator' || !isMap(item) || Object.hasOwn(item, 'option') || isChangeRecord(item) || isEarlierAnswer(item, entry.decisions)) continue;
+      const name = oneLine(item.question_id);
+      const words = oneLine(read.question);
+      const answer = answerText(item);
+      if (words === '' || known.has(name) || known.has(choiceName(words)) || !(CHOICE_NAME.test(name) || creditOf(answer).detail !== null)) continue;
+      // Answered again in a later step, it is the later answer that stands.
+      const choice = name === '' ? choiceName(words) : name;
+      given.set(`${choice} ${askedKey(words)}`, { choice, question: questionShown(words), answer });
+    }
+  }
+  return [...picks, ...given.values()];
 }
 
 /** The later of two recorded items by their `at`; with equal or missing stamps, the one read last. */

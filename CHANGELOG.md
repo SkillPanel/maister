@@ -22,9 +22,11 @@ in flight.
 - **You see the answers you approve.** A checkpoint listed your answers to its open choices only while it still had one
   to ask, so you could approve a report without ever reading the 7 days filled in for you. The question that asks for
   the approval now lists each choice answered at that checkpoint, or inside a step it closes: "You chose: How long is
-  a book held? A few days (7 days, as the document recommends)". More details lists them too. Where the
+  a book held? A few days (7 days, as the document recommends)". An answer to any other question of a step is listed too
+  when a detail was filled in; the rest are counted, as before. Where the
   question runs out of room, your own words are shortened first, never the question or a detail filled in, and what
-  still does not fit is counted. A checkpoint with no such answer reads as before.
+  still does not fit is counted. More details lists the same answers: when it runs out of room there, the finding you
+  read in the first question goes first. A checkpoint with no such answer reads as before.
 - **An answer said again keeps the first time it was given.** A step that records your answer a second time may
   write it as the option's name with "(Recommended)" after it, in quotation marks, with its description, or as the
   option's id, or leave out which question it answers. Each of these is now read as the same answer, so the first

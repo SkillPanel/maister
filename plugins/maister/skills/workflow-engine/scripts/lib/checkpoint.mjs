@@ -1023,8 +1023,11 @@ function shownAtFirst(question) {
  * counted, and fewer than it listed when only that brings it within the limit:
  * the first asking has no *Next* line to make room for.
  *
- * The answers to open choices (`chosenLines`) come last of all but *Done*: the
- * person's own words in them are cut, then the last answers are counted.
+ * With answers to list (`chosenLines`), what the first asking said in full is
+ * the one thing that may go: the counted choices are drawn as it drew them,
+ * then *Found* goes whole, so that every answer and the risks have room. The
+ * person's own words are cut next; only past the last resort are the last
+ * answers counted. What room that leaves is given back (`giveBack`).
  */
 export function detailsPicker(checkpoint, picker, briefPath) {
   const plain = text => unmarked(text)
@@ -1037,7 +1040,7 @@ export function detailsPicker(checkpoint, picker, briefPath) {
   const nameOf = (kind, line) => `${line.slice(0, line.indexOf(':'))}${kind === 'closed' ? ' summary' : ''}`;
   const blocks = detailBlocks(checkpoint).map(block => {
     const lines = plain(block.text).split('\n');
-    return { ...block, lines, name: nameOf(block.kind, lines[0]), shown: first.get(keyOf(block)) ?? null, cut: 0, gone: false, asFirst: false };
+    return { ...block, lines, full: lines, name: nameOf(block.kind, lines[0]), shown: first.get(keyOf(block)) ?? null, cut: 0, gone: false, asFirst: false };
   });
   // A question with more than one closing line names them (`closing`, `choicePicker`).
   const closing = (picker.closing ?? picker.question.split('\n').at(-1)).replace(DETAILS_TYPED, '').replace(/ {2,}/g, ' ').trim();
@@ -1066,6 +1069,14 @@ export function detailsPicker(checkpoint, picker, briefPath) {
     if (!over()) break;
     block.gone = true;
   }
+  // What the first asking said in full makes room for the answers and the risks: the choices counted beside the answers listed, then *Found*.
+  const picked = blocks.find(block => block.kind === 'picked');
+  if (picked) {
+    const counted = blocks.find(block => block.kind === 'choices' && block.shown);
+    if (over() && counted) Object.assign(counted, { lines: counted.shown.lines.map(pointedAtFile), asFirst: true });
+    const found = blocks.find(block => keyOf(block) === 'found' && block.shown);
+    if (over() && found) found.gone = true;
+  }
   const replies = picker.choice ? blocks.find(block => block.kind === 'updated') : undefined;
   const drawReplies = shown => Object.assign(replies, { lines: updatedLines(unmarkedAll(checkpoint), shown, { sayWorse: true }).map(pointedAtFile), cut: 0, asFirst: true });
   for (const block of DETAILS_TRIMMED.flatMap(kind => blocks.filter(each => each.kind === kind))) {
@@ -1079,6 +1090,19 @@ export function detailsPicker(checkpoint, picker, briefPath) {
       block.lines.pop();
       block.cut += 1;
     }
+  }
+  // The person's own words go before *Done* or a risk does, never the question or a detail the document added.
+  const listed = !picked ? 0 : picked.lines.length - 1;
+  const drawPicked = (max, count) => {
+    const rest = checkpoint.picks.length - count;
+    Object.assign(picked, {
+      lines: [...chosenLines(unmarkedAll(checkpoint), max).slice(0, count), ...(rest > 0 ? [`(+${rest} more ${rest === 1 ? 'answer' : 'answers'} in the file below)`] : [])],
+      cut: 0, asFirst: true,
+    });
+  };
+  for (const max of CHOSEN_WORDS) {
+    if (!over() || !picked) break;
+    drawPicked(max, listed);
   }
   // A Done longer than the room left is cut at a sentence end, never below
   // the Done the first asking showed.
@@ -1096,27 +1120,15 @@ export function detailsPicker(checkpoint, picker, briefPath) {
   // The last resort: a block the first asking showed, as it showed it, its
   // pointers to More details turned to the file line, which this question is
   // — only where that saves room, as naming it in that line costs some.
-  for (const block of [...DETAILS_GIVE_WAY, ...DETAILS_TRIMMED, 'files'].flatMap(kind => blocks.filter(each => each.kind === kind && each.shown && !each.asFirst))) {
+  // Risks the first asking only counted are news here, so they go last.
+  const lastly = blocks.some(block => block.kind === 'open' && block.shown?.items === 0) ? ['open'] : [];
+  for (const block of [...DETAILS_GIVE_WAY, ...DETAILS_TRIMMED.filter(kind => !lastly.includes(kind)), 'files', ...lastly].flatMap(kind => blocks.filter(each => each.kind === kind && each.shown && !each.asFirst))) {
     if (!over()) break;
     const before = { lines: block.lines, cut: block.cut, size: textOf().length };
     block.lines = block.shown.lines.map(pointedAtFile);
     block.cut = 0;
     block.asFirst = true;
     if (textOf().length >= before.size) Object.assign(block, { lines: before.lines, cut: before.cut, asFirst: false });
-  }
-  // The person's own words go before *Done* does, never the question or a detail the document added.
-  const picked = blocks.find(block => block.kind === 'picked');
-  const listed = !picked ? 0 : picked.asFirst ? picked.shown.items : picked.lines.length - 1;
-  const drawPicked = (max, count) => {
-    const rest = checkpoint.picks.length - count;
-    Object.assign(picked, {
-      lines: [...chosenLines(unmarkedAll(checkpoint), max).slice(0, count), ...(rest > 0 ? [`(+${rest} more ${rest === 1 ? 'answer' : 'answers'} in the file below)`] : [])],
-      cut: 0, asFirst: true,
-    });
-  };
-  for (const max of CHOSEN_WORDS) {
-    if (!over() || !picked) break;
-    drawPicked(max, listed);
   }
   // The file line takes room the first asking had for the last answers.
   for (let count = listed - 1; over() && count >= 1; count -= 1) drawPicked(CHOSEN_WORDS.at(-1), count);
@@ -1131,7 +1143,43 @@ export function detailsPicker(checkpoint, picker, briefPath) {
     done.lines = [`Done: ${sentencesWithin(text, Math.max(0, text.length - (textOf().length - QUESTION_MAX))).replace(SENTENCE_CUT, '').trimEnd()}`];
     if (over()) Object.assign(done, before);
   }
+  if (picked && !over()) giveBack();
   return { question: textOf(), options, dropped: named() };
+
+  /** Whether `change`, tried on `each` of the blocks, keeps the question within the limit; it is undone when not. */
+  function fitsWith(each, change) {
+    const before = each.map(block => ({ ...block }));
+    change();
+    if (!over()) return true;
+    each.forEach((block, index) => Object.assign(block, before[index]));
+    return false;
+  }
+
+  /**
+   * The room the cuts left over, given back: first to the open risks, for whose
+   * first one the files may go, since the first asking named them; then to the
+   * person's own words; then to *Found*.
+   */
+  function giveBack() {
+    const risks = blocks.find(block => block.kind === 'open');
+    const files = blocks.find(block => block.kind === 'files' && block.shown);
+    const listedNow = risks ? risks.lines.filter(line => line.startsWith('- ')).length : 0;
+    const drawRisks = count => Object.assign(risks, { lines: risks.full.slice(0, 1 + count), cut: risks.full.length - 1 - count, asFirst: false });
+    for (let count = risks ? risks.full.length - 1 : 0; count > listedNow; count -= 1) {
+      if (fitsWith([risks], () => drawRisks(count))) break;
+      // The last try is one risk alone, without what would change it, then also without the files.
+      if (count > 1) continue;
+      const more = risks.full.length - 2;
+      const bare = () => Object.assign(risks, { lines: [more > 0 ? `Open risks (+${more} more in the file below):` : risks.full[0], risks.full[1].replace(/ → .*$/, '')], cut: 0, asFirst: true });
+      if (!fitsWith([risks], bare) && files) fitsWith([risks, files], () => { bare(); files.gone = true; });
+    }
+    const all = checkpoint.picks.length;
+    if (picked.asFirst && picked.lines.filter(line => line.startsWith(CHOSE)).length === all
+      && !fitsWith([picked], () => Object.assign(picked, { lines: picked.full, asFirst: false }))) {
+      CHOSEN_WORDS.some(max => fitsWith([picked], () => drawPicked(max, all)));
+    }
+    for (const block of blocks.filter(each => each.gone && keyOf(each) === 'found')) fitsWith([block], () => { block.gone = false; });
+  }
 }
 
 /**
