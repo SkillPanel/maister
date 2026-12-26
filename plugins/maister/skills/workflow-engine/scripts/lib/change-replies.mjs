@@ -210,6 +210,13 @@ export function isChangeTime(doc, node, at) {
   return answeringChanges(doc, node).some(change => change.revise?.at === at);
 }
 
+/** Whether the note of a change `node` works on gives `item`'s answer (`saidIn`), whatever else the item carries. */
+export function noteGives(doc, node, item) {
+  const { name } = choiceOf(knownChoices(doc), item);
+  const ways = name === undefined ? undefined : choiceCalled(doc, name)?.ways;
+  return answeringChanges(doc, node).some(change => saidIn(change.note, item.answer, ways));
+}
+
 /** The choice `item` answers, as `{byId, name}`: `byId` the id that names it, when one does, and `name` the one the run records it under, undefined for no choice it knows. */
 function choiceOf(known, item) {
   const byId = [item.question_id ?? item.choice].find(id => typeof id === 'string' && known.has(id));

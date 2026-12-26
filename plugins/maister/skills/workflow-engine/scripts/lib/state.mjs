@@ -100,7 +100,7 @@ import { foldStages, resolveStages, stageLayers } from './stages.mjs';
 import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, listableGate, locateWorkflow, markingContinueOf, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
-import { isChangeTime, longNote, noteAnswer, notThePersons, repliesOwed, unsaidAnswer, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
+import { isChangeTime, longNote, noteAnswer, noteGives, notThePersons, repliesOwed, unsaidAnswer, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -6581,7 +6581,7 @@ const FOLDED_ANSWERS = new WeakSet();
  * judged. `turned(item, {owner, why})` is told of each item so credited.
  *
  * One that does name a person is still no person's when `copied(item)` says its
- * name and time were taken from the answers to this step's own question set
+ * name, with its time or without one, was taken from another answer
  * (`copiedStamp`): it is recorded `by: run` too, with all four of them dropped.
  */
 function runSettled(decisions, via, prior = null, turned = () => {}, copied = () => false) {
@@ -6592,7 +6592,8 @@ function runSettled(decisions, via, prior = null, turned = () => {}, copied = ()
       const { answered_by: _who, at: _at, via: _via, actor: _actor, ...rest } = item;
       turned(item, {
         owner: 'the run\'s own',
-        why: 'it carries the name and time of the answers to this step\'s questions, and none of those was asked under its question_id. '
+        why: `${hasTime(item) ? 'it carries the name and time of the answers to this step\'s questions, and none of those was asked under its question_id'
+          : 'it carries the name of a person who answered other questions and no time, and this step asked nothing under its question_id'}. `
           + 'The person\'s answer stands under the question that was asked; record nothing more for it',
       });
       return { ...rest, by: 'run' };
@@ -6619,18 +6620,39 @@ function runSettled(decisions, via, prior = null, turned = () => {}, copied = ()
  * request, in this write or held. An answer folded here, one the node already
  * holds under that id, and one with the time of a change the person asked for
  * (`isChangeTime`: its note may settle a choice nobody asked) is no copy.
+ *
+ * One with no time copies the name alone: an answer a person gives under a
+ * driver comes in with its time. It is a copy when that person answered
+ * anything in this run, unless it was relayed (`on_behalf_of`), the note of a
+ * change gives it (`noteGives`), or the person's answer to that same choice
+ * stands elsewhere in the run and is only said again here.
  */
 function copiedStamp(item, entry, node, { typed, held, runDir }) {
   const { question_id: id, at, answered_by: who } = item;
-  if (typeof id !== 'string' || id === '' || typeof at !== 'string' || typeof who !== 'string' || FOLDED_ANSWERS.has(item) || isChangeRecord(item)) return false;
+  if (typeof id !== 'string' || id === '' || typeof who !== 'string' || FOLDED_ANSWERS.has(item) || isChangeRecord(item)) return false;
+  const timed = hasTime(item);
+  if (timed && typeof at !== 'string') return false;
+  if (!timed && (isPlaceholderName(who) || (item[ON_BEHALF_OF] ?? null) !== null)) return false;
   const prior = (Array.isArray(held?.decisions) ? held.decisions : []).filter(each => isPlainObject(each) && decisionOf(each)?.by === 'operator');
-  if (prior.some(each => each.question_id === id) || isChangeTime(typed, node, at)) return false;
+  if (prior.some(each => each.question_id === id) || (timed ? isChangeTime(typed, node, at) : noteGives(typed, node, item))) return false;
   const now = entry.decisions.filter(each => FOLDED_ANSWERS.has(each));
   if (now.some(each => isChangeRecord(each) && each.at === at)) return false;
   const asked = new Set([...askedIds(node, runDir), ...Object.keys(held?.asked_triage ?? {}), ...Object.keys(entry.asked_triage ?? {})]);
   const answers = [...now, ...prior.filter(each => asked.has(each.question_id) || Object.hasOwn(each, 'chosen'))].filter(each => !isChangeRecord(each));
   for (const each of answers) asked.add(each.question_id);
-  return !asked.has(id) && answers.some(each => each.at === at && each.answered_by === who);
+  if (asked.has(id)) return false;
+  if (timed) return answers.some(each => each.at === at && each.answered_by === who);
+  const elsewhere = Object.entries(isPlainObject(typed.node_summaries) ? typed.node_summaries : {}).filter(([key]) => key !== node)
+    .flatMap(([, summary]) => (isPlainObject(summary) && Array.isArray(summary.decisions) ? summary.decisions : []))
+    .filter(each => isPlainObject(each) && decisionOf(each)?.by === 'operator' && each.answered_by === who);
+  const names = new Set([id, choiceName(decisionOf(item)?.question ?? '')]);
+  if (elsewhere.some(each => names.has(each.question_id) || names.has(each.choice))) return false;
+  return elsewhere.length > 0 || [...now, ...prior].some(each => each.answered_by === who);
+}
+
+/** Whether `item` says when it was given: an `at` that is absent, null or empty says nothing. */
+function hasTime(item) {
+  return (item.at ?? '') !== '';
 }
 
 /** The ids of the questions in `node`'s own request file; none when there is no such file or it cannot be read. */

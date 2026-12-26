@@ -8,6 +8,9 @@ in flight.
 
 ### What's new
 
+- **Under a driver, an answer copied without its time no longer counts as yours.** A step could put
+  your name on a question nobody asked and leave the time out. It is now recorded as the run's own,
+  with a warning, and an open choice it claimed to settle is asked at the next checkpoint.
 - **A question you answered inside a step is less likely to come back at the checkpoint.** A report
   could mark a choice in one wording and the step ask it in another, so you answered it twice. The
   run now prints the words and the name of each open choice a report marks before the step asks. The
