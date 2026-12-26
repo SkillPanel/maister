@@ -11,7 +11,8 @@ in flight.
 - **Documents are told to say "chosen by a person" instead of "your answer".** A report or a brief said "you" for
   whoever chose, though others read it too. Every writer is now told to use the neutral words, no name, and to
   credit the person only with what they said: when you typed "a few days", the 7 days are the document's. This
-  rests on the session and its writers following the instruction. What is said to you in the session, at a
+  rests on the session and its writers following the instruction. When a detail you left out was filled in, a line can
+  still end "7 days, as the document recommends — chosen by a person", as if you had chosen that too. What is said to you in the session, at a
   checkpoint or in a question still says "you", and documents already written stay as they are.
 - **An answer said again keeps the first time it was given.** A step that records your answer a second time may
   write it as the option's name with "(Recommended)" after it, in quotation marks, with its description, or as the
@@ -60,8 +61,9 @@ in flight.
   taken, and gives the sentence to tell you. It does so for a listed answer too when the choice's turn had
   not come. When its turn had come, it does so only where the answer was recorded within seconds of the question
   being printed, too soon for you to have been asked; a session that takes longer over it is not reminded.
-  Telling you rests on the session, which may say little or nothing, so read what stands under "Chosen" and
-  "You chose". On Claude Code the run cannot always see whether a question was asked, so the session
+  Telling you rests on the session, which often says little or nothing. The checkpoint lists your answers under
+  "You chose" only while another choice is open, not when it asks you to approve, so look under Key Decisions in the
+  document before you do. On Claude Code the run cannot always see whether a question was asked, so the session
   may be reminded of one it did ask.
 - **On Copilot CLI, one press of Enter no longer accepts a product decision.** A question that may
   decide what the product does, a decision area, an open choice of a report, or a checkpoint with
@@ -82,7 +84,8 @@ in flight.
 - **Under a driver, an answer copied without its time no longer counts as yours.** A step could put
   your name on a question nobody asked and leave the time out. It is now recorded as the run's own,
   with a warning, and an open choice it claimed to settle is asked at the next checkpoint. Your answer
-  said again by a later step stays yours; other words for it, sent without a time, never replace it.
+  said again by a later step stays yours; other words for it that a later step sends without a time never
+  replace it. The step that asked the question can still put other words in the place of your answer.
 - **A question you answered inside a step is less likely to come back at the checkpoint.** A report
   could mark a choice in one wording and the step ask it in another, so you answered it twice. The
   run now prints the words and the name of each open choice a report marks before the step asks. The
