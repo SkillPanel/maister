@@ -8,6 +8,11 @@ in flight.
 
 ### What's new
 
+- **A product design's documents no longer name who chose.** The finished brief said "chosen in v001 by" and an
+  account name. The step is no longer handed the name with the chosen direction, and is told to leave it out of the
+  brief and the explainer; that part rests on the session following the instruction. The page of the design
+  decisions says "You" for a person's choice, so it still differs from the run's own. The name stays in the run's
+  record, and the dashboard shows it.
 - **A wide table or drawing on a page shows that it scrolls.** A shadow stands at the side that has more, over
   the whole height, also behind code in a drawing or a table cell. A table's first column stays in place and
   marks its edge with a line instead.

@@ -39,7 +39,7 @@ test('the shipped product design run, from the brainstorm to a mark written as t
   });
   const brief = verb(['node-brief', `--state=${run.state}`, '--node=convergence']);
   assert.equal(brief.code, 0, brief.stderr);
-  assert.match(brief.stdout, /^mark: Bold board \(bold\) — written as text, marked by Ola$/m);
+  assert.match(brief.stdout, /^mark: Bold board \(bold\) — written as text$/m);
 });
 
 test('the shipped product design run: the chosen direction\'s clickable page still reaches the brief once the final screens are a later version', t => {
