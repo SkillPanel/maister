@@ -11,16 +11,30 @@ in flight.
 - **Documents are told to say "chosen by a person" instead of "your answer".** A report or a brief said "you" for
   whoever chose, though others read it too. Every writer is now told to use the neutral words, no name, and to
   credit the person only with what they said: when you typed "a few days", the 7 days are the document's. This
-  rests on the session and its writers following the instruction. When a detail you left out was filled in, a line can
-  still end "7 days, as the document recommends — chosen by a person", as if you had chosen that too. What is said to you in the session, at a
+  rests on the session and its writers following the instruction. What is said to you in the session, at a
   checkpoint or in a question still says "you", and documents already written stay as they are.
+- **A detail you left out is no longer credited to you.** You typed "A few days", the report's 7 days were filled in,
+  and the document was told to say all of it was "chosen by a person". The session is now told to send the detail
+  apart from your words, and the line handed to the document reads "A few days — chosen by a person; 7 days, as the
+  document recommends". The checkpoint still shows both together, and answers recorded before read the same way when
+  they say "as the document recommends". That the session sends the detail apart, and that the document takes the
+  line as written, rests on the session following the instruction.
+- **You see the answers you approve.** A checkpoint listed your answers to its open choices only while it still had one
+  to ask, so you could approve a report without ever reading the 7 days filled in for you. The question that asks for
+  the approval now lists each choice answered at that checkpoint, or inside a step it closes: "You chose: How long is
+  a book held? A few days (7 days, as the document recommends)". More details lists them too. Where the
+  question runs out of room, your own words are shortened first, never the question or a detail filled in, and what
+  still does not fit is counted. A checkpoint with no such answer reads as before.
 - **An answer said again keeps the first time it was given.** A step that records your answer a second time may
   write it as the option's name with "(Recommended)" after it, in quotation marks, with its description, or as the
   option's id, or leave out which question it answers. Each of these is now read as the same answer, so the first
   time stays. Other words are another answer, whatever option id comes with them. Under a driver the name of
   the person who gave it stays too, and no warning says the answer is not theirs. An option's id or description is
   recognised only where the run still holds the question's options. Another answer, or the same one with a time of
-  its own, still counts as a new answer.
+  its own, still counts as a new answer, except for what a driven run leaves out, below.
+- **An answer taken from your change's note keeps the time of the note.** Under a driver, an answer a step took from
+  the note of the change you asked for could be recorded with no time, or with the time the step got to it. When it
+  names you and your note holds its words, it now takes the time you asked for the change.
 - **A checkpoint no longer proposes what you have already chosen.** After the choices were answered, research still
   opened with "Proposed: …", which could be the way that lost. Once you answer a choice a step raised, a headline
   that opens with "Proposed", "Recommended" or "Suggested" says "Chosen: …" instead, and such sentences leave
@@ -85,7 +99,20 @@ in flight.
   your name on a question nobody asked and leave the time out. It is now recorded as the run's own,
   with a warning, and an open choice it claimed to settle is asked at the next checkpoint. Your answer
   said again by a later step stays yours; other words for it that a later step sends without a time never
-  replace it. The step that asked the question can still put other words in the place of your answer.
+  replace it.
+- **Under a driver, other words never take the place of your answer without a warning.** A step could send "Every
+  week" for a question you had answered with "7 days", under your name, or with no name, and your answer was gone.
+  Now yours stays with its name and time, the other words are not recorded, and the warning quotes both. A new
+  answer still replaces the old one when it comes with a name and a time of its own, for somebody else, or from the note of
+  a change you asked for.
+- **Under a driver, your answer said again never gets the machine's account name.** Sent again with no name and
+  another time, it could be recorded as given by whoever's account the run uses. Your name and the first time now
+  stay, with a warning.
+- **Under a driver, a choice nobody asked you stays open.** A step could put your name on an open choice with a time
+  none of your answers has, or without saying which question it answers, and the choice read as settled by you. It is now
+  recorded as the run's own, with a warning, and the next checkpoint asks the choice. An answer somebody passed on
+  for you, one from the note of a change you asked for, and one to a question the step did ask stay yours. The engine can tell only
+  where the item names a choice the run holds open; your name on anything else is taken as sent.
 - **A question you answered inside a step is less likely to come back at the checkpoint.** A report
   could mark a choice in one wording and the step ask it in another, so you answered it twice. The
   run now prints the words and the name of each open choice a report marks before the step asks. The
@@ -113,9 +140,11 @@ in flight.
 - **The line above several questions reads right for every step.** On a host that asks through a form,
   it could say "Answer all 4 to continue decide the rules for the shop." It now says "This step goes
   on once all 4 questions are answered." A driver gets the same line.
-- **A finished research says what it does in either place.** The ways to finish at a research checkpoint
-  said "the run closes with it", which was untrue when the research ran inside another workflow. They now
-  say "the research ends with it".
+- **Finishing a research no longer promises an end while a choice is open.** The option said "the research ends
+  with it", or in an older version "the run closes with it", and right after it that a later step asks you about the
+  choice you left open. It now says what you accept: "Accepts the report as the result of the research." The ways to finish after the
+  brainstorming and the design read the same way, and approving a product brief no longer adds "the run then closes".
+  Where the run goes next stands in the option's name and the line that opens with "Next", as before.
 - **An open point at a checkpoint starts with a capital.** It read as written, often in lower case. A
   name in code, a path or code at its start keeps its own spelling.
 - **A product design's stories have names.** The problem statement and the checkpoint's list opened each

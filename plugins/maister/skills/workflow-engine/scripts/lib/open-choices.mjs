@@ -20,7 +20,7 @@
  * `[{path, kind, text}]` (`documentsOfRun` in `state.mjs`).
  */
 
-import { askedKey, choiceKey, choiceName, decisionOf, isChangeRecord, isEarlierAnswer, oneLine, questionShown, riskOf } from './items.mjs';
+import { askedKey, choiceKey, choiceName, creditOf, creditedWords, decisionOf, isChangeRecord, isEarlierAnswer, oneLine, questionShown, riskOf } from './items.mjs';
 import { readDocument } from './document-opening.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
 import { closingCandidates } from './gate-brief.mjs';
@@ -98,6 +98,20 @@ export function picksAt(doc, gate) {
   return itemsAt(doc, gate, isPick);
 }
 
+/**
+ * The answers a person approves with the checkpoint `gate`, for it to list:
+ * the picks recorded there, then each open choice of the steps it closes that
+ * was answered inside one of them, `{choice, question, answer}`. One answered
+ * at another checkpoint was listed there.
+ */
+export function answersAt(doc, gate, byId = new Map()) {
+  const picks = picksAt(doc, gate);
+  const given = runChoices(doc).filter(each => each.state === 'answered' && each.at !== gate);
+  if (given.length === 0) return picks;
+  const closed = new Set(closedSteps(doc, gate, byId));
+  return [...picks, ...given.filter(each => closed.has(each.at) && each.nodes.some(id => closed.has(id))).map(({ choice, question, answer }) => ({ choice, question, answer }))];
+}
+
 /** The later of two recorded items by their `at`; with equal or missing stamps, the one read last. */
 const later = (held, next) => (held === undefined || String(next.item.at ?? '') >= String(held.item.at ?? '') ? next : held);
 
@@ -152,7 +166,8 @@ export function settlements(doc) {
     if (given) {
       const text = answerText(given.item);
       const way = ways.find(each => each.way.toLowerCase() === text.toLowerCase()) ?? wayNamed(given.item, ways);
-      return { state: 'answered', answer: way?.way ?? text, ...(way ? { way: way.id } : {}), at: given.at, item: given.item };
+      // A way with a detail added is said whole, or nobody reads the detail.
+      return { state: 'answered', answer: creditOf(text).detail === null ? way?.way ?? text : text, ...(way ? { way: way.id } : {}), at: given.at, item: given.item };
     }
     const open = [...names].find(each => left.has(each));
     return open === undefined ? null : { state: 'left-open', ...left.get(open) };
@@ -371,12 +386,14 @@ export function chosenLine(question, answer) {
 
 /**
  * The line that asks for the document to say the answer where the choice
- * stood, or null when there is no document to correct.
+ * stood, or null when there is no document to correct. A detail the document
+ * added to the person's words is credited to the document (`creditedWords`).
  */
 export function correctLine(question, answer, paths) {
   if (paths.length === 0) return null;
+  const { words, close } = creditedWords(answer);
   return `correct: ${paths.join(', ')} — say the answer where the choice stood: take the "Your choice:" line out of Open Questions / Risks, `
-    + `add "${questionShown(question)} ${answer} — chosen by a person" to Key Decisions, and change every other line the answer changes. Never "you" for who chose, and no more than they said`;
+    + `add "${questionShown(question)} ${words} ${close}" to Key Decisions, and change every other line the answer changes. Never "you" for who chose, and no more than they said`;
 }
 
 /** The line that tells a session how to say an answer contradicts finished work. */

@@ -450,6 +450,38 @@ test('words the note does not say hand back a record to fill in, and an answer t
   assert.equal(turnedOf(driven.close([{ ...other, answer: 'Warm' }])).length, 1, 'another answer is another item');
 });
 
+test('under a driver an answer from the note that names its person takes the note\'s time, whatever else it leaves out', t => {
+  for (const driver of ['cockpit', 'dispatch']) {
+    for (const extra of [{}, { via: 'terminal' }, { on_behalf_of: undefined }, { answer: 'No' }]) {
+      const at = `${driver} ${JSON.stringify(extra)}`;
+      const { run, record, close } = choiceInNote(t, { driver });
+      const { at: given, ...untimed } = { ...record, ...extra };
+      assert.deepEqual(turnedOf(close([untimed])), [], at);
+      assert.deepEqual([lastOf(run).by, lastOf(run).answered_by, lastOf(run).at], ['operator', 'dana', given], at);
+    }
+  }
+  const timeOf = (options, change) => {
+    const { run, record, close } = choiceInNote(t, options);
+    const { at: given, ...untimed } = record;
+    close([{ ...untimed, ...change }]);
+    return [lastOf(run).at, given];
+  };
+  for (const [what, change] of [['another person', { answered_by: 'kim' }], ['relayed for another', { on_behalf_of: 'Kim' }], ['words the note does not hold', { answer: 'Yes, always' }]]) {
+    const [at, given] = timeOf({ driver: 'cockpit' }, change);
+    assert.notEqual(at, given, what);
+  }
+  const [at, given] = timeOf({}, {});
+  assert.notEqual(at, undefined, 'at the terminal the write\'s own clock, as before');
+  assert.notEqual(given, undefined);
+});
+
+test('under a driver an answer from the note replaces the one the person gave before it, with no warning', t => {
+  const { run, close } = choiceInNote(t, { driver: 'cockpit' });
+  lands(run, { node_summaries: { draft: { decisions: [{ decision: 'Yes', by: 'operator', question_id: NAME, question: QUESTION, answer: 'Yes', attempt: 2, answered_by: 'dana', at: '2026-01-05T08:00:00Z' }] } } });
+  assert.deepEqual(turnedOf(close([{ decision: 'No', by: 'operator', question_id: NAME, question: QUESTION, answer: 'No', attempt: 2, answered_by: 'dana' }])), []);
+  assert.deepEqual([lastOf(run).answer, lastOf(run).by, lastOf(run).at], ['No', 'operator', '2026-01-05T09:05:00Z']);
+});
+
 test('risks rewritten without the open choices lose none, with the half-filled answer or without it, on either host', t => {
   for (const [host, driver] of [['claude', null], ['claude', 'cockpit'], ['copilot', 'cockpit']]) {
     for (const decisions of [[], [{ decision: `${QUESTION} No`, by: 'operator', question: QUESTION, answer: 'No', choice: NAME }]]) {

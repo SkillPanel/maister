@@ -596,4 +596,7 @@ test('run-context: a document written after a question was answered is given the
   const settled = { by: 'run', decision: 'SQLite', question: 'Which store?', answer: 'SQLite', rationale: 'The code uses it.' };
   assert.equal(write(run, { node_summaries: { draft: { summary: 'S.', decisions: [item, settled] } } }).code, 0);
   assert.deepEqual(answered(), ['answered: "May a loan be renewed more than once?" → "No limit" — say it under Key Decisions in these words, ending "— chosen by a person", never as a "Your choice:" line']);
+  const detailed = { ...item, decision: 'Not too often', answer: 'Not too often', detail: 'twice' };
+  assert.equal(write(run, { node_summaries: { draft: { summary: 'S.', decisions: [{ ...detailed, question_id: 'often', question: 'How often?' }] } } }).code, 0);
+  assert.equal(answered().at(-1), 'answered: "How often?" → "Not too often" — say it under Key Decisions in these words, ending "— chosen by a person; twice, as the document recommends", never as a "Your choice:" line');
 });

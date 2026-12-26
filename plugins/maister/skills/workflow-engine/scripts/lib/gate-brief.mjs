@@ -186,7 +186,7 @@ import { checkCites, checkEvidence, checkSketches, citesKey, evidenceKey, sketch
 import { subjectByRef, subjectKey, subjectOf } from './gate-subject.mjs';
 import { choicesHeld, chosenAt, specificationFacts, storyShown, summaryShown } from './summary-shown.mjs';
 import { askedAt, askedInSet, askedKeys } from './change-replies.mjs';
-import { choicesAt, holdsUnrecordedPicks, picksAt, runChoices } from './open-choices.mjs';
+import { answersAt, choicesAt, holdsUnrecordedPicks, runChoices } from './open-choices.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { briefOfRun } from './brief.mjs';
 import { CHECKPOINT_KIND, CHECKPOINT_VERSION, OPTION_EFFECTS, REQUEST_ALIASES, canonicalKeys } from './interface-shapes.mjs';
@@ -413,7 +413,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const choices = choicesAt(doc, node, byId);
   const unasked = unaskedExplained({ doc, node, choices, explanations });
   if (unasked !== null) return refuse('state-choice-unknown', unasked, warnings);
-  const picks = picksAt(doc, node);
+  const picks = answersAt(doc, node, byId);
 
   // A delivery scope this gate would approve holds its shape, read again here:
   // the closing write checks it, but a file rewritten after the close, or a
@@ -1027,7 +1027,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
   const options = Object.fromEntries(derived.options.map(option => [option.id, option.effect === 'revise' ? { effect: 'revise', reruns: option.reruns } : { effect: option.effect }]));
   const edges = order.map(id => ({ id, needs: needsOf(recorded, byId, id) }));
   const sources = summarySources(doc);
-  const picks = picksAt(doc, HELD_APPROVAL);
+  const picks = answersAt(doc, HELD_APPROVAL, byId);
   const revisions = {
     revision: derived.revision,
     spent: derived.spent,
@@ -2526,8 +2526,8 @@ const KEEPS_MAX = 3;
  * (`marksBefore`). A fix is kept apart from the decisions: the run
  * changed it without asking, and settled nothing by it. `settling`, `advised`
  * and `withheld` are the ones that stand (`leaningOf`). The unanswered
- * product choices lead the open risks, and the answers given at this
- * checkpoint are its `picks`.
+ * product choices lead the open risks, and the answers this checkpoint lists
+ * (`answersAt`) are its `picks`.
  */
 function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, closing, ids, gateNode, options, walked, walks = new Map(), recommended, preferred = null, revisions, gateId, held = [], choices = [], picks = [], approves = [], settling = null, advised = null, withheld = null, owed = null, noTests = null, unreported = false, drawn = null, graph = null, defaults = {}, parent = null }) {
   const title = id => titleOf(titles, id);

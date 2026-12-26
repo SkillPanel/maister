@@ -146,12 +146,12 @@ test('a copy that gives another answer never replaces the person\'s', t => {
   assert.equal(notTheirs(result).length, 1, result.stderr);
 });
 
-test('under a driver, other words sent with the held option id are the run\'s, and never take the person\'s name or time', t => {
+test('under a driver, other words sent with the held option id are left out, and never take the person\'s name or time', t => {
   const run = asked(t, { driver: COCKPIT, held: [{ ...HELD, chosen: ['way-1'], via: 'cockpit' }] });
   const result = send(run, [answered('7 days, tied to the return', { chosen: ['way-1'] })]);
   const items = decisions(run);
   assert.deepEqual(items.filter(item => item.answered_by === 'dana' || item.at === EARLIER).map(item => item.answer).filter(answer => answer !== '7 days'), []);
-  assert.equal(items.find(item => item.answer === '7 days, tied to the return').by, 'run');
+  assert.deepEqual(items.map(item => [item.answer, item.by, item.answered_by, item.at]), [['7 days', 'operator', 'dana', EARLIER]]);
   assert.equal(notTheirs(result).length, 1, result.stderr);
 });
 
@@ -179,8 +179,8 @@ test('under a driver, an answer held without a question id stays the person\'s w
   assert.deepEqual(decisions(run).map(item => [item.by, item.answered_by, item.at]), [['operator', 'dana', EARLIER]]);
   assert.deepEqual(notTheirs(result), []);
   const changed = asked(t, { driver: COCKPIT, request: false, held: [held] });
-  send(changed, [{ ...bare, decision: 'Keep it', answer: 'Keep it' }]);
-  assert.deepEqual(decisions(changed).filter(item => item.answer === 'Keep it').map(item => item.by), ['run'], 'other words are the run\'s');
+  assert.equal(notTheirs(send(changed, [{ ...bare, decision: 'Keep it', answer: 'Keep it' }])).length, 1);
+  assert.deepEqual(decisions(changed), decisions(run), 'other words take nothing\'s place');
 });
 
 test('a finished checkpoint\'s answer sent again without a name keeps the name it has, and one asked again does not', t => {
@@ -196,4 +196,110 @@ test('a finished checkpoint\'s answer sent again without a name keeps the name i
   answers({ option: 'continue' });
   assert.notEqual(held().answered_by, 'dana');
   assert.notEqual(held().at, EARLIER);
+});
+
+const COCKPIT_HELD = { ...HELD, via: 'cockpit' };
+
+test('under a driver, another answer with nothing to show a person gave it never takes the place of theirs, and is warned of', t => {
+  const { question_id: _id, ...unnamed } = answered('Every week');
+  const cases = [
+    ['named, no time', answered('Every week', { answered_by: 'dana', via: 'cockpit' }), 'with no time of its own'],
+    ['named, the time held', answered('Every week', { answered_by: 'dana', via: 'cockpit', at: EARLIER }), 'with no time of its own'],
+    ['another name, no time', answered('Every week', { answered_by: 'kim' }), 'with no time of its own'],
+    ['no name, no time', answered('Every week'), 'with no name'],
+    ['no name, a time of its own', answered('Every week', { at: LATER }), 'with no name'],
+    ['a placeholder for a name', answered('Every week', { answered_by: 'operator', at: LATER }), 'with no name'],
+    ['no question id', { ...unnamed, answered_by: 'dana' }, 'with no time of its own'],
+    ['the question reworded', answered('Every week', { question: 'For how long is a book held?', answered_by: 'dana' }), 'with no time of its own'],
+  ];
+  for (const driver of [COCKPIT, { ...COCKPIT, kind: 'dispatch' }]) {
+    for (const [what, item, lacks] of cases) {
+      const run = asked(t, { driver, held: [COCKPIT_HELD] });
+      const before = decisions(run);
+      const result = send(run, [item]);
+      assert.deepEqual(decisions(run), before, what);
+      assert.deepEqual(notTheirs(result), [`warning: answer-not-the-persons:analysis — the answer "Every week" to "${item.question}" was sent as a person's ${lacks} and is not recorded: `
+        + 'the answer the person gave, "7 days", stays with its name and time. If the person really changed their mind, ask the question again, so that the new answer comes in with its own time'], what);
+    }
+  }
+  // Beside the held answer sent again, only the other one is left out.
+  const run = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD] });
+  send(run, [COCKPIT_HELD, answered('Every week', { answered_by: 'dana' })]);
+  assert.deepEqual(decisions(run).map(item => item.answer), ['7 days']);
+});
+
+test('under a driver, an answer a person can have given still replaces the one held, with no warning', t => {
+  for (const [what, extra] of [
+    ['a name and a time of its own', { answered_by: 'kim', via: 'cockpit', at: LATER }],
+    ['relayed for somebody else', { answered_by: 'dana', via: 'cockpit', on_behalf_of: 'Ana' }],
+  ]) {
+    const run = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD] });
+    const result = send(run, [answered('Every week', extra)]);
+    assert.deepEqual(decisions(run).map(item => [item.answer, item.by, item.answered_by]), [['Every week', 'operator', extra.answered_by]], what);
+    assert.deepEqual(notTheirs(result), [], what);
+  }
+});
+
+test('what the run settles itself, another question under the same id, and every answer at the terminal land as before', t => {
+  const run = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD] });
+  send(run, [answered('At the desk', { question: 'Where is a book held?' }), { decision: 'Weekly checks', by: 'run', rationale: 'The code does it.' }]);
+  assert.deepEqual(decisions(run).map(item => [item.answer ?? item.decision, item.by]), [['7 days', 'operator'], ['At the desk', 'run'], ['Weekly checks', 'run']]);
+
+  for (const extra of [{}, { answered_by: 'dana' }, { answered_by: 'dana', at: EARLIER }, { at: LATER }]) {
+    const terminal = asked(t);
+    const result = send(terminal, [answered('Every week', extra)]);
+    assert.deepEqual(decisions(terminal).map(item => [item.answer, item.by]), [['Every week', 'operator']], JSON.stringify(extra));
+    assert.deepEqual(notTheirs(result), []);
+  }
+});
+
+test('under a driver, the held answer sent again with no name and another time keeps its name and first time, and never gets the account\'s', t => {
+  for (const extra of [{}, { via: 'cockpit' }, { answered_by: 'user' }, { actor: { kind: 'person', id: 'x' } }]) {
+    const run = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD] });
+    const result = send(run, [answered('7 days', { at: LATER, ...extra })]);
+    assert.deepEqual(decisions(run).map(item => [item.answer, item.by, item.answered_by, item.at]), [['7 days', 'operator', 'dana', EARLIER]], JSON.stringify(extra));
+    assert.deepEqual(notTheirs(result), [`warning: answer-not-the-persons:analysis — the answer "7 days" to "${QUESTION}" was sent again with no name and another time, `
+      + 'and nothing shows who gave it then: the person\'s answer stays with its name and first time. Send nothing more for it'], JSON.stringify(extra));
+  }
+});
+
+test('under a driver, the decision alone and an earlier answer said again are the ones held, in silence', t => {
+  for (const extra of [{}, { answered_by: 'dana' }]) {
+    const run = asked(t, { driver: COCKPIT, held: [{ ...COCKPIT_HELD, decision: 'Hold for 7 days' }] });
+    const before = decisions(run);
+    const result = send(run, [{ decision: 'Hold for 7 days', by: 'operator', question_id: 'hold', question: QUESTION, ...extra }]);
+    assert.deepEqual([decisions(run), notTheirs(result)], [before, []], JSON.stringify(extra));
+  }
+  const both = [{ ...COCKPIT_HELD, attempt: 1 }, { ...COCKPIT_HELD, decision: '14 days', answer: '14 days', attempt: 2, at: LATER }];
+  for (const extra of [{ at: EARLIER }, { attempt: 1 }, { at: EARLIER, attempt: 1 }]) {
+    const run = asked(t, { driver: COCKPIT, held: both });
+    const before = decisions(run);
+    const result = send(run, [both[1], answered('7 days', extra)]);
+    assert.deepEqual([decisions(run), notTheirs(result)], [before, []], JSON.stringify(extra));
+  }
+});
+
+test('under a driver, other words never take the place of an earlier attempt\'s answer either', t => {
+  const REWORDED = 'How long is a book held at the desk?';
+  for (const question of [QUESTION, REWORDED]) {
+    const both = [{ ...COCKPIT_HELD, attempt: 1 }, { ...COCKPIT_HELD, question, decision: '14 days', answer: '14 days', attempt: 2, at: LATER }];
+    for (const extra of [{ answered_by: 'dana', at: EARLIER }, { answered_by: 'dana' }, {}]) {
+      const what = `${question} ${JSON.stringify(extra)}`;
+      const run = asked(t, { driver: COCKPIT, held: both });
+      const before = decisions(run);
+      const result = send(run, [both[1], answered('Every week', { attempt: 1, ...extra })]);
+      assert.deepEqual(decisions(run), before, what);
+      assert.equal(notTheirs(result).length, 1, what);
+    }
+  }
+});
+
+test('under a driver, a decision that names no question keeps its person when it is said again, and another one is judged alone', t => {
+  const held = { decision: 'The lead line stands', by: 'operator', answered_by: 'dana', at: EARLIER };
+  const run = asked(t, { driver: COCKPIT, request: false, held: [held] });
+  const before = decisions(run);
+  assert.equal(notTheirs(send(run, [{ decision: held.decision, by: 'operator', at: LATER }])).length, 1);
+  assert.deepEqual(decisions(run), before);
+  send(run, [{ decision: 'The second line goes', by: 'operator', answered_by: 'dana' }]);
+  assert.deepEqual(decisions(run).map(item => [item.decision, item.by]), [[held.decision, 'operator'], ['The second line goes', 'operator']]);
 });

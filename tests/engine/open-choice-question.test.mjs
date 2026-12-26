@@ -6,6 +6,7 @@ import path from 'node:path';
 import { ENGINE, FIXTURES, agyEngine, codexEngine, freeze, freezePatch, opencodeEngine, readState, run as runScript, scratch, sharedPlugin, variantRoot, verb } from '../helpers.mjs';
 import { shellPath } from '../../plugins/maister/lib/shell-path.mjs';
 import { answerLines, choicePicker, detailsPicker, plainPicker, richPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+import { answersAt } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 import { gateBrief } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 
 // An open product choice is asked in the terminal before the checkpoint it
@@ -59,7 +60,7 @@ function atCheckpoint(t, risks = [FORM], review = {}) {
 const QUESTIONS = sharedPlugin({ policy: fs.readFileSync(path.join(FIXTURES, 'policy/questions.json'), 'utf8') });
 
 /** What the line on typed words says of a detail they leave out. */
-const DETAIL_LEFT_OUT = 'A detail those words leave out: use the one the document recommends, add it to "words" as "(<detail>, as the document recommends)", and say which you used in your reply and in the document. '
+const DETAIL_LEFT_OUT = 'A detail those words leave out: use the one the document recommends, send it beside "words" as "detail": "<the detail alone>", never inside "words", and say which you used in your reply and in the document. '
   + 'When the document recommends none, record nothing yet: ask once more, now, by the "Ask me first" call, its explanation naming the missing detail and two to four complete answers, then record both answers together in "words"';
 
 /** A run at its closing checkpoint, one question held, with an option `recommended` or with no choice yet, and one choice open. */
@@ -178,6 +179,69 @@ test('with two open choices the first is asked and the second named; the answer 
   doc.orchestrator = { ...doc.orchestrator, options: { ...doc.orchestrator.options, workflow_config: { auto_continue: [GATE] } } };
   const { picker } = gateBrief({ state: run.state, node: GATE, form: 'json', doc });
   assert.ok(picker.question.includes('\nNothing is recommended: each way is an answer, and the run goes on by itself after it when nothing else is open.\n'), picker.question);
+});
+
+/** `count` answered choices at the review checkpoint, each in long words of the person's own with a detail the document added. */
+const LONG = 'Not too late in the evening, and send whatever is left over the next morning, once the doors are open and somebody is there to answer the telephone';
+function answeredMany(t, count, words = LONG) {
+  const asks = Array.from({ length: count }, (_, at) => `What happens in case ${at + 1} of the late texts?`);
+  const run = atCheckpoint(t, asks.map(ask => `Your choice: ${ask} → One | Two`));
+  for (const [at, open] of gateBrief({ state: run.state, node: GATE, form: 'json', doc: readState(run) }).checkpoint.risks.open.filter(risk => risk.ways).entries()) {
+    lands(run, { node_summaries: { [GATE]: { decisions: [{ choice: open.choice, words, detail: `${at + 1}:00` }] } } });
+  }
+  return { run, asks };
+}
+
+test('the checkpoint that asks for approval lists every answer given at it, a detail filled in with it, on every host', t => {
+  const run = atCheckpoint(t, [FORM, SECOND_FORM]);
+  lands(run, { node_summaries: { [GATE]: { decisions: [{ choice: NAME, words: 'After a few days', detail: '7 days' }] } } });
+  const second = lineFor(askedOn(run), 'Anyone');
+  assert.doesNotMatch(textOf(askedOn(atCheckpoint(t, [])).call), /You chose/, 'none was open');
+  lands(run, patchIn(second));
+  const lines = [`You chose: ${QUESTION} After a few days (7 days, as the document recommends)`, `You chose: ${SECOND} Anyone`];
+  for (const host of Object.keys(HOSTS)) {
+    const text = textOf(askedOn(run, { host }).call);
+    assert.ok(text.includes(`\n${lines.join('\n')}\n`), `${host}: ${text}`);
+    assert.doesNotMatch(text, /Nothing is recommended/, `${host}: the checkpoint's own question`);
+  }
+  assert.ok(textOf(askedOn(run, { flags: ['--details'] }).call).includes(`You chose:\n- ${QUESTION} After a few days (7 days, as the document recommends)\n- ${SECOND} Anyone\n`));
+  const { checkpoint } = gateBrief({ state: run.state, node: GATE, form: 'checkpoint', doc: readState(run) });
+  assert.deepEqual(checkpoint.picks.map(pick => pick.answer), ['After a few days (7 days, as the document recommends)', 'Anyone'], 'a request carries them in its checkpoint');
+});
+
+test('many answers: the person\'s own words are cut first, never a question or a detail filled in, and the end of the list only when that is not enough', t => {
+  const few = answeredMany(t, 8);
+  const text = textOf(askedOn(few.run).call);
+  assert.ok(text.length <= 1800, `${text.length}`);
+  for (const [at, ask] of few.asks.entries()) assert.match(text, new RegExp(`\\nYou chose: ${ask.replace('?', '\\?')} Not too late.*… ?\\(${at + 1}:00, as the document recommends\\)\\n`));
+  for (const host of ['copilot', 'codex']) {
+    const whole = textOf(askedOn(few.run, { host }).call);
+    for (const [at, ask] of few.asks.entries()) assert.ok(whole.includes(`\nYou chose: ${ask} ${LONG} (${at + 1}:00, as the document recommends)\n`), `${host} has no limit`);
+  }
+
+  const many = answeredMany(t, 16);
+  const cut = textOf(askedOn(many.run).call);
+  assert.ok(cut.length <= 1800, `${cut.length}`);
+  const listed = cut.split('\n').filter(line => line.startsWith('You chose: '));
+  assert.ok(listed.length > 5 && listed.length < 16, `${listed.length}`);
+  assert.ok(cut.includes(`\n(+${16 - listed.length} more answers under More details)\n`), cut);
+  assert.match(cut, /^Done: Reviewed the guide\./);
+  const details = textOf(askedOn(many.run, { flags: ['--details'] }).call);
+  assert.ok(details.length <= 1800, `${details.length}`);
+  assert.match(details, /The rest of the brief is in .*You chose/);
+});
+
+test('an open choice answered inside a step the checkpoint closes is listed there, and one answered at an earlier checkpoint is not', t => {
+  const run = atCheckpoint(t, [FORM]);
+  lands(run, { node_summaries: { review: { decisions: [{ by: 'operator', decision: 'Yes', question_id: NAME, question: QUESTION, answer: 'Yes' }] } } });
+  assert.ok(textOf(askedOn(run).call).includes(`\nYou chose: ${QUESTION} Yes\n`));
+  const doc = readState(run);
+  assert.deepEqual(answersAt(doc, GATE).map(({ question, answer }) => [question, answer]), [[QUESTION, 'Yes']]);
+  // The same answer, given at another checkpoint.
+  delete doc.node_summaries.review.decisions;
+  doc.workflow.nodes['outline-approval'] = { kind: 'gate', status: 'completed' };
+  doc.node_summaries['outline-approval'] = { decisions: [{ by: 'operator', decision: 'Yes', choice: NAME, question: QUESTION, answer: 'Yes' }] };
+  assert.deepEqual(answersAt(doc, GATE), []);
 });
 
 test('several ways on ask which one after the choice, and a checkpoint with none offers no going past', t => {
