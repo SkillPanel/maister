@@ -101,7 +101,7 @@ import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, do
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
 import { sameGiven } from './answer-match.mjs';
-import { isChangeTime, longNote, noteAnswer, noteGives, notThePersons, repliesOwed, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
+import { answerStays, isChangeTime, longNote, noteAnswer, noteGives, notThePersons, repliesOwed, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -5292,6 +5292,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
           entry.decisions = entry.decisions.map(item => (FOLDED_ANSWERS.has(item) || isRecordedAnswer(item, prior, same) ? item : withNoteTime(typedNow(), key, item)));
         }
         entry.decisions = withoutPicked(typedNow(), key, withHeldIds(withQuestionIds(typedNow(), key, entry.decisions), prior, same), writeWarnings, { driven });
+        if (driven) entry.decisions = keepPersonsAnswers(typedNow(), key, entry.decisions, prior, same, writeWarnings);
         warnUnreasoned(key, entry.decisions, prior, writeWarnings);
         // Who answered the run's last question, when the Copilot build has a
         // report of it (`answerEvidence`): a pick no person gave is the host's.
@@ -6580,6 +6581,58 @@ function foldQuestionAnswer(entry, node, runDir, held, attempt = 1, writeWarning
  * carried, so `runSettled` never credits one to the run.
  */
 const FOLDED_ANSWERS = new WeakSet();
+
+/**
+ * `decisions` of task node `node`, in a run a driver answers, without the items
+ * that would put other words in the place of what a person answered. The
+ * person's answer is the one folded from a request in this write, else the one
+ * `prior` holds with a name; it stays whole, since `earlierAnswers` keeps what a
+ * write leaves out. Two items answer the same question by one `question_id`,
+ * and by its words where an id is missing (`sameQuestion`).
+ *
+ * Another answer takes its place when a person can have given it: with a name
+ * and a time of its own, relayed for somebody else (`on_behalf_of`), or by the
+ * note of a change (`isChangeTime`, `noteGives`). Any other is left out with a
+ * warning (`answerStays`): a driver brings a new answer in with its name and
+ * time, so nothing shows that this one was given.
+ */
+function keepPersonsAnswers(typed, node, decisions, prior, same, warnings) {
+  if (!Array.isArray(decisions)) return decisions;
+  const theirs = item => isPlainObject(item) && decisionOf(item)?.by === 'operator' && !isChangeRecord(item) && !Object.hasOwn(item, 'option');
+  const held = (Array.isArray(prior) ? prior : []).filter(each => theirs(each) && !isPlaceholderName(each.answered_by));
+  const current = [...held.filter(each => !isEarlierAnswer(each, held)), ...decisions.filter(each => FOLDED_ANSWERS.has(each) && theirs(each))];
+  if (current.length === 0) return decisions;
+  return decisions.filter(item => {
+    if (!theirs(item) || FOLDED_ANSWERS.has(item)) return true;
+    const person = current.findLast(each => sameQuestion(each, item, current));
+    if (person === undefined || same(person, item) || givenAnew(item, person)) return true;
+    warnings.push(answerStays(node, item, person));
+    return false;
+  });
+
+  /** Whether `item`, another answer than `person`, may be one a person gave after it. */
+  function givenAnew(item, person) {
+    if ((item[ON_BEHALF_OF] ?? null) !== null && item[ON_BEHALF_OF] !== person[ON_BEHALF_OF]) return true;
+    if (isPlaceholderName(item.answered_by)) return false;
+    return hasTime(item) ? item.at !== person.at : noteGives(typed, node, item);
+  }
+}
+
+/**
+ * Whether `item` answers the question `held`, one of `current`, answers. One id
+ * may stand on several questions of a page, so an id both share joins questions
+ * in other words only when it names one answer there and `item` is sent under a
+ * person's name: a rewording, where the run's own item is another decision.
+ */
+function sameQuestion(held, item, current) {
+  const [one, two] = [held.question_id ?? '', item.question_id ?? item.choice ?? ''];
+  const [asked, now] = [askedKey(decisionOf(held)?.question), askedKey(decisionOf(item)?.question)];
+  const worded = asked !== '' && asked === now;
+  if (one === '' || two === '') return worded;
+  if (one !== two) return false;
+  return worded || asked === '' || now === ''
+    || (!isPlaceholderName(item.answered_by) && current.filter(each => each.question_id === one).length === 1);
+}
 
 /**
  * A task node's `decisions` with what the run settled itself credited to it.

@@ -305,10 +305,7 @@ export function withQuestionIds(doc, node, decisions) {
  * and what to do. `why` says that where no change's note could hold the answer.
  */
 export function notThePersons(doc, node, item, { owner, why }) {
-  const read = decisionOf(item);
-  const id = typeof item.question_id === 'string' && item.question_id !== '' ? item.question_id : null;
-  const about = oneLine(read?.question) !== '' ? `"${clipWords(oneLine(read.question), QUOTED)}"` : id ?? 'a question it does not name';
-  const head = `answer-not-the-persons:${node} — the answer "${clipWords(oneLine(item.answer) || (read?.decision ?? ''), QUOTED)}" to ${about} was sent as a person's and is recorded as ${owner}`;
+  const head = `${sentAnswer(node, item)} was sent as a person's and is recorded as ${owner}`;
   const check = noteCheck(doc, node, item);
   const choice = check?.choice;
   if (choice === undefined || choice.state === 'answered') return `${head}: ${why}`;
@@ -319,6 +316,29 @@ export function notThePersons(doc, node, item, { owner, why }) {
   ];
   return `${head}: ${faults.join('; ')}. The choice stays open. When the note names the answer, send it again as `
     + `${JSON.stringify(noteRecord(doc, node, choice, check.change, check.said ? oneLine(item.answer) : ANSWER_BLANK))}${check.said ? '' : `, ${ANSWER_BLANK} being the note's own words`}; otherwise leave it open`;
+}
+
+/** How a warning on `node` opens on `item`, an answer: its words and its question, each cut to what a line quotes. */
+function sentAnswer(node, item) {
+  const read = decisionOf(item);
+  const id = typeof item.question_id === 'string' && item.question_id !== '' ? item.question_id : null;
+  const about = oneLine(read?.question) !== '' ? `"${clipWords(oneLine(read.question), QUOTED)}"` : id ?? 'a question it does not name';
+  return `answer-not-the-persons:${node} — the answer "${clipWords(answerOf(item), QUOTED)}" to ${about}`;
+}
+
+/** The words an item answers with: its `answer`, else its decision. */
+const answerOf = item => oneLine(item.answer) || (decisionOf(item)?.decision ?? '');
+
+/**
+ * The warning for `item`, sent on `node` as a person's and left out, since
+ * `held` is what the person answered to that question and nothing shows they
+ * said otherwise.
+ */
+export function answerStays(node, item, held) {
+  const stays = `stays with its name${(held.at ?? '') === '' ? '' : ' and time'}`;
+  const lacks = isPlaceholderName(item.answered_by) ? 'with no name' : 'with no time of its own';
+  return `${sentAnswer(node, item)} was sent as a person's ${lacks} and is not recorded: the answer the person gave, "${clipWords(answerOf(held), QUOTED)}", ${stays}. `
+    + 'If the person really changed their mind, ask the question again, so that the new answer comes in with its own time';
 }
 
 /**

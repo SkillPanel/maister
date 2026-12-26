@@ -475,6 +475,13 @@ test('under a driver an answer from the note that names its person takes the not
   assert.notEqual(given, undefined);
 });
 
+test('under a driver an answer from the note replaces the one the person gave before it, with no warning', t => {
+  const { run, close } = choiceInNote(t, { driver: 'cockpit' });
+  lands(run, { node_summaries: { draft: { decisions: [{ decision: 'Yes', by: 'operator', question_id: NAME, question: QUESTION, answer: 'Yes', attempt: 2, answered_by: 'dana', at: '2026-01-05T08:00:00Z' }] } } });
+  assert.deepEqual(turnedOf(close([{ decision: 'No', by: 'operator', question_id: NAME, question: QUESTION, answer: 'No', attempt: 2, answered_by: 'dana' }])), []);
+  assert.deepEqual([lastOf(run).answer, lastOf(run).by, lastOf(run).at], ['No', 'operator', '2026-01-05T09:05:00Z']);
+});
+
 test('risks rewritten without the open choices lose none, with the half-filled answer or without it, on either host', t => {
   for (const [host, driver] of [['claude', null], ['claude', 'cockpit'], ['copilot', 'cockpit']]) {
     for (const decisions of [[], [{ decision: `${QUESTION} No`, by: 'operator', question: QUESTION, answer: 'No', choice: NAME }]]) {

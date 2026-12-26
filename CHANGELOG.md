@@ -99,7 +99,12 @@ in flight.
   your name on a question nobody asked and leave the time out. It is now recorded as the run's own,
   with a warning, and an open choice it claimed to settle is asked at the next checkpoint. Your answer
   said again by a later step stays yours; other words for it that a later step sends without a time never
-  replace it. The step that asked the question can still put other words in the place of your answer.
+  replace it.
+- **Under a driver, other words never take the place of your answer without a warning.** A step could send "Every
+  week" for a question you had answered with "7 days", under your name, or with no name, and your answer was gone.
+  Now yours stays with its name and time, the other words are not recorded, and the warning quotes both. A new
+  answer still replaces the old one when it comes with a name and a time of its own, for somebody else, or from the note of
+  a change you asked for.
 - **A question you answered inside a step is less likely to come back at the checkpoint.** A report
   could mark a choice in one wording and the step ask it in another, so you answered it twice. The
   run now prints the words and the name of each open choice a report marks before the step asks. The
