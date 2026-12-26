@@ -129,3 +129,18 @@ test('a copy that gives another answer never replaces the person\'s', t => {
   assert.equal(decisions(run).find(item => item.question_id === 'hold').answer, '7 days');
   assert.equal(notTheirs(result).length, 1, result.stderr);
 });
+
+test('a finished checkpoint\'s answer sent again without a name keeps the name it has, and one asked again does not', t => {
+  const run = scratch(t, { fixture: 'gate' });
+  freeze(run);
+  write(run, { nodes: { analysis: { status: 'completed' } } });
+  const answers = item => write(run, { nodes: { approval: { status: 'completed' } }, node_summaries: { approval: { decisions: [item] } } });
+  answers({ option: 'continue', answered_by: 'dana', at: EARLIER });
+  answers({ option: 'continue' });
+  const held = () => readState(run).node_summaries.approval.decisions.at(-1);
+  assert.deepEqual([held().answered_by, held().at], ['dana', EARLIER]);
+  fs.writeFileSync(run.state, fs.readFileSync(run.state, 'utf8').replace(/^( {4}approval: \{.*status: )completed/m, '$1pending'));
+  answers({ option: 'continue' });
+  assert.notEqual(held().answered_by, 'dana');
+  assert.notEqual(held().at, EARLIER);
+});
