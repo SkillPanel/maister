@@ -22,6 +22,11 @@ in flight.
   stand below it, a recommended one still marked. Asking the question again rests on the session.
   A question known not to change the product, and every other checkpoint, still opens on the
   recommendation.
+- **A label uses later words of a name before it falls back to a number.** "What a renewal gives" and
+  "When renewing is refused" were labelled "Area 1" and "Area 2"; they now read "Renewal" and
+  "Refused". A choice a report leaves open is labelled by its own question, "First text" or "How
+  long", where each of them read "Choice". Two labels shown together still differ, and a number or
+  "Choice" is left only when no word fits.
 - **A question you answered inside a step is less likely to come back at the checkpoint.** A report
   could mark a choice in one wording and the step ask it in another, so you answered it twice. The
   run now prints the words and the name of each open choice a report marks before the step asks. The
@@ -46,7 +51,7 @@ in flight.
 - **The label over a question names what it is about.** A long label was cut to its first words, so
   "Held, no claim yet" became "Held, no", or it read "Question 2". A label that does not fit now gives
   way to the question's own short name, "Held text", and a cut never ends on a word such as "no" or
-  "when". A number, such as "Area 1", is still left when the first words that fit are all small ones.
+  "when".
 - **The line above several questions reads right for every step.** On a host that asks through a form,
   it could say "Answer all 4 to continue decide the rules for the shop." It now says "This step goes
   on once all 4 questions are answered." A driver gets the same line.

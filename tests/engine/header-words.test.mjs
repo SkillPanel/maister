@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { FIXTURES } from '../helpers.mjs';
-import { GATE_HEADER, HEADER_MAX, distinctHeaders, fittedHeader, headerOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display.mjs';
+import { GATE_HEADER, HEADER_MAX, choiceHeader, distinctHeaders, fittedHeader, headerOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/display.mjs';
 import { areaEntry, areaPicker, loadAreas } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
 import { checkSet } from '../../plugins/maister/skills/workflow-engine/scripts/lib/question-set.mjs';
 import { codexHeader, opencodeHeader } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
@@ -12,7 +12,7 @@ import { codexHeader, opencodeHeader } from '../../plugins/maister/skills/workfl
 // A picker's chip shows about 12 characters. A header cut to fit with "…"
 // ("Setting the…") reads as broken, so every header the engine prints is made
 // of whole words — the leading words that fit, no small word left dangling at
-// the end — or, when no word fits, a short fixed word. The full name is always
+// the end — or later ones that do, or, when no word fits, a short fixed word. The full name is always
 // in the question text, which the chip only labels.
 
 /** A header the rule allows for `source`: whole, its leading whole words, or one of `fallbacks`. */
@@ -60,12 +60,39 @@ test('header rule: every chip header of every decision-areas fixture, the rich p
   assert.ok(seen >= 6, `the fixtures hold several areas, ${seen} seen`);
 });
 
-test('header rule: an area whose name has no word that fits takes its number', () => {
+test('header rule: an area whose leading words do not fit takes a later one, and its number when no word fits', () => {
   const file = path.join(FIXTURES, 'decision-areas/quick-design/decision-areas.json');
   const loaded = loadAreas({ file, taskDir: path.dirname(file) });
-  const areas = loaded.areas.map((area, index) => (index === 1 ? { ...area, area: 'Internationalisation choices' } : area));
-  assert.equal(areaPicker(areas[1], areas, 'rich').header, 'Area 2');
-  assert.equal(areaEntry(areas[1], areas).header, 'Area 2');
+  for (const [name, header] of [['Internationalisation choices', 'Choices'], ['Internationalisation', 'Area 2']]) {
+    const areas = loaded.areas.map((area, index) => (index === 1 ? { ...area, area: name } : area));
+    assert.equal(areaPicker(areas[1], areas, 'rich').header, header);
+    assert.equal(areaEntry(areas[1], areas).header, header);
+  }
+});
+
+test('header rule: names that open on small words are labelled by their later words, no two alike', () => {
+  const headers = (...names) => distinctHeaders(names, index => `Area ${index + 1}`);
+  assert.deepEqual(headers('What a renewal gives', 'When renewing is refused'), ['Renewal', 'Refused'], 'not "Renewing" beside "Renewal"');
+  assert.deepEqual(headers('What a renewal gives', 'What the renewal is'), ['Renewal', 'Area 2'], 'no second word is left to take');
+  assert.deepEqual(headers('Notifications: who hears, and when'), ['Hears'], 'nothing past the punctuation');
+  assert.deepEqual(headers('Notifications (no limit)'), ['No limit'], 'a "no" is never left out');
+  assert.deepEqual(headers('Setting the goal', 'Who can see it', 'Scope'), ['Setting', 'Who can see', 'Scope'], 'a name whose first words fit keeps them');
+  for (const cut of [codexHeader, opencodeHeader]) assert.equal(cut('Internationalisation choices'), 'Choices');
+  assert.deepEqual(headersFor(['internationalisation', 'Internationalisation choices'], ['scope', 'Scope']), ['Choices', 'Scope']);
+});
+
+test('header rule: an open choice is labelled by the words of its question that say what it is about, apart from those before it', () => {
+  const label = (question, ...before) => choiceHeader(question, before, 'Choice');
+  for (const [question, header] of [
+    ['How long does a requested book wait?', 'How long'],
+    ['When does the first text about a late book go?', 'First text'],
+    ['Does the limit count for each late book, or for each reader?', 'Limit count'],
+    ['What happens to a late text after 21:00?', 'Late text'],
+    ['Can a reader get more time?', 'Reader'],
+    ['Internationalisation?', 'Choice'],
+    ['', 'Choice'],
+  ]) assert.equal(label(question), header, question);
+  assert.equal(label('Can a reader get more time?', 'Is the reader told?'), 'More time');
 });
 
 test('header rule: every gate header the built-ins print, on every driver, is within the chip and never cut with "…"', () => {

@@ -46,7 +46,7 @@ import path from 'node:path';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 import { CODEX_ASK, OPENCODE_ASK, REQUEST_SUGGESTION, keysOf } from './interface-shapes.mjs';
 import { answerPatch, classWords, hostLabel, questionShown, riskText } from './items.mjs';
-import { fittedHeader, outcomeOf } from './display.mjs';
+import { choiceHeader, outcomeOf, wordsHeader } from './display.mjs';
 
 /**
  * Most characters of a question on the picker with descriptions. Claude Code
@@ -1689,10 +1689,10 @@ export const CODEX_DETAILS = {
   context: 'For the full context, choose None of the above and write "details" in its note.',
 };
 
-/** `text` within a Codex header's characters, of whole words (`fittedHeader`). */
+/** `text` within a Codex header's characters, of whole words (`wordsHeader`). */
 export function codexHeader(text) {
   const chars = [...String(text ?? '')];
-  return chars.length <= CODEX_ASK.header ? chars.join('') : fittedHeader(chars.join(''), 'Question');
+  return chars.length <= CODEX_ASK.header ? chars.join('') : wordsHeader(chars.join(''), 'Question');
 }
 
 /**
@@ -1899,10 +1899,10 @@ export function agyNoteCallOf(option, revise) {
 // opencode's question tool
 // ---------------------------------------------------------------------------
 
-/** `text` within an opencode header's characters, of whole words (`fittedHeader`). */
+/** `text` within an opencode header's characters, of whole words (`wordsHeader`). */
 export function opencodeHeader(text) {
   const chars = [...String(text ?? '')];
-  return chars.length <= OPENCODE_ASK.header ? chars.join('') : fittedHeader(chars.join(''), 'Question');
+  return chars.length <= OPENCODE_ASK.header ? chars.join('') : wordsHeader(chars.join(''), 'Question');
 }
 
 /**
@@ -2070,8 +2070,11 @@ function withDetails(profile, question, options) {
 // an open product choice's picker
 // ---------------------------------------------------------------------------
 
-/** The header of an open choice's question, on every host. */
-export const CHOICE_HEADER = 'Choice';
+/** The header of an open choice's question when no word of it fits, on every host. */
+const CHOICE_HEADER = 'Choice';
+
+/** The header of the open choice `question`, on every host, told apart from `others`, the questions listed before it at its checkpoint. */
+export const openChoiceHeader = (question, others = []) => choiceHeader(unmarked(questionShown(question)), others.map(other => unmarked(questionShown(other))), CHOICE_HEADER);
 
 /** What a way does when its document says nothing of what it brings. */
 const WAY_RECORDED = 'Recorded as your answer; the document then says it.';

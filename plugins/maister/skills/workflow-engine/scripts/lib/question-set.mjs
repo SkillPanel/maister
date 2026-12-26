@@ -27,7 +27,7 @@ import { agyQuestion, codexQuestion, flowLine, markedLabel, openChoices, opencod
 import {
   CHECKPOINT_KIND, CHECKPOINT_VERSION, QUESTION_ADDRESSEES, QUESTION_ANSWER_REWORK, QUESTION_SUBJECT, QUESTION_SUBJECT_KINDS, SUBJECT_ABOUT_CHARS, SUBJECT_ABOUT_WORDS, canonicalKeys,
 } from './interface-shapes.mjs';
-import { HEADER_MAX, distinctHeaders, fittedHeader, humanize } from './display.mjs';
+import { HEADER_MAX, distinctHeaders, fittedHeader, humanize, wordsHeader } from './display.mjs';
 import { citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { attemptNumber, decisionOf, isHostAnswer, oneLine, provenanceOf } from './items.mjs';
 import { FAMILY_NAME } from './policy.mjs';
@@ -438,7 +438,8 @@ export function addressed(questions, { routes }) {
  * name may lose its meaning ("Held, no" of "Held, no claim yet"), and nothing
  * here can tell when it did, so a name that fits whole comes before any cut
  * one: the header as sent when it fits, else the id's own words when they do,
- * else the header's leading whole words, else the id's, else "Question N".
+ * else the header's leading whole words, else the id's, else the later words
+ * of either (`wordsHeader`), else "Question N".
  */
 function headersOf(questions) {
   const names = idNames(questions.map(question => question.id));
@@ -447,7 +448,7 @@ function headersOf(questions) {
     const sent = isText(header) ? header.replace(/\s+/g, ' ').trim() : '';
     if (fits(sent)) return sent;
     if (fits(names[index])) return names[index];
-    return fittedHeader(sent, '') === '' ? names[index] : sent;
+    return [sent, names[index]].find(text => fittedHeader(text, '') !== '') ?? (wordsHeader(sent, '') === '' ? names[index] : sent);
   });
   return distinctHeaders(sources, index => `Question ${index + 1}`);
 }
@@ -465,11 +466,11 @@ function idNames(ids) {
 }
 
 /**
- * `text` as a header within a chip, of whole words (`fittedHeader`), never cut
+ * `text` as a header within a chip, of whole words (`wordsHeader`), never cut
  * with an ellipsis; `fallback` when no word fits.
  */
 export function clipHeader(text, fallback = QUESTION_HEADER) {
-  return fittedHeader(text, fallback);
+  return wordsHeader(text, fallback);
 }
 
 /** The header of a question whose words have none that fits a chip, when no number is at hand. */

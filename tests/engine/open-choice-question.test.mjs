@@ -123,12 +123,12 @@ test('two, three and four ways fill each host\'s places in one order, none recom
 
   const [run] = runs;
   const { call, lines } = askedOn(run);
-  assert.equal(call.questions[0].header, 'Choice');
+  assert.equal(call.questions[0].header, 'Book');
   assert.deepEqual(call.questions[0].options.map(option => option.description), ['it waits for its return', RECORDED, EXPLAINS, `Approves this and goes on. ${LEFT}`]);
   assert.deepEqual(call.questions[0].question.split('\n'), [
     'Done: Reviewed the guide.', NOTHING, QUESTION, `Also offered, not listed: Send back with notes, Abandon; name one to choose it. ${DETAILS}`,
   ].toSpliced(1, 0, ...call.questions[0].question.split('\n').filter(line => line.startsWith('Review: '))));
-  assert.equal(askedOn(run, { host: 'copilot' }).call.requestedSchema.properties.decision.title, 'Choice');
+  assert.equal(askedOn(run, { host: 'copilot' }).call.requestedSchema.properties.decision.title, 'Book');
   assert.equal(lines.at(-1), 'answer typed: the person\'s own words — a listed or named option is that option; "details" is More details; anything else answers the choice: record it with "words" in place of "way". '
     + DETAIL_LEFT_OUT);
   for (const host of Object.keys(HOSTS)) {
@@ -211,7 +211,7 @@ test('several ways on ask which one after the choice, and a checkpoint with none
     const result = runScript(QUESTIONS.engine, ['gate-brief', `--state=${held.state}`, '--node=held-approval', '--json']);
     assert.equal(result.code, 0, result.stderr);
     const picker = JSON.parse(result.stdout);
-    assert.deepEqual([picker.header, picker.options[0].label, picker.options.at(-1).label], ['Choice', 'Yes', last]);
+    assert.deepEqual([picker.header, picker.options[0].label, picker.options.at(-1).label], ['Book', 'Yes', last]);
     assert.ok(picker.question.includes('Also offered, not listed: Revise choosing, Stop'), picker.question);
     if (recommended) assert.deepEqual([picker.options.at(-1).id, picker.options.at(-1).description], ['continue', `Approves this and finishes the run. Approves 1 held choice. ${LEFT}`]);
   }

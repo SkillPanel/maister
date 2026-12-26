@@ -410,7 +410,7 @@ test('the runs older versions left resume or are refused as before, are asked no
       const brief = flags => runScript(ENGINE, ['gate-brief', `--state=${run.state}`, `--node=${gate}`, ...flags]);
       const ask = brief(['--ask', '--picker=rich']);
       for (const value of ['ask', 'past']) assert.deepEqual(brief(['--ask', '--picker=rich', `--choices=${value}`]), ask, `${fixture} ${gate} ${value}`);
-      assert.doesNotMatch(ask.stdout, /"header": "Choice"/);
+      assert.doesNotMatch(ask.stdout, /Ask me first/);
       const request = brief(['--request']);
       if (request.code === 0) assert.ok(!Object.hasOwn(JSON.parse(request.stdout), 'choices'), `${fixture} ${gate}`);
       if (gate === 'planning-approval') assert.match(ask.stdout, /"label": "Continue to the implementation \(Recommended\)"/);
