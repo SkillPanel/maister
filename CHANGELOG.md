@@ -11,6 +11,11 @@ in flight.
 - **Under a driver, an answer copied without its time no longer counts as yours.** A step could put
   your name on a question nobody asked and leave the time out. It is now recorded as the run's own,
   with a warning, and an open choice it claimed to settle is asked at the next checkpoint.
+- **A second answer taken from one sentence is said back to you.** What you type for one open choice
+  can settle another. The run now reminds the session whenever it records your own words for a choice
+  it may not have asked, naming the question and the answer taken. Telling you rests on the session
+  following that. On Claude Code the run cannot always see whether a question was asked, so the
+  session may be reminded of one it did ask.
 - **A question you answered inside a step is less likely to come back at the checkpoint.** A report
   could mark a choice in one wording and the step ask it in another, so you answered it twice. The
   run now prints the words and the name of each open choice a report marks before the step asks. The
@@ -27,8 +32,7 @@ in flight.
 - **Steps are told to say so when one sentence answers two questions.** When what you type also settles
   another open choice, a checkpoint is told to say so before it records it, and a step never to make
   up a question you were not asked. This rests on the session following the instruction, and
-  it may tell you only afterwards. The run prints a reminder for it only when both answers are recorded
-  in the same words, not when one is recorded as an option you picked or with a detail added.
+  it may tell you only afterwards.
 - **A recommendation to go on no longer calls a choice open that you just answered.** Its reason was written
   before your answer. The reason for going on is now dropped as your answer is recorded, and the
   session is asked to judge the recommendation again. A step that recommended a change, or nothing at

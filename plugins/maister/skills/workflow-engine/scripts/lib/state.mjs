@@ -5181,6 +5181,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         entry.decisions = sentPicks(key, entry.decisions, {
           typed: typedNow(), gate: isGateSummary(recorded, key), graph: graphOf === null ? null : graphOf(), held: heldOf(key)?.decisions,
           at: classing?.now ?? null, runDir, notes: classing?.notes, picks: classing?.out?.picks,
+          asked: classing?.out?.evidence?.person === true,
         });
       }
     }
@@ -9267,16 +9268,18 @@ const PICK_STAMP = ['answered_by', 'via', 'at', ...PROVENANCE_KEYS];
  * alone records a choice as left open, so a patch's own is dropped with a note.
  *
  * Each new pick is added to `picks`, which a host's report of who answered is
- * held to (`assertPersonAnswered`).
+ * held to (`assertPersonAnswered`). `asked` says such a report shows a person
+ * answered the last question; an answer that may not have been asked for is
+ * named in a note (`noteUnasked`).
  */
-function sentPicks(key, decisions, { typed, gate, graph, held, at, runDir, notes, picks, carried = null }) {
+function sentPicks(key, decisions, { typed, gate, graph, held, at, runDir, notes, picks, asked = false, carried = null }) {
   const kept = heldChoiceItems(held);
   const byId = new Map((graph?.nodes ?? []).map(node => [node.id, node]));
   const closing = gate ? choicesAt(typed, key, byId) : [];
   const route = answerVia(typed);
   const taken = new Map();
   const out = [];
-  // The answers this write newly records that a person gave in session.
+  // The answers this write records for choices nobody answered here before.
   const own = [];
   decisions.forEach((item, index) => {
     if (!isSentChoice(item)) {
@@ -9335,37 +9338,39 @@ function sentPicks(key, decisions, { typed, gate, graph, held, at, runDir, notes
     taken.set(name, whole);
     if (!brought) {
       picks?.push({ gate: key, item: whole });
-      own.push(whole);
+      if (pick === undefined) own.push(whole);
     }
   });
-  noteSharedWords(own, kept.filter(isPick), notes);
+  noteUnasked(own, { next: closing[0]?.choice, answered: kept.some(isPick), asked }, notes);
   return [...taken.values(), ...out];
 }
 
-/** The fewest words an answer has before two records of it are taken for one sentence: "Yes" is typed often. */
-const SHARED_WORDS_MIN = 3;
+/** What the person is to be told of an answer they were not asked for. */
+const TELL_SETTLED = 'that what they typed also settled this question, what you took as the answer, and any detail it leaves open, such as an hour or an amount';
 
 /**
- * One note for each of `own`, the answers a person just gave in their own
- * words, whose words are also recorded for another choice of the checkpoint,
- * held before (`held`) or given earlier in the same write: the same, or one
- * whole inside the other. One sentence may well settle two questions, so
- * nothing is refused; the session is asked to tell the person.
+ * One note for each of `own`, the answers this write newly records for choices
+ * nobody answered here before, whose question may not have been asked, so that
+ * the session tells the person. A checkpoint asks one choice at a time, `next`
+ * the first still open, so:
+ *
+ * - words for a choice that is not `next`, and any answer to one beside
+ *   another in the same write, were not asked for;
+ * - an answer to `next` was, when none is held here yet (`answered` false) or
+ *   the host's note shows a person answered the last question (`asked`);
+ * - other words for `next` say nothing: its question was printed, and only a
+ *   host that leaves such a note tells whether the session asked it.
+ *
+ * A listed way in a write of its own is taken as picked. Nothing is refused.
  */
-function noteSharedWords(own, held, notes) {
-  const wordsOf = item => (Object.hasOwn(item, 'way') ? '' : choiceKey(item.answer));
-  const same = (one, other) => {
-    const [short, long] = one.length <= other.length ? [one, other] : [other, one];
-    return short.split(' ').length >= SHARED_WORDS_MIN && ` ${long} `.includes(` ${short} `);
-  };
-  const names = new Set(own.map(item => item.choice));
-  const before = held.filter(each => !names.has(each.choice));
+function noteUnasked(own, { next, answered, asked }, notes) {
   for (const item of own) {
-    const other = before.find(each => same(wordsOf(each), wordsOf(item)));
-    before.push(item);
-    if (other === undefined) continue;
-    notes?.push(`the words recorded for "${questionShown(item.question)}" are also recorded for "${questionShown(other.question)}". `
-      + 'If the person typed them once, tell them now that they also settled this question, and what you took as the answer');
+    const typed = !Object.hasOwn(item, 'way');
+    const unasked = item.choice !== next && (typed || own.length > 1);
+    if (!unasked && (item.choice !== next || !typed || !answered || asked)) continue;
+    notes?.push(`"${item.answer}" is recorded as the person's answer to "${questionShown(item.question)}", ${unasked
+      ? `which was not asked. Tell the person now, before anything else: ${TELL_SETTLED}`
+      : `and the run cannot see whether this question was asked. If you asked it, ignore this. If not, tell the person now, before anything else: ${TELL_SETTLED}`}`);
   }
 }
 
