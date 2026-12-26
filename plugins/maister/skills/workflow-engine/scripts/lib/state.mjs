@@ -6611,10 +6611,12 @@ function keepPersonsAnswers(typed, node, decisions, prior, same, warnings) {
   if (current.length === 0) return decisions;
   return decisions.filter(item => {
     if (!theirs(item) || FOLDED_ANSWERS.has(item)) return true;
-    if (held.some(each => !current.includes(each) && sameQuestion(each, item, current) && saysAgain(each, item) && givenThen(each, item))) return false;
     // A question asked again in other words was answered in each wording: its own words come first.
     const person = [current, held].map(list => list.findLast(each => sameQuestion(each, item))).find(Boolean) ?? current.findLast(each => sameQuestion(each, item, current));
     if (person === undefined) return true;
+    // An answer given before that one, said again as it is held: with its name and attempt it stands for itself, else the held one does.
+    const before = held.find(each => each !== person && sameQuestion(each, item, current) && saysAgain(each, item) && givenThen(each, item));
+    if (before !== undefined) return attemptNumber(item) !== null && !isPlaceholderName(item.answered_by) && same(before, item);
     if (saysAgain(person, item)) {
       const anew = hasTime(item) && item.at !== person.at;
       if (!isPlaceholderName(item.answered_by) || !anew) return anew || same(person, item);

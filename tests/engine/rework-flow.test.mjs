@@ -607,7 +607,8 @@ test('a set\'s change of an earlier attempt proves nothing and is not quoted', a
 test('an earlier attempt\'s answer sent back as the step holds it is not held to a later note', t => {
   const { engine, run } = sentBackRun(t, { answers: { [CHOICE]: 'way-1' } });
   roundOf(engine, run, 'scoping', ['scope-breadth'], { rework: { note: 'Drop the export' } }, { who: LATER });
-  roundOf(engine, run, 'scoping', [], { answers: { [CHOICE]: 'way-2' } }, { who: LAST, extra: { questions: [CHOICE_SET] } });
+  const folded = roundOf(engine, run, 'scoping', [], { answers: { [CHOICE]: 'way-2' } }, { who: LAST, extra: { questions: [CHOICE_SET] } });
+  assert.deepEqual(notTheirs(folded), [], 'the earlier answer is no other words for the new one');
   const { decisions } = summaryOf(run);
   assert.deepEqual(heldFor(run, CHOICE, 'scoping').map(item => [item.answer, item.attempt]), [['Yes', 1], ['No', 2]]);
   assert.deepEqual(unfound(closes(run, 'scoping', { decisions })), []);
