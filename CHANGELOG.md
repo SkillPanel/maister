@@ -11,8 +11,8 @@ in flight.
 - **Under a driver, an answer copied without its time no longer counts as yours.** A step could put
   your name on a question nobody asked and leave the time out. It is now recorded as the run's own,
   with a warning, and an open choice it claimed to settle is asked at the next checkpoint.
-- **A second answer taken from one sentence is said back to you.** What you type for one open choice
-  can settle another. The run now reminds the session whenever it records your own words for a choice
+- **The session is reminded to tell you when one sentence may have settled a second question.** What
+  you type for one open choice can settle another. The run now reminds the session whenever it records your own words for a choice
   it may not have asked, naming the question and the answer taken. Telling you rests on the session
   following that. On Claude Code the run cannot always see whether a question was asked, so the
   session may be reminded of one it did ask.
