@@ -1616,7 +1616,7 @@ export const EXPLAINING = 'say which way the document leans to when it says so, 
  * report of who answered covers the pick.
  */
 const OWN_WORDS = 'anything else answers the choice: record it with "words" in place of "way". '
-  + 'A detail those words leave out: use the one the document recommends, add it to "words" as "(<detail>, as the document recommends)", and say which you used in your reply and in the document. '
+  + 'A detail those words leave out: use the one the document recommends, send it beside "words" as "detail": "<the detail alone>", never inside "words", and say which you used in your reply and in the document. '
   + 'When the document recommends none, record nothing yet: ask once more, now, by the "Ask me first" call, its explanation naming the missing detail and two to four complete answers, then record both answers together in "words"';
 
 /** The same, and while the checkpoint has another choice open, what is said of words that settle that one too. */

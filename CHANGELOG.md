@@ -11,9 +11,14 @@ in flight.
 - **Documents are told to say "chosen by a person" instead of "your answer".** A report or a brief said "you" for
   whoever chose, though others read it too. Every writer is now told to use the neutral words, no name, and to
   credit the person only with what they said: when you typed "a few days", the 7 days are the document's. This
-  rests on the session and its writers following the instruction. When a detail you left out was filled in, a line can
-  still end "7 days, as the document recommends — chosen by a person", as if you had chosen that too. What is said to you in the session, at a
+  rests on the session and its writers following the instruction. What is said to you in the session, at a
   checkpoint or in a question still says "you", and documents already written stay as they are.
+- **A detail you left out is no longer credited to you.** You typed "A few days", the report's 7 days were filled in,
+  and the document was told to say all of it was "chosen by a person". The session is now told to send the detail
+  apart from your words, and the line handed to the document reads "A few days — chosen by a person; 7 days, as the
+  document recommends". The checkpoint still shows both together, and answers recorded before read the same way when
+  they say "as the document recommends". That the session sends the detail apart, and that the document takes the
+  line as written, rests on the session following the instruction.
 - **An answer said again keeps the first time it was given.** A step that records your answer a second time may
   write it as the option's name with "(Recommended)" after it, in quotation marks, with its description, or as the
   option's id, or leave out which question it answers. Each of these is now read as the same answer, so the first

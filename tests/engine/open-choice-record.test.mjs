@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { ENGINE, FIXTURES, OPERATOR, freeze, freezePatch, readState, run as runScript, scratch, scratchPlugin, variantRoot, verb } from '../helpers.mjs';
 import { shellPath } from '../../plugins/maister/lib/shell-path.mjs';
-import { currentAnswer, revisionAttempt } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
+import { creditOf, currentAnswer, revisionAttempt, withDetail } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
 import { choicesAt, owedCorrections, picksAt, runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 import { documentsOfRun } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 
@@ -425,6 +425,42 @@ test('a pick prints chosen, correct, check and then, and the correction is owed 
   assert.ok(!lands(run, pick({ way: 'way-1' })).stdout.includes('chosen:'));
   // The run's own answer settles nothing, and says nothing.
   assert.ok(!lands(run, { node_summaries: { draft: { summary: 'Drafted again.' } } }).stdout.includes('chosen:'));
+});
+
+test('a detail the document added is recorded in the answer and credited to the document, not to the person', t => {
+  const answerIn = run => picksAt(readState(run), GATE)[0].answer;
+  const correct = result => result.stdout.split('\n').find(line => line.startsWith('correct: '));
+  const credited = `add "${QUESTION} A few days — chosen by a person; 7 days, as the document recommends" to Key Decisions`;
+  const JOINED = 'A few days (7 days, as the document recommends)';
+  for (const sent of [
+    { words: 'A few days', detail: '7 days' }, { words: 'A few days', detail: '(7 days, as the document recommends).' }, { words: 'A few days.', detail: '7 days' },
+    // An older session put the detail into the words by hand.
+    { words: JOINED }, { words: JOINED, detail: '7 days' },
+  ]) {
+    const run = atCheckpoint(t);
+    const result = lands(run, pick(sent));
+    assert.equal(answerIn(run), sent.words === 'A few days.' ? JOINED.replace('days (', 'days. (') : JOINED, JSON.stringify(sent));
+    assert.ok(result.stdout.includes(`\nchosen: ${QUESTION} ${answerIn(run)}\n`), result.stdout);
+    assert.ok(correct(result).includes(credited), correct(result));
+    assert.ok(!Object.hasOwn(picksAt(readState(run), GATE)[0], 'detail'), 'no key of its own is recorded');
+    // The person's words alone, sent again, are the answer held.
+    assert.ok(!lands(run, pick({ words: sent.words === JOINED ? 'A few days' : sent.words })).stdout.includes('chosen:'));
+    assert.match(answerIn(run), /\(7 days, as the document recommends\)$/);
+  }
+
+  const way = atCheckpoint(t);
+  assert.match(lands(way, pick({ way: 'way-1', detail: '7 days' })).stderr, /note: dropped the detail of node_summaries\.review-approval\.decisions\[0\]: a listed way is complete/);
+  assert.equal(answerIn(way), 'Yes');
+});
+
+test('the words and the detail of an answer are told apart, whatever brackets either holds', () => {
+  for (const [words, detail] of [['A few days', '7 days'], ['A few (or more)', '7 days (closed days count)'], ['Soon', 'by 21:00']]) {
+    assert.deepEqual(creditOf(withDetail(words, detail)), { words, detail });
+  }
+  assert.deepEqual(creditOf(withDetail('Soon', 'by 21:00)')), { words: 'Soon', detail: 'by 21:00' });
+  assert.equal(withDetail('Soon', ''), 'Soon');
+  assert.equal(withDetail('', '7 days'), '');
+  for (const text of ['A few days', 'A few days (7 days)', '(7 days, as the document recommends)', '7 days, as the document recommends', undefined]) assert.equal(creditOf(text).detail, null, text);
 });
 
 test('a choice raised by a step whose documents do not mark it, or that has none, gets no correct line', t => {

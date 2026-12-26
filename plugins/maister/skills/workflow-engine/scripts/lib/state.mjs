@@ -106,7 +106,7 @@ import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsTo
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, markedChoice, oneLine, provenanceOf, questionShown, riskOf, withPersonActor, withProvenance } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, markedChoice, oneLine, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance } from './items.mjs';
 import { QUESTION_SET_REFUSALS, asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -5173,7 +5173,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       }
     }
     // An older driver's answer may still carry `grants`: the key is dropped from every decision.
-    if (Array.isArray(entry.decisions)) entry.decisions = entry.decisions.map(withoutGrants);
+    if (Array.isArray(entry.decisions)) entry.decisions = entry.decisions.map(withoutGrants).map(item => joinedDetail(item, heldOf(key)?.decisions));
     // A value that is no list would drop the answers to open choices a checkpoint holds.
     if (Object.hasOwn(entry, 'decisions') && !Array.isArray(entry.decisions) && heldChoiceItems(heldOf(key)?.decisions).length) entry.decisions = [];
     // An answer to an open choice is held to the choices its open checkpoint
@@ -9326,6 +9326,26 @@ function keptRemarks(prior, decisions) {
   return prior.filter(item => isRemarkItem(item) && !sent.has(remarkWords(item)));
 }
 
+/**
+ * `item`, a person's answer a step sends in their own words, with the `detail`
+ * sent beside it joined to them (`withDetail`). The held answer's words alone
+ * are that answer sent again, so the detail it holds is kept. Any other item is
+ * left as it is; an answer to a checkpoint's open choice is joined as it is
+ * taken (`sentPicks`).
+ */
+function joinedDetail(item, prior) {
+  if (!isPlainObject(item) || Object.hasOwn(item, 'option') || isSentPick(item) || typeof item.answer !== 'string' || decisionOf(item)?.by !== 'operator') return item;
+  if (typeof item.detail === 'string') {
+    const { detail, ...rest } = item;
+    const answer = withDetail(item.answer, detail);
+    return { ...rest, answer, ...(rest.decision === item.answer ? { decision: answer } : {}) };
+  }
+  if (!Array.isArray(prior) || (item.question_id ?? '') === '') return item;
+  const held = prior.find(other => isPlainObject(other) && other.question_id === item.question_id && decisionOf(other)?.by === 'operator'
+    && !isEarlierAnswer(other, prior) && creditOf(other.answer).detail !== null && choiceKey(creditOf(other.answer).words) === choiceKey(item.answer));
+  return held === undefined ? item : { ...item, answer: held.answer, ...(item.decision === item.answer ? { decision: held.answer } : {}) };
+}
+
 /** Whether a sent decision item claims to be about an open choice: it goes by a choice's name, or is shaped as an answer to one. */
 function isSentChoice(item) {
   return isChoiceItem(item) || isSentPick(item);
@@ -9360,7 +9380,8 @@ const PICK_STAMP = ['answered_by', 'via', 'at', ...PROVENANCE_KEYS];
  * so every reader of the checkpoint's answer passes over it.
  *
  * A patch sends `{choice, way: <way id>}`, or `words`, the person's own, in
- * place of `way`. Either may carry `redo: {option, because}`, what the answer
+ * place of `way`, with `detail` beside them for one they leave out, which the
+ * document adds (`withDetail`). Either may carry `redo: {option, because}`, what the answer
  * contradicts; sent alone it adds to the pick already held and needs no new
  * answer from a person. A held pick sent again is that pick, at any time. A new
  * one is taken only while the checkpoint is open, for a choice it closes that
@@ -9403,13 +9424,14 @@ function sentPicks(key, decisions, { typed, gate, graph, held, at, runDir, notes
       throw choiceUnknown(key, name, why, closing);
     };
     const way = oneLine(item.way);
-    const words = oneLine(item.words);
+    const words = way === '' ? withDetail(item.words, item.detail) : oneLine(item.words);
+    if (way !== '' && Object.hasOwn(item, 'detail')) notes?.push(`dropped the detail of ${where}: a listed way is complete as it stands`);
     const choice = closing.find(each => each.choice === name)
       ?? (gate && pick ? answeredHere(typed, key, name, byId) : undefined);
     const offered = choice?.ways.find(each => each.id === way);
     const repeated = pick !== undefined && (way !== ''
       ? words === '' && pick.way === way && oneLine(item.answer ?? offered?.way ?? pick.answer) === pick.answer
-      : !Object.hasOwn(pick, 'way') && (words || oneLine(item.answer)) === pick.answer);
+      : !Object.hasOwn(pick, 'way') && [pick.answer, creditOf(pick.answer).words].includes(words || oneLine(item.answer)));
     const adds = isPlainObject(item.redo) && way === '' && words === '' && oneLine(item.answer) === '';
     const redo = Object.hasOwn(item, 'redo') && !(pick && sameValue(item.redo, pick.redo)) ? item.redo : undefined;
     if (repeated && redo === undefined) {
@@ -9556,7 +9578,7 @@ function choiceUnknown(gate, name, why, open) {
   return Object.assign(new Refusal('state-choice-unknown',
     `this write answers the choice ${JSON.stringify(name)} at ${gate}, but ${why}. Nothing was written. `
     + `${there}. An answer is one item sent while the checkpoint is open, with no status: `
-    + '{"choice": <its name>, "way": <the id of the way chosen>}, or "words" with the person\'s own in place of "way"'),
+    + '{"choice": <its name>, "way": <the id of the way chosen>}, or "words" with the person\'s own in place of "way", a detail they leave out beside them in "detail"'),
   { reason: `it answers the choice ${JSON.stringify(name)}, but ${why}. ${there}` });
 }
 

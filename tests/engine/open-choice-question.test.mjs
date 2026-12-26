@@ -59,7 +59,7 @@ function atCheckpoint(t, risks = [FORM], review = {}) {
 const QUESTIONS = sharedPlugin({ policy: fs.readFileSync(path.join(FIXTURES, 'policy/questions.json'), 'utf8') });
 
 /** What the line on typed words says of a detail they leave out. */
-const DETAIL_LEFT_OUT = 'A detail those words leave out: use the one the document recommends, add it to "words" as "(<detail>, as the document recommends)", and say which you used in your reply and in the document. '
+const DETAIL_LEFT_OUT = 'A detail those words leave out: use the one the document recommends, send it beside "words" as "detail": "<the detail alone>", never inside "words", and say which you used in your reply and in the document. '
   + 'When the document recommends none, record nothing yet: ask once more, now, by the "Ask me first" call, its explanation naming the missing detail and two to four complete answers, then record both answers together in "words"';
 
 /** A run at its closing checkpoint, one question held, with an option `recommended` or with no choice yet, and one choice open. */

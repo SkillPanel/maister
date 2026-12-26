@@ -22,7 +22,7 @@
 
 import { downstreamOf } from './graph.mjs';
 import { CHANGE_REASON_MAX, CHANGE_RESULTS, NOTE_LIMITS, NOT_SAID } from './interface-shapes.mjs';
-import { attemptNumber, choiceKey, choiceName, clipWords, decisionOf, gateAnswer, isChangeRecord, isEarlierAnswer, isPlaceholderName, noteInline, noteLines, oneLine, personShown } from './items.mjs';
+import { attemptNumber, choiceKey, choiceName, clipWords, creditOf, decisionOf, gateAnswer, isChangeRecord, isEarlierAnswer, isPlaceholderName, noteInline, noteLines, oneLine, personShown } from './items.mjs';
 import { knownChoices, knownName, picksAt, runChoices, wayNamed } from './open-choices.mjs';
 import { roundsAsked } from './question-set.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
@@ -155,11 +155,12 @@ const plainWords = text => ` ${oneLine(text).toLowerCase().replace(/[^\p{L}\p{N}
 /**
  * Whether `note` gives `answer`: its words stand there whole and in that order,
  * so "No" is not read out of "not now", or it is one of `ways` written out with
- * what it changes and the note says that way's name.
+ * what it changes and the note says that way's name. A detail the document
+ * added to the words is not looked for.
  */
 function saidIn(note, answer, ways = []) {
   const says = text => plainWords(text).trim() !== '' && plainWords(note).includes(plainWords(text));
-  return says(answer) || ways.some(({ way, brings }) => brings && plainWords(answer) === plainWords(`${way} ${brings}`) && says(way));
+  return says(creditOf(answer).words) || ways.some(({ way, brings }) => brings && plainWords(answer) === plainWords(`${way} ${brings}`) && says(way));
 }
 
 /** The choice of the run that goes by `name`, as `runChoices` gives it, or undefined. */
