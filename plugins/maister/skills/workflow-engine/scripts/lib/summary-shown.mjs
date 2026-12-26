@@ -24,17 +24,21 @@ import { isPlainObject } from './state-read.mjs';
 /** The document the count and the stories are read from, by file name. */
 const SPECIFICATION = 'spec.md';
 const NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
-/** "and no change to the export", never "and no change to the other 5". */
-const NO_CHANGE = '\\s+and\\s+no\\s+(?:[\\w-]+\\s+){0,2}?changes?\\b(?!\\s+(?:to|for|in|of)\\s+(?:any\\s+of\\s+)?(?:the\\s+)?(?:others?|rest|remaining)\\b)';
+const ANY_NUMBER = `\\d+|${NUMBERS.slice(1).join('|')}`;
+/** What tells that a number before it counted only some of the requirements: "the other 5", "the first 4", "The rest have none", in the same sentence or the next. */
+const SOME_ONLY = `(?![^.!?]*(?:[.!?]\\s+[^.!?]*)?\\b(?:others?|rest|remaining|${ANY_NUMBER})\\b)`;
+/** "and no change to the export", with nothing after it that speaks of other requirements. */
+const NO_CHANGE = `\\s+and\\s+no\\s+(?:[\\w-]+\\s+){0,2}?changes?\\b${SOME_ONLY}`;
 /**
  * A phrase that plainly states the total: "with 7 requirements", or ", in 7
  * requirements", where the phrase ends there or goes on with "and 3 stories"
- * or "and no change to …", unless that names the other requirements. Of
- * "; 6 requirements with tests" it is one only where the sentence ends.
+ * or "and no change to …". Of "; 6 requirements with tests" it is one only
+ * where the sentence ends. Neither is one where the text goes on about other
+ * requirements or gives another number (`SOME_ONLY`).
  * With anything else after it, as in "with 2 requirements nobody had asked
  * for", the number may count something else, so it is not one.
  */
-const TOTAL = new RegExp(`(\\b(?:with|keeps|has|carries|holds|covers)\\s+|,\\s+in\\s+)(\\d+|${NUMBERS.slice(1).join('|')})(\\s+)requirements?(?=\\s*$|[.,;:!?)]|\\s+[—–]\\s|\\s+and\\s+(?:\\d+|${NUMBERS.slice(1).join('|')})\\s+(?:user\\s+)?stor(?:y|ies)\\b|${NO_CHANGE})|(;\\s+)(\\d+|${NUMBERS.slice(1).join('|')})(\\s+)requirements?(?=\\s+with\\s+tests\\s*(?:$|[.!?](?:\\s|$)))`, 'gi');
+const TOTAL = new RegExp(`(\\b(?:with|keeps|has|carries|holds|covers)\\s+|,\\s+in\\s+)(\\d+|${NUMBERS.slice(1).join('|')})(\\s+)requirements?(?=\\s*$|[.,;:!?)]|\\s+[—–]\\s|\\s+and\\s+(?:\\d+|${NUMBERS.slice(1).join('|')})\\s+(?:user\\s+)?stor(?:y|ies)\\b|${NO_CHANGE})|(;\\s+)(\\d+|${NUMBERS.slice(1).join('|')})(\\s+)requirements?(?=\\s+with\\s+tests\\s*(?:$|[.!?](?:\\s|$))${SOME_ONLY})`, 'gi');
 
 const KEY = 'user-story-[a-z0-9]+(?:-[a-z0-9]+)*';
 /** A story line that opens with its key, a mark such as "(drafted)" after it or not. */
@@ -133,7 +137,7 @@ function chosenOf(choices) {
 const STILL_OPEN = '(?:is|are|stays?|remains?)\\s+(?:still\\s+|left\\s+)?(?:open(?:\\s+for\\s+you\\s+to\\s+(?:choose|decide))?|undecided|unsettled|unanswered'
   + '|yours(?:\\s+to\\s+(?:choose|decide|settle))?|your\\s+(?:choices?|decisions?|call)|for\\s+you\\s+to\\s+(?:choose|decide)|to\\s+be\\s+(?:chosen|decided|settled|answered))';
 /** Such a clause about a number of choices, "both points" or "three choices about how it behaves", or about "the choice". */
-const COUNTED_OPEN = new RegExp(`^(?:(?:the\\s+|all\\s+)?(both|\\d+|${NUMBERS.slice(2).join('|')})\\s+(?:open\\s+)?(choices|points|questions)|the\\s+(?:open\\s+)?(choice))(?:\\s+about\\s+[^,;:]+?)?\\s+${STILL_OPEN}$`, 'i');
+const COUNTED_OPEN = new RegExp(`^(?:(?:the\\s+|all\\s+)?(both|\\d+|${NUMBERS.slice(2).join('|')})\\s+(?:open\\s+)?(choices|points|questions)|the\\s+(?:open\\s+)?(choice))((?:\\s+about\\s+[^,;:]+?)?)\\s+${STILL_OPEN}$`, 'i');
 /** Such a clause about one question: "how the line sounds is still your choice". */
 const NAMED_OPEN = new RegExp(`^((?:what|how|which|who|when|where|whether|until|may|should)\\b[^,;:]*?)\\s+${STILL_OPEN}$`, 'i');
 /** Where a sentence's last clause may start: after ";", or after ", so", ", and" or ", but". */
@@ -151,7 +155,8 @@ function tellingWords(text) {
  * still open, when a person has answered every one it speaks of. `held` is what
  * the step holds (`choicesHeld`): a number has to be the number of its choices,
  * and a question has to be one choice's by every telling word. "Both points"
- * may be its other open items when there are two of those, so then nothing is known.
+ * may be its other open items when there are two of those, and "two questions
+ * about the phone" need not be its choices, so then nothing is known.
  */
 function callsSettledOpen(clause, { choices, others }) {
   const words = clause.trim().replace(/[.!]$/, '');
@@ -160,7 +165,8 @@ function callsSettledOpen(clause, { choices, others }) {
   if (counts) {
     const said = (counts[1] ?? 'one').toLowerCase();
     const number = said === 'both' ? 2 : /^\d+$/.test(said) ? Number(said) : NUMBERS.indexOf(said);
-    if (others === number && !/^choices?$/i.test(counts[2] ?? counts[3])) return false;
+    const choice = /^choices?$/i.test(counts[2] ?? counts[3]);
+    if (!choice && (others === number || counts[4] !== '')) return false;
     return number === choices.length && choices.every(answered);
   }
   const named = tellingWords(NAMED_OPEN.exec(words)?.[1] ?? '');

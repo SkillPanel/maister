@@ -97,6 +97,10 @@ test('a number with a qualifier after it, one that is no total, and a text stati
     'It ends with 2 requirements and no tests.',
     'It ends with 2 requirements and no change to the other 5.',
     'It ends with 2 requirements and no change to the rest.',
+    'It ends with 2 requirements and no change to the first 4.',
+    'It ends with 2 requirements and no change. The other 7 have none.',
+    'The code is there; 2 requirements with tests. The other 7 have none.',
+    'The code is there; 2 requirements with tests. Seven have none.',
     'It ends with 2 requirements and no word on the wire change.',
     'The audit adds one rule; 2 requirements and no change.',
   ]) assert.equal(summaryShown({ headline }, { requirements: 9 }).headline, headline);
@@ -218,6 +222,8 @@ test('a sentence that says more, speaks of something else, or is still true stay
     ['no choice of the step', 'Where the list is kept overnight is still open.', TWO],
     ['a condition', 'Until the notes are found, both points are still open.', TWO],
     ['what was so then', 'In October both points were still open.', TWO],
+    ['questions about something that is no choice', 'No hour is set. Two questions about the phone company are still open.', TWO],
+    ['points about something', 'No hour is set, so two points about the wording are still open.', TWO],
     ['the two points may be its open risks', 'No hour is set, so both points are still open.', TWO, points],
   ]) assert.equal(shownFor(text, choices, risks).summary, text, why);
 });
