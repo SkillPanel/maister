@@ -600,11 +600,11 @@ test('an answer to a choice that may not have been asked draws a note naming it,
   };
   const answeredAt = (run, at) => fs.writeFileSync(run.state, fs.readFileSync(run.state, 'utf8').replace(/\bat: "[^"]*"/g, `at: "${at}"`));
   for (const [what, print, before, told] of [
-    ['3 seconds after the print', 3, 60, true],
+    ['a second after the print', 1, 60, true],
     ['30 seconds after the print', 30, 60, false],
     ['6 seconds after the print, the quickest a question was seen to take', 6, 60, false],
-    ['a print long ago and an answer 2 seconds ago', 60, 2, true],
-    ['no print to read, the answer before it 2 seconds ago', null, 2, true],
+    ['a print long ago and an answer a second ago', 60, 1, true],
+    ['no print to read, the answer before it a second ago', null, 1, true],
     ['no print to read, the answer before it a minute ago', null, 60, false],
   ]) {
     const run = fresh();
