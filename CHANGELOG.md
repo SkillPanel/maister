@@ -733,6 +733,12 @@ in flight.
 - **Development no longer publishes.** `--publish` is still accepted and only says it does nothing: a run commits nothing, and committing, pushing and opening a pull request are your own steps, which your CLI's permissions decide. The plan has one checkpoint again, and `--part=NAME` makes its question name the part.
 - **Gate options no longer grant anything.** A `grants:` line on a gate option in your own workflow is ignored, with one warning: grants no longer do anything; publishing is up to your CLI's permissions.
 - **For drivers: interface 3.0.** The checkpoint no longer carries `grants`. The gate request carries `ceiling` (`approve`, `advice` or `decide`) just before `triage` when the run has a ceiling. A driver that requires `checkpoint.grants` must stop requiring it, and records a publish itself; nothing in a run pushes.
+- **For drivers: interface 4.0.** Nothing changes in the terminal: every checkpoint reads as before. A gate request no
+  longer carries `opening`, `first_risk` and `left_out`, which 3.9 added, and the interface file no longer lists them. A
+  program that reads them builds them itself: the first sentence and the `Left out:` line of the document under
+  approval, and the first listed risk that is no choice. A request file that holds the three is still answered as
+  usual. The shared library no longer has `messageField`, so a program that imports it spells a message's text itself.
+  `choices` with its `explanation`, and the files after the review list, are unchanged.
 - **Your own workflow can build a plan at any path.** The implementation step reads the plan its
   `plan` input names, ticks its checkboxes there and shows its progress, and the verification
   reviews that file. Without the input the plan is `implementation/implementation-plan.md`, as before.
