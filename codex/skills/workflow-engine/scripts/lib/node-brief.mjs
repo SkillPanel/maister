@@ -201,7 +201,7 @@ import { canAsk, isDispatchedRun, isTerminalDriver, questionSets } from './drive
 import { CHOICE_WORDS, GATE_FAMILY, HELD_APPROVAL, declaredClarificationIds, declaredQuestionIds, frozenIds, outstandingHeld } from './question-triage.mjs';
 import { CLASSES, ceilingOf, gateFamilies, loadPolicy, questionFamilies } from './policy.mjs';
 import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './subagents.mjs';
-import { BY_CONFIG, BY_WORKFLOW, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine, personShown } from './items.mjs';
+import { BY_CONFIG, BY_WORKFLOW, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext, sessionFolder } from './display-files.mjs';
 import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
 import { agyAnswerLines, answerLines, callOf, codexAnswerLines, needsAnswerLines, opencodeAnswerLines, optionOutcome } from './checkpoint.mjs';
@@ -1127,10 +1127,12 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
 /**
  * The mark a person recorded at a marking gate in `node`'s needs closure, in
  * the lines a step reads it from: `mark:` (the direction's title and id, the
- * version or "written as text", who marked), one `pin:` per pin, one `remark:`
+ * version or "written as text"), one `pin:` per pin, one `remark:`
  * per remark of every attempt, and `clickable:` with the page when the chosen
  * direction has one in the marked version, whatever was drawn after it. The
- * mark comes from `markOf` alone; a gate with none prints nothing.
+ * mark comes from `markOf` alone; a gate with none prints nothing. Who marked
+ * stays in the run's record: the documents written from these lines are read by
+ * others, and name nobody.
  */
 function markLines(node, { doc, runDir, byId }) {
   const seen = new Set();
@@ -1148,8 +1150,7 @@ function markLines(node, { doc, runDir, byId }) {
     if (mark === null) continue;
     const found = directionsOf({ doc, runDir, gate: id, graph: [...byId.values()], version: mark.version });
     const title = found.ok ? directionTitle(found.areas, mark.direction) : mark.direction;
-    const who = [mark.provenance.answered_by, mark.provenance.by].map(personShown).find(each => each !== '') ?? 'unknown';
-    lines.push(`mark: ${oneLine(title)} (${oneLine(mark.direction)}) — ${mark.version ?? 'written as text'}, marked by ${oneLine(who)}`);
+    lines.push(`mark: ${oneLine(title)} (${oneLine(mark.direction)}) — ${mark.version ?? 'written as text'}`);
     for (const pin of mark.pins) {
       const spot = oneLine(pin.spot);
       lines.push(`pin: ${oneLine(pin.screen)} — ${oneLine(pin.words)}${spot === '' ? '' : ` (${spot})`}`);

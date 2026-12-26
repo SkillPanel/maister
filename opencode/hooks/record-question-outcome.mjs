@@ -9,8 +9,8 @@
  *   - `person`: the result text opens with `User responded:` (or the older
  *     `User selected:`) and something follows it, with the parsed `answers`
  *     when they can be told apart and `typed`, the properties the person
- *     answered in their own words; a property left empty is neither answered
- *     nor listed;
+ *     answered in their own words; a property left empty is no answer, and is
+ *     listed under `empty` alone;
  *   - `host`: the tool found nobody there to answer;
  *   - `none`: anything else — an empty answer, skipped, cancelled, accepted
  *     with no values, a failed call, a text it does not know.
@@ -137,7 +137,7 @@ function optionsOf(field) {
   ].filter(id => id !== undefined).map(String);
 }
 
-/** The ids that make a call the same question: each property's id and its option ids. */
+/** The ids that make a call the same question: each property's id and its option ids, the empty "No answer yet" left out, which a session retyping the call may drop. */
 function signature(call) {
   const properties = call?.requestedSchema?.properties;
   if (!properties || typeof properties !== 'object') return null;
@@ -148,7 +148,7 @@ function signature(call) {
       ...(field.enum || []),
       ...(field.items?.enum || []),
       ...(field.items?.anyOf || []).map(option => option?.const),
-    ].map(String).sort();
+    ].map(String).filter(id => id !== '').sort();
     return [key, options];
   });
   return JSON.stringify(ids);
@@ -215,10 +215,11 @@ function noteOf(input, call) {
   if (rest === '') return note;
   let answers = answersOf(rest, keys);
   if (answers !== undefined && typeof answers !== 'string') {
-    // A property left empty was not answered: the note neither lists nor covers it.
+    // A property left empty was not answered: the note lists it as empty and never covers it.
     answers = Object.fromEntries(Object.entries(answers).filter(([, value]) => value.trim() !== ''));
     if (Object.keys(answers).length === 0) return note;
     note.questions = keys.filter(key => Object.hasOwn(answers, key));
+    if (note.questions.length < keys.length) note.empty = keys.filter(key => !Object.hasOwn(answers, key));
   }
   note.outcome = 'person';
   if (answers !== undefined) {

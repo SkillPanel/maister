@@ -1145,9 +1145,14 @@ function requirementsPart(d) {
       has(r.step) ? "found by " + phaseName(d, r.step) : ""
     ];
   };
-  /* A line of the task itself has an id the run made up, so it is named by what it is. */
-  const where = r => [/^done-when-\d+$/.test(r.id) ? "Done when" : r.id, r.group];
-  const line = (r, tone, word, why) => '<div class="db-line t-body">' + (word ? '<span class="pill ' + tone + '">' + word + '</span> ' : "") + esc(r.text || r.id) +
+  /* A line of the task itself has an id the run made up, so it is named by what it is; a story, by its name. */
+  const story = id => {
+    const words = String(id).replace(/^user-story-/, "").replace(/-+/g, " ");
+    return /^\d+$/.test(words) ? "Story " + words : words.charAt(0).toUpperCase() + words.slice(1);
+  };
+  const nameOf = id => /^done-when-\d+$/.test(id) ? "Done when" : /^user-story-[a-z0-9]/.test(id) ? story(id) : id;
+  const where = r => [nameOf(r.id), r.group];
+  const line = (r, tone, word, why) => '<div class="db-line t-body">' + (word ? '<span class="pill ' + tone + '">' + word + '</span> ' : "") + esc(r.text || nameOf(r.id)) +
     '<div class="t-meta">' + esc(where(r).concat(why).filter(Boolean).join(" · ")) + '</div></div>';
   const counts = [[unmet, "not met"], [unsure, "not confirmed"], [met, "met"]].filter(c => c[0].length).map(c => c[0].length + " " + c[1]);
   return '<div class="over">Requirements</div><div class="db-line t-meta">' + esc(counts.join(" · ")) + '</div>' +

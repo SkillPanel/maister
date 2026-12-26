@@ -93,6 +93,16 @@ function servesOf(text, known = null) {
 }
 
 /**
+ * A story's name as a person reads it, from its key: `user-story-quiet-night`,
+ * or its id `quiet-night`, is "Quiet night", and one that is only a number is
+ * "Story 3".
+ */
+export function storyTitle(key) {
+  const words = key.replace(/^user-story-/, '').split('-').filter(Boolean).join(' ');
+  return /^\d+$/.test(words) ? `Story ${words}` : `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+}
+
+/**
  * A specification as the page and the check read it:
  *   {goal, storiesHeading, stories, requirements, screens, outOfScope, headings, departures}
  * each part null when the document has none, and `fault` on the parts that

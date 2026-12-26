@@ -16,7 +16,7 @@
  * "The chosen direction" is drawn from the gate's recorded mark when
  * `run.design.mark` holds it (`markOf`'s answer with the direction's `title`,
  * `as_recommended` and `clickable` added): the title, the version or "written
- * as text", whether it was the recommended one, who marked, a link to its
+ * as text", whether it was the recommended one, that a person marked it, a link to its
  * clickable page, the pins and the remarks. With no mark it is the document's own section as written.
  * The ledger and the records cover the rule areas only, never the direction
  * area.
@@ -41,7 +41,7 @@ import { escapeHtml } from '../../../mockup-studio/scripts/lib/render.mjs';
 import { blocksHtml, inlineHtml } from './markdown.mjs';
 import { plainText, sameHeading } from './page.mjs';
 import { INVESTIGATE_FIRST_ID, QUESTION_PREFIX, ruleAreas } from './decision-areas.mjs';
-import { attemptNumber, choiceKey, personShown, SOURCE_LABELS } from './items.mjs';
+import { attemptNumber, choiceKey, SOURCE_LABELS } from './items.mjs';
 
 const DIRECTION = 'The chosen direction';
 const NEEDS_AREAS = 'a current decision areas file beside the document';
@@ -262,15 +262,16 @@ function drawn(slug, version, design, folder) {
   return { slug, version, href, picture };
 }
 
-/** Who chose, in the dashboard's words: a person's name where the record holds one, else the source's label. */
+/**
+ * Who chose: "a person", whoever gave or relayed the answer, else the source's
+ * label, so the page tells a person's choice from the run's own. It names nobody
+ * and never says "you": others open the file too, and did not choose. The name
+ * stays in the run's record.
+ */
 function whoWords(item) {
   if (item === null || !Object.hasOwn(SOURCE_LABELS, item.by)) return null;
   if (item.by !== 'operator') return SOURCE_LABELS[item.by];
-  const answered = text(personShown(item.answered_by));
-  const named = answered && answered !== 'operator' ? answered : null;
-  const relayed = text(personShown(item.on_behalf_of));
-  const base = relayed ? `${relayed} (via ${named ?? 'operator'})` : named ?? SOURCE_LABELS.operator;
-  return item.via === undefined || item.via === 'terminal' ? `${base}, in the terminal` : base;
+  return item.via === undefined || item.via === 'terminal' ? 'a person, in the terminal' : 'a person';
 }
 
 // ---------------------------------------------------------------- the views
@@ -309,7 +310,7 @@ function ledgerHtml(areas, states, options) {
       second = `<span>${state.option ? inlineHtml(state.option.title, noLinks(options)) : escapeHtml(state.words ?? '')}</span>`;
       if (state.asRecommended !== null) labels.push(`<span class="pill ${state.asRecommended ? 'ok' : 'warn'}">${state.asRecommended ? 'as recommended' : 'not as recommended'}</span>`);
       const who = whoWords(state.last);
-      if (who) labels.push(`<span>${escapeHtml(who)}</span>`);
+      if (who) labels.push(`<span>${escapeHtml(who.charAt(0).toUpperCase() + who.slice(1))}</span>`);
       if (state.midway) labels.push('<span class="pill acc">asked for midway</span>');
       labels.push(state.sketch ? `<span>sketch ${escapeHtml(state.sketch.slug)}</span>` : '<span>no sketch</span>');
     }

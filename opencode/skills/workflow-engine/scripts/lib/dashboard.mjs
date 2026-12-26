@@ -52,6 +52,7 @@ import { HELD_APPROVAL, approvalKey, approvalsOf, frozenIds } from './question-t
 import { GROUP_HEADING, duplicateGroups, groupAlternation, groupIdsIn, groupKey, groupValue, sectionBoundaries } from './group-id.mjs';
 import { planGroupsOf, plannedWaves } from './planned-waves.mjs';
 import { roleOf } from './step-role.mjs';
+import { chosenAt, summaryShown } from './summary-shown.mjs';
 
 // ---------------------------------------------------------------------------
 // the frozen vocabularies
@@ -218,7 +219,7 @@ export function render(view, { now }) {
     generated: now,
     task: taskOf(state),
     characteristics: characteristicsOf(state),
-    phases: phasesOf(state, icons, titles, labels, gates, progress, declared, verifier, executor, where),
+    phases: phasesOf(state, icons, titles, labels, gates, progress, declared, verifier, executor, where, isPlainObject(source.specifications) ? source.specifications : {}),
     verification: verificationOf(state, verifier),
   };
   // The key documents whose HTML page the project's config turned off, by
@@ -337,7 +338,7 @@ function choiceTaken(nodes, nodeSummaries, step) {
  * It is never sorted and never re-derived: a second ordering rule beside the
  * resolver's is a second thing to keep in step, and the two would drift.
  */
-function phasesOf(state, icons, titles, labels, gates, progress, declared, verifier, executor = null, where = whereOf({ state })) {
+function phasesOf(state, icons, titles, labels, gates, progress, declared, verifier, executor = null, where = whereOf({ state }), specifications = {}) {
   const workflow = isPlainObject(state.workflow) ? state.workflow : {};
   const nodes = isPlainObject(workflow.nodes) ? workflow.nodes : {};
   const reviewer = verifier ?? (Object.hasOwn(nodes, 'verification') ? 'verification' : null);
@@ -346,11 +347,12 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
   const nodeSummaries = isPlainObject(state.node_summaries) ? state.node_summaries : {};
   const named = namesPeople(state);
   const approvers = approversOf(state, named);
-  const choices = new Map(runChoices(state).map(each => [each.choice, each]));
+  const raised = runChoices(state);
+  const choices = new Map(raised.map(each => [each.choice, each]));
 
   return frozenIds(nodes).map(id => {
     const node = isPlainObject(nodes[id]) ? nodes[id] : {};
-    const summary = pick(summaries, id);
+    const summary = summaryShown(pick(summaries, id), { ...specifications[id], chosen: chosenAt(raised, id) });
     const status = Object.hasOwn(STATUS_MIRROR, node.status) ? STATUS_MIRROR[node.status] : STATUS_FALLBACK;
     const text = typeof summary.summary === 'string' && summary.summary !== '' ? summary.summary : null;
 

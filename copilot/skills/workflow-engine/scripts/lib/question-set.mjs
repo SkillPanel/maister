@@ -23,11 +23,11 @@
  * item and policy helpers.
  */
 
-import { agyQuestion, codexQuestion, flowLine, markedLabel, opencodeQuestion, unmarked, unrecommended } from './checkpoint.mjs';
+import { agyQuestion, codexQuestion, flowLine, markedLabel, openChoices, opencodeQuestion, unmarked, unrecommended } from './checkpoint.mjs';
 import {
   CHECKPOINT_KIND, CHECKPOINT_VERSION, QUESTION_ADDRESSEES, QUESTION_ANSWER_REWORK, QUESTION_SUBJECT, QUESTION_SUBJECT_KINDS, SUBJECT_ABOUT_CHARS, SUBJECT_ABOUT_WORDS, canonicalKeys,
 } from './interface-shapes.mjs';
-import { HEADER_MAX, distinctHeaders, fittedHeader, humanize } from './display.mjs';
+import { HEADER_MAX, distinctHeaders, fittedHeader, humanize, wordsHeader } from './display.mjs';
 import { citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { attemptNumber, decisionOf, isHostAnswer, oneLine, provenanceOf } from './items.mjs';
 import { FAMILY_NAME } from './policy.mjs';
@@ -438,7 +438,8 @@ export function addressed(questions, { routes }) {
  * name may lose its meaning ("Held, no" of "Held, no claim yet"), and nothing
  * here can tell when it did, so a name that fits whole comes before any cut
  * one: the header as sent when it fits, else the id's own words when they do,
- * else the header's leading whole words, else the id's, else "Question N".
+ * else the header's leading whole words, else the id's, else the later words
+ * of either (`wordsHeader`), else "Question N".
  */
 function headersOf(questions) {
   const names = idNames(questions.map(question => question.id));
@@ -447,7 +448,7 @@ function headersOf(questions) {
     const sent = isText(header) ? header.replace(/\s+/g, ' ').trim() : '';
     if (fits(sent)) return sent;
     if (fits(names[index])) return names[index];
-    return fittedHeader(sent, '') === '' ? names[index] : sent;
+    return [sent, names[index]].find(text => fittedHeader(text, '') !== '') ?? (wordsHeader(sent, '') === '' ? names[index] : sent);
   });
   return distinctHeaders(sources, index => `Question ${index + 1}`);
 }
@@ -465,11 +466,11 @@ function idNames(ids) {
 }
 
 /**
- * `text` as a header within a chip, of whole words (`fittedHeader`), never cut
+ * `text` as a header within a chip, of whole words (`wordsHeader`), never cut
  * with an ellipsis; `fallback` when no word fits.
  */
 export function clipHeader(text, fallback = QUESTION_HEADER) {
-  return fittedHeader(text, fallback);
+  return wordsHeader(text, fallback);
 }
 
 /** The header of a question whose words have none that fits a chip, when no number is at hand. */
@@ -516,7 +517,8 @@ export function questionCheckpoint({ set, node, title, header, progress, run, as
  * A single choice is a string whose choices are the options, each its id as
  * the value and its label as the title; a multi-select is an array of them;
  * only the questions `filled` names open with their default filled in, and the
- * others open empty, so that one key press never accepts a product decision
+ * others open empty, a single choice on an entry that decides nothing
+ * (`openChoices`), so that one key press never accepts a product decision
  * (`filledIds`). Built here so the session passes it as it
  * stands: a form composed by hand dropped the labels and the descriptions and
  * left the user choosing between bare ids. Plain text throughout, because the
@@ -538,7 +540,7 @@ export function setForm(checkpoint, filled = new Set()) {
     const fallback = question.default === undefined || !filled.has(question.id) ? {} : { default: question.default };
     properties[question.id] = question.multi_select
       ? { type: 'array', title: question.header, description: lines.join('\n'), items: { anyOf: choices }, ...fallback }
-      : { type: 'string', title: question.header, description: lines.join('\n'), oneOf: choices, ...fallback };
+      : { type: 'string', title: question.header, description: lines.join('\n'), oneOf: Object.hasOwn(fallback, 'default') ? choices : openChoices(choices), ...fallback };
   }
   return {
     message: unmarked([checkpoint.headline, checkpoint.ask].filter(Boolean).join('\n')),

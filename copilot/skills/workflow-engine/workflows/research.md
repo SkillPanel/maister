@@ -187,7 +187,9 @@ explainer off." or "The explainer writer failed twice: <reason>.". When step 5 d
 `explainer-writer` under `delegated` beside the three declared delegates.
 
 **Summary.** For example: "Adopting the adapter keeps the public API intact;
-confidence medium, two sources disagree on performance". In `summary`, the top
+confidence medium, two sources disagree on performance". While the report leaves a
+choice open, the `headline` and `summary` say what was found, never which way the
+report proposes: the person has yet to choose. In `summary`, the top
 findings in plain words with what each means for the question, and how many
 sources fed them. In `decisions`, the methodology and any scope boundary step 1
 drew, `by: run`, each with its reason as `rationale`, and nothing else: a

@@ -102,8 +102,8 @@ const HEADER_TAIL_WORDS = new Set([
  * `text` as a header a picker's chip shows whole, never cut inside a word and
  * never ending in "…": the text itself when it fits `HEADER_MAX`; else its
  * leading whole words that fit, any small word they end on dropped; else
- * `fallback`, a short fixed word the caller numbers where it can. The full
- * name stays in the question text, which the chip only labels.
+ * `fallback`. The full name stays in the question text, which the chip only
+ * labels. `wordsHeader` reads further words before it falls back.
  */
 export function fittedHeader(text, fallback) {
   const whole = String(text ?? '').replace(/\s+/g, ' ').trim();
@@ -119,9 +119,75 @@ export function fittedHeader(text, fallback) {
   return words === '' ? fallback : words;
 }
 
+/** Words that open a question or carry its verb, which say nothing of what it is about; `choiceHeader` neither opens nor ends on one. */
+const QUESTION_WORDS = new Set([
+  'after', 'before', 'can', 'could', 'did', 'do', 'does', 'get', 'gets', 'go', 'goes', 'happen', 'happens', 'has', 'have', 'it', 'may', 'must', 'shall', 'should',
+  'there', 'they', 'until', 'was', 'were', 'will', 'would',
+]);
+
+/** Words that make "How" a measure worth keeping: "How long", "How many". */
+const MEASURES = new Set(['far', 'few', 'long', 'many', 'much', 'often', 'soon']);
+
 /**
- * The headers of one call's questions, each as `fittedHeader` makes it, and
- * no two alike: a chip only labels its question, and two tabs that read the
+ * The headers `text` offers beyond its leading words, in its order: from each
+ * word that is no small one, the whole words that fit up to the next
+ * punctuation, any small word they end on dropped, the first letter a
+ * capital. `skip` adds words that neither open nor end one.
+ */
+function laterHeaders(text, skip = new Set()) {
+  const key = word => word.toLowerCase();
+  const words = String(text ?? '').split(/\s+/).map(word => ({
+    word: word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''), ends: /[^\p{L}\p{N}]$/u.test(word),
+  }));
+  const small = word => word === '' || skip.has(key(word)) || HEADER_TAIL_WORDS.has(key(word));
+  const found = words.flatMap(({ word }, at) => {
+    const measure = key(word) === 'how' && MEASURES.has(key(words[at + 1]?.word ?? ''));
+    if (!measure && key(word) !== 'no' && (small(word) || HEADER_LEAD_WORDS.has(key(word)))) return [];
+    const kept = [];
+    for (const next of words.slice(at)) {
+      if (next.word === '' || [...[...kept, next.word].join(' ')].length > HEADER_MAX) break;
+      kept.push(next.word);
+      if (next.ends) break;
+    }
+    while (kept.length && small(kept.at(-1))) kept.pop();
+    const header = kept.join(' ');
+    return header === '' ? [] : [header.charAt(0).toUpperCase() + header.slice(1)];
+  });
+  return [...new Set(found)];
+}
+
+/** The letters two headers must not both open with, where another word is left to take: "Renewal" and "Renewing" read alike at a glance. */
+const ALIKE = 5;
+
+/** The first of `candidates` that is none of `taken`, one that also opens unlike them before one that does not; or undefined. */
+function apartFrom(candidates, taken) {
+  const used = taken.map(header => header.toLowerCase());
+  const opening = header => header.toLowerCase().slice(0, ALIKE);
+  const free = candidates.filter(header => !used.includes(header.toLowerCase()));
+  return free.find(header => !used.some(other => opening(other) === opening(header))) ?? free[0];
+}
+
+/** `text` as a header: as `fittedHeader` makes it, else the first of its later words that fit (`laterHeaders`), else `fallback`. */
+export function wordsHeader(text, fallback) {
+  return fittedHeader(text, '') || (laterHeaders(text)[0] ?? fallback);
+}
+
+/**
+ * The header of a question known by its text alone, an open choice's: the
+ * first words in it that say what it asks about ("When does the first text
+ * go?" reads "First text"), never those of `others`, the questions listed
+ * before it at the same checkpoint, whose headers are made the same way; else
+ * `fallback`.
+ */
+export function choiceHeader(question, others, fallback) {
+  const taken = [];
+  for (const text of [...others, question]) taken.push(apartFrom(laterHeaders(text, QUESTION_WORDS), taken) ?? '');
+  return taken.at(-1) || fallback;
+}
+
+/**
+ * The headers of one call's questions, each as `fittedHeader` makes it, a name
+ * whose leading words do not fit by its later ones (`laterHeaders`), and no two alike: a chip only labels its question, and two tabs that read the
  * same cannot be told apart. Headers that clash give up the leading words
  * their names share, and any small word then first, and are fitted from what
  * is left ("Rating control" and "Rating in the list" read "Control" and
@@ -131,7 +197,10 @@ export function fittedHeader(text, fallback) {
  */
 export function distinctHeaders(names, fallbackOf) {
   const texts = names.map(name => String(name ?? '').replace(/\s+/g, ' ').trim());
-  const headers = texts.map((text, index) => fittedHeader(text, fallbackOf(index)));
+  const headers = texts.map(text => fittedHeader(text, ''));
+  headers.forEach((header, index) => {
+    if (header === '') headers[index] = apartFrom(laterHeaders(texts[index]), headers.filter(Boolean)) ?? fallbackOf(index);
+  });
   const key = header => header.toLowerCase();
   const groups = new Map();
   headers.forEach((header, index) => groups.set(key(header), [...(groups.get(key(header)) ?? []), index]));

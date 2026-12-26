@@ -458,7 +458,8 @@ that hold a comma") — never a bare "Assumption: …"; each conflict with the
 architecture input as `open`, its `change` what would follow either way. Each
 story nobody confirmed — not asked, or taken as drafted — goes in `stories`,
 one line each (`<id>: <the story in a line>`), which the checkpoint lists under
-"Stories to confirm"; never in `risks` or `summary`. A story or assumption
+"Stories to confirm", each by the name its id spells; never in `risks` or `summary`.
+Anywhere else in this entry a story is called by that name, never by its id. A story or assumption
 never asked records no decision. The entry carries the chosen approach and its
 rationale as a decision. Every decision and risk of Parts A and B goes on this
 one entry. The audit runs next, on every run, and the specification approval
@@ -518,9 +519,11 @@ specification's page, or its markdown when the page was not written,
 `analysis/requirements.md` and `verification/spec-audit.md`.
 
 **Summary.** A failing verdict does not end the run on its own: the
-specification approval's stop option is the route out. This entry leads that
-approval, so the `headline` names what the specification settles, then the
-audit's final verdict and what is left ("The spec adds tag filtering to list()
+specification approval's stop option is the route out. The specification's entry
+leads that approval and was written before this step: when a fix or a decision here
+changed what its `headline` or `summary` says, send both corrected in this same
+write, under `specification`. This entry's `headline` names what the specification
+settles, then the audit's final verdict and what is left ("The spec adds tag filtering to list()
 and CSV export; the audit passes it after three fixes, with one concern left,
 not blocking a plan"). In
 `summary`, the verdict, the issue counts by severity, how many were fixed and

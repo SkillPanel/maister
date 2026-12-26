@@ -158,7 +158,7 @@ never refusals — the write lands and the exit code does not move:
   settled in a change's note it prints the record to send, which then counts as the person's. For
   any other question, ask it, or send what the run settled as `by: run` with its `rationale`. An
   item the step already holds so is not warned of again. Under a driver it also catches a person's
-  name and time copied onto a question the step never asked: write nothing more for it, since a
+  name copied, with its time or without one, onto a question the step never asked: write nothing more for it, since a
   marked choice it claimed to settle stays open and the next checkpoint asks it.
 - **`note-answer-unfound:<node>`** — an answer recorded as the person's from a change's note uses words
   the note does not. Check it: a paraphrase may stand, another answer is sent again in the note's words.

@@ -90,7 +90,7 @@ function argumentsOf(input) {
   return args;
 }
 
-/** The ids that make a call the same question: each property's id and its option ids. */
+/** The ids that make a call the same question: each property's id and its option ids, the empty "No answer yet" left out, which a session retyping the call may drop. */
 function signature(call) {
   const properties = call?.requestedSchema?.properties;
   if (!properties || typeof properties !== 'object') return null;
@@ -101,7 +101,7 @@ function signature(call) {
       ...(field.enum || []),
       ...(field.items?.enum || []),
       ...(field.items?.anyOf || []).map(option => option?.const),
-    ].map(String).sort();
+    ].map(String).filter(id => id !== '').sort();
     return [key, options];
   });
   return JSON.stringify(ids);

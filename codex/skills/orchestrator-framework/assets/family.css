@@ -187,6 +187,10 @@
 /* inline code stays whole where it fits and breaks only where it would overflow its column or the page; a fenced block keeps its lines */
 .fam code { white-space:normal; overflow-wrap:anywhere; }
 .fam pre code { white-space:pre; overflow-wrap:normal; }
+/* Code in a box that scrolls lets the box's shadow through: none of its own in a drawing, which has the same colour, and in a table a tint that reads as inline code does elsewhere. */
+.fam pre.diagram code { background:none; }
+.fam .scrollbox code { background:rgba(135,105,205,.1); }
+.fam.dark .scrollbox code { background:rgba(127,114,155,.1); }
 /* a row the script hides stays hidden, whatever display the row has */
 .fam .row[hidden] { display:none; }
 /* things to click: the new-tab mark, a focus ring, a chevron on a row that opens */
@@ -466,6 +470,7 @@ body.fam { margin:0; min-height:100vh; }
   .fam details::details-content { content-visibility:visible; display:block; }
   .fam a[href]::after { content:none; }
   .fam .scrollbox, .fam pre.diagram { overflow:visible; background:var(--edge); }
+  .fam pre.diagram code, .fam .scrollbox code, .fam.dark .scrollbox code { background:var(--surface-2); }
   .fam .doc-tbl { min-width:0; }
   .fam .doc-tbl th:first-child::after, .fam .doc-tbl td:first-child::after { content:none; }
   .fam table, .fam pre, .fam .scrollbox, .fam img { break-inside:avoid; }
