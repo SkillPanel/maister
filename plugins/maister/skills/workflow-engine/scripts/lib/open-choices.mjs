@@ -376,7 +376,7 @@ export function chosenLine(question, answer) {
 export function correctLine(question, answer, paths) {
   if (paths.length === 0) return null;
   return `correct: ${paths.join(', ')} — say the answer where the choice stood: take the "Your choice:" line out of Open Questions / Risks, `
-    + `add "${questionShown(question)} ${answer} — your answer" to Key Decisions, and change every other line the answer changes`;
+    + `add "${questionShown(question)} ${answer} — chosen by a person" to Key Decisions, and change every other line the answer changes. Never "you" for who chose, and no more than they said`;
 }
 
 /** The line that tells a session how to say an answer contradicts finished work. */

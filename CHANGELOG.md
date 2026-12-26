@@ -8,6 +8,11 @@ in flight.
 
 ### What's new
 
+- **Documents are told to say "chosen by a person" instead of "your answer".** A report or a brief said "you" for
+  whoever chose, though others read it too. Every writer is now told to use the neutral words, no name, and to
+  credit the person only with what they said: when you typed "a few days", the 7 days are the document's. This
+  rests on the session and its writers following the instruction. What is said to you in the session, at a
+  checkpoint or in a question still says "you", and documents already written stay as they are.
 - **An answer said again keeps the first time it was given.** A step that records your answer a second time may
   write it as the option's name with "(Recommended)" after it, in quotation marks, with its description, or as the
   option's id. Each of these is now read as the same answer, so the first time stays. Under a driver the name of

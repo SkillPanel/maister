@@ -378,7 +378,7 @@ test('an answer inside a later step under the choice\'s name closes it, and one 
 // ---------------------------------------------------------------------------
 
 const CORRECT = 'correct: outputs/draft.md — say the answer where the choice stood: take the "Your choice:" line out of Open Questions / Risks, '
-  + `add "${QUESTION} Yes — your answer" to Key Decisions, and change every other line the answer changes`;
+  + `add "${QUESTION} Yes — chosen by a person" to Key Decisions, and change every other line the answer changes. Never "you" for who chose, and no more than they said`;
 const CHECK = 'check: when the answer contradicts screens already drawn or work already built, record it through write-state: '
   + `{"node_summaries": {"${GATE}": {"decisions": [{"choice": "${NAME}", "redo": {"option": "<revise id>", "because": "<what no longer matches, one line>"}}]}}}`;
 
