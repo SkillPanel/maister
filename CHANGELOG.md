@@ -19,6 +19,12 @@ in flight.
   document recommends". The checkpoint still shows both together, and answers recorded before read the same way when
   they say "as the document recommends". That the session sends the detail apart, and that the document takes the
   line as written, rests on the session following the instruction.
+- **You see the answers you approve.** A checkpoint listed your answers to its open choices only while it still had one
+  to ask, so you could approve a report without ever reading the 7 days filled in for you. The question that asks for
+  the approval now lists each choice answered at that checkpoint, or inside a step it closes: "You chose: How long is
+  a book held? A few days (7 days, as the document recommends)". More details lists them too. When Claude Code's
+  question runs out of room, your own words are shortened first, never the question or a detail filled in, and what
+  still does not fit is counted. A checkpoint with no such answer reads as before.
 - **An answer said again keeps the first time it was given.** A step that records your answer a second time may
   write it as the option's name with "(Recommended)" after it, in quotation marks, with its description, or as the
   option's id, or leave out which question it answers. Each of these is now read as the same answer, so the first
