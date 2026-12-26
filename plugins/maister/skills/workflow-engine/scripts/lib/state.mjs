@@ -129,7 +129,7 @@ import { QUESTION_SETS, canAsk, driverFeatures, isDispatchedRun, isTerminalDrive
 import { atClose, dueNext, heldApprovalBefore, renderedLabels, reread, unmetNeeds, unreadGuard } from './gate-brief.mjs';
 // The display files, a projection of this write on the dashboard's terms. Like
 // `dashboard.mjs` it knows nothing of this module, which keeps the edge acyclic.
-import { DISPLAY_DIR, NEXT as NEXT_PANEL, SESSION_ID, hostSession, publishRun } from './display-files.mjs';
+import { DISPLAY_DIR, NEXT as NEXT_PANEL, SESSION_ID, briefPrinted, hostSession, publishRun } from './display-files.mjs';
 // The draw of a run's pages, after each write's commit; `pages.mjs` reads the
 // owed pages from this module, and the two only call into each other.
 import { drawRunPages, pagesOfRun } from './pages.mjs';
@@ -9421,12 +9421,28 @@ function sentPicks(key, decisions, { typed, gate, graph, held, at, runDir, notes
       if (pick === undefined) own.push(whole);
     }
   });
-  noteUnasked(own, { next: closing[0]?.choice, answered: kept.some(isPick), asked }, notes);
+  noteUnasked(own, { next: closing[0]?.choice, answered: kept.some(isPick), asked, soon: () => tooSoonToAsk(kept, { gate: key, runDir }) }, notes);
   return [...taken.values(), ...out];
 }
 
-/** What the person is to be told of an answer they were not asked for. */
-const TELL_SETTLED = 'that what they typed also settled this question, what you took as the answer, and any detail it leaves open, such as an hour or an amount';
+/**
+ * In milliseconds, the longest time from a checkpoint's print to a recorded
+ * answer in which nobody can have been asked: a session that asks has to write
+ * the question, wait for the answer and record it.
+ */
+const UNASKED_WITHIN = 4500;
+
+/**
+ * Whether an answer recorded at `gate` now comes too soon after its question
+ * could first be asked for anyone to have been asked it: that moment is the
+ * later of the checkpoint's last print and the last answer `held` there. Never
+ * true when neither says when it was.
+ */
+function tooSoonToAsk(held, { gate, runDir }) {
+  const print = runDir === null ? null : briefPrinted({ runDir, node: gate });
+  const times = [print, ...held.map(item => item.at)].map(at => Date.parse(at ?? '')).filter(Number.isFinite);
+  return times.length > 0 && Math.abs(Date.now() - Math.max(...times)) < UNASKED_WITHIN;
+}
 
 /**
  * One note for each of `own`, the answers this write newly records for choices
@@ -9434,23 +9450,30 @@ const TELL_SETTLED = 'that what they typed also settled this question, what you 
  * the session tells the person. A checkpoint asks one choice at a time, `next`
  * the first still open, so:
  *
- * - words for a choice that is not `next`, and any answer to one beside
- *   another in the same write, were not asked for;
+ * - an answer to a choice that is not `next` was not asked for: its question
+ *   was never printed;
  * - an answer to `next` was, when none is held here yet (`answered` false) or
  *   the host's note shows a person answered the last question (`asked`);
  * - other words for `next` say nothing: its question was printed, and only a
- *   host that leaves such a note tells whether the session asked it.
+ *   host that leaves such a note tells whether the session asked it;
+ * - a listed way for `next` is taken as picked, unless it was recorded `soon`
+ *   (`tooSoonToAsk`).
  *
- * A listed way in a write of its own is taken as picked. Nothing is refused.
+ * A listed way in a write of its own is never held to have gone unasked where
+ * the host's note shows a person answered: that note named it. Nothing is
+ * refused.
  */
-function noteUnasked(own, { next, answered, asked }, notes) {
+function noteUnasked(own, { next, answered, asked, soon }, notes) {
   for (const item of own) {
     const typed = !Object.hasOwn(item, 'way');
-    const unasked = item.choice !== next && (typed || own.length > 1);
-    if (!unasked && (item.choice !== next || !typed || !answered || asked)) continue;
-    notes?.push(`"${item.answer}" is recorded as the person's answer to "${questionShown(item.question)}", ${unasked
-      ? `which was not asked. Tell the person now, before anything else: ${TELL_SETTLED}`
-      : `and the run cannot see whether this question was asked. If you asked it, ignore this. If not, tell the person now, before anything else: ${TELL_SETTLED}`}`);
+    const unasked = item.choice !== next && (typed || own.length > 1 || !asked);
+    const unseen = item.choice === next && answered && !asked && (typed || soon());
+    if (!unasked && !unseen) continue;
+    const question = questionShown(item.question);
+    const tell = `"Your answer also settled this: ${question} I took it as: ${item.answer.replace(/\.$/, '')}." Add any detail it leaves open, such as an hour or an amount`;
+    notes?.push(unasked
+      ? `"${question}" was not asked, and "${item.answer}" is now its answer. Before anything else, tell the person: ${tell}`
+      : `did you ask "${question}"? If you did, ignore this. If not, "${item.answer}" is now its answer and the person does not know. Before anything else, tell them: ${tell}`);
   }
 }
 

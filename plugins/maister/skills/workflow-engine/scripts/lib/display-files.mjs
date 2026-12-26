@@ -416,6 +416,12 @@ export function publishBrief({ runDir, node, title, kind }) {
   return warnings;
 }
 
+/** When `node`'s brief was printed, or null when the last brief printed was another node's or its stamp cannot be read. */
+export function briefPrinted({ runDir, node }) {
+  const brief = readDisplay(path.join(runDir, DISPLAY_DIR, BRIEF));
+  return brief?.node === node && typeof brief.printed === 'string' ? brief.printed : null;
+}
+
 /**
  * The status file's document, its `line` composed for a status line to show as
  * it stands. Beside it: when the run started, the checkpoint it reaches next,

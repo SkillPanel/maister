@@ -41,8 +41,10 @@ in flight.
 - **The session is reminded to tell you when one sentence may have settled a second question.** What
   you type for one open choice can settle another. The run now reminds the session whenever it
   records your own words for a choice it may not have asked, naming the question and the answer
-  taken. It prints none when the session records a listed answer in a write of its own. Telling you
-  rests on the session, which may say little or nothing, so read what stands under "Chosen" and
+  taken, and gives the sentence to tell you. It does so for a listed answer too when the choice's turn had
+  not come. When its turn had come, it does so only where the answer was recorded within seconds of the question
+  being printed, too soon for you to have been asked; a session that takes longer over it is not reminded.
+  Telling you rests on the session, which may say little or nothing, so read what stands under "Chosen" and
   "You chose". On Claude Code the run cannot always see whether a question was asked, so the session
   may be reminded of one it did ask.
 - **On Copilot CLI, one press of Enter no longer accepts a product decision.** A question that may
