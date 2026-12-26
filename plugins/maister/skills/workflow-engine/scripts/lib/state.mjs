@@ -100,6 +100,7 @@ import { foldStages, resolveStages, stageLayers } from './stages.mjs';
 import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, downstreamOf, foldDefinition, guardOperands, guardReadsTask, listableGate, locateWorkflow, markingContinueOf, nodeKindIn, plainContinueOf, resolve as resolveGraph, skipGuardAsks } from './graph.mjs';
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
+import { sameGiven } from './answer-match.mjs';
 import { isChangeTime, longNote, noteAnswer, noteGives, notThePersons, repliesOwed, unsaidAnswer, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
@@ -128,7 +129,7 @@ import { QUESTION_SETS, canAsk, driverFeatures, isDispatchedRun, isTerminalDrive
 import { atClose, dueNext, heldApprovalBefore, renderedLabels, reread, unmetNeeds, unreadGuard } from './gate-brief.mjs';
 // The display files, a projection of this write on the dashboard's terms. Like
 // `dashboard.mjs` it knows nothing of this module, which keeps the edge acyclic.
-import { DISPLAY_DIR, NEXT as NEXT_PANEL, SESSION_ID, hostSession, publishRun } from './display-files.mjs';
+import { DISPLAY_DIR, NEXT as NEXT_PANEL, SESSION_ID, briefPrinted, hostSession, publishRun } from './display-files.mjs';
 // The draw of a run's pages, after each write's commit; `pages.mjs` reads the
 // owed pages from this module, and the two only call into each other.
 import { drawRunPages, pagesOfRun } from './pages.mjs';
@@ -2172,7 +2173,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (runDir !== null && copyDrivenMarks(doc, typedNow(), closing, runDir, graphOf, changed)) typed = null;
   if (runDir !== null && settleMarks(doc, typedNow(), marksJudged(patch, judged, fresh), runDir, graphOf, changed)) typed = null;
   if (runDir !== null && copyDrivenProvenance(doc, typedNow(), runDir, changed, judged, writeWarnings)) typed = null;
-  if (patch.node_summaries && stampAnswerTimes(doc, typedNow(), patch.node_summaries, answeredAt, out.before, now, changed)) typed = null;
+  if (patch.node_summaries && stampAnswerTimes(doc, typedNow(), patch.node_summaries, answeredAt, { before: out.before, now, changed, runDir })) typed = null;
   if (stampGateValues(doc, typedNow(), patch, changed)) typed = null;
   if (patch.nodes) writeWarnings.push(...repliesOwed(typedNow(), out.before));
   if (patch.nodes) warnAnswerMissing(typedNow(), patch.nodes, out.before, writeWarnings);
@@ -5274,7 +5275,9 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         const given = entry.decisions.filter(isChoiceItem);
         const choices = [...keptChoiceItems(heldOf(key)?.decisions, given), ...given];
         entry.decisions = entry.decisions.filter(item => !isChoiceItem(item));
-        entry.decisions = stampAnswers(foldAnswers(entry.decisions, key, display, gateHeldRevises(typedNow(), key).map(each => each.id), shown.get(key)), runDir, via);
+        entry.decisions = stampAnswers(foldAnswers(entry.decisions, key, display, gateHeldRevises(typedNow(), key).map(each => each.id), shown.get(key)), runDir, via,
+          // Asked again, the same option is a new answer: only one sent again to a finished checkpoint repeats the held one.
+          classing?.out?.before?.[key] === 'completed' ? heldOf(key)?.decisions : null);
         // An approval carrying its attempt is kept once, as an approval, not as an earlier revision.
         const revisions = earlierRevisions(doc, key, entry.decisions).filter(item => !isApproval(item));
         entry.decisions = [...revisions, ...keptRemarks(heldOf(key)?.decisions, entry.decisions), ...choices.filter(item => !isLeftOpen(item)),
@@ -5282,24 +5285,26 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       } else {
         via ??= answerVia(parseState(doc.text()));
         const prior = heldOf(key)?.decisions;
+        const same = answerMatcher(typedNow(), key, runDir);
         entry.decisions = withoutPicked(typedNow(), key, withQuestionIds(typedNow(), key, entry.decisions), writeWarnings, { driven: DRIVEN_VIA.has(via) });
         warnUnreasoned(key, entry.decisions, prior, writeWarnings);
         // Who answered the run's last question, when the Copilot build has a
         // report of it (`answerEvidence`): a pick no person gave is the host's.
         const evidence = classing?.out?.evidence ?? null;
         const turned = (item, credit) => {
-          if (!heldAsTheRuns(item, prior)) writeWarnings.push(notThePersons(typedNow(), key, item, credit));
+          if (!heldAsTheRuns(item, prior, same)) writeWarnings.push(notThePersons(typedNow(), key, item, credit));
         };
         const copies = [];
         const copied = item => {
-          const why = copiedStamp(item, entry, key, { typed: typedNow(), held: heldOf(key), runDir });
+          const why = copiedStamp(item, entry, key, { typed: typedNow(), held: heldOf(key), runDir, same });
           if (why !== null) copies.push(item);
           return why;
         };
         const settled = evidence === null
-          ? runSettled(entry.decisions, via, prior, turned, copied)
+          ? runSettled(entry.decisions, via, prior, { turned, copied, same })
           : hostSettled(entry.decisions, prior, {
             evidence,
+            same,
             fromNote: item => noteAnswer(typedNow(), key, item) === 'note',
             needsApproval: item => classes() && approvalClassed(item, key, typedNow(), runDir, classing.policyNow),
             turned,
@@ -5310,14 +5315,15 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         }
         for (const item of settled) {
           // One folded from a request, or already held, was not taken from the note in this write.
-          if (!isPlainObject(item) || FOLDED_ANSWERS.has(item) || isRecordedAnswer(item, prior)) continue;
+          if (!isPlainObject(item) || FOLDED_ANSWERS.has(item) || isRecordedAnswer(item, prior, same)) continue;
           const unsaid = unsaidAnswer(typedNow(), key, item, { driven: DRIVEN_VIA.has(via) });
           if (unsaid !== null) writeWarnings.push(unsaid);
         }
-        entry.decisions = stampAnswers(keepRounds(prior, keepProvenance(prior, keepAttempts(prior, settled, attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null)))), runDir, via);
+        const attempted = keepAttempts(prior, settled, attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null), same);
+        entry.decisions = stampAnswers(keepRounds(prior, keepProvenance(prior, attempted, same), same), runDir, via, prior, same);
         if (classing !== null && classes()) {
           const asked = Object.hasOwn(entry, 'asked_triage') ? entry.asked_triage : heldOf(key)?.asked_triage;
-          entry.decisions = withAskedTriage(prior, entry.decisions, asked, attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null));
+          entry.decisions = withAskedTriage(prior, entry.decisions, asked, attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null), same);
         }
         const kept = classing !== null && classes() ? writerKept(prior, entry.decisions) : [];
         entry.decisions = [...earlierAnswers(prior, entry.decisions), ...kept, ...entry.decisions];
@@ -6587,7 +6593,7 @@ const FOLDED_ANSWERS = new WeakSet();
  * its name, with its time or without one, was taken from another answer
  * (`copiedStamp`): it is recorded `by: run` too, with all four of them dropped.
  */
-function runSettled(decisions, via, prior = null, turned = () => {}, copied = () => null) {
+function runSettled(decisions, via, prior = null, { turned = () => {}, copied = () => null, same = sameGiven } = {}) {
   if (!DRIVEN_VIA.has(via) || !Array.isArray(decisions)) return decisions;
   return decisions.map(item => {
     if (!isPlainObject(item) || decisionOf(item)?.by !== 'operator') return item;
@@ -6601,7 +6607,7 @@ function runSettled(decisions, via, prior = null, turned = () => {}, copied = ()
       return { ...rest, by: 'run' };
     }
     if (!isPlaceholderName(item.answered_by) || Object.hasOwn(item, 'via') || Object.hasOwn(item, 'actor')) return item;
-    if (FOLDED_ANSWERS.has(item) || isRecordedAnswer(item, prior)) return item;
+    if (FOLDED_ANSWERS.has(item) || isRecordedAnswer(item, prior, same)) return item;
     // A relayed answer names the person it came from: it is theirs, not the run's.
     if (Object.hasOwn(item, ON_BEHALF_OF) && item[ON_BEHALF_OF] !== null) return item;
     const { answered_by: _answeredBy, ...rest } = item;
@@ -6631,7 +6637,7 @@ function runSettled(decisions, via, prior = null, turned = () => {}, copied = ()
  * other words than theirs it is a copy too: nothing tells a rewording from
  * another answer, which would take the place of the one the person gave.
  */
-function copiedStamp(item, entry, node, { typed, held, runDir }) {
+function copiedStamp(item, entry, node, { typed, held, runDir, same: sameAnswer = sameGiven }) {
   const { question_id: id, at, answered_by: who } = item;
   if (typeof id !== 'string' || id === '' || typeof who !== 'string' || FOLDED_ANSWERS.has(item) || isChangeRecord(item)) return null;
   const timed = hasTime(item);
@@ -6641,7 +6647,7 @@ function copiedStamp(item, entry, node, { typed, held, runDir }) {
   if (prior.some(each => each.question_id === id) || (timed ? isChangeTime(typed, node, at) : noteGives(typed, node, item))) return null;
   const now = entry.decisions.filter(each => FOLDED_ANSWERS.has(each));
   if (now.some(each => isChangeRecord(each) && each.at === at)) return null;
-  const asked = new Set([...askedIds(node, runDir), ...Object.keys(held?.asked_triage ?? {}), ...Object.keys(entry.asked_triage ?? {})]);
+  const asked = new Set([...askedQuestions(node, runDir).map(each => each.id), ...Object.keys(held?.asked_triage ?? {}), ...Object.keys(entry.asked_triage ?? {})]);
   const answers = [...now, ...prior.filter(each => asked.has(each.question_id) || Object.hasOwn(each, 'chosen'))].filter(each => !isChangeRecord(each));
   for (const each of answers) asked.add(each.question_id);
   if (asked.has(id)) return null;
@@ -6660,9 +6666,13 @@ function copiedStamp(item, entry, node, { typed, held, runDir }) {
     return theirs.length ? 'it carries the name of a person who answered other questions and no time, and this step asked nothing under its question_id' : null;
   }
   const last = same.reduce((latest, each) => ((each.at ?? '') > latest ? each.at : latest), '');
-  const said = answerWords(item);
-  return said === '' || same.some(each => (each.at ?? '') === last && [said, ''].includes(answerWords(each))) ? null
+  return answerWords(item) === '' || same.some(each => (each.at ?? '') === last && (answerWords(each) === '' || saysAgain(each))) ? null
     : 'it carries no time, and the person who is named answered this question in other words';
+
+  /** Whether `each`, whichever shape it is recorded in, gives the answer `item` gives. */
+  function saysAgain(each) {
+    return answerWords(each) === answerWords(item) || sameAnswer({ ...each, answer: decisionOf(each)?.answer }, { ...item, answer: decisionOf(item)?.answer });
+  }
 }
 
 /** The words of a recorded answer as two are compared, '' for one that gives none. */
@@ -6681,11 +6691,11 @@ function hasTime(item) {
   return (item.at ?? '') !== '';
 }
 
-/** The ids of the questions in `node`'s own request file; none when there is no such file or it cannot be read. */
-function askedIds(node, runDir) {
+/** The questions in `node`'s own request file; none when there is no such file or it cannot be read. */
+function askedQuestions(node, runDir) {
   if (runDir === null) return [];
   try {
-    return (requestQuestions(parseState(fs.readFileSync(path.join(runDir, 'gates', `${node}${REQUEST_SUFFIX}`), 'utf8'))) ?? []).map(each => each.id);
+    return requestQuestions(parseState(fs.readFileSync(path.join(runDir, 'gates', `${node}${REQUEST_SUFFIX}`), 'utf8'))) ?? [];
   } catch {
     return [];
   }
@@ -6696,8 +6706,8 @@ function askedIds(node, runDir) {
  * host's: the same answer, with nothing it says of the question, the attempt
  * or the time different? It was warned of when it was first recorded.
  */
-function heldAsTheRuns(item, prior) {
-  return Array.isArray(prior) && prior.some(other => isPlainObject(other) && decisionOf(other)?.by === 'run' && sameAnswer(other, item)
+function heldAsTheRuns(item, prior, same = sameGiven) {
+  return Array.isArray(prior) && prior.some(other => isPlainObject(other) && decisionOf(other)?.by === 'run' && same(other, item)
     && ['question_id', 'choice', 'question', 'attempt', 'at'].every(key => !Object.hasOwn(item, key) || sameValue(item[key], other[key])));
 }
 
@@ -6710,7 +6720,7 @@ function heldAsTheRuns(item, prior) {
  *   sending the step back (`fromNote`) is theirs, proven by that revise, and
  *   kept, also where an unproven copy of it is held as the host's;
  * - one that gives the answer a held host answer gave — the same
- *   `question_id`, attempt (1 when absent) and answer (`sameAnswer`) — is
+ *   `question_id`, attempt (1 when absent) and answer (`sameGiven`) — is
  *   recorded as that held item: a host's pick sent again in a person's shape
  *   stays the host's, under any note;
  * - one that gives the answer a held operator answer gave, matched the same
@@ -6731,11 +6741,11 @@ function heldAsTheRuns(item, prior) {
  * An answer block the writer folded gets no exemption of its own here. Items
  * already recorded as the run's, a host's included, are left as they are.
  */
-function hostSettled(decisions, prior, { evidence, fromNote = () => false, needsApproval = () => false, turned = () => {} }) {
+function hostSettled(decisions, prior, { evidence, same = sameGiven, fromNote = () => false, needsApproval = () => false, turned = () => {} }) {
   if (!Array.isArray(decisions)) return decisions;
   const held = Array.isArray(prior) ? prior.filter(isPlainObject) : [];
   const heldLike = (item, isHeld) => held.find(other => isHeld(other) && other.question_id === item.question_id
-    && (attemptNumber(other) ?? 1) === (attemptNumber(item) ?? 1) && sameAnswer(other, item));
+    && (attemptNumber(other) ?? 1) === (attemptNumber(item) ?? 1) && same(other, item));
   return decisions.map(item => {
     if (isPlainObject(item) && decisionOf(item)?.by === 'default') return hostDefault(item);
     if (!isPlainObject(item) || decisionOf(item)?.by !== 'operator') return item;
@@ -6806,10 +6816,10 @@ function approvalClassed(item, node, typed, runDir, policyNow) {
 }
 
 /** Is `item` a current operator answer `prior` already holds, sent again? */
-function isRecordedAnswer(item, prior) {
+function isRecordedAnswer(item, prior, same = sameGiven) {
   if (!Array.isArray(prior) || typeof item.question_id !== 'string') return false;
   return prior.some(other => isPlainObject(other) && other.question_id === item.question_id
-    && decisionOf(other)?.by === 'operator' && !isEarlierAnswer(other, prior) && sameAnswer(other, item));
+    && decisionOf(other)?.by === 'operator' && !isEarlierAnswer(other, prior) && same(other, item));
 }
 
 /**
@@ -6827,14 +6837,63 @@ function isRecordedAnswer(item, prior) {
  * An answer sent with its `answer` and `recommended` but no `as_recommended`
  * gains it too (`withAsRecommended`), so a brief counting the user's choices
  * never reads a missing key as a choice against the recommendation.
+ *
+ * An answer with no name that repeats a current one of `prior`, those already
+ * held (`repeats`), is that person's: it takes the held name and `via`. One
+ * with another time is a new answer, whoever gave the one before.
  */
-function stampAnswers(decisions, runDir, via) {
+function stampAnswers(decisions, runDir, via, prior = null, same = sameGiven) {
+  const held = Array.isArray(prior) ? prior.filter(other => isPlainObject(other) && decisionOf(other)?.by === 'operator'
+    && !isPlaceholderName(other.answered_by) && !isEarlierAnswer(other, prior)) : [];
   return decisions.map(item => {
     if (!isPlainObject(item) || decisionOf(item)?.by !== 'operator') return item;
     const judged = withAsRecommended(item);
     if (!isPlaceholderName(judged.answered_by)) return withPersonActor(judged);
+    const again = held.find(other => repeats(other, judged, same) && (!hasTime(judged) || judged.at === other.at));
+    if (again !== undefined) {
+      return withPersonActor({ ...judged, answered_by: again.answered_by, ...(Object.hasOwn(judged, 'via') || !Object.hasOwn(again, 'via') ? {} : { via: again.via }) });
+    }
     return withPersonActor({ ...judged, answered_by: operatorName(runDir), ...(Object.hasOwn(judged, 'via') ? {} : { via }) });
   });
+}
+
+/**
+ * Whether `item` says again what `other`, held by the same step or checkpoint,
+ * records: the same answer (`same`), in the same attempt and round, to the same
+ * question. That is known by its `question_id`, and by its words where both
+ * carry them; two items that name no question are one only in the same words
+ * throughout, since a "Yes" fits any question.
+ */
+function repeats(other, item, same = sameGiven) {
+  if ((attemptNumber(other) ?? 1) !== (attemptNumber(item) ?? 1) || !same(other, item)) return false;
+  if (typeof item.option === 'string') return true;
+  if ((roundOf(other) ?? 1) !== (roundOf(item) ?? 1) || (other.question_id ?? null) !== (item.question_id ?? null)) return false;
+  const [held, sent] = [decisionOf(other), decisionOf(item)];
+  const [asked, now] = [askedKey(held?.question), askedKey(sent?.question)];
+  if (asked !== '' && now !== '') return asked === now;
+  return (item.question_id ?? null) !== null || (asked === now && held?.decision === sent?.decision);
+}
+
+/**
+ * How two answers recorded on `node` are compared (`sameGiven`), with the
+ * options of the question the first of them answers: those of the step's own
+ * request, else the ways of the open choice it names or asks in its words.
+ * They are read once, and only when the words alone do not settle it.
+ */
+function answerMatcher(typed, node, runDir) {
+  let asked = null;
+  let choices = null;
+  const optionsFor = items => {
+    asked ??= askedQuestions(node, runDir);
+    const ids = new Set(items.flatMap(item => [item.question_id, item.choice]).filter(id => typeof id === 'string' && id !== ''));
+    const keys = new Set(items.map(item => askedKey(decisionOf(item)?.question)).filter(key => key !== ''));
+    const question = asked.find(each => ids.has(each.id) && (keys.size === 0 || keys.has(askedKey(each.question))));
+    if (question !== undefined) return (Array.isArray(question.options) ? question.options : []).filter(isPlainObject);
+    choices ??= runChoices(typed);
+    const choice = choices.find(each => each.names.some(name => ids.has(name))) ?? choices.find(each => keys.has(askedKey(each.question)));
+    return (choice?.ways ?? []).map(({ id, way, brings }) => ({ id, label: way, description: brings }));
+  };
+  return (one, other) => sameGiven(one, other, () => optionsFor([one, other]));
 }
 
 /**
@@ -6856,7 +6915,7 @@ function stampAnswers(decisions, runDir, via) {
  *   the values an answer set are no answers, and gain none. An answer to an
  *   open choice was stamped as it was taken (`sentPicks`).
  */
-function stampAnswerTimes(doc, typed, sent, held, before, now, changed) {
+function stampAnswerTimes(doc, typed, sent, held, { before, now, changed, runDir }) {
   const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
   const route = answerVia(typed);
   const recorded = recordedNodes(doc);
@@ -6865,14 +6924,14 @@ function stampAnswerTimes(doc, typed, sent, held, before, now, changed) {
     if (!Object.hasOwn(summaries, id) || !isPlainObject(summaries[id]) || !Array.isArray(summaries[id].decisions)) continue;
     const gate = isGateSummary(recorded, id);
     const prior = Object.hasOwn(held, id) && isPlainObject(held[id]) && Array.isArray(held[id].decisions) ? held[id].decisions.filter(isPlainObject) : [];
-    const sameGiven = (other, item) => (attemptNumber(other) ?? 1) === (attemptNumber(item) ?? 1) && sameAnswer(other, item)
-      && (gate ? Object.hasOwn(other, 'attempt') === Object.hasOwn(item, 'attempt') && (Object.hasOwn(item, 'attempt') || before[id] === 'completed')
-        : (roundOf(other) ?? 1) === (roundOf(item) ?? 1) && other.question_id === item.question_id && other.question === item.question);
+    const same = answerMatcher(typed, id, runDir);
+    const again = (other, item) => repeats(other, item, same)
+      && (!gate || (Object.hasOwn(other, 'attempt') === Object.hasOwn(item, 'attempt') && (Object.hasOwn(item, 'attempt') || before[id] === 'completed')));
     const decisions = summaries[id].decisions.map(item => {
       if (!isPlainObject(item) || (typeof item.at === 'string' && item.at !== '')) return item;
       if (!(isHostAnswer(item) || decisionOf(item)?.by === 'operator') || isApproval(item) || isSettlement(item, id) || (gate && isChoiceItem(item))) return item;
-      const again = prior.find(other => sameGiven(other, item));
-      if (again !== undefined) return typeof again.at === 'string' && again.at !== '' ? { ...item, at: again.at } : item;
+      const first = prior.find(other => again(other, item));
+      if (first !== undefined) return typeof first.at === 'string' && first.at !== '' ? { ...item, at: first.at } : item;
       return (item.via ?? route) === 'terminal' ? { ...item, at: now } : item;
     });
     if (sameValue(decisions, summaries[id].decisions)) continue;
@@ -7210,7 +7269,7 @@ function assertPersonAnswered({ typed, prior, patch, evidence, judged, fresh, re
   }
   if (!evidence.person) return null;
   if (answered.length > 0 || picks.length > 0) return { whole: true };
-  const steps = newStepAnswers(prior, typed, patch, isGate).filter(questionId => answerCovered(evidence, { kind: 'step', questionId }));
+  const steps = newStepAnswers(prior, typed, patch, { isGate, runDir }).filter(questionId => answerCovered(evidence, { kind: 'step', questionId }));
   return steps.length ? { steps } : null;
 }
 
@@ -7218,9 +7277,9 @@ function assertPersonAnswered({ typed, prior, patch, evidence, judged, fresh, re
  * The in-step question ids this write newly records a person's answer to: in
  * each step summary the patch sends, every operator-shaped item with a
  * `question_id` that `prior` did not hold with the same attempt and the same
- * answer (`sameAnswer`). An answer sent again is not new.
+ * answer (`sameGiven`). An answer sent again is not new.
  */
-function newStepAnswers(prior, typed, patch, isGate) {
+function newStepAnswers(prior, typed, patch, { isGate, runDir }) {
   const sent = isPlainObject(patch.node_summaries) ? Object.keys(patch.node_summaries) : [];
   const decisionsAt = (doc, id) => {
     const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
@@ -7230,10 +7289,11 @@ function newStepAnswers(prior, typed, patch, isGate) {
   const ids = new Set();
   for (const id of sent.filter(each => !isGate(each))) {
     const held = decisionsAt(prior, id);
+    const same = answerMatcher(typed, id, runDir);
     for (const item of decisionsAt(typed, id)) {
       if (!isPlainObject(item) || typeof item.question_id !== 'string' || decisionOf(item)?.by !== 'operator') continue;
       const again = held.some(other => isPlainObject(other) && other.question_id === item.question_id
-        && (attemptNumber(other) ?? 1) === (attemptNumber(item) ?? 1) && sameAnswer(other, item));
+        && (attemptNumber(other) ?? 1) === (attemptNumber(item) ?? 1) && same(other, item));
       if (!again) ids.add(item.question_id);
     }
   }
@@ -7515,11 +7575,11 @@ const WRITER_SUMMARY_KEYS = keysOf(SUMMARY_WRITER_KEYS);
  * current attempt's alone (a revise reset clears it); an answer of this
  * attempt (no `attempt`, or `attempt`) with no triage takes the entry for its
  * `question_id`. Any other answer with no triage keeps the triage of the held
- * answer it repeats: the same question, attempt and answer (`sameAnswer`). Only
+ * answer it repeats: the same question, attempt and answer (`sameGiven`). Only
  * a `by: operator` answer is given one: a run's or a default's item with a
  * triage reads as one the writer classed.
  */
-function withAskedTriage(prior, decisions, asked, attempt) {
+function withAskedTriage(prior, decisions, asked, attempt, sameAnswer = sameGiven) {
   const map = isPlainObject(asked) ? asked : {};
   const held = Array.isArray(prior) ? prior.filter(isPlainObject) : [];
   return decisions.map(item => {
@@ -7655,7 +7715,7 @@ function clearClassed(doc, regress, changed) {
  * attempt's, so unstamped, an answer given in a later attempt read as history
  * and its own round went uncounted.
  */
-function keepAttempts(prior, decisions, attempt = 1) {
+function keepAttempts(prior, decisions, attempt = 1, sameAnswer = sameGiven) {
   const held = Array.isArray(prior) ? prior : [];
   return decisions.map(item => {
     if (!isPlainObject(item) || Object.hasOwn(item, 'attempt') || typeof item.question_id !== 'string') return item;
@@ -7686,15 +7746,15 @@ function roundOf(item) {
  * re-sent answer replaced the held one and its provenance went with it. The
  * held answer is matched as `keepAttempts` matches it — the same
  * `question_id`, still current — and in the attempt `keepAttempts` filled in,
- * and only when it gives the same answer (`sameAnswer`): a changed answer is a
+ * and only when it gives the same answer (`sameGiven`): a changed answer is a
  * new one, and what the old one was given under is not its record.
  */
-function keepProvenance(prior, decisions) {
+function keepProvenance(prior, decisions, same = sameGiven) {
   if (!Array.isArray(prior)) return decisions;
   return decisions.map(item => {
     if (!isPlainObject(item) || typeof item.question_id !== 'string' || decisionOf(item)?.by !== 'operator') return item;
     const held = prior.find(other => isPlainObject(other) && other.question_id === item.question_id
-      && !isEarlierAnswer(other, prior) && (attemptNumber(other) ?? 1) === (attemptNumber(item) ?? 1) && sameAnswer(other, item));
+      && !isEarlierAnswer(other, prior) && (attemptNumber(other) ?? 1) === (attemptNumber(item) ?? 1) && same(other, item));
     return held ? withProvenance(item, held) : item;
   });
 }
@@ -7707,22 +7767,15 @@ function keepProvenance(prior, decisions) {
  * round's, and the rounds an attempt has spent read fewer than they were. A
  * host's pick (`isHostAnswer`) sent again keeps its round the same way.
  */
-function keepRounds(prior, decisions) {
+function keepRounds(prior, decisions, same = sameGiven) {
   if (!Array.isArray(prior)) return decisions;
   return decisions.map(item => {
     if (!isPlainObject(item) || Object.hasOwn(item, 'round') || typeof item.question_id !== 'string') return item;
     if (decisionOf(item)?.by !== 'operator' && !isHostAnswer(item)) return item;
     const held = prior.find(other => isPlainObject(other) && other.question_id === item.question_id && Object.hasOwn(other, 'round')
-      && !isEarlierAnswer(other, prior) && (attemptNumber(other) ?? 1) === (attemptNumber(item) ?? 1) && sameAnswer(other, item));
+      && !isEarlierAnswer(other, prior) && (attemptNumber(other) ?? 1) === (attemptNumber(item) ?? 1) && same(other, item));
     return held ? { ...item, round: held.round } : item;
   });
-}
-
-/** Do two answers to one question give the same answer: the same option, else the same answer, else the same decision? */
-function sameAnswer(a, b) {
-  if (typeof a.option === 'string' || typeof b.option === 'string') return a.option === b.option;
-  if (Object.hasOwn(a, 'answer') || Object.hasOwn(b, 'answer')) return sameValue(a.answer, b.answer);
-  return decisionOf(a)?.decision === decisionOf(b)?.decision;
 }
 
 /** The `node_summaries` block as it stands in the document, through the shared reader. */
@@ -9146,7 +9199,7 @@ function assertHeldAskable(typed, runDir) {
  * continue only when the frozen block records the values it sets. Null when
  * unknown.
  */
-function optionEffectOf(id, option, frozen, graphOf) {
+export function optionEffectOf(id, option, frozen, graphOf) {
   if (id === HELD_APPROVAL) return option === 'continue' ? 'continue' : null;
   const options = resolvedNode(graphOf(), id)?.options;
   if (isPlainObject(options) && Object.hasOwn(options, option)) {
@@ -9368,12 +9421,28 @@ function sentPicks(key, decisions, { typed, gate, graph, held, at, runDir, notes
       if (pick === undefined) own.push(whole);
     }
   });
-  noteUnasked(own, { next: closing[0]?.choice, answered: kept.some(isPick), asked }, notes);
+  noteUnasked(own, { next: closing[0]?.choice, answered: kept.some(isPick), asked, soon: () => tooSoonToAsk(kept, { gate: key, runDir }) }, notes);
   return [...taken.values(), ...out];
 }
 
-/** What the person is to be told of an answer they were not asked for. */
-const TELL_SETTLED = 'that what they typed also settled this question, what you took as the answer, and any detail it leaves open, such as an hour or an amount';
+/**
+ * In milliseconds, the longest time from a checkpoint's print to a recorded
+ * answer in which nobody can have been asked: a session that asks has to write
+ * the question, wait for the answer and record it.
+ */
+const UNASKED_WITHIN = 4500;
+
+/**
+ * Whether an answer recorded at `gate` now comes too soon after its question
+ * could first be asked for anyone to have been asked it: that moment is the
+ * later of the checkpoint's last print and the last answer `held` there. Never
+ * true when neither says when it was.
+ */
+function tooSoonToAsk(held, { gate, runDir }) {
+  const print = runDir === null ? null : briefPrinted({ runDir, node: gate });
+  const times = [print, ...held.map(item => item.at)].map(at => Date.parse(at ?? '')).filter(Number.isFinite);
+  return times.length > 0 && Math.abs(Date.now() - Math.max(...times)) < UNASKED_WITHIN;
+}
 
 /**
  * One note for each of `own`, the answers this write newly records for choices
@@ -9381,23 +9450,30 @@ const TELL_SETTLED = 'that what they typed also settled this question, what you 
  * the session tells the person. A checkpoint asks one choice at a time, `next`
  * the first still open, so:
  *
- * - words for a choice that is not `next`, and any answer to one beside
- *   another in the same write, were not asked for;
+ * - an answer to a choice that is not `next` was not asked for: its question
+ *   was never printed;
  * - an answer to `next` was, when none is held here yet (`answered` false) or
  *   the host's note shows a person answered the last question (`asked`);
  * - other words for `next` say nothing: its question was printed, and only a
- *   host that leaves such a note tells whether the session asked it.
+ *   host that leaves such a note tells whether the session asked it;
+ * - a listed way for `next` is taken as picked, unless it was recorded `soon`
+ *   (`tooSoonToAsk`).
  *
- * A listed way in a write of its own is taken as picked. Nothing is refused.
+ * A listed way in a write of its own is never held to have gone unasked where
+ * the host's note shows a person answered: that note named it. Nothing is
+ * refused.
  */
-function noteUnasked(own, { next, answered, asked }, notes) {
+function noteUnasked(own, { next, answered, asked, soon }, notes) {
   for (const item of own) {
     const typed = !Object.hasOwn(item, 'way');
-    const unasked = item.choice !== next && (typed || own.length > 1);
-    if (!unasked && (item.choice !== next || !typed || !answered || asked)) continue;
-    notes?.push(`"${item.answer}" is recorded as the person's answer to "${questionShown(item.question)}", ${unasked
-      ? `which was not asked. Tell the person now, before anything else: ${TELL_SETTLED}`
-      : `and the run cannot see whether this question was asked. If you asked it, ignore this. If not, tell the person now, before anything else: ${TELL_SETTLED}`}`);
+    const unasked = item.choice !== next && (typed || own.length > 1 || !asked);
+    const unseen = item.choice === next && answered && !asked && (typed || soon());
+    if (!unasked && !unseen) continue;
+    const question = questionShown(item.question);
+    const tell = `"Your answer also settled this: ${question} I took it as: ${item.answer.replace(/\.$/, '')}." Add any detail it leaves open, such as an hour or an amount`;
+    notes?.push(unasked
+      ? `"${question}" was not asked, and "${item.answer}" is now its answer. Before anything else, tell the person: ${tell}`
+      : `did you ask "${question}"? If you did, ignore this. If not, "${item.answer}" is now its answer and the person does not know. Before anything else, tell them: ${tell}`);
   }
 }
 

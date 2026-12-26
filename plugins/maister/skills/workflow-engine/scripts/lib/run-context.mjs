@@ -164,6 +164,7 @@ const CONTRACT = 'summary contract: open every markdown artifact you write with 
   + '## Key Decisions (- what you settled — what settles it; a recommendation goes in the TL;DR, never here) and ## Open Questions / Risks (- what could go wrong and for whom in one plain sentence, then the technical detail → what would change, or the later step of this run that settles it), omitting an empty section; '
   + 'a product choice you could not settle, one that changes what people get or who may do something, is written "- Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>", every way with what it changes and complete as picked, its details in it ("until 21:30, then hold it until 9:00", never "a set limit"), the two to four likeliest; '
   + 'a choice the step also asks as a question is marked in that question\'s exact words, one already answered not at all; '
+  + 'what a person chose reads "chosen by a person", never "you", "your answer" or a name, and only what they said: a detail they left out is named as the document\'s or the run\'s; '
   + 'a risk that an earlier phase or a document you were given lists, and that is still open, is copied word for word with its change, reworded only when its meaning changed; a risk never names a role as the one who decides; '
   + `the full contract is § 7 of ${PATTERNS}`;
 
@@ -259,7 +260,7 @@ function answeredLines(doc, node, entry) {
     const read = decisionOf(item);
     const question = oneLine(read?.question);
     if (read?.by !== 'operator' || question === '' || isChangeRecord(item) || isEarlierAnswer(item, held) || (attemptNumber(item) ?? 1) !== attempt) return [];
-    return [`answered: "${question}" → "${oneLine(item.answer) || oneLine(read.decision)}" — say it under Key Decisions in these words, never as a "Your choice:" line`];
+    return [`answered: "${question}" → "${oneLine(item.answer) || oneLine(read.decision)}" — say it under Key Decisions in these words, ending "— chosen by a person", never as a "Your choice:" line`];
   });
 }
 

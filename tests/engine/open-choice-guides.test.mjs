@@ -171,3 +171,17 @@ test('the rules a step needs at its first question stand in the opening it is to
     assert.match(does, /The write names each choice the (report|analysis) marks and the words to ask it in/, `${name} ${heading}`);
   }
 });
+
+test('each guide that says how an answer is written into a document uses the neutral words, with either line ending', () => {
+  const root = path.dirname(ENGINE_DIR);
+  const rules = [
+    ['orchestrator-framework/references/orchestrator-patterns.md', /What a person chose reads "chosen by a person", never "you", "your answer" or a name/],
+    ['orchestrator-framework/references/orchestrator-patterns.md', /Credit them with what they said and no more/],
+    ['workflow-engine/SKILL.md', /in a document, "chosen by a person"/],
+    ['workflow-engine/references/in-node-questions.md', /answer stands under Key Decisions, "— chosen by a person"/],
+  ];
+  for (const [file, rule] of rules) {
+    const text = fs.readFileSync(path.join(root, file), 'utf8').replaceAll('\r\n', '\n');
+    for (const words of [text, text.replaceAll('\n', '\r\n')]) assert.match(folded(words), rule, file);
+  }
+});

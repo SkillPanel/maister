@@ -16,7 +16,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { HEADLINE_MAX, artifactOf, clipWords, firstSentence, oneLine, questionShown } from './items.mjs';
+import { HEADLINE_MAX, artifactOf, choiceKey, clipWords, firstSentence, oneLine, questionShown, riskOf } from './items.mjs';
 import { readMarkdown } from './markdown.mjs';
 import { readSpecification, storyTitle } from './page-shape.mjs';
 import { isPlainObject } from './state-read.mjs';
@@ -24,13 +24,17 @@ import { isPlainObject } from './state-read.mjs';
 /** The document the count and the stories are read from, by file name. */
 const SPECIFICATION = 'spec.md';
 const NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+/** "and no change to the export", never "and no change to the other 5". */
+const NO_CHANGE = '\\s+and\\s+no\\s+(?:[\\w-]+\\s+){0,2}?changes?\\b(?!\\s+(?:to|for|in|of)\\s+(?:any\\s+of\\s+)?(?:the\\s+)?(?:others?|rest|remaining)\\b)';
 /**
  * A phrase that plainly states the total: "with 7 requirements", or ", in 7
- * requirements", where the phrase ends there or goes on with "and 3 stories".
+ * requirements", where the phrase ends there or goes on with "and 3 stories"
+ * or "and no change to …", unless that names the other requirements. Of
+ * "; 6 requirements with tests" it is one only where the sentence ends.
  * With anything else after it, as in "with 2 requirements nobody had asked
  * for", the number may count something else, so it is not one.
  */
-const TOTAL = new RegExp(`(\\b(?:with|keeps|has|carries|holds|covers)\\s+|,\\s+in\\s+)(\\d+|${NUMBERS.slice(1).join('|')})(\\s+)requirements?(?=\\s*$|[.,;:!?)]|\\s+[—–]\\s|\\s+and\\s+(?:\\d+|${NUMBERS.slice(1).join('|')})\\s+(?:user\\s+)?stor(?:y|ies)\\b)`, 'gi');
+const TOTAL = new RegExp(`(\\b(?:with|keeps|has|carries|holds|covers)\\s+|,\\s+in\\s+)(\\d+|${NUMBERS.slice(1).join('|')})(\\s+)requirements?(?=\\s*$|[.,;:!?)]|\\s+[—–]\\s|\\s+and\\s+(?:\\d+|${NUMBERS.slice(1).join('|')})\\s+(?:user\\s+)?stor(?:y|ies)\\b|${NO_CHANGE})|(;\\s+)(\\d+|${NUMBERS.slice(1).join('|')})(\\s+)requirements?(?=\\s+with\\s+tests\\s*(?:$|[.!?](?:\\s|$)))`, 'gi');
 
 const KEY = 'user-story-[a-z0-9]+(?:-[a-z0-9]+)*';
 /** A story line that opens with its key, a mark such as "(drafted)" after it or not. */
@@ -64,7 +68,8 @@ function named(text) {
  */
 function counted(text, count) {
   if (!count || [...text.matchAll(TOTAL)].length !== 1) return text;
-  return text.replace(TOTAL, (whole, lead, number, space) => {
+  return text.replace(TOTAL, (whole, ...parts) => {
+    const [lead, number, space] = parts[0] === undefined ? parts.slice(3, 6) : parts;
     const digits = /^\d+$/.test(number);
     if ((digits ? Number(number) : NUMBERS.indexOf(number.toLowerCase())) === count) return whole;
     return `${lead}${digits ? count : NUMBERS[count] ?? count}${space}${count === 1 ? 'requirement' : 'requirements'}`;
@@ -110,7 +115,12 @@ const PROPOSAL = /^(?:the\s+)?(?:proposed|proposal|recommended|recommendation|su
  * a first pair too long for it is cut at a word.
  */
 export function chosenAt(choices, id) {
-  const pairs = choices.filter(each => each.node === id && each.state === 'answered' && each.answer)
+  return chosenOf(choices.filter(each => each.node === id));
+}
+
+/** `chosenAt` for these `choices`, whichever step raised them. */
+function chosenOf(choices) {
+  const pairs = choices.filter(each => each.state === 'answered' && each.answer)
     .map(each => `${questionShown(oneLine(each.question))} ${oneLine(each.answer).replace(/\.$/, '')}.`);
   if (pairs.length === 0) return null;
   const said = shown => `Chosen: ${pairs.slice(0, shown).join(' ')}`;
@@ -119,32 +129,101 @@ export function chosenAt(choices, id) {
   return clipWords(said(1), HEADLINE_MAX - more(1).length) + more(1);
 }
 
-/** `text` without the sentences that open as a proposal, the rest spaced as written; itself when it holds none. */
-function withoutProposals(text) {
+/** What a clause ends with when all it says of its subject is that nobody has settled it yet. */
+const STILL_OPEN = '(?:is|are|stays?|remains?)\\s+(?:still\\s+|left\\s+)?(?:open(?:\\s+for\\s+you\\s+to\\s+(?:choose|decide))?|undecided|unsettled|unanswered'
+  + '|yours(?:\\s+to\\s+(?:choose|decide|settle))?|your\\s+(?:choices?|decisions?|call)|for\\s+you\\s+to\\s+(?:choose|decide)|to\\s+be\\s+(?:chosen|decided|settled|answered))';
+/** Such a clause about a number of choices, "both points" or "three choices about how it behaves", or about "the choice". */
+const COUNTED_OPEN = new RegExp(`^(?:(?:the\\s+|all\\s+)?(both|\\d+|${NUMBERS.slice(2).join('|')})\\s+(?:open\\s+)?(choices|points|questions)|the\\s+(?:open\\s+)?(choice))(?:\\s+about\\s+[^,;:]+?)?\\s+${STILL_OPEN}$`, 'i');
+/** Such a clause about one question: "how the line sounds is still your choice". */
+const NAMED_OPEN = new RegExp(`^((?:what|how|which|who|when|where|whether|until|may|should)\\b[^,;:]*?)\\s+${STILL_OPEN}$`, 'i');
+/** Where a sentence's last clause may start: after ";", or after ", so", ", and" or ", but". */
+const CLAUSE = /;\s+(?:(?:so|and|but)\s+)?|,\s+(?:so|and|but)\s+/gi;
+/** Words of a question that say nothing of which question it is. */
+const SMALL = new Set(['the', 'a', 'an', 'is', 'are', 'be', 'do', 'does', 'to', 'of', 'for', 'in', 'on', 'it', 'and', 'or', 'that', 'with', 'should', 'may', 'can', 'when', 'if', 'still']);
+
+/** The words that tell one question from another, a plural read as its singular. */
+function tellingWords(text) {
+  return choiceKey(text).replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(word => word !== '' && !SMALL.has(word)).map(word => word.replace(/s$/, ''));
+}
+
+/**
+ * Whether `clause` says only that a choice, or all the choices, of its step are
+ * still open, when a person has answered every one it speaks of. `held` is what
+ * the step holds (`choicesHeld`): a number has to be the number of its choices,
+ * and a question has to be one choice's by every telling word. "Both points"
+ * may be its other open items when there are two of those, so then nothing is known.
+ */
+function callsSettledOpen(clause, { choices, others }) {
+  const words = clause.trim().replace(/[.!]$/, '');
+  const answered = choice => choice.state === 'answered';
+  const counts = COUNTED_OPEN.exec(words);
+  if (counts) {
+    const said = (counts[1] ?? 'one').toLowerCase();
+    const number = said === 'both' ? 2 : /^\d+$/.test(said) ? Number(said) : NUMBERS.indexOf(said);
+    if (others === number && !/^choices?$/i.test(counts[2] ?? counts[3])) return false;
+    return number === choices.length && choices.every(answered);
+  }
+  const named = tellingWords(NAMED_OPEN.exec(words)?.[1] ?? '');
+  if (named.length < 2) return false;
+  const asked = choices.filter(choice => {
+    const question = new Set(tellingWords(choice.question));
+    return named.every(word => question.has(word));
+  });
+  return asked.length === 1 && answered(asked[0]);
+}
+
+/** `sentence` without a last clause that calls an answered choice open; empty when it is nothing else, itself when it has none. */
+function withoutSettledOpen(sentence, held) {
+  if (callsSettledOpen(sentence, held)) return '';
+  const start = [...sentence.matchAll(CLAUSE)].find(each => callsSettledOpen(sentence.slice(each.index + each[0].length), held));
+  return start === undefined ? sentence : `${sentence.slice(0, start.index)}.`;
+}
+
+/**
+ * The choices the step `id` holds, of the run's `choices` (`runChoices`), and
+ * how many of its other risks are recorded as open.
+ */
+export function choicesHeld(doc, choices, id) {
+  const risks = doc?.node_summaries?.[id]?.risks;
+  const others = (Array.isArray(risks) ? risks : []).map(riskOf).filter(risk => risk?.tag === 'open' && !risk.ways).length;
+  return { choices: choices.filter(each => each.nodes.includes(id)), others };
+}
+
+/** `text` without the clauses that call an answered choice open and, with `proposals`, the sentences that open as one, the rest spaced as written; itself when it holds none. */
+function withoutSettled(text, held, proposals) {
   let kept = '';
   let rest = text;
   while (rest.trim() !== '') {
     const lead = rest.slice(0, rest.length - rest.trimStart().length);
     const sentence = firstSentence(rest.trimStart());
-    if (!PROPOSAL.test(sentence)) kept += lead + sentence;
+    const left = proposals && PROPOSAL.test(sentence) ? '' : withoutSettledOpen(sentence, held);
+    if (left !== '') kept += lead + left;
     rest = rest.slice(lead.length + sentence.length);
   }
   return kept === text.trimEnd() ? text : kept.trim();
 }
 
 /**
- * `entry` once its step's choices are answered: a headline that opens as a
- * proposal says what was chosen, `chosen`, and such sentences leave the
- * summary. A step with no headline is headed by its summary's first sentence,
- * so there that sentence decides. An entry with no proposal is itself.
+ * `entry` once choices of its step are answered: a headline that opens as a
+ * proposal, or only calls an answered choice open, says what was chosen,
+ * `chosen`, and such words leave the summary and a longer headline. A step with
+ * no headline is headed by its summary's first sentence, so there that sentence
+ * decides. An entry with none of this is itself. Only the step that raised a
+ * choice proposed it: with no `chosen`, a step that holds another's keeps its
+ * proposals, and its headline says what was chosen of those it holds.
  */
-function settledBy(entry, chosen) {
+function settledBy(entry, chosen, held) {
   const summary = typeof entry.summary === 'string' ? entry.summary : '';
   const headline = typeof entry.headline === 'string' && entry.headline.trim() !== '' ? entry.headline.trim() : null;
   const shown = { ...entry };
-  if (PROPOSAL.test(headline ?? firstSentence(summary.trim()))) shown.headline = chosen;
-  const kept = withoutProposals(summary);
-  if (kept !== summary) shown.summary = kept === '' ? chosen : kept;
+  const heading = headline ?? firstSentence(summary.trim());
+  const proposals = chosen !== null;
+  const said = chosen ?? chosenOf(held.choices);
+  const left = withoutSettled(heading, held, proposals);
+  if (heading !== '' && (left === '' || (proposals && PROPOSAL.test(heading)))) shown.headline = said;
+  else if (headline !== null && left !== heading) shown.headline = left;
+  const kept = withoutSettled(summary, held, proposals);
+  if (kept !== summary) shown.summary = kept === '' ? said : kept;
   return shown;
 }
 
@@ -152,10 +231,11 @@ function settledBy(entry, chosen) {
  * A summary entry, `{headline, summary, stories?}` and any other key, as a
  * person reads it. `requirements` and `storyIds` are its step's
  * (`specificationFacts`),
- * `chosen` what a person answered to the choices it raised (`chosenAt`).
+ * `chosen` what a person answered to the choices it raised (`chosenAt`), and
+ * `held` the choices it holds (`choicesHeld`).
  */
-export function summaryShown(recorded, { requirements = null, storyIds = [], chosen = null } = {}) {
-  const entry = chosen === null ? recorded : settledBy(recorded, chosen);
+export function summaryShown(recorded, { requirements = null, storyIds = [], chosen = null, held = { choices: [], others: 0 } } = {}) {
+  const entry = chosen === null && held.choices.length === 0 ? recorded : settledBy(recorded, chosen, held);
   const shown = { ...entry };
   for (const field of ['headline', 'summary']) if (typeof entry[field] === 'string') shown[field] = counted(named(entry[field]), requirements);
   if (Array.isArray(entry.stories)) shown.stories = entry.stories.map(story => (typeof story === 'string' ? storyShown(story, storyIds) : story));

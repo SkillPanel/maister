@@ -1030,7 +1030,7 @@ records the answer.
 marked — asks it the same way: under the choice's name, which `prior-context` prints beside it as
 `choice: <name>`, and in the marked line's own words. As it records the answer, it rewrites the marked
 line in each of its documents into the decided wording: the line leaves Open Questions / Risks and the
-answer stands under Key Decisions. A document
+answer stands under Key Decisions, "— chosen by a person". A document
 that still marks it gets one warning to say the answer.
 
 **One choice, one wording.** An answer settles a choice only when the question was asked under the

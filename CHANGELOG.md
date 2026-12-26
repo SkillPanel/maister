@@ -8,18 +8,39 @@ in flight.
 
 ### What's new
 
+- **Documents are told to say "chosen by a person" instead of "your answer".** A report or a brief said "you" for
+  whoever chose, though others read it too. Every writer is now told to use the neutral words, no name, and to
+  credit the person only with what they said: when you typed "a few days", the 7 days are the document's. This
+  rests on the session and its writers following the instruction. What is said to you in the session, at a
+  checkpoint or in a question still says "you", and documents already written stay as they are.
+- **An answer said again keeps the first time it was given.** A step that records your answer a second time may
+  write it as the option's name with "(Recommended)" after it, in quotation marks, with its description, or as the
+  option's id. Each of these is now read as the same answer, so the first time stays. Under a driver the name of
+  the person who gave it stays too, and no warning says the answer is not theirs. An option's id or description is
+  recognised only where the run still holds the question's options. Another answer, or the same one with a time of
+  its own, still counts as a new answer.
 - **A checkpoint no longer proposes what you have already chosen.** After the choices were answered, research still
   opened with "Proposed: …", which could be the way that lost. Once you answer a choice a step raised, a headline
   that opens with "Proposed", "Recommended" or "Suggested" says "Chosen: …" instead, and such sentences leave
-  the summary, at the checkpoint and on the dashboard. A proposal worded another way is not recognised, nor is a
-  sentence that still calls the choice open; research is told to state findings there, which rests on the session
-  following the instruction.
+  the summary, at the checkpoint and on the dashboard. A proposal worded another way is not recognised; research is
+  told to state findings there, which rests on the session following the instruction.
+- **A summary no longer calls a choice open after you answered it.** A checkpoint could still say "both points are
+  still to be chosen" above your two answers. Once every choice it speaks of is answered, such a sentence, or the
+  end of one, is left out at the checkpoint, in a driver's request and on the dashboard; the run's record keeps it.
+  It goes only where it counts the step's choices or repeats one's question. One in other words, or one that says
+  more, stays as written.
 - **The checkpoint counts the requirements the specification has now.** An audit could add two after the summary
   said "with 7 requirements". The engine reads the number from the document, for the checkpoint and the dashboard,
-  where the summary plainly states a total. A phrase that goes on, such as "with 2 requirements nobody had asked
-  for" or "with 5 requirements and no change", stays as written, so an old number can remain there, and so does a
+  where the summary plainly states a total, "with 5 requirements and no change to the export" and "; 6
+  requirements with tests" included. A phrase that goes on another way, such as "with 2 requirements nobody had
+  asked for" or "; 3 requirements with tests, 2 without", stays as written, so an old number can remain there, and so does a
   text with two such numbers. The rest of the sentence is the session's: the
   audit step is told to send it corrected when a fix changed what it says.
+- **An approved specification says its stories are confirmed.** After you approved it, its page still read "5 stories
+  · 5 not confirmed". Once a person continues past the checkpoint, the stories it listed read "confirmed" and "by
+  approving the specification". A drafted story the checkpoint did not list stays not confirmed, since nobody was
+  shown it. A stop, a send back and a continue taken by the project's settings confirm none. The Markdown file and an
+  explainer written before the approval keep their own words.
 - **Stories have names in development too.** The specification checkpoint listed each story under a key such as
   `user-story-quiet-night`, or the bare `quiet-night`. It now reads "Quiet night", as do the specification's page
   and the dashboard. A driver's request carries the same words. The documents and the run's record keep the key. Steps are told to use
@@ -35,8 +56,10 @@ in flight.
 - **The session is reminded to tell you when one sentence may have settled a second question.** What
   you type for one open choice can settle another. The run now reminds the session whenever it
   records your own words for a choice it may not have asked, naming the question and the answer
-  taken. It prints none when the session records a listed answer in a write of its own. Telling you
-  rests on the session, which may say little or nothing, so read what stands under "Chosen" and
+  taken, and gives the sentence to tell you. It does so for a listed answer too when the choice's turn had
+  not come. When its turn had come, it does so only where the answer was recorded within seconds of the question
+  being printed, too soon for you to have been asked; a session that takes longer over it is not reminded.
+  Telling you rests on the session, which may say little or nothing, so read what stands under "Chosen" and
   "You chose". On Claude Code the run cannot always see whether a question was asked, so the session
   may be reminded of one it did ask.
 - **On Copilot CLI, one press of Enter no longer accepts a product decision.** A question that may
