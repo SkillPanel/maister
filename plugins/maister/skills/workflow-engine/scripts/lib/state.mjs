@@ -6617,7 +6617,8 @@ function keepPersonsAnswers(typed, node, decisions, prior, same, warnings) {
     const person = [current, held].map(list => list.findLast(each => sameQuestion(each, item))).find(Boolean) ?? current.findLast(each => sameQuestion(each, item, current));
     if (person === undefined) {
       const under = (item.question_id ?? '') === '' ? [] : current.filter(each => each.question_id === item.question_id);
-      if (!isPlaceholderName(item.answered_by) || under.length !== 1 || !same(under[0], item)) return true;
+      // One passed on for somebody names whose it is: it is theirs, to another question.
+      if (!isPlaceholderName(item.answered_by) || (item[ON_BEHALF_OF] ?? null) !== null || under.length !== 1 || !same(under[0], item)) return true;
       warnings.push(rewordedStays(node, item));
       return false;
     }
@@ -6626,6 +6627,8 @@ function keepPersonsAnswers(typed, node, decisions, prior, same, warnings) {
     if (before !== undefined) return attemptNumber(item) !== null && !isPlaceholderName(item.answered_by) && same(before, item);
     if (saysAgain(person, item)) {
       const anew = hasTime(item) && item.at !== person.at;
+      // Of two questions under one id the first reads as answered before: what is held stands for it.
+      if (isPlaceholderName(item.answered_by) && !anew && !current.includes(person)) return false;
       if (!isPlaceholderName(item.answered_by) || !anew) return anew || same(person, item);
       warnings.push(repeatStays(node, item, person));
       return false;
@@ -6705,11 +6708,12 @@ function runSettled(decisions, via, prior = null, { turned = () => {}, copied = 
       });
       return { ...rest, by: 'run' };
     }
-    if (!isPlaceholderName(item.answered_by) || Object.hasOwn(item, 'via') || Object.hasOwn(item, 'actor')) return item;
+    if (!isPlaceholderName(item.answered_by)) return item;
+    if ((Object.hasOwn(item, 'via') || Object.hasOwn(item, 'actor')) && !isReworded(item, prior)) return item;
     if (FOLDED_ANSWERS.has(item) || (isRecordedAnswer(item, prior, same) && !isReworded(item, prior))) return item;
     // A relayed answer names the person it came from: it is theirs, not the run's.
     if (Object.hasOwn(item, ON_BEHALF_OF) && item[ON_BEHALF_OF] !== null) return item;
-    const { answered_by: _answeredBy, ...rest } = item;
+    const { answered_by: _answeredBy, via: _via, actor: _actor, ...rest } = item;
     turned(item, {
       owner: 'the run\'s own',
       why: 'it names nobody who gave it (answered_by), and under a driver a person answers through the question the step asks. '
@@ -6974,7 +6978,7 @@ function withHeldIds(decisions, prior, same) {
 /** Whether `item` asks in words of its own, though a person's answers `prior` holds stand under its `question_id`: then none of them names who gave it. */
 function isReworded(item, prior) {
   const now = askedKey(decisionOf(item)?.question);
-  if ((item.question_id ?? '') === '' || now === '') return false;
+  if (!Array.isArray(prior) || (item.question_id ?? '') === '' || now === '') return false;
   const under = prior.filter(each => isPlainObject(each) && each.question_id === item.question_id && decisionOf(each)?.by === 'operator' && !isPlaceholderName(each.answered_by));
   return under.length > 0 && under.every(each => ![now, ''].includes(askedKey(decisionOf(each)?.question)));
 }

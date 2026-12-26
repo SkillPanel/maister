@@ -286,6 +286,29 @@ test('under a driver, the held answer sent again under its question id with the 
   assert.deepEqual(decisions(run).map(item => item.by), ['operator', 'operator']);
 });
 
+test('under a driver, an answer passed on for somebody to a second question under one id is recorded for them', t => {
+  for (const extra of [{}, { at: LATER }, { at: LATER, via: 'cockpit' }]) {
+    const run = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD] });
+    const result = send(run, [COCKPIT_HELD, answered('7 days', { question: 'And in August?', on_behalf_of: 'Ana', ...extra })]);
+    assert.deepEqual(decisions(run).map(item => [item.question, item.by, item.on_behalf_of]), [[QUESTION, 'operator', undefined], ['And in August?', 'operator', 'Ana']], JSON.stringify(extra));
+    assert.deepEqual(notTheirs(result), [], JSON.stringify(extra));
+  }
+});
+
+test('under a driver, no answer under an id with two questions gets the account\'s name when all is sent again without names', t => {
+  const second = { ...COCKPIT_HELD, question: 'And in August?', at: LATER, round: 2 };
+  const nameless = ({ answered_by: _who, at: _at, via: _via, ...item }) => item;
+  const run = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD, second] });
+  const before = decisions(run);
+  const result = send(run, before.map(nameless));
+  assert.deepEqual(decisions(run).map(item => [item.question, item.answered_by, item.at]), before.map(item => [item.question, 'dana', item.at]));
+  assert.deepEqual(notTheirs(result), []);
+  // Another answer to a reworded question, with a time and a route but no name, is the run's.
+  const other = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD] });
+  send(other, [COCKPIT_HELD, answered('Every week', { question: 'And in August?', at: LATER, via: 'cockpit' })]);
+  assert.deepEqual(decisions(other).map(item => [item.answer, item.by, item.answered_by, item.via]), [['7 days', 'operator', 'dana', 'cockpit'], ['Every week', 'run', undefined, undefined]]);
+});
+
 test('under a driver, the decision alone and an earlier answer said again are the ones held, in silence', t => {
   for (const extra of [{}, { answered_by: 'dana' }]) {
     const run = asked(t, { driver: COCKPIT, held: [{ ...COCKPIT_HELD, decision: 'Hold for 7 days' }] });
