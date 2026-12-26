@@ -114,7 +114,7 @@ const CLOSING_LINE = 'next: none — write the closing patch with task.status, t
 /** The line a due gate asked in session prints first in place of its `ask it:` line, its question below. */
 const QUESTION_LINES = {
   source: "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's label and description, never rebuilt",
-  variant: "question: printed last, below — pass it to the question tool whole, exactly as printed, its requestedSchema's type and required included, never rebuilt",
+  variant: "question: printed last, below — pass it to the question tool whole, exactly as printed, its requestedSchema's type and required included, never rebuilt. An empty answer, \"No answer yet\", is nobody's: never record it, ask that question again through the engine",
 };
 const STOP_LINE = 'next: none — review-approval was answered with a stop: write the closing patch with task.status stopped'
   + ' and every node not yet run stopped, then run run-complete';

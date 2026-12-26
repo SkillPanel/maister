@@ -1204,7 +1204,7 @@ const engineOf = tree => path.join(tree, 'skills', 'workflow-engine', 'scripts',
 // Each host's line; Copilot's names the schema keys a session must keep.
 const QUESTION_LINES = {
   claude: "question: printed last, below — the question tool's arguments, whole: pass them exactly as printed, each option's label and description, never rebuilt",
-  copilot: "question: printed last, below — pass it to the question tool whole, exactly as printed, its requestedSchema's type and required included, never rebuilt",
+  copilot: "question: printed last, below — pass it to the question tool whole, exactly as printed, its requestedSchema's type and required included, never rebuilt. An empty answer, \"No answer yet\", is nobody's: never record it, ask that question again through the engine",
 };
 const UNBUILT = 'warning: node-brief-question-unbuilt: gate-brief-value-missing: the question could not be built; ask it with the ask it line';
 
