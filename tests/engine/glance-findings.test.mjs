@@ -171,6 +171,12 @@ const STORIES = [
   'user-story-open-link: a guest opens the link and sees free time, with no account',
   'user-story-revoke-share: a calendar owner ends a share, and the link stops working',
 ];
+/** The same stories as a person reads them: by name, never by key. */
+const SHOWN = [
+  'Share calendar: a team lead shares a calendar with a guest from its settings',
+  'Open link: a guest opens the link and sees free time, with no account',
+  'Revoke share: a calendar owner ends a share, and the link stops working',
+];
 
 /** Every form of checkpoint 1: what each surface reads, by name. */
 function formsOf(run) {
@@ -193,9 +199,10 @@ test('problem checkpoint: each drafted story shows on a line of its own in both 
   for (const name of ['rich', 'question', 'full', 'details']) {
     const lines = forms[name].split('\n');
     assert.ok(lines.some(line => /^(\*\*)?Stories to confirm(\*\*|:)?$/.test(line)), `${name}: the heading\n${forms[name]}`);
-    for (const story of STORIES) assert.ok(lines.includes(`- ${story}`), `${name}: ${story}\n${forms[name]}`);
+    for (const story of SHOWN) assert.ok(lines.includes(`- ${story}`), `${name}: ${story}\n${forms[name]}`);
   }
-  for (const story of STORIES) assert.ok(forms.oneline.includes(story), forms.oneline);
+  for (const story of SHOWN) assert.ok(forms.oneline.includes(story), forms.oneline);
+  for (const form of Object.values(forms)) assert.doesNotMatch(form, /user-story-/);
   assert.ok(forms.oneline.includes('Stories to confirm: '), forms.oneline);
 });
 
@@ -229,7 +236,7 @@ test('problem checkpoint: long summaries are cut before any story is, in the bri
   assert.match(full, /more in /, 'the plain brief did trim');
   assert.match(rich, /\(The rest is under More details\.\)/, 'the rich question did cut');
   assert.ok(rich.length <= QUESTION_MAX, `${rich.length} characters`);
-  for (const form of [full, details, rich]) for (const story of STORIES) assert.ok(form.split('\n').includes(`- ${story}`), form);
+  for (const form of [full, details, rich]) for (const story of SHOWN) assert.ok(form.split('\n').includes(`- ${story}`), form);
 });
 
 test('problem checkpoint: only stories past the question\'s limit give way, whole, to a count and never to none', () => {

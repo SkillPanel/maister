@@ -458,7 +458,8 @@ that hold a comma") — never a bare "Assumption: …"; each conflict with the
 architecture input as `open`, its `change` what would follow either way. Each
 story nobody confirmed — not asked, or taken as drafted — goes in `stories`,
 one line each (`<id>: <the story in a line>`), which the checkpoint lists under
-"Stories to confirm"; never in `risks` or `summary`. A story or assumption
+"Stories to confirm", each by the name its id spells; never in `risks` or `summary`.
+Anywhere else in this entry a story is called by that name, never by its id. A story or assumption
 never asked records no decision. The entry carries the chosen approach and its
 rationale as a decision. Every decision and risk of Parts A and B goes on this
 one entry. The audit runs next, on every run, and the specification approval

@@ -137,7 +137,7 @@ The page's own `<style>` follows the first marked place, with its rules under `.
 
 ## Evidence links
 
-Every `<a class="evidence">` is `href="<page>#<heading id>"`: a relative path to a page in `report_suite`, and the id of the heading that holds the evidence.
+Every `<a class="evidence">` is `href="<page>#<heading id>"`: a relative path to a page in `report_suite`, and the id of the heading that holds the evidence. A user story is called by its name everywhere on the page, a link's text included: "Quiet night", never `user-story-quiet-night`.
 
 - **Prefer the `.html` page** of a document when the suite lists it, and use an `id` that page holds — read the page and pick the id on the heading of the section, never assume one.
 - **An `.md` document** in the suite is linked by the GitHub-style slug of its heading, as the guide's *Heading anchors* section derives it.

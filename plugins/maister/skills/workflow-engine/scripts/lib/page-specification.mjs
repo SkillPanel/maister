@@ -23,7 +23,7 @@
 import { escapeHtml } from '../../../mockup-studio/scripts/lib/render.mjs';
 import { blocksHtml, inlineHtml } from './markdown.mjs';
 import { plainText, sameHeading } from './page.mjs';
-import { readSpecification } from './page-shape.mjs';
+import { readSpecification, storyTitle } from './page-shape.mjs';
 
 const AUDITED = 'changed by the audit';
 
@@ -101,7 +101,7 @@ function compose(kind, { blocks, summary, others, options, run, rowOf, summaryRo
   if (covers) {
     const items = stories.map(story => {
       const done = /^confirmed/i.test(story.mark);
-      return `<a class="lrow" href="${attr(storyHref(story))}"><span class="id"><span class="dot ${done ? 'ok' : 'warn'}"></span></span><span class="words"><b class="sp-link">${escapeHtml(story.id)}</b> <span class="pill ${done ? 'ok' : 'warn'}">${done ? 'confirmed' : 'drafted'}</span><span class="t-body sp-act">${inlineHtml(story.action.text, noLinks)}</span></span><span class="go">›</span></a>`;
+      return `<a class="lrow" href="${attr(storyHref(story))}"><span class="id"><span class="dot ${done ? 'ok' : 'warn'}"></span></span><span class="words"><b class="sp-link">${escapeHtml(storyTitle(story.id))}</b> <span class="pill ${done ? 'ok' : 'warn'}">${done ? 'confirmed' : 'drafted'}</span><span class="t-body sp-act">${inlineHtml(story.action.text, noLinks)}</span></span><span class="go">›</span></a>`;
     });
     band.push(`<div>\n<div class="over">What this covers <span class="doc-n">${stories.length}</span></div>\n<div class="lrows sp-covers">${items.join('')}</div>\n</div>`);
   }
@@ -149,7 +149,7 @@ function compose(kind, { blocks, summary, others, options, run, rowOf, summaryRo
           if (audit && audit.has(row.id)) labels.push(`<span class="pill info">${AUDITED}</span>`);
           if (row.serves === 'all') labels.push('serves <span class="pill">every story</span>');
           else if (Array.isArray(row.serves) && stories.length) {
-            const links = row.serves.map(id => stories.find(story => story.id === id)).filter(Boolean).map(story => `<a href="${attr(storyHref(story))}">${escapeHtml(story.id)}</a>`);
+            const links = row.serves.map(id => stories.find(story => story.id === id)).filter(Boolean).map(story => `<a href="${attr(storyHref(story))}">${escapeHtml(storyTitle(story.id))}</a>`);
             if (links.length) labels.push(`serves ${links.join(' ')}`);
           }
           if (row.settled.length) {
@@ -172,7 +172,7 @@ function compose(kind, { blocks, summary, others, options, run, rowOf, summaryRo
     }
   } else if (spec.screens && !spec.screens.fault) {
     const items = spec.screens.items.map(item => {
-      const links = Array.isArray(item.serves) ? item.serves.map(id => stories.find(story => story.id === id)).filter(Boolean).map(story => `<a href="${attr(storyHref(story))}">${escapeHtml(story.id)}</a>`) : [];
+      const links = Array.isArray(item.serves) ? item.serves.map(id => stories.find(story => story.id === id)).filter(Boolean).map(story => `<a href="${attr(storyHref(story))}">${escapeHtml(storyTitle(story.id))}</a>`) : [];
       const labels = item.serves === 'all' ? 'serves <span class="pill">every story</span>' : links.length ? `serves ${links.join(' ')}` : '';
       return `<div class="lrow"><span class="id">${escapeHtml(item.number)}</span><span class="words"><a href="#${attr(item.section.heading.id)}">${escapeHtml(item.title)}</a></span><span class="go">›</span><div class="labels">${labels}</div></div>`;
     });
@@ -197,7 +197,7 @@ function compose(kind, { blocks, summary, others, options, run, rowOf, summaryRo
         const extra = story.mark.replace(/^(confirmed|drafted)\s*[,;:]?\s*/i, '');
         const by = served.get(story.id) ?? [];
         const line = by.length ? by.map(id => `<a href="#${attr(rowId(id))}">${escapeHtml(id)}</a>`).join(' ') : 'none';
-        return `<article class="card flat sp-card"><div class="sp-shead"><h3 class="t-row" id="${attr(story.heading.id)}">${escapeHtml(story.name)}</h3><span class="pill ${done ? 'ok' : 'warn'}">${done ? 'confirmed' : 'drafted'}</span>${extra ? `<span class="t-meta">${escapeHtml(extra)}</span>` : ''}</div>\n${blocksHtml(story.blocks, options)}\n${!feature && spec.requirements && !spec.requirements.fault ? `<div class="t-meta sp-served"><span>Served by requirements</span> ${line}</div>` : ''}</article>`;
+        return `<article class="card flat sp-card"><div class="sp-shead"><h3 class="t-row" id="${attr(story.heading.id)}">${escapeHtml(storyTitle(story.id))}</h3><span class="pill ${done ? 'ok' : 'warn'}">${done ? 'confirmed' : 'drafted'}</span>${extra ? `<span class="t-meta">${escapeHtml(extra)}</span>` : ''}</div>\n${blocksHtml(story.blocks, options)}\n${!feature && spec.requirements && !spec.requirements.fault ? `<div class="t-meta sp-served"><span>Served by requirements</span> ${line}</div>` : ''}</article>`;
       });
       views.push(`<h2 class="t-sect" id="${attr(section.heading.id)}">Stories <span class="doc-n">${stories.length}</span></h2>\n${spec.storiesLead.length ? `${blocksHtml(spec.storiesLead, options)}\n` : ''}<div class="sp-stories">${cards.join('\n')}</div>`);
       rows.push({ heading: { id: section.heading.id, text: 'Stories' }, subs: [], count: stories.length });

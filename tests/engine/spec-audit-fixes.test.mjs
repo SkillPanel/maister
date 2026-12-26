@@ -80,7 +80,7 @@ for (const workflow of ['development', 'performance']) {
     for (const fix of FIXES) assert.ok(!open.includes(fix.finding.slice(0, 40)), `the fix "${fix.finding}" is not open`);
     assert.match(open, /^- Export size is unbounded → cap the export at 10,000 rows$/m);
     assert.match(open, /^- Tags are matched case-insensitively → match tags exactly$/m, 'the specification\'s open assumption is open too');
-    assert.match(brief.more_details, /user-story-filter: a reader filters the notes list by one tag/);
+    assert.match(brief.more_details, /^- Filter: a reader filters the notes list by one tag$/m);
     // The rich question is the glance the person reads first.
     const preview = brief.question;
     assert.equal(brief.options[0].id, 'continue-to-planning');
@@ -88,7 +88,8 @@ for (const workflow of ['development', 'performance']) {
     assert.match(preview, /Tags are matched case-insensitively/);
     assert.ok(preview.includes(['Fixed by the run: 2', ...fixed].join('\n')), preview);
     assert.match(preview, /^Decided by the audit:\n- The export stays CSV-only, as the codebase already writes it — audit$/m);
-    assert.match(preview, /user-story-filter/);
+    assert.match(preview, /^- Filter: a reader filters the notes list by one tag$/m);
+    assert.doesNotMatch(preview + brief.more_details, /user-story-/);
   });
 
   test(`${workflow}: the revise suggestions come from the open items alone, never from a fix`, t => {

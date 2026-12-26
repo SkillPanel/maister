@@ -8,6 +8,10 @@ in flight.
 
 ### What's new
 
+- **Stories have names in development too.** The specification checkpoint listed each story under a key such as
+  `user-story-quiet-night`. It now reads "Quiet night", as do the specification's page and the dashboard. A
+  driver's request carries the same words. The documents and the run's record keep the key. Steps are told to use
+  the name in decisions, risks and the explainer, which rests on the session following the instruction.
 - **A product design's documents no longer name who chose.** The finished brief said "chosen in v001 by" and an
   account name. The step is no longer handed the name with the chosen direction, and is told to leave it out of the
   brief and the explainer; that part rests on the session following the instruction. The page of the design
@@ -478,7 +482,6 @@ in flight.
   `${stages.<name>.on}`. For drivers: interface 3.6 adds the stage keys under `grammar`, each
   workflow's `stages` under `workflow_declarations`, `stages` in the workflow block's keys and the
   `state-freeze-stage*` refusals of `write-state`.
-- **The brief and the explainer name who chose plainly.** Product design's brief and explainer name the person who chose the direction by their recorded name, never as an `@` mention.
 - **Verification records a result for each requirement.** Each requirement and story of the
   specification, and each done-when line of the task, is recorded as met or open, an open one with
   the finding that leaves it open, and moves to met under the same id once that finding is fixed.
