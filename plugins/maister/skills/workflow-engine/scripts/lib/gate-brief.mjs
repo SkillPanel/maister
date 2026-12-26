@@ -184,7 +184,7 @@ import { shellPath } from '../../../../lib/shell-path.mjs';
 export { noteForm } from './checkpoint.mjs';
 import { checkCites, checkEvidence, checkSketches, citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { subjectByRef, subjectKey, subjectOf } from './gate-subject.mjs';
-import { storyShown, summaryShown } from './summary-shown.mjs';
+import { requirementCounts, storyShown, summaryShown } from './summary-shown.mjs';
 import { readDocument } from './document-opening.mjs';
 import { askedAt, askedInSet, askedKeys } from './change-replies.mjs';
 import { choicesAt, holdsUnrecordedPicks, picksAt, runChoices } from './open-choices.mjs';
@@ -410,7 +410,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   }
 
   // The product choices still open at this gate, and the answers given at it.
-  closing = closingShown(withoutLeftOpen(doc, closing));
+  closing = closingShown(withoutLeftOpen(doc, closing), { doc, runDir });
   const choices = choicesAt(doc, node, byId);
   const unasked = unaskedExplained({ doc, node, choices, explanations });
   if (unasked !== null) return refuse('state-choice-unknown', unasked, warnings);
@@ -1018,7 +1018,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
     fixes: [],
     decisions: [],
     risks: [],
-  }));
+  }), { doc, runDir });
 
   // The options, and what each revise re-runs: its node and every frozen node
   // whose needs reach it, in frozen order.
@@ -4043,8 +4043,9 @@ function withoutLeftOpen(doc, closing) {
  * entry's headline, summary and stories, and the section drawn from it. The
  * summary was written as the step closed; the record keeps it as written.
  */
-function closingShown(closing) {
-  const entries = closing.entries.map(entry => summaryShown(entry));
+function closingShown(closing, { doc, runDir }) {
+  const counts = requirementCounts(doc, runDir);
+  const entries = closing.entries.map(entry => summaryShown(entry, { requirements: counts[entry.id] }));
   return {
     ...closing,
     entries,

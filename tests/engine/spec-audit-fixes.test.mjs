@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE_DIR, freeze, readState, scratch, verb, delegating, write as writeState } from '../helpers.mjs';
+import { ENGINE_DIR, freeze, readDashboard, readState, scratch, verb, delegating, write as writeState } from '../helpers.mjs';
 
 // A built-in step that declares delegates completes only with them listed;
 // every write here sends them as a session that dispatched them would.
@@ -90,6 +90,20 @@ for (const workflow of ['development', 'performance']) {
     assert.match(preview, /^Decided by the audit:\n- The export stays CSV-only, as the codebase already writes it — audit$/m);
     assert.match(preview, /^- Filter: a reader filters the notes list by one tag$/m);
     assert.doesNotMatch(preview + brief.more_details, /user-story-/);
+  });
+
+  test(`${workflow}: requirements the audit added are counted at the approval and on the dashboard, and the record stays as written`, t => {
+    const run = atSpecApproval(t, workflow);
+    const rows = Array.from({ length: 8 }, (_, at) => `| ${at + 1} | Rule ${at + 1} | all | |`);
+    fs.mkdirSync(path.join(run.dir, 'implementation'), { recursive: true });
+    fs.writeFileSync(path.join(run.dir, 'implementation', 'spec.md'), ['# Tags', '', '## Core Requirements', '', '| Id | Requirement | Serves | Settled in |', '|---|---|---|---|', ...rows, ''].join('\n'));
+    write(run, { node_summaries: { specification: { artifacts: [{ path: 'implementation/spec.md', role: 'primary' }] } } });
+    const brief = specBrief(run);
+    const now = 'The spec adds tag filtering to the notes list, with 8 requirements.';
+    assert.ok(brief.question.includes(`Done: ${now}`), brief.question);
+    assert.doesNotMatch(brief.question + brief.more_details, /6 requirements/);
+    assert.equal(readDashboard(run).phases.find(each => each.id === 'specification').headline, now);
+    assert.equal(readState(run).node_summaries.specification.headline, SPECIFICATION.headline);
   });
 
   test(`${workflow}: the revise suggestions come from the open items alone, never from a fix`, t => {

@@ -132,6 +132,7 @@ import { DISPLAY_DIR, NEXT as NEXT_PANEL, SESSION_ID, hostSession, publishRun } 
 // The draw of a run's pages, after each write's commit; `pages.mjs` reads the
 // owed pages from this module, and the two only call into each other.
 import { drawRunPages, pagesOfRun } from './pages.mjs';
+import { requirementCounts } from './summary-shown.mjs';
 // The code the browser checks ran on, recorded once their step completes.
 import { browserReport, recordBrowserChecks } from './browser-checks.mjs';
 import { RUN_ENDED } from './resume-check.mjs';
@@ -1002,6 +1003,7 @@ function viewOf(doc, runDir) {
     companionsOff: companionsOffOf(doc, runDir),
     pages,
     attempts: attemptsOf(runDir, pages),
+    requirements: requirementCounts(doc, runDir),
   };
   const waiting = pendingWaiting(doc, runDir, display);
   if (waiting !== undefined) view.waiting = waiting;

@@ -8,6 +8,11 @@ in flight.
 
 ### What's new
 
+- **The checkpoint counts the requirements the specification has now.** An audit could add two after the summary
+  said "with 7 requirements". The engine reads the number from the document, for the checkpoint and the dashboard,
+  where the summary plainly states a total. A phrase that goes on, such as "with 2 requirements nobody had asked
+  for", stays as written, and so does a text with two such numbers. The rest of the sentence is the session's: the
+  audit step is told to send it corrected when a fix changed what it says.
 - **Stories have names in development too.** The specification checkpoint listed each story under a key such as
   `user-story-quiet-night`. It now reads "Quiet night", as do the specification's page and the dashboard. A
   driver's request carries the same words. The documents and the run's record keep the key. Steps are told to use
