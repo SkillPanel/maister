@@ -279,15 +279,27 @@ function picksBeside(doc, node, { change, name, revise }) {
  * latest change whose note gives it (`saidIn`) and which that same person
  * asked for: they gave it then. Another name gets no time, since the note is
  * not that person's, and any other item is left as it is.
+ *
+ * An answer with a time has to say which question it answers, so one with no
+ * `question_id` gets the name of the choice with the time, also where it came
+ * with the note's own time. Where it names no choice the run knows it gets
+ * neither: nothing tells what it answers.
  */
 export function withNoteTime(doc, node, item) {
-  if (!isPlainObject(item) || Object.hasOwn(item, 'option') || (item.at ?? '') !== '' || isPlaceholderName(item.answered_by)) return item;
+  if (!isPlainObject(item) || Object.hasOwn(item, 'option') || isPlaceholderName(item.answered_by)) return item;
   if (isChangeRecord(item) || decisionOf(item)?.by !== 'operator') return item;
-  const { name } = choiceOf(knownChoices(doc), item);
+  const timed = (item.at ?? '') !== '';
+  const named = (item.question_id ?? '') !== '';
+  if (timed && named) return item;
+  const { byId, name } = choiceOf(knownChoices(doc), item);
+  if (!named && name === undefined) return item;
   const ways = name === undefined ? undefined : choiceCalled(doc, name)?.ways;
-  const from = answeringChanges(doc, node).findLast(({ note, revise }) => (revise.at ?? '') !== '' && revise.answered_by === item.answered_by
+  const from = answeringChanges(doc, node).findLast(({ note, revise }) => (revise.at ?? '') !== '' && (!timed || item.at === revise.at) && revise.answered_by === item.answered_by
     && [null, revise.on_behalf_of ?? null].includes(item.on_behalf_of ?? null) && saidIn(note, item.answer, ways));
-  return from === undefined ? item : { ...item, at: from.revise.at };
+  if (from === undefined) return item;
+  if (named) return { ...item, at: from.revise.at };
+  const { choice: _choice, question_id: _none, ...rest } = item;
+  return { ...rest, question_id: byId ?? name, at: from.revise.at };
 }
 
 /** `decisions` of `node` with a choice named in `choice` alone, on an item `noteAnswer` takes, named in `question_id` as every reader looks for it. */
@@ -333,6 +345,16 @@ function sentAnswer(node, item) {
 export function repeatStays(node, item, held) {
   return `${sentAnswer(node, item)} was sent again with no name and another time, and nothing shows who gave it then: `
     + `the person's answer stays with its name${(held.at ?? '') === '' ? '' : ' and first time'}. Send nothing more for it`;
+}
+
+/**
+ * The warning for `item`, the answer the person gave under its `question_id`
+ * sent again on `node` with no name and its question in other words, and left
+ * out: it may be that answer, or the run's own to another question.
+ */
+export function rewordedStays(node, item) {
+  return `${sentAnswer(node, item)} was sent with no name, under the question_id of a question the person answered the same way in other words: `
+    + 'their answer stays as it is, and this one is not recorded. If it answers another question, send it under an id of its own, as by: run';
 }
 
 /** The words an item answers with: its `answer`, else its decision. */

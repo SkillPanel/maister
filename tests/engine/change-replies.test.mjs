@@ -475,6 +475,29 @@ test('under a driver an answer from the note that names its person takes the not
   assert.notEqual(given, undefined);
 });
 
+test('under a driver an answer from the note that leaves out which choice it answers gets that choice with the time, or neither', t => {
+  for (const driver of ['cockpit', 'dispatch']) {
+    for (const [what, change] of [
+      ['only the question\'s words', {}],
+      ['the choice under `choice`, no attempt', { choice: NAME, attempt: undefined }],
+      ['the note\'s time already on it', { at: true }],
+    ]) {
+      const at = `${driver}, ${what}`;
+      const { run, record, close } = choiceInNote(t, { driver });
+      const { at: given, question_id: _id, ...bare } = record;
+      assert.deepEqual(turnedOf(close([{ ...bare, ...change, ...(change.at ? { at: given } : {}) }])), [], at);
+      const { by, answered_by: who, question_id: id, choice, at: time } = lastOf(run);
+      assert.deepEqual([by, who, id, choice, time], ['operator', 'dana', NAME, undefined, given], at);
+      assert.deepEqual(statesOf(run)[0], ['answered', 'No'], at);
+    }
+    // Which choice it answers is not certain: a time alone would stand on an answer to no question.
+    const { run, record, close } = choiceInNote(t, { driver });
+    const { at: _at, question_id: _id, question: _question, ...bare } = record;
+    close([{ ...bare, decision: bare.answer }]);
+    assert.deepEqual([lastOf(run).by, lastOf(run).question_id, lastOf(run).at], ['operator', undefined, undefined], driver);
+  }
+});
+
 test('under a driver an answer from the note replaces the one the person gave before it, with no warning', t => {
   const { run, close } = choiceInNote(t, { driver: 'cockpit' });
   lands(run, { node_summaries: { draft: { decisions: [{ decision: 'Yes', by: 'operator', question_id: NAME, question: QUESTION, answer: 'Yes', attempt: 2, answered_by: 'dana', at: '2026-01-05T08:00:00Z' }] } } });

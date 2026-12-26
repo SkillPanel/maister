@@ -101,7 +101,7 @@ import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, do
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
 import { sameGiven } from './answer-match.mjs';
-import { answerStays, isChangeTime, longNote, noteAnswer, noteGives, notThePersons, repeatStays, repliesOwed, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
+import { answerStays, isChangeTime, longNote, noteAnswer, noteGives, notThePersons, repeatStays, repliesOwed, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -6601,7 +6601,9 @@ const FOLDED_ANSWERS = new WeakSet();
  * it: with no name and another time, which nobody vouches for and which would
  * put the machine's account name on it (`operatorName`), it is left out with a
  * warning (`repeatStays`); by the words of its decision alone, or as an earlier
- * answer known by its time or attempt, in silence.
+ * answer known by its time or attempt, in silence. With no name and the
+ * question reworded under an id that names one answer, it is left out with a
+ * warning of its own (`rewordedStays`), since it may be another question's.
  */
 function keepPersonsAnswers(typed, node, decisions, prior, same, warnings) {
   if (!Array.isArray(decisions)) return decisions;
@@ -6613,7 +6615,12 @@ function keepPersonsAnswers(typed, node, decisions, prior, same, warnings) {
     if (!theirs(item) || FOLDED_ANSWERS.has(item)) return true;
     // A question asked again in other words was answered in each wording: its own words come first.
     const person = [current, held].map(list => list.findLast(each => sameQuestion(each, item))).find(Boolean) ?? current.findLast(each => sameQuestion(each, item, current));
-    if (person === undefined) return true;
+    if (person === undefined) {
+      const under = (item.question_id ?? '') === '' ? [] : current.filter(each => each.question_id === item.question_id);
+      if (!isPlaceholderName(item.answered_by) || under.length !== 1 || !same(under[0], item)) return true;
+      warnings.push(rewordedStays(node, item));
+      return false;
+    }
     // An answer given before that one, said again as it is held: with its name and attempt it stands for itself, else the held one does.
     const before = held.find(each => each !== person && sameQuestion(each, item, current) && saysAgain(each, item) && givenThen(each, item));
     if (before !== undefined) return attemptNumber(item) !== null && !isPlaceholderName(item.answered_by) && same(before, item);
@@ -6699,7 +6706,7 @@ function runSettled(decisions, via, prior = null, { turned = () => {}, copied = 
       return { ...rest, by: 'run' };
     }
     if (!isPlaceholderName(item.answered_by) || Object.hasOwn(item, 'via') || Object.hasOwn(item, 'actor')) return item;
-    if (FOLDED_ANSWERS.has(item) || isRecordedAnswer(item, prior, same)) return item;
+    if (FOLDED_ANSWERS.has(item) || (isRecordedAnswer(item, prior, same) && !isReworded(item, prior))) return item;
     // A relayed answer names the person it came from: it is theirs, not the run's.
     if (Object.hasOwn(item, ON_BEHALF_OF) && item[ON_BEHALF_OF] !== null) return item;
     const { answered_by: _answeredBy, ...rest } = item;
@@ -6962,6 +6969,14 @@ function withHeldIds(decisions, prior, same) {
     if (ids.size !== 1 || decisions.some(other => isPlainObject(other) && other.question_id === id)) return item;
     return { ...item, question_id: id };
   });
+}
+
+/** Whether `item` asks in words of its own, though a person's answers `prior` holds stand under its `question_id`: then none of them names who gave it. */
+function isReworded(item, prior) {
+  const now = askedKey(decisionOf(item)?.question);
+  if ((item.question_id ?? '') === '' || now === '') return false;
+  const under = prior.filter(each => isPlainObject(each) && each.question_id === item.question_id && decisionOf(each)?.by === 'operator' && !isPlaceholderName(each.answered_by));
+  return under.length > 0 && under.every(each => ![now, ''].includes(askedKey(decisionOf(each)?.question)));
 }
 
 /** Is `item` a current operator answer `prior` already holds, sent again? One with no `question_id` is known by its words throughout (`repeats`). */

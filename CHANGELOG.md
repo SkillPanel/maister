@@ -34,7 +34,8 @@ in flight.
   its own, still counts as a new answer, except for what a driven run leaves out, below.
 - **An answer taken from your change's note keeps the time of the note.** Under a driver, an answer a step took from
   the note of the change you asked for could be recorded with no time, or with the time the step got to it. When it
-  names you and your note holds its words, it now takes the time you asked for the change.
+  names you and your note holds its words, it now takes the time you asked for the change, and the choice it answers
+  when the step left that out. Where the choice cannot be told, it is recorded as sent, with neither.
 - **A checkpoint no longer proposes what you have already chosen.** After the choices were answered, research still
   opened with "Proposed: …", which could be the way that lost. Once you answer a choice a step raised, a headline
   that opens with "Proposed", "Recommended" or "Suggested" says "Chosen: …" instead, and such sentences leave
@@ -107,7 +108,7 @@ in flight.
   a change you asked for.
 - **Under a driver, your answer said again never gets the machine's account name.** Sent again with no name and
   another time, it could be recorded as given by whoever's account the run uses. Your name and the first time now
-  stay, with a warning.
+  stay, with a warning. The same holds when the question comes back in other words under the same name.
 - **Under a driver, a choice nobody asked you stays open.** A step could put your name on an open choice with a time
   none of your answers has, or without saying which question it answers, and the choice read as settled by you. It is now
   recorded as the run's own, with a warning, and the next checkpoint asks the choice. An answer somebody passed on
