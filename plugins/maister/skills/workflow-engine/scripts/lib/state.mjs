@@ -9502,19 +9502,16 @@ function clearRedo(doc, regress, changed) {
 }
 
 /**
- * The continue each step that closes the checkpoint `gate` recommends there,
- * `[{id, option, reason}]` with `reason` null when it carries none. A
- * recommendation withheld (`option: null`) and one naming a revise speak of
- * unfinished work, which no answer to a choice changes, and are left out.
+ * What each step that closes the checkpoint `gate` recommends there,
+ * `[{id, option, reason}]`: going on, a change, or nothing (`option` null),
+ * with `reason` null when it carries none.
  */
-function recommendedContinues(typed, gate, byId) {
+function stepRecommendations(typed, gate, byId) {
   const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
   const options = byId.get(gate)?.options;
   return closedSteps(typed, gate, byId).flatMap(id => {
     const named = isPlainObject(summaries[id]) ? summaries[id].recommends : null;
-    if (!isPlainObject(named) || typeof named.option !== 'string' || !isPlainObject(options) || !Object.hasOwn(options, named.option)) return [];
-    const option = options[named.option];
-    if ((isPlainObject(option) ? option.effect : option) !== 'continue') return [];
+    if (!isPlainObject(named) || (named.option !== null && !(isPlainObject(options) && Object.hasOwn(options, named.option)))) return [];
     return [{ id, option: named.option, reason: oneLine(named.reason) || null }];
   });
 }
@@ -9522,7 +9519,8 @@ function recommendedContinues(typed, gate, byId) {
 /**
  * The reason of each recommendation made before a person answered an open
  * choice at its checkpoint, dropped as this write records that answer: it was
- * written with the choice open and may say so. The option stays, and the brief
+ * written with the choice open and may say so. What it recommends stays, going
+ * on, a change or nothing at all, and the brief
  * gives a reason of its own until the step sends one judged with the answer
  * (`recommendLines`). One this very write sends is kept.
  */
@@ -9533,7 +9531,7 @@ function dropAnsweredReasons(doc, answeredBefore, patch, graphOf, changed) {
   const gates = [...new Set(freshAnswers(typed, answeredBefore).map(each => each.at))].filter(id => nodes[id]?.kind === 'gate' && !CLOSED_STATUSES.includes(nodes[id].status));
   if (!gates.length) return;
   const byId = new Map((graphOf()?.nodes ?? []).map(node => [node.id, node]));
-  for (const { id, reason } of gates.flatMap(gate => recommendedContinues(typed, gate, byId))) {
+  for (const { id, reason } of gates.flatMap(gate => stepRecommendations(typed, gate, byId))) {
     if (reason === null || isPlainObject(patch.node_summaries?.[id]?.recommends)) continue;
     const { reason: _reason, ...recommends } = typed.node_summaries[id].recommends;
     doc.set(['node_summaries', id], block(id, { ...typed.node_summaries[id], recommends }, 2));
@@ -9543,8 +9541,8 @@ function dropAnsweredReasons(doc, answeredBefore, patch, graphOf, changed) {
 
 /** The line for each recommendation that lost its reason to an answer (`dropAnsweredReasons`), asking for one judged with it. */
 function recommendLines(typed, gate, byId) {
-  return recommendedContinues(typed, gate, byId).filter(each => each.reason === null)
-    .map(({ id, option }) => `recommend: ${id} recommended "${option}" before these answers, so its reason is no longer shown. `
+  return stepRecommendations(typed, gate, byId).filter(each => each.reason === null)
+    .map(({ id, option }) => `recommend: ${id} recommended ${option === null ? 'nothing' : `"${option}"`} before these answers, so its reason is no longer shown. `
       + `Judge it again from the answers and send node_summaries.${id}.recommends {"option": …, "reason": …}`);
 }
 

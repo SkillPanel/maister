@@ -27,6 +27,11 @@ in flight.
   "Refused". A choice a report leaves open is labelled by its own question, "First text" or "How
   long", where each of them read "Choice". Two labels shown together still differ, and a number or
   "Choice" is left only when no word fits.
+- **Advice written before your answers goes, whatever it recommended.** A step's reason could still
+  call a choice open that you had just answered. When it recommended a change, or nothing at all,
+  the reason is now dropped as your answer is recorded, as it was already for going on. What it
+  recommended stays, and the session is asked to judge it again. A reason that still holds is gone
+  too until it does.
 - **A question you answered inside a step is less likely to come back at the checkpoint.** A report
   could mark a choice in one wording and the step ask it in another, so you answered it twice. The
   run now prints the words and the name of each open choice a report marks before the step asks. The
@@ -46,8 +51,7 @@ in flight.
   it may tell you only afterwards.
 - **A recommendation to go on no longer calls a choice open that you just answered.** Its reason was written
   before your answer. The reason for going on is now dropped as your answer is recorded, and the
-  session is asked to judge the recommendation again. A step that recommended a change, or nothing at
-  all, keeps its reason.
+  session is asked to judge the recommendation again.
 - **The label over a question names what it is about.** A long label was cut to its first words, so
   "Held, no claim yet" became "Held, no", or it read "Question 2". A label that does not fit now gives
   way to the question's own short name, "Held text", and a cut never ends on a word such as "no" or

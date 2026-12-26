@@ -188,7 +188,7 @@ test('a pick that contradicts finished work recommends its revise with the note 
   const run = atReview(t, { draft: { risks: [CHOICE, SECOND] }, review: { recommends: { option: null, reason: 'the print layout is unseen' } } });
   const second = brief(run, ['--checkpoint']).risks.open[1].choice;
   lands(run, { node_summaries: { [GATE]: { decisions: [{ choice: NAME, way: 'way-1' }, { choice: second, words: 'Only Anna' }] } } });
-  assert.deepEqual(recommends(run, null, 'the print layout is unseen').picks, [
+  assert.deepEqual(recommends(run, null, 'it was last judged before your answers').picks, [
     { choice: NAME, question: QUESTION, answer: 'Yes' }, { choice: second, question: 'Who may remove a book?', answer: 'Only Anna' },
   ]);
   lands(run, { node_summaries: { [GATE]: { decisions: [redo('send-back'), { ...redo('send-back', 'Anyone may remove one today'), choice: second }] } } });
@@ -288,14 +288,23 @@ test('a reason written before the open choices were answered is no longer shown:
   lands(run, { node_summaries: { draft: { summary: 'Drafted again.' } } });
   recommends(run, 'publish-draft', FRESH);
 
-  // Sent beside the answer it stands; a revise and a recommendation withheld speak of unfinished work and stay.
+  // Sent beside the answer it stands.
   const beside = atReview(t, { draft: { risks: [CHOICE] }, review: advised });
   const both = lands(beside, { node_summaries: { ...pick({ way: 'way-1' }).node_summaries, review: { recommends: { option: 'publish-draft', reason: FRESH } } } });
   assert.deepEqual(recommendIn(both), []);
   recommends(beside, 'publish-draft', FRESH);
-  for (const option of ['send-back', null]) {
-    const kept = atReview(t, { draft: { risks: [CHOICE] }, review: { recommends: { option, reason: 'the intro is too long' } } });
-    assert.deepEqual(recommendIn(lands(kept, pick({ way: 'way-1' }))), []);
-    recommends(kept, option, 'the intro is too long');
+
+  // A change, or nothing, was judged with the choice open too: what is recommended stays, never going on in its place.
+  for (const [option, named, reason] of [['send-back', '"send-back"', 'it was recommended before your answers'], [null, 'nothing', 'it was last judged before your answers']]) {
+    const old = { recommends: { option, reason: STALE } };
+    const other = atReview(t, { draft: { risks: [CHOICE] }, review: old });
+    assert.deepEqual(recommendIn(lands(other, pick({ way: 'way-1' }))), [asks.replace('"publish-draft"', named)]);
+    assert.doesNotMatch(JSON.stringify(recommends(other, option, reason)), /still open/);
+    lands(other, { node_summaries: { review: { recommends: { option, reason: FRESH } } } });
+    recommends(other, option, FRESH);
+
+    const sent = atReview(t, { draft: { risks: [CHOICE] }, review: old });
+    assert.deepEqual(recommendIn(lands(sent, { node_summaries: { ...pick({ way: 'way-1' }).node_summaries, review: { recommends: { option, reason: FRESH } } } })), []);
+    recommends(sent, option, FRESH);
   }
 });

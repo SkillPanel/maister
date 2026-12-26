@@ -4172,8 +4172,8 @@ function withheldContinue(doc, recorded, byId, closing) {
   for (const id of ids) {
     const named = Object.hasOwn(summaries, id) && isPlainObject(summaries[id]) ? summaries[id].recommends : null;
     if (!isPlainObject(named) || named.option !== null) continue;
-    if (typeof named.reason !== 'string' || named.reason.trim() === '') continue;
-    return { reason: scalarText(named.reason) };
+    // One whose reason an answer dropped (`dropAnsweredReasons`) still recommends nothing.
+    return { reason: typeof named.reason === 'string' && named.reason.trim() !== '' ? scalarText(named.reason) : JUDGED_BEFORE };
   }
   return null;
 }
@@ -4222,6 +4222,10 @@ function owedSentence(file) {
   return `The full test suite was not run locally, by the project's rule in ${file}; it is owed to the project's CI on the pushed head.`;
 }
 
+/** Why nothing, or a change, is recommended once an answer dropped the step's own reason, until the step judges it again. */
+const JUDGED_BEFORE = 'it was last judged before your answers';
+const ADVISED_BEFORE = 'it was recommended before your answers';
+
 /**
  * The revise a closing node's summary names under `recommends`, `{option,
  * reason}`, or null: a node that finds its own work short of what was agreed
@@ -4239,7 +4243,7 @@ function advisedRevise(doc, options, closing) {
   for (const id of ids) {
     const named = Object.hasOwn(summaries, id) && isPlainObject(summaries[id]) ? summaries[id].recommends : null;
     if (!isPlainObject(named) || !revises.includes(named.option)) continue;
-    const reason = typeof named.reason === 'string' && named.reason.trim() !== '' ? scalarText(named.reason) : null;
+    const reason = typeof named.reason === 'string' && named.reason.trim() !== '' ? scalarText(named.reason) : ADVISED_BEFORE;
     return { option: named.option, reason };
   }
   return null;
