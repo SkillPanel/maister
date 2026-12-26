@@ -28,7 +28,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { commit } from '../../../../lib/canonical.mjs';
 import { parse as parseState, isPlainObject } from './state-read.mjs';
-import { CONTEXT_BLOCKS, companionsOfRun, companionsOffOf, displayOfRun, explainerState, htmlOutput, owedPages, projectRootOf, sanctionedAbsences } from './state.mjs';
+import { CONTEXT_BLOCKS, companionsOfRun, companionsOffOf, displayOfRun, explainerState, htmlOutput, owedPages, optionEffectOf, projectRootOf, sanctionedAbsences } from './state.mjs';
 import { resultRefParts, titleOf } from './display.mjs';
 import { RUN_ENDED } from './resume-check.mjs';
 import { readMarkdown } from './markdown.mjs';
@@ -39,9 +39,10 @@ import { implementationPlanTemplate } from './page-implementation-plan.mjs';
 import { areasProducer, loadAreas } from './decision-areas.mjs';
 import { directionTitle, directionsOf, markOf, markedChoice, markingNeedOf } from './directions.mjs';
 import { reread } from './gate-brief.mjs';
-import { decisionOf, fixOf, riskOf } from './items.mjs';
-import { runChoices } from './open-choices.mjs';
+import { currentAnswer, decisionOf, fixOf, riskOf } from './items.mjs';
+import { closedSteps, runChoices } from './open-choices.mjs';
 import { shapeOf } from './page-shape.mjs';
+import { frozenIds } from './question-triage.mjs';
 import { EXPLAINER_SUFFIX } from './companions.mjs';
 
 const STATE_FILE = 'orchestrator-state.yml';
@@ -234,6 +235,7 @@ function runFacts(doc, runDir, owed) {
     const written = isPlainObject(summaries[entry.node]) && Array.isArray(summaries[entry.node].risks) ? summaries[entry.node].risks : [];
     const facts = {
       audit: { completed: isPlainObject(audit) && audit.status === 'completed', requirements },
+      confirmed: kindOf(entry.md).endsWith('spec') ? confirmedStories({ doc, node: entry.node, nodes, summaries, graph }) : [],
       openRisks: written.map(riskOf).filter(risk => risk !== null && (risk.tag === 'open' || risk.tag === 'stop')).length,
       title: typeof task.title === 'string' ? task.title : '',
       phase: { title: titleOf(titles, entry.node), completed: node.status === 'completed' && typeof node.completed === 'string' ? node.completed : null },
@@ -246,6 +248,29 @@ function runFacts(doc, runDir, owed) {
     if (kindOf(entry.md) === 'design-decisions') facts.design = designFacts({ doc, runDir, entry, node: entry.node, summaries, graph: graph() });
     return facts;
   };
+}
+
+/**
+ * The lines a person confirmed as the stories of the step `node`: those every
+ * step its checkpoint closes listed (`stories`), once a person answered that
+ * checkpoint with a continue; empty before, after a revise or a stop, and when
+ * the project's configuration or the host answered. When the graph cannot be
+ * proven the option's effect is unknown, and a step at work or done behind the
+ * checkpoint shows the run went on.
+ */
+function confirmedStories({ doc, node, nodes, summaries, graph }) {
+  const listed = step => (Array.isArray(summaries[step]?.stories) ? summaries[step].stories.filter(line => typeof line === 'string') : []);
+  const order = frozenIds(nodes);
+  if (!order.some(step => listed(step).length > 0)) return [];
+  const byId = new Map((graph()?.nodes ?? []).map(each => [each.id, each]));
+  const gate = order.slice(order.indexOf(node) + 1).find(id => nodes[id]?.kind === 'gate' && nodes[id].status !== 'skipped' && closedSteps(doc, id, byId).includes(node));
+  if (gate === undefined || nodes[gate].status !== 'completed') return [];
+  const answer = currentAnswer(summaries[gate]?.decisions);
+  if (answer === null || decisionOf(answer)?.by !== 'operator') return [];
+  const effect = optionEffectOf(gate, answer.option, nodes, graph);
+  const wentOn = () => order.slice(order.indexOf(gate) + 1).some(id => nodes[id]?.kind !== 'gate' && ['running', 'completed'].includes(nodes[id]?.status));
+  if (effect !== 'continue' && !(effect === null && wentOn())) return [];
+  return closedSteps(doc, gate, byId).flatMap(listed);
 }
 
 /** The graph the run's definition resolves to, read once and only for a page that needs the declared artifacts. */

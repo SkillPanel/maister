@@ -126,6 +126,72 @@ test('the audit mark is read from the fix\'s requirement in the run\'s record, a
   assert.deepEqual(fix.requirement, ['2'], 'the writer keeps the key');
 });
 
+const DRAFTED = (...ids) => `# Specification\n\n## Goal\n\nLoans can be renewed.\n\n## User Stories\n\n${ids.map(id => `### user-story-${id} (drafted, not confirmed)\n\n- **Actor**: a volunteer.\n- **Action**: they use ${id}.\n\n`).join('')}`;
+const LISTED = ['renew: a volunteer renews a loan', '`user-story-late-text` (drafted): a reader gets a text', 'Share list — a member shares a list'];
+
+/** A run of `spec-approval-run.yml` with its specification written and its stories listed, at its checkpoint. */
+function approvalRun(t, { text = DRAFTED('renew', 'late-text', 'share-list'), stories = LISTED, driver = null } = {}) {
+  const run = scratch(t, { type: 'spec-approval-run', name: '2026-01-05-spec-approval-run' });
+  const { patch } = freezePatch({ definition: path.join(FIXTURES, 'pages/spec-approval-run.yml'), task: { title: 'Sample viewer' }, orchestrator: driver === null ? {} : { driver } });
+  const frozen = verb(['write-state', `--state=${run.state}`], patch, { CLAUDE_PROJECT_DIR: run.root });
+  assert.equal(frozen.code, 0, frozen.stderr);
+  fs.mkdirSync(path.join(run.dir, 'implementation'), { recursive: true });
+  fs.writeFileSync(path.join(run.dir, 'implementation/spec.md'), text);
+  write(run, { nodes: { specification: { status: 'completed' } }, node_summaries: { specification: { summary: 'Specified.', stories } } });
+  return run;
+}
+const approves = (run, item) => write(run, { nodes: { 'specification-approval': { status: 'completed' } }, node_summaries: { 'specification-approval': { decisions: [item] } } });
+const specPage = run => body(fs.readFileSync(path.join(run.dir, 'implementation/spec.html'), 'utf8'));
+const UNCONFIRMED = '<b>3</b>stories · 3 not confirmed';
+
+test('approving the specification confirms the stories its checkpoint listed, in a terminal and under a driver, with either line ending', t => {
+  const answered = { answered_by: 'dana', via: 'cockpit', at: '2026-01-05T10:00:00Z' };
+  for (const [where, driver, who] of [['a terminal', null, {}], ['a driver', { kind: 'cockpit', cwd: '/work' }, answered]]) {
+    for (const text of [DRAFTED('renew', 'late-text', 'share-list'), DRAFTED('renew', 'late-text', 'share-list').replaceAll('\n', '\r\n')]) {
+      const run = approvalRun(t, { driver, text });
+      assert.ok(specPage(run).includes(UNCONFIRMED), `${where}: before the answer`);
+      approves(run, { option: 'continue-to-planning', ...who });
+      const page = specPage(run);
+      assert.ok(page.includes('<b>3</b>stories · all confirmed'), `${where}: ${page.match(/stories · [^<]*/)}`);
+      assert.equal((page.match(/<span class="pill ok">confirmed<\/span><span class="t-meta">by approving the specification<\/span>/g) ?? []).length, 3);
+      assert.doesNotMatch(page, /<span class="pill warn">drafted/);
+      assert.equal(fs.readFileSync(path.join(run.dir, 'implementation/spec.md'), 'utf8'), text, 'the document keeps its own mark');
+    }
+  }
+});
+
+test('a story the checkpoint did not list stays not confirmed after the approval, and so do all when it listed none', t => {
+  const one = approvalRun(t, { stories: LISTED.slice(0, 2) });
+  approves(one, { option: 'continue-to-planning' });
+  assert.ok(specPage(one).includes('<b>3</b>stories · 1 not confirmed'));
+  assert.match(specPage(one), /Share list<\/h3><span class="pill warn">drafted<\/span><span class="t-meta">not confirmed<\/span>/);
+  const none = approvalRun(t, { stories: [] });
+  approves(none, { option: 'continue-to-planning' });
+  assert.ok(specPage(none).includes(UNCONFIRMED));
+});
+
+test('a stop, a send back and a continue nobody gave confirm no story', t => {
+  const stopped = approvalRun(t);
+  approves(stopped, { option: 'stop-run' });
+  assert.ok(specPage(stopped).includes(UNCONFIRMED), 'stopped');
+
+  const sent = approvalRun(t);
+  approves(sent, { option: 'continue-to-planning' });
+  assert.ok(specPage(sent).includes('all confirmed'));
+  const again = fs.readFileSync(sent.state, 'utf8').replace(/^( {4}specification-approval: \{.*status: )completed/m, '$1pending');
+  fs.writeFileSync(sent.state, again);
+  write(sent, { nodes: { specification: { status: 'completed' } } });
+  assert.ok(specPage(sent).includes(UNCONFIRMED), 'the checkpoint is asked again');
+
+  // As the engine records a continue the project's configuration took.
+  const config = approvalRun(t);
+  approves(config, { option: 'continue-to-planning' });
+  fs.writeFileSync(config.state, fs.readFileSync(config.state, 'utf8').replace(/^( {8}by: )operator$/m, '$1config'));
+  write(config, { nodes: { planning: { status: 'running' } } });
+  assert.match(fs.readFileSync(config.state, 'utf8'), /by: config/);
+  assert.ok(specPage(config).includes(UNCONFIRMED), 'the configuration went on');
+});
+
 test('fixOf carries a fix\'s requirement as a list, an id or a list of ids, and leaves it out when none is named', () => {
   assert.deepEqual(fixOf({ finding: 'f', change: 'c', requirement: '4' }), { finding: 'f', change: 'c', requirement: ['4'] });
   assert.deepEqual(fixOf({ finding: 'f', change: 'c', requirement: ['4', 'R5.1', 7] }), { finding: 'f', change: 'c', requirement: ['4', 'R5.1', '7'] });

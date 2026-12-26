@@ -31,6 +31,11 @@ in flight.
   asked for" or "; 3 requirements with tests, 2 without", stays as written, so an old number can remain there, and so does a
   text with two such numbers. The rest of the sentence is the session's: the
   audit step is told to send it corrected when a fix changed what it says.
+- **An approved specification says its stories are confirmed.** After you approved it, its page still read "5 stories
+  · 5 not confirmed". Once a person continues past the checkpoint, the stories it listed read "confirmed" and "by
+  approving the specification". A drafted story the checkpoint did not list stays not confirmed, since nobody was
+  shown it. A stop, a send back and a continue taken by the project's settings confirm none. The Markdown file and an
+  explainer written before the approval keep their own words.
 - **Stories have names in development too.** The specification checkpoint listed each story under a key such as
   `user-story-quiet-night`, or the bare `quiet-night`. It now reads "Quiet night", as do the specification's page
   and the dashboard. A driver's request carries the same words. The documents and the run's record keep the key. Steps are told to use

@@ -1,0 +1,33 @@
+# A definition whose specification is approved at a checkpoint before its plan.
+name: spec-approval-run
+version: 1
+
+display:
+  titles:
+    specification: "Specification"
+    planning: "Planning"
+
+html_companions:
+  specification: [spec]
+
+nodes:
+  specification:
+    uses: direct:specification
+    needs: []
+    outputs:
+      artifacts:
+        spec: implementation/spec.md
+
+  specification-approval:
+    type: gate
+    needs: [specification]
+    ask: "Is this specification right?"
+    options:
+      continue-to-planning: continue
+      revise-specification: {effect: revise, reruns: specification}
+      stop-run: stop
+
+  planning:
+    uses: direct:planning
+    needs: [specification-approval]
+    outputs: {}

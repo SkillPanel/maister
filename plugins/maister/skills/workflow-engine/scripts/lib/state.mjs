@@ -9199,7 +9199,7 @@ function assertHeldAskable(typed, runDir) {
  * continue only when the frozen block records the values it sets. Null when
  * unknown.
  */
-function optionEffectOf(id, option, frozen, graphOf) {
+export function optionEffectOf(id, option, frozen, graphOf) {
   if (id === HELD_APPROVAL) return option === 'continue' ? 'continue' : null;
   const options = resolvedNode(graphOf(), id)?.options;
   if (isPlainObject(options) && Object.hasOwn(options, option)) {
