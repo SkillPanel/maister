@@ -278,3 +278,18 @@ test('under a driver, the decision alone and an earlier answer said again are th
     assert.deepEqual([decisions(run), notTheirs(result)], [before, []], JSON.stringify(extra));
   }
 });
+
+test('under a driver, other words never take the place of an earlier attempt\'s answer either', t => {
+  const REWORDED = 'How long is a book held at the desk?';
+  for (const question of [QUESTION, REWORDED]) {
+    const both = [{ ...COCKPIT_HELD, attempt: 1 }, { ...COCKPIT_HELD, question, decision: '14 days', answer: '14 days', attempt: 2, at: LATER }];
+    for (const extra of [{ answered_by: 'dana', at: EARLIER }, { answered_by: 'dana' }, {}]) {
+      const what = `${question} ${JSON.stringify(extra)}`;
+      const run = asked(t, { driver: COCKPIT, held: both });
+      const before = decisions(run);
+      const result = send(run, [both[1], answered('Every week', { attempt: 1, ...extra })]);
+      assert.deepEqual(decisions(run), before, what);
+      assert.equal(notTheirs(result).length, 1, what);
+    }
+  }
+});

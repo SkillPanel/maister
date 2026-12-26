@@ -6592,7 +6592,7 @@ const FOLDED_ANSWERS = new WeakSet();
  * and by its words where an id is missing (`sameQuestion`).
  *
  * Another answer takes its place when a person can have given it: with a name
- * and a time of its own, relayed for somebody else (`on_behalf_of`), or by the
+ * and a time no answer to that question has, relayed for somebody else (`on_behalf_of`), or by the
  * note of a change (`isChangeTime`, `noteGives`). Any other is left out with a
  * warning (`answerStays`): a driver brings a new answer in with its name and
  * time, so nothing shows that this one was given.
@@ -6612,7 +6612,8 @@ function keepPersonsAnswers(typed, node, decisions, prior, same, warnings) {
   return decisions.filter(item => {
     if (!theirs(item) || FOLDED_ANSWERS.has(item)) return true;
     if (held.some(each => !current.includes(each) && sameQuestion(each, item, current) && saysAgain(each, item) && givenThen(each, item))) return false;
-    const person = current.findLast(each => sameQuestion(each, item, current));
+    // A question asked again in other words was answered in each wording: its own words come first.
+    const person = [current, held].map(list => list.findLast(each => sameQuestion(each, item))).find(Boolean) ?? current.findLast(each => sameQuestion(each, item, current));
     if (person === undefined) return true;
     if (saysAgain(person, item)) {
       const anew = hasTime(item) && item.at !== person.at;
@@ -6640,7 +6641,8 @@ function keepPersonsAnswers(typed, node, decisions, prior, same, warnings) {
   function givenAnew(item, person) {
     if ((item[ON_BEHALF_OF] ?? null) !== null && item[ON_BEHALF_OF] !== person[ON_BEHALF_OF]) return true;
     if (isPlaceholderName(item.answered_by)) return false;
-    return hasTime(item) ? item.at !== person.at : noteGives(typed, node, item);
+    if (!hasTime(item)) return noteGives(typed, node, item);
+    return ![person, ...held].some(each => each.at === item.at && sameQuestion(each, item, current));
   }
 }
 
@@ -6649,8 +6651,9 @@ function keepPersonsAnswers(typed, node, decisions, prior, same, warnings) {
  * may stand on several questions of a page, so an id both share joins questions
  * in other words only when it names one answer there and `item` is sent under a
  * person's name: a rewording, where the run's own item is another decision.
+ * With no `current`, only the same words join two.
  */
-function sameQuestion(held, item, current) {
+function sameQuestion(held, item, current = []) {
   const [one, two] = [held.question_id ?? '', item.question_id ?? item.choice ?? ''];
   const [asked, now] = [askedKey(decisionOf(held)?.question), askedKey(decisionOf(item)?.question)];
   const worded = asked !== '' && asked === now;
