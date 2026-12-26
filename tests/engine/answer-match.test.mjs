@@ -293,3 +293,13 @@ test('under a driver, other words never take the place of an earlier attempt\'s 
     }
   }
 });
+
+test('under a driver, a decision that names no question keeps its person when it is said again, and another one is judged alone', t => {
+  const held = { decision: 'The lead line stands', by: 'operator', answered_by: 'dana', at: EARLIER };
+  const run = asked(t, { driver: COCKPIT, request: false, held: [held] });
+  const before = decisions(run);
+  assert.equal(notTheirs(send(run, [{ decision: held.decision, by: 'operator', at: LATER }])).length, 1);
+  assert.deepEqual(decisions(run), before);
+  send(run, [{ decision: 'The second line goes', by: 'operator', answered_by: 'dana' }]);
+  assert.deepEqual(decisions(run).map(item => [item.decision, item.by]), [[held.decision, 'operator'], ['The second line goes', 'operator']]);
+});

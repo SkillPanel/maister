@@ -6651,12 +6651,14 @@ function keepPersonsAnswers(typed, node, decisions, prior, same, warnings) {
  * may stand on several questions of a page, so an id both share joins questions
  * in other words only when it names one answer there and `item` is sent under a
  * person's name: a rewording, where the run's own item is another decision.
- * With no `current`, only the same words join two.
+ * With no `current`, only the same words join two. Two that name no question
+ * at all are one in the same decision alone.
  */
 function sameQuestion(held, item, current = []) {
   const [one, two] = [held.question_id ?? '', item.question_id ?? item.choice ?? ''];
   const [asked, now] = [askedKey(decisionOf(held)?.question), askedKey(decisionOf(item)?.question)];
   const worded = asked !== '' && asked === now;
+  if (one === '' && two === '' && asked === '' && now === '') return choiceKey(decisionOf(held)?.decision) === choiceKey(decisionOf(item)?.decision);
   if (one === '' || two === '') return worded;
   if (one !== two) return false;
   return worded || asked === '' || now === ''
