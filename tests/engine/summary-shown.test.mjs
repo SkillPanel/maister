@@ -6,7 +6,7 @@ import path from 'node:path';
 import { scratchTree } from '../helpers.mjs';
 
 import { storyTitle } from '../../plugins/maister/skills/workflow-engine/scripts/lib/page-shape.mjs';
-import { chosenAt, requirementCounts, storyShown, summaryShown } from '../../plugins/maister/skills/workflow-engine/scripts/lib/summary-shown.mjs';
+import { chosenAt, specificationFacts, storyShown, summaryShown } from '../../plugins/maister/skills/workflow-engine/scripts/lib/summary-shown.mjs';
 
 // A step's recorded summary in the words a person reads: a story by its name.
 
@@ -28,6 +28,23 @@ test('a story line opens with the name; a line that already has a plain name, or
     ['a reader gets no text at night', 'a reader gets no text at night'],
   ];
   for (const [line, shown] of cases) assert.equal(storyShown(line), shown);
+});
+
+test('a line that opens with a bare id reads by the name only when the specification has that story', () => {
+  const ids = ['renew', 'late-text'];
+  const stories = ['renew: a member renews a loan', '`late-text` (drafted): a reader gets a text', 'share: a member shares a list', 'Renew: a member renews a loan'];
+  assert.deepEqual(summaryShown({ stories }, { storyIds: ids }).stories,
+    ['Renew: a member renews a loan', 'Late text: a reader gets a text', 'share: a member shares a list', 'Renew: a member renews a loan']);
+  assert.equal(storyShown(stories[0]), stories[0], 'no specification read');
+});
+
+test('the stories of a specification are read with its requirements, whatever its line ends', t => {
+  const text = `# Spec\n\n## User Stories\n\n### user-story-renew (drafted, not confirmed)\n\nAs a member, I renew a loan.\n\n### user-story-late-text (confirmed)\n\nAs a reader, I get a text.\n\n${TABLE(2)}`;
+  for (const words of [text, text.replaceAll('\n', '\r\n')]) {
+    const root = scratchTree(t, { 'run/spec.md': words });
+    assert.deepEqual(specificationFacts({ node_summaries: { specification: { artifacts: [{ path: 'spec.md' }] } } }, path.join(root, 'run')),
+      { specification: { requirements: 2, storyIds: ['renew', 'late-text'] } });
+  }
 });
 
 test('a key in the headline or the summary reads as the name in quotes, a path or a longer word stays, and the record is not touched', () => {
@@ -90,7 +107,7 @@ test('the count is read from the specification a step\'s summary names, with eit
     bare: null,
   } };
   assert.ok(fs.existsSync(path.join(root, 'run', 'implementation', 'spec.md')));
-  assert.deepEqual(requirementCounts(doc, path.join(root, 'run')), { specification: 9, windows: 9 });
+  assert.deepEqual(specificationFacts(doc, path.join(root, 'run')), { specification: { requirements: 9 }, windows: { requirements: 9 } });
 });
 
 const choice = (question, answer, more = {}) => ({ node: 'research', question, state: answer === undefined ? 'unanswered' : 'answered', answer, ...more });

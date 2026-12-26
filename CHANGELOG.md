@@ -19,7 +19,7 @@ in flight.
   for", stays as written, and so does a text with two such numbers. The rest of the sentence is the session's: the
   audit step is told to send it corrected when a fix changed what it says.
 - **Stories have names in development too.** The specification checkpoint listed each story under a key such as
-  `user-story-quiet-night`. It now reads "Quiet night", as do the specification's page and the dashboard. A
+  `user-story-quiet-night`, or the bare `quiet-night`. It now reads "Quiet night", as do the specification's page and the dashboard. A
   driver's request carries the same words. The documents and the run's record keep the key. Steps are told to use
   the name in decisions, risks and the explainer, which rests on the session following the instruction.
 - **A product design's documents no longer name who chose.** The finished brief said "chosen in v001 by" and an
@@ -53,7 +53,8 @@ in flight.
   too until it does.
 - **Under a driver, an answer copied without its time no longer counts as yours.** A step could put
   your name on a question nobody asked and leave the time out. It is now recorded as the run's own,
-  with a warning, and an open choice it claimed to settle is asked at the next checkpoint.
+  with a warning, and an open choice it claimed to settle is asked at the next checkpoint. Your answer
+  said again by a later step stays yours; other words for it, sent without a time, never replace it.
 - **A question you answered inside a step is less likely to come back at the checkpoint.** A report
   could mark a choice in one wording and the step ask it in another, so you answered it twice. The
   run now prints the words and the name of each open choice a report marks before the step asks. The

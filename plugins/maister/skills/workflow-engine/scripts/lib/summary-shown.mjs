@@ -10,7 +10,7 @@
  * Only `headline`, `summary` and `stories` are turned. Decisions, risks and
  * fixes are matched with one another by their words, so they stay as recorded.
  *
- * Everything but `requirementCounts`, which reads the specification, is pure
+ * Everything but `specificationFacts`, which reads the specification, is pure
  * over what it is handed.
  */
 
@@ -21,7 +21,7 @@ import { readMarkdown } from './markdown.mjs';
 import { readSpecification, storyTitle } from './page-shape.mjs';
 import { isPlainObject } from './state-read.mjs';
 
-/** The document whose requirements table the count is read from, by file name. */
+/** The document the count and the stories are read from, by file name. */
 const SPECIFICATION = 'spec.md';
 const NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 /**
@@ -38,9 +38,17 @@ const STORY_LINE = new RegExp(`^(?:\\*\\*)?\`?(${KEY})\`?(?:\\*\\*)?(?:\\s*\\((?
 /** A story's key anywhere else in a text, in code marks or not; never a part of a path or of a longer word. */
 const STORY_KEY = new RegExp(`\`${KEY}\`|(?<![\\w/#.-])${KEY}(?![\\w/#-]|\\.\\w)`, 'g');
 
-/** One drafted story as a checkpoint lists it: its name, then its words. A line with no key is itself. */
-export function storyShown(line) {
-  const keyed = STORY_LINE.exec(line);
+/** A story line that opens with an id of its own, no prefix before it. */
+const ID_LINE = new RegExp(STORY_LINE.source.replace('user-story-', ''));
+
+/**
+ * One drafted story as a checkpoint lists it: its name, then its words. A line
+ * with no key is itself; one that opens with a bare id is keyed only when it is
+ * one of `storyIds`, the specification's own, since any word may open a line.
+ */
+export function storyShown(line, storyIds = []) {
+  const bare = ID_LINE.exec(line);
+  const keyed = STORY_LINE.exec(line) ?? (bare && storyIds.includes(bare[1]) ? bare : null);
   return keyed ? `${storyTitle(keyed[1])}: ${named(keyed[2])}` : named(line);
 }
 
@@ -64,13 +72,14 @@ function counted(text, count) {
 }
 
 /**
- * How many requirements the specification of the run in `runDir` holds now,
- * under the id of each step whose summary names that document: `{<node>: 9}`.
- * A later step may add one, and nothing goes back to the summary written
- * before. A step whose document is gone or holds no such table is not in it.
+ * What the specification of the run in `runDir` holds now, under the id of
+ * each step whose summary names that document: `{<node>: {requirements: 9,
+ * storyIds: ['quiet-night']}}`, each key only when the document has any. A
+ * later step may add a requirement, and nothing goes back to the summary
+ * written before. A step whose document is gone or holds neither is not in it.
  */
-export function requirementCounts(doc, runDir) {
-  const counts = {};
+export function specificationFacts(doc, runDir) {
+  const facts = {};
   const root = path.resolve(runDir);
   for (const [id, entry] of Object.entries(isPlainObject(doc?.node_summaries) ? doc.node_summaries : {})) {
     const files = (Array.isArray(entry?.artifacts) ? entry.artifacts : []).map(artifactOf).map(each => each?.path).filter(each => typeof each === 'string').map(each => each.replaceAll('\\', '/'));
@@ -79,13 +88,15 @@ export function requirementCounts(doc, runDir) {
     const full = path.resolve(root, file);
     if (!full.startsWith(root + path.sep)) continue;
     try {
-      const rows = readSpecification('spec', readMarkdown(fs.readFileSync(full, 'utf8'))).requirements?.rows ?? [];
-      if (rows.length) counts[id] = rows.length;
+      const spec = readSpecification('spec', readMarkdown(fs.readFileSync(full, 'utf8')));
+      const requirements = spec.requirements?.rows?.length ?? 0;
+      const storyIds = spec.stories.map(story => story.id).filter(each => each !== null);
+      if (requirements || storyIds.length) facts[id] = { ...(requirements ? { requirements } : {}), ...(storyIds.length ? { storyIds } : {}) };
     } catch {
       // Unreadable: the summary stands as written.
     }
   }
-  return counts;
+  return facts;
 }
 
 /** A sentence that opens as a proposal: "Proposed: …", "The recommendation is …". */
@@ -139,13 +150,14 @@ function settledBy(entry, chosen) {
 
 /**
  * A summary entry, `{headline, summary, stories?}` and any other key, as a
- * person reads it. `requirements` is its step's count (`requirementCounts`),
+ * person reads it. `requirements` and `storyIds` are its step's
+ * (`specificationFacts`),
  * `chosen` what a person answered to the choices it raised (`chosenAt`).
  */
-export function summaryShown(recorded, { requirements = null, chosen = null } = {}) {
+export function summaryShown(recorded, { requirements = null, storyIds = [], chosen = null } = {}) {
   const entry = chosen === null ? recorded : settledBy(recorded, chosen);
   const shown = { ...entry };
   for (const field of ['headline', 'summary']) if (typeof entry[field] === 'string') shown[field] = counted(named(entry[field]), requirements);
-  if (Array.isArray(entry.stories)) shown.stories = entry.stories.map(story => (typeof story === 'string' ? storyShown(story) : story));
+  if (Array.isArray(entry.stories)) shown.stories = entry.stories.map(story => (typeof story === 'string' ? storyShown(story, storyIds) : story));
   return shown;
 }

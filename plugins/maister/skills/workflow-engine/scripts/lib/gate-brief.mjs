@@ -184,7 +184,7 @@ import { shellPath } from '../../../../lib/shell-path.mjs';
 export { noteForm } from './checkpoint.mjs';
 import { checkCites, checkEvidence, checkSketches, citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { subjectByRef, subjectKey, subjectOf } from './gate-subject.mjs';
-import { chosenAt, requirementCounts, storyShown, summaryShown } from './summary-shown.mjs';
+import { chosenAt, specificationFacts, storyShown, summaryShown } from './summary-shown.mjs';
 import { readDocument } from './document-opening.mjs';
 import { askedAt, askedInSet, askedKeys } from './change-replies.mjs';
 import { choicesAt, holdsUnrecordedPicks, picksAt, runChoices } from './open-choices.mjs';
@@ -4044,14 +4044,15 @@ function withoutLeftOpen(doc, closing) {
  * summary was written as the step closed; the record keeps it as written.
  */
 function closingShown(closing, { doc, runDir }) {
-  const counts = requirementCounts(doc, runDir);
+  const facts = specificationFacts(doc, runDir);
+  const storyIds = closing.entries.flatMap(entry => facts[entry.id]?.storyIds ?? []);
   const choices = runChoices(doc);
-  const entries = closing.entries.map(entry => summaryShown(entry, { requirements: counts[entry.id], chosen: chosenAt(choices, entry.id) }));
+  const entries = closing.entries.map(entry => summaryShown(entry, { ...facts[entry.id], chosen: chosenAt(choices, entry.id) }));
   return {
     ...closing,
     entries,
     sections: closing.sections.map((section, index) => ({ ...section, text: entries[index]?.summary ?? section.text })),
-    ...(closing.stories === undefined ? {} : { stories: closing.stories.map(storyShown) }),
+    ...(closing.stories === undefined ? {} : { stories: closing.stories.map(story => storyShown(story, storyIds)) }),
   };
 }
 
