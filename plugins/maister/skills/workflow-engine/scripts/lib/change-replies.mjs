@@ -274,6 +274,22 @@ function picksBeside(doc, node, { change, name, revise }) {
   return decisionsOf(doc, node).filter(item => item.by === 'operator' && !isChangeRecord(item) && known.get(item.question_id) === name && sameAnswer(revise, item));
 }
 
+/**
+ * `item`, a person's answer sent on `node` with no time, with the time of the
+ * latest change whose note gives it (`saidIn`) and which that same person
+ * asked for: they gave it then. Another name gets no time, since the note is
+ * not that person's, and any other item is left as it is.
+ */
+export function withNoteTime(doc, node, item) {
+  if (!isPlainObject(item) || Object.hasOwn(item, 'option') || (item.at ?? '') !== '' || isPlaceholderName(item.answered_by)) return item;
+  if (isChangeRecord(item) || decisionOf(item)?.by !== 'operator') return item;
+  const { name } = choiceOf(knownChoices(doc), item);
+  const ways = name === undefined ? undefined : choiceCalled(doc, name)?.ways;
+  const from = answeringChanges(doc, node).findLast(({ note, revise }) => (revise.at ?? '') !== '' && revise.answered_by === item.answered_by
+    && [null, revise.on_behalf_of ?? null].includes(item.on_behalf_of ?? null) && saidIn(note, item.answer, ways));
+  return from === undefined ? item : { ...item, at: from.revise.at };
+}
+
 /** `decisions` of `node` with a choice named in `choice` alone, on an item `noteAnswer` takes, named in `question_id` as every reader looks for it. */
 export function withQuestionIds(doc, node, decisions) {
   return decisions.map(item => {

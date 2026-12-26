@@ -101,7 +101,7 @@ import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, do
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
 import { sameGiven } from './answer-match.mjs';
-import { isChangeTime, longNote, noteAnswer, noteGives, notThePersons, repliesOwed, unsaidAnswer, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
+import { isChangeTime, longNote, noteAnswer, noteGives, notThePersons, repliesOwed, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -5286,7 +5286,12 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         via ??= answerVia(parseState(doc.text()));
         const prior = heldOf(key)?.decisions;
         const same = answerMatcher(typedNow(), key, runDir);
-        entry.decisions = withoutPicked(typedNow(), key, withHeldIds(withQuestionIds(typedNow(), key, entry.decisions), prior, same), writeWarnings, { driven: DRIVEN_VIA.has(via) });
+        const driven = DRIVEN_VIA.has(via);
+        if (driven) {
+          // The engine's clock is no time of an answer a change's note gave.
+          entry.decisions = entry.decisions.map(item => (FOLDED_ANSWERS.has(item) || isRecordedAnswer(item, prior, same) ? item : withNoteTime(typedNow(), key, item)));
+        }
+        entry.decisions = withoutPicked(typedNow(), key, withHeldIds(withQuestionIds(typedNow(), key, entry.decisions), prior, same), writeWarnings, { driven });
         warnUnreasoned(key, entry.decisions, prior, writeWarnings);
         // Who answered the run's last question, when the Copilot build has a
         // report of it (`answerEvidence`): a pick no person gave is the host's.
@@ -5316,7 +5321,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         for (const item of settled) {
           // One folded from a request, or already held, was not taken from the note in this write.
           if (!isPlainObject(item) || FOLDED_ANSWERS.has(item) || isRecordedAnswer(item, prior, same)) continue;
-          const unsaid = unsaidAnswer(typedNow(), key, item, { driven: DRIVEN_VIA.has(via) });
+          const unsaid = unsaidAnswer(typedNow(), key, item, { driven });
           if (unsaid !== null) writeWarnings.push(unsaid);
         }
         const attempted = keepAttempts(prior, settled, attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null), same);
