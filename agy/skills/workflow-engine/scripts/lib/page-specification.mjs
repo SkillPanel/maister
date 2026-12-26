@@ -79,6 +79,10 @@ function compose(kind, { blocks, summary, others, options, run, rowOf, summaryRo
   const stories = spec.storiesHeading && !spec.storiesFault ? spec.stories : [];
   const storyHref = story => `#${story.heading.id}`;
   const rowId = id => `sp-req-${id}`;
+  const listed = run && Array.isArray(run.confirmed) ? run.confirmed : [];
+  // A heading keeps the mark it was written with; the checkpoint's answer confirms the stories it listed.
+  const approved = story => !marked(story) && listed.some(line => opensWithStory(line, story.id));
+  const confirmed = story => marked(story) || approved(story);
   const audit = run && run.audit && run.audit.completed ? new Set(run.audit.requirements ?? []) : null;
 
   // Goal.
@@ -100,7 +104,7 @@ function compose(kind, { blocks, summary, others, options, run, rowOf, summaryRo
   const band = [];
   if (covers) {
     const items = stories.map(story => {
-      const done = /^confirmed/i.test(story.mark);
+      const done = confirmed(story);
       return `<a class="lrow" href="${attr(storyHref(story))}"><span class="id"><span class="dot ${done ? 'ok' : 'warn'}"></span></span><span class="words"><b class="sp-link">${escapeHtml(storyTitle(story.id))}</b> <span class="pill ${done ? 'ok' : 'warn'}">${done ? 'confirmed' : 'drafted'}</span><span class="t-body sp-act">${inlineHtml(story.action.text, noLinks)}</span></span><span class="go">›</span></a>`;
     });
     band.push(`<div>\n<div class="over">What this covers <span class="doc-n">${stories.length}</span></div>\n<div class="lrows sp-covers">${items.join('')}</div>\n</div>`);
@@ -193,8 +197,8 @@ function compose(kind, { blocks, summary, others, options, run, rowOf, summaryRo
       rows.push({ heading: section.heading, subs: [] });
     } else {
       const cards = stories.map(story => {
-        const done = /^confirmed/i.test(story.mark);
-        const extra = story.mark.replace(/^(confirmed|drafted)\s*[,;:]?\s*/i, '');
+        const done = confirmed(story);
+        const extra = approved(story) ? 'by approving the specification' : story.mark.replace(/^(confirmed|drafted)\s*[,;:]?\s*/i, '');
         const by = served.get(story.id) ?? [];
         const line = by.length ? by.map(id => `<a href="#${attr(rowId(id))}">${escapeHtml(id)}</a>`).join(' ') : 'none';
         return `<article class="card flat sp-card"><div class="sp-shead"><h3 class="t-row" id="${attr(story.heading.id)}">${escapeHtml(storyTitle(story.id))}</h3><span class="pill ${done ? 'ok' : 'warn'}">${done ? 'confirmed' : 'drafted'}</span>${extra ? `<span class="t-meta">${escapeHtml(extra)}</span>` : ''}</div>\n${blocksHtml(story.blocks, options)}\n${!feature && spec.requirements && !spec.requirements.fault ? `<div class="t-meta sp-served"><span>Served by requirements</span> ${line}</div>` : ''}</article>`;
@@ -247,8 +251,8 @@ function compose(kind, { blocks, summary, others, options, run, rowOf, summaryRo
       tiles.push([requirementsCount, feature ? 'screens and steps' : 'requirements', feature ? 'sp-screens' : reqHeadingId]);
     }
     if (stories.length) {
-      const unconfirmed = stories.filter(story => !/^confirmed/i.test(story.mark)).length;
-      tiles.push([stories.length, `stories · ${unconfirmed} not confirmed`, spec.storiesHeading.heading.id]);
+      const unconfirmed = stories.filter(story => !confirmed(story)).length;
+      tiles.push([stories.length, `stories · ${unconfirmed ? `${unconfirmed} not` : 'all'} confirmed`, spec.storiesHeading.heading.id]);
     }
     if (scopeOut && scopeOut.items.length) tiles.push([scopeOut.items.length, 'left out', 'sp-scope']);
     const risks = run && typeof run.openRisks === 'number' ? run.openRisks : itemsUnder(summary, 'Open Questions / Risks');
@@ -260,6 +264,18 @@ function compose(kind, { blocks, summary, others, options, run, rowOf, summaryRo
     const cell = ([count, label, id]) => (id ? `<a href="#${attr(id)}"><b>${count}</b>${escapeHtml(label)}</a>` : `<span><b>${count}</b>${escapeHtml(label)}</span>`);
     return `<div class="doc-tiles">${tiles.map(cell).join('')}</div>`;
   }
+}
+
+/** Whether a story's heading in the document says it was confirmed. */
+function marked(story) {
+  return /^confirmed/i.test(story.mark);
+}
+
+/** Whether `line`, one of the stories a step listed, opens with the story `id`: its key, its bare id or its name. */
+function opensWithStory(line, id) {
+  const slug = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').replace(/^user-story-/, '');
+  const opening = /^(.+?)(?:\s*\((?:confirmed|drafted)[^)]*\))?[`*]*\s*(?::|\s[—–-]\s)/.exec(`${line.trim()}:`)[1];
+  return [id, storyTitle(id)].some(name => slug(name) === slug(opening));
 }
 
 function itemsUnder(summary, heading) {
