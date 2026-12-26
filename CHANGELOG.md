@@ -11,16 +11,18 @@ in flight.
 - **A checkpoint no longer proposes what you have already chosen.** After the choices were answered, research still
   opened with "Proposed: …", which could be the way that lost. Once you answer a choice a step raised, a headline
   that opens with "Proposed", "Recommended" or "Suggested" says "Chosen: …" instead, and such sentences leave
-  the summary, at the checkpoint and on the dashboard. A proposal worded another way is not recognised; research is
-  told to state findings there, which rests on the session following the instruction.
+  the summary, at the checkpoint and on the dashboard. A proposal worded another way is not recognised, nor is a
+  sentence that still calls the choice open; research is told to state findings there, which rests on the session
+  following the instruction.
 - **The checkpoint counts the requirements the specification has now.** An audit could add two after the summary
   said "with 7 requirements". The engine reads the number from the document, for the checkpoint and the dashboard,
   where the summary plainly states a total. A phrase that goes on, such as "with 2 requirements nobody had asked
-  for", stays as written, and so does a text with two such numbers. The rest of the sentence is the session's: the
+  for" or "with 5 requirements and no change", stays as written, so an old number can remain there, and so does a
+  text with two such numbers. The rest of the sentence is the session's: the
   audit step is told to send it corrected when a fix changed what it says.
 - **Stories have names in development too.** The specification checkpoint listed each story under a key such as
-  `user-story-quiet-night`, or the bare `quiet-night`. It now reads "Quiet night", as do the specification's page and the dashboard. A
-  driver's request carries the same words. The documents and the run's record keep the key. Steps are told to use
+  `user-story-quiet-night`, or the bare `quiet-night`. It now reads "Quiet night", as do the specification's page
+  and the dashboard. A driver's request carries the same words. The documents and the run's record keep the key. Steps are told to use
   the name in decisions, risks and the explainer, which rests on the session following the instruction.
 - **A product design's documents no longer name who chose.** The finished brief said "chosen in v001 by" and an
   account name. The step is no longer handed the name with the chosen direction, and is told to leave it out of the
@@ -33,8 +35,10 @@ in flight.
 - **The session is reminded to tell you when one sentence may have settled a second question.** What
   you type for one open choice can settle another. The run now reminds the session whenever it
   records your own words for a choice it may not have asked, naming the question and the answer
-  taken. Telling you rests on the session following that. On Claude Code the run cannot always see
-  whether a question was asked, so the session may be reminded of one it did ask.
+  taken. It prints none when the session records a listed answer in a write of its own. Telling you
+  rests on the session, which may say little or nothing, so read what stands under "Chosen" and
+  "You chose". On Claude Code the run cannot always see whether a question was asked, so the session
+  may be reminded of one it did ask.
 - **On Copilot CLI, one press of Enter no longer accepts a product decision.** A question that may
   decide what the product does, a decision area, an open choice of a report, or a checkpoint with
   nothing recommended opens on "No answer yet". That is never recorded as your answer. The answers
