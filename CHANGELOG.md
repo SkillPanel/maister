@@ -26,8 +26,9 @@ in flight.
   more, stays as written.
 - **The checkpoint counts the requirements the specification has now.** An audit could add two after the summary
   said "with 7 requirements". The engine reads the number from the document, for the checkpoint and the dashboard,
-  where the summary plainly states a total. A phrase that goes on, such as "with 2 requirements nobody had asked
-  for" or "with 5 requirements and no change", stays as written, so an old number can remain there, and so does a
+  where the summary plainly states a total, "with 5 requirements and no change to the export" and "; 6
+  requirements with tests" included. A phrase that goes on another way, such as "with 2 requirements nobody had
+  asked for" or "; 3 requirements with tests, 2 without", stays as written, so an old number can remain there, and so does a
   text with two such numbers. The rest of the sentence is the session's: the
   audit step is told to send it corrected when a fix changed what it says.
 - **Stories have names in development too.** The specification checkpoint listed each story under a key such as

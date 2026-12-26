@@ -73,6 +73,10 @@ test('a stated total reads as the document\'s count, a number in digits or in wo
     ['A spec with 7 requirements and 3 stories.', 'A spec with 9 requirements and 3 stories.'],
     ['A spec with 1 requirement', 'A spec with 9 requirements'],
     ['A spec with 9 requirements.', 'A spec with 9 requirements.'],
+    ['A renewal gives 21 days, with 5 requirements and no change to loans never renewed.', 'A renewal gives 21 days, with 9 requirements and no change to loans never renewed.'],
+    ['The spec adds one call, in four requirements and no other change.', 'The spec adds one call, in nine requirements and no other change.'],
+    ['With 5 requirements and no breaking change', 'With 9 requirements and no breaking change'],
+    ['Held ones wait, and the guide says so; 6 requirements with tests.', 'Held ones wait, and the guide says so; 9 requirements with tests.'],
   ];
   for (const [headline, shown] of cases) assert.equal(summaryShown({ headline }, { requirements: 9 }).headline, shown);
   assert.equal(summaryShown({ headline: 'A spec with 2 requirements.' }, { requirements: 1 }).headline, 'A spec with 1 requirement.');
@@ -87,6 +91,14 @@ test('a number with a qualifier after it, one that is no total, and a text stati
     'The audit adds 2 requirements.',
     'It changes the wording in 2 requirements.',
     'The spec has 7 requirements, and the export keeps 2 requirements.',
+    'The code is there; 3 requirements with tests, 2 without.',
+    'The code is there; 3 requirements with tests and 2 by hand.',
+    'The code has 3 requirements with tests.',
+    'It ends with 2 requirements and no tests.',
+    'It ends with 2 requirements and no change to the other 5.',
+    'It ends with 2 requirements and no change to the rest.',
+    'It ends with 2 requirements and no word on the wire change.',
+    'The audit adds one rule; 2 requirements and no change.',
   ]) assert.equal(summaryShown({ headline }, { requirements: 9 }).headline, headline);
   assert.equal(summaryShown({ headline: 'A spec with 7 requirements.' }).headline, 'A spec with 7 requirements.', 'no count read');
 });

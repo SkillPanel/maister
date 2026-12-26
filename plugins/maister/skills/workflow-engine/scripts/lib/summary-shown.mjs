@@ -24,13 +24,17 @@ import { isPlainObject } from './state-read.mjs';
 /** The document the count and the stories are read from, by file name. */
 const SPECIFICATION = 'spec.md';
 const NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+/** "and no change to the export", never "and no change to the other 5". */
+const NO_CHANGE = '\\s+and\\s+no\\s+(?:[\\w-]+\\s+){0,2}?changes?\\b(?!\\s+(?:to|for|in|of)\\s+(?:any\\s+of\\s+)?(?:the\\s+)?(?:others?|rest|remaining)\\b)';
 /**
  * A phrase that plainly states the total: "with 7 requirements", or ", in 7
- * requirements", where the phrase ends there or goes on with "and 3 stories".
+ * requirements", where the phrase ends there or goes on with "and 3 stories"
+ * or "and no change to …", unless that names the other requirements. Of
+ * "; 6 requirements with tests" it is one only where the sentence ends.
  * With anything else after it, as in "with 2 requirements nobody had asked
  * for", the number may count something else, so it is not one.
  */
-const TOTAL = new RegExp(`(\\b(?:with|keeps|has|carries|holds|covers)\\s+|,\\s+in\\s+)(\\d+|${NUMBERS.slice(1).join('|')})(\\s+)requirements?(?=\\s*$|[.,;:!?)]|\\s+[—–]\\s|\\s+and\\s+(?:\\d+|${NUMBERS.slice(1).join('|')})\\s+(?:user\\s+)?stor(?:y|ies)\\b)`, 'gi');
+const TOTAL = new RegExp(`(\\b(?:with|keeps|has|carries|holds|covers)\\s+|,\\s+in\\s+)(\\d+|${NUMBERS.slice(1).join('|')})(\\s+)requirements?(?=\\s*$|[.,;:!?)]|\\s+[—–]\\s|\\s+and\\s+(?:\\d+|${NUMBERS.slice(1).join('|')})\\s+(?:user\\s+)?stor(?:y|ies)\\b|${NO_CHANGE})|(;\\s+)(\\d+|${NUMBERS.slice(1).join('|')})(\\s+)requirements?(?=\\s+with\\s+tests\\s*(?:$|[.!?](?:\\s|$)))`, 'gi');
 
 const KEY = 'user-story-[a-z0-9]+(?:-[a-z0-9]+)*';
 /** A story line that opens with its key, a mark such as "(drafted)" after it or not. */
@@ -64,7 +68,8 @@ function named(text) {
  */
 function counted(text, count) {
   if (!count || [...text.matchAll(TOTAL)].length !== 1) return text;
-  return text.replace(TOTAL, (whole, lead, number, space) => {
+  return text.replace(TOTAL, (whole, ...parts) => {
+    const [lead, number, space] = parts[0] === undefined ? parts.slice(3, 6) : parts;
     const digits = /^\d+$/.test(number);
     if ((digits ? Number(number) : NUMBERS.indexOf(number.toLowerCase())) === count) return whole;
     return `${lead}${digits ? count : NUMBERS[count] ?? count}${space}${count === 1 ? 'requirement' : 'requirements'}`;
