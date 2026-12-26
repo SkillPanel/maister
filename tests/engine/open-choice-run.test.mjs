@@ -509,7 +509,7 @@ test('a research report that proposed a way: the checkpoint and the dashboard pr
   const gate = 'foundation-approval';
   const first = asked(run, gate);
   lands(run, first.patchFor('No'));
-  const chosen = `You chose: ${QUESTION} No.`;
+  const chosen = `Chosen: ${QUESTION} No.`;
   const { headline: done, closed } = JSON.parse(call(['gate-brief', `--state=${run.state}`, `--node=${gate}`, '--checkpoint']));
   assert.equal(done, chosen);
   assert.equal(closed.find(each => each.node === 'research-foundation').summary, 'Confidence is low. The project sets no rule today.');

@@ -93,7 +93,8 @@ const PROPOSAL = /^(?:the\s+)?(?:proposed|proposal|recommended|recommendation|su
 
 /**
  * What a person chose for the choices the step `id` raised, as one sentence a
- * pair, or null while none of them is answered. `choices` is the run's
+ * pair, or null while none of them is answered. It never says "you": a driver
+ * and the dashboard show it to people who did not choose. `choices` is the run's
  * (`runChoices`). As many whole pairs as `HEADLINE_MAX` holds, the rest counted;
  * a first pair too long for it is cut at a word.
  */
@@ -101,7 +102,7 @@ export function chosenAt(choices, id) {
   const pairs = choices.filter(each => each.node === id && each.state === 'answered' && each.answer)
     .map(each => `${questionShown(oneLine(each.question))} ${oneLine(each.answer).replace(/\.$/, '')}.`);
   if (pairs.length === 0) return null;
-  const said = shown => `You chose: ${pairs.slice(0, shown).join(' ')}`;
+  const said = shown => `Chosen: ${pairs.slice(0, shown).join(' ')}`;
   const more = shown => (shown === pairs.length ? '' : ` And ${pairs.length - shown} more ${pairs.length - shown === 1 ? 'choice' : 'choices'}.`);
   for (let shown = pairs.length; shown > 0; shown -= 1) if ((said(shown) + more(shown)).length <= HEADLINE_MAX) return said(shown) + more(shown);
   return clipWords(said(1), HEADLINE_MAX - more(1).length) + more(1);

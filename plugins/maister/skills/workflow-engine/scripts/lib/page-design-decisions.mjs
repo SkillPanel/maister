@@ -263,14 +263,15 @@ function drawn(slug, version, design, folder) {
 }
 
 /**
- * Who chose, as the source's label: "You" for a person, whoever gave or relayed
- * the answer, so the page tells a person's choice from the run's own and names
- * nobody. The name stays in the run's record, which the dashboard shows.
+ * Who chose: "a person", whoever gave or relayed the answer, else the source's
+ * label, so the page tells a person's choice from the run's own. It names nobody
+ * and never says "you": others open the file too, and did not choose. The name
+ * stays in the run's record.
  */
 function whoWords(item) {
   if (item === null || !Object.hasOwn(SOURCE_LABELS, item.by)) return null;
-  const label = SOURCE_LABELS[item.by];
-  return item.by === 'operator' && (item.via === undefined || item.via === 'terminal') ? `${label}, in the terminal` : label;
+  if (item.by !== 'operator') return SOURCE_LABELS[item.by];
+  return item.via === undefined || item.via === 'terminal' ? 'a person, in the terminal' : 'a person';
 }
 
 // ---------------------------------------------------------------- the views
@@ -309,7 +310,7 @@ function ledgerHtml(areas, states, options) {
       second = `<span>${state.option ? inlineHtml(state.option.title, noLinks(options)) : escapeHtml(state.words ?? '')}</span>`;
       if (state.asRecommended !== null) labels.push(`<span class="pill ${state.asRecommended ? 'ok' : 'warn'}">${state.asRecommended ? 'as recommended' : 'not as recommended'}</span>`);
       const who = whoWords(state.last);
-      if (who) labels.push(`<span>${escapeHtml(who)}</span>`);
+      if (who) labels.push(`<span>${escapeHtml(who.charAt(0).toUpperCase() + who.slice(1))}</span>`);
       if (state.midway) labels.push('<span class="pill acc">asked for midway</span>');
       labels.push(state.sketch ? `<span>sketch ${escapeHtml(state.sketch.slug)}</span>` : '<span>no sketch</span>');
     }

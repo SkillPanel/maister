@@ -108,7 +108,7 @@ test('while nobody has answered, or a choice was gone past, a proposal stands as
 
 test('once a choice is answered the headline says what was chosen and the proposal leaves the summary', () => {
   const chosen = chosenAt([choice('How often', '3 texts, 7 days apart'), choice('For each book?', 'Yes.'), choice('And then?')], 'research');
-  assert.equal(chosen, 'You chose: How often? 3 texts, 7 days apart. For each book? Yes.');
+  assert.equal(chosen, 'Chosen: How often? 3 texts, 7 days apart. For each book? Yes.');
   const shown = summaryShown(PROPOSED, { chosen });
   assert.deepEqual(shown, { headline: chosen, summary: 'Confidence is low. The project sets no limit.' });
   for (const headline of ['The recommendation is one text.', 'Suggested: one text.', 'recommended: one text']) {
@@ -119,7 +119,7 @@ test('once a choice is answered the headline says what was chosen and the propos
 });
 
 test('a summary that is only a proposal, with a headline or without, reads as what was chosen and never as nothing', () => {
-  const chosen = 'You chose: How often? Once.';
+  const chosen = 'Chosen: How often? Once.';
   for (const entry of [{ headline: 'Proposed: twice.', summary: 'Proposed: twice.' }, { headline: null, summary: 'Proposed: twice.' }]) {
     assert.deepEqual(summaryShown(entry, { chosen }), { headline: chosen, summary: chosen });
   }
@@ -130,7 +130,7 @@ test('many choices show as many whole pairs as a headline holds, then a count, a
   const many = Array.from({ length: 6 }, (_, at) => choice(`What happens at step ${at + 1} of the reminder?`, `The way called number ${at + 1}`));
   const said = chosenAt(many, 'research');
   assert.ok(said.length <= 220, `${said.length}`);
-  assert.match(said, /^You chose: What happens at step 1 of the reminder\? The way called number 1\. .* And [2-5] more choices\.$/);
+  assert.match(said, /^Chosen: What happens at step 1 of the reminder\? The way called number 1\. .* And [2-5] more choices\.$/);
   const long = chosenAt([choice('How often?', 'word '.repeat(80))], 'research');
   assert.ok(long.length <= 220 && /word…$/.test(long), long);
   const longFirst = chosenAt([choice('How often?', 'word '.repeat(80)), choice('For whom?', 'All')], 'research');

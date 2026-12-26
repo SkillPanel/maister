@@ -98,9 +98,9 @@ test('the page shows the card and tiles, the ledger, the chosen direction, one r
 test('the ledger reads one row per area: the choice, as recommended or not, who chose, asked for midway, and the sketch or no sketch', () => {
   const page = body(draw());
   const ledger = /<div class="lrows dd-ledger">[^]*?<\/div><h2|<div class="lrows dd-ledger">[^]*?(?=<h2 class="t-sect" id="the-chosen)/.exec(page)[0];
-  assert.ok(ledger.includes('<a class="lrow" href="#dd-area-storage"><span class="id">1</span><div class="words dd-pair"><b>Storage</b><span>Same database</span></div><span class="go">›</span><div class="labels"><span class="pill ok">as recommended</span><span>You, in the terminal</span><span>sketch storage-same-db</span></div></a>'));
+  assert.ok(ledger.includes('<a class="lrow" href="#dd-area-storage"><span class="id">1</span><div class="words dd-pair"><b>Storage</b><span>Same database</span></div><span class="go">›</span><div class="labels"><span class="pill ok">as recommended</span><span>A person, in the terminal</span><span>sketch storage-same-db</span></div></a>'));
   assert.ok(ledger.includes('<b>Access model</b><span>not chosen yet</span>'));
-  assert.ok(ledger.includes('<span class="pill warn">not as recommended</span><span>You, in the terminal</span><span>sketch sharing-screen-dialog</span>'));
+  assert.ok(ledger.includes('<span class="pill warn">not as recommended</span><span>A person, in the terminal</span><span>sketch sharing-screen-dialog</span>'));
   const none = body(draw({ resources: [] }));
   assert.ok(none.includes('<span>no sketch</span>'));
 });
@@ -110,13 +110,13 @@ test('who chose reads as You for any person, a relayed answer too, and by its so
     const html = body(draw({ decisions: [operator('storage', { answer: 'Same database', chosen: ['same-db'], ...fields })] }));
     return /<a class="lrow" href="#dd-area-storage">[^]*?<\/a>/.exec(html)[0];
   };
-  assert.ok(words({}).includes('<span>You, in the terminal</span>'));
-  assert.ok(words({ via: undefined }).includes('<span>You, in the terminal</span>'));
-  assert.ok(words({ via: 'cockpit' }).includes('<span>You</span>'));
-  assert.ok(words({ via: 'cockpit', answered_by: 'Ola' }).includes('<span>You</span>'));
-  assert.ok(words({ answered_by: 'Ola' }).includes('<span>You, in the terminal</span>'));
-  assert.ok(words({ via: 'cockpit', answered_by: 'Ola', on_behalf_of: 'Lee' }).includes('<span>You</span>'));
-  assert.ok(words({ answered_by: 'operator' }).includes('<span>You, in the terminal</span>'));
+  assert.ok(words({}).includes('<span>A person, in the terminal</span>'));
+  assert.ok(words({ via: undefined }).includes('<span>A person, in the terminal</span>'));
+  assert.ok(words({ via: 'cockpit' }).includes('<span>A person</span>'));
+  assert.ok(words({ via: 'cockpit', answered_by: 'Ola' }).includes('<span>A person</span>'));
+  assert.ok(words({ answered_by: 'Ola' }).includes('<span>A person, in the terminal</span>'));
+  assert.ok(words({ via: 'cockpit', answered_by: 'Ola', on_behalf_of: 'Lee' }).includes('<span>A person</span>'));
+  assert.ok(words({ answered_by: 'operator' }).includes('<span>A person, in the terminal</span>'));
   assert.ok(words({ by: 'run' }).includes('<span>Analysis</span>'));
   assert.ok(words({ by: 'audit' }).includes('<span>Audit</span>'));
   assert.ok(words({ by: 'default' }).includes('<span>Default</span>'));
@@ -126,7 +126,7 @@ test('who chose reads as You for any person, a relayed answer too, and by its so
 test('a record shows the question and why it matters, "Chosen", "Why", "Accepted with it", "Sketch" and one closed row of the options not taken', () => {
   const page = body(draw());
   const record = /<h3 class="t-row dd-h3" id="dd-area-storage">[^]*?(?=<h3 class="t-row dd-h3" id="dd-area-access">)/.exec(page)[0];
-  inOrder(record, ['<p class="t-read"><b>Where do shared calendars live?</b></p>', '<p class="t-meta">It fixes what a later migration costs.</p>', '<div class="over">Chosen</div>', '<b>Same database</b> <code>same-db</code>', 'as recommended', 'chosen by You, in the terminal', '<div class="over">Why</div>', 'Reuses the <code>calendars</code> schema with no new service', '<div class="over">Accepted with it</div>', '<li>Couples the schemas</li>', '<div class="over">Sketch</div>', 'storage-same-db <span class="fs-nt">↗</span>', 'v002 · opens in the mockup viewer', '<b>Options not taken</b> <span class="t-meta">3 · Hosted calendar API · Own service · Document store</span>']);
+  inOrder(record, ['<p class="t-read"><b>Where do shared calendars live?</b></p>', '<p class="t-meta">It fixes what a later migration costs.</p>', '<div class="over">Chosen</div>', '<b>Same database</b> <code>same-db</code>', 'as recommended', 'chosen by a person, in the terminal', '<div class="over">Why</div>', 'Reuses the <code>calendars</code> schema with no new service', '<div class="over">Accepted with it</div>', '<li>Couples the schemas</li>', '<div class="over">Sketch</div>', 'storage-same-db <span class="fs-nt">↗</span>', 'v002 · opens in the mockup viewer', '<b>Options not taken</b> <span class="t-meta">3 · Hosted calendar API · Own service · Document store</span>']);
   assert.match(record, /<details class="dd-folds dd-gap"><summary class="fold">/);
   assert.doesNotMatch(record.match(/<details class="dd-folds[^>]*>/)[0], / open/, 'the row is closed');
   assert.ok(record.includes('<b>Hosted calendar API</b> <code>hosted-api</code></div><div class="t-body"><span class="pill ok">Pro</span> Sharing built in</div><div class="t-body"><span class="pill crit">Con</span> A vendor holds the data</div>'));
@@ -196,7 +196,7 @@ test('case: an area answered in more than one round shows each round in order, t
   const page = body(draw());
   const record = /<h3 class="t-row dd-h3" id="dd-area-sharing-screen">[^]*?<div class="over">Why/.exec(page)[0];
   inOrder(record, ['<div class="over">Answers</div>', '<b>Round 1</b> · A check asked for <span class="pill">replaced by round 2</span>', '<b>Round 2</b> · Share dialog <span class="pill ok">in effect</span>']);
-  assert.ok(record.includes('chosen by You, in the terminal, in the second round'));
+  assert.ok(record.includes('chosen by a person, in the terminal, in the second round'));
   assert.equal((page.match(/in effect/g) ?? []).length, 1);
   const single = body(draw({ decisions: [DECISIONS[0]] }));
   assert.doesNotMatch(single, /Round 1/);
@@ -208,7 +208,7 @@ test('case: an option asked for midway reads "asked for midway" in the ledger an
     decisions: [operator('storage', { answer: 'A calendar feed', as_recommended: false })],
     midway: [{ area: 'storage', slug: 'storage-calendar-feed', version: 'v002' }],
   }));
-  assert.ok(page.includes('<span class="pill warn">not as recommended</span><span>You, in the terminal</span><span class="pill acc">asked for midway</span><span>sketch storage-calendar-feed</span>'));
+  assert.ok(page.includes('<span class="pill warn">not as recommended</span><span>A person, in the terminal</span><span class="pill acc">asked for midway</span><span>sketch storage-calendar-feed</span>'));
   const record = /<h3 class="t-row dd-h3" id="dd-area-storage">[^]*?(?=<h3 class="t-row dd-h3" id="dd-area-access">)/.exec(page)[0];
   assert.ok(record.includes('<span class="pill acc">asked for midway</span>'));
   assert.ok(record.includes('storage-calendar-feed <span class="fs-nt">↗</span>') && record.includes('v002 · opens in the mockup viewer · drawn midway'));
@@ -333,24 +333,24 @@ test('the chosen direction is drawn from the mark: title, version, who marked, p
   assert.equal(page.split('id="dd-direction"').length, 2, 'one section');
   inOrder(page, ['id="dd-decisions"', 'id="dd-direction"', 'id="dd-areas"']);
   const section = page.slice(page.indexOf('id="dd-direction"'), page.indexOf('id="dd-areas"'));
-  inOrder(section, ['Calm list', 'version v002', 'chosen by You, in the terminal', 'Pins', 'calm-list', 'Keep the share badge', 'top right', 'Remarks', 'Guests are rare', 'Fold the history']);
+  inOrder(section, ['Calm list', 'version v002', 'chosen by a person, in the terminal', 'Pins', 'calm-list', 'Keep the share badge', 'top right', 'Remarks', 'Guests are rare', 'Fold the history']);
   assert.ok(!section.includes('Shown as written'));
   assertPlainPage(html);
 });
 
 test('the page says a person chose and never names them, whoever gave or relayed the answer', () => {
   const at = body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: { ...MARK, provenance: { ...MARK.provenance, answered_by: '@Ola' } } }));
-  assert.ok(at.includes('chosen by You, in the terminal'), 'a person chose, not the run');
+  assert.ok(at.includes('chosen by a person, in the terminal'), 'a person chose, not the run');
   assert.doesNotMatch(at, /\bOla\b/);
   const relayed = body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: { ...MARK, provenance: { ...MARK.provenance, answered_by: '@Ola', on_behalf_of: '@Lee', via: 'cockpit' } } }));
-  assert.ok(relayed.includes('chosen by You</span>'));
+  assert.ok(relayed.includes('chosen by a person</span>'));
   assert.doesNotMatch(relayed, /\b(?:Lee|Ola)\b/);
 });
 
 test('the chosen direction links its clickable page and is counted with the answers as recommended or not', () => {
   const page = body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: { ...MARK, as_recommended: false, clickable: { version: 'v003', page: 'mockups/versions/v003/prototype.html' } } }));
   const section = page.slice(page.indexOf('id="dd-direction"'), page.indexOf('id="dd-areas"'));
-  inOrder(section, ['not as recommended', 'chosen by You', 'Clickable page', 'mockups/versions/v003/prototype.html', 'Open the clickable page', 'Pins']);
+  inOrder(section, ['not as recommended', 'chosen by a person', 'Clickable page', 'mockups/versions/v003/prototype.html', 'Open the clickable page', 'Pins']);
   const not = text => Number(/answers as recommended · (\d+) not/.exec(text)[1]);
   assert.equal(not(page), not(body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: MARK }))) + 1, 'one more choice that was not the recommended one');
   assert.ok(!body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: MARK })).includes('Clickable page'), 'no row with no page');
