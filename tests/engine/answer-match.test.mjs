@@ -252,3 +252,29 @@ test('what the run settles itself, another question under the same id, and every
     assert.deepEqual(notTheirs(result), []);
   }
 });
+
+test('under a driver, the held answer sent again with no name and another time keeps its name and first time, and never gets the account\'s', t => {
+  for (const extra of [{}, { via: 'cockpit' }, { answered_by: 'user' }, { actor: { kind: 'person', id: 'x' } }]) {
+    const run = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD] });
+    const result = send(run, [answered('7 days', { at: LATER, ...extra })]);
+    assert.deepEqual(decisions(run).map(item => [item.answer, item.by, item.answered_by, item.at]), [['7 days', 'operator', 'dana', EARLIER]], JSON.stringify(extra));
+    assert.deepEqual(notTheirs(result), [`warning: answer-not-the-persons:analysis — the answer "7 days" to "${QUESTION}" was sent again with no name and another time, `
+      + 'and nothing shows who gave it then: the person\'s answer stays with its name and first time. Send nothing more for it'], JSON.stringify(extra));
+  }
+});
+
+test('under a driver, the decision alone and an earlier answer said again are the ones held, in silence', t => {
+  for (const extra of [{}, { answered_by: 'dana' }]) {
+    const run = asked(t, { driver: COCKPIT, held: [{ ...COCKPIT_HELD, decision: 'Hold for 7 days' }] });
+    const before = decisions(run);
+    const result = send(run, [{ decision: 'Hold for 7 days', by: 'operator', question_id: 'hold', question: QUESTION, ...extra }]);
+    assert.deepEqual([decisions(run), notTheirs(result)], [before, []], JSON.stringify(extra));
+  }
+  const both = [{ ...COCKPIT_HELD, attempt: 1 }, { ...COCKPIT_HELD, decision: '14 days', answer: '14 days', attempt: 2, at: LATER }];
+  for (const extra of [{ at: EARLIER }, { attempt: 1 }, { at: EARLIER, attempt: 1 }]) {
+    const run = asked(t, { driver: COCKPIT, held: both });
+    const before = decisions(run);
+    const result = send(run, [both[1], answered('7 days', extra)]);
+    assert.deepEqual([decisions(run), notTheirs(result)], [before, []], JSON.stringify(extra));
+  }
+});

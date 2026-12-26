@@ -326,6 +326,15 @@ function sentAnswer(node, item) {
   return `answer-not-the-persons:${node} — the answer "${clipWords(answerOf(item), QUOTED)}" to ${about}`;
 }
 
+/**
+ * The warning for `item`, the answer `held` gives sent again on `node` with no
+ * name and another time, and left out: the engine puts no name of its own on it.
+ */
+export function repeatStays(node, item, held) {
+  return `${sentAnswer(node, item)} was sent again with no name and another time, and nothing shows who gave it then: `
+    + `the person's answer stays with its name${(held.at ?? '') === '' ? '' : ' and first time'}. Send nothing more for it`;
+}
+
 /** The words an item answers with: its `answer`, else its decision. */
 const answerOf = item => oneLine(item.answer) || (decisionOf(item)?.decision ?? '');
 

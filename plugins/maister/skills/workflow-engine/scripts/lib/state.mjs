@@ -101,7 +101,7 @@ import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, do
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
 import { sameGiven } from './answer-match.mjs';
-import { answerStays, isChangeTime, longNote, noteAnswer, noteGives, notThePersons, repliesOwed, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
+import { answerStays, isChangeTime, longNote, noteAnswer, noteGives, notThePersons, repeatStays, repliesOwed, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -6595,6 +6595,12 @@ const FOLDED_ANSWERS = new WeakSet();
  * note of a change (`isChangeTime`, `noteGives`). Any other is left out with a
  * warning (`answerStays`): a driver brings a new answer in with its name and
  * time, so nothing shows that this one was given.
+ *
+ * The person's own answer sent again adds nothing, so what is held stands for
+ * it: with no name and another time, which nobody vouches for and which would
+ * put the machine's account name on it (`operatorName`), it is left out with a
+ * warning (`repeatStays`); by the words of its decision alone, or as an earlier
+ * answer known by its time or attempt, in silence.
  */
 function keepPersonsAnswers(typed, node, decisions, prior, same, warnings) {
   if (!Array.isArray(decisions)) return decisions;
@@ -6604,11 +6610,30 @@ function keepPersonsAnswers(typed, node, decisions, prior, same, warnings) {
   if (current.length === 0) return decisions;
   return decisions.filter(item => {
     if (!theirs(item) || FOLDED_ANSWERS.has(item)) return true;
+    if (held.some(each => !current.includes(each) && sameQuestion(each, item, current) && saysAgain(each, item) && givenThen(each, item))) return false;
     const person = current.findLast(each => sameQuestion(each, item, current));
-    if (person === undefined || same(person, item) || givenAnew(item, person)) return true;
+    if (person === undefined) return true;
+    if (saysAgain(person, item)) {
+      const anew = hasTime(item) && item.at !== person.at;
+      if (!isPlaceholderName(item.answered_by) || !anew) return anew || same(person, item);
+      warnings.push(repeatStays(node, item, person));
+      return false;
+    }
+    if (givenAnew(item, person)) return true;
     warnings.push(answerStays(node, item, person));
     return false;
   });
+
+  /** Whether `item` gives the answer `each` gives, in its answer or by the words of its decision. */
+  function saysAgain(each, item) {
+    const said = answerWords(item) || choiceKey(decisionOf(item)?.decision);
+    return same(each, item) || (said !== '' && [answerWords(each), choiceKey(decisionOf(each)?.decision)].includes(said));
+  }
+
+  /** Whether `item` says it was given when `each`, an earlier answer, was: by its time, else by its attempt. */
+  function givenThen(each, item) {
+    return hasTime(item) ? item.at === each.at : attemptNumber(item) !== null && attemptNumber(item) === (attemptNumber(each) ?? 1);
+  }
 
   /** Whether `item`, another answer than `person`, may be one a person gave after it. */
   function givenAnew(item, person) {

@@ -105,6 +105,9 @@ in flight.
   Now yours stays with its name and time, the other words are not recorded, and the warning quotes both. A new
   answer still replaces the old one when it comes with a name and a time of its own, for somebody else, or from the note of
   a change you asked for.
+- **Under a driver, your answer said again never gets the machine's account name.** Sent again with no name and
+  another time, it could be recorded as given by whoever's account the run uses. Your name and the first time now
+  stay, with a warning.
 - **A question you answered inside a step is less likely to come back at the checkpoint.** A report
   could mark a choice in one wording and the step ask it in another, so you answered it twice. The
   run now prints the words and the name of each open choice a report marks before the step asks. The
