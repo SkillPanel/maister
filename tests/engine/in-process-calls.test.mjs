@@ -220,6 +220,7 @@ const CASES = {
   },
   'runner-step': { from: reviewing, accepted: at => ({ args: [`--state=${at.state}`, '--node=review'] }), refused: at => ({ args: [`--state=${at.state}`, '--node=nowhere'] }) },
   'in-flight': { from: reviewing, accepted: at => ({ args: [`--state=${at.state}`, '--node=review', '--record=code-risk:verification/risk.json'] }), refused: at => ({ args: [`--state=${at.state}`, '--node=nowhere', '--record=code-risk:verification/risk.json'] }) },
+  'state-digest': { accepted: at => ({ args: [`--state=${at.state}`] }), refused: at => ({ args: [`--state=${at.state}.none`] }) },
   'scratch-dir': { accepted: at => ({ args: ['--for=notes', `--state=${at.state}`] }), refused: () => ({ args: ['--for=Not A Label'] }) },
   reference: { accepted: () => ({ args: ['--at=skills/workflow-engine/references/gates.md § Choosing a stop option'] }), refused: () => ({ args: ['--at=skills/workflow-engine/references/nothing.md'] }) },
 };

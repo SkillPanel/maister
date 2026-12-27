@@ -186,6 +186,7 @@ import { driftClause, atClose, closingCandidates, evaluate, gateBrief, guardSkip
 import { gateKindOf, headerOf, labelOf, titleOf } from './display.mjs';
 import { prepared } from './gate-preparation.mjs';
 import { attemptOf, companionsOfRun, documentsOfRun, explainerState, frozenAlwaysAsk, htmlOutput, policyWorkflowOf, projectRootOf, reprojectWaiting, sourcesOf, startBanner, workflowConfigOf, writeState } from './state.mjs';
+import { SHORT_WAIT_MS, withStateLock } from './state-lock.mjs';
 import { autoContinued, configContinueLine, continuedByDefault, defaultContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
 import { closedSteps, correctLine, documentsToCorrect, owedCorrections, runChoices, stillOpenWords } from './open-choices.mjs';
@@ -393,7 +394,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
   // step, or one whose start was refused, is told the start is its own write.
   if (!gate && readyToStart(node, resolved, nodes, context)) {
     if (RECORDED_SCHEMES.includes(schemeOf(resolved))) {
-      const started = writeState({ state, patch: { nodes: { [node]: { status: 'running' } }, ...planPatch(resolved, context) } });
+      const started = recordStart(state, node, entry, { nodes: { [node]: { status: 'running' } }, ...planPatch(resolved, context) });
       if (started.ok) lines.splice(2, 0, STARTED);
       else {
         warnings.push(`node-brief-start-unrecorded: ${started.errors.map(error => error.code).join(', ')}`);
@@ -424,7 +425,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
     // A gate the project config continues is recorded here and asks nothing;
     // one it would continue but its brief advises against is asked, the reason first.
     // An outcome handed in was attempted already: it is printed, never attempted twice.
-    const auto = continueOutcome ?? continueDecision({ state, node, doc, resolved, nodes, context, title, display: current.display });
+    const auto = continueOutcome ?? (autoContinued(workflowConfigOf(doc)).includes(node) ? continueNow({ state, node }) : {});
     if (typeof auto.refused === 'string') warnings.push(`node-brief-config-continue-refused: ${auto.refused}; the gate is asked as usual`);
     if (auto.lines) lines.push(...auto.lines, ...(auto.next ?? []));
     else {
@@ -517,6 +518,27 @@ function startYours(node, state) {
 const WRITE_REFUSED_FILE = fileURLToPath(new URL('../../references/writing-state.md', import.meta.url));
 
 /**
+ * The start of `node` recorded, unless its line is no longer the `entry` the
+ * brief read: another command has moved the step since, and its record stands.
+ * The brief prints either way, so it waits only a moment for another command.
+ */
+function recordStart(state, node, entry, patch) {
+  return withStateLock(state, () => {
+    let now;
+    try {
+      now = parse(fs.readFileSync(state, 'utf8'));
+    } catch {
+      // The writer refuses it, and says why.
+    }
+    const nodes = isPlainObject(now) && isPlainObject(now.workflow?.nodes) ? now.workflow.nodes : null;
+    if (nodes !== null && entryOf(nodes, node).status !== entry.status) {
+      return { ok: false, errors: [{ code: 'state-changed', message: `another command recorded ${node} as ${entryOf(nodes, node).status} while this brief was made. Nothing was written. Run node-brief again` }] };
+    }
+    return writeState({ state, patch });
+  }, { wait: SHORT_WAIT_MS });
+}
+
+/**
  * The lines a ready step whose start write the writer refused prints instead
  * of `start: yours`: the refusal, code and message, then its `rules:` line.
  */
@@ -589,6 +611,17 @@ function dueInOrder(node, resolved, nodes, context) {
  * `{lines}`, so the brief prints it rather than attempting it again.
  */
 export function configContinue({ state, node }) {
+  const { next: _next, ...outcome } = continueNow({ state, node });
+  return outcome;
+}
+
+/** `configContinue` with the node due next, judged and recorded under the run's lock, so on the state as it stands. */
+function continueNow({ state, node }) {
+  const outcome = withStateLock(state, () => continued({ state, node }), { wait: SHORT_WAIT_MS });
+  return outcome.ok === false ? { refused: outcome.errors.map(error => error.code).join(', ') } : outcome;
+}
+
+function continued({ state, node }) {
   let doc;
   try {
     doc = parse(fs.readFileSync(state, 'utf8'));
@@ -604,8 +637,7 @@ export function configContinue({ state, node }) {
   const resolved = byId.get(node) ?? null;
   if (resolved?.type !== 'gate') return {};
   const context = contextOf({ doc, state, runDir, recorded, byId, current });
-  const { next: _next, ...outcome } = continueDecision({ state, node, doc, resolved, nodes, context, title: titleOf(current.display.titles, node), display: current.display });
-  return outcome;
+  return continueDecision({ state, node, doc, resolved, nodes, context, title: titleOf(current.display.titles, node), display: current.display });
 }
 
 /**

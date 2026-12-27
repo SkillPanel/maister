@@ -435,11 +435,13 @@ export function checkpointKept(gate, item, held, { driven }) {
 
 /**
  * The warning for `item`, sent at the checkpoint `gate` as a person's with no
- * name, or as passed on for somebody (`passedOn`) with no name of who did, and
- * left out: `held` is the answer that stands there.
+ * name, under a name with no time of its own, or as passed on for somebody
+ * (`passedOn`) with no name of who did, and left out: `held` is the answer that
+ * stands there.
  */
-export function checkpointUnnamed(gate, item, held, { passedOn }) {
-  const sent = passedOn ? `was passed on for ${personShown(item.on_behalf_of) || 'somebody'} without the name of who passed it on` : 'was sent as a person\'s with no name';
+export function checkpointStays(gate, item, held, { passedOn }) {
+  const sent = passedOn ? `was passed on for ${personShown(item.on_behalf_of) || 'somebody'} without the name of who passed it on`
+    : isPlaceholderName(item.answered_by) ? 'was sent as a person\'s with no name' : `was sent under the name "${personShown(item.answered_by)}" with no time of its own`;
   const mend = passedOn ? 'If somebody did pass it on, send it again with their name in answered_by'
     : 'If the person really changed their mind, record the answer they sent, with its name and time';
   return `answer-not-the-persons:${gate} — the answer "${clipWords(answerOf(item), QUOTED)}" at this checkpoint ${sent} and is not recorded: `

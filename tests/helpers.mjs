@@ -348,6 +348,25 @@ export function heldOpen(script, args, chunks = [], env = {}, deadline = 5000) {
   });
 }
 
+/**
+ * Start one engine verb as a process of its own and go on: the promise of its
+ * `{code, stdout, stderr}`. For a test that has several run at the same moment,
+ * or that needs the verb in another process than its own.
+ */
+export function started(args, stdin, env = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [ENGINE, ...args], { env: isolated(env), cwd: checkoutOf(args), stdio: ['pipe', 'pipe', 'pipe'], timeout: CHILD_TIMEOUT_MS, killSignal: 'SIGKILL' });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', chunk => { stdout += chunk; });
+    child.stderr.on('data', chunk => { stderr += chunk; });
+    child.on('error', reject);
+    child.on('close', code => resolve({ code, stdout, stderr }));
+    child.stdin.on('error', () => {});
+    child.stdin.end(stdin === undefined ? '' : JSON.stringify(stdin));
+  });
+}
+
 /** The environment every child sees: isolated from the operator's own, with `env` laid over it. */
 function isolated(env) {
   // An inherited GIT_* variable (a hook's GIT_DIR or GIT_INDEX_FILE, an

@@ -26,6 +26,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { dueNext, reread, skipWalk } from './gate-brief.mjs';
 import { frozenIds } from './question-triage.mjs';
 import { answeredNext, stopAnswered, warningsOf, writeState } from './state.mjs';
+import { withStateLock } from './state-lock.mjs';
 import { openRevision } from './revise.mjs';
 import { configContinue, nodeBrief } from './node-brief.mjs';
 
@@ -72,13 +73,15 @@ export function closingWalk({ state, rules, today = null, writer = null, bound =
     return result;
   });
   try {
-    let doc = read();
+    const doc = read();
     const held = heldWalk(doc, runDir, today);
     if (held !== undefined) return { ...out, next: held };
     const limit = bound ?? frozenIds(isPlainObject(doc.workflow) ? doc.workflow.nodes : {}).length + 1;
     let left = limit;
     for (;;) {
-      const { skipped, stop } = skipWalk({ doc, runDir, writer: write, reread: read, bound: left });
+      // Judged on the state as it stands under the lock, so a step another command moved meanwhile is not skipped.
+      const walked = withStateLock(state, () => skipWalk({ doc: read(), runDir, writer: write, reread: read, bound: left }));
+      const { skipped, stop } = walked.ok === false ? { skipped: [], stop: { kind: 'refused', id: null, code: walked.errors[0].code } } : walked;
       out.lines.push(...skipped.map(skippedLine));
       left -= skipped.length;
       if (stop.kind === 'due') {
@@ -91,7 +94,6 @@ export function closingWalk({ state, rules, today = null, writer = null, bound =
         // The gate is recorded continued: its lines in walk order, one turn spent, and on.
         out.lines.push(...outcome.lines);
         left -= 1;
-        doc = read();
         continue;
       }
       if (stop.kind === 'refused') out.warnings.push(stop.id === null ? stopped(stop.code ?? stop.error?.message) : skipRefused(stop));

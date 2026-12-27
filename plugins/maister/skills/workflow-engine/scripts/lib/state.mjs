@@ -101,7 +101,7 @@ import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, do
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
 import { sameGiven } from './answer-match.mjs';
-import { answerKept, checkpointKept, checkpointUnnamed, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, repliesOwed, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
+import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, repliesOwed, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -127,6 +127,8 @@ import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { shellPath } from '../../../../lib/shell-path.mjs';
 import { QUESTION_SETS, canAsk, driverFeatures, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
 import { atClose, dueNext, heldApprovalBefore, renderedLabels, reread, unmetNeeds, unreadGuard } from './gate-brief.mjs';
+import { assertBasedOn } from './state-digest.mjs';
+import { assertHeld, lockTrouble, withStateLock } from './state-lock.mjs';
 // The display files, a projection of this write on the dashboard's terms. Like
 // `dashboard.mjs` it knows nothing of this module, which keeps the edge acyclic.
 import { DISPLAY_DIR, NEXT as NEXT_PANEL, SESSION_ID, briefPrinted, hostSession, publishRun } from './display-files.mjs';
@@ -617,8 +619,76 @@ export function warningsOf(result) {
  * (`assertRequirementResults`) and records it whole as `requirement_results`
  * on the summary of the step that runs the verification
  * (`requirementResultsOf`).
+ *
+ * `basedOn`, given only by `write-state --based-on`, is the digest of the state
+ * the caller read (`state-digest.mjs`): the write is refused `state-changed`
+ * when the file has another by now.
+ *
+ * The whole write, from the read to the projections, runs under the run's lock
+ * (`state-lock.mjs`), so another command's entries are never written over and
+ * an older write never draws over a newer one; one that cannot get it is
+ * refused `state-locked`. What asks git is done outside: the freeze's base
+ * commit and the person's name before, the tree the browser checks ran on
+ * after the state has landed, the lock taken again for the projections, which
+ * then draw the state as it stands. The write has landed by then, so they are
+ * drawn with or without it.
  */
-export function writeState({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, requirementResults = null, shipped = SHIPPED_HOST }) {
+export function writeState(args) {
+  const { state } = args;
+  const base = aheadOfLock(state, args.patch);
+  let landed = null;
+  const result = withStateLock(state, () => {
+    const write = writeHeld({ ...args, base });
+    if (write.finish === undefined) return write;
+    if (write.steps.length === 0) return write.finish();
+    landed = write;
+    return null;
+  });
+  if (landed === null) return result;
+  landed.record();
+  let done;
+  withStateLock(state, () => {
+    done = landed.finish(textNow(state));
+  });
+  return done ?? landed.finish();
+}
+
+/** The state file's text as it stands, or undefined when it cannot be read. */
+function textNow(state) {
+  try {
+    return fs.readFileSync(state, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * What a write asks git, asked before it takes the lock: the name of the person
+ * at this terminal, kept for the process, when the patch records an answer with
+ * no name, and the freeze's base commit, returned as `baseAtFreeze` gives it.
+ * Undefined on any other write.
+ */
+function aheadOfLock(state, patch) {
+  if (!isPlainObject(patch)) return undefined;
+  const runDir = path.dirname(path.resolve(state));
+  const summaries = isPlainObject(patch.node_summaries) ? Object.values(patch.node_summaries) : [];
+  // A decision under a name, or said to be nobody's answer, is never given this one.
+  const unnamed = item => {
+    const by = isPlainObject(item) ? decisionOf(item)?.by : undefined;
+    return (by === undefined || by === null || by === 'operator') && isPlaceholderName(item?.answered_by);
+  };
+  if (summaries.some(each => isPlainObject(each) && (each.answer !== undefined || (Array.isArray(each.decisions) && each.decisions.some(unnamed))))) operatorName(runDir);
+  return patch.workflow && !/^workflow:/m.test(textNow(state) ?? '') ? baseAtFreeze(projectRootOf(runDir)) : undefined;
+}
+
+/**
+ * `writeState` under the lock, up to the state file's rename: the refused
+ * result, or `{steps, record, finish}`, the write landed. `steps` are the steps
+ * whose browser checks' tree is still to be recorded, by `record`; `finish`
+ * draws the projections, from another text of the state when it is given one,
+ * and returns the result.
+ */
+function writeHeld({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, requirementResults = null, shipped = SHIPPED_HOST, basedOn = null, base = undefined }) {
   const warnings = [];
   // What `apply` reports back about the record it built. `changed`: the dotted
   // paths it wrote. `ignored`: the clock fields the patch carried and the
@@ -631,7 +701,9 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
   const undeclared = [];
   const writeWarnings = [];
   const notes = [];
+  const refused = err => ({ ok: false, changed: [], errors: [{ code: err.code, message: err.message }], warnings });
   try {
+    if (basedOn !== null) assertBasedOn(state, basedOn);
     const misplaced = checkPatch(patch);
     const doc = readDoc(state);
     requoteSummaries(doc, changed, notes);
@@ -661,7 +733,7 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     // `reworked`: the steps whose question set this write records a change to;
     // `answered`: the open choices answered before it (`answeredChoices`).
     const answeredBefore = answeredChoices(doc.text());
-    const out = { answered: answeredBefore, changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [], leftOut: [], reworked: [] };
+    const out = { answered: answeredBefore, changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [], leftOut: [], reworked: [], base };
     for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped, requirementResults)) allowed.add(key);
     const text = doc.text();
     selfCheck(text, state, allowed);
@@ -675,51 +747,66 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
       changed.push(GATE_INDEX);
     }
     commit(state, text);
+    const trouble = lockTrouble(state);
+    if (trouble !== null) {
+      writeWarnings.push(`state-unlocked — no lock file could be made in the run's display folder (${trouble}), so nothing kept a second command from writing at the same moment; this write landed`);
+    }
     // Only once the write has landed: a refused write never retires a note.
     if (out.noteUse !== null) retireNote(path.dirname(path.resolve(state)), out.noteUse, out.evidence, warnings);
-    // As soon as the write has landed, so an edit made from here on is one the
-    // browser checks did not see.
-    browserChecksOf(state, text, before, warnings);
-    // The run's document pages, drawn from the state this write committed and
-    // so after the commit: a refused write draws nothing. A page that cannot
-    // be drawn is a warning, on the projection's terms, and the missing-page
-    // check below names it.
-    if (!endedBefore) drawPagesOf(state, text, warnings);
-    // After the commit, and the asymmetry against `syncIndex` above is
-    // deliberate: the index mirrors request files that are already on disk, so
-    // publishing it early can never be wrong, while the dashboard is a projection
-    // OF THIS WRITE — projected before the rename it would describe a state the
-    // run might never have. A projection failure is a warning and never a refusal:
-    // the state write already landed and un-publishing it is not on offer.
-    project(state, text, now, changed, warnings);
-    const freeze = Boolean(patch.workflow) && !hadWorkflow;
-    if (freeze) createFolders(state, text, warnings);
-    if (freeze) installViewer(state, text, changed, warnings);
-    const banner = freeze ? bannerOf(state, text) : null;
-    // After the viewer, so the status file's dashboard link sees the page the
-    // freeze just installed; on the projection's terms, a warning at worst.
-    warnings.push(...display(state, text, now, banner));
-    const result = { ok: true, changed, errors: [], warnings, ignored, undeclared, writeWarnings, notes: [...new Set(notes)] };
-    if (freeze) result.banner = [hasParentLink(text) ? BANNER_CHILD : `${BANNER_RELAY}.`, ...banner.lines].map(line => `${line}\n`).join('');
-    if (out.asking !== null) result.asking = out.asking;
-    const companionMissing = companionCheck(text, path.dirname(path.resolve(state)), before);
-    if (companionMissing.length) result.companionMissing = companionMissing;
-    const opening = documentCheck(text, path.dirname(path.resolve(state)), before);
-    if (opening.length) result.documentOpening = { lines: [...opening, `${MEND_LINE}`] };
-    if (out.reworked.length) result.reworked = out.reworked;
-    const picked = pickedLines(text, path.dirname(path.resolve(state)), answeredBefore);
-    if (picked.length) result.picked = picked;
-    if (out.explain.length) {
-      const patchFile = shellPath(path.join(path.dirname(path.resolve(state)), '.state-patch.json'));
-      result.explain = out.explain.map(({ gate, choices }) => ({ gate, lines: explainLines(choices, { target: gateTarget(state, gate), patchFile }) }));
+    // Recorded as soon as the write has landed, so an edit made from here on is
+    // one the browser checks did not see.
+    const checked = browserStepsOf(state, text, before, warnings);
+    const finish = (shown = text) => {
+      try {
+        return finishWrite(shown);
+      } catch (err) {
+        if (err instanceof Refusal) return refused(err);
+        throw err;
+      }
+    };
+    return { steps: checked, record: () => browserChecksOf(state, text, checked, warnings), finish };
+
+    // What follows the commit; `shown` is the state the projections draw.
+    function finishWrite(shown) {
+      // The run's document pages, drawn from the state this write committed and
+      // so after the commit: a refused write draws nothing. A page that cannot
+      // be drawn is a warning, on the projection's terms, and the missing-page
+      // check below names it.
+      if (!endedBefore) drawPagesOf(state, shown, warnings);
+      // After the commit, and the asymmetry against `syncIndex` above is
+      // deliberate: the index mirrors request files that are already on disk, so
+      // publishing it early can never be wrong, while the dashboard is a projection
+      // OF THIS WRITE — projected before the rename it would describe a state the
+      // run might never have. A projection failure is a warning and never a refusal:
+      // the state write already landed and un-publishing it is not on offer.
+      project(state, shown, now, changed, warnings);
+      const freeze = Boolean(patch.workflow) && !hadWorkflow;
+      if (freeze) createFolders(state, text, warnings);
+      if (freeze) installViewer(state, text, changed, warnings);
+      const banner = freeze ? bannerOf(state, text) : null;
+      // After the viewer, so the status file's dashboard link sees the page the
+      // freeze just installed; on the projection's terms, a warning at worst.
+      warnings.push(...display(state, shown, now, banner));
+      const result = { ok: true, changed, errors: [], warnings, ignored, undeclared, writeWarnings, notes: [...new Set(notes)] };
+      if (freeze) result.banner = [hasParentLink(text) ? BANNER_CHILD : `${BANNER_RELAY}.`, ...banner.lines].map(line => `${line}\n`).join('');
+      if (out.asking !== null) result.asking = out.asking;
+      const companionMissing = companionCheck(text, path.dirname(path.resolve(state)), before);
+      if (companionMissing.length) result.companionMissing = companionMissing;
+      const opening = documentCheck(text, path.dirname(path.resolve(state)), before);
+      if (opening.length) result.documentOpening = { lines: [...opening, `${MEND_LINE}`] };
+      if (out.reworked.length) result.reworked = out.reworked;
+      const picked = pickedLines(text, path.dirname(path.resolve(state)), answeredBefore);
+      if (picked.length) result.picked = picked;
+      if (out.explain.length) {
+        const patchFile = shellPath(path.join(path.dirname(path.resolve(state)), '.state-patch.json'));
+        result.explain = out.explain.map(({ gate, choices }) => ({ gate, lines: explainLines(choices, { target: gateTarget(state, gate), patchFile }) }));
+      }
+      const next = nextCheck(text, state, before, picked.length > 0);
+      if (next !== null) result.next = next;
+      return result;
     }
-    const next = nextCheck(text, state, before, picked.length > 0);
-    if (next !== null) result.next = next;
-    return result;
   } catch (err) {
-    if (err instanceof Refusal) {
-      return { ok: false, changed: [], errors: [{ code: err.code, message: err.message }], warnings };
-    }
+    if (err instanceof Refusal) return refused(err);
     throw err;
   }
 }
@@ -1209,11 +1296,10 @@ function waitingSince(runDir, node) {
 }
 
 /**
- * The tree the browser checks ran on, recorded for each step this write
- * completed that declares the browser report (`browser-checks.mjs`). A tree
- * that could not be taken is a warning, on the projection's terms.
+ * The steps this write completed that declare the browser report: the ones
+ * whose tree `browserChecksOf` records.
  */
-function browserChecksOf(state, text, before, warnings) {
+function browserStepsOf(state, text, before, warnings) {
   try {
     const runDir = path.dirname(path.resolve(state));
     const doc = parseState(text);
@@ -1221,14 +1307,32 @@ function browserChecksOf(state, text, before, warnings) {
     const ids = Object.keys(nodes).filter(id => isPlainObject(nodes[id]) && nodes[id].status === 'completed' && before[id] !== 'completed');
     // The report first: most writes complete a step long before there is one,
     // and need no definition read.
-    if (!ids.length || !fs.existsSync(path.join(runDir, browserReport()))) return;
+    if (!ids.length || !fs.existsSync(path.join(runDir, browserReport()))) return [];
     const declared = definitionOf(doc, runDir)?.nodes;
-    for (const node of ids) {
+    return ids.filter(node => {
       const artifacts = isPlainObject(declared) && isPlainObject(declared[node]) ? declared[node].outputs?.artifacts : null;
-      if (!isPlainObject(artifacts) || !Object.values(artifacts).includes(browserReport())) continue;
-      const recorded = isPlainObject(doc.task?.base_commit) ? doc.task.base_commit.sha : null;
+      return isPlainObject(artifacts) && Object.values(artifacts).includes(browserReport());
+    });
+  } catch (err) {
+    warnings.push({ file: BROWSER_TREE, code: BROWSER_UNRECORDED, message: err && err.message ? String(err.message) : String(err) });
+    return [];
+  }
+}
+
+/**
+ * The tree the browser checks ran on, recorded for each of `steps`
+ * (`browser-checks.mjs`). It hashes the whole checkout, which can take minutes,
+ * so it never runs under the run's lock. A tree that could not be taken is a
+ * warning, on the projection's terms.
+ */
+function browserChecksOf(state, text, steps, warnings) {
+  try {
+    const runDir = path.dirname(path.resolve(state));
+    const doc = parseState(text);
+    const recorded = isPlainObject(doc.task?.base_commit) ? doc.task.base_commit.sha : null;
+    for (const node of steps) {
       const error = recordBrowserChecks({
-        runDir, projectRoot: projectRootOf(runDir), node, started: nodes[node].started, base: typeof recorded === 'string' ? recorded : null,
+        runDir, projectRoot: projectRootOf(runDir), node, started: doc.workflow.nodes[node].started, base: typeof recorded === 'string' ? recorded : null,
       });
       if (error !== null) warnings.push({ file: BROWSER_TREE, code: BROWSER_UNRECORDED, message: error });
     }
@@ -2089,7 +2193,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
     applyScalars(doc, 'task', task, changed);
     intended.add('task');
   }
-  if (freezing && runDir !== null && seedBaseCommit(doc, runDir, changed, writeWarnings)) intended.add('task');
+  if (freezing && runDir !== null && seedBaseCommit(doc, runDir, changed, writeWarnings, out.base)) intended.add('task');
   if (moveBase !== null) {
     applyMoveBase(doc, moveBase, now, changed);
     intended.add('task');
@@ -2179,6 +2283,8 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (patch.nodes) warnAnswerMissing(typedNow(), patch.nodes, out.before, writeWarnings);
   if (runDir !== null && stampAnsweredIn(doc, typedNow(), out.before, graphOf, runDir, changed)) typed = null;
   judgeGates(doc, typedNow, judged, changed, writeWarnings, runDir);
+  // Before the approvals: the reserved checkpoint asks nothing more once its choices are approved.
+  if (runDir !== null && regress === null) recordRequestPicks(doc, closing, graphOf, runDir, changed, out, unrecorded);
   approveHeld(doc, fresh, graphOf, changed, runDir);
   leaveChoicesOpen(doc, fresh, graphOf, changed, runDir);
   dropAnsweredReasons(doc, out.answered, patch, graphOf, changed);
@@ -4342,8 +4448,9 @@ function seedPolicyHash(doc, workflow, loaded, changed, writeWarnings) {
  * The one later change is `move-base`'s (`applyMoveBase`), which adds the key
  * `previous`; a run that never moves keeps exactly the two keys written here.
  */
-function seedBaseCommit(doc, runDir, changed, writeWarnings) {
-  const base = baseAtFreeze(projectRootOf(runDir));
+function seedBaseCommit(doc, runDir, changed, writeWarnings, read) {
+  // Read before the write took the run's lock (`aheadOfLock`).
+  const base = read === undefined ? baseAtFreeze(projectRootOf(runDir)) : read;
   if (base === null) return false;
   if (base.warning) writeWarnings.push(base.warning);
   if (!base.sha) return false;
@@ -5284,10 +5391,14 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         entry.decisions = entry.decisions.filter(item => !isChoiceItem(item));
         const prior = heldOf(key)?.decisions;
         const driven = DRIVEN_VIA.has(via);
-        const answers = foldAnswers(entry.decisions, key, display, gateHeldRevises(typedNow(), key).map(each => each.id), shown.get(key));
+        let answers = foldAnswers(entry.decisions, key, display, gateHeldRevises(typedNow(), key).map(each => each.id), shown.get(key));
         let standing = standingAnswer(typedNow(), key, prior, classing);
-        if (driven && !namesPerson(standing) && (classing?.regress ?? null) === null) standing = requestedInstead(key, answers, prior, { runDir, display }) ?? standing;
-        const theirs = driven ? withoutUnnamed(key, answers, prior, standing, { runDir, display, warnings: writeWarnings }) : answers;
+        if (driven && !namesPerson(standing) && (classing?.regress ?? null) === null) {
+          const completed = completedFromRequest(key, answers, prior, { runDir, warnings: writeWarnings });
+          answers = completed.decisions;
+          standing = completed.own ?? requestedInstead(key, answers, prior, { runDir, display }) ?? standing;
+        }
+        const theirs = driven ? withoutUnproven(key, answers, prior, standing, { runDir, display, warnings: writeWarnings }) : answers;
         entry.decisions = stampAnswers(theirs, runDir, via,
           // Asked again, the same option is a new answer: only one sent again to a finished checkpoint repeats the held one.
           classing?.out?.before?.[key] === 'completed' ? prior : null);
@@ -6428,6 +6539,45 @@ function heldAnswerParts(block) {
   return { choices: { option: CHOICES_OPTION, picks, ...stamp }, answer };
 }
 
+/** The checkpoint's own answer in `block`: less any picks beside its option, null when it answers only open choices. */
+function ownAnswerOf(block) {
+  const parts = heldAnswerParts(block);
+  return parts === null ? block : parts.answer ?? null;
+}
+
+/**
+ * The answers to open choices the request of a checkpoint in `closing` holds
+ * beside its option, recorded as the ones a session folds onto the summary are
+ * (`recordHeldPicks`), when the answer the checkpoint is completed with is the
+ * request's own (`sameDrivenAnswer`): closing it without them would record
+ * each as left open. A choice already answered there keeps its answer. Picks
+ * that cannot be recorded are one warning, and the write lands.
+ */
+function recordRequestPicks(doc, closing, graphOf, runDir, changed, { notes, writeWarnings }, unrecorded) {
+  for (const id of closing.filter(each => !unrecorded.has(each))) {
+    const typed = typedOf(doc);
+    const summary = typed.node_summaries?.[id];
+    const given = requestAnswer(runDir, id);
+    if (!isPlainObject(summary) || !isPlainObject(given?.picks) || ownAnswerOf(given) === null) continue;
+    const answer = currentAnswer(summary.decisions);
+    if (answer === null || answer.by !== 'operator' || !sameDrivenAnswer(given, answer) || (id !== HELD_APPROVAL && asksStill(typed, id))) continue;
+    const answered = new Set(picksAt(typed, id).map(item => item.choice));
+    const picks = Object.fromEntries(Object.entries(given.picks).filter(([name]) => !answered.has(name)));
+    if (Object.keys(picks).length === 0) continue;
+    const judged = judgedHeldPicks({ ...typed, node_summaries: { ...typed.node_summaries, [id]: { ...summary, answer: { ...given, picks } } } }, id, graphOf, runDir);
+    if (judged === null) continue;
+    if (judged.refusal) {
+      writeWarnings.push(`request-picks-unrecorded:${id} — the request holds answers to open choices that cannot be recorded: ${judged.refusal.reason.replace(/\.\s*$/, '')}. `
+        + "The checkpoint's own answer is recorded, and the rest of this write landed");
+      continue;
+    }
+    notes.push(...judged.notes);
+    writeWarnings.push(...judged.writeWarnings.filter(line => !writeWarnings.includes(line)));
+    doc.set(['node_summaries', id], block(id, { ...summary, decisions: judged.decisions }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+  }
+}
+
 /** `typed` with the checkpoint `id` asked again, as it stood when the answer it holds was given. */
 function asAsked(typed, id) {
   if (id === HELD_APPROVAL || !CLOSED_STATUSES.includes(typed.workflow?.nodes?.[id]?.status)) return typed;
@@ -6827,22 +6977,28 @@ function standingAnswer(typed, key, decisions, classing) {
 
 /**
  * The `decisions` sent for the checkpoint `key`, in a run a driver answers,
- * without the answers sent as a person's that name nobody, while the
- * `standing` answer (`standingAnswer`) names who gave it or for whom it was
- * passed on: nothing shows a person gave another, and the machine's account
- * name would go on it (`operatorName`). One with another option, or passed on
- * for somebody else, is left out with a warning (`checkpointUnnamed`); the
- * same option is the standing answer said again, left out in silence.
+ * without the answers sent as a person's that nothing shows a person gave,
+ * while the `standing` answer (`standingAnswer`) names who gave it or for whom
+ * it was passed on.
+ *
+ * One that names nobody would take the machine's account name
+ * (`operatorName`): with another option, or passed on for somebody else, it is
+ * left out with a warning (`checkpointStays`); the same option is the standing
+ * answer said again, left out in silence. One with another option under a name
+ * is left out with the warning too when it has no time of its own, none or the
+ * standing answer's, since a driver brings a new answer in with its time. One
+ * passed on for somebody else by somebody named is new.
  *
  * One with no option is read by its words: an option's label or id is that
  * option, and any others credited to a person are left out with the warning
  * too. Words credited to nobody are a note, and stay.
  *
- * One the driver's request answered since is that answer, and takes its name
- * and time from there. An item with an attempt is history, and passes, as do
+ * One the driver's request answered since, or at the standing answer's own time
+ * when that was recorded with another option, is that answer, and takes what
+ * the request holds (`asRequested`). An item with an attempt is history, and passes, as do
  * the records the writer makes beside an answer.
  */
-function withoutUnnamed(key, decisions, held, standing, { runDir, display, warnings }) {
+function withoutUnproven(key, decisions, held, standing, { runDir, display, warnings }) {
   if (!namesPerson(standing)) return decisions;
   const labels = [...Object.entries(display?.option_labels?.[key] ?? {}), ...requestLabels(runDir, key)];
   const optionSaid = item => {
@@ -6853,17 +7009,19 @@ function withoutUnnamed(key, decisions, held, standing, { runDir, display, warni
   const besides = [isRemarkItem, isApproval, isChoiceItem, item => isSettlement(item, key), item => Object.hasOwn(item, 'attempt')];
   const last = decisions.findLastIndex(each => sameValue(each, standing));
   return decisions.flatMap((item, index) => {
-    if (typeof item !== 'string' && (!isPlainObject(item) || besides.some(is => is(item)) || !isPlaceholderName(item.answered_by))) return [item];
+    if (typeof item !== 'string' && (!isPlainObject(item) || besides.some(is => is(item)) || (!isPlaceholderName(item.answered_by) && typeof item.option !== 'string'))) return [item];
+    const named = !isPlaceholderName(item?.answered_by);
     const option = optionSaid(item);
     if ((item.by ?? 'operator') !== 'operator' || (item.by === undefined && option === undefined)) return [item];
     // One the checkpoint held before the standing answer keeps its place before it.
     if (index < last && (held ?? []).some(each => sameValue(each, item))) return [item];
     const passedOn = (item[ON_BEHALF_OF] ?? null) !== null && item[ON_BEHALF_OF] !== standing[ON_BEHALF_OF];
     const same = option === standing.option && (item.mark === undefined || sameValue(item.mark, standing.mark));
+    if (named && (same || passedOn || (hasTime(item) && item.at !== standing.at))) return [item];
     if (same && !passedOn) return [];
     const given = typeof item.option === 'string' ? drivenAnswerOf(runDir, key, option, held) : null;
-    if (given?.answered_by !== undefined && given.at > (standing.at ?? '') && (!hasTime(item) || item.at === given.at)) return [withDrivenStamp(item, given)];
-    warnings.push(checkpointUnnamed(key, typeof item === 'string' ? { decision: item } : item, standing, { passedOn }));
+    if (given?.answered_by !== undefined && (given.at > (standing.at ?? '') || (!same && given.at === standing.at)) && (!hasTime(item) || item.at === given.at)) return [asRequested(item, given, requestAnswer(runDir, key))];
+    warnings.push(checkpointStays(key, typeof item === 'string' ? { decision: item } : item, standing, { passedOn }));
     return [];
   });
 }
@@ -6874,23 +7032,61 @@ function namesPerson(answer) {
 }
 
 /**
+ * `item`, sent for the option a driver's answer names, as that answer: who gave
+ * it, when and by which route from `given` (`drivenAnswerOf`), and the note and
+ * the mark from the request's own `block` when it answers with that option.
+ * Anything else the item carries stays.
+ */
+function asRequested(item, given, block) {
+  const own = isPlainObject(block) && block.option === item.option ? block : {};
+  const said = Object.fromEntries(['note', 'mark'].filter(field => (own[field] ?? null) !== null).map(field => [field, own[field]]));
+  return { ...item, ...given, ...said };
+}
+
+/**
+ * The `decisions` sent for the checkpoint `key` with an answer that has the
+ * request's own option and names nobody completed from that request (`own`,
+ * null when there is none to complete), on the write that closes it
+ * (`closingRows`): the session said again what the driver wrote there, so who
+ * gave it, when, by which route, the note and the mark are the request's, and
+ * the machine's account name never goes on it. What else the session wrote on
+ * it stays, but for whom it says it was passed on, which the request does not
+ * say. The provenance is copied by `copyDrivenProvenance`.
+ */
+function completedFromRequest(key, decisions, held, { runDir, warnings }) {
+  const none = { decisions, own: null };
+  const answer = currentAnswer(decisions);
+  if (runDir === null || answer === null || (answer.by ?? 'operator') !== 'operator' || !isPlaceholderName(answer.answered_by) || !closingRows(runDir).includes(key)) return none;
+  const block = ownAnswerOf(requestAnswer(runDir, key));
+  if (!isPlainObject(block) || block.option !== answer.option) return none;
+  const given = drivenAnswerOf(runDir, key, answer.option, held ?? []);
+  if (given?.answered_by === undefined) return none;
+  const { [ON_BEHALF_OF]: passedOn, ...rest } = answer;
+  const own = { ...asRequested(rest, given, block), by: 'operator' };
+  if ((passedOn ?? null) !== null) warnings.push(checkpointStays(key, answer, own, { passedOn: true }));
+  return { decisions: decisions.map(item => (item === answer ? own : item)), own };
+}
+
+/**
  * The person's answer the request of the checkpoint `key` holds, as the
  * decision it is recorded as, when this write closes that request
  * (`closingRows`) and `decisions` give another in its place that names nobody,
  * one of the run's own, or none; null otherwise. The driver wrote it there
  * with a name, so what a session writes beside it from memory is no answer.
- * One a revise already applied (`held`) is spent, and one with answers to open
- * choices beside it is taken apart elsewhere (`recordHeldPicks`).
+ * One a revise already applied (`held`) is spent. Of one with answers to open
+ * choices beside it this is the checkpoint's own part (`heldAnswerParts`); the
+ * choices are recorded after it (`recordRequestPicks`).
  */
 function requestedInstead(key, decisions, held, { runDir, display }) {
   if (runDir === null || !closingRows(runDir).includes(key)) return null;
-  const block = requestAnswer(runDir, key);
+  const block = ownAnswerOf(requestAnswer(runDir, key));
   const labels = requestLabels(runDir, key);
   if (!isPlainObject(block) || !labels.has(block.option) || Object.keys(block).some(field => !ANSWER_BLOCK.includes(field))) return null;
   if (isPlaceholderName(block.answered_by) || drivenAnswerOf(runDir, key, block.option, held ?? []) === null) return null;
   const answer = currentAnswer(decisions);
   if (answer !== null && (answer.by ?? 'operator') === 'operator' && (answer.option === block.option || !isPlaceholderName(answer.answered_by))) return null;
-  const given = Object.fromEntries(Object.entries(block).filter(([field, value]) => field !== 'grants' && value !== null));
+  // A provenance no line can hold is left to `copyDrivenProvenance`, which names it.
+  const given = Object.fromEntries(Object.entries(block).filter(([field, value]) => field !== 'grants' && value !== null && blockSafe(value)));
   return foldAnswers([given], key, display, [], labels)[0];
 }
 
@@ -9277,9 +9473,10 @@ function foldDrivenAnswers(doc, typed, closing, runDir, changed, { regress = nul
     // Another answer in the place of the request's own, naming nobody, gives way to it.
     const history = summary.decisions.filter(item => isPlainObject(item) && Object.hasOwn(item, 'attempt'));
     const closed = id === HELD_APPROVAL || typed.workflow?.nodes?.[id]?.status === 'completed';
-    const given = regress === null && closed ? requestedInstead(id, summary.decisions, history, { runDir, display }) : null;
+    const completed = regress === null && closed ? completedFromRequest(id, summary.decisions, history, { runDir, warnings }) : { decisions: summary.decisions, own: null };
+    const given = completed.own ?? (regress === null && closed ? requestedInstead(id, summary.decisions, history, { runDir, display }) : null);
     const decisions = given === null ? summary.decisions
-      : withStandingAnswer(id, withoutUnnamed(id, summary.decisions, history, given, { runDir, display, warnings }), history, given, { driven: true, warnings });
+      : withStandingAnswer(id, withoutUnproven(id, completed.decisions, history, given, { runDir, display, warnings }), history, given, { driven: true, warnings });
     const answer = currentAnswer(decisions);
     const driven = answer === null ? null : drivenAnswerOf(runDir, id, answer.option, decisions);
     const stamped = item => (item === answer && driven !== null ? withDrivenStamp(item, driven) : item);
@@ -10876,9 +11073,10 @@ function topLevelKeys(text) {
  *
  * The publish path itself is `canonical.commit`; what stays here is the pair of
  * facts only this writer knows — the frozen temp name and this module's own
- * refusal codes.
+ * refusal codes — and the last look at the lock.
  */
 function commit(state, text) {
+  assertHeld(state);
   const tmp = path.join(path.dirname(path.resolve(state)), TMP_NAME);
   canonical.commit({ target: state, text, tmp, codes: COMMIT_CODES });
 }

@@ -8,6 +8,14 @@ in flight.
 
 ### What's new
 
+- **Two commands on one run no longer lose each other's entries.** When two sessions worked on one run, or a command
+  ran beside a step, two writes close together kept only the later one's entries, without a word, or one was refused. A
+  write now waits until the other is done, and both are in the run; you send nothing for it. After 15 seconds a write gives
+  up, changes nothing and names the process it waited for; a step's brief is printed all the same. What a command that was
+  killed left behind is cleared by the next write, and never shows in git. Where no lock can be made, such as in a
+  read-only folder, a write works as before and says so. Editing the state file by hand is not covered, nor is a session
+  on an older version. A driver can also send `write-state --based-on` with the digest the new `state-digest` prints,
+  and the write is refused when the run has changed since.
 - **Documents name files from the project's root.** Plans, reports and test results often held paths such as
   `/Users/<name>/shop/src/books.mjs`, so the account name went along with every document you shared. Every step is
   now told to write `src/books.mjs`, and `~` for a path in the home folder outside the project, also in a command it
@@ -170,6 +178,19 @@ in flight.
   answer still replaces the old one when it comes with a name and a time of its own, for somebody else with the name of
   who passed it on, or from the note of a change you asked for. This holds for an answer a step sends as an option, and
   for your own answer sent again under another name without a time, which would have been given your time.
+- **Under a driver, a name alone no longer replaces your answer at a checkpoint.** You chose to continue to the audit; a
+  later write that sent another option under your name, or somebody else's, with no time of its own took its place without a
+  word. Your answer now stays with its name, its time and what it set, the rest of the write is recorded, and the session reads a
+  warning. An answer still replaces yours when it has a time of its own, when the request a driver answered holds it, or when
+  somebody named passed it on for another person. The same option sent under another name is taken as before.
+- **Under a driver, your answers to open choices stay with your approval.** When the session closed a checkpoint with
+  something you had not sent, a default or an option without a name, your own answer was taken from the request instead, but not
+  when you had answered open choices in the same reply: then the session's entry stood, and the choices you had answered
+  were recorded as left open. Now your answer is recorded with your note, and so are the choices; only the ones you did not
+  answer are left open. An answer to a choice that cannot be recorded is named in a warning, and the rest is recorded.
+- **Under a driver, an approval keeps your name and your note.** While your answer stood only in the request a driver answered,
+  closing the checkpoint with that option and no name recorded the machine's account name and lost your note, as the entry
+  below still says of 3.2.0-beta.36. That no longer happens: your name, the time and your note are taken from the request.
 - **Under a driver, an answer without a name no longer replaces yours at a checkpoint.** You chose to continue to the
   audit; a later write that sent another option as a person's, with no name, took its place under the machine's account name.
   Your answer now stays with its name, its time and what it set, the rest of the write is recorded, and the session
