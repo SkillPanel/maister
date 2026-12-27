@@ -242,3 +242,73 @@ test('a run recorded before points had names is compared by words', t => {
   assert.deepEqual(listed(question), []);
   assert.ok(question.includes(PAST), question);
 });
+
+// ---------------------------------------------------------------------------
+// a point left for a later step
+// ---------------------------------------------------------------------------
+
+const LEFT = { risk: 'Readers on the old plan see no price.', tag: 'later', step: 'publish', change: 'the publish step writes what they see' };
+const UNSAID = 'settle it now: it was left for Publish, which ended without saying what became of it';
+const nodeBrief = (run, node) => ok(verb(['node-brief', `--state=${run.state}`, `--node=${node}`])).stdout;
+const risksAt = (run, node = 'final-approval') => json(run, node, '--checkpoint').risks;
+/** The first checkpoint continued, and the step beside it closed. */
+const approve = run => {
+  ok(write(run, { nodes: { 'review-approval': { status: 'completed' } }, node_summaries: { 'review-approval': { decisions: [{ decision: 'Publish', by: 'operator', option: 'publish-draft', answered_by: OPERATOR, via: 'terminal' }] } } }));
+  ok(write(run, { nodes: { 'side-note': { status: 'completed' } }, node_summaries: { 'side-note': { summary: 'Noted.' } } }));
+};
+const publishes = (run, risks) => ok(write(run, { nodes: { publish: { status: 'completed' } }, node_summaries: { publish: { summary: 'Published.', ...(risks ? { risks } : {}) } } }));
+
+test('the step a point is left for is told of it by name, and no other step is', t => {
+  const run = atFirst(t, [LEFT]);
+  const point = nameOf(run);
+  assert.match(point, /^point-readers-on-the-old-plan-/, 'a point first recorded as a later step\'s has a name');
+  assert.doesNotMatch(nodeBrief(run, 'side-note'), /^left for/m);
+  approve(run);
+  const lines = nodeBrief(run, 'publish').split('\n');
+  const at = lines.indexOf(`left for this step: "${LEFT.risk}" (${point})`);
+  assert.ok(at > 0, lines.join('\n'));
+  assert.equal(lines[at + 1], 'say what became of each: send it in node_summaries.publish.risks under its point name, as resolved with what settled it as the change, or as open, followup or tradeoff');
+});
+
+test('what the later step says of the point is what the checkpoint shows, by name in new words, or in the same words with no name', t => {
+  for (const sent of [{ risk: 'The old plan\'s readers now see their price.' }, { risk: LEFT.risk }]) {
+    const run = atFirst(t, [LEFT]);
+    const point = nameOf(run);
+    approve(run);
+    const settled = { ...sent, tag: 'resolved', change: 'the page names both plans' };
+    const { stderr } = publishes(run, [sent.risk === LEFT.risk ? settled : { ...settled, point }]);
+    assert.doesNotMatch(stderr, /point-unsaid/);
+    assert.deepEqual(risksAt(run), { ...risksAt(run), open: [], later: [], resolved: [{ risk: sent.risk, change: settled.change, node: 'publish', point }] });
+  }
+});
+
+test('a point nobody spoke to stays open and says so, warned of once', t => {
+  const run = atFirst(t, [LEFT]);
+  const point = nameOf(run);
+  approve(run);
+  const { stderr } = publishes(run);
+  assert.match(stderr, new RegExp(`^warning: point-unsaid:publish — the step completed without a word on what was left for it: "Readers on the old plan see no price\\." \\(${point}\\)\\.`, 'm'));
+  assert.deepEqual(risksAt(run).open, [{ risk: LEFT.risk, change: UNSAID, node: 'draft', point }]);
+  assert.match(detailsOf(run), new RegExp(`Readers on the old plan see no price\\. → ${UNSAID}`));
+  assert.doesNotMatch(ok(write(run, { node_summaries: { publish: { headline: 'Published.' } } })).stderr, /point-unsaid/);
+});
+
+test('a point left for a step that was skipped says that it did not run', t => {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  ok(write(run, { nodes: { draft: { status: 'completed', values: { needs_figures: false } } }, node_summaries: { draft: { summary: 'Drafted.', risks: [{ ...LEFT, step: 'figures' }] } } }));
+  ok(write(run, { nodes: { figures: { status: 'skipped' } } }));
+  ok(write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.' } } }));
+  assert.deepEqual(risksAt(run, 'review-approval').open.map(each => each.change), ['settle it now: it was left for Figures, which did not run']);
+});
+
+test('an open point a later step settles in the same words is settled, and a choice is not by a plain item', t => {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  const choice = 'Your choice: Who may read it? → Everyone — no sign-in | Members — a sign-in first';
+  ok(write(run, { nodes: { draft: { status: 'completed', values: { needs_figures: false } } }, node_summaries: { draft: { summary: 'Drafted.', risks: [TONE, choice] } } }));
+  ok(write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.', risks: [{ risk: TONE.risk, tag: 'resolved', change: 'rewritten' }, { risk: 'Who may read it?', tag: 'tradeoff' }] } } }));
+  const { risks } = json(run, 'review-approval', '--checkpoint');
+  assert.deepEqual([risks.open.filter(each => each.risk === TONE.risk), risks.resolved.map(each => each.change)], [[], ['rewritten']]);
+  assert.equal(json(run, 'review-approval', '--request').choices?.length, 1, 'the choice is still asked');
+});

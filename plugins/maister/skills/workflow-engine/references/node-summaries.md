@@ -36,7 +36,7 @@ a person's answer — recorded with the question it answered, never credited to 
 writer stamps who answered, how and when (`answered_by`, `via`, `at`), and an answer sent again keeps its `at`. An answer a driver brought carries the driver's time or none, never the engine's. A folded answer also carries `chosen`, the ids of the options chosen as a list (one id for a single choice), beside its `answer`, and leaves it out when the answer was the person's own words; the key is never `option`, which on a decision means a checkpoint's answer. A phase's `decisions` hold only what that
 phase settled: an earlier phase's decision or answer, whoever gave it and however reworded, is
 never restated as its own. Its `risks` likewise hold only what it raised, but for an earlier
-one still open or settled by a later step (§ *What a risk is*). **An earlier open point keeps its
+one still open or since settled (§ *What a risk is*). **An earlier open point keeps its
 name.** A step that names one still open sends the `point` name `prior-context` prints, also when it words it
 anew, so a checkpoint shows it once; one whose meaning changed goes without. A document has only words: it copies `risk` and `change` word for word.
 
@@ -75,14 +75,16 @@ its `change` saying what that step does about it. The id is one of the brief's `
 line, the task steps that run after this one. The tag takes the item out of what the person is
 asked to weigh, so it holds only while the run backs it: the writer keeps an item naming no
 step, a step of another run, a checkpoint or a step that does not run after this one as `open`,
-with a `note:` line saying which, and a gate reads the item as `open` once its step has finished
-or been skipped, since nothing settled it. Work settled after the run is a `followup`, never
-`later`. The tag is written typed: no string prefix reads as it.
+with a `note:` line saying which. Work settled after the run is a `followup`, never
+`later`. The tag is written typed. **That step says what became of it**: its brief
+lists each as `left for this step:`, or `left for this run:` in a sub-run, and it sends the item
+again under its `point`, mostly `resolved`. One nobody spoke to turns `open` at the
+next gate, its `change` saying so.
 
 **A `later` risk may take the place of an earlier step's `open` one.** A step that finds a later
 step settles a matter an earlier step of the same stretch left `open` sends that item's `point` name,
 tagged `later` with its `step` and its own `change`. The checkpoint then shows the matter once, as
-handled later. The rule runs both ways: the later step's reading of one `point` stands, as it does
+handled later. The later step's reading of one `point` stands, whatever its tag, as
 for the same words with no name. Reworded without it, both are shown.
 
 **An `open` risk may name the answer that settles it now**: `option`, the id of the option of
@@ -140,7 +142,7 @@ arrow, the ways are separated by ` | `, and every way says after a dash what it 
 (`choice-way-bare`). There are
 two ways at least, none of them "Ask me first", "Go on without choosing", "More details", "None of
 the above" or "Unanswered", and none called recommended by a mark. An item that breaks this stays an
-ordinary open risk, with a note saying why. A choice a later step settles is no such line: it says
+ordinary open risk, with a note. A choice a later step settles is no such line: it says
 after the arrow which step, and is a `later` risk.
 
 **Every way is complete.** Picked as written, it can be carried out with no second question, its
@@ -233,8 +235,8 @@ and warns `requirement-results-absent:<node>`.
 ## In the words of the reader
 
 `summary`, `decisions` and `risks` are read by the operator, at a gate and on the dashboard, so
-write them in the operator's words: what was found and what it means, no state key, a value
-name, an internal flag or a slug used as a label ("no UI work, so no mockups" — not "ui_heavy
+write them in the operator's words: what was found and what it means, no state key, value
+name, flag or slug used as a label ("no UI work, so no mockups" — not "ui_heavy
 false, mockups off"). List decisions and risks most important first, and lead each with a short
 sentence that stands on its own: a gate question shows the first three of each by that sentence
 alone, and the dashboard shows the whole item. A risk that waits on a choice speaks to whoever
@@ -258,5 +260,5 @@ detail comes second, in sentences of its own: where the cause sits, and what the
 not change ("The retry does not check `payment_id` before it submits again."). A `followup` reads
 the same way — what is left undone and what that costs, then where — and so does a `change`: what
 the reader would get first, the instruction for the re-run after it. A surface short of room
-shows the first sentence and folds the rest, so a first sentence that only names a place in the
-code leaves the reader with nothing to weigh.
+shows only the first sentence, so one that only names a place in the
+code leaves nothing to weigh.

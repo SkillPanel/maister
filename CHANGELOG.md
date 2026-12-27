@@ -52,6 +52,13 @@ in flight.
 - **A choice you answered no longer stands open beside its answer.** When a step sent an open choice with its ways in
   another field than the document's line has them, the run recorded it twice and your answer closed only one of the two.
   Both forms are now read as the one choice. Runs recorded before keep what they hold until the step is written again.
+- **A point left for a later step ends with that step.** "The publish step settles this" was listed as open again once
+  that step had ended, also when it had settled it. The step is now shown each point left for it, and the checkpoint
+  shows what it, or any later step, last said of the point. When nobody said anything the point stays open and says
+  so: "settle it now: it was left for Publish, which ended without saying what became of it". In a workflow of your own
+  that runs another as a step, that run is shown the points too, and what it says of them comes back. The engine
+  matches a point by its name or its exact words; that a step speaks to it at all rests on the session, which is
+  warned when it did not.
 - **One choice asked in two steps is listed once.** A step could ask an open choice again in other words, and the
   checkpoint then listed your answer twice. When both carry the choice's own name and the same answer, only the later
   one is listed. Where the answers differ, or the steps used a name of their own, both stay, since they may be two

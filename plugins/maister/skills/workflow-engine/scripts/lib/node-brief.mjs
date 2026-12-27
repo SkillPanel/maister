@@ -208,6 +208,7 @@ import { agyAnswerLines, answerLines, callOf, codexAnswerLines, needsAnswerLines
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { shellPath, slashPath } from '../../../../lib/shell-path.mjs';
+import { lastReading, leftByParent, leftFor } from './left-points.mjs';
 import { DEFAULT_PLAN, PLAN_OPTION, planPathOf, plannedPath } from './plan-path.mjs';
 import { roleOf } from './step-role.mjs';
 import { rowSuffix } from './reference.mjs';
@@ -1115,6 +1116,7 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
     const prepare = stepPrepareLine({ state: context.state, node, status, warnings: context.warnings });
     if (prepare !== null) lines.push(prepare);
     lines.push(closingLine(node, values, brief, continues, delegates, closesRun(node, context.doc), proposable.size > 0));
+    lines.push(...leftLines(node, context));
     const after = laterSteps(node, context.recorded);
     if (after.length) lines.push(`later steps: ${after.join(', ')} — the step a later risk names`);
   }
@@ -1816,6 +1818,22 @@ function askedLines(node, doc) {
       + `{"line": 1, "result": "done", "reason": "The plan now has three groups instead of five."}; result is ${CHANGE_RESULTS.join(', ')}, each with a "reason" of at most ${CHANGE_REASON_MAX} characters: for done what is different now, in one plain sentence, else why not; `
       + 'a line another step must do is not_done with that reason; when a result changes before the step closes, send that line again under the same number',
     ...settledLines(node, doc),
+  ];
+}
+
+/**
+ * The points left for this step, and for the run by the parent that started it
+ * until a step of this run speaks to them, with how to say what became of each.
+ */
+function leftLines(node, { doc, runDir }) {
+  const own = leftFor(doc, node);
+  const parents = leftByParent(doc, runDir).filter(risk => lastReading(doc, risk, { but: node }) === null);
+  if (own.length + parents.length === 0) return [];
+  const shown = risk => `"${risk.risk}"${risk.point === undefined ? '' : ` (${risk.point})`}`;
+  return [
+    ...own.map(risk => `left for this step: ${shown(risk)}`),
+    ...parents.map(risk => `left for this run: ${shown(risk)}`),
+    `${parents.length ? 'say what became of each once this step knows it' : 'say what became of each'}: send it in node_summaries.${node}.risks${[...own, ...parents].some(risk => risk.point) ? ' under its point name' : ''}, as resolved with what settled it as the change, or as open, followup or tradeoff`,
   ];
 }
 

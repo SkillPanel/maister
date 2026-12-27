@@ -102,11 +102,12 @@ import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanion
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
 import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointUnnamed, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, repliesOwed, repliesStale, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
+import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
 import { QUESTION_SET_REFUSALS, asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -2184,6 +2185,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   dropAnsweredReasons(doc, out.answered, patch, graphOf, changed);
   if (regress !== null) clearRedo(doc, regress, changed);
   reconcileChoices(doc, changed, notes);
+  if (patch.nodes) writeWarnings.push(...pointsUnsaid(typedOf(doc), out.before));
   warnLeftOut(doc, out.leftOut, writeWarnings);
   for (const key of TOP_LEVEL_BLOCKS) {
     if (!Object.hasOwn(patch, key)) continue;
@@ -5250,7 +5252,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       entry.risks = entry.risks.map((risk, index) => laterOrOpen(risk, index, key, frozen, classing?.notes));
     }
     // After the turn above, so an item kept as open is named as one.
-    if (Array.isArray(entry.risks) && entry.risks.length) entry.risks = sentPoints(entry.risks, key, typedNow, classing?.notes, writeWarnings);
+    if (Array.isArray(entry.risks) && entry.risks.length) entry.risks = sentPoints(entry.risks, key, typedNow, classing?.notes, writeWarnings, runDir);
     if (graphOf !== null && Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && typeof risk.option === 'string')) {
       entry.risks = entry.risks.map((risk, index) => offeredOption(risk, index, key, graphOf(), classing?.notes));
     }
@@ -5628,14 +5630,18 @@ function sentChoices(risks, node, held, typedNow, notes, writeWarnings = []) {
  * (`pointName`), which is how a checkpoint knows a point a later step words
  * anew. A sent `point` stands when the run has recorded that name, whatever
  * the item's tag, and one it has not is dropped with a note. An `open` item
- * sent without one is known by its words and change, or is a new point.
+ * sent without one is known by its words and change, or is a new point. One
+ * under another tag speaks to a point recorded in the same words, and takes its
+ * name when only one has them; a `later` one is else a new point, so the step
+ * it is left for can name it. The points a parent run left for this one count
+ * as recorded (`leftByParent`).
  *
  * A name sent with a matter that shares no word with what it was recorded with
  * (`sharesWord`) would hide a new problem behind an old one, or settle one
  * nobody settled: the item is then a point of its own, with a warning. The
  * engine sees only words, so a wrong name that shares one is taken as sent.
  */
-function sentPoints(risks, node, typedNow, notes, warnings) {
+function sentPoints(risks, node, typedNow, notes, warnings, runDir = null) {
   let known = null;
   return risks.map((item, index) => {
     if (!isPlainObject(item)) return item;
@@ -5643,8 +5649,13 @@ function sentPoints(risks, node, typedNow, notes, warnings) {
     const read = riskOf(rest);
     if (read === null || read.ways) return rest;
     const at = `node_summaries.${node}.risks[${index}]`;
-    known ??= recordedPoints(typedNow());
-    const own = () => (read.tag === 'open' ? { ...rest, point: known.byWords.get(pointKey(read)) ?? pointName(read) } : rest);
+    known ??= recordedPoints(typedNow(), runDir === null ? [] : leftByParent(typedNow(), runDir));
+    const own = () => {
+      if (read.tag === 'open') return { ...rest, point: known.byWords.get(pointKey(read)) ?? pointName(read) };
+      const same = [...(known.byText.get(itemKey(read.risk)) ?? [])];
+      const point = same.length === 1 ? same[0] : read.tag === 'later' ? pointName(read) : null;
+      return point === null ? rest : { ...rest, point };
+    };
     const sent = typeof sentAs === 'string' ? oneLine(sentAs) : '';
     if (sent === '') return own();
     const wordings = known.byName.get(sent);
@@ -5660,17 +5671,21 @@ function sentPoints(risks, node, typedNow, notes, warnings) {
   });
 }
 
-/** The open points the run has recorded: the wordings each name has had, and the name of each `pointKey`. */
-function recordedPoints(doc) {
-  const [byName, byWords] = [new Map(), new Map()];
+/** The points the run has recorded, after those `left` by its parent: the wordings each name has had, the name of each `pointKey`, and the names each text has. */
+function recordedPoints(doc, left) {
+  const [byName, byWords, byText] = [new Map(), new Map(), new Map()];
+  const add = risk => {
+    byName.set(risk.point, [...(byName.get(risk.point) ?? []), risk.risk]);
+    if (!byWords.has(pointKey(risk))) byWords.set(pointKey(risk), risk.point);
+    byText.set(itemKey(risk.risk), new Set([...(byText.get(itemKey(risk.risk)) ?? []), risk.point]));
+  };
+  left.filter(risk => risk.point).forEach(add);
   for (const entry of Object.values(isPlainObject(doc.node_summaries) ? doc.node_summaries : {})) {
     for (const risk of (Array.isArray(entry?.risks) ? entry.risks : []).map(riskOf)) {
-      if (!risk?.point) continue;
-      byName.set(risk.point, [...(byName.get(risk.point) ?? []), risk.risk]);
-      if (!byWords.has(pointKey(risk))) byWords.set(pointKey(risk), risk.point);
+      if (risk?.point) add(risk);
     }
   }
-  return { byName, byWords };
+  return { byName, byWords, byText };
 }
 
 /** Words of four letters or more that say nothing about the matter. */
