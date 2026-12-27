@@ -72,7 +72,9 @@ able to write:
   sends only that node's `risks`, and its summary, artifacts and answers stay. Send a field as
   `null` to clear it. **The user's answers are history**: a write of a node's `decisions` keeps every
   earlier `by: operator` item it leaves out, unless it carries the same `question_id`, question
-  and `attempt` (none is the first) — a question asked again replaces its own answer. That holds
+  and `attempt` (none is the first) — a question asked again replaces its own answer. Only a person's
+  answer replaces one: a default or a decision of the step's own to a question a person answered is left
+  out, with a warning. That holds
   across a revise, so a node that re-runs records only what it settled this time; a question set
   a driver asks again in the node's new attempt holds only what the note reopened or added, and
   keeps the earlier attempt's answers as history
@@ -161,6 +163,10 @@ never refusals — the write lands and the exit code does not move:
   item the step already holds so is not warned of again. Under a driver it also catches a person's
   name copied, with its time or without one, onto a question the step never asked: write nothing more for it, since a
   marked choice it claimed to settle stays open and the next checkpoint asks it.
+- **`answer-kept:<node>`** — a step sent a default, a decision of the run's or an audit's, or the host's own
+  pick for a question a person had answered. It was left out and their answer stands. Send nothing more for it,
+  unless the person changed their mind: the line says how to record that, and hands over the record when a
+  change they asked for since may hold the new answer.
 - **`note-answer-unfound:<node>`** — an answer recorded as the person's from a change's note uses words
   the note does not. Check it: a paraphrase may stand, another answer is sent again in the note's words.
 - **`change-reply-missing`** and the other `change-reply-*` — the step a person's change sent back left

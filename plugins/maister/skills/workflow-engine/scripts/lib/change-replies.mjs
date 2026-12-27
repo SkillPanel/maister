@@ -372,6 +372,53 @@ export function answerStays(node, item, held) {
     + 'If the person really changed their mind, ask the question again, so that the new answer comes in with its own time';
 }
 
+/** Who the record `item` of a question a person answered is by, as a warning says it. */
+const OWN_RECORD = { default: 'the step\'s own default', run: 'the step\'s own decision', audit: 'an audit\'s decision' };
+
+/**
+ * The warning for `item`, a record on `node` that no person made, left out
+ * because `held` is what a person answered to that question. A person may have
+ * changed that answer in the note that sent the step back since, which no
+ * record of the step's own can say: it then hands over the record to send.
+ */
+export function answerKept(doc, node, item, held, { driven, host = false }) {
+  const about = oneLine(decisionOf(held)?.question) || oneLine(item.question) || item.question_id || 'a question it does not name';
+  const head = `answer-kept:${node} — ${host ? 'the host\'s own pick' : OWN_RECORD[item.by] ?? 'the step\'s own record'} "${clipWords(answerOf(item), QUOTED)}" to "${clipWords(about, QUOTED)}" `
+    + `is not recorded: a person answered that question, "${clipWords(answerOf(held), QUOTED)}", and that answer stands. `;
+  const changes = changesSince(doc, node, held);
+  const said = changes.findLast(change => saidIn(change.note, answerOf(item)));
+  const change = said ?? changes.at(-1);
+  const mind = driven ? 'If the person really changed their mind, ask the question again, so that the new answer comes in with its name and time. '
+    : 'If the person really changed their mind, record their new answer as by: operator, in their own words. ';
+  const note = change === undefined ? '' : 'A person asked for a change since: when the note of the change gives another answer, record that as by: operator in the words of the note, as '
+    + `${JSON.stringify(noteRecord(doc, node, { choice: held.question_id, question: decisionOf(held)?.question }, change, said ? answerOf(item) : ANSWER_BLANK))}${said ? '' : `, ${ANSWER_BLANK} being the note's own words`}. `;
+  return `${head}${note || mind}A decision about something else goes under its own question and question_id`;
+}
+
+/**
+ * The changes asked since the answer `held` was given on `node`: those `node`
+ * works on, and a checkpoint's that sent it back behind an earlier step. One
+ * whose note gave that very answer came with it, not after it.
+ */
+function changesSince(doc, node, held) {
+  const again = Number(nodesOf(doc)[node]?.attempt ?? 1) > (attemptNumber(held) ?? 1);
+  const sent = changesOf(doc).filter(change => change.gate !== undefined && (again || change.reruns === node));
+  return [...sent, ...setChangesAt(doc, node)].filter(change => {
+    const [asked, given] = [change.revise?.at ?? '', held.at ?? ''];
+    return mayAnswer(change) && (given === '' || asked > given || (asked === given && !saidIn(change.note, held.answer)));
+  });
+}
+
+/**
+ * Whether `item`, sent on `node` as a person's, is the other answer the note
+ * of a change gave to the question they had answered with `held`: the words
+ * stand in the note, and the attempt, the person and the time are the change's.
+ */
+export function changedInNote(doc, node, item, held) {
+  return (attemptNumber(item) ?? 1) === Number(nodesOf(doc)[node]?.attempt ?? 1)
+    && changesSince(doc, node, held).some(({ note, revise }) => REVISE_KEYS.every(key => (item[key] ?? null) === (revise[key] ?? null)) && saidIn(note, item.answer));
+}
+
 /**
  * The warning for `item`, an answer recorded on `node` as the person's, when it
  * claims to come from the note of the change that sends `node` back and the

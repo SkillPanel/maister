@@ -35,6 +35,14 @@ in flight.
   the person who gave it stays too, and no warning says the answer is not theirs. An option's id or description is
   recognised only where the run still holds the question's options. Another answer, or the same one with a time of
   its own, still counts as a new answer, except for what a driven run leaves out, below.
+- **A step's own record no longer replaces your answer.** You answered "7 days"; a step that later recorded "14 days"
+  as its default, or as a decision of its own, wiped your answer out, and the checkpoint listed the question as
+  settled by the run. Your answer now stays whole, at the terminal and under a driver, also when the step runs
+  again, and the session reads a warning naming the answer that was kept. The same holds for a pick the host made
+  and for a choice the project's settings would settle. When a change you asked for may hold another answer, the warning says
+  to record that one as yours, in the words of your note; that the session does so rests on it following the
+  warning. The step's own decision is recognised by the question's id and words; one it words another way
+  stands beside your answer, as before.
 - **An answer taken from your change's note keeps the time of the note.** Under a driver, an answer a step took from
   the note of the change you asked for could be recorded with no time. When it comes without one, names you, and your
   note holds its words, it now takes the time you asked for the change, and the choice it answers when the step left

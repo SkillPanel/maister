@@ -101,12 +101,12 @@ import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, do
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
 import { sameGiven } from './answer-match.mjs';
-import { answerStays, isChangeTime, longNote, noteAnswer, noteGives, notThePersons, repeatStays, repliesOwed, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
+import { answerKept, answerStays, changedInNote, isChangeTime, longNote, noteAnswer, noteGives, notThePersons, repeatStays, repliesOwed, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, markedChoice, oneLine, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, markedChoice, oneLine, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance } from './items.mjs';
 import { QUESTION_SET_REFUSALS, asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -5297,8 +5297,9 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         // Who answered the run's last question, when the Copilot build has a
         // report of it (`answerEvidence`): a pick no person gave is the host's.
         const evidence = classing?.out?.evidence ?? null;
+        const credits = new Map();
         const turned = (item, credit) => {
-          if (!heldAsTheRuns(item, prior, same)) writeWarnings.push(notThePersons(typedNow(), key, item, credit));
+          if (!heldAsTheRuns(item, prior, same)) credits.set(item, notThePersons(typedNow(), key, item, credit));
         };
         const copies = [];
         const copied = item => {
@@ -5307,12 +5308,13 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
           if (why !== null) copies.push(item);
           return why;
         };
-        const settled = evidence === null
+        const judged = evidence === null
           ? runSettled(entry.decisions, via, prior, { turned, copied, same })
           : hostSettled(entry.decisions, prior, {
             evidence,
             same,
-            fromNote: item => noteAnswer(typedNow(), key, item) === 'note',
+            fromNote: item => noteAnswer(typedNow(), key, item) === 'note'
+              || personsAnswers(prior).some(each => sameQuestion(each, item) && changedInNote(typedNow(), key, item, each)),
             needsApproval: item => classes() && approvalClassed(item, key, typedNow(), runDir, classing.policyNow),
             turned,
           });
@@ -5320,6 +5322,11 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
           const risks = reopenedByCopies(entry.risks ?? heldOf(key)?.risks, copies, () => documentChoices(doc, runDir, key));
           if (risks !== null) entry.risks = risks;
         }
+        const settled = withoutOverruled(typedNow(), key, judged, prior, { driven, notes: classing?.notes, warnings: writeWarnings });
+        // One left out for the person's own answer was warned of as that.
+        entry.decisions.forEach((item, index) => {
+          if (credits.has(item) && settled.includes(judged[index])) writeWarnings.push(credits.get(item));
+        });
         for (const item of settled) {
           // One folded from a request, or already held, was not taken from the note in this write.
           if (!isPlainObject(item) || FOLDED_ANSWERS.has(item) || isRecordedAnswer(item, prior, same)) continue;
@@ -5333,7 +5340,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
           entry.decisions = withAskedTriage(prior, entry.decisions, asked, attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null), same);
         }
         const kept = classing !== null && classes() ? writerKept(prior, entry.decisions) : [];
-        entry.decisions = [...earlierAnswers(prior, entry.decisions), ...kept, ...entry.decisions];
+        entry.decisions = [...earlierAnswers(prior, entry.decisions, (item, held) => changedInNote(typedNow(), key, item, held)), ...kept, ...entry.decisions];
       }
     }
     // The sent list is placed before the held entry is merged under it: a path
@@ -6659,6 +6666,49 @@ function keepPersonsAnswers(typed, node, decisions, prior, same, warnings) {
   }
 }
 
+/** The answers people gave that `decisions` holds: no change record, and no choice left open. */
+function personsAnswers(decisions) {
+  return (Array.isArray(decisions) ? decisions : []).filter(item => isPlainObject(item) && decisionOf(item)?.by === 'operator' && !isChangeRecord(item) && !isLeftOpen(item));
+}
+
+/**
+ * `decisions` of task node `node` without the step's own records of a question
+ * a person answered there (`prior`): a default, a decision of the run's or an
+ * audit's, a host's pick or an item the writer classed. Until a person answers
+ * again theirs stands, in a later attempt too, so such a record is left out
+ * with a warning (`answerKept`): beside the answer, every reader would list
+ * the question as settled by the run as well.
+ *
+ * It is one in the same question (`sameQuestion`), or with the `question_id`
+ * alone where that names one answer and the item is a default, or says the
+ * answer's own words. Any other with the id alone may be a decision about
+ * something else, so it stays, without the id and with a note. One the step
+ * already holds just so stays as recorded.
+ */
+function withoutOverruled(typed, node, decisions, prior, { driven, notes, warnings }) {
+  const answers = personsAnswers(prior);
+  if (answers.length === 0) return decisions;
+  const current = answers.filter(each => !isEarlierAnswer(each, answers));
+  return decisions.flatMap(item => {
+    const read = decisionOf(item);
+    if (read === null || read.by === 'operator' || prior.some(each => sameValue(each, item))) return [item];
+    const id = read.question_id ?? '';
+    const under = id !== '' && askedKey(read.question) === '' ? current.filter(each => each.question_id === id) : [];
+    const said = each => [answerWords(each), choiceKey(decisionOf(each).decision)].includes(choiceKey(read.decision));
+    const person = under.length === 0 ? current.findLast(each => sameQuestion(each, read)) ?? answers.findLast(each => sameQuestion(each, read))
+      : under.length === 1 && read.by === 'default' ? under[0] : under.find(said);
+    if (person !== undefined) {
+      warnings.push(answerKept(typed, node, read, person, { driven, host: isHostAnswer(item) }));
+      return [];
+    }
+    if (under.length === 0 || !isPlainObject(item)) return [item];
+    notes?.push(`dropped the question_id ${id} of the ${read.by} decision ${JSON.stringify(clipWords(read.decision, QUOTED_DECISION))} on node_summaries.${node}: `
+      + `a person answered that question, ${JSON.stringify(clipWords(oneLine(under.at(-1).answer) || decisionOf(under.at(-1)).decision, QUOTED_DECISION))}; the decision is recorded as one of its own`);
+    const { question_id: _id, ...rest } = item;
+    return [rest];
+  });
+}
+
 /**
  * Whether `item` answers the question `held`, one of `current`, answers. One id
  * may stand on several questions of a page, so an id both share joins questions
@@ -7585,8 +7635,10 @@ export function operatorName(runDir = null) {
  * its own `attempt`, or the first when it carries none — so an answer a node
  * asked again in a later attempt never replaces the earlier one, which stays
  * as history, while the same answer carried along, or a current one sent
- * again, replaces itself. A host's pick (`isHostAnswer`) is history the same
- * way: it stood in for the user's answer, so a write that leaves it out keeps it.
+ * again, replaces itself. Only a person's item reaches this for a question a
+ * person answered: the step's own were left out before (`withoutOverruled`).
+ * A host's pick (`isHostAnswer`) is history the same way: it stood in for the
+ * user's answer, so a write that leaves it out keeps it.
  * An answer held under `id` with no `question_id`, as a write could once leave
  * it, gives way to the same question's answer sent under that `question_id`;
  * so does one that named its open choice under `choice` alone.
@@ -7594,7 +7646,7 @@ export function operatorName(runDir = null) {
  * change of an attempt shares its id and question, and a write re-sending one
  * never stands for another.
  */
-function earlierAnswers(prior, decisions) {
+function earlierAnswers(prior, decisions, changed = () => false) {
   if (!Array.isArray(prior)) return [];
   const keyOf = item => {
     if (!isPlainObject(item)) return null;
@@ -7611,7 +7663,11 @@ function earlierAnswers(prior, decisions) {
   const questionOf = item => (typeof item.question === 'string' ? oneLine(item.question) : '');
   const resent = item => !Object.hasOwn(item, 'question_id') && [item.id, item.choice].some(id => typeof id === 'string'
     && decisions.some(other => isPlainObject(other) && other.question_id === id && questionOf(other) === questionOf(item)));
-  return prior.filter(item => isPlainObject(item) && (decisionOf(item)?.by === 'operator' || isHostAnswer(item)) && !sent.has(keyOf(item)) && !resent(item));
+  // One with no attempt reads as current beside a later attempt's, so the one a change's note replaced is given the first.
+  const answeredAgain = item => !Object.hasOwn(item, 'attempt') && personsAnswers([item]).length > 0 && (item.question_id ?? '') !== ''
+    && personsAnswers(decisions).some(other => (attemptNumber(other) ?? 1) > 1 && other.question_id === item.question_id && sameQuestion(item, other) && changed(other, item));
+  return prior.filter(item => isPlainObject(item) && (decisionOf(item)?.by === 'operator' || isHostAnswer(item)) && !sent.has(keyOf(item)) && !resent(item))
+    .map(item => (answeredAgain(item) ? { ...item, attempt: 1 } : item));
 }
 
 /**

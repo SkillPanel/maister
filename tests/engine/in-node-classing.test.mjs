@@ -519,6 +519,17 @@ test('writer-classed items survive later writes and the answer fold; a sent item
 // 7. the revise reset
 // ---------------------------------------------------------------------------
 
+test('a question a person answered is not settled by the policy when its set is classed again', t => {
+  const run = started(t, QUESTIONS.engine);
+  const answer = { decision: 'Option B', by: 'operator', question_id: 'quick-choice', question: 'Which quick-choice?', answer: 'Option B' };
+  ok(QUESTIONS.engine, run, { node_summaries: { scoping: { decisions: [answer] } } });
+  const before = summaryOf(run).decisions;
+  const result = classing(QUESTIONS.engine, run, ['quick-choice']);
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(summaryOf(run).decisions, before);
+  assert.match(result.stderr, /^warning: answer-kept:scoping — the step's own (decision|default) "Option A" to "Which quick-choice\?" is not recorded/m);
+});
+
 test('a revise reset clears the reset nodes\' writer-classed items and their remainder; operator answers stay', t => {
   const run = started(t, QUESTIONS.engine, { definition: REVISE, node: 'draft', driver: DISPATCH });
   classing(QUESTIONS.engine, run, ['layout-choice'], { node: 'draft' });
