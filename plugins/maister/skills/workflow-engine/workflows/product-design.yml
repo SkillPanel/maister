@@ -202,6 +202,12 @@ display:
     problem-approval:   "Scope"
     direction-approval: "Direction"
     brief-approval:     "Brief"
+  # What a checkpoint asks when it comes back after its own change. The words hold
+  # also when the step did only part of what was asked.
+  revised_asks:
+    problem-approval:   "The problem is back after your note. Is it the right one to design for?"
+    direction-approval: "The directions are back after your answer. Which one should the brief build on?"
+    brief-approval:     "The brief is back after your note. Approve it?"
   # What kind of checkpoint each gate is, for a reader that routes and labels
   # checkpoints; it classes no gate.
   gate_kinds:

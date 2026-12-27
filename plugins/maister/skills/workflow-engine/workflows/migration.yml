@@ -138,6 +138,15 @@ display:
     execution-approval:      "Migrated"
     verification-approval:   "Verification"
     resolution-approval:     "Fixes"
+  # What a checkpoint asks when it comes back after its own change. The words hold
+  # also when the step did only part of what was asked.
+  revised_asks:
+    gap-approval:           "The gap analysis is back after your note. Approve it?"
+    specification-approval: "The specification is back after your note. Approve it?"
+    planning-approval:      "The migration plan is back after your note. Approve it?"
+    execution-approval:     "The migration is back after your note. Approve it?"
+    verification-approval:  "The verification is back after your answer. Approve it?"
+    resolution-approval:    "The fixes are back after your note. Approve them?"
   # What kind of checkpoint each gate is, for a reader that routes and labels
   # checkpoints; it classes no gate.
   gate_kinds:

@@ -166,6 +166,13 @@ display:
     findings-approval:     "Research"
     convergence-approval:  "Solutions"
     design-approval:       "Design"
+  # What a checkpoint asks when it comes back after its own change. The words hold
+  # also when the step did only part of what was asked.
+  revised_asks:
+    foundation-approval:  "The research report is back after your note. Approve it and choose what comes next?"
+    findings-approval:    "The research report is back after your note. Approve it?"
+    convergence-approval: "The chosen solutions are back after your note. Approve them?"
+    design-approval:      "The design is back after your note. Approve it?"
   # What kind of checkpoint each gate is, for a reader that routes and labels
   # checkpoints; it classes no gate.
   gate_kinds:

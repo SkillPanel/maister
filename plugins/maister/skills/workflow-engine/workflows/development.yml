@@ -241,6 +241,19 @@ display:
     docs-approval:            "User docs"
   part_asks:
     planning-approval: "${inputs.part}'s plan is ready. Build it?"
+  # What a checkpoint asks when it comes back after its own change. The words hold
+  # also when the step did only part of what was asked.
+  revised_asks:
+    gap-approval:              "The gap analysis is back after your note. Approve it?"
+    tdd-red-approval:          "The failing test is back after your note. Approve it?"
+    mockup-approval:           "The mockups are back after your note. Approve them?"
+    specification-approval:    "The specification is back after your note. Approve it?"
+    planning-approval:         "The plan is back after your note. Approve it?"
+    planning-approval-publish: "The plan is back after your note. Approve it and go on to the implementation?"
+    implementation-approval:   "The implementation is back after your note. Approve it?"
+    verification-approval:     "The verification is back after your answer. Approve it?"
+    e2e-approval:              "The browser checks are back after your answer. Approve them?"
+    docs-approval:             "The user guide is back after your note. Approve it?"
   # What kind of checkpoint each gate is, for a reader that routes and labels
   # checkpoints; it classes no gate.
   gate_kinds:

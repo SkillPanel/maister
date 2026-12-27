@@ -123,6 +123,14 @@ display:
     planning-approval:              "Plan"
     implementation-approval:        "Implemented"
     verification-approval:          "Verification"
+  # What a checkpoint asks when it comes back after its own change. The words hold
+  # also when the step did only part of what was asked.
+  revised_asks:
+    bottleneck-approval:     "The bottleneck analysis is back after your note. Approve it?"
+    specification-approval:  "The specification is back after your note. Approve it?"
+    planning-approval:       "The plan is back after your note. Approve it?"
+    implementation-approval: "The implementation is back after your note. Approve it?"
+    verification-approval:   "The verification is back after your answer. Approve it?"
   # What kind of checkpoint each gate is, for a reader that routes and labels
   # checkpoints; it classes no gate.
   gate_kinds:

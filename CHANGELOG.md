@@ -8,6 +8,13 @@ in flight.
 
 ### What's new
 
+- **A checkpoint asked again after your change says so.** It repeated the question of the first time, as if your note
+  had been lost. When a checkpoint comes back because of a change you asked for there, the built-in workflows now ask
+  "The plan is back after your note. Approve it?", each in its own words, in the terminal and under a driver. The
+  words do not claim that everything was changed: the lines under the question say what was. When the run builds one part of a larger
+  delivery, the part's name stands in front of the plan's question. A workflow of your own gives such questions under
+  `display.revised_asks`; a checkpoint without one asks as before. A run started earlier takes the new words when
+  the plugin's files were replaced, and keeps the old ones where the older plugin is still in place.
 - **A change that was made says what is different.** The checkpoint said "3 done" and nothing more. A step you sent
   back is now asked for one plain sentence on every line of your change, also on a line that is done, and the
   checkpoint's first question lists them: "Fewer groups: done — The plan now has three groups instead of five." Lines

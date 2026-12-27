@@ -3394,6 +3394,7 @@
       "option_labels",
       "headers",
       "part_asks",
+      "revised_asks",
       "gate_kinds",
       "main_result",
       "option_outcomes",
@@ -3629,7 +3630,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "4.0",
+  "interface_version": "4.1",
   "mcp": {
     "servers": [],
     "tools": [

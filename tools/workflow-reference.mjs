@@ -142,9 +142,11 @@ function section(name, doc, graph) {
     for (const gate of gates) {
       const partAsk = doc.display?.part_asks?.[gate.id];
       const asPart = typeof partAsk === 'string' ? `; of a run given a ${code('part')}: "${clean(partAsk)}"` : '';
+      const revisedAsk = doc.display?.revised_asks?.[gate.id];
+      const again = typeof revisedAsk === 'string' ? `; asked again after its change: "${clean(revisedAsk)}"` : '';
       const kind = doc.display?.gate_kinds?.[gate.id];
       const ofKind = typeof kind === 'string' ? ` (kind ${code(kind)})` : '';
-      lines.push(`**${code(gate.id)}**${ofKind} asks: ${gate.ask ? `"${clean(gate.ask)}"` : '(no question text)'}${asPart}`, '');
+      lines.push(`**${code(gate.id)}**${ofKind} asks: ${gate.ask ? `"${clean(gate.ask)}"` : '(no question text)'}${asPart}${again}`, '');
       for (const [option, spec] of Object.entries(gate.options ?? {})) {
         lines.push(`- ${code(option)}: ${effect(spec)}`);
       }

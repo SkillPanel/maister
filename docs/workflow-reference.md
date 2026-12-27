@@ -66,43 +66,43 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 
 ### Checkpoint answers
 
-**`gap-approval`** (kind `scope-approval`) asks: "Gap analysis complete. Continue?"
+**`gap-approval`** (kind `scope-approval`) asks: "Gap analysis complete. Continue?"; asked again after its change: "The gap analysis is back after your note. Approve it?"
 
 - `continue-past-analysis`: continue
 - `revise-gap-analysis`: revise: sends the run back to `gap-analysis`
 - `stop-development`: stop: ends the run
 
-**`tdd-red-approval`** (kind `verification-approval`) asks: "The failing test is written. Continue?"
+**`tdd-red-approval`** (kind `verification-approval`) asks: "The failing test is written. Continue?"; asked again after its change: "The failing test is back after your note. Approve it?"
 
 - `continue-past-tdd-red`: continue
 - `revise-failing-test`: revise: sends the run back to `tdd-red`
 - `stop-development`: stop: ends the run
 
-**`mockup-approval`** (kind `design-approval`) asks: "UI mockups complete. Continue to specification?"
+**`mockup-approval`** (kind `design-approval`) asks: "UI mockups complete. Continue to specification?"; asked again after its change: "The mockups are back after your note. Approve them?"
 
 - `continue-to-specification`: continue
 - `revise-mockups`: revise: sends the run back to `ui-mockups`
 - `stop-development`: stop: ends the run
 
-**`specification-approval`** (kind `specification`) asks: "Specification written and audited. Continue to implementation planning?"
+**`specification-approval`** (kind `specification`) asks: "Specification written and audited. Continue to implementation planning?"; asked again after its change: "The specification is back after your note. Approve it?"
 
 - `continue-to-planning`: continue
 - `revise-specification`: revise: sends the run back to `specification`
 - `stop-development`: stop: ends the run
 
-**`planning-approval`** (kind `plan-approval`) asks: "Implementation plan complete. Continue to implementation?"; of a run given a `part`: "${inputs.part}'s plan is ready. Build it?"
+**`planning-approval`** (kind `plan-approval`) asks: "Implementation plan complete. Continue to implementation?"; of a run given a `part`: "${inputs.part}'s plan is ready. Build it?"; asked again after its change: "The plan is back after your note. Approve it?"
 
 - `continue-to-implementation`: continue
 - `revise-plan`: revise: sends the run back to `planning`
 - `stop-development`: stop: ends the run
 
-**`planning-approval-publish`** (kind `plan-approval`) asks: "The plan is ready. Approve it and continue to the implementation?"
+**`planning-approval-publish`** (kind `plan-approval`) asks: "The plan is ready. Approve it and continue to the implementation?"; asked again after its change: "The plan is back after your note. Approve it and go on to the implementation?"
 
 - `continue-to-implementation`: continue
 - `revise-plan`: revise: sends the run back to `planning`
 - `stop-development`: stop: ends the run
 
-**`implementation-approval`** (kind `code-approval`) asks: "Implementation complete. Continue?"
+**`implementation-approval`** (kind `code-approval`) asks: "Implementation complete. Continue?"; asked again after its change: "The implementation is back after your note. Approve it?"
 
 - `continue-past-implementation`: continue
 - `revise-implementation`: revise: sends the run back to `implementation`
@@ -110,21 +110,21 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 
 Taken without asking when the step it closes ended clean, recorded `by: workflow`; `workflows.development.ask` in the project's config asks it every time.
 
-**`verification-approval`** (kind `verification-approval`) asks: "Verification complete. Continue?"
+**`verification-approval`** (kind `verification-approval`) asks: "Verification complete. Continue?"; asked again after its change: "The verification is back after your answer. Approve it?"
 
 - `continue-past-verification`: continue; sets `browser_tests_enabled: false`
 - `continue-to-browser-checks`: continue; sets `browser_tests_enabled: true`
 - `fix-findings`: revise: sends the run back to `verification`
 - `stop-development`: stop: ends the run
 
-**`e2e-approval`** (kind `verification-approval`) asks: "E2E verification complete. Continue?"
+**`e2e-approval`** (kind `verification-approval`) asks: "E2E verification complete. Continue?"; asked again after its change: "The browser checks are back after your answer. Approve them?"
 
 - `continue-past-e2e`: continue
 - `fix-browser-findings`: revise: sends the run back to `verification`
 - `revise-browser-checks`: revise: sends the run back to `e2e-verification`
 - `stop-development`: stop: ends the run
 
-**`docs-approval`** (kind `documentation-approval`) asks: "Documentation complete. Continue to finalization?"
+**`docs-approval`** (kind `documentation-approval`) asks: "Documentation complete. Continue to finalization?"; asked again after its change: "The user guide is back after your note. Approve it?"
 
 - `continue-to-finalization`: continue
 - `revise-documentation`: revise: sends the run back to `user-docs`
@@ -197,7 +197,7 @@ Started with `/maister:research`. Definition: `plugins/maister/skills/workflow-e
 
 ### Checkpoint answers
 
-**`foundation-approval`** (kind `findings-approval`) asks: "Research complete. Continue?"
+**`foundation-approval`** (kind `findings-approval`) asks: "Research complete. Continue?"; asked again after its change: "The research report is back after your note. Approve it and choose what comes next?"
 
 - `continue-to-brainstorming`: continue; sets `brainstorming_enabled: true`, `design_enabled: false`
 - `continue-to-design`: continue; sets `brainstorming_enabled: false`, `design_enabled: true`
@@ -205,20 +205,20 @@ Started with `/maister:research`. Definition: `plugins/maister/skills/workflow-e
 - `revise-research`: revise: sends the run back to `research-foundation`
 - `stop-research`: stop: ends the run
 
-**`findings-approval`** (kind `findings-approval`) asks: "Research complete. Continue?"
+**`findings-approval`** (kind `findings-approval`) asks: "Research complete. Continue?"; asked again after its change: "The research report is back after your note. Approve it?"
 
 - `continue-to-completion`: continue
 - `revise-research`: revise: sends the run back to `research-foundation`
 - `stop-research`: stop: ends the run
 
-**`convergence-approval`** (kind `direction-approval`) asks: "Brainstorming complete. Continue?"
+**`convergence-approval`** (kind `direction-approval`) asks: "Brainstorming complete. Continue?"; asked again after its change: "The chosen solutions are back after your note. Approve them?"
 
 - `continue-to-design`: continue; sets `design_enabled: true`
 - `finish-without-design`: continue; sets `design_enabled: false`
 - `revise-convergence`: revise: sends the run back to `solution-convergence`
 - `stop-research`: stop: ends the run
 
-**`design-approval`** (kind `technical-design`) asks: "High-level design complete. Continue?"
+**`design-approval`** (kind `technical-design`) asks: "High-level design complete. Continue?"; asked again after its change: "The design is back after your note. Approve it?"
 
 - `continue-to-completion`: continue
 - `revise-design`: revise: sends the run back to `high-level-design`
@@ -285,31 +285,31 @@ Started with `/maister:performance`. Definition: `plugins/maister/skills/workflo
 
 ### Checkpoint answers
 
-**`bottleneck-approval`** (kind `findings-approval`) asks: "Performance analysis complete. Continue to specification?"
+**`bottleneck-approval`** (kind `findings-approval`) asks: "Performance analysis complete. Continue to specification?"; asked again after its change: "The bottleneck analysis is back after your note. Approve it?"
 
 - `continue-to-specification`: continue
 - `revise-analysis`: revise: sends the run back to `bottleneck-analysis`
 - `stop-performance`: stop: ends the run
 
-**`specification-approval`** (kind `specification`) asks: "Specification written and audited. Continue to implementation planning?"
+**`specification-approval`** (kind `specification`) asks: "Specification written and audited. Continue to implementation planning?"; asked again after its change: "The specification is back after your note. Approve it?"
 
 - `continue-to-planning`: continue
 - `revise-specification`: revise: sends the run back to `specification`
 - `stop-performance`: stop: ends the run
 
-**`planning-approval`** (kind `plan-approval`) asks: "Implementation plan complete. Continue to implementation?"
+**`planning-approval`** (kind `plan-approval`) asks: "Implementation plan complete. Continue to implementation?"; asked again after its change: "The plan is back after your note. Approve it?"
 
 - `continue-to-implementation`: continue
 - `revise-plan`: revise: sends the run back to `planning`
 - `stop-performance`: stop: ends the run
 
-**`implementation-approval`** (kind `code-approval`) asks: "Implementation complete. Continue to verification options?"
+**`implementation-approval`** (kind `code-approval`) asks: "Implementation complete. Continue to verification options?"; asked again after its change: "The implementation is back after your note. Approve it?"
 
 - `continue-to-verification-options`: continue
 - `revise-implementation`: revise: sends the run back to `implementation`
 - `stop-performance`: stop: ends the run
 
-**`verification-approval`** (kind `verification-approval`) asks: "Verification complete. Continue to finalization?"
+**`verification-approval`** (kind `verification-approval`) asks: "Verification complete. Continue to finalization?"; asked again after its change: "The verification is back after your answer. Approve it?"
 
 - `continue-to-finalization`: continue
 - `fix-findings`: revise: sends the run back to `verification`
@@ -378,37 +378,37 @@ Started with `/maister:migration`. Definition: `plugins/maister/skills/workflow-
 
 ### Checkpoint answers
 
-**`gap-approval`** (kind `scope-approval`) asks: "Gap analysis complete. Continue?"
+**`gap-approval`** (kind `scope-approval`) asks: "Gap analysis complete. Continue?"; asked again after its change: "The gap analysis is back after your note. Approve it?"
 
 - `continue-to-specification`: continue
 - `revise-gap-analysis`: revise: sends the run back to `gap-analysis`
 - `stop-migration`: stop: ends the run
 
-**`specification-approval`** (kind `specification`) asks: "Continue to implementation planning?"
+**`specification-approval`** (kind `specification`) asks: "Continue to implementation planning?"; asked again after its change: "The specification is back after your note. Approve it?"
 
 - `continue-to-planning`: continue
 - `revise-specification`: revise: sends the run back to `specification`
 - `stop-migration`: stop: ends the run
 
-**`planning-approval`** (kind `plan-approval`) asks: "Continue to execute migration?"
+**`planning-approval`** (kind `plan-approval`) asks: "Continue to execute migration?"; asked again after its change: "The migration plan is back after your note. Approve it?"
 
 - `continue-to-execution`: continue
 - `revise-plan`: revise: sends the run back to `planning`
 - `stop-migration`: stop: ends the run
 
-**`execution-approval`** (kind `code-approval`) asks: "Continue to verification?"
+**`execution-approval`** (kind `code-approval`) asks: "Continue to verification?"; asked again after its change: "The migration is back after your note. Approve it?"
 
 - `continue-to-verification`: continue
 - `revise-execution`: revise: sends the run back to `execution`
 - `stop-migration`: stop: ends the run
 
-**`verification-approval`** (kind `verification-approval`) asks: "Verification complete. Continue?"
+**`verification-approval`** (kind `verification-approval`) asks: "Verification complete. Continue?"; asked again after its change: "The verification is back after your answer. Approve it?"
 
 - `continue-to-issue-resolution`: continue
 - `revise-verification`: revise: sends the run back to `verification`
 - `stop-migration`: stop: ends the run
 
-**`resolution-approval`** (kind `verification-approval`) asks: "Continue to documentation?"
+**`resolution-approval`** (kind `verification-approval`) asks: "Continue to documentation?"; asked again after its change: "The fixes are back after your note. Approve them?"
 
 - `continue-to-documentation`: continue
 - `revise-resolution`: revise: sends the run back to `issue-resolution`
@@ -474,14 +474,14 @@ Started with `/maister:product-design`. Definition: `plugins/maister/skills/work
 
 ### Checkpoint answers
 
-**`problem-approval`** (kind `scope-approval`) asks: "Is this the right problem to design for?"
+**`problem-approval`** (kind `scope-approval`) asks: "Is this the right problem to design for?"; asked again after its change: "The problem is back after your note. Is it the right one to design for?"
 
 - `approve-problem`: continue
 - `correct-scope`: revise: sends the run back to `intake`
 - `revise-problem`: revise: sends the run back to `problem`
 - `use-quick-design`: stop: ends the run
 
-**`direction-approval`** (kind `direction-approval`) asks: "Which direction should the brief build on?"
+**`direction-approval`** (kind `direction-approval`) asks: "Which direction should the brief build on?"; asked again after its change: "The directions are back after your answer. Which one should the brief build on?"
 
 - `choose-direction`: continue
 - `comment-on-screen`: revise: sends the run back to `sketches`
@@ -490,7 +490,7 @@ Started with `/maister:product-design`. Definition: `plugins/maister/skills/work
 - `more-directions`: revise: sends the run back to `alternatives`
 - `stop-design`: stop: ends the run
 
-**`brief-approval`** (kind `design-approval`) asks: "The brief and the screens are ready. Continue?"
+**`brief-approval`** (kind `design-approval`) asks: "The brief and the screens are ready. Continue?"; asked again after its change: "The brief is back after your note. Approve it?"
 
 - `approve-brief`: continue
 - `change-brief`: revise: sends the run back to `brief`

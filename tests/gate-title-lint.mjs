@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 
 import { readDefinition } from '../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
 import { resolve } from '../plugins/maister/skills/workflow-engine/scripts/lib/graph.mjs';
-import { displayOf, partAskOf, titleOf } from '../plugins/maister/skills/workflow-engine/scripts/lib/display.mjs';
+import { displayOf, partAskOf, revisedAskOf, titleOf } from '../plugins/maister/skills/workflow-engine/scripts/lib/display.mjs';
 import { gateAsk } from '../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -63,6 +63,16 @@ export function lintDefinition(file) {
     if (asked.has(question)) {
       failures.push(`FAIL: ${path.relative(ROOT, file).split(path.sep).join('/')}: ${asked.get(question)} and ${node.id}'s part ask both ask "${question}"`);
     } else asked.set(question, `${node.id}'s part ask`);
+  }
+  // So is the question asked again after a change, with a part and without.
+  for (const node of graph.nodes) {
+    if (node.type !== 'gate') continue;
+    for (const question of new Set([revisedAskOf(display, node.id), revisedAskOf(display, node.id, 'the part')])) {
+      if (question === null) continue;
+      if (asked.has(question)) {
+        failures.push(`FAIL: ${path.relative(ROOT, file).split(path.sep).join('/')}: ${asked.get(question)} and ${node.id}'s revised ask both ask "${question}"`);
+      } else asked.set(question, `${node.id}'s revised ask`);
+    }
   }
   return failures;
 }
