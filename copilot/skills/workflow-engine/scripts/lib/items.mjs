@@ -165,6 +165,52 @@ export function oneLine(value) {
   return '';
 }
 
+/** What closes the detail an answer in a person's own words left out, inside its brackets. */
+const DETAIL_CLOSE = ', as the document recommends';
+
+/**
+ * The words a person gave and the detail the document added to them, read off
+ * a recorded `answer`: `{words, detail}`, `detail` null when none was added.
+ * An answer holds both in one form, `<words> (<detail>, as the document
+ * recommends)`, which the writer makes (`withDetail`); an older session wrote
+ * it by hand, so its answers read the same.
+ */
+export function creditOf(answer) {
+  const text = oneLine(answer);
+  const whole = { words: text, detail: null };
+  const end = text.replace(/\.$/, '');
+  if (!end.endsWith(`${DETAIL_CLOSE})`)) return whole;
+  let depth = 0;
+  for (let at = end.length - 1; at > 0; at -= 1) {
+    if (end[at] === ')') depth += 1;
+    else if (end[at] === '(') depth -= 1;
+    if (depth > 0) continue;
+    const words = end.slice(0, at).trim();
+    const detail = end.slice(at + 1, -(DETAIL_CLOSE.length + 1)).trim();
+    return words === '' || detail === '' ? whole : { words, detail };
+  }
+  return whole;
+}
+
+/** `words`, a person's own, as an answer records them with the `detail` the document adds, which `creditOf` tells apart again. */
+export function withDetail(words, detail) {
+  const said = oneLine(words);
+  if (creditOf(said).detail !== null) return said;
+  const bare = oneLine(detail).replace(/[.\s]+$/, '').replace(/^\((.*)\)$/, '$1');
+  const added = bare.endsWith(DETAIL_CLOSE) ? bare.slice(0, -DETAIL_CLOSE.length) : bare;
+  if (said === '' || added === '') return said;
+  const joined = `${said} (${added}${DETAIL_CLOSE})`;
+  // Brackets of the detail's own that do not pair would hide where it starts.
+  return creditOf(joined).detail === added ? joined : `${said} (${added.replace(/[()]/g, '')}${DETAIL_CLOSE})`;
+}
+
+/** The words a document says an `answer` in, `{words, close}`: the person's own, then who chose, and the document's detail named as its own. */
+export function creditedWords(answer) {
+  const { words, detail } = creditOf(answer);
+  return detail === null ? { words, close: '— chosen by a person' }
+    : { words: words.replace(/\.$/, ''), close: `— chosen by a person; ${detail}${DETAIL_CLOSE}` };
+}
+
 /**
  * The points of a person's note, one per line as they wrote them, empty lines
  * left out. Their numbers are their places here, worked out wherever a note is

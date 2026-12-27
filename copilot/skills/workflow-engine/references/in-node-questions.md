@@ -27,7 +27,8 @@ starts, like the gate mode.
   the next checkpoint asks it again (*A product choice left open*).
 - **A typed answer is used in full.** For a detail it leaves out, use the recommended one and say
   which you used, in your reply and in the document. Ask again only when nothing was recommended,
-  once, with complete answers (*How a question is asked*).
+  once, with complete answers (*How a question is asked*). Send the detail alone beside the `answer`,
+  as `detail`: the writer joins the two and credits the person with their own words only.
 - **An answer is recorded once,** under the question that was asked. Never make up an id for a
   question nobody asked: what else the words settle goes in that answer's `decision` and in the
   document.

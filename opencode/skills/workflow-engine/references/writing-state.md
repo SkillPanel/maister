@@ -154,7 +154,8 @@ never refusals — the write lands and the exit code does not move:
   answer to that choice beside the change, or answered it in a later round, and that answer stands.
   Nothing to do.
 - **`answer-not-the-persons:<node>`** — an answer was sent as a person's with nothing to show that a
-  person gave it, so it is recorded as the run's own, or the host's. The line says what is missing or differs. For a choice
+  person gave it, so it is recorded as the run's own, or the host's, or left out where it would replace what
+  the person did answer. The line says what is missing or differs. For a choice
   settled in a change's note it prints the record to send, which then counts as the person's. For
   any other question, ask it, or send what the run settled as `by: run` with its `rationale`. An
   item the step already holds so is not warned of again. Under a driver it also catches a person's

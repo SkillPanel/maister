@@ -3089,10 +3089,6 @@
         "required": false,
         "type": "array"
       },
-      "first_risk": {
-        "required": false,
-        "type": "string"
-      },
       "gate_kind": {
         "required": false,
         "type": "string",
@@ -3117,20 +3113,12 @@
           "question"
         ]
       },
-      "left_out": {
-        "required": false,
-        "type": "string"
-      },
       "multi_select": {
         "required": true,
         "type": "boolean"
       },
       "node": {
         "required": true,
-        "type": "string"
-      },
-      "opening": {
-        "required": false,
         "type": "string"
       },
       "options": {
@@ -3645,7 +3633,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.16",
+  "interface_version": "4.0",
   "mcp": {
     "servers": [],
     "tools": [

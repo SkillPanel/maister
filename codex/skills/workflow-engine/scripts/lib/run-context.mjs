@@ -59,7 +59,7 @@ import { isMarkdown, owedCompanions } from './companions.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { changesCodeOf, pluginRoot } from './graph.mjs';
 import { HELD_APPROVAL } from './question-triage.mjs';
-import { attemptNumber, decisionOf, isChangeRecord, isEarlierAnswer, oneLine } from './items.mjs';
+import { attemptNumber, creditedWords, decisionOf, isChangeRecord, isEarlierAnswer, oneLine } from './items.mjs';
 // The host this tree is built for; the Copilot build switches the constant.
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { shellPath, slashPath } from '../../../../lib/shell-path.mjs';
@@ -250,7 +250,8 @@ export function runContext({ state, node }) {
 /**
  * One `answered:` line for each answer a person has given inside the step in
  * its current attempt, for the document written after it: a question already
- * answered is no open choice, and its words are the ones the person read.
+ * answered is no open choice, and its words are the ones the person read. A
+ * detail the document added to them is credited to the document.
  */
 function answeredLines(doc, node, entry) {
   const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
@@ -260,7 +261,8 @@ function answeredLines(doc, node, entry) {
     const read = decisionOf(item);
     const question = oneLine(read?.question);
     if (read?.by !== 'operator' || question === '' || isChangeRecord(item) || isEarlierAnswer(item, held) || (attemptNumber(item) ?? 1) !== attempt) return [];
-    return [`answered: "${question}" → "${oneLine(item.answer) || oneLine(read.decision)}" — say it under Key Decisions in these words, ending "— chosen by a person", never as a "Your choice:" line`];
+    const { words, close } = creditedWords(oneLine(item.answer) || read.decision);
+    return [`answered: "${question}" → "${words}" — say it under Key Decisions in these words, ending "${close}", never as a "Your choice:" line`];
   });
 }
 

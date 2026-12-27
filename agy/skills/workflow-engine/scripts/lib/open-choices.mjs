@@ -20,7 +20,7 @@
  * `[{path, kind, text}]` (`documentsOfRun` in `state.mjs`).
  */
 
-import { askedKey, choiceKey, choiceName, decisionOf, isChangeRecord, isEarlierAnswer, oneLine, questionShown, riskOf } from './items.mjs';
+import { askedKey, choiceKey, choiceName, creditOf, creditedWords, decisionOf, isChangeRecord, isEarlierAnswer, oneLine, questionShown, riskOf } from './items.mjs';
 import { readDocument } from './document-opening.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
 import { closingCandidates } from './gate-brief.mjs';
@@ -98,6 +98,43 @@ export function picksAt(doc, gate) {
   return itemsAt(doc, gate, isPick);
 }
 
+/** The form `choiceName` gives a choice's name. */
+const CHOICE_NAME = /^choice-(?:[a-z0-9-]+-)?[0-9a-f]{8}$/;
+
+/**
+ * The answers a person approves with the checkpoint `gate`, for it to list:
+ * the picks recorded there, then what was answered inside a step it closes,
+ * `{choice, question, answer}`: each open choice, and each answer the document
+ * added a detail to, whatever question it answers, since the person may not
+ * have seen that detail. A choice answered at another checkpoint was listed
+ * there.
+ *
+ * A step that corrected its document before it recorded the answer holds the
+ * choice no longer, so an answer under a choice's name counts by that name.
+ */
+export function answersAt(doc, gate, byId = new Map()) {
+  const picks = picksAt(doc, gate);
+  const closed = new Set(closedSteps(doc, gate, byId));
+  const choices = runChoices(doc);
+  const known = new Set(choices.flatMap(each => each.names));
+  const given = new Map(choices.filter(each => each.state === 'answered' && each.at !== gate && closed.has(each.at)).map(({ choice, question, answer }) => [choice, { choice, question, answer }]));
+  for (const { id, entry } of summariesOf(doc)) {
+    if (!closed.has(id)) continue;
+    for (const item of list(entry.decisions)) {
+      const read = decisionOf(item);
+      if (read?.by !== 'operator' || !isMap(item) || Object.hasOwn(item, 'option') || isChangeRecord(item) || isEarlierAnswer(item, entry.decisions)) continue;
+      const name = oneLine(item.question_id);
+      const words = oneLine(read.question);
+      const answer = answerText(item);
+      if (words === '' || known.has(name) || known.has(choiceName(words)) || !(CHOICE_NAME.test(name) || creditOf(answer).detail !== null)) continue;
+      // Answered again in a later step, it is the later answer that stands.
+      const choice = name === '' ? choiceName(words) : name;
+      given.set(`${choice} ${askedKey(words)}`, { choice, question: questionShown(words), answer });
+    }
+  }
+  return [...picks, ...given.values()];
+}
+
 /** The later of two recorded items by their `at`; with equal or missing stamps, the one read last. */
 const later = (held, next) => (held === undefined || String(next.item.at ?? '') >= String(held.item.at ?? '') ? next : held);
 
@@ -152,7 +189,8 @@ export function settlements(doc) {
     if (given) {
       const text = answerText(given.item);
       const way = ways.find(each => each.way.toLowerCase() === text.toLowerCase()) ?? wayNamed(given.item, ways);
-      return { state: 'answered', answer: way?.way ?? text, ...(way ? { way: way.id } : {}), at: given.at, item: given.item };
+      // A way with a detail added is said whole, or nobody reads the detail.
+      return { state: 'answered', answer: creditOf(text).detail === null ? way?.way ?? text : text, ...(way ? { way: way.id } : {}), at: given.at, item: given.item };
     }
     const open = [...names].find(each => left.has(each));
     return open === undefined ? null : { state: 'left-open', ...left.get(open) };
@@ -371,12 +409,14 @@ export function chosenLine(question, answer) {
 
 /**
  * The line that asks for the document to say the answer where the choice
- * stood, or null when there is no document to correct.
+ * stood, or null when there is no document to correct. A detail the document
+ * added to the person's words is credited to the document (`creditedWords`).
  */
 export function correctLine(question, answer, paths) {
   if (paths.length === 0) return null;
+  const { words, close } = creditedWords(answer);
   return `correct: ${paths.join(', ')} — say the answer where the choice stood: take the "Your choice:" line out of Open Questions / Risks, `
-    + `add "${questionShown(question)} ${answer} — chosen by a person" to Key Decisions, and change every other line the answer changes. Never "you" for who chose, and no more than they said`;
+    + `add "${questionShown(question)} ${words} ${close}" to Key Decisions, and change every other line the answer changes. Never "you" for who chose, and no more than they said`;
 }
 
 /** The line that tells a session how to say an answer contradicts finished work. */

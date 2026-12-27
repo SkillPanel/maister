@@ -22,7 +22,7 @@
 
 import { downstreamOf } from './graph.mjs';
 import { CHANGE_REASON_MAX, CHANGE_RESULTS, NOTE_LIMITS, NOT_SAID } from './interface-shapes.mjs';
-import { attemptNumber, choiceKey, choiceName, clipWords, decisionOf, gateAnswer, isChangeRecord, isEarlierAnswer, isPlaceholderName, noteInline, noteLines, oneLine, personShown } from './items.mjs';
+import { attemptNumber, choiceKey, choiceName, clipWords, creditOf, decisionOf, gateAnswer, isChangeRecord, isEarlierAnswer, isPlaceholderName, noteInline, noteLines, oneLine, personShown } from './items.mjs';
 import { knownChoices, knownName, picksAt, runChoices, wayNamed } from './open-choices.mjs';
 import { roundsAsked } from './question-set.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
@@ -155,11 +155,12 @@ const plainWords = text => ` ${oneLine(text).toLowerCase().replace(/[^\p{L}\p{N}
 /**
  * Whether `note` gives `answer`: its words stand there whole and in that order,
  * so "No" is not read out of "not now", or it is one of `ways` written out with
- * what it changes and the note says that way's name.
+ * what it changes and the note says that way's name. A detail the document
+ * added to the words is not looked for.
  */
 function saidIn(note, answer, ways = []) {
   const says = text => plainWords(text).trim() !== '' && plainWords(note).includes(plainWords(text));
-  return says(answer) || ways.some(({ way, brings }) => brings && plainWords(answer) === plainWords(`${way} ${brings}`) && says(way));
+  return says(creditOf(answer).words) || ways.some(({ way, brings }) => brings && plainWords(answer) === plainWords(`${way} ${brings}`) && says(way));
 }
 
 /** The choice of the run that goes by `name`, as `runChoices` gives it, or undefined. */
@@ -273,6 +274,34 @@ function picksBeside(doc, node, { change, name, revise }) {
   return decisionsOf(doc, node).filter(item => item.by === 'operator' && !isChangeRecord(item) && known.get(item.question_id) === name && sameAnswer(revise, item));
 }
 
+/**
+ * `item`, a person's answer sent on `node` with no time, with the time of the
+ * latest change whose note gives it (`saidIn`) and which that same person
+ * asked for: they gave it then. Another name gets no time, since the note is
+ * not that person's, and any other item is left as it is.
+ *
+ * An answer with a time has to say which question it answers, so one with no
+ * `question_id` gets the name of the choice with the time, also where it came
+ * with the note's own time. Where it names no choice the run knows it gets
+ * neither: nothing tells what it answers.
+ */
+export function withNoteTime(doc, node, item) {
+  if (!isPlainObject(item) || Object.hasOwn(item, 'option') || isPlaceholderName(item.answered_by)) return item;
+  if (isChangeRecord(item) || decisionOf(item)?.by !== 'operator') return item;
+  const timed = (item.at ?? '') !== '';
+  const named = (item.question_id ?? '') !== '';
+  if (timed && named) return item;
+  const { byId, name } = choiceOf(knownChoices(doc), item);
+  if (!named && name === undefined) return item;
+  const ways = name === undefined ? undefined : choiceCalled(doc, name)?.ways;
+  const from = answeringChanges(doc, node).findLast(({ note, revise }) => (revise.at ?? '') !== '' && (!timed || item.at === revise.at) && revise.answered_by === item.answered_by
+    && [null, revise.on_behalf_of ?? null].includes(item.on_behalf_of ?? null) && saidIn(note, item.answer, ways));
+  if (from === undefined) return item;
+  if (named) return { ...item, at: from.revise.at };
+  const { choice: _choice, question_id: _none, ...rest } = item;
+  return { ...rest, question_id: byId ?? name, at: from.revise.at };
+}
+
 /** `decisions` of `node` with a choice named in `choice` alone, on an item `noteAnswer` takes, named in `question_id` as every reader looks for it. */
 export function withQuestionIds(doc, node, decisions) {
   return decisions.map(item => {
@@ -288,10 +317,7 @@ export function withQuestionIds(doc, node, decisions) {
  * and what to do. `why` says that where no change's note could hold the answer.
  */
 export function notThePersons(doc, node, item, { owner, why }) {
-  const read = decisionOf(item);
-  const id = typeof item.question_id === 'string' && item.question_id !== '' ? item.question_id : null;
-  const about = oneLine(read?.question) !== '' ? `"${clipWords(oneLine(read.question), QUOTED)}"` : id ?? 'a question it does not name';
-  const head = `answer-not-the-persons:${node} — the answer "${clipWords(oneLine(item.answer) || (read?.decision ?? ''), QUOTED)}" to ${about} was sent as a person's and is recorded as ${owner}`;
+  const head = `${sentAnswer(node, item)} was sent as a person's and is recorded as ${owner}`;
   const check = noteCheck(doc, node, item);
   const choice = check?.choice;
   if (choice === undefined || choice.state === 'answered') return `${head}: ${why}`;
@@ -302,6 +328,48 @@ export function notThePersons(doc, node, item, { owner, why }) {
   ];
   return `${head}: ${faults.join('; ')}. The choice stays open. When the note names the answer, send it again as `
     + `${JSON.stringify(noteRecord(doc, node, choice, check.change, check.said ? oneLine(item.answer) : ANSWER_BLANK))}${check.said ? '' : `, ${ANSWER_BLANK} being the note's own words`}; otherwise leave it open`;
+}
+
+/** How a warning on `node` opens on `item`, an answer: its words and its question, each cut to what a line quotes. */
+function sentAnswer(node, item) {
+  const read = decisionOf(item);
+  const id = typeof item.question_id === 'string' && item.question_id !== '' ? item.question_id : null;
+  const about = oneLine(read?.question) !== '' ? `"${clipWords(oneLine(read.question), QUOTED)}"` : id ?? 'a question it does not name';
+  return `answer-not-the-persons:${node} — the answer "${clipWords(answerOf(item), QUOTED)}" to ${about}`;
+}
+
+/**
+ * The warning for `item`, the answer `held` gives sent again on `node` with no
+ * name and another time, and left out: the engine puts no name of its own on it.
+ */
+export function repeatStays(node, item, held) {
+  return `${sentAnswer(node, item)} was sent again with no name and another time, and nothing shows who gave it then: `
+    + `the person's answer stays with its name${(held.at ?? '') === '' ? '' : ' and first time'}. Send nothing more for it`;
+}
+
+/**
+ * The warning for `item`, the answer the person gave under its `question_id`
+ * sent again on `node` with no name and its question in other words, and left
+ * out: it may be that answer, or the run's own to another question.
+ */
+export function rewordedStays(node, item) {
+  return `${sentAnswer(node, item)} was sent with no name, under the question_id of a question the person answered the same way in other words: `
+    + 'their answer stays as it is, and this one is not recorded. If it answers another question, send it under an id of its own, as by: run';
+}
+
+/** The words an item answers with: its `answer`, else its decision. */
+const answerOf = item => oneLine(item.answer) || (decisionOf(item)?.decision ?? '');
+
+/**
+ * The warning for `item`, sent on `node` as a person's and left out, since
+ * `held` is what the person answered to that question and nothing shows they
+ * said otherwise.
+ */
+export function answerStays(node, item, held) {
+  const stays = `stays with its name${(held.at ?? '') === '' ? '' : ' and time'}`;
+  const lacks = isPlaceholderName(item.answered_by) ? 'with no name' : 'with no time of its own';
+  return `${sentAnswer(node, item)} was sent as a person's ${lacks} and is not recorded: the answer the person gave, "${clipWords(answerOf(held), QUOTED)}", ${stays}. `
+    + 'If the person really changed their mind, ask the question again, so that the new answer comes in with its own time';
 }
 
 /**
