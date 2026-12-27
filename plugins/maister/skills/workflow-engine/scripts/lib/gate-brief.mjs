@@ -2909,7 +2909,7 @@ function panelFor(node, checkpoint, runDir, title = null) {
 /**
  * A continue option's label. One written as a bare "Continue" names where the
  * run goes from the walk: a label naming two destinations — the design or the
- * final summary — read wrong whenever a guard had already settled which one
+ * last step — read wrong whenever a guard had already settled which one
  * runs. Any other label is the definition's own.
  */
 function continueLabel(label, next, parent = null) {

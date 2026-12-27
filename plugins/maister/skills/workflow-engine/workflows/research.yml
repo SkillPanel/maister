@@ -25,7 +25,7 @@
 # makes each stop option actually end the run: nothing after it is ever ready.
 # The foundation gate offers a stop beside its three ways on and its revise,
 # as every approval gate does; finishing with the research is the way out that
-# still writes the final summary. Five options are one more than a four-slot
+# still finishes up. Five options are one more than a four-slot
 # picker lists, so there the stop is named in the question as also offered.
 #
 # A run for its findings only asks a different gate after the foundation. A
@@ -40,7 +40,7 @@
 # the one whose recommendation it reads. A gate behind a skipped gate closes
 # what that gate would have, so the findings gate's brief is the foundation's.
 # The skipped foundation gate reads false, so every stretch after the findings
-# gate is skipped and the final summary runs, or an embedded run simply ends.
+# gate is skipped and the run finishes up, or an embedded run simply ends.
 #
 # The one way back is a revise option, and every gate carries one. The gates
 # that close the research foundation and the high-level design send the run back
@@ -131,11 +131,11 @@ display:
     convergence-approval:     "Approve brainstorming"
     high-level-design:        "High-level design"
     design-approval:          "Approve design"
-    completion:               "Final summary"
+    completion:               "Finishing up"
   option_labels:
     # Going on without brainstorming or the design is a bare "Continue", which
     # the gate brief completes with where
-    # the run goes: the final summary, or under a parent run the parent's next
+    # the run goes: finishing up, or under a parent run the parent's next
     # step, since an embedded run skips the summary and simply ends.
     foundation-approval:
       continue-to-brainstorming: "Continue to brainstorming"
@@ -143,7 +143,7 @@ display:
       finish-with-research: "Continue"
       revise-research: "Revise the research"
       stop-research: "Stop here"
-    # The final summary is skipped in an embedded run, which then finishes:
+    # Finishing up is skipped in an embedded run, which then ends:
     # the label names no destination and the gate brief names the one that runs.
     findings-approval:
       continue-to-completion: "Continue"
@@ -155,7 +155,7 @@ display:
       finish-without-design: "Continue"
       revise-convergence: "Ask the decision areas again"
       stop-research: "Stop here"
-    # The final summary is skipped in an embedded run, which then finishes:
+    # Finishing up is skipped in an embedded run, which then ends:
     # the label names no destination and the gate brief names the one that runs.
     design-approval:
       continue-to-completion: "Continue"

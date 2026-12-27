@@ -334,7 +334,7 @@ test('gate-brief: with every optional stretch off, the Next line lands on finali
   const { run } = atVerificationApproval(t, { user_docs_enabled: false });
   const result = brief(run, 'verification-approval');
   assert.equal(result.code, 0, result.stderr);
-  assert.match(result.stdout, /^Next \(continue without browser checks\): Finalization \(skipping Browser checks and User documentation\)$/m);
+  assert.match(result.stdout, /^Next \(continue without browser checks\): Finishing up \(skipping Browser checks and User documentation\)$/m);
 });
 
 test('gate-brief: an unguarded next node carries no skipped list', t => {
@@ -511,7 +511,7 @@ test('gate-brief: a skipped node\'s values read as false', t => {
   write(run, { nodes, node_summaries: { verification: { status: 'completed', summary: 'Verified.' } } });
   const result = brief(run, 'verification-approval');
   assert.equal(result.code, 0, result.stderr);
-  assert.match(result.stdout, /^Next \(continue without browser checks\): Finalization \(skipping Browser checks and User documentation\)$/m);
+  assert.match(result.stdout, /^Next \(continue without browser checks\): Finishing up \(skipping Browser checks and User documentation\)$/m);
 });
 
 test('gate-brief: an input the run never recorded takes the definition\'s default', t => {
@@ -526,7 +526,7 @@ test('gate-brief: an input the run never recorded takes the definition\'s defaul
   write(run, { nodes, node_summaries: { verification: { status: 'completed', summary: 'Compatible.' } } });
   const result = brief(run, 'verification-approval');
   assert.equal(result.code, 0, result.stderr);
-  assert.match(result.stdout, /^Next: Finalization \(skipping Issue resolution and Documentation\)$/m);
+  assert.match(result.stdout, /^Next: Finishing up \(skipping Issue resolution and Documentation\)$/m);
 });
 
 test('gate-brief: a negated guard is honoured, and a pending node outside the gate\'s downstream is never Next', t => {
@@ -969,7 +969,7 @@ test('gate-brief: a verifier placed before the gate is reported beside the node 
     'Risks:',
     '- recommend stop: critical — the rate limiter trusts X-Forwarded-For',
     '- open: 2 warnings in the parser tests',
-    'Next (continue without browser checks): Finalization (skipping Browser checks and User documentation)',
+    'Next (continue without browser checks): Finishing up (skipping Browser checks and User documentation)',
     'Next (continue to the browser checks): Browser checks',
     '',
   ].join('\n'));

@@ -95,7 +95,7 @@ display:
     verification-options:          "Choosing the checks"
     verification:                  "Verification"
     verification-approval:         "Approve verification"
-    finalization:                  "Finalization"
+    finalization:                  "Finishing up"
   option_labels:
     bottleneck-approval:
       continue-to-specification: "Continue to the specification"
@@ -114,7 +114,7 @@ display:
       revise-implementation: "Revise the implementation"
       stop-performance: "Stop here"
     verification-approval:
-      continue-to-finalization: "Continue to finalization"
+      continue-to-finalization: "Finish up"
       fix-findings: "Fix the findings first"
       stop-performance: "Stop here"
   headers:
@@ -156,7 +156,7 @@ display:
       continue-to-verification-options: "Accepts the change as made; you then choose how it is checked."
       revise-implementation: "Sends the change back with your note to be reworked, then asks you again."
     verification-approval:
-      continue-to-finalization: "Accepts these results; the run goes on to its final summary."
+      continue-to-finalization: "Accepts these results; the run goes on to finishing up."
       fix-findings: "Sends the findings back with your note to be fixed and checked again, then asks you again."
 
   # The step and artifact key a checkpoint leads its review list with, per gate.

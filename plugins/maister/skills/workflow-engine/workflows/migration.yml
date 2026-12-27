@@ -103,7 +103,7 @@ display:
     issue-resolution:       "Issue resolution"
     resolution-approval:    "Approve issue resolution"
     documentation:          "Documentation"
-    finalization:           "Finalization"
+    finalization:           "Finishing up"
   option_labels:
     gap-approval:
       continue-to-specification: "Continue to the specification"

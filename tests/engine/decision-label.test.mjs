@@ -83,13 +83,13 @@ test('decision label: a bare "Continue" is recorded as the brief completed it', 
   write(child, { nodes: { 'foundation-approval': { status: 'completed' } }, node_summaries: { 'foundation-approval': { decisions: [{ option: 'finish-with-research' }] } } });
   const answer = answerOf(child, 'foundation-approval');
   assert.equal(answer.option, 'finish-with-research');
-  assert.equal(answer.decision, 'Continue to final summary', 'was the definition\'s bare "Continue"');
+  assert.equal(answer.decision, 'Continue to finishing up', 'was the definition\'s bare "Continue"');
 });
 
 test('decision label: a flat answer is recorded under the same completed label', t => {
   const child = atFoundation(t);
   write(child, { nodes: { 'foundation-approval': { status: 'completed' } }, node_summaries: { 'foundation-approval': { answer: 'finish-with-research' } } });
-  assert.equal(answerOf(child, 'foundation-approval').decision, 'Continue to final summary');
+  assert.equal(answerOf(child, 'foundation-approval').decision, 'Continue to finishing up');
 });
 
 test('decision label: under a parent, the completed continue and the scoped stop are recorded as asked', t => {
@@ -125,7 +125,7 @@ test('decision label: a decision sent with its own text keeps it', t => {
 test('decision label: the dashboard shows the earlier answer as it was asked', t => {
   const child = atFoundation(t);
   write(child, { nodes: { 'foundation-approval': { status: 'completed' } }, node_summaries: { 'foundation-approval': { decisions: [{ option: 'finish-with-research' }] } } });
-  assert.match(JSON.stringify(readDashboard(child)), /"Continue to final summary"/);
+  assert.match(JSON.stringify(readDashboard(child)), /"Continue to finishing up"/);
   assert.doesNotMatch(JSON.stringify(readDashboard(child)), /"Continue"/);
 });
 

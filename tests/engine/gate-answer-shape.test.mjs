@@ -79,7 +79,7 @@ test('research: an answer sent on the foundation gate\'s node entry is refused, 
   for (const id of ['findings-approval', 'solution-generation', 'solution-convergence', 'convergence-approval', 'high-level-design', 'design-approval']) {
     assert.equal(state.workflow.nodes[id].status, 'skipped', id);
   }
-  assert.match(landed.stdout, /^next: completion \(Final summary\) — its brief follows$/m);
+  assert.match(landed.stdout, /^next: completion \(Finishing up\) — its brief follows$/m);
   assert.deepEqual(warningsOf(landed), []);
 });
 

@@ -8,6 +8,12 @@ in flight.
 
 ### What's new
 
+- **The last step has one name: "Finishing up".** It was "Finalization" in development, migration and performance,
+  "Completion" in product design and "Final summary" in research. The dashboard, the checkpoints and the docs now use
+  one name, and the choice that leads there reads "Finish up", or "Continue to finishing up" in research. Step and
+  option ids are unchanged, so your overlays keep working. A run started earlier goes on either way: it shows the new
+  name when the plugin's files were replaced, the old one where the older plugin is still in place. The workflow
+  reference page now also quotes each checkpoint's question as you are asked it.
 - **A checkpoint asked again after your change says so.** It repeated the question of the first time, as if your note
   had been lost. When a checkpoint comes back because of a change you asked for there, the built-in workflows now ask
   "The plan is back after your note. Approve it?", each in its own words, in the terminal and under a driver. The

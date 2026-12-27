@@ -18,7 +18,7 @@ flowchart TD
   n_issue_resolution{"Issue resolution<br/>issue-resolution<br/>direct:issue-resolution<br/>when: ${verification.values.issues_to_resolve}"}
   n_resolution_approval{{"Approve issue resolution<br/>resolution-approval<br/>gate<br/>Continue to documentation?<br/>continue-to-documentation: continue, revise-resolution: revise → issue-resolution, stop-migration: stop<br/>when: ${verification.values.issues_to_resolve}"}}
   n_documentation{"Documentation<br/>documentation<br/>agent:user-docs-generator<br/>when: ${inputs.user_docs}"}
-  n_finalization["Finalization<br/>finalization<br/>direct:finalization"]
+  n_finalization["Finishing up<br/>finalization<br/>direct:finalization"]
   n_intake --> n_current_state_analysis
   n_current_state_analysis --> n_gap_analysis
   n_gap_analysis --> n_gap_approval

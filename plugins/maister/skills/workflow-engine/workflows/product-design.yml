@@ -179,7 +179,7 @@ display:
     screens:            "Final screens"
     brief:              "Product brief and delivery scope"
     brief-approval:     "Approve the product brief"
-    completion:         "Completion"
+    completion:         "Finishing up"
   option_labels:
     problem-approval:
       approve-problem: "Yes, design for this problem"
