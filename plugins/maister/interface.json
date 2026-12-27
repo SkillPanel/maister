@@ -1060,6 +1060,49 @@
           "required": false,
           "type": "array"
         },
+        "asked_earlier": {
+          "items": {
+            "keys": {
+              "before": {
+                "required": true,
+                "type": "string",
+                "values": [
+                  "done",
+                  "partly",
+                  "not_done"
+                ]
+              },
+              "gate": {
+                "required": true,
+                "type": "string"
+              },
+              "line": {
+                "required": true,
+                "type": "integer"
+              },
+              "reason": {
+                "required": false,
+                "type": "string"
+              },
+              "result": {
+                "required": false,
+                "type": "string",
+                "values": [
+                  "done",
+                  "partly",
+                  "not_done"
+                ]
+              },
+              "text": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": false,
+          "type": "array"
+        },
         "asked_more": {
           "required": false,
           "type": "integer"
@@ -2933,6 +2976,49 @@
         "required": false,
         "type": "array"
       },
+      "asked_earlier": {
+        "items": {
+          "keys": {
+            "before": {
+              "required": true,
+              "type": "string",
+              "values": [
+                "done",
+                "partly",
+                "not_done"
+              ]
+            },
+            "gate": {
+              "required": true,
+              "type": "string"
+            },
+            "line": {
+              "required": true,
+              "type": "integer"
+            },
+            "reason": {
+              "required": false,
+              "type": "string"
+            },
+            "result": {
+              "required": false,
+              "type": "string",
+              "values": [
+                "done",
+                "partly",
+                "not_done"
+              ]
+            },
+            "text": {
+              "required": true,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "required": false,
+        "type": "array"
+      },
       "asked_more": {
         "required": false,
         "type": "integer"
@@ -3680,7 +3766,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "4.2",
+  "interface_version": "4.3",
   "mcp": {
     "servers": [],
     "tools": [

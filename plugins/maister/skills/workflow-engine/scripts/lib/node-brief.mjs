@@ -211,7 +211,7 @@ import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { shellPath, slashPath } from '../../../../lib/shell-path.mjs';
 import { lastReading, leftByParent, leftFor } from './left-points.mjs';
 import { DEFAULT_PLAN, PLAN_OPTION, planPathOf, plannedPath } from './plan-path.mjs';
-import { roleOf } from './step-role.mjs';
+import { buildSteps, roleOf } from './step-role.mjs';
 import { rowSuffix } from './reference.mjs';
 import { UNDEFINED_AGENT, codexAgent, opencodeSubagent } from './dispatch-model.mjs';
 
@@ -1137,7 +1137,7 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   const named = [...context.byId.values()].some(each => rerunsOf(each).includes(node));
   if ((named && revisedNow(context.doc, node)) || setChangeOf(context.doc, node) !== null) keys.push('named by a revise');
   else if (named) later.push('named by a revise');
-  lines.push(...askedLines(node, context.doc), ...unfinishedText(node, context.doc));
+  lines.push(...askedLines(node, context.doc), ...unfinishedText(node, context.doc, buildSteps({ nodes: [...context.byId.values()] })));
   if (Number.isInteger(brief.budget)) (attempt >= brief.budget ? keys : later).push('has a budget');
   lines.push(...convention(keys));
   if (later.length && table !== null) lines.push(`convention (${later.join(', ')}): see rules`);
@@ -1871,15 +1871,18 @@ function leftLines(node, { doc, runDir }) {
 
 /**
  * What is left of a change the person asked at a checkpoint and an earlier step
- * did not finish, for a step on the way back there: one `unfinished:` line per
+ * did not finish, for a step on the way back there, or after it when the person
+ * went on with the line unfinished: one `unfinished:` line per
  * line of the note not done yet, and how this step replies when it does the rest.
  */
-function unfinishedText(node, doc) {
-  const lines = unfinishedLines(doc, node);
+function unfinishedText(node, doc, builds) {
+  const lines = unfinishedLines(doc, node, () => builds);
   if (lines.length === 0) return [];
   const so = last => (last === null ? 'no reply yet' : `${last.reply.result}, by ${last.by}${last.reply.reason ? `: ${last.reply.reason}` : ''}`);
+  // Two changes may each have a line 1: each is then named with its checkpoint, which its reply carries.
+  const several = new Set(lines.map(({ gate }) => gate)).size > 1;
   return [
-    ...lines.map(({ number, text, last }) => `unfinished: ${number}. ${text} — ${so(last)}`),
+    ...lines.map(({ number, text, last, gate }) => `unfinished${several ? ` (${gate})` : ''}: ${number}. ${text} — ${so(last)}`),
     `replies: when this step does the rest of a line above, add node_summaries.${node}.${REPLIES} on the closing write: `
       + `${JSON.stringify({ line: lines[0].number, gate: lines[0].gate, result: 'done', reason: '<what is different now>' })}; a line it does not touch gets no reply`,
   ];

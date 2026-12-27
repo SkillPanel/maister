@@ -890,6 +890,19 @@ in flight.
 - **A checkbox written between two plan groups keeps the plan open.** One in a `## ` section of prose
   between two groups belongs to neither, so finishing a group does not tick it, and the checkpoint
   after implementation asks while it is open.
+- **A change finished after you approved it is reported once.** You approved a specification with a line of your
+  change "partly done — edited at implementation", and nothing later said it was done. A step after that checkpoint is
+  now shown the line and may reply to it. The next checkpoint then says "now done" with what is different, below its
+  own open risks. A line still not finished is said at the checkpoint after the build, or at the next one where
+  nothing is built any more: how far it got, or that it was left unfinished and no step has said what became of
+  it. Each line is said at one checkpoint only. At a crowded one these lines make room first, and
+  More details holds them. In the terminal, a run with no checkpoint left hands such lines to its closing message. That a
+  step replies, and that the closing message carries the line, rests on the session following the instruction; it is
+  reminded once when nobody replied. A line of your change is also quoted without its closing full stop and the
+  bullet you typed, where "- - … itself.: done" stood.
+- **For drivers: interface 4.3.** A gate's checkpoint and request may carry `asked_earlier`: the lines of a change
+  approved at an earlier checkpoint while not done, each with the result approved (`before`) and the one reached
+  since, or none when no step replied. Keys added only.
 
 ### Breaking changes
 

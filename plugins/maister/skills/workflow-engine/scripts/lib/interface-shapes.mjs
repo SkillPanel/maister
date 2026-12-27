@@ -304,6 +304,30 @@ const asked = {
 };
 
 /**
+ * The lines of a change approved at an earlier checkpoint, `gate`, while not
+ * done, with what became of each: `before` is the result approved, `result`
+ * the reply a later step gave, left out when none did. `line` is the line's
+ * number in that change. Said at one checkpoint only.
+ */
+const askedEarlier = {
+  asked_earlier: {
+    type: 'array',
+    required: false,
+    items: {
+      type: 'object',
+      keys: {
+        gate: text,
+        line: { type: 'integer', required: true },
+        text,
+        before: { type: 'string', required: true, values: CHANGE_RESULTS },
+        result: { type: 'string', required: false, values: CHANGE_RESULTS },
+        reason: optionalText,
+      },
+    },
+  },
+};
+
+/**
  * The driven gate request, as `gate-brief --request` returns it. On a gate,
  * `choices` holds the product choices still open, never among `options`.
  */
@@ -314,6 +338,7 @@ export const GATE_REQUEST = {
   question: text,
   choices: { type: 'array', required: false, items: { type: 'object', keys: REQUEST_CHOICE } },
   ...asked,
+  ...askedEarlier,
   context: { type: 'object', required: true, keys: REQUEST_CONTEXT },
   options,
   multi_select: flag,
@@ -545,6 +570,7 @@ export const CHECKPOINT_KEYS = {
     risks: { type: 'object', required: true, keys: CHECKPOINT_RISKS },
     picks: { type: 'array', required: false, items: { type: 'object', keys: CHECKPOINT_PICK } },
     ...asked,
+    ...askedEarlier,
     recommended: { type: 'object', required: true },
     owed_suite: { type: 'string', required: false },
     no_tests: { type: 'string', required: false },
