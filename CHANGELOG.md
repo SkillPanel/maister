@@ -8,6 +8,45 @@ in flight.
 
 ### What's new
 
+- **Documents name files from the project's root.** Plans, reports and test results often held paths such as
+  `/Users/<name>/shop/src/books.mjs`, so the account name went along with every document you shared. Every step is
+  now told to write `src/books.mjs`, and `~` for a path in the home folder outside the project, also in a command it
+  quotes. This rests on the session following the instruction: nothing checks the documents, and those already written stay
+  as they are. The run's own machine files, such as its state and a driver's requests, still hold absolute paths, since
+  they are opened from there.
+- **The plan checkpoint names the part it asks about more clearly.** For a run that builds one part of a larger
+  delivery it asks "The plan for “Billing” is ready. Build it?", where it asked "Billing's plan is ready. Build it?".
+  A part's name can be a whole phrase, so it stands in quotation marks.
+- **A quick design ends with what gets built, in order.** The decision record's last section was called "Proposed
+  issues or slices". Its list now follows the order to build in, which rests on the session following the instruction.
+- **The last step has one name: "Finishing up".** It was "Finalization" in development, migration and performance,
+  "Completion" in product design and "Final summary" in research. The dashboard, the checkpoints and the docs now use
+  one name, and the choice that leads there reads "Finish up", or "Continue to finishing up" in research. Step and
+  option ids are unchanged, so your overlays keep working. A run started earlier goes on either way: it shows the new
+  name when the plugin's files were replaced, the old one where the older plugin is still in place. The workflow
+  reference page now also quotes each checkpoint's question as you are asked it.
+- **A checkpoint asked again after your change says so.** It repeated the question of the first time, as if your note
+  had been lost. When a checkpoint comes back because of a change you asked for there, the built-in workflows now ask
+  "The plan is back after your note. Approve it?", each in its own words, in the terminal and under a driver. The
+  words do not claim that everything was changed: the lines under the question say what was. When the run builds one part of a larger
+  delivery, the part's name stands in front of the plan's question. A workflow of your own gives such questions under
+  `display.revised_asks`; a checkpoint without one asks as before. A run started earlier takes the new words when
+  the plugin's files were replaced, and keeps the old ones where the older plugin is still in place.
+- **A change that was made says what is different.** The checkpoint said "3 done" and nothing more. A step you sent
+  back is now asked for one plain sentence on every line of your change, also on a line that is done, and the
+  checkpoint's first question lists them: "Fewer groups: done — The plan now has three groups instead of five." Lines
+  not done come first, three lines at most; the rest are under More details. Writing the sentence rests on the
+  session following the instruction; when one is missing the run warns the session, and a done line without one is only
+  counted.
+- **One choice asked in two steps is listed once.** A step could ask an open choice again in other words, and the
+  checkpoint then listed your answer twice. When both carry the choice's own name and the same answer, only the later
+  one is listed. Where the answers differ, or the steps used a name of their own, both stay, since they may be two
+  questions.
+- **More details keeps an open risk when there are many answers.** With eight long answers, the open risks could be
+  missing from the first question and from More details alike. More details now first leaves out which steps each way
+  skips, where the first question listed them, so that at least one risk has room. It also says how many more risks
+  the brief's file holds, which it left out when it had cut the list. Risks and answers long enough to fill the question can still
+  push the last risk out.
 - **Documents are told to say "chosen by a person" instead of "your answer".** A report or a brief said "you" for
   whoever chose, though others read it too. Every writer is now told to use the neutral words, no name, and to
   credit the person only with what they said: when you typed "a few days", the 7 days are the document's. This
@@ -26,7 +65,7 @@ in flight.
   when a detail was filled in; the rest are counted, as before. Where the
   question runs out of room, your own words are shortened first, never the question or a detail filled in, and what
   still does not fit is counted. More details lists the same answers: when it runs out of room there, the finding you
-  read in the first question goes first. A checkpoint with no such answer asks the same first question as before; its
+  read in the first question goes first. A checkpoint with no such answer lists none; its
   More details may name the files on one line, so that the open risks keep their room.
 - **An answer said again keeps the first time it was given.** A step that records your answer a second time may
   write it as the option's name with "(Recommended)" after it, in quotation marks, with its description, or as the
@@ -330,10 +369,10 @@ in flight.
   open question, the choice is recorded as your answer, the change sends the step back, and the step
   that runs again reads your choice as settled. It asks again only when it changes the question.
 - **A change you ask for is read line by line.** Write one point per line. The step that runs again is
-  asked every line and replies to each: done, partly or not done, with the reason. In the terminal,
+  asked every line and replies to each: done, partly or not done, with a sentence on it. In the terminal,
   each suggestion you choose is a line of its own.
 - **The next checkpoint says what became of your change,** such as "You asked for 3 changes: 2 done, 1
-  not done", with the lines still open under it and all of them under More details. A line the step
+  not done", with the lines still open first under it and all of them under More details. A line the step
   did not answer says so. Nothing you wrote is dropped: a long note is kept whole, and the checkpoint
   says how much it leaves out.
 - **Each way of an open choice says what it changes.** Every built-in step writes it, so you choose

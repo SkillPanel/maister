@@ -31,16 +31,16 @@
             "end": false,
             "node": "finalization",
             "skipped": [],
-            "title": "Finalization"
+            "title": "Finishing up"
           },
           "node": "docs-approval",
           "options": [
             {
-              "consequence": "Accepts the user documentation; the run goes on to its final summary.",
+              "consequence": "Accepts the user documentation; the run goes on to finishing up.",
               "effect": "continue",
               "id": "continue-to-finalization",
-              "label": "Continue to the final summary",
-              "outcome": "Accepts the user documentation; the run goes on to its final summary.",
+              "label": "Finish up",
+              "outcome": "Accepts the user documentation; the run goes on to finishing up.",
               "recommended": true
             },
             {
@@ -69,7 +69,7 @@
               "keeps": [],
               "label": "Stop here",
               "not_run": {
-                "next": "Finalization",
+                "next": "Finishing up",
                 "remaining": 1
               },
               "outcome": "Ends the run here.",
@@ -100,10 +100,10 @@
         },
         "options": [
           {
-            "description": "Accepts the user documentation; the run goes on to its final summary.",
+            "description": "Accepts the user documentation; the run goes on to finishing up.",
             "effect": "continue",
             "id": "continue-to-finalization",
-            "label": "Continue to the final summary",
+            "label": "Finish up",
             "recommended": true
           },
           {
@@ -159,7 +159,7 @@
                 "title": "User documentation"
               }
             ],
-            "title": "Finalization"
+            "title": "Finishing up"
           },
           "node": "e2e-approval",
           "options": [
@@ -167,7 +167,7 @@
               "consequence": "Accepts what the browser showed and goes on.",
               "effect": "continue",
               "id": "continue-past-e2e",
-              "label": "Continue to finalization",
+              "label": "Continue to finishing up",
               "outcome": "Accepts what the browser showed and goes on.",
               "recommended": true
             },
@@ -220,7 +220,7 @@
               "keeps": [],
               "label": "Stop here",
               "not_run": {
-                "next": "Finalization",
+                "next": "Finishing up",
                 "remaining": 1
               },
               "outcome": "Ends the run here.",
@@ -254,7 +254,7 @@
             "description": "Accepts what the browser showed and goes on.",
             "effect": "continue",
             "id": "continue-past-e2e",
-            "label": "Continue to finalization",
+            "label": "Continue to finishing up",
             "recommended": true
           },
           {
@@ -1125,7 +1125,7 @@
                     "title": "User documentation"
                   }
                 ],
-                "title": "Finalization"
+                "title": "Finishing up"
               },
               "outcome": "Accepts these results without trying the change in a browser.",
               "recommended": false,
@@ -1277,16 +1277,16 @@
             "end": false,
             "node": "finalization",
             "skipped": [],
-            "title": "Finalization"
+            "title": "Finishing up"
           },
           "node": "docs-approval",
           "options": [
             {
-              "consequence": "Accepts the user documentation; the run goes on to its final summary.",
+              "consequence": "Accepts the user documentation; the run goes on to finishing up.",
               "effect": "continue",
               "id": "continue-to-finalization",
-              "label": "Continue to the final summary",
-              "outcome": "Accepts the user documentation; the run goes on to its final summary.",
+              "label": "Finish up",
+              "outcome": "Accepts the user documentation; the run goes on to finishing up.",
               "recommended": true
             },
             {
@@ -1315,7 +1315,7 @@
               "keeps": [],
               "label": "Stop here",
               "not_run": {
-                "next": "Finalization",
+                "next": "Finishing up",
                 "remaining": 1
               },
               "outcome": "Ends the run here.",
@@ -1346,10 +1346,10 @@
         },
         "options": [
           {
-            "description": "Accepts the user documentation; the run goes on to its final summary.",
+            "description": "Accepts the user documentation; the run goes on to finishing up.",
             "effect": "continue",
             "id": "continue-to-finalization",
-            "label": "Continue to the final summary",
+            "label": "Finish up",
             "recommended": true
           },
           {
@@ -1405,7 +1405,7 @@
                 "title": "User documentation"
               }
             ],
-            "title": "Finalization"
+            "title": "Finishing up"
           },
           "node": "e2e-approval",
           "options": [
@@ -1413,7 +1413,7 @@
               "consequence": "Accepts what the browser showed and goes on.",
               "effect": "continue",
               "id": "continue-past-e2e",
-              "label": "Continue to finalization",
+              "label": "Continue to finishing up",
               "outcome": "Accepts what the browser showed and goes on.",
               "recommended": true
             },
@@ -1466,7 +1466,7 @@
               "keeps": [],
               "label": "Stop here",
               "not_run": {
-                "next": "Finalization",
+                "next": "Finishing up",
                 "remaining": 1
               },
               "outcome": "Ends the run here.",
@@ -1500,7 +1500,7 @@
             "description": "Accepts what the browser showed and goes on.",
             "effect": "continue",
             "id": "continue-past-e2e",
-            "label": "Continue to finalization",
+            "label": "Continue to finishing up",
             "recommended": true
           },
           {
@@ -2371,7 +2371,7 @@
                     "title": "User documentation"
                   }
                 ],
-                "title": "Finalization"
+                "title": "Finishing up"
               },
               "outcome": "Accepts these results without trying the change in a browser.",
               "recommended": false,
@@ -2497,9 +2497,9 @@
         "header": "User docs",
         "options": [
           {
-            "description": "Accepts the user documentation; the run goes on to its final summary.",
+            "description": "Accepts the user documentation; the run goes on to finishing up.",
             "id": "continue-to-finalization",
-            "label": "Continue to the final summary (Recommended)"
+            "label": "Finish up (Recommended)"
           },
           {
             "description": "Sends the documentation back with your note, then asks you again.",
@@ -2517,7 +2517,7 @@
             "label": "More details"
           }
         ],
-        "question": "Done: Done.\nNext: Finalization\nApprove documentation?"
+        "question": "Done: Done.\nNext: Finishing up\nApprove documentation?"
       },
       "e2e-approval": {
         "header": "Browser",
@@ -2525,7 +2525,7 @@
           {
             "description": "Accepts what the browser showed and goes on.",
             "id": "continue-past-e2e",
-            "label": "Continue to finalization (Recommended)"
+            "label": "Continue to finishing up (Recommended)"
           },
           {
             "description": "Sends what the browser checks found to be fixed, with your note; the change is checked again before you are asked again.",
@@ -2543,7 +2543,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Done: Done.\nNext: Finalization (skipping User documentation)\nApprove browser checks? Type \"details\" for the full brief."
+        "question": "Done: Done.\nNext: Finishing up (skipping User documentation)\nApprove browser checks? Type \"details\" for the full brief."
       },
       "gap-approval": {
         "header": "Gap analysis",
@@ -2725,7 +2725,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Done: Done.\nNext (continue to the browser checks): Browser checks\nNext (continue without browser checks): Finalization (skipping Browser checks and User documentation)\nApprove verification? Type \"details\" for the full brief."
+        "question": "Done: Done.\nNext (continue to the browser checks): Browser checks\nNext (continue without browser checks): Finishing up (skipping Browser checks and User documentation)\nApprove verification? Type \"details\" for the full brief."
       }
     },
     "reached": [
@@ -3152,7 +3152,7 @@
                 "title": "Documentation"
               }
             ],
-            "title": "Finalization"
+            "title": "Finishing up"
           },
           "node": "resolution-approval",
           "options": [
@@ -3160,7 +3160,7 @@
               "consequence": "Accepts how the issues were resolved; the run goes on to write up the migration.",
               "effect": "continue",
               "id": "continue-to-documentation",
-              "label": "Continue to finalization",
+              "label": "Continue to finishing up",
               "outcome": "Accepts how the issues were resolved; the run goes on to write up the migration.",
               "recommended": true
             },
@@ -3190,7 +3190,7 @@
               "keeps": [],
               "label": "Stop here",
               "not_run": {
-                "next": "Finalization",
+                "next": "Finishing up",
                 "remaining": 1
               },
               "outcome": "Ends the run here.",
@@ -3224,7 +3224,7 @@
             "description": "Accepts how the issues were resolved; the run goes on to write up the migration.",
             "effect": "continue",
             "id": "continue-to-documentation",
-            "label": "Continue to finalization",
+            "label": "Continue to finishing up",
             "recommended": true
           },
           {
@@ -3407,7 +3407,7 @@
                 "title": "Documentation"
               }
             ],
-            "title": "Finalization"
+            "title": "Finishing up"
           },
           "node": "verification-approval",
           "options": [
@@ -3415,7 +3415,7 @@
               "consequence": "Accepts these results and goes on to resolve any issue they found.",
               "effect": "continue",
               "id": "continue-to-issue-resolution",
-              "label": "Continue to finalization",
+              "label": "Continue to finishing up",
               "outcome": "Accepts these results and goes on to resolve any issue they found.",
               "recommended": true
             },
@@ -3445,7 +3445,7 @@
               "keeps": [],
               "label": "Stop here",
               "not_run": {
-                "next": "Finalization",
+                "next": "Finishing up",
                 "remaining": 1
               },
               "outcome": "Ends the run here.",
@@ -3479,7 +3479,7 @@
             "description": "Accepts these results and goes on to resolve any issue they found.",
             "effect": "continue",
             "id": "continue-to-issue-resolution",
-            "label": "Continue to finalization",
+            "label": "Continue to finishing up",
             "recommended": true
           },
           {
@@ -3924,7 +3924,7 @@
                 "title": "Documentation"
               }
             ],
-            "title": "Finalization"
+            "title": "Finishing up"
           },
           "node": "resolution-approval",
           "options": [
@@ -3932,7 +3932,7 @@
               "consequence": "Accepts how the issues were resolved; the run goes on to write up the migration.",
               "effect": "continue",
               "id": "continue-to-documentation",
-              "label": "Continue to finalization",
+              "label": "Continue to finishing up",
               "outcome": "Accepts how the issues were resolved; the run goes on to write up the migration.",
               "recommended": true
             },
@@ -3962,7 +3962,7 @@
               "keeps": [],
               "label": "Stop here",
               "not_run": {
-                "next": "Finalization",
+                "next": "Finishing up",
                 "remaining": 1
               },
               "outcome": "Ends the run here.",
@@ -3996,7 +3996,7 @@
             "description": "Accepts how the issues were resolved; the run goes on to write up the migration.",
             "effect": "continue",
             "id": "continue-to-documentation",
-            "label": "Continue to finalization",
+            "label": "Continue to finishing up",
             "recommended": true
           },
           {
@@ -4179,7 +4179,7 @@
                 "title": "Documentation"
               }
             ],
-            "title": "Finalization"
+            "title": "Finishing up"
           },
           "node": "verification-approval",
           "options": [
@@ -4187,7 +4187,7 @@
               "consequence": "Accepts these results and goes on to resolve any issue they found.",
               "effect": "continue",
               "id": "continue-to-issue-resolution",
-              "label": "Continue to finalization",
+              "label": "Continue to finishing up",
               "outcome": "Accepts these results and goes on to resolve any issue they found.",
               "recommended": true
             },
@@ -4217,7 +4217,7 @@
               "keeps": [],
               "label": "Stop here",
               "not_run": {
-                "next": "Finalization",
+                "next": "Finishing up",
                 "remaining": 1
               },
               "outcome": "Ends the run here.",
@@ -4251,7 +4251,7 @@
             "description": "Accepts these results and goes on to resolve any issue they found.",
             "effect": "continue",
             "id": "continue-to-issue-resolution",
-            "label": "Continue to finalization",
+            "label": "Continue to finishing up",
             "recommended": true
           },
           {
@@ -4366,7 +4366,7 @@
           {
             "description": "Accepts how the issues were resolved; the run goes on to write up the migration.",
             "id": "continue-to-documentation",
-            "label": "Continue to finalization (Recommended)"
+            "label": "Continue to finishing up (Recommended)"
           },
           {
             "description": "Sends the issue fixes back with your note, then asks you again.",
@@ -4384,7 +4384,7 @@
             "label": "More details"
           }
         ],
-        "question": "Done: Done.\nNext: Finalization (skipping Documentation)\nApprove issue resolution?"
+        "question": "Done: Done.\nNext: Finishing up (skipping Documentation)\nApprove issue resolution?"
       },
       "specification-approval": {
         "header": "Spec",
@@ -4418,7 +4418,7 @@
           {
             "description": "Accepts these results and goes on to resolve any issue they found.",
             "id": "continue-to-issue-resolution",
-            "label": "Continue to finalization (Recommended)"
+            "label": "Continue to finishing up (Recommended)"
           },
           {
             "description": "Checks the migration again with your note, then asks you again.",
@@ -4436,7 +4436,7 @@
             "label": "More details"
           }
         ],
-        "question": "Done: Done.\nNext: Finalization (skipping Issue resolution and Documentation)\nApprove verification?"
+        "question": "Done: Done.\nNext: Finishing up (skipping Issue resolution and Documentation)\nApprove verification?"
       }
     },
     "reached": [
@@ -5007,16 +5007,16 @@
             "end": false,
             "node": "finalization",
             "skipped": [],
-            "title": "Finalization"
+            "title": "Finishing up"
           },
           "node": "verification-approval",
           "options": [
             {
-              "consequence": "Accepts these results; the run goes on to its final summary.",
+              "consequence": "Accepts these results; the run goes on to finishing up.",
               "effect": "continue",
               "id": "continue-to-finalization",
-              "label": "Continue to finalization",
-              "outcome": "Accepts these results; the run goes on to its final summary.",
+              "label": "Finish up",
+              "outcome": "Accepts these results; the run goes on to finishing up.",
               "recommended": true
             },
             {
@@ -5045,7 +5045,7 @@
               "keeps": [],
               "label": "Stop here",
               "not_run": {
-                "next": "Finalization",
+                "next": "Finishing up",
                 "remaining": 1
               },
               "outcome": "Ends the run here.",
@@ -5076,10 +5076,10 @@
         },
         "options": [
           {
-            "description": "Accepts these results; the run goes on to its final summary.",
+            "description": "Accepts these results; the run goes on to finishing up.",
             "effect": "continue",
             "id": "continue-to-finalization",
-            "label": "Continue to finalization",
+            "label": "Finish up",
             "recommended": true
           },
           {
@@ -5656,16 +5656,16 @@
             "end": false,
             "node": "finalization",
             "skipped": [],
-            "title": "Finalization"
+            "title": "Finishing up"
           },
           "node": "verification-approval",
           "options": [
             {
-              "consequence": "Accepts these results; the run goes on to its final summary.",
+              "consequence": "Accepts these results; the run goes on to finishing up.",
               "effect": "continue",
               "id": "continue-to-finalization",
-              "label": "Continue to finalization",
-              "outcome": "Accepts these results; the run goes on to its final summary.",
+              "label": "Finish up",
+              "outcome": "Accepts these results; the run goes on to finishing up.",
               "recommended": true
             },
             {
@@ -5694,7 +5694,7 @@
               "keeps": [],
               "label": "Stop here",
               "not_run": {
-                "next": "Finalization",
+                "next": "Finishing up",
                 "remaining": 1
               },
               "outcome": "Ends the run here.",
@@ -5725,10 +5725,10 @@
         },
         "options": [
           {
-            "description": "Accepts these results; the run goes on to its final summary.",
+            "description": "Accepts these results; the run goes on to finishing up.",
             "effect": "continue",
             "id": "continue-to-finalization",
-            "label": "Continue to finalization",
+            "label": "Finish up",
             "recommended": true
           },
           {
@@ -5867,9 +5867,9 @@
         "header": "Verification",
         "options": [
           {
-            "description": "Accepts these results; the run goes on to its final summary.",
+            "description": "Accepts these results; the run goes on to finishing up.",
             "id": "continue-to-finalization",
-            "label": "Continue to finalization (Recommended)"
+            "label": "Finish up (Recommended)"
           },
           {
             "description": "Sends the findings back with your note to be fixed and checked again, then asks you again.",
@@ -5887,7 +5887,7 @@
             "label": "More details"
           }
         ],
-        "question": "Done: Done.\nNext: Finalization\nApprove verification?"
+        "question": "Done: Done.\nNext: Finishing up\nApprove verification?"
       }
     },
     "reached": [
@@ -5960,7 +5960,7 @@
             "end": false,
             "node": "completion",
             "skipped": [],
-            "title": "Completion"
+            "title": "Finishing up"
           },
           "node": "brief-approval",
           "options": [
@@ -6025,7 +6025,7 @@
               ],
               "label": "Stop here",
               "not_run": {
-                "next": "Completion",
+                "next": "Finishing up",
                 "remaining": 1
               },
               "outcome": "Ends the run here.",
@@ -6569,7 +6569,7 @@
             "end": false,
             "node": "completion",
             "skipped": [],
-            "title": "Completion"
+            "title": "Finishing up"
           },
           "node": "brief-approval",
           "options": [
@@ -6634,7 +6634,7 @@
               ],
               "label": "Stop here",
               "not_run": {
-                "next": "Completion",
+                "next": "Finishing up",
                 "remaining": 1
               },
               "outcome": "Ends the run here.",
@@ -7142,7 +7142,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Done: Done.\nNext: Completion\nReview: outputs/delivery-scope.yml, analysis/alternatives.md (HTML: alternatives.html), analysis/decision-areas.json\nYou made 1 choice.\nApprove the product brief? Type \"details\" for the full brief."
+        "question": "Done: Done.\nNext: Finishing up\nReview: outputs/delivery-scope.yml, analysis/alternatives.md (HTML: alternatives.html), analysis/decision-areas.json\nYou made 1 choice.\nApprove the product brief? Type \"details\" for the full brief."
       },
       "direction-approval": {
         "header": "Direction",
@@ -7266,7 +7266,7 @@
               "consequence": "Accepts the chosen approaches as the result of the research.",
               "effect": "continue",
               "id": "finish-without-design",
-              "label": "Continue to final summary",
+              "label": "Continue to finishing up",
               "next": {
                 "end": false,
                 "node": "completion",
@@ -7277,7 +7277,7 @@
                     "title": "High-level design"
                   }
                 ],
-                "title": "Final summary"
+                "title": "Finishing up"
               },
               "outcome": "Accepts the chosen approaches as the result of the research.",
               "recommended": false,
@@ -7352,7 +7352,7 @@
             "description": "Accepts the chosen approaches as the result of the research.",
             "effect": "continue",
             "id": "finish-without-design",
-            "label": "Continue to final summary"
+            "label": "Continue to finishing up"
           },
           {
             "description": "Asks you the decision areas again with your note, then returns here.",
@@ -7401,7 +7401,7 @@
             "end": false,
             "node": "completion",
             "skipped": [],
-            "title": "Final summary"
+            "title": "Finishing up"
           },
           "node": "design-approval",
           "options": [
@@ -7409,7 +7409,7 @@
               "consequence": "Accepts the design as the result of the research.",
               "effect": "continue",
               "id": "continue-to-completion",
-              "label": "Continue to final summary",
+              "label": "Continue to finishing up",
               "outcome": "Accepts the design as the result of the research.",
               "recommended": true
             },
@@ -7439,7 +7439,7 @@
               "keeps": [],
               "label": "Stop here",
               "not_run": {
-                "next": "Final summary",
+                "next": "Finishing up",
                 "remaining": 1
               },
               "outcome": "Ends the run here.",
@@ -7473,7 +7473,7 @@
             "description": "Accepts the design as the result of the research.",
             "effect": "continue",
             "id": "continue-to-completion",
-            "label": "Continue to final summary",
+            "label": "Continue to finishing up",
             "recommended": true
           },
           {
@@ -7700,7 +7700,7 @@
               "consequence": "Accepts the report as the result of the research.",
               "effect": "continue",
               "id": "finish-with-research",
-              "label": "Continue to final summary",
+              "label": "Continue to finishing up",
               "next": {
                 "end": false,
                 "node": "completion",
@@ -7721,7 +7721,7 @@
                     "title": "High-level design"
                   }
                 ],
-                "title": "Final summary"
+                "title": "Finishing up"
               },
               "outcome": "Accepts the report as the result of the research.",
               "recommended": false,
@@ -7803,7 +7803,7 @@
             "description": "Accepts the report as the result of the research.",
             "effect": "continue",
             "id": "finish-with-research",
-            "label": "Continue to final summary"
+            "label": "Continue to finishing up"
           },
           {
             "description": "Sends the research back with your note, then asks you again.",
@@ -7892,7 +7892,7 @@
               "consequence": "Accepts the chosen approaches as the result of the research.",
               "effect": "continue",
               "id": "finish-without-design",
-              "label": "Continue to final summary",
+              "label": "Continue to finishing up",
               "next": {
                 "end": false,
                 "node": "completion",
@@ -7903,7 +7903,7 @@
                     "title": "High-level design"
                   }
                 ],
-                "title": "Final summary"
+                "title": "Finishing up"
               },
               "outcome": "Accepts the chosen approaches as the result of the research.",
               "recommended": false,
@@ -7978,7 +7978,7 @@
             "description": "Accepts the chosen approaches as the result of the research.",
             "effect": "continue",
             "id": "finish-without-design",
-            "label": "Continue to final summary"
+            "label": "Continue to finishing up"
           },
           {
             "description": "Asks you the decision areas again with your note, then returns here.",
@@ -8027,7 +8027,7 @@
             "end": false,
             "node": "completion",
             "skipped": [],
-            "title": "Final summary"
+            "title": "Finishing up"
           },
           "node": "design-approval",
           "options": [
@@ -8035,7 +8035,7 @@
               "consequence": "Accepts the design as the result of the research.",
               "effect": "continue",
               "id": "continue-to-completion",
-              "label": "Continue to final summary",
+              "label": "Continue to finishing up",
               "outcome": "Accepts the design as the result of the research.",
               "recommended": true
             },
@@ -8065,7 +8065,7 @@
               "keeps": [],
               "label": "Stop here",
               "not_run": {
-                "next": "Final summary",
+                "next": "Finishing up",
                 "remaining": 1
               },
               "outcome": "Ends the run here.",
@@ -8099,7 +8099,7 @@
             "description": "Accepts the design as the result of the research.",
             "effect": "continue",
             "id": "continue-to-completion",
-            "label": "Continue to final summary",
+            "label": "Continue to finishing up",
             "recommended": true
           },
           {
@@ -8326,7 +8326,7 @@
               "consequence": "Accepts the report as the result of the research.",
               "effect": "continue",
               "id": "finish-with-research",
-              "label": "Continue to final summary",
+              "label": "Continue to finishing up",
               "next": {
                 "end": false,
                 "node": "completion",
@@ -8347,7 +8347,7 @@
                     "title": "High-level design"
                   }
                 ],
-                "title": "Final summary"
+                "title": "Finishing up"
               },
               "outcome": "Accepts the report as the result of the research.",
               "recommended": false,
@@ -8429,7 +8429,7 @@
             "description": "Accepts the report as the result of the research.",
             "effect": "continue",
             "id": "finish-with-research",
-            "label": "Continue to final summary"
+            "label": "Continue to finishing up"
           },
           {
             "description": "Sends the research back with your note, then asks you again.",
@@ -8468,7 +8468,7 @@
           {
             "description": "Accepts the chosen approaches as the result of the research.",
             "id": "finish-without-design",
-            "label": "Continue to final summary"
+            "label": "Continue to finishing up"
           },
           {
             "description": "Asks you the decision areas again with your note, then returns here.",
@@ -8481,7 +8481,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Done: Done.\nNext (continue to the design): High-level design\nNext (continue to final summary): Final summary (skipping High-level design)\nApprove brainstorming? Type \"details\" for the full brief."
+        "question": "Done: Done.\nNext (continue to the design): High-level design\nNext (continue to finishing up): Finishing up (skipping High-level design)\nApprove brainstorming? Type \"details\" for the full brief."
       },
       "design-approval": {
         "header": "Design",
@@ -8489,7 +8489,7 @@
           {
             "description": "Accepts the design as the result of the research.",
             "id": "continue-to-completion",
-            "label": "Continue to final summary (Recommended)"
+            "label": "Continue to finishing up (Recommended)"
           },
           {
             "description": "Sends the design back with your note, then asks you again.",
@@ -8507,7 +8507,7 @@
             "label": "More details"
           }
         ],
-        "question": "Done: Done.\nNext: Final summary\nApprove design?"
+        "question": "Done: Done.\nNext: Finishing up\nApprove design?"
       },
       "findings-approval": {
         "header": "Research",
@@ -8551,7 +8551,7 @@
           {
             "description": "Accepts the report as the result of the research.",
             "id": "finish-with-research",
-            "label": "Continue to final summary"
+            "label": "Continue to finishing up"
           },
           {
             "description": "Sends the research back with your note, then asks you again.",
@@ -8559,7 +8559,7 @@
             "label": "Revise the research"
           }
         ],
-        "question": "Done: Done.\nNext (continue to brainstorming): Solution brainstorming\nNext (continue to the design, skip brainstorming): High-level design (skipping Solution brainstorming and Solution convergence)\nNext (continue to final summary): Final summary (skipping Solution brainstorming, Solution convergence and High-level design)\nApprove the research report and choose what comes next? Type \"details\" for the full brief. Also offered, not listed: Stop here (stop-research); name one to choose it."
+        "question": "Done: Done.\nNext (continue to brainstorming): Solution brainstorming\nNext (continue to the design, skip brainstorming): High-level design (skipping Solution brainstorming and Solution convergence)\nNext (continue to finishing up): Finishing up (skipping Solution brainstorming, Solution convergence and High-level design)\nApprove the research report and choose what comes next? Type \"details\" for the full brief. Also offered, not listed: Stop here (stop-research); name one to choose it."
       }
     },
     "reached": [

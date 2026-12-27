@@ -86,7 +86,7 @@ Tailor recommendations based on what the analysis reveals:
 
 ### 6. Write Report
 
-Create the report at `{task_path}/analysis/{artifact_name}`.
+Create the report at `{task_path}/analysis/{artifact_name}`. The findings name files by absolute path; the report names each from the project's root (`src/books.mjs`).
 
 ---
 

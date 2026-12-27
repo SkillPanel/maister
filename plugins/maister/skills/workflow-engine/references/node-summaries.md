@@ -19,7 +19,7 @@ node_summaries:
     fixes_applied: []    # [{finding, change, requirement?}] — what the phase fixed without asking; requirement: the id(s) of the specification requirement the fix changed
     risks: []            # [{risk, tag, change?, step?, option?, note?, point?}] — tag: open | tradeoff | followup | stop | resolved | later (with step); option and note on an open one
     stories: []          # one-line strings — what the node drafted for the person to confirm; a gate lists each
-    change_replies: []   # [{line, result, reason?}] — only on the step a change names (§ Replies to a change)
+    change_replies: []   # [{line, result, reason}] — only on the step a change names (§ Replies to a change)
     artifacts: []        # [{path, label, html}] — paths relative to task root; html is the page the engine
                          #   draws (references/writing-state.md § A missing page), null when absent
 ```
@@ -102,11 +102,11 @@ resolved}`; an older string entry is prefixed `resolved:` instead), and the dash
 A person asks for a change at a checkpoint, which sends a step back, or of a step's whole question
 set. That step's brief prints each line of the note as `asked: <n>. <text>`. It alone replies to
 **every** line in `change_replies`, on its closing write, or for a set before it asks again:
-`result` is `done`, `partly` or `not_done`, the last two with a `reason` of at most 300 characters,
-in words the person reads. A line another step must do is `not_done` with that reason, never left
-out. Reply from what changed, not from what was intended. The writer never refuses: a line with no
-reply reads as not said, and a reply it cannot place is left out.
-The writer sets `before` itself; never send it.
+`result` is `done`, `partly` or `not_done`, each with a `reason` (≤ 300 characters) in words the
+person reads: for `done` what is different now, in one plain sentence, else why. A line another
+step must do is `not_done` with that reason. Reply from what changed, not from what was meant.
+A line with no reply reads as not said, a misplaced one is left out. The writer sets
+`before` itself; never send it.
 
 ## Lifting the summary block of an artifact
 

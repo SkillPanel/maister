@@ -156,7 +156,7 @@ test('node-brief: a step of a fresh development run — the lines that always pr
   const finalHeader = finalization.slice(0, finalization.indexOf('\n\n')).split('\n');
   assert.deepEqual(finalHeader.filter(line => !line.startsWith('- ')), [
     ...OPENING,
-    '## Node: finalization — Finalization',
+    '## Node: finalization — Finishing up',
     'runs: direct:finalization — inline',
     'with:',
     'writes:',

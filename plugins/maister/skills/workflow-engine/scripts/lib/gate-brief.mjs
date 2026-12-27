@@ -162,12 +162,12 @@ import { pathToFileURL } from 'node:url';
 import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, areasNeedOf, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, markingContinueOf, nodeKindIn, resolve, reviseStretch, skipGuardAsks, turnOptionsOf } from './graph.mjs';
-import { displayOf, gateKindOf, headerOf, humanize, labelOf, openingOf, partAskOf, subjectRefOf, titleOf } from './display.mjs';
+import { displayOf, gateKindOf, headerOf, humanize, labelOf, openingOf, partAskOf, revisedAskOf, subjectRefOf, titleOf } from './display.mjs';
 import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, isSuiteSearch, companionsOfRun, definitionPathOf, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
 import { NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, openChoiceHeader, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker, storiesOf } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
-import { BY_CONFIG, BY_WORKFLOW, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, itemKey, pointKey, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
+import { BY_CONFIG, BY_WORKFLOW, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, itemKey, pointKey, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
 import { autoContinued, configContinueLine, defaultContinueLine } from './workflow-config.mjs';
 import { CHECKBOX } from './dashboard.mjs';
 import { questionSets } from './driver.mjs';
@@ -2790,7 +2790,9 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     ...(gateKind === null ? {} : { gate_kind: gateKind }),
     header: headerOf(display, node, closing.id),
     // A run that is one part of a larger delivery is asked the gate's part ask, which names the part.
-    ask: partAskOf(display, node, inputsOf(doc).part)
+    // Sent back by its own revise, it is asked again in the words the definition gives for that.
+    ask: (sentBack(doc, node) ? revisedAskOf(display, node, inputsOf(doc).part) : null)
+      ?? partAskOf(display, node, inputsOf(doc).part)
       ?? gateAsk(gateNode?.ask, title(closing.id), Object.hasOwn(titles ?? {}, node) ? titles[node] : null),
     headline: headline || null,
     progress: { checkpoint: gates.indexOf(node) + 1, checkpoints_max: gates.length, node: Math.min(at + 1, order.length), nodes_total: order.length },
@@ -2908,7 +2910,7 @@ function panelFor(node, checkpoint, runDir, title = null) {
 /**
  * A continue option's label. One written as a bare "Continue" names where the
  * run goes from the walk: a label naming two destinations — the design or the
- * final summary — read wrong whenever a guard had already settled which one
+ * last step — read wrong whenever a guard had already settled which one
  * runs. Any other label is the definition's own.
  */
 function continueLabel(label, next, parent = null) {
@@ -3041,6 +3043,17 @@ function earlierFiles(doc, runDir, ids) {
 // ---------------------------------------------------------------------------
 // the read-only re-read
 // ---------------------------------------------------------------------------
+
+/**
+ * Whether `gate` is asked again because its own revise sent the run back: its
+ * last answer is one of its revise options, applied. A gate reset by another
+ * gate's revise, or by a changed held choice, is not.
+ */
+function sentBack(doc, gate) {
+  const entry = doc.workflow?.nodes?.[gate];
+  const last = gateAnswer(doc.node_summaries?.[gate]?.decisions);
+  return last !== null && Object.hasOwn(last, 'attempt') && isPlainObject(entry?.reruns) && Object.hasOwn(entry.reruns, last.option);
+}
 
 /**
  * The frozen definition, re-read and re-resolved: `{graph, defaults, display,

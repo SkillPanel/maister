@@ -110,7 +110,7 @@ Without a description, the task is taken from your conversation.
     risk, simplicity), and the automatic fixes
 13. Browser checks *(when you choose them at the verification checkpoint)*
 14. User documentation *(when you asked for a user guide)*
-15. Finalization: the summary, the commit message, the standard candidates
+15. Finishing up: the summary, the commit message, the standard candidates
 
 ### Checkpoints
 
@@ -165,7 +165,7 @@ evidence:
 - `implementation/spec-explainer.html`, written once the audit is done, before the specification
   checkpoint: what the change will do, what the audited spec commits to, what the audit fixed, and
   which findings, stories and assumptions are still open or unconfirmed.
-- `verification/change-explainer.html`, written at finalization, when every report is in: what was
+- `verification/change-explainer.html`, written while finishing up, when every report is in: what was
   built, whether it is safe to merge, and what is left.
 
 The run does not commit. It
@@ -178,8 +178,8 @@ word for word. The commit uses that file as it stands, with nothing added (`git 
 `--part=NAME` names the part a run builds when it is one part of a larger delivery, and the plan checkpoint's question names it.
 
 **Standard candidates.** While implementing, each task group notes what the next change should know
-that no standard holds yet: a convention, a pitfall met, an important fact about the code. At
-finalization the run merges duplicates, counts a lesson an earlier run already noted as one more
+that no standard holds yet: a convention, a pitfall met, an important fact about the code. While
+finishing up, the run merges duplicates, counts a lesson an earlier run already noted as one more
 sighting of it instead of filing it again, matches the rest against your existing standards,
 keeps at most five new ones and suggests where each belongs, with the evidence. It writes no
 standard and asks nothing about them: it lists them in its closing message, files them in
@@ -220,7 +220,7 @@ there inform the analysis; an empty folder means static analysis alone.
 7. Implementation
 8. Choosing the checks (asks nothing)
 9. Verification, with the automatic fixes
-10. Finalization
+10. Finishing up
 
 ### Checkpoints
 
@@ -231,7 +231,7 @@ revise the implementation, which lands the change you name as one more task grou
 verification's fix pass with your note, or stop).
 
 It leaves the bottleneck analysis, the specification, the plan, the work log, the verification
-report and `standard-candidates.json`. With HTML pages on, finalization also leaves
+report and `standard-candidates.json`. With HTML pages on, finishing up also leaves
 `verification/performance-explainer.html`: one page on what was slow, what changed and how much
 faster it is, every figure one the analysis or the verification measured or states.
 
@@ -260,7 +260,7 @@ The migration type (`code`, `data`, `architecture` or `general`) sets the risk f
 7. Verification, with compatibility tests and, for a data migration, data integrity checks
 8. Issue resolution *(when verification left issues)*
 9. Documentation *(with `--user-docs`)*: a migration guide
-10. Finalization
+10. Finishing up
 
 ### Checkpoints
 
@@ -296,12 +296,12 @@ Research types: `technical`, `requirements`, `literature`, `mixed`.
 2. Solution brainstorming *(when you choose it)*: alternatives per decision area, with the evidence
 3. Solution convergence *(with brainstorming)*: you decide one area at a time
 4. High-level design *(when you choose it)*: C4 diagrams and decision records
-5. Final summary
+5. Finishing up
 
 ### Checkpoints
 
 - **Research** (always) — it names the research report you approve, not the question. *Continue to brainstorming*, *Continue to the design, skip
-  brainstorming*, or *Continue* to the final summary; revise the research; or stop. `--brainstorm`
+  brainstorming*, or *Continue to finishing up*; revise the research; or stop. `--brainstorm`
   / `--no-brainstorm` and `--design` / `--no-design` set which continue is recommended.
 - **Brainstorming** (when it ran) — *Continue to the design* or *Continue* without one; ask the
   decision areas again; or stop.
@@ -359,7 +359,7 @@ asks one question set and writes a one-page `decision.md` under `.maister/tasks/
 8. Final screens *(when the design has something to see)*: the chosen direction's screens, as one
    mockup version, with the changes you decided
 9. Product brief and delivery scope
-10. Completion: the hand-off to development
+10. Finishing up: the hand-off to development
 
 ### Checkpoints
 

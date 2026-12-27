@@ -57,7 +57,7 @@ test('gate wording: the research foundation gate, as it reads now', t => {
       'Accepts the report; the run goes on to weigh ways to act on it.'],
     ['continue-to-design', 'Continue to the design, skip brainstorming',
       'Accepts the report; the run goes on to design a solution from it.'],
-    ['finish-with-research', 'Continue to final summary',
+    ['finish-with-research', 'Continue to finishing up',
       'Accepts the report as the result of the research.'],
     ['revise-research', 'Revise the research', 'Sends the research back with your note, then asks you again.'],
   ]);

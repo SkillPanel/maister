@@ -37,7 +37,15 @@ const ORDER = ['development', 'research', 'performance', 'migration', 'product-d
 async function main(argv) {
   const flags = parseFlags(argv);
   const out = flags.out ? path.resolve(flags.out) : DEFAULT_OUT;
-  const { readDefinition } = await import(pathToFileURL(path.join(ENGINE, 'scripts/lib/definition.mjs')).href);
+  const lib = (name) => import(pathToFileURL(path.join(ENGINE, 'scripts/lib', name)).href);
+  const { readDefinition } = await lib('definition.mjs');
+  const { titleOf } = await lib('display.mjs');
+  const { gateAsk } = await lib('gate-brief.mjs');
+  // The question as a person is asked it, which the definition's own text may not be.
+  const askedAs = (gate, graph, titles) => {
+    const closing = (gate.needs ?? []).find((id) => graph.nodes.some((node) => node.id === id && node.type !== 'gate')) ?? gate.id;
+    return gateAsk(gate.ask, titleOf(titles, closing), titles[gate.id] ?? null);
+  };
 
   const files = fs.readdirSync(WORKFLOWS).filter((f) => f.endsWith('.yml'));
   const names = files.map((f) => f.slice(0, -4)).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
@@ -45,7 +53,7 @@ async function main(argv) {
     const file = path.join(WORKFLOWS, `${name}.yml`);
     const read = readDefinition(file);
     if (!read.doc) fail(`${rel(file)} cannot be read: ${read.errors.map((e) => e.message).join('; ')}`);
-    return section(name, read.doc, resolved(file));
+    return section(name, read.doc, resolved(file), askedAs);
   });
   const page = [header(names), ...sections].join('\n');
 
@@ -103,7 +111,7 @@ function header(names) {
   ].join('\n');
 }
 
-function section(name, doc, graph) {
+function section(name, doc, graph, askedAs) {
   const titles = doc.display?.titles ?? {};
   const isGate = (node) => node.type === 'gate';
   const lines = [`## ${name}`, '', clean(doc.description ?? ''), ''];
@@ -142,9 +150,11 @@ function section(name, doc, graph) {
     for (const gate of gates) {
       const partAsk = doc.display?.part_asks?.[gate.id];
       const asPart = typeof partAsk === 'string' ? `; of a run given a ${code('part')}: "${clean(partAsk)}"` : '';
+      const revisedAsk = doc.display?.revised_asks?.[gate.id];
+      const again = typeof revisedAsk === 'string' ? `; asked again after its change: "${clean(revisedAsk)}"` : '';
       const kind = doc.display?.gate_kinds?.[gate.id];
       const ofKind = typeof kind === 'string' ? ` (kind ${code(kind)})` : '';
-      lines.push(`**${code(gate.id)}**${ofKind} asks: ${gate.ask ? `"${clean(gate.ask)}"` : '(no question text)'}${asPart}`, '');
+      lines.push(`**${code(gate.id)}**${ofKind} asks: ${gate.ask ? `"${clean(askedAs(gate, graph, titles))}"` : '(no question text)'}${asPart}${again}`, '');
       for (const [option, spec] of Object.entries(gate.options ?? {})) {
         lines.push(`- ${code(option)}: ${effect(spec)}`);
       }

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { ENGINE, FIXTURES, codexEngine, freeze, readDashboard, readState, run as runScript, scratch, suspendingEngine, variantRoot } from '../helpers.mjs';
 import { asksForAll, namedIn } from '../../plugins/maister/skills/workflow-engine/scripts/lib/browser-scenarios.mjs';
 import { askedAt, longNote } from '../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs';
+import { richPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 import { noteInline, noteLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
 
@@ -135,11 +136,11 @@ test('only the step sent back is asked, line by line, with how to reply', t => {
 
 test('a reply to every line lands without a word, and the checkpoint asked again carries each', t => {
   const run = sentBack(t);
-  const result = draft(run, [{ line: 1, result: 'done' }, { line: 3, result: 'not_done', reason: 'The review step writes the prices.' }, { line: 2, result: 'partly', reason: 'One table is left.' }]);
+  const result = draft(run, [{ line: 1, result: 'done', reason: 'The intro is two sentences now.' }, { line: 3, result: 'not_done', reason: 'The review step writes the prices.' }, { line: 2, result: 'partly', reason: 'One table is left.' }]);
   assert.deepEqual(codes(result), []);
   onToGate(run);
   const asked = [
-    { line: 1, text: 'Tighten the intro', result: 'done' },
+    { line: 1, text: 'Tighten the intro', result: 'done', reason: 'The intro is two sentences now.' },
     { line: 2, text: 'Fix section 2', result: 'partly', reason: 'One table is left.' },
     { line: 3, text: 'Add a price list', result: 'not_done', reason: 'The review step writes the prices.' },
   ];
@@ -151,21 +152,22 @@ test('a reply to every line lands without a word, and the checkpoint asked again
     'You asked for 3 changes: 1 done, 1 partly done, 1 not done:',
     '- Fix section 2: partly done — One table is left.',
     '- Add a price list: not done — The review step writes the prices.',
+    '- Tighten the intro: done — The intro is two sentences now.',
   ].join('\n')), question);
-  assert.ok(questionOf(run, '--details').includes('- 1. Tighten the intro — done\n- 2. Fix section 2 — partly done — One table is left.'));
+  assert.ok(questionOf(run, '--details').includes('- 1. Tighten the intro — done — The intro is two sentences now.\n- 2. Fix section 2 — partly done — One table is left.'));
 });
 
 test('a line with no reply is warned of when the step completes, and the checkpoint says so without filling it in', t => {
   const run = sentBack(t);
-  const result = draft(run, [{ line: 2, result: 'done' }]);
+  const result = draft(run, [{ line: 2, result: 'done', reason: 'Section 2 has its table.' }]);
   assert.deepEqual(codes(result), ['change-reply-missing']);
   assert.match(result.stderr, /draft completed with no reply to lines 1, 3 of the change asked at review-approval/);
   assert.equal(repliesOf(run).length, 1);
   // A later write may still send what was left out.
-  assert.deepEqual(codes(lands(run, { node_summaries: { draft: { change_replies: [{ line: 1, result: 'done' }] } } })), []);
+  assert.deepEqual(codes(lands(run, { node_summaries: { draft: { change_replies: [{ line: 1, result: 'done', reason: 'It is shorter.' }] } } })), []);
   onToGate(run);
   assert.deepEqual(checkpointOf(run).asked.map(item => item.result), ['done', 'done', undefined]);
-  assert.match(questionOf(run), /^You asked for 3 changes: 2 done, 1 without a reply:\n- Add a price list: the step did not say$/m);
+  assert.match(questionOf(run), /^You asked for 3 changes: 2 done, 1 without a reply:\n- Add a price list: the step did not say\n- Tighten the intro: done — It is shorter\.\n- Fix section 2: done — Section 2 has its table\.$/m);
 
   const silent = sentBack(t, 'One point');
   assert.deepEqual(codes(draft(silent)), ['change-reply-missing'], 'a step that sends no summary key at all is told too');
@@ -174,18 +176,53 @@ test('a line with no reply is warned of when the step completes, and the checkpo
 test('a reply the writer cannot use is left out with a warning, a reason missing or too long is said, and no write is refused', t => {
   const run = sentBack(t);
   const result = draft(run, [
-    { line: 1, result: 'done' }, { line: 1, result: 'not_done', reason: 'no' }, { line: 9, result: 'done' }, 'all of it',
+    { line: 1, result: 'done', reason: 'It is shorter.' }, { line: 1, result: 'not_done', reason: 'no' }, { line: 9, result: 'done' }, 'all of it',
     { line: 2, result: 'finished' }, { line: 3, result: 'not_done', reason: 'word '.repeat(100) },
   ]);
   assert.deepEqual(codes(result).sort(), ['change-reply-missing', 'change-reply-no-line', 'change-reply-no-line', 'change-reply-reason-long', 'change-reply-repeated', 'change-reply-result']);
   const [first, third, ...rest] = repliesOf(run);
-  assert.deepEqual([first, rest], [{ line: 1, result: 'done', gate: GATE, revision: 1 }, []]);
+  assert.deepEqual([first, rest], [{ line: 1, result: 'done', reason: 'It is shorter.', gate: GATE, revision: 1 }, []]);
   assert.ok(third.reason.length <= 300 && third.reason.endsWith('word…'));
   const bare = lands(run, { node_summaries: { draft: { change_replies: [{ line: 2, result: 'partly' }] } } });
   assert.deepEqual(codes(bare), ['change-reply-reason-missing']);
   assert.deepEqual(repliesOf(run).map(each => each.line), [1, 2, 3], 'kept, in line order');
   assert.deepEqual(codes(lands(run, { node_summaries: { draft: { change_replies: 'done' } } })), ['change-reply-unread']);
   assert.equal(repliesOf(run).length, 3);
+});
+
+test('a done line says what is different: asked for in the brief, warned of when missing, and listed after what was not done', t => {
+  const run = sentBack(t, 'One\nTwo\nThree\nFour\nFive');
+  assert.match(call(['node-brief', `--state=${run.state}`, '--node=draft']).stdout, /^replies: .*"result": "done", "reason": "[^"]+"\}; result is done, partly, not_done, each with a "reason" of at most 300 characters: for done what is different now/m);
+  const result = draft(run, [
+    { line: 1, result: 'done', reason: 'It has three parts.' }, { line: 2, result: 'done' }, { line: 3, result: 'not_done', reason: 'Another step does it.' },
+    { line: 4, result: 'done', reason: 'It has a title.' }, { line: 5, result: 'done', reason: 'It is gone.' },
+  ]);
+  assert.deepEqual(codes(result), ['change-reply-reason-missing']);
+  assert.match(result.stderr, /the reply to line 2 in \S+ is done with no reason; say what is different now in a write/);
+  onToGate(run);
+  assert.ok(questionOf(run).includes([
+    'You asked for 5 changes: 4 done, 1 not done (+1 more under More details):',
+    '- Three: not done — Another step does it.', '- One: done — It has three parts.', '- Four: done — It has a title.', 'Next',
+  ].join('\n')), questionOf(run));
+
+  // Done with nothing said is counted, and the line closes on it.
+  const bare = sentBack(t);
+  draft(bare, [1, 2, 3].map(line => ({ line, result: 'done' })));
+  onToGate(bare);
+  assert.match(questionOf(bare), /^You asked for 3 changes: 3 done\.\nNext/m);
+});
+
+test('when the room is short the done lines give way before a line not done', () => {
+  const line = (at, result) => ({ line: at, text: `Change ${at} ${'of the guide '.repeat(8)}`.trim(), result, reason: 'word '.repeat(58).trim() });
+  const checkpoint = {
+    version: 1, kind: 'gate', node: GATE, header: 'Review', ask: 'Approve it?', headline: `Wrote ${'the whole guide and '.repeat(40)}the index.`, progress: { checkpoint: 1, checkpoints_max: 1, node: 1, nodes_total: 2 },
+    next: { title: 'Publish' }, review: [], closed: [], recommended: { option: 'on', reason: 'nothing open' }, risks: {}, run: { dir: '/work/.maister/tasks/guide/x' },
+    decisions: { operator: { count: 0, given: 0, items: [] }, run: [], default: [] }, options: [{ id: 'on', label: 'Continue', effect: 'continue', recommended: true, consequence: 'Runs Publish.' }],
+    asked: [line(1, 'done'), line(2, 'done'), line(3, 'partly')],
+  };
+  const { question } = richPicker(checkpoint);
+  assert.match(question, /^- Change 3 /m);
+  assert.match(question, /^You asked for 3 changes: 2 done, 1 partly done \(\+[12] more under More details\):$/m);
 });
 
 test('a reply from another step, or with no change asked, is left out with a warning', t => {
@@ -303,7 +340,7 @@ function choiceInNote(t, { host = 'claude', driver = null } = {}) {
     decision: `${QUESTION} ${answer}`, by: 'operator', question_id: NAME, question: QUESTION, answer, attempt: 2,
     answered_by: revised.answered_by, ...(revised.on_behalf_of ? { on_behalf_of: revised.on_behalf_of } : {}), at: revised.at,
   };
-  const replies = [{ line: 1, result: 'done' }, { line: 2, result: 'done' }];
+  const replies = [1, 2].map(line => ({ line, result: 'done', reason: 'The guide says it now.' }));
   return { run, engine, record, on, close: (decisions, change = replies) => close({ decisions, change_replies: change }) };
 }
 

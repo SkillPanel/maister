@@ -208,8 +208,8 @@ these files; their shape is in the plugin's interface file (see
 [Extending Maister](extending.md#the-interface-file)).
 
 **The same lesson from two branches.** Runs on separate branches can each note the same lesson
-before either is merged, so it is filed twice, each seen in one run. The next run's finalization
-notices candidates that teach one lesson and merges them, and `/maister:standards-update` offers to
+before either is merged, so it is filed twice, each seen in one run. The next run, while
+finishing up, notices candidates that teach one lesson and merges them, and `/maister:standards-update` offers to
 merge likely duplicates before it offers anything. The older candidate stays and counts both
 sightings, so the lesson can be recommended; the other is closed as merged and not offered again.
 

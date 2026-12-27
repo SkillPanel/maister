@@ -111,6 +111,11 @@ const CHOICE_NAME = /^choice-(?:[a-z0-9-]+-)?[0-9a-f]{8}$/;
  *
  * A step that corrected its document before it recorded the answer holds the
  * choice no longer, so an answer under a choice's name counts by that name.
+ *
+ * Asked in two steps in other words, a choice is listed once, the later time,
+ * when the name is one the engine gave (`CHOICE_NAME`) and both answers read
+ * the same. Any other id may stand for two questions, and so may one name in
+ * one step or with two answers: those are all listed.
  */
 export function answersAt(doc, gate, byId = new Map()) {
   const picks = picksAt(doc, gate);
@@ -129,10 +134,15 @@ export function answersAt(doc, gate, byId = new Map()) {
       if (words === '' || known.has(name) || known.has(choiceName(words)) || !(CHOICE_NAME.test(name) || creditOf(answer).detail !== null)) continue;
       // Answered again in a later step, it is the later answer that stands.
       const choice = name === '' ? choiceName(words) : name;
-      given.set(`${choice} ${askedKey(words)}`, { choice, question: questionShown(words), answer });
+      const key = `${choice} ${askedKey(words)}`;
+      if (CHOICE_NAME.test(name)) {
+        const same = [...given].filter(([held, each]) => held !== key && each.choice === choice && each.step !== id && askedKey(each.answer) === askedKey(answer));
+        if (same.length === 1) given.delete(same[0][0]);
+      }
+      given.set(key, { choice, question: questionShown(words), answer, step: id });
     }
   }
-  return [...picks, ...given.values()];
+  return [...picks, ...[...given.values()].map(({ step: _step, ...each }) => each)];
 }
 
 /** The later of two recorded items by their `at`; with equal or missing stamps, the one read last. */

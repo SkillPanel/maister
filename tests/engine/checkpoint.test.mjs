@@ -726,7 +726,7 @@ test('rich and plain: a gate with two continues gives each its own Next, named b
 
 test('rich: the research convergence gate recommending no design goes on to what runs, skipping the design', t => {
   const run = scratch(t);
-  const titles = overlay(t, 'research', ['display:', '  titles:', '    completion: "Final summary"']);
+  const titles = overlay(t, 'research', ['display:', '  titles:', '    completion: "Finishing up"']);
   walkTo(t, run, RESEARCH, 'convergence-approval', [titles], { question: 'Can the store corrupt a note?' }, {
     node_summaries: {
       'foundation-approval': { answer: 'continue-to-brainstorming' },
@@ -750,13 +750,13 @@ test('rich: the research convergence gate recommending no design goes on to what
   assert.equal(glance.at(-1), 'Approve brainstorming? Type "details" for the full brief.');
   assert.equal(glance[0], 'Done: The nine decision areas add up to one 2.0.0 release that is projected to close every path that can corrupt a stored note.');
   assert.equal(glance[1], 'Found: Converged on nine areas.');
-  assert.match(glance[2], /^Next \(continue to final summary\): Final summary \(skipping .*High-level design.*\)$/);
+  assert.match(glance[2], /^Next \(continue to finishing up\): Finishing up \(skipping .*High-level design.*\)$/);
   assert.ok(glance.includes('- Ship every change together as one 2.0.0 release — solution convergence'));
   assert.equal(glance.at(-2), 'You made 10 choices, all as recommended.');
   assert.ok(glance.indexOf('- The path-closure projection has not been run') < glance.indexOf('- Ship every change together as one 2.0.0 release — solution convergence'),
     'the open risk comes ahead of the decision');
   // The recommended continue is the one that finishes without the design, and says what the answer leads to.
-  assert.equal(rich.options[0].label, 'Continue to final summary (Recommended)');
+  assert.equal(rich.options[0].label, 'Continue to finishing up (Recommended)');
   assert.equal(rich.options[0].description, 'Accepts the chosen approaches as the result of the research. Design declined when the run started.');
   const plain = pickerOf(run, 'convergence-approval', 'plain');
   assert.equal(plain.options.find(option => option.id === 'revise-convergence').label,
@@ -774,7 +774,7 @@ test('rich: the research convergence gate recommends the design when nothing nam
   const rich = pickerOf(run, 'convergence-approval', 'rich');
   assert.deepEqual(rich.options.slice(0, 2).map(option => [option.label, option.description]), [
     ['Continue to the design (Recommended)', 'Accepts the chosen approaches; the run goes on to design a solution from them.'],
-    ['Continue to final summary', 'Accepts the chosen approaches as the result of the research.'],
+    ['Continue to finishing up', 'Accepts the chosen approaches as the result of the research.'],
   ]);
 });
 

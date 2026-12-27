@@ -3418,6 +3418,7 @@
       "option_labels",
       "headers",
       "part_asks",
+      "revised_asks",
       "gate_kinds",
       "main_result",
       "option_outcomes",

@@ -86,7 +86,7 @@ test('research routes: the foundation gate offers the three ways on, its revise 
   assert.deepEqual(picker.options.map(option => [option.id, option.label]), [
     ['continue-to-brainstorming', 'Continue to brainstorming (Recommended)'],
     ['continue-to-design', 'Continue to the design, skip brainstorming'],
-    ['finish-with-research', 'Continue to final summary'],
+    ['finish-with-research', 'Continue to finishing up'],
     ['revise-research', 'Revise the research'],
   ]);
   assert.match(picker.question, /Also offered, not listed: Stop here \(stop-research\); name one to choose it\.$/);
@@ -179,7 +179,7 @@ test('research routes: the brainstorming gate offers two continues, its revise a
   const picker = pickerOf(run, 'convergence-approval');
   assert.deepEqual(picker.options.map(option => [option.id, option.label]), [
     ['continue-to-design', 'Continue to the design (Recommended)'],
-    ['finish-without-design', 'Continue to final summary'],
+    ['finish-without-design', 'Continue to finishing up'],
     ['revise-convergence', 'Ask the decision areas again'],
     ['stop-research', 'Stop here'],
   ]);
@@ -235,7 +235,7 @@ test('research routes: findings only — the findings gate offers one continue, 
   assert.deepEqual(checkpoint.options.map(option => option.id).sort(), [...FINDINGS_OPTIONS].sort());
   assert.equal(checkpoint.options.some(option => /brainstorm|design/.test(option.id)), false);
   assert.deepEqual(pickerOf(run, 'findings-approval').options.map(option => [option.id, option.label]), [
-    ['continue-to-completion', 'Continue to final summary (Recommended)'],
+    ['continue-to-completion', 'Continue to finishing up (Recommended)'],
     ['revise-research', 'Revise the research'],
     ['stop-research', 'Stop here'],
     ['more-details', 'More details'],

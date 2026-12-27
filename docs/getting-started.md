@@ -92,7 +92,7 @@ directory.
 ## Steps and checkpoints
 
 The run goes step by step: codebase analysis, gap analysis, specification, planning,
-implementation, verification and finalization, with optional steps the analysis or your answers
+implementation, verification and finishing up, with optional steps the analysis or your answers
 switch on. The full list is in [Workflows](workflows.md#development).
 
 After the main steps it stops at a **checkpoint**. Each one opens with what finished, and then gives

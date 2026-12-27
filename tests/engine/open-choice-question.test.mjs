@@ -279,6 +279,70 @@ test('More details lists every answer the first question listed, and an open ris
   assert.match(details, /The rest of the brief is in /);
 });
 
+test('one choice asked in two steps in other words is listed once, the later time, and what may be two questions stays two', t => {
+  const answer = (question, words, id) => ({ by: 'operator', decision: words, question, answer: words, question_id: id });
+  const LATER = 'How long does a book wait at the desk?';
+  const listedFor = (draft, review) => {
+    const run = atCheckpoint(t, []);
+    lands(run, { node_summaries: { draft: { decisions: draft }, review: { decisions: review } } });
+    return answersAt(readState(run), GATE).map(each => [each.question, each.answer]);
+  };
+  const other = 'choice-how-often-is-it-read-a9f51353';
+  assert.deepEqual(listedFor([answer('How long is a book kept?', '7 days', NAME)], [answer(LATER, '7 days', NAME)]), [[LATER, '7 days']]);
+  const both = (first, second) => [[first.question, first.answer], [second.question, second.answer]];
+  for (const [why, first, second] of [
+    ['the answers differ', answer('How long is a book kept?', '7 days', NAME), answer(LATER, '5 days', NAME)],
+    ['the names differ', answer('How long is a book kept?', '7 days', NAME), answer(LATER, '7 days', other)],
+    // An id a step made up is used again by the next step for another question; the detail is what lists the answer.
+    ['the id is a step\'s own', answer('How long is a book kept?', 'A week (7 days, as the document recommends)', 'q1'), answer(LATER, 'A week (7 days, as the document recommends)', 'q1')],
+  ]) assert.deepEqual(listedFor([first], [second]), both(first, second), why);
+  const pair = [answer('How long is a book kept?', '7 days', NAME), answer(LATER, '7 days', NAME)];
+  assert.deepEqual(listedFor(pair, []), both(...pair), 'two questions of one step');
+});
+
+/** A checkpoint with three ways on, three open risks and so many answers that More details has no room for them all. */
+function crowded({ answers = 8, risk = 24, suite = {} } = {}) {
+  const way = (id, label, title, skipped = []) => ({ id, label, effect: 'continue', consequence: `Runs ${title}.`, next: { title, skipped: skipped.map(each => ({ title: each })) } });
+  const headline = 'A set-aside book waits one week, then goes to the next reader.';
+  return {
+    version: 1, kind: 'gate', node: 'report-approval', header: 'Research', ask: 'Approve the report?', headline,
+    progress: { checkpoint: 1, checkpoints_max: 2, node: 2, nodes_total: 5 }, next: { title: 'Design' },
+    review: [{ path: 'outputs/research-report.md', label: 'Report', html: 'outputs/research-report.html' }],
+    closed: [{ node: 'report', title: 'Research', headline, summary: headline }],
+    recommended: { option: null, reason: 'the ways differ' }, decisions: { operator: { count: 0, given: 0, items: [] }, run: [], default: [] },
+    run: { dir: '/work/.maister/tasks/research/shelf' }, ...suite,
+    risks: { open: [1, 2, 3].map(at => ({ risk: `Readers in case ${at} could be given ${'far '.repeat(risk)}too few days` })) },
+    picks: Array.from({ length: answers }, (_, at) => ({ choice: `choice-${at}`, question: `What happens ${'to the waiting reader '.repeat(5)}in case ${at + 1}?`, answer: 'They are told by text and the book goes on to the next reader in the queue' })),
+    options: [
+      way('design', 'Continue to the design', 'High-level design', ['Solution brainstorming', 'Solution convergence']),
+      way('ideas', 'Continue to brainstorming', 'Solution brainstorming'),
+      way('close', 'Continue to the end', 'Closing', ['Solution brainstorming', 'Solution convergence', 'High-level design']),
+      { id: 'stop', label: 'Stop', effect: 'stop', consequence: 'Ends the run here.' },
+    ],
+  };
+}
+
+test('More details shortens where each way leads before the last open risk goes, when the first question listed it', () => {
+  const checkpoint = crowded();
+  const first = richPicker(checkpoint);
+  assert.match(first.question, /^Next \(continue to the design\): High-level design \(skipping Solution brainstorming and Solution convergence\)$/m);
+  assert.match(first.question, /^Open risks: 3, under More details\.$/m);
+  const { question } = detailsPicker(checkpoint, first, 'briefs/report-approval.md');
+  assert.ok(question.length <= 1800, `${question.length}`);
+  assert.match(question, /^Open risks \(\+2 more in the file below\):\n- Readers in case 1 could be given/m);
+  assert.deepEqual(question.split('\n').filter(line => line.startsWith('Next')), ['Next (continue to the design): High-level design', 'Next (continue to brainstorming): Solution brainstorming', 'Next (continue to the end): Closing']);
+  assert.match(question, /^The rest of the brief is in briefs\/report-approval\.md: .*Next in full/m);
+  // The line on the project's tests stands among them and is never shortened.
+  const owing = crowded({ suite: { owed_suite: 'The full test suite did not run here (skipping it is a rule of the project).' } });
+  assert.match(detailsPicker(owing, richPicker(owing), 'briefs/report-approval.md').question, /^The full test suite did not run here \(skipping it is a rule of the project\)\.$/m);
+  // Where the first question did not say it, nothing is taken away here.
+  const unsaid = detailsPicker(checkpoint, { ...first, question: first.question.replace(/^Next .*\n/gm, '') }, 'briefs/report-approval.md').question;
+  assert.match(unsaid, /^Next \(continue to the design\): High-level design \(skipping /m);
+  // With room for a risk, every line stays whole.
+  const roomy = crowded({ answers: 2, risk: 1 });
+  assert.match(detailsPicker(roomy, richPicker(roomy), 'briefs/report-approval.md').question, /^Next \(continue to the design\): High-level design \(skipping /m);
+});
+
 test('several ways on ask which one after the choice, and a checkpoint with none offers no going past', t => {
   const run = scratch(t);
   freeze(run, { definition: OPTIONAL });
