@@ -8,6 +8,15 @@ in flight.
 
 ### What's new
 
+- **One choice asked in two steps is listed once.** A step could ask an open choice again in other words, and the
+  checkpoint then listed your answer twice. When both carry the choice's own name and the same answer, only the later
+  one is listed. Where the answers differ, or the steps used a name of their own, both stay, since they may be two
+  questions.
+- **More details keeps an open risk when there are many answers.** With eight long answers, the open risks could be
+  missing from the first question and from More details alike. More details now first leaves out which steps each way
+  skips, where the first question listed them, so that at least one risk has room. It also says how many more risks
+  the brief's file holds, which it left out when it had cut the list. Risks and answers long enough to fill the question can still
+  push the last risk out.
 - **Documents are told to say "chosen by a person" instead of "your answer".** A report or a brief said "you" for
   whoever chose, though others read it too. Every writer is now told to use the neutral words, no name, and to
   credit the person only with what they said: when you typed "a few days", the 7 days are the document's. This
@@ -26,7 +35,7 @@ in flight.
   when a detail was filled in; the rest are counted, as before. Where the
   question runs out of room, your own words are shortened first, never the question or a detail filled in, and what
   still does not fit is counted. More details lists the same answers: when it runs out of room there, the finding you
-  read in the first question goes first. A checkpoint with no such answer asks the same first question as before; its
+  read in the first question goes first. A checkpoint with no such answer lists none; its
   More details may name the files on one line, so that the open risks keep their room.
 - **An answer said again keeps the first time it was given.** A step that records your answer a second time may
   write it as the option's name with "(Recommended)" after it, in quotation marks, with its description, or as the
