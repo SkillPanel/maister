@@ -106,7 +106,7 @@ import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsTo
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, markedChoice, oneLine, personShown, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, markedChoice, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance } from './items.mjs';
 import { QUESTION_SET_REFUSALS, asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -5244,6 +5244,8 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       const frozen = isPlainObject(typedNow().workflow?.nodes) ? typedNow().workflow.nodes : {};
       entry.risks = entry.risks.map((risk, index) => laterOrOpen(risk, index, key, frozen, classing?.notes));
     }
+    // After the turn above, so an item kept as open is named as one.
+    if (Array.isArray(entry.risks) && entry.risks.length) entry.risks = sentPoints(entry.risks, key, typedNow, classing?.notes, writeWarnings);
     if (graphOf !== null && Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && typeof risk.option === 'string')) {
       entry.risks = entry.risks.map((risk, index) => offeredOption(risk, index, key, graphOf(), classing?.notes));
     }
@@ -5606,6 +5608,67 @@ function sentChoices(risks, node, held, typedNow, notes, writeWarnings = []) {
     }
     return stored;
   });
+}
+
+/**
+ * The sent `risks` of step `node` with every open point under its name
+ * (`pointName`), which is how a checkpoint knows a point a later step words
+ * anew. A sent `point` stands when the run has recorded that name, whatever
+ * the item's tag, and one it has not is dropped with a note. An `open` item
+ * sent without one is known by its words and change, or is a new point.
+ *
+ * A name sent with a matter that shares no word with what it was recorded with
+ * (`sharesWord`) would hide a new problem behind an old one, or settle one
+ * nobody settled: the item is then a point of its own, with a warning. The
+ * engine sees only words, so a wrong name that shares one is taken as sent.
+ */
+function sentPoints(risks, node, typedNow, notes, warnings) {
+  let known = null;
+  return risks.map((item, index) => {
+    if (!isPlainObject(item)) return item;
+    const { point: sentAs, ...rest } = item;
+    const read = riskOf(rest);
+    if (read === null || read.ways) return rest;
+    const at = `node_summaries.${node}.risks[${index}]`;
+    known ??= recordedPoints(typedNow());
+    const own = () => (read.tag === 'open' ? { ...rest, point: known.byWords.get(pointKey(read)) ?? pointName(read) } : rest);
+    const sent = typeof sentAs === 'string' ? oneLine(sentAs) : '';
+    if (sent === '') return own();
+    const wordings = known.byName.get(sent);
+    if (wordings === undefined) {
+      const stored = own();
+      notes?.push(`${at} names the point ${JSON.stringify(sent)}, which this run has not recorded; it is recorded ${stored.point ? `as ${stored.point}` : 'without one'}`);
+      return stored;
+    }
+    if (wordings.some(each => sharesWord(each, read.risk))) return { ...rest, point: sent };
+    warnings.push(`point-name-other:${node} — ${at}, "${clipWords(read.risk, QUOTED_DECISION)}", carries the name of the open point "${clipWords(wordings.at(-1), QUOTED_DECISION)}", `
+      + 'and the two share no words: it is recorded as a point of its own. Send a point\'s name only with the same matter');
+    return own();
+  });
+}
+
+/** The open points the run has recorded: the wordings each name has had, and the name of each `pointKey`. */
+function recordedPoints(doc) {
+  const [byName, byWords] = [new Map(), new Map()];
+  for (const entry of Object.values(isPlainObject(doc.node_summaries) ? doc.node_summaries : {})) {
+    for (const risk of (Array.isArray(entry?.risks) ? entry.risks : []).map(riskOf)) {
+      if (!risk?.point) continue;
+      byName.set(risk.point, [...(byName.get(risk.point) ?? []), risk.risk]);
+      if (!byWords.has(pointKey(risk))) byWords.set(pointKey(risk), risk.point);
+    }
+  }
+  return { byName, byWords };
+}
+
+/** Words of four letters or more that say nothing about the matter. */
+const COMMON_WORDS = new Set(('about after also because been before being both could does each even every from have having here into just like made make many more most must none only other over '
+  + 'same should since some still such than that their them then there these they this those very were what when where which while will with without would your').split(' '));
+
+/** Whether two wordings share a word that says something, by its first five letters; a text with no such word is given the benefit. */
+function sharesWord(one, other) {
+  const words = text => new Set((text.normalize('NFC').toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).filter(word => !COMMON_WORDS.has(word)).map(word => word.slice(0, 5)));
+  const [first, second] = [words(one), words(other)];
+  return first.size === 0 || second.size === 0 || [...first].some(word => second.has(word));
 }
 
 /**

@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { DECLARED, ENGINE_DIR, FIXTURES, OPERATOR, SAMPLE, codexEngine, freeze, freezePatch, gitScratch, legacyMirror, reach, readDashboard, readState, run as runScript, scratch, sibling, verb, write } from '../helpers.mjs';
 import { quotedText } from '../../plugins/maister/lib/canonical.mjs';
 import { scanState } from '../../plugins/maister/lib/state-scan.mjs';
+import { pointName } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
 
 const DEVELOPMENT = path.join(ENGINE_DIR, 'workflows/development.yml');
 const CLOSING_CHILD = path.join(FIXTURES, 'definitions/closing-child.yml');
@@ -1359,7 +1360,8 @@ test('write-state: a summary takes a headline, typed decisions and risks, artifa
   assert.equal(stored.headline, summary.headline);
   assert.deepEqual(stored.decisions, summary.decisions.map(credited), 'every item kept as sent, strings included; a terminal answer gains its actor');
   assert.deepEqual(stored.fixes_applied, summary.fixes_applied, 'a fix kept as sent, whichever of its two it names');
-  assert.deepEqual(stored.risks, summary.risks);
+  const [text, open, tradeoff] = summary.risks;
+  assert.deepEqual(stored.risks, [text, { ...open, point: pointName(open) }, tradeoff], 'an open point gains its name');
   assert.deepEqual(stored.metrics, summary.metrics);
   assert.equal(stored.artifacts[0].role, 'primary');
 });

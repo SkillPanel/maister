@@ -185,8 +185,15 @@ in flight.
 - **An open point you went past is not listed again at every checkpoint.** In the terminal, the next
   checkpoint counts it, "1 open point you already went past, under More details", and lists what is
   new. It is listed again when its text or the change it proposes is different, and a reason to stop
-  is always listed. Later steps and documents now repeat such a point word for word, so it no longer
-  comes back in new words. A driver still gets every point, as before.
+  is always listed. Documents now repeat such a point word for word, so it does not come back in a
+  document's new words; a later step's new words are the next entry. A driver still gets every point, as before.
+- **An open point keeps its name when a later step words it anew.** You went past "The tone is uneven."; a later step
+  wrote "The opening's uneven tone puts readers off." and it came back as a new problem. An open point now has a name
+  in the run's record, printed for every later step and carried in a driver's request as `point`. When a step sends the
+  name, the point stays the one you know: counted under "already went past" if you did, and shown in its newest
+  words, or as handled later or settled when the step says so. That a step sends the name rests on the session
+  following the instruction. A name sent with a matter that shares no word with the point is not believed: the item is listed as new,
+  with a warning; one that shares a word is taken as sent. Points recorded before are compared by their words, as before.
 - **A "Yes" to one question no longer settles another.** An answer could count for a different open
   choice of the same step because it happened to fit one of its ways: "Yes" to a dark mode could
   settle who may delete customer records. Fitting one of the ways is no longer enough: the other

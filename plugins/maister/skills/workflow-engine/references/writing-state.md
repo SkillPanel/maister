@@ -164,6 +164,9 @@ never refusals — the write lands and the exit code does not move:
   item the step already holds so is not warned of again. Under a driver it also catches a person's
   name copied, with its time or without one, onto a question the step never asked: write nothing more for it, since a
   marked choice it claimed to settle stays open and the next checkpoint asks it.
+- **`point-name-other:<node>`** — a risk was sent under the `point` name of an open point it shares no word
+  with. It was recorded as a point of its own. Nothing to do, unless the two are one matter: then send it
+  again in words that show it.
 - **`answer-kept:<node>`** — a step sent a default, a decision of the run's or an audit's, or the host's own
   pick for a question a person had answered. It was left out and their answer stands. Send nothing more for it,
   unless the person changed their mind: the line says how to record that, and hands over the record when a

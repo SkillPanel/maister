@@ -392,3 +392,14 @@ test('prior-context: an answered choice gives its way, and a later revise note a
   assert.equal(choiceLine(priorContext(run).stdout, 'resolved'),
     `- resolved: ${CHOICE_FORM} — answered: Yes — the later note stands where they differ: "Tighten the intro"`);
 });
+
+test('prior-context: an open point is printed with its name, and the passage says no document carries it', t => {
+  const run = survey(t);
+  const said = 'A risk\'s `point` is its name in the run\'s record, never part of its text: no document carries it.';
+  write(run, { node_summaries: { scan: { summary: 'Scanned.', decisions: [], risks: [{ risk: 'Costs more.', tag: 'tradeoff' }, 'open: The index is missing.'] } } });
+  assert.equal(priorContext(run).stdout.includes(said), false, 'nothing named, nothing said');
+  write(run, { node_summaries: { scan: { summary: 'Scanned.', decisions: [], risks: [{ risk: 'The limit is unknown.', tag: 'open', change: 'ask for it' }] } } });
+  const { stdout } = priorContext(run);
+  assert.match(stdout, /^- open: The limit is unknown\. → ask for it — point: point-the-limit-is-unknown-[0-9a-f]{8}$/m);
+  assert.equal(stdout.split(said).length, 2, 'said once');
+});
