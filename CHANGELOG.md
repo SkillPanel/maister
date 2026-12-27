@@ -43,6 +43,12 @@ in flight.
   first question and from More details alike, with only "1 not done" to show for it. It now stays ahead of the second
   and third open risk, and gives up its reason before it goes itself. More details leaves out the lines that were
   done first, where it left out the last ones you wrote.
+- **A line of your change is brought up to date by the step that finishes it.** When your change sent several steps back,
+  only the first replied, so the checkpoint kept saying "partly done — the brief is corrected next" after the brief
+  was corrected. A later step is now shown what is still unfinished and may reply to that line again, and the
+  checkpoint shows the newest reply. A later reply never turns a finished line back, and one given for an earlier
+  change, or by a step since skipped or run again, is not shown. That a step replies again rests on the session; it is
+  reminded once, when the last step before the checkpoint closes and a line still reads as an earlier step left it.
 - **One choice asked in two steps is listed once.** A step could ask an open choice again in other words, and the
   checkpoint then listed your answer twice. When both carry the choice's own name and the same answer, only the later
   one is listed. Where the answers differ, or the steps used a name of their own, both stay, since they may be two

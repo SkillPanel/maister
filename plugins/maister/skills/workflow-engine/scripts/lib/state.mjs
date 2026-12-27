@@ -101,7 +101,7 @@ import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, do
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
 import { sameGiven } from './answer-match.mjs';
-import { answerKept, checkpointKept, checkpointUnnamed, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, repliesOwed, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
+import { answerKept, checkpointKept, checkpointUnnamed, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, repliesOwed, repliesStale, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -2175,7 +2175,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (runDir !== null && copyDrivenProvenance(doc, typedNow(), runDir, changed, judged, writeWarnings)) typed = null;
   if (patch.node_summaries && stampAnswerTimes(doc, typedNow(), patch.node_summaries, answeredAt, { before: out.before, now, changed, runDir })) typed = null;
   if (stampGateValues(doc, typedNow(), patch, changed)) typed = null;
-  if (patch.nodes) writeWarnings.push(...repliesOwed(typedNow(), out.before));
+  if (patch.nodes) writeWarnings.push(...repliesOwed(typedNow(), out.before), ...repliesStale(typedNow(), out.before));
   if (patch.nodes) warnAnswerMissing(typedNow(), patch.nodes, out.before, writeWarnings);
   if (runDir !== null && stampAnsweredIn(doc, typedNow(), out.before, graphOf, runDir, changed)) typed = null;
   judgeGates(doc, typedNow, judged, changed, writeWarnings, runDir);

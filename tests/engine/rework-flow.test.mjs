@@ -387,6 +387,23 @@ test('a checkpoint\'s change and a set\'s stand in one list, and each reply is s
   ]);
 });
 
+test('a later step with a change to its own set finishes a checkpoint\'s line only by naming the checkpoint', t => {
+  const engine = suspendingEngine(t);
+  const run = linesRun(t);
+  closes(run);
+  closes(run, 'detailing');
+  runScript(engine, ['gate-revise', `--state=${run.state}`, '--node=approval', '--option=send-back'], { note: 'Tighten it\nSplit it', ...WHO });
+  closes(run, 'scoping', { change_replies: [{ line: 1, result: 'partly', reason: 'The details are next.' }, { line: 2, result: 'done', reason: 'Two parts.' }] });
+  opens(run, 'detailing');
+  roundOf(engine, run, 'detailing', ['detail-list'], { rework: { note: 'Shorten the list' } }, { who: LATER });
+  assert.match(briefOf(run, 'detailing'), /^asked: 1\. Shorten the list\n[^]*^unfinished: 1\. Tighten it — partly, by scoping: The details are next\.$/m);
+  closes(run, 'detailing', { change_replies: [{ line: 1, result: 'done', reason: 'Four items.' }, { line: 1, gate: 'approval', result: 'done', reason: 'Every part is shorter.' }] });
+  assert.deepEqual(checkpointAt(run, 'approval').asked, [
+    { line: 1, text: 'Tighten it', result: 'done', reason: 'Every part is shorter.' }, { line: 2, text: 'Split it', result: 'done', reason: 'Two parts.' },
+    { line: 3, text: 'Shorten the list', result: 'done', reason: 'Four items.' },
+  ]);
+});
+
 test('the follow-up of a step sent back from a checkpoint lists the set\'s change alone, numbered from 1', t => {
   const engine = suspendingEngine(t);
   const run = linesRun(t);

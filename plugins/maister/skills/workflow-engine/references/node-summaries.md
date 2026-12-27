@@ -19,13 +19,13 @@ node_summaries:
     fixes_applied: []    # [{finding, change, requirement?}] — what the phase fixed without asking; requirement: the id(s) of the specification requirement the fix changed
     risks: []            # [{risk, tag, change?, step?, option?, note?, point?}] — tag: open | tradeoff | followup | stop | resolved | later (with step); option and note on an open one
     stories: []          # one-line strings — what the node drafted for the person to confirm; a gate lists each
-    change_replies: []   # [{line, result, reason}] — only on the step a change names (§ Replies to a change)
+    change_replies: []   # [{line, result, reason}] — § Replies to a change
     artifacts: []        # [{path, label, html}] — paths relative to task root; html is the page the engine
                          #   draws (references/writing-state.md § A missing page), null when absent
 ```
 
 `decisions`, `risks` and `artifacts` feed the dashboard and every later step's `prior-context`.
-Empty lists are fine when a step produced none.
+Empty lists are fine.
 
 ## Who settled a decision
 
@@ -94,19 +94,18 @@ line.
 
 **A resolved risk keeps its entry**: when a later phase settles a risk recorded earlier, it sets
 that entry's `tag` to `resolved` (e.g. `{risk: "transient warning — query lookup chosen", tag:
-resolved}`; an older string entry is prefixed `resolved:` instead), and the dashboard strikes it. Plain strings written by older runs still read — a decision as `by: run`, a risk as
-`open`.
+resolved}`; an older string entry is prefixed `resolved:` instead), and the dashboard strikes it. Plain strings of older runs still read: a decision as `by: run`, a risk as `open`.
 
 ## Replies to a change
 
 A person asks for a change at a checkpoint, which sends a step back, or of a step's whole question
-set. That step's brief prints each line of the note as `asked: <n>. <text>`. It alone replies to
+set. That step's brief prints each line of the note as `asked: <n>. <text>`. It replies to
 **every** line in `change_replies`, on its closing write, or for a set before it asks again:
 `result` is `done`, `partly` or `not_done`, each with a `reason` (≤ 300 characters) in words the
-person reads: for `done` what is different now, in one plain sentence, else why. A line another
-step must do is `not_done` with that reason. Reply from what changed, not from what was meant.
-A line with no reply reads as not said, a misplaced one is left out. The writer sets
-`before` itself; never send it.
+person reads: for `done` what is different now, in one plain sentence, else why. A line a later
+step must do is `not_done` with that reason. **That later step replies again**: its brief prints a checkpoint's
+line as `unfinished:`, and once it did the rest it sends that line with its `gate`; the
+checkpoint shows the newest. Reply from what changed. The writer sets `before` itself.
 
 ## Lifting the summary block of an artifact
 

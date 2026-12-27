@@ -194,7 +194,7 @@ import { explainerLine } from './run-context.mjs';
 import { contextPatch } from './context-shapes.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { openRevision } from './revise.mjs';
-import { ANSWER_BLANK, REPLIES, changesAskedOf, choicesToSettle, mayAnswer, noteRecord, numberedLines, setChangeOf } from './change-replies.mjs';
+import { ANSWER_BLANK, REPLIES, changesAskedOf, choicesToSettle, mayAnswer, noteRecord, numberedLines, setChangeOf, unfinishedLines } from './change-replies.mjs';
 import { CHANGE_REASON_MAX, CHANGE_RESULTS } from './interface-shapes.mjs';
 import { directionTitle, directionsOf, markOf } from './directions.mjs';
 import { canAsk, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
@@ -1104,7 +1104,7 @@ function stepLines({ node, title, resolved, entry, context, convention, table, r
   const named = [...context.byId.values()].some(each => rerunsOf(each).includes(node));
   if ((named && revisedNow(context.doc, node)) || setChangeOf(context.doc, node) !== null) keys.push('named by a revise');
   else if (named) later.push('named by a revise');
-  lines.push(...askedLines(node, context.doc));
+  lines.push(...askedLines(node, context.doc), ...unfinishedText(node, context.doc));
   if (Number.isInteger(brief.budget)) (attempt >= brief.budget ? keys : later).push('has a budget');
   lines.push(...convention(keys));
   if (later.length && table !== null) lines.push(`convention (${later.join(', ')}): see rules`);
@@ -1816,6 +1816,22 @@ function askedLines(node, doc) {
       + `{"line": 1, "result": "done", "reason": "The plan now has three groups instead of five."}; result is ${CHANGE_RESULTS.join(', ')}, each with a "reason" of at most ${CHANGE_REASON_MAX} characters: for done what is different now, in one plain sentence, else why not; `
       + 'a line another step must do is not_done with that reason; when a result changes before the step closes, send that line again under the same number',
     ...settledLines(node, doc),
+  ];
+}
+
+/**
+ * What is left of a change the person asked at a checkpoint and an earlier step
+ * did not finish, for a step on the way back there: one `unfinished:` line per
+ * line of the note not done yet, and how this step replies when it does the rest.
+ */
+function unfinishedText(node, doc) {
+  const lines = unfinishedLines(doc, node);
+  if (lines.length === 0) return [];
+  const so = last => (last === null ? 'no reply yet' : `${last.reply.result}, by ${last.by}${last.reply.reason ? `: ${last.reply.reason}` : ''}`);
+  return [
+    ...lines.map(({ number, text, last }) => `unfinished: ${number}. ${text} — ${so(last)}`),
+    `replies: when this step does the rest of a line above, add node_summaries.${node}.${REPLIES} on the closing write: `
+      + `${JSON.stringify({ line: lines[0].number, gate: lines[0].gate, result: 'done', reason: '<what is different now>' })}; a line it does not touch gets no reply`,
   ];
 }
 
