@@ -8,6 +8,12 @@ in flight.
 
 ### What's new
 
+- **A change that was made says what is different.** The checkpoint said "3 done" and nothing more. A step you sent
+  back is now asked for one plain sentence on every line of your change, also on a line that is done, and the
+  checkpoint's first question lists them: "Fewer groups: done — The plan now has three groups instead of five." Lines
+  not done come first, three lines at most; the rest are under More details. Writing the sentence rests on the
+  session following the instruction; when one is missing the run warns the session, and a done line without one is only
+  counted.
 - **One choice asked in two steps is listed once.** A step could ask an open choice again in other words, and the
   checkpoint then listed your answer twice. When both carry the choice's own name and the same answer, only the later
   one is listed. Where the answers differ, or the steps used a name of their own, both stay, since they may be two
@@ -305,10 +311,10 @@ in flight.
   open question, the choice is recorded as your answer, the change sends the step back, and the step
   that runs again reads your choice as settled. It asks again only when it changes the question.
 - **A change you ask for is read line by line.** Write one point per line. The step that runs again is
-  asked every line and replies to each: done, partly or not done, with the reason. In the terminal,
+  asked every line and replies to each: done, partly or not done, with a sentence on it. In the terminal,
   each suggestion you choose is a line of its own.
 - **The next checkpoint says what became of your change,** such as "You asked for 3 changes: 2 done, 1
-  not done", with the lines still open under it and all of them under More details. A line the step
+  not done", with the lines still open first under it and all of them under More details. A line the step
   did not answer says so. Nothing you wrote is dropped: a long note is kept whole, and the checkpoint
   says how much it leaves out.
 - **Each way of an open choice says what it changes.** Every built-in step writes it, so you choose

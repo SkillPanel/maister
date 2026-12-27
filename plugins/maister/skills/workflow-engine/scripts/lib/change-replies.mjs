@@ -608,8 +608,8 @@ function readReply(item, { lines, replies, moved, at }, warnings) {
   const said = oneLine(item.reason);
   const reason = clipWords(said, CHANGE_REASON_MAX);
   if (reason !== said) warnings.push(`change-reply-reason-long: the reason for line ${line} in ${at} was cut to ${CHANGE_REASON_MAX} characters`);
-  if (said === '' && item.result !== 'done') {
-    warnings.push(`change-reply-reason-missing: the reply to line ${line} in ${at} is ${item.result} with no reason; say why in a write that sends the reply again`);
+  if (said === '') {
+    warnings.push(`change-reply-reason-missing: the reply to line ${line} in ${at} is ${item.result} with no reason; say ${item.result === 'done' ? 'what is different now' : 'why'} in a write that sends the reply again`);
   }
   return { number, reply: { line: own, result: item.result, ...(reason === '' ? {} : { reason }), ...change.stamp } };
 }

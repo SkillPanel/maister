@@ -570,7 +570,7 @@ function laterLine(checkpoint) {
  * Every item is drawn whole: a risk or a decision cut mid-word reads as a
  * different one. Within `lines` and `budget`, whole items give way from the
  * end to a "(+N more under More details)" count — the decisions first, then
- * the fixes, then the lines of a change not done, then the risks down to one — then the one risk left gives way to
+ * the fixes, then the lines of a change, those done first, then the risks down to one — then the one risk left gives way to
  * a count, and last the choices held for the user's approval, listed after
  * *Review* ahead of everything else, down to one and a count. *Done*, *Found*
  * and *Next* are never cut for `budget`; only when what is left still runs
@@ -617,16 +617,17 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   const { listed } = askedParts(checkpoint);
   const { news } = newsOf(checkpoint);
   const picks = (checkpoint.picks ?? []).length;
-  const unmet = listed.filter(item => item.result !== 'done');
-  const view = { unmet: Math.min(unmet.length, ASKED_CAP), news: Math.min(news.length, ASKED_CAP), held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), picks, words: Infinity, done: Infinity, found: Infinity };
+  // What was not done comes first, then what a done line says is different now; a done line that says nothing is only counted.
+  const replied = [...listed.filter(item => item.result !== 'done'), ...listed.filter(item => item.result === 'done' && item.reason)];
+  const view = { replied: Math.min(replied.length, ASKED_CAP), news: Math.min(news.length, ASKED_CAP), held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), picks, words: Infinity, done: Infinity, found: Infinity };
   const draw = () => {
     const out = [];
     if (checkpoint.headline) out.push(`Done: ${sentencesWithin(checkpoint.headline, view.done)}`);
     if (found) out.push(`Found: ${sentencesWithin(found, view.found)}`);
     if (changes) {
-      const rest = unmet.length - view.unmet;
-      out.push(`${changes}${rest > 0 ? ` (+${rest} more under More details)` : ''}${view.unmet > 0 ? ':' : '.'}`);
-      out.push(...unmet.slice(0, view.unmet).map(item => `- ${clip(item.text, ASKED_TEXT)}: ${askedResult(item)}`));
+      const rest = replied.length - view.replied;
+      out.push(`${changes}${rest > 0 ? ` (+${rest} more under More details)` : ''}${view.replied > 0 ? ':' : '.'}`);
+      out.push(...replied.slice(0, view.replied).map(item => `- ${clip(item.text, ASKED_TEXT)}: ${askedResult(item)}`));
     }
     out.push(...updatedLines(checkpoint, view.news, { sayWorse: least !== null }));
     out.push(...nexts);
@@ -689,8 +690,8 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     view.fixes--;
     out = draw();
   }
-  while (!fits() && view.unmet > 0) {
-    view.unmet--;
+  while (!fits() && view.replied > 0) {
+    view.replied--;
     out = draw();
   }
   while (!fits() && view.news > (least ?? 0)) {

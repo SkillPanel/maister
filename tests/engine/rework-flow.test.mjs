@@ -743,7 +743,8 @@ test('a change newer than the follow-up\'s answer wins with the answer its note 
 // ---------------------------------------------------------------------------
 
 const PARTLY = { line: 1, result: 'partly', reason: 'The rest is asked.' };
-const changeCodes = result => warned(result).filter(code => code.startsWith('change-'));
+// The replies here are bare on purpose, so the warning that asks each for a reason is left out.
+const changeCodes = result => warned(result).filter(code => code.startsWith('change-') && code !== 'change-reply-reason-missing');
 const KEEP = { answers: { 'scope-breadth': 'keep' } };
 
 /** `scoping` sent the change TWO, its replies `held`, and the follow-up answered with no further change. */
@@ -854,7 +855,7 @@ test('when another checkpoint sent the run back since the lines were numbered, a
   const sendTo = (state, item) => {
     const warnings = [];
     const { a } = withReplies(state, { a: { change_replies: [{ result: 'done', ...item }] } }, warnings, { a: 'running' });
-    return [a.change_replies, warnings];
+    return [a.change_replies, warnings.filter(line => !line.startsWith('change-reply-reason-missing'))];
   };
   const landed = { line: 1, result: 'done', round: 1, attempt: 2 };
   assert.deepEqual(sendTo(doc('2026-01-05T08:00:00Z'), { line: 3 }), [[landed], []], 'an earlier revise elsewhere moved nothing');
