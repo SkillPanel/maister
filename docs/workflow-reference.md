@@ -90,7 +90,7 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 - `revise-specification`: revise: sends the run back to `specification`
 - `stop-development`: stop: ends the run
 
-**`planning-approval`** (kind `plan-approval`) asks: "Approve implementation plan?"; of a run given a `part`: "${inputs.part}'s plan is ready. Build it?"; asked again after its change: "The plan is back after your note. Approve it?"
+**`planning-approval`** (kind `plan-approval`) asks: "Approve implementation plan?"; of a run given a `part`: "The plan for “${inputs.part}” is ready. Build it?"; asked again after its change: "The plan is back after your note. Approve it?"
 
 - `continue-to-implementation`: continue
 - `revise-plan`: revise: sends the run back to `planning`

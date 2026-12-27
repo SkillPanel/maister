@@ -8,6 +8,11 @@ in flight.
 
 ### What's new
 
+- **The plan checkpoint names the part it asks about more clearly.** For a run that builds one part of a larger
+  delivery it asks "The plan for “Billing” is ready. Build it?", where it asked "Billing's plan is ready. Build it?".
+  A part's name can be a whole phrase, so it stands in quotation marks.
+- **A quick design ends with what gets built, in order.** The decision record's last section was called "Proposed
+  issues or slices". Its list now follows the order to build in, which rests on the session following the instruction.
 - **The last step has one name: "Finishing up".** It was "Finalization" in development, migration and performance,
   "Completion" in product design and "Final summary" in research. The dashboard, the checkpoints and the docs now use
   one name, and the choice that leads there reads "Finish up", or "Continue to finishing up" in research. Step and

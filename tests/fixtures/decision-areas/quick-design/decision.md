@@ -48,7 +48,7 @@ second order, which sorting and paging must keep.
 
 - Whether the badge reads as an error to people who know it from failed uploads: ask two users.
 
-## Proposed issues or slices
+## What gets built, in order
 
 - Add the "Overdue" badge to `TodoRow`.
 - Group overdue items in a section above the list.

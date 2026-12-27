@@ -240,7 +240,7 @@ display:
     e2e-approval:             "Browser"
     docs-approval:            "User docs"
   part_asks:
-    planning-approval: "${inputs.part}'s plan is ready. Build it?"
+    planning-approval: "The plan for “${inputs.part}” is ready. Build it?"
   # What a checkpoint asks when it comes back after its own change. The words hold
   # also when the step did only part of what was asked.
   revised_asks:

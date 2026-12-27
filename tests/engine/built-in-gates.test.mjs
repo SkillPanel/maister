@@ -148,8 +148,10 @@ test('development: the run always asks the one plan gate, which grants nothing, 
 test('development: a run given a part is asked the plan gate\'s part ask, which names the part', t => {
   const gate = resolved('development').nodes.find(node => node.id === 'planning-approval');
   assert.equal(gate.when, undefined, 'no input guards the plan gate');
-  const named = "map's plan is ready. Build it?";
-  const run = atPlanGate(t, 'planning-approval', { part: 'map' });
+  // A part's name is often a whole phrase; its quotation marks reach every reader unchanged.
+  const part = "Keep the card and the deposit's days with the booking";
+  const named = `The plan for “${part}” is ready. Build it?`;
+  const run = atPlanGate(t, 'planning-approval', { part });
   assert.equal(gateForm(run, 'planning-approval', '--checkpoint').ask, named);
   assert.equal(gateForm(run, 'planning-approval', '--request').question, named);
   for (const profile of ['rich', 'plain']) {
