@@ -5286,9 +5286,13 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         entry.decisions = entry.decisions.filter(item => !isChoiceItem(item));
         const prior = heldOf(key)?.decisions;
         const driven = DRIVEN_VIA.has(via);
-        const answers = foldAnswers(entry.decisions, key, display, gateHeldRevises(typedNow(), key).map(each => each.id), shown.get(key));
+        let answers = foldAnswers(entry.decisions, key, display, gateHeldRevises(typedNow(), key).map(each => each.id), shown.get(key));
         let standing = standingAnswer(typedNow(), key, prior, classing);
-        if (driven && !namesPerson(standing) && (classing?.regress ?? null) === null) standing = requestedInstead(key, answers, prior, { runDir, display }) ?? standing;
+        if (driven && !namesPerson(standing) && (classing?.regress ?? null) === null) {
+          const completed = completedFromRequest(key, answers, prior, { runDir, warnings: writeWarnings });
+          answers = completed.decisions;
+          standing = completed.own ?? requestedInstead(key, answers, prior, { runDir, display }) ?? standing;
+        }
         const theirs = driven ? withoutUnproven(key, answers, prior, standing, { runDir, display, warnings: writeWarnings }) : answers;
         entry.decisions = stampAnswers(theirs, runDir, via,
           // Asked again, the same option is a new answer: only one sent again to a finished checkpoint repeats the held one.
@@ -6911,7 +6915,7 @@ function withoutUnproven(key, decisions, held, standing, { runDir, display, warn
     if (named && (same || passedOn || (hasTime(item) && item.at !== standing.at))) return [item];
     if (same && !passedOn) return [];
     const given = typeof item.option === 'string' ? drivenAnswerOf(runDir, key, option, held) : null;
-    if (given?.answered_by !== undefined && given.at >= (standing.at ?? '') && (!hasTime(item) || item.at === given.at)) return [asRequested(item, given, requestAnswer(runDir, key))];
+    if (given?.answered_by !== undefined && (given.at > (standing.at ?? '') || (!same && given.at === standing.at)) && (!hasTime(item) || item.at === given.at)) return [asRequested(item, given, requestAnswer(runDir, key))];
     warnings.push(checkpointStays(key, typeof item === 'string' ? { decision: item } : item, standing, { passedOn }));
     return [];
   });
@@ -6935,6 +6939,30 @@ function asRequested(item, given, block) {
 }
 
 /**
+ * The `decisions` sent for the checkpoint `key` with an answer that has the
+ * request's own option and names nobody completed from that request (`own`,
+ * null when there is none to complete), on the write that closes it
+ * (`closingRows`): the session said again what the driver wrote there, so who
+ * gave it, when, by which route, the note and the mark are the request's, and
+ * the machine's account name never goes on it. What else the session wrote on
+ * it stays, but for whom it says it was passed on, which the request does not
+ * say. The provenance is copied by `copyDrivenProvenance`.
+ */
+function completedFromRequest(key, decisions, held, { runDir, warnings }) {
+  const none = { decisions, own: null };
+  const answer = currentAnswer(decisions);
+  if (runDir === null || answer === null || (answer.by ?? 'operator') !== 'operator' || !isPlaceholderName(answer.answered_by) || !closingRows(runDir).includes(key)) return none;
+  const block = ownAnswerOf(requestAnswer(runDir, key));
+  if (!isPlainObject(block) || block.option !== answer.option) return none;
+  const given = drivenAnswerOf(runDir, key, answer.option, held ?? []);
+  if (given?.answered_by === undefined) return none;
+  const { [ON_BEHALF_OF]: passedOn, ...rest } = answer;
+  const own = { ...asRequested(rest, given, block), by: 'operator' };
+  if ((passedOn ?? null) !== null) warnings.push(checkpointStays(key, answer, own, { passedOn: true }));
+  return { decisions: decisions.map(item => (item === answer ? own : item)), own };
+}
+
+/**
  * The person's answer the request of the checkpoint `key` holds, as the
  * decision it is recorded as, when this write closes that request
  * (`closingRows`) and `decisions` give another in its place that names nobody,
@@ -6952,7 +6980,8 @@ function requestedInstead(key, decisions, held, { runDir, display }) {
   if (isPlaceholderName(block.answered_by) || drivenAnswerOf(runDir, key, block.option, held ?? []) === null) return null;
   const answer = currentAnswer(decisions);
   if (answer !== null && (answer.by ?? 'operator') === 'operator' && (answer.option === block.option || !isPlaceholderName(answer.answered_by))) return null;
-  const given = Object.fromEntries(Object.entries(block).filter(([field, value]) => field !== 'grants' && value !== null));
+  // A provenance no line can hold is left to `copyDrivenProvenance`, which names it.
+  const given = Object.fromEntries(Object.entries(block).filter(([field, value]) => field !== 'grants' && value !== null && blockSafe(value)));
   return foldAnswers([given], key, display, [], labels)[0];
 }
 
@@ -9339,9 +9368,10 @@ function foldDrivenAnswers(doc, typed, closing, runDir, changed, { regress = nul
     // Another answer in the place of the request's own, naming nobody, gives way to it.
     const history = summary.decisions.filter(item => isPlainObject(item) && Object.hasOwn(item, 'attempt'));
     const closed = id === HELD_APPROVAL || typed.workflow?.nodes?.[id]?.status === 'completed';
-    const given = regress === null && closed ? requestedInstead(id, summary.decisions, history, { runDir, display }) : null;
+    const completed = regress === null && closed ? completedFromRequest(id, summary.decisions, history, { runDir, warnings }) : { decisions: summary.decisions, own: null };
+    const given = completed.own ?? (regress === null && closed ? requestedInstead(id, summary.decisions, history, { runDir, display }) : null);
     const decisions = given === null ? summary.decisions
-      : withStandingAnswer(id, withoutUnproven(id, summary.decisions, history, given, { runDir, display, warnings }), history, given, { driven: true, warnings });
+      : withStandingAnswer(id, withoutUnproven(id, completed.decisions, history, given, { runDir, display, warnings }), history, given, { driven: true, warnings });
     const answer = currentAnswer(decisions);
     const driven = answer === null ? null : drivenAnswerOf(runDir, id, answer.option, decisions);
     const stamped = item => (item === answer && driven !== null ? withDrivenStamp(item, driven) : item);

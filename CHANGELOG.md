@@ -180,6 +180,9 @@ in flight.
   when you had answered open choices in the same reply: then the session's entry stood, and the choices you had answered
   were recorded as left open. Now your answer is recorded with your note, and so are the choices; only the ones you did not
   answer are left open. An answer to a choice that cannot be recorded is named in a warning, and the rest is recorded.
+- **Under a driver, an approval keeps your name and your note.** While your answer stood only in the request a driver answered,
+  closing the checkpoint with that option and no name recorded the machine's account name and lost your note, as the entry
+  below still says of 3.2.0-beta.36. That no longer happens: your name, the time and your note are taken from the request.
 - **Under a driver, an answer without a name no longer replaces yours at a checkpoint.** You chose to continue to the
   audit; a later write that sent another option as a person's, with no name, took its place under the machine's account name.
   Your answer now stays with its name, its time and what it set, the rest of the write is recorded, and the session

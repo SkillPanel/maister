@@ -536,3 +536,68 @@ test('a leftover answer file from an applied revise does not stamp a later revis
   assert.notEqual(latest.at, STAMP, 'the spent answer is not this one');
   assert.notEqual(latest.via, 'cockpit');
 });
+
+// ---------------------------------------------------------------------------
+// the right option with no name, while the answer stands only in the request
+// ---------------------------------------------------------------------------
+
+/** The request answered by the driver with `more` in its block, and the checkpoint closed with `item`, by a patch or by hand. */
+function closedBare(t, item, { more = [], who = 'dana', at = '2026-01-05T09:05:00Z', byHand = false } = {}) {
+  const run = atGate(t);
+  sessionFold(run, 'continue-to-audit', byHand ? [item] : []);
+  const request = path.join(run.dir, 'gates', `${GATE}.request.yml`);
+  fs.writeFileSync(request, fs.readFileSync(request, 'utf8').replace(/^answer:[^]*$/m, ['answer:', '  option: continue-to-audit', `  answered_by: ${who}`, `  at: "${at}"`, '  via: cockpit', ...more.map(line => `  ${line}`), ''].join('\n')));
+  if (byHand) return { run, landed: write(run, {}) };
+  // The state as it was before anything of the answer reached it.
+  const text = fs.readFileSync(run.state, 'utf8').replace(new RegExp(`^  ${GATE}:\\n    decisions:\\n    status: completed\\n`, 'm'), '')
+    .replace(new RegExp(`^( {4}${GATE}: \\{kind: gate, status: )completed`, 'm'), '$1pending');
+  fs.writeFileSync(run.state, text);
+  return { run, landed: write(run, { nodes: { [GATE]: { status: 'completed' } }, node_summaries: { [GATE]: item } }) };
+}
+
+const NOTED = ['note: "Watch the limits."'];
+const PERSONS = { option: 'continue-to-audit', answered_by: 'dana', at: '2026-01-05T09:05:00Z', via: 'cockpit', note: 'Watch the limits.', decision: 'Continue to the specification audit', by: 'operator' };
+const answerWarnings = landed => landed.stderr.split('\n').filter(line => /^warning: (answer|provenance)-/.test(line));
+
+test('the right option closed with no name takes the name, the time, the route and the note from the request', t => {
+  const forms = [{ decisions: [{ option: 'continue-to-audit' }] }, { decisions: [{ option: 'continue-to-audit', by: 'operator', answered_by: 'operator' }] },
+    { answer: 'continue-to-audit' }, { answer: { option: 'continue-to-audit' } }, { decisions: [{ option: 'continue-to-audit', at: '2026-01-05T11:00:00Z' }] }];
+  for (const form of forms) {
+    const { run, landed } = closedBare(t, form, { more: NOTED });
+    assert.deepEqual(decisionsOf(run), [PERSONS], JSON.stringify(form));
+    assert.deepEqual(answerWarnings(landed), []);
+  }
+  for (const item of ['{option: continue-to-audit}', '{option: continue-to-audit, by: operator, answered_by: operator}']) {
+    const { run, landed } = closedBare(t, item, { more: NOTED, byHand: true });
+    assert.deepEqual(decisionsOf(run), [{ ...PERSONS, decision: ASKED_LABEL }], item);
+    assert.deepEqual(answerWarnings(landed), []);
+  }
+});
+
+test('what else the session wrote on that answer stays, and only one passed on for somebody asks who did', t => {
+  const { run } = closedBare(t, { decisions: [{ option: 'continue-to-audit', rationale: 'The person agreed.', note: 'From memory.' }] }, { more: NOTED });
+  assert.deepEqual(decisionsOf(run), [{ ...PERSONS, rationale: 'The person agreed.' }]);
+  const own = closedBare(t, { decisions: [{ option: 'continue-to-audit', note: 'From memory.' }] });
+  assert.equal(decisionsOf(own.run)[0].note, 'From memory.');
+  const passed = closedBare(t, { decisions: [{ option: 'continue-to-audit', on_behalf_of: 'Ana' }] }, { more: NOTED });
+  assert.deepEqual(decisionsOf(passed.run), [PERSONS]);
+  assert.equal(answerWarnings(passed.landed).length, 1);
+});
+
+test('a value of the request that cannot be written never refuses that write', t => {
+  const provenance = closedBare(t, { decisions: [{ option: 'continue-to-audit' }] }, { more: [...NOTED, 'grants: [x]', 'actor:', '  kind: person', '  "a key": 1'] });
+  assert.deepEqual(decisionsOf(provenance.run), [PERSONS]);
+  assert.equal(answerWarnings(provenance.landed).filter(line => line.includes('provenance-unusable')).length, 1);
+  const other = closedBare(t, { decisions: [{ option: 'revise-specification', by: 'default' }] }, { more: [...NOTED, 'actor:', '  "a key": 1'] });
+  assert.equal(decisionsOf(other.run)[0].answered_by, 'dana');
+  const time = closedBare(t, { decisions: [{ option: 'continue-to-audit' }] }, { more: NOTED, at: 'this morning' });
+  assert.equal(decisionsOf(time.run)[0].answered_by, 'dana');
+  assert.notEqual(decisionsOf(time.run)[0].at, 'this morning');
+});
+
+test('a named answer with that option, and a request that names nobody, are taken as before', t => {
+  const named = closedBare(t, { decisions: [{ option: 'continue-to-audit', answered_by: 'kim', at: '2026-01-05T09:06:00Z' }] }, { more: NOTED });
+  assert.deepEqual([decisionsOf(named.run)[0].answered_by, decisionsOf(named.run)[0].at, decisionsOf(named.run)[0].note], ['kim', '2026-01-05T09:06:00Z', undefined]);
+  const nobody = closedBare(t, { decisions: [{ option: 'continue-to-audit' }] }, { who: 'operator' });
+  assert.equal(decisionsOf(nobody.run)[0].option, 'continue-to-audit');
+});
