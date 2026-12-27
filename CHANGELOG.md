@@ -8,6 +8,12 @@ in flight.
 
 ### What's new
 
+- **Documents name files from the project's root.** Plans, reports and test results often held paths such as
+  `/Users/<name>/shop/src/books.mjs`, so the account name went along with every document you shared. Every step is
+  now told to write `src/books.mjs`, and `~` for a path in the home folder outside the project, also in a command it
+  quotes. This rests on the session following the instruction: nothing checks the documents, and those already written stay
+  as they are. The run's own machine files, such as its state and a driver's requests, still hold absolute paths, since
+  they are opened from there.
 - **The plan checkpoint names the part it asks about more clearly.** For a run that builds one part of a larger
   delivery it asks "The plan for “Billing” is ready. Build it?", where it asked "Billing's plan is ready. Build it?".
   A part's name can be a whole phrase, so it stands in quotation marks.

@@ -207,7 +207,7 @@ loop reads your report only from that file, so a report you only hand back is lo
 - Added: [the behaviour the plan did not see, or the fault none of its cases shows], [test]
 - No tests planned: [the check the plan names]: [its result]
 
-**Command**: [exact command run]
+**Command**: [command run, its project paths from the project's root]
 **Result**: [X passed, Y failed, Z skipped]
 **Output**:
 ```

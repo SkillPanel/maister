@@ -203,7 +203,7 @@ Integration Notes:
 # UI Mockups: [Feature Name]
 
 **Generated**: [Date]
-**Task Path**: [path]
+**Task Path**: [path, from the project's root]
 **Feature Type**: [New Feature / Enhancement]
 
 ## Overview

@@ -37,6 +37,9 @@ const CONTRACT = 'summary contract: open every markdown artifact you write with 
   + 'a risk that an earlier phase or a document you were given lists, and that is still open, is copied word for word with its change, reworded only when its meaning changed; a risk never names a role as the one who decides; '
   + `the full contract is § 7 of ${PATTERNS}`;
 
+/** The line on paths, which every step gets: a report nobody declared travels with the documents too. */
+const DOCUMENT_PATHS = 'paths in documents: in every file you write for the run, name a path inside the project from the project\'s root (src/books.mjs) and one outside it with ~ for the home folder, never as an absolute path, also in a command you quote; the absolute paths you are given are for opening files';
+
 /** The line on files the tests rewrite, spelled out here so a changed word is a changed test. */
 const REWRITES = 'files the tests rewrite: a tracked file that a test or check rewrites, and that this change does not need, stays out of the commit, and you say so. '
   + 'Never write, plan or ask that it be restored, reset or checked out: a person\'s uncommitted edits in it would be lost. '
@@ -53,7 +56,7 @@ function block({ taskPath, html, docs = [], pack = null, companions = [], contra
   else lines.push('docs: none');
   if (pack) lines.push(groundingPackLine(pack));
   if (rewrites) lines.push(REWRITES);
-  lines.push(short ? shortScratchOf(taskPath) : scratchOf(taskPath));
+  lines.push(short ? shortScratchOf(taskPath) : scratchOf(taskPath), DOCUMENT_PATHS);
   if (contract) lines.push(CONTRACT);
   if (typeof companions === 'string') lines.push(`companions: ${companions}`);
   else if (companions.length) lines.push('companions:', ...companions.map(each => `- ${each}`));
