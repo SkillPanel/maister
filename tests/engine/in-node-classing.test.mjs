@@ -1443,15 +1443,15 @@ test('held-approval: its answer is folded, held to its options, stamped and judg
   refused(send(QUESTIONS.engine, run, { node_summaries: { [HELD_APPROVAL_ID]: { answer: 'revise-outline' } } }), 'state-gate-option-unknown');
   refused(send(QUESTIONS.engine, run, { node_summaries: { [HELD_APPROVAL_ID]: { answer: 'more-details' } } }), 'state-gate-option-unknown');
 
-  carried(run, HELD_APPROVAL_ID, 'continue', { on_behalf_of: 'lee' });
+  carried(run, HELD_APPROVAL_ID, 'continue', { answered_by: 'dana', on_behalf_of: 'lee' });
   assert.equal(Object.hasOwn(readState(run).workflow.nodes, HELD_APPROVAL_ID), false, 'an answer in session needs no node entry');
   const [answer, approval, ...rest] = decisionsAt(run, HELD_APPROVAL_ID);
   assert.deepEqual(rest, []);
   assert.equal(answer.option, 'continue');
   assert.equal(answer.decision, 'Approve and finish');
   assert.equal(answer.by, 'operator');
-  assert.equal(typeof answer.answered_by, 'string');
-  assert.equal(answer.via, 'dispatch');
+  assert.equal(answer.answered_by, 'dana');
+  assert.equal(answer.via, 'cockpit', 'the route the driver wrote');
   assert.equal(answer.on_behalf_of, 'lee');
   assert.deepEqual(approval, approvalFor('choosing', held, answer));
   assert.deepEqual(outstandingHeld(readState(run)), []);

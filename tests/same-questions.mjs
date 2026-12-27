@@ -189,12 +189,13 @@ function askable(run, graph, gate, args) {
   }
   const [option] = Object.entries(source.options ?? {}).find(([, each]) => each?.sets?.[key] === true) ?? [];
   if (!option) throw new Error(`${gate.id}: no continue of ${owner} sets ${key}`);
-  const answer = chosen => write(run, {
+  // Each is an answer of its own, so each has its own time: under a driver another option at the held answer's time does not replace it.
+  const answer = (chosen, second) => write(run, {
     nodes: { [owner]: { status: 'completed' } },
-    node_summaries: { [owner]: { decisions: [{ option: chosen, answered_by: 'dana', at: '2026-10-09T09:00:00Z' }] } },
+    node_summaries: { [owner]: { decisions: [{ option: chosen, answered_by: 'dana', at: `2026-10-10T09:${String(graph.nodes.indexOf(gate)).padStart(2, '0')}:${second}Z` }] } },
   });
-  answer(option);
-  return () => answer(firstContinue(source));
+  answer(option, '10');
+  return () => answer(firstContinue(source), '11');
 }
 
 /** How each gate of `name` is carried under `driverName`: its form and the options it offers. */
