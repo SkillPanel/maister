@@ -37,7 +37,12 @@ in flight.
   checkpoint's first question lists them: "Fewer groups: done — The plan now has three groups instead of five." Lines
   not done come first, three lines at most; the rest are under More details. Writing the sentence rests on the
   session following the instruction; when one is missing the run warns the session, and a done line without one is only
-  counted.
+  counted. At a checkpoint with much to show, the done lines make room first and may then be only counted in both places;
+  the file More details names holds them all.
+- **A line of your change that was not done stays in sight.** At a crowded checkpoint it could be missing from the
+  first question and from More details alike, with only "1 not done" to show for it. It now stays ahead of the second
+  and third open risk, and gives up its reason before it goes itself. More details leaves out the lines that were
+  done first, where it left out the last ones you wrote.
 - **One choice asked in two steps is listed once.** A step could ask an open choice again in other words, and the
   checkpoint then listed your answer twice. When both carry the choice's own name and the same answer, only the later
   one is listed. Where the answers differ, or the steps used a name of their own, both stay, since they may be two
@@ -168,7 +173,9 @@ in flight.
 - **Under a driver, an answer without a name no longer replaces yours at a checkpoint.** You chose to continue to the
   audit; a later write that sent another option as a person's, with no name, took its place under the machine's account name.
   Your answer now stays with its name, its time and what it set, the rest of the write is recorded, and the session
-  reads a warning. The same option sent again without a name changes nothing. One passed on for somebody needs the
+  reads a warning. The same option sent again without a name changes nothing once your answer is in the run's
+  record; while it stands only in the request a driver answered, closing the checkpoint with that option and no name
+  records the machine's account name and loses your note. One passed on for somebody needs the
   name of who passed it on. The same holds for an entry with no option, only words: words that say another option, or
   that are sent as a person's with no name, are left out. When your answer stands only in the request a driver answered, and the
   session wrote another one without a name beside it, yours is now taken from the request, with your note. An answer that

@@ -570,8 +570,10 @@ function laterLine(checkpoint) {
  * Every item is drawn whole: a risk or a decision cut mid-word reads as a
  * different one. Within `lines` and `budget`, whole items give way from the
  * end to a "(+N more under More details)" count — the decisions first, then
- * the fixes, then the lines of a change, those done first, then the risks down to one — then the one risk left gives way to
- * a count, and last the choices held for the user's approval, listed after
+ * the fixes, then the done lines of a change, then the risks down to one. A line of a change that is not done
+ * outlasts them, since the person asked for it and is about to go on without it: it loses its reason, then the
+ * lines go down to one, then the one risk left gives way to
+ * a count, then that last line, and last the choices held for the user's approval, listed after
  * *Review* ahead of everything else, down to one and a count. *Done*, *Found*
  * and *Next* are never cut for `budget`; only when what is left still runs
  * past `cap` — the most a question may hold — is *Found* cut at a sentence end,
@@ -619,15 +621,18 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   const picks = (checkpoint.picks ?? []).length;
   // What was not done comes first, then what a done line says is different now; a done line that says nothing is only counted.
   const replied = [...listed.filter(item => item.result !== 'done'), ...listed.filter(item => item.result === 'done' && item.reason)];
-  const view = { replied: Math.min(replied.length, ASKED_CAP), news: Math.min(news.length, ASKED_CAP), held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), picks, words: Infinity, done: Infinity, found: Infinity };
+  const undone = Math.min(listed.filter(item => item.result !== 'done').length, ASKED_CAP);
+  const view = { replied: Math.min(replied.length, ASKED_CAP), reasons: true, news: Math.min(news.length, ASKED_CAP), held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), picks, words: Infinity, done: Infinity, found: Infinity };
   const draw = () => {
     const out = [];
     if (checkpoint.headline) out.push(`Done: ${sentencesWithin(checkpoint.headline, view.done)}`);
     if (found) out.push(`Found: ${sentencesWithin(found, view.found)}`);
     if (changes) {
       const rest = replied.length - view.replied;
-      out.push(`${changes}${rest > 0 ? ` (+${rest} more under More details)` : ''}${view.replied > 0 ? ':' : '.'}`);
-      out.push(...replied.slice(0, view.replied).map(item => `- ${clip(item.text, ASKED_TEXT)}: ${askedResult(item)}`));
+      const why = view.replied > 0 && !view.reasons && replied.slice(0, view.replied).some(item => item.reason);
+      const under = rest > 0 ? `+${rest} more${why ? ', and why,' : ''}` : why ? 'why' : '';
+      out.push(`${changes}${under ? ` (${under} under More details)` : ''}${view.replied > 0 ? ':' : '.'}`);
+      out.push(...replied.slice(0, view.replied).map(item => `- ${clip(item.text, ASKED_TEXT)}: ${askedResult(view.reasons ? item : { result: item.result })}`));
     }
     out.push(...updatedLines(checkpoint, view.news, { sayWorse: least !== null }));
     out.push(...nexts);
@@ -690,7 +695,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     view.fixes--;
     out = draw();
   }
-  while (!fits() && view.replied > 0) {
+  while (!fits() && view.replied > undone) {
     view.replied--;
     out = draw();
   }
@@ -707,8 +712,20 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     view.risks--;
     out = draw();
   }
+  if (!fits() && undone > 0) {
+    view.reasons = false;
+    out = draw();
+  }
+  while (!fits() && view.replied > 1) {
+    view.replied--;
+    out = draw();
+  }
   if (!fits() && view.risks > 0) {
     view.risks = 0;
+    out = draw();
+  }
+  if (!fits() && view.replied > 0) {
+    view.replied = 0;
     out = draw();
   }
   // Cutting the words did not save the risks, or did with room to spare: they come back as far as they fit.
@@ -1093,8 +1110,14 @@ export function detailsPicker(checkpoint, picker, briefPath) {
     }
     // Each keeps its heading and its first item, and every item the first asking listed.
     const least = 2 + Math.max(0, (block.shown?.items ?? 0) - 1);
+    // The done lines of a change go before one that is not done, wherever the person wrote it.
+    const done = block.kind === 'asked' ? askedParts(checkpoint).listed.map(item => item.result === 'done') : [];
     while (over() && block.lines.length > least) {
-      block.lines.pop();
+      // A count of the lines past the limit stands after them all, and goes first.
+      const whole = done.length === block.lines.length - 1;
+      const at = whole ? done.lastIndexOf(true) : -1;
+      if (whole) done.splice(at, 1);
+      block.lines.splice(at > -1 ? at + 1 : -1, 1);
       block.cut += 1;
     }
   }
@@ -1209,7 +1232,8 @@ export function detailsPicker(checkpoint, picker, briefPath) {
 function pointedAtFile(line) {
   return line
     .replace(SENTENCE_CUT, '(The rest is in the file below.)')
-    .replace(/ more(, \d+ worse,| answers?)? under More details\)/g, (_, worse = '') => ` more${worse} in the file below)`)
+    .replace(/ more(, \d+ worse,|, and why,| answers?)? under More details\)/g, (_, worse = '') => ` more${worse} in the file below)`)
+    .replace(' (why under More details)', ' (why in the file below)')
     .replace(/, under More details\.$/, ', in the file below.');
 }
 

@@ -603,3 +603,10 @@ test('run-context: a document written after a question was answered is given the
   assert.equal(write(run, { node_summaries: { draft: { summary: 'S.', decisions: [{ ...detailed, question_id: 'often', question: 'How often?' }] } } }).code, 0);
   assert.equal(answered().at(-1), 'answered: "How often?" → "Not too often" — say it under Key Decisions in these words, ending "— chosen by a person; twice, as the document recommends", never as a "Your choice:" line');
 });
+
+test('the two agents that are sent no run context are told how to write a path in their own instructions', () => {
+  for (const agent of ['task-group-implementer', 'test-suite-runner']) {
+    const text = fs.readFileSync(new URL(`../../plugins/maister/agents/${agent}.md`, import.meta.url), 'utf8');
+    assert.match(text, /In every file you write, name a path inside the project from the project's root .* and one outside it with `~`/, agent);
+  }
+});

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { ENGINE, FIXTURES, codexEngine, freeze, readDashboard, readState, run as runScript, scratch, suspendingEngine, variantRoot } from '../helpers.mjs';
 import { asksForAll, namedIn } from '../../plugins/maister/skills/workflow-engine/scripts/lib/browser-scenarios.mjs';
 import { askedAt, longNote } from '../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs';
-import { richPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+import { detailsPicker, richPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 import { noteInline, noteLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
 
@@ -223,6 +223,40 @@ test('when the room is short the done lines give way before a line not done', ()
   const { question } = richPicker(checkpoint);
   assert.match(question, /^- Change 3 /m);
   assert.match(question, /^You asked for 3 changes: 2 done, 1 partly done \(\+[12] more under More details\):$/m);
+});
+
+/** A checkpoint asked again with three open risks of `size` words each and the lines `asked`. */
+const crowded = (asked, size) => ({
+  version: 1, kind: 'gate', node: GATE, header: 'Review', ask: 'Approve it?', headline: 'Wrote the guide.', progress: { checkpoint: 1, checkpoints_max: 1, node: 1, nodes_total: 2 },
+  next: { title: 'Publish' }, review: [], closed: [], recommended: { option: 'on', reason: 'nothing open' }, run: { dir: '/work/.maister/tasks/guide/x' },
+  risks: { open: ['First', 'Second', 'Third'].map(name => ({ risk: `${name} risk ${'goes on '.repeat(size)}`.trim() })) },
+  decisions: { operator: { count: 0, given: 0, items: [] }, run: [], default: [] }, options: [{ id: 'on', label: 'Continue', effect: 'continue', recommended: true, consequence: 'Runs Publish.' }],
+  asked,
+});
+const LINES = [
+  { line: 1, text: 'Tighten the intro', result: 'done', reason: 'It has one paragraph now.' }, { line: 2, text: 'Fix section 2', result: 'done', reason: 'It names both prices.' },
+  { line: 3, text: 'Add a price list', result: 'not_done', reason: `Nobody has given the prices${' yet, and so on'.repeat(12)}.` },
+];
+
+test('a line not done outlasts the second and third open risk, and loses its reason before the first', () => {
+  const beside = richPicker(crowded(LINES, 62)).question;
+  assert.match(beside, /^You asked for 3 changes: 2 done, 1 not done \(\+2 more under More details\):\n- Add a price list: not done — Nobody /m);
+  assert.match(beside, /^- First risk /m);
+  assert.doesNotMatch(beside, /^- Third risk /m);
+
+  const tight = richPicker(crowded(LINES, 185)).question;
+  assert.match(tight, /^You asked for 3 changes: 2 done, 1 not done \(\+2 more, and why, under More details\):\n- Add a price list: not done\n/m);
+  assert.match(tight, /^- First risk /m);
+});
+
+test('More details keeps a line not done wherever the person wrote it, and lets the done ones go', () => {
+  for (const size of [62, 120, 185]) {
+    const checkpoint = crowded(LINES, size);
+    const { question } = detailsPicker(checkpoint, richPicker(checkpoint), 'briefs/x.md');
+    assert.ok(question.length <= 1800, String(question.length));
+    assert.match(question, /^- (3\. )?Add a price list(:| —) not done/m, `${size}: ${question}`);
+    assert.doesNotMatch(question, /under More details/);
+  }
 });
 
 test('a reply from another step, or with no change asked, is left out with a warning', t => {
