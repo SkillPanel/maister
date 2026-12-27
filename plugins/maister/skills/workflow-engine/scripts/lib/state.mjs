@@ -664,15 +664,20 @@ function textNow(state) {
 
 /**
  * What a write asks git, asked before it takes the lock: the name of the person
- * at this terminal, kept for the process, when the patch records an answer, and
- * the freeze's base commit, returned as `baseAtFreeze` gives it. Undefined on
- * any other write.
+ * at this terminal, kept for the process, when the patch records an answer with
+ * no name, and the freeze's base commit, returned as `baseAtFreeze` gives it.
+ * Undefined on any other write.
  */
 function aheadOfLock(state, patch) {
   if (!isPlainObject(patch)) return undefined;
   const runDir = path.dirname(path.resolve(state));
   const summaries = isPlainObject(patch.node_summaries) ? Object.values(patch.node_summaries) : [];
-  if (summaries.some(each => isPlainObject(each) && (each.answer !== undefined || (Array.isArray(each.decisions) && each.decisions.length > 0)))) operatorName(runDir);
+  // A decision under a name, or said to be nobody's answer, is never given this one.
+  const unnamed = item => {
+    const by = isPlainObject(item) ? decisionOf(item)?.by : undefined;
+    return (by === undefined || by === null || by === 'operator') && isPlaceholderName(item?.answered_by);
+  };
+  if (summaries.some(each => isPlainObject(each) && (each.answer !== undefined || (Array.isArray(each.decisions) && each.decisions.some(unnamed))))) operatorName(runDir);
   return patch.workflow && !/^workflow:/m.test(textNow(state) ?? '') ? baseAtFreeze(projectRootOf(runDir)) : undefined;
 }
 

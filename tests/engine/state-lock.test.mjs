@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { ENGINE_DIR, FIXTURES, delegating, freeze, freezePatch, git, gitScratch, readDashboard, readState, scratch, started, verb, write } from '../helpers.mjs';
+import { ENGINE_DIR, FIXTURES, delegating, freeze, freezePatch, git, gitScratch, readDashboard, readState, scratch, started, verb, walkTo, write } from '../helpers.mjs';
 
 // Two commands on one run never lose each other's entries: every write of the
 // state takes the run's lock. The commands of a race are processes of their
@@ -395,6 +395,24 @@ test('git is never asked under the lock', { skip: WINDOWS && 'the stand-in git i
   await asked('the browser checks\' step', () => send(run, { nodes: { 'e2e-verification': { status: 'completed' } }, node_summaries: { 'e2e-verification': { summary: 'Checked.' } } }, { env }));
   assert.ok(fs.existsSync(path.join(run.dir, 'verification/browser-checks.json')));
   await asked('a revise', () => started(['gate-revise', `--state=${run.state}`, '--node=e2e-approval', '--option=revise-browser-checks'], { note: 'Look again.' }, env));
+});
+
+test('a brief that records a checkpoint the project config continues asks git nothing under the lock', { skip: WINDOWS && 'the stand-in git is a shell script' }, async t => {
+  const run = gitScratch(t, { '.maister/config.yml': 'workflows:\n  config-workflow:\n    auto_continue: [plan-approval]\n' }, { type: 'config-workflow', name: '2026-01-05-config' });
+  const bin = path.join(run.root, '.bin');
+  const calls = path.join(run.root, '.calls');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\n[ -e '${lockOf(run)}' ] && echo "$*" >> '${calls}'\nexit 1\n`, { mode: 0o755 });
+  const { patch } = freezePatch({ definition: path.join(FIXTURES, 'definitions/config-workflow.yml'), inputs: { publish: false } });
+  assert.equal((await send(run, patch, { env: { CLAUDE_PROJECT_DIR: run.root } })).code, 0);
+  walkTo(run, ['plan-approval']);
+  write(run, { node_summaries: { plan: { summary: 'Planned.' } } });
+  fs.writeFileSync(calls, '');
+  const { code, stdout, stderr } = await started(['node-brief', `--state=${run.state}`, `--node=plan-approval`], undefined, { PATH: `${bin}${path.delimiter}${process.env.PATH}` });
+  assert.equal(code, 0, stderr);
+  assert.equal(readState(run).workflow.nodes['plan-approval'].status, 'completed', stdout);
+  assert.equal(readState(run).node_summaries['plan-approval'].decisions[0].by, 'config');
+  assert.equal(fs.readFileSync(calls, 'utf8'), '');
 });
 
 // ---------------------------------------------------------------------------
