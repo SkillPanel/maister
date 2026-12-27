@@ -808,7 +808,8 @@ questions.
    `--choices=past` and ask what that prints. Going past records each unanswered choice as left
    open: a later step that needs it asks you, under its name. Whatever is not listed is named in
    the question, and a typed answer that is none of the options answers the choice in the
-   person's words. After a pick the write prints `chosen:`, `correct:`, `check:`, `rebuild:`,
+   person's words, all of them, also when they open with a way and ask for more. After a pick the write
+   prints `chosen:`, `correct:`, `words:`, `check:`, `rebuild:`,
    `recommend:` and `then:` lines: do what each says, as printed, before the next question.
 
    When the question comes with no options — the definition changed and no longer holds the

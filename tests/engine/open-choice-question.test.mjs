@@ -130,7 +130,7 @@ test('two, three and four ways fill each host\'s places in one order, none recom
     'Done: Reviewed the guide.', NOTHING, QUESTION, `Also offered, not listed: Send back with notes, Abandon; name one to choose it. ${DETAILS}`,
   ].toSpliced(1, 0, ...call.questions[0].question.split('\n').filter(line => line.startsWith('Review: '))));
   assert.equal(askedOn(run, { host: 'copilot' }).call.requestedSchema.properties.decision.title, 'Book');
-  assert.equal(lines.at(-1), 'answer typed: the person\'s own words — a listed or named option is that option; "details" is More details; anything else answers the choice: record it with "words" in place of "way". '
+  assert.equal(lines.at(-1), 'answer typed: the person\'s own words — a listed or named option is that option; "details" is More details; anything else answers the choice: record it whole with "words" in place of "way", also when it opens with a listed way and asks for more. '
     + DETAIL_LEFT_OUT);
   for (const host of Object.keys(HOSTS)) {
     const typed = askedOn(run, { host }).lines.filter(line => line.includes(DETAIL_LEFT_OUT));

@@ -199,12 +199,44 @@ export function settlements(doc) {
     if (given) {
       const text = answerText(given.item);
       const way = ways.find(each => each.way.toLowerCase() === text.toLowerCase()) ?? wayNamed(given.item, ways);
-      // A way with a detail added is said whole, or nobody reads the detail.
-      return { state: 'answered', answer: creditOf(text).detail === null ? way?.way ?? text : text, ...(way ? { way: way.id } : {}), at: given.at, item: given.item };
+      // A way with a detail added, or with more asked beside it, is said whole, or nobody reads the rest.
+      return { state: 'answered', answer: way && creditOf(text).detail === null && !saysMore(text, way) ? way.way : text, ...(way ? { way: way.id } : {}), at: given.at, item: given.item };
     }
     const open = [...names].find(each => left.has(each));
     return open === undefined ? null : { state: 'left-open', ...left.get(open) };
   };
+}
+
+/**
+ * Whether an answer that opens with `way` goes on past it: with more than the
+ * mark a picker puts on it and its own description. One that names the way
+ * otherwise, by its id, says no more than the way.
+ */
+function saysMore(text, { way, brings }) {
+  const [said, label] = [choiceKey(text), choiceKey(way)];
+  if (!said.startsWith(label)) return false;
+  const rest = choiceKey(said.slice(label.length).replace(/^\s*\(recommended\)/, '').replace(/^[\p{P}\s]+/u, ''));
+  return rest !== '' && rest !== choiceKey(brings).replace(/^[\p{P}\s]+/u, '');
+}
+
+/**
+ * The words of an answered choice when they are the person's own, or a way with
+ * more after it, without the detail a document added; null for a way as offered.
+ */
+function ownWordsOf({ answer, ways = [] }) {
+  const { words } = creditOf(answer);
+  return words === '' || ways.some(({ way }) => choiceKey(way) === choiceKey(words)) ? null : words;
+}
+
+/**
+ * The line a write prints for an answer in the person's own words, or null: the
+ * engine cannot tell what else such words ask for, so whoever writes the
+ * document reads them whole and does the rest or says that it does not.
+ */
+export function wordsLine(choice) {
+  const words = ownWordsOf(choice);
+  return words === null ? null : `words: the person said "${words}". If these words ask for anything beyond the choice, do it, or tell the person in one plain sentence what you are not doing; `
+    + 'such a request is no part of what was chosen, so leave it out of Key Decisions';
 }
 
 /**

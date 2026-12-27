@@ -468,6 +468,7 @@ test('a detail the document added is recorded in the answer and credited to the 
     assert.equal(answerIn(run), sent.words === 'A few days.' ? JOINED.replace('days (', 'days. (') : JOINED, JSON.stringify(sent));
     assert.ok(result.stdout.includes(`\nchosen: ${QUESTION} ${answerIn(run)}\n`), result.stdout);
     assert.ok(correct(result).includes(credited), correct(result));
+    assert.match(result.stdout, /^words: the person said "A few days\.?"\. If these words ask for anything beyond the choice/m, 'the person\'s words without the detail');
     assert.ok(!Object.hasOwn(picksAt(readState(run), GATE)[0], 'detail'), 'no key of its own is recorded');
     // The person's words alone, sent again, are the answer held.
     assert.ok(!lands(run, pick({ words: sent.words === JOINED ? 'A few days' : sent.words })).stdout.includes('chosen:'));

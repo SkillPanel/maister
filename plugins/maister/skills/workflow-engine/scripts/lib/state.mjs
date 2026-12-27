@@ -103,7 +103,7 @@ import { MEND_LINE, documentFaults, readDocument, warningLine } from './document
 import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointUnnamed, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, repliesOwed, repliesStale, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
-import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
+import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements, wordsLine } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
@@ -1904,7 +1904,8 @@ function freshAnswers(typed, answeredBefore) {
  * data: `[{gate, name, lines}]`, `gate` the checkpoint that holds a pick or
  * null for an answer given inside a step or at a checkpoint already closed,
  * which goes on by the `next:` line. `lines` are `chosen:`, `correct:`
- * (left out with no document to correct), and for a pick `check:` and, once no
+ * (left out with no document to correct), `words:` for an answer in the person's
+ * own words (`wordsLine`), and for a pick `check:` and, once no
  * choice of the checkpoint is left unanswered and a step it closes declares an
  * explainer that is on disk, `rebuild:`, then a `recommend:` for each closed
  * step whose recommendation was made before the answers. Never throws: documents or a
@@ -1936,6 +1937,8 @@ function pickedLines(text, runDir, answeredBefore) {
       const lines = [chosenLine(each.question, each.answer)];
       const corrected = correctLine(each.question, each.answer, documentsToCorrect(typed, documentsOf, each));
       if (corrected !== null) lines.push(corrected);
+      const words = wordsLine(each);
+      if (words !== null) lines.push(words);
       if (gate !== null) {
         lines.push(checkLine(gate, each.choice));
         const closed = closedSteps(typed, gate, graphNodes());
