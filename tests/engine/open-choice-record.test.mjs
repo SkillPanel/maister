@@ -340,6 +340,32 @@ test('a continue given after the definition was edited leaves the choice open as
   }
 });
 
+test('a choice sent with its ways in `change` is that one choice, before the document is read and after the answer', t => {
+  const run = frozen(t);
+  drafted(run, { risks: [{ risk: `Your choice: ${QUESTION}`, tag: 'open', change: 'Yes — it waits for its return | No' }] });
+  assert.deepEqual(risksOf(run), [STORED]);
+  reviewed(run);
+  lands(run, pick({ way: 'way-1' }));
+  assert.deepEqual(risksOf(run), [ANSWERED]);
+  // Sent again the same way, it is still the one choice.
+  lands(run, { node_summaries: { draft: { risks: [{ risk: `Your choice: ${QUESTION}`, tag: 'open', change: 'Yes — it waits for its return | No' }] } } });
+  assert.deepEqual(risksOf(run), [ANSWERED]);
+});
+
+test('a marked question sent with no ways gives way to the document\'s choice, and to the one held', t => {
+  const run = frozen(t);
+  drafted(run, { risks: [{ risk: 'A shelf can be full.', tag: 'tradeoff' }, { risk: `Your choice: ${QUESTION}`, tag: 'open' }] });
+  assert.deepEqual(risksOf(run), [{ risk: 'A shelf can be full.', tag: 'tradeoff' }, STORED]);
+  lands(run, { node_summaries: { draft: { risks: [{ risk: `Your choice: ${QUESTION}`, tag: 'open' }] } } });
+  assert.deepEqual(risksOf(run), [STORED]);
+});
+
+test('a change that names one way, and a question with no mark, stay ordinary points', t => {
+  const run = frozen(t, '# Draft\n');
+  drafted(run, { risks: [{ risk: 'Your choice: Who pays?', tag: 'open', change: 'the owner' }, { risk: 'Who may lend?', tag: 'open', change: 'Owners | Anyone' }] });
+  assert.deepEqual(risksOf(run).map(({ risk, change, ways }) => [risk, change, ways]), [['Your choice: Who pays?', 'the owner', undefined], ['Who may lend?', 'Owners | Anyone', undefined]]);
+});
+
 test('an answer inside a later step under the choice\'s name closes it, and one the run gave itself settles nothing', t => {
   const run = atCheckpoint(t);
   lands(run, answer('publish-draft'));
@@ -442,6 +468,7 @@ test('a detail the document added is recorded in the answer and credited to the 
     assert.equal(answerIn(run), sent.words === 'A few days.' ? JOINED.replace('days (', 'days. (') : JOINED, JSON.stringify(sent));
     assert.ok(result.stdout.includes(`\nchosen: ${QUESTION} ${answerIn(run)}\n`), result.stdout);
     assert.ok(correct(result).includes(credited), correct(result));
+    assert.match(result.stdout, /^words: the person said "A few days\.?"\. If these words ask for anything beyond the choice/m, 'the person\'s words without the detail');
     assert.ok(!Object.hasOwn(picksAt(readState(run), GATE)[0], 'detail'), 'no key of its own is recorded');
     // The person's words alone, sent again, are the answer held.
     assert.ok(!lands(run, pick({ words: sent.words === JOINED ? 'A few days' : sent.words })).stdout.includes('chosen:'));

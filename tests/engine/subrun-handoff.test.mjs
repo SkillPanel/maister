@@ -568,3 +568,42 @@ test('a failed or a stopped child hands over no choice', t => {
     assert.equal(readState(run).node_summaries.first.risks, undefined, status);
   }
 });
+
+// A point an earlier step of the parent left for the sub-run: its steps are
+// told of it, and what they say comes back under the parent's name.
+
+const LEFT = { risk: 'Members already in the queue would lose their place.', tag: 'later', step: 'first', change: 'the first probe settles what they keep' };
+
+/** A parent whose intake left `LEFT` for the first sub-run, its child started and closed with `risks` on the probe. */
+function childLeftAPoint(t, risks, status = 'completed') {
+  const run = parent(t);
+  write(run, { node_summaries: { intake: { risks: [LEFT] } } });
+  const point = readState(run).node_summaries.intake.risks[0].point;
+  const started = handoff(run, 'first');
+  assert.equal(started.code, 0, started.stdout + started.stderr);
+  const child = childOf(run, 'first');
+  const brief = verb(['node-brief', `--state=${child.state}`, '--node=probe']).stdout;
+  write(child, { nodes: { probe: { status: 'running' } }, node_summaries: { probe: { risks: risks(point) } } });
+  finish(child, { status });
+  const adopted = handoff(run, 'first');
+  assert.equal(adopted.code, 0, adopted.stdout + adopted.stderr);
+  return { run, child, point, brief, adopted, risks: readState(run).node_summaries.first.risks };
+}
+
+test('a sub-run is told of a point left for it, and what it says comes back under the parent\'s name, by name or by words', t => {
+  const change = 'they keep their place';
+  for (const sent of [point => ({ risk: 'Members in the queue keep their place.', point }), () => ({ risk: LEFT.risk })]) {
+    const { point, brief, adopted, risks } = childLeftAPoint(t, name => [{ ...sent(name), tag: 'resolved', change }, { risk: 'The shelf list is slow.', tag: 'open' }]);
+    assert.ok(brief.includes(`left for this run: "${LEFT.risk}" (${point})\nsay what became of each once this step knows it: `), brief);
+    assert.deepEqual(risks, [{ risk: sent(point).risk, tag: 'resolved', change, point }], 'only the point left for it comes back');
+    assert.doesNotMatch(adopted.stdout + adopted.stderr, /point-unsaid|point-name-other/);
+  }
+});
+
+test('a point the sub-run never spoke to does not come back, and the adoption says so; a failed one hands over nothing', t => {
+  const silent = childLeftAPoint(t, () => []);
+  assert.equal(silent.risks, undefined);
+  assert.match(silent.adopted.stdout + silent.adopted.stderr, /point-unsaid:first/);
+  const failed = childLeftAPoint(t, () => [{ risk: LEFT.risk, tag: 'resolved', change: 'kept' }], 'failed');
+  assert.equal(failed.risks, undefined);
+});

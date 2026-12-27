@@ -103,6 +103,40 @@ test('a choice the gap analysis asked in its own words, under its own name, stay
   assert.deepEqual(state.node_summaries['gap-analysis'].decisions.map(each => each.question_id), ['tone'], 'the answer is recorded once, as it was asked');
 });
 
+test('an answer that opens with a way and asks for more is kept whole, names the way, and its words are handed to the step', t => {
+  const said = 'Formal, and say in one sentence who reads it';
+  const { run, printed } = answeredInStep(t, { decision: said, by: 'operator', question_id: choiceName(TONE), question: TONE, answer: said });
+  const [choice] = runChoices(readState(run));
+  assert.deepEqual([choice.state, choice.answer, choice.way], ['answered', said, 'way-1']);
+  const lines = printed.split('\n');
+  assert.ok(lines.includes(`chosen: ${TONE} ${said}`), printed);
+  assert.ok(lines.find(line => line.startsWith('correct: ')).includes(`${said} — chosen by a person`));
+  assert.ok(lines.includes(`words: the person said "${said}". If these words ask for anything beyond the choice, do it, or tell the person in one plain sentence what you are not doing; such a request is no part of what was chosen, so leave it out of Key Decisions`), printed);
+  assert.ok(call(['prior-context', `--state=${run.state}`]).includes(`answered: ${said}`), 'a later step reads it whole');
+  assert.ok(JSON.stringify(request(run, 'gap-approval').context.checkpoint).includes(said), 'and so does the checkpoint');
+});
+
+test('an answer that is a way with its mark or its own description still reads as that way, and hands over no words', t => {
+  for (const said of ['Formal', 'formal.', 'Formal (Recommended)', 'Formal — "Welcome to the api service."', 'Formal: "Welcome to the api service."']) {
+    const { run, printed } = answeredInStep(t, { decision: said, by: 'operator', question_id: choiceName(TONE), question: TONE, answer: said });
+    assert.equal(runChoices(readState(run))[0].answer, 'Formal', said);
+    assert.doesNotMatch(printed, /^words: /m, said);
+  }
+});
+
+test('a very long answer with a detail keeps the detail and the risk in a question within the limit', t => {
+  const said = `Formal, and ${'say who reads it, where and when, '.repeat(50)}in one place (7 days, as the document recommends)`;
+  const { run } = answeredInStep(t, { decision: 'Formal', by: 'operator', question_id: choiceName(TONE), question: TONE, answer: said });
+  lands(run, { node_summaries: { 'gap-analysis': { risks: [{ risk: 'The guide has no owner.', tag: 'open' }] } } });
+  assert.equal(runChoices(readState(run))[0].answer, said);
+  for (const flags of [[], ['--details']]) {
+    const text = call(['gate-brief', `--state=${run.state}`, '--node=gap-approval', '--ask', '--picker=rich', ...flags]);
+    const { question } = JSON.parse(text.slice(text.indexOf('\n\n{') + 2)).questions[0];
+    assert.ok(question.length <= 1800, `${question.length}`);
+    if (!flags.length) assert.ok(question.includes('(7 days, as the document recommends)') && question.includes('The guide has no owner.'), question);
+  }
+});
+
 test('a choice asked under its own name settles it the same way, and once the documents say the answer nothing is owed', t => {
   const name = choiceName(TONE);
   const steps = answeredInStep(t, { decision: 'Formal', by: 'operator', question_id: name, question: TONE, answer: 'Formal' });

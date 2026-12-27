@@ -85,6 +85,28 @@ test('a checkpoint with no revised question asks its own again', t => {
   assert.equal(checkpointOf(run).ask, PLAIN);
 });
 
+const FIRST = 'Here is what the draft says. Publish it?';
+const ASKS = ['asks:', `  ${GATE}: "${FIRST}"`];
+
+test('a question of the definition\'s own is asked in place of the title, until the change it asks for; the title stays the gate\'s name', t => {
+  const run = atGate(t, [...ASKS, ...REVISED]);
+  assert.deepEqual([checkpointOf(run).ask, requestOf(run).question], [FIRST, FIRST]);
+  assert.ok(pickedOf(run).includes(FIRST), pickedOf(run));
+  revise(run);
+  toGate(run);
+  assert.equal(checkpointOf(run).ask, AGAIN);
+  const part = atGate(t, [...ASKS, ...PART_ASK], { inputs: { part: 'Billing' } });
+  assert.equal(checkpointOf(part).ask, 'The draft for “Billing” is ready. Publish it?', 'a part\'s question names the part');
+});
+
+test('a layer that titles the gate drops the question of the layer before, unless it gives its own', () => {
+  const definition = { display: { titles: { g: 'Approve' }, asks: { g: FIRST, h: 'Go on?', bad: '${inputs.part}?' } } };
+  const asked = (...overlays) => ({ ...displayOf({ definition, overlays: overlays.map(display => ({ display })) }).asks });
+  assert.deepEqual(asked(), { g: FIRST, h: 'Go on?' });
+  assert.deepEqual(asked({ titles: { g: 'Check the draft' } }), { h: 'Go on?' });
+  assert.deepEqual(asked({ titles: { g: 'Check the draft' }, asks: { g: 'All well?' } }), { g: 'All well?', h: 'Go on?' });
+});
+
 test('a run given a part keeps the part named, in quotation marks, however long its name', t => {
   const run = atGate(t, [...PART_ASK, ...REVISED], { inputs: { part: PART } });
   const first = `The draft for “${PART}” is ready. Publish it?`;
@@ -112,6 +134,8 @@ test('validate refuses a revised question a person could not be shown, and warns
     [['revised_asks:', `  ${GATE}: "\${inputs.part} is back?"`], `display.revised_asks.${GATE}`],
     [['revised_asks:', `  ${GATE}: "It is\\nback?"`], `display.revised_asks.${GATE}`],
     [['revised_asks: [a]'], 'display.revised_asks'],
+    [['asks: [a]'], 'display.asks'],
+    [['asks:', `  ${GATE}: "\${inputs.part}?"`], `display.asks.${GATE}`],
   ]) {
     const { code, report } = validated(lines);
     assert.equal(code, 1);
@@ -121,6 +145,7 @@ test('validate refuses a revised question a person could not be shown, and warns
   const { code, report } = validated(['revised_asks:', '  draft: "Back?"', '  ghost: "Back again?"']);
   assert.equal(code, 0);
   assert.deepEqual(report.warnings.filter(each => each.startsWith('revised')).sort(), ['revised-ask-unknown-node:display.revised_asks.draft:draft', 'revised-ask-unknown-node:display.revised_asks.ghost:ghost']);
+  assert.ok(validated(['asks:', '  draft: "Go?"']).report.warnings.includes('ask-unknown-node:display.asks.draft:draft'));
   const run = scratch(t);
   const plain = verb(['validate', `--definition=${definition(run, REVISED, text => text.replace('      send-back: {effect: revise, reruns: draft}\n', '').replace('send-back: "Send back with notes", ', ''))}`]);
   assert.ok(JSON.parse(plain.stdout).warnings.includes(`revised-ask-no-revise:display.revised_asks.${GATE}:${GATE}`), plain.stdout);
@@ -133,7 +158,7 @@ test('validate refuses a revised question a person could not be shown, and warns
 /** Every kind of display text a release may reword: a title, a label, the part ask and the revised question. */
 const REWORD = text => text.replace('publish: Publish\n', 'publish: Finishing up\n').replace('publish-draft: Publish,', 'publish-draft: Finish up,');
 const OLD = ['part_asks:', `  ${GATE}: "\${inputs.part}'s draft is ready. Publish it?"`];
-const NEW = [...PART_ASK, ...REVISED];
+const NEW = [...ASKS, ...PART_ASK, ...REVISED];
 const hashOf = file => JSON.parse(verb(['resolve', `--definition=${file}`]).stdout).graph_hash;
 
 test('a changed title, label, part question and revised question leave the graph hash alone; a changed ask moves it', t => {

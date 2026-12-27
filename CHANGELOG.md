@@ -51,6 +51,33 @@ in flight.
   first question and from More details alike, with only "1 not done" to show for it. It now stays ahead of the second
   and third open risk, and gives up its reason before it goes itself. More details leaves out the lines that were
   done first, where it left out the last ones you wrote.
+- **A line of your change is brought up to date by the step that finishes it.** When your change sent several steps back,
+  only the first replied, so the checkpoint kept saying "partly done — the brief is corrected next" after the brief
+  was corrected. A later step is now shown what is still unfinished and may reply to that line again, and the
+  checkpoint shows the newest reply. A later reply never turns a finished line back, and one given for an earlier
+  change, or by a step since skipped or run again, is not shown. That a step replies again rests on the session; it is
+  reminded once, when the last step before the checkpoint closes and a line still reads as an earlier step left it.
+- **A choice you answered no longer stands open beside its answer.** When a step sent an open choice with its ways in
+  another field than the document's line has them, the run recorded it twice and your answer closed only one of the two.
+  Both forms are now read as the one choice. Runs recorded before keep what they hold until the step is written again.
+- **A point left for a later step ends with that step.** "The publish step settles this" was listed as open again once
+  that step had ended, also when it had settled it. The step is now shown each point left for it, and the checkpoint
+  shows what it, or any later step, last said of the point. When nobody said anything the point stays open and says
+  so: "settle it now: it was left for Publish, which ended without saying what became of it". In a workflow of your own
+  that runs another as a step, that run is shown the points too, and what it says of them comes back. The engine
+  matches a point by its name or its exact words; that a step speaks to it at all rests on the session, which is
+  warned when it did not.
+- **The gap analysis checkpoint asks in plain words.** "Approve gap analysis?" is now "Here is what is missing or wrong
+  today. Go on from this?" in development and "Here is what has to change to get to the new setup. Write the
+  specification from this?" in migration, in the terminal and under a driver. The step keeps its name elsewhere, and
+  an overlay that gives the checkpoint a title of its own still asks that title. A workflow of your own words such a
+  question under `display.asks`; one without it asks the title as before.
+- **A second request inside your answer is not dropped without a word.** You answered an open choice with "18:00, and say
+  in one sentence who is affected", and only "18:00" was passed on. An answer that says more than the option is now
+  kept whole for every later step and checkpoint, and it still counts as that option. When an answer to an open choice is in your own
+  words, the step that records it is shown them again and told to do what else they ask, or to tell you plainly that it
+  does not. The engine keeps the words it is sent; that the session sends all of them, and does the rest or says so,
+  rests on the session following the instruction.
 - **One choice asked in two steps is listed once.** A step could ask an open choice again in other words, and the
   checkpoint then listed your answer twice. When both carry the choice's own name and the same answer, only the later
   one is listed. Where the answers differ, or the steps used a name of their own, both stay, since they may be two

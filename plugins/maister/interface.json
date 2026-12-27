@@ -3442,6 +3442,7 @@
       "titles",
       "option_labels",
       "headers",
+      "asks",
       "part_asks",
       "revised_asks",
       "gate_kinds",

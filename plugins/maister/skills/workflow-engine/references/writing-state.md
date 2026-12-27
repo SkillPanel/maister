@@ -176,6 +176,8 @@ never refusals — the write lands and the exit code does not move:
 - **`point-name-other:<node>`** — a risk was sent under the `point` name of an open point it shares no word
   with. It was recorded as a point of its own. Nothing to do, unless the two are one matter: then send it
   again in words that show it.
+- **`point-unsaid:<node>`** — the step completed without a word on a point an earlier step left for it. The next
+  checkpoint shows it as open and says so. When the step settled it, send it as the line says; otherwise do nothing.
 - **`answer-kept:<node>`** — a step sent a default, a decision of the run's or an audit's, or the host's own
   pick for a question a person had answered. It was left out and their answer stands. Send nothing more for it,
   unless the person changed their mind: the line says how to record that, and hands over the record when a
@@ -185,7 +187,9 @@ never refusals — the write lands and the exit code does not move:
   the note does not. Check it: a paraphrase may stand, another answer is sent again in the note's words.
 - **`change-reply-missing`** and the other `change-reply-*` — the step a person's change sent back left
   a line without a reply, or sent one the writer left out or cut, as one that could name two lines
-  (`change-reply-unclear`). The line names what is wrong: send `change_replies` again for those lines (`references/node-summaries.md` § *Replies to a change*).
+  (`change-reply-unclear`), or as a later step's that says less than what stands (`change-reply-behind`).
+  `change-reply-stale` is sent once, when the last step before the checkpoint closes and a line still reads as an
+  earlier step left it. The line names what is wrong: send `change_replies` again for those lines (`references/node-summaries.md` § *Replies to a change*).
 
 A `note:` line says the write dropped something the patch sent and landed without it. Beside the
 clock fields, `policy_hash` and `task.base_commit`, the writer drops, each with its note: an

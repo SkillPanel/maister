@@ -39,10 +39,12 @@ async function main(argv) {
   const out = flags.out ? path.resolve(flags.out) : DEFAULT_OUT;
   const lib = (name) => import(pathToFileURL(path.join(ENGINE, 'scripts/lib', name)).href);
   const { readDefinition } = await lib('definition.mjs');
-  const { titleOf } = await lib('display.mjs');
+  const { plainAskOf, titleOf } = await lib('display.mjs');
   const { gateAsk } = await lib('gate-brief.mjs');
   // The question as a person is asked it, which the definition's own text may not be.
-  const askedAs = (gate, graph, titles) => {
+  const askedAs = (gate, graph, titles, display) => {
+    const own = plainAskOf(display, gate.id);
+    if (own !== null) return own;
     const closing = (gate.needs ?? []).find((id) => graph.nodes.some((node) => node.id === id && node.type !== 'gate')) ?? gate.id;
     return gateAsk(gate.ask, titleOf(titles, closing), titles[gate.id] ?? null);
   };
@@ -154,7 +156,7 @@ function section(name, doc, graph, askedAs) {
       const again = typeof revisedAsk === 'string' ? `; asked again after its change: "${clean(revisedAsk)}"` : '';
       const kind = doc.display?.gate_kinds?.[gate.id];
       const ofKind = typeof kind === 'string' ? ` (kind ${code(kind)})` : '';
-      lines.push(`**${code(gate.id)}**${ofKind} asks: ${gate.ask ? `"${clean(askedAs(gate, graph, titles))}"` : '(no question text)'}${asPart}${again}`, '');
+      lines.push(`**${code(gate.id)}**${ofKind} asks: ${gate.ask ? `"${clean(askedAs(gate, graph, titles, doc.display))}"` : '(no question text)'}${asPart}${again}`, '');
       for (const [option, spec] of Object.entries(gate.options ?? {})) {
         lines.push(`- ${code(option)}: ${effect(spec)}`);
       }

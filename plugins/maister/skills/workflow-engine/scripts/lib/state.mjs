@@ -101,12 +101,13 @@ import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, do
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
 import { sameGiven } from './answer-match.mjs';
-import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, repliesOwed, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
-import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
+import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, repliesOwed, repliesStale, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
+import { leftByParent, pointsUnsaid } from './left-points.mjs';
+import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements, wordsLine } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, markedChoice, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
 import { QUESTION_SET_REFUSALS, asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -2007,7 +2008,8 @@ function freshAnswers(typed, answeredBefore) {
  * data: `[{gate, name, lines}]`, `gate` the checkpoint that holds a pick or
  * null for an answer given inside a step or at a checkpoint already closed,
  * which goes on by the `next:` line. `lines` are `chosen:`, `correct:`
- * (left out with no document to correct), and for a pick `check:` and, once no
+ * (left out with no document to correct), `words:` for an answer in the person's
+ * own words (`wordsLine`), and for a pick `check:` and, once no
  * choice of the checkpoint is left unanswered and a step it closes declares an
  * explainer that is on disk, `rebuild:`, then a `recommend:` for each closed
  * step whose recommendation was made before the answers. Never throws: documents or a
@@ -2039,6 +2041,8 @@ function pickedLines(text, runDir, answeredBefore) {
       const lines = [chosenLine(each.question, each.answer)];
       const corrected = correctLine(each.question, each.answer, documentsToCorrect(typed, documentsOf, each));
       if (corrected !== null) lines.push(corrected);
+      const words = wordsLine(each);
+      if (words !== null) lines.push(words);
       if (gate !== null) {
         lines.push(checkLine(gate, each.choice));
         const closed = closedSteps(typed, gate, graphNodes());
@@ -2279,7 +2283,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (runDir !== null && copyDrivenProvenance(doc, typedNow(), runDir, changed, judged, writeWarnings)) typed = null;
   if (patch.node_summaries && stampAnswerTimes(doc, typedNow(), patch.node_summaries, answeredAt, { before: out.before, now, changed, runDir })) typed = null;
   if (stampGateValues(doc, typedNow(), patch, changed)) typed = null;
-  if (patch.nodes) writeWarnings.push(...repliesOwed(typedNow(), out.before));
+  if (patch.nodes) writeWarnings.push(...repliesOwed(typedNow(), out.before), ...repliesStale(typedNow(), out.before));
   if (patch.nodes) warnAnswerMissing(typedNow(), patch.nodes, out.before, writeWarnings);
   if (runDir !== null && stampAnsweredIn(doc, typedNow(), out.before, graphOf, runDir, changed)) typed = null;
   judgeGates(doc, typedNow, judged, changed, writeWarnings, runDir);
@@ -2290,6 +2294,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   dropAnsweredReasons(doc, out.answered, patch, graphOf, changed);
   if (regress !== null) clearRedo(doc, regress, changed);
   reconcileChoices(doc, changed, notes);
+  if (patch.nodes) writeWarnings.push(...pointsUnsaid(typedOf(doc), out.before));
   warnLeftOut(doc, out.leftOut, writeWarnings);
   for (const key of TOP_LEVEL_BLOCKS) {
     if (!Object.hasOwn(patch, key)) continue;
@@ -5357,7 +5362,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       entry.risks = entry.risks.map((risk, index) => laterOrOpen(risk, index, key, frozen, classing?.notes));
     }
     // After the turn above, so an item kept as open is named as one.
-    if (Array.isArray(entry.risks) && entry.risks.length) entry.risks = sentPoints(entry.risks, key, typedNow, classing?.notes, writeWarnings);
+    if (Array.isArray(entry.risks) && entry.risks.length) entry.risks = sentPoints(entry.risks, key, typedNow, classing?.notes, writeWarnings, runDir);
     if (graphOf !== null && Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && typeof risk.option === 'string')) {
       entry.risks = entry.risks.map((risk, index) => offeredOption(risk, index, key, graphOf(), classing?.notes));
     }
@@ -5681,7 +5686,8 @@ function readsSettled(stored, settlement) {
  * never hides a new one. One already answered or left open takes that state
  * (`settlements`), with a note when the write says otherwise. `answer` and
  * `left_open` are the writer's and dropped, but for a `left_open` on a step that
- * ran a sub-run, whose choices were left open in the child. A choice this step
+ * ran a sub-run, whose choices were left open in the child. A marked question
+ * whose ways came in `change` is read whole (`withWaysOfChange`). A choice this step
  * holds in `held`, sent back without its ways, keeps them: the ways are what
  * makes it one to ask. A way that does not say what it changes is warned of
  * when the choice is first recorded or its ways change (`warnBareWays`).
@@ -5691,7 +5697,7 @@ function sentChoices(risks, node, held, typedNow, notes, writeWarnings = []) {
   let settle = null;
   return risks.map((sent, index) => {
     const at = `node_summaries.${node}.risks[${index}]`;
-    const item = withHeldWays(sent, at, held, notes);
+    const item = withHeldWays(withWaysOfChange(sent), at, held, notes);
     const marked = markedChoice(item);
     if (marked?.malformed) {
       notes?.push(`${at} is marked as your choice but ${marked.malformed}; it is kept as an open risk. Write it as "${CHOICE_FORM}"`);
@@ -5738,14 +5744,18 @@ function sentChoices(risks, node, held, typedNow, notes, writeWarnings = []) {
  * (`pointName`), which is how a checkpoint knows a point a later step words
  * anew. A sent `point` stands when the run has recorded that name, whatever
  * the item's tag, and one it has not is dropped with a note. An `open` item
- * sent without one is known by its words and change, or is a new point.
+ * sent without one is known by its words and change, or is a new point. One
+ * under another tag speaks to a point recorded in the same words, and takes its
+ * name when only one has them; a `later` one is else a new point, so the step
+ * it is left for can name it. The points a parent run left for this one count
+ * as recorded (`leftByParent`).
  *
  * A name sent with a matter that shares no word with what it was recorded with
  * (`sharesWord`) would hide a new problem behind an old one, or settle one
  * nobody settled: the item is then a point of its own, with a warning. The
  * engine sees only words, so a wrong name that shares one is taken as sent.
  */
-function sentPoints(risks, node, typedNow, notes, warnings) {
+function sentPoints(risks, node, typedNow, notes, warnings, runDir = null) {
   let known = null;
   return risks.map((item, index) => {
     if (!isPlainObject(item)) return item;
@@ -5753,8 +5763,13 @@ function sentPoints(risks, node, typedNow, notes, warnings) {
     const read = riskOf(rest);
     if (read === null || read.ways) return rest;
     const at = `node_summaries.${node}.risks[${index}]`;
-    known ??= recordedPoints(typedNow());
-    const own = () => (read.tag === 'open' ? { ...rest, point: known.byWords.get(pointKey(read)) ?? pointName(read) } : rest);
+    known ??= recordedPoints(typedNow(), runDir === null ? [] : leftByParent(typedNow(), runDir));
+    const own = () => {
+      if (read.tag === 'open') return { ...rest, point: known.byWords.get(pointKey(read)) ?? pointName(read) };
+      const same = [...(known.byText.get(itemKey(read.risk)) ?? [])];
+      const point = same.length === 1 ? same[0] : read.tag === 'later' ? pointName(read) : null;
+      return point === null ? rest : { ...rest, point };
+    };
     const sent = typeof sentAs === 'string' ? oneLine(sentAs) : '';
     if (sent === '') return own();
     const wordings = known.byName.get(sent);
@@ -5770,17 +5785,21 @@ function sentPoints(risks, node, typedNow, notes, warnings) {
   });
 }
 
-/** The open points the run has recorded: the wordings each name has had, and the name of each `pointKey`. */
-function recordedPoints(doc) {
-  const [byName, byWords] = [new Map(), new Map()];
+/** The points the run has recorded, after those `left` by its parent: the wordings each name has had, the name of each `pointKey`, and the names each text has. */
+function recordedPoints(doc, left) {
+  const [byName, byWords, byText] = [new Map(), new Map(), new Map()];
+  const add = risk => {
+    byName.set(risk.point, [...(byName.get(risk.point) ?? []), risk.risk]);
+    if (!byWords.has(pointKey(risk))) byWords.set(pointKey(risk), risk.point);
+    byText.set(itemKey(risk.risk), new Set([...(byText.get(itemKey(risk.risk)) ?? []), risk.point]));
+  };
+  left.filter(risk => risk.point).forEach(add);
   for (const entry of Object.values(isPlainObject(doc.node_summaries) ? doc.node_summaries : {})) {
     for (const risk of (Array.isArray(entry?.risks) ? entry.risks : []).map(riskOf)) {
-      if (!risk?.point) continue;
-      byName.set(risk.point, [...(byName.get(risk.point) ?? []), risk.risk]);
-      if (!byWords.has(pointKey(risk))) byWords.set(pointKey(risk), risk.point);
+      if (risk?.point) add(risk);
     }
   }
-  return { byName, byWords };
+  return { byName, byWords, byText };
 }
 
 /** Words of four letters or more that say nothing about the matter. */
@@ -5809,7 +5828,8 @@ function warnBareWays(node, question, ways, writeWarnings) {
 function withHeldWays(item, at, held, notes) {
   const read = riskOf(item);
   if (read === null || read.ways || !CHOICE_TAGS.includes(read.tag)) return item;
-  const name = choiceNameOf(item);
+  const question = markedQuestion(item);
+  const name = choiceNameOf(item) ?? (question === null ? null : choiceName(question));
   const same = choicesIn(held).find(each => each.read.choice === name);
   if (!same) return item;
   notes?.push(`kept the ways of the choice "${same.read.risk}" at ${at}, which this write left out`);
@@ -5905,7 +5925,8 @@ function reopenedByCopies(risks, copies, marked) {
  * when the step holds that name under any tag, by its own words or its `choice`,
  * or holds a person's answer to the same question (its words, or `question_id`
  * equal to the name); a decision the run took itself is no such answer. One the
- * run already holds a person's answer to is added as answered, and one left
+ * run already holds a person's answer to is added as answered, one the step sent
+ * under the mark in a form that does not read takes that item's place, and one left
  * open as left open (`settlements`). A step with no summary, a missing or unreadable document
  * and a definition that cannot be read add nothing, and the write lands.
  *
@@ -5943,16 +5964,24 @@ function liftChoices(doc, before, runDir, changed, notes, writeWarnings = []) {
           const name = knownName(known, choice);
           markedNames.add(name).add(choice.choice);
           markedKeys.add(choiceKey(choice.question));
-          if (choice.tag !== 'open' || names.has(name) || names.has(choice.choice)) continue;
+          if (choice.tag !== 'open') continue;
           const key = choiceKey(choice.question);
+          // The step's own copy of the choice, marked and not readable as one.
+          const unread = risks.findIndex(item => markedChoice(item)?.malformed && choiceKey(markedQuestion(item) ?? '') === key);
           const person = answered.some(item => item.question_id === name || item.question_id === choice.choice || askedKey(decisionOf(item)?.question) === key);
-          if (person) continue;
+          if (names.has(name) || names.has(choice.choice) || person) {
+            if (unread >= 0) {
+              risks.splice(unread, 1);
+              added = true;
+            }
+            continue;
+          }
           names.add(name);
           // A later copy in the same words joins this name.
           known.set(choice.choice, name);
           const stored = { risk: choice.question, tag: 'open', ways: choice.ways, choice: name };
           const settlement = settle(name, [choice.question], choice.ways, [choice.choice]);
-          risks.push(settlement === null ? stored : settledChoice(stored, settlement));
+          risks.splice(unread < 0 ? risks.length : unread, unread < 0 ? 0 : 1, settlement === null ? stored : settledChoice(stored, settlement));
           if (settlement === null) {
             leftOpen.push({ question: choice.question, name });
             warnBareWays(id, choice.question, choice.ways, writeWarnings);

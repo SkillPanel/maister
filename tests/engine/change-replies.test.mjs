@@ -284,6 +284,100 @@ test('a second change is answered afresh: a reply to the first is never read as 
   assert.deepEqual(repliesOf(run), [{ line: 2, result: 'done', gate: GATE, revision: 2 }]);
 });
 
+const PARTLY = { line: 1, result: 'partly', reason: 'The review corrects the summary next.' };
+const NOT_YET = { line: 2, result: 'not_done', reason: 'The review step writes the prices.' };
+const review = (run, replies) => {
+  lands(run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
+  return lands(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.', ...(replies ? { change_replies: replies } : {}) } } });
+};
+
+test('a later step is told what is left of a line, and its reply is the one the next checkpoint shows', t => {
+  const run = sentBack(t, 'Tighten the intro\nAdd a price list\nFix section 2');
+  draft(run, [PARTLY, NOT_YET, { line: 3, result: 'done', reason: 'Section 2 has its table.' }]);
+  const brief = call(['node-brief', `--state=${run.state}`, '--node=review']).stdout.split('\n');
+  assert.deepEqual(brief.filter(line => line.startsWith('unfinished: ')), [
+    'unfinished: 1. Tighten the intro — partly, by draft: The review corrects the summary next.',
+    'unfinished: 2. Add a price list — not_done, by draft: The review step writes the prices.',
+  ]);
+  assert.match(brief.find(line => line.startsWith('replies: ')), /add node_summaries\.review\.change_replies .*\{"line":1,"gate":"review-approval","result":"done"/);
+  assert.doesNotMatch(call(['node-brief', `--state=${run.state}`, '--node=publish']).stdout, /^unfinished: /m, 'a step past the checkpoint is told nothing');
+  const result = review(run, [{ line: 1, gate: GATE, result: 'done', reason: 'Intro and summary are two sentences each.' }, { line: 2, result: 'partly', reason: 'Two of five prices.' }]);
+  assert.deepEqual(codes(result), []);
+  assert.deepEqual(repliesOf(run, 'review'), [
+    { line: 1, result: 'done', reason: 'Intro and summary are two sentences each.', gate: GATE, revision: 1, attempt: 2 },
+    { line: 2, result: 'partly', reason: 'Two of five prices.', gate: GATE, revision: 1, attempt: 2 },
+  ]);
+  assert.deepEqual(checkpointOf(run).asked, [
+    { line: 1, text: 'Tighten the intro', result: 'done', reason: 'Intro and summary are two sentences each.' },
+    { line: 2, text: 'Add a price list', result: 'partly', reason: 'Two of five prices.' },
+    { line: 3, text: 'Fix section 2', result: 'done', reason: 'Section 2 has its table.' },
+  ]);
+  assert.deepEqual(codes(lands(run, { node_summaries: { review: { change_replies: repliesOf(run, 'review') } } })), [], 'its own replies sent again as recorded land as they are');
+  assert.equal(repliesOf(run, 'review').length, 2);
+});
+
+test('a later reply never says less than what stands', t => {
+  const run = sentBack(t, 'Tighten the intro\nAdd a price list');
+  draft(run, [{ line: 1, result: 'done', reason: 'It is shorter.' }, { line: 2, result: 'partly', reason: 'Two prices.' }]);
+  const result = review(run, [{ line: 1, result: 'partly', reason: 'Not all.' }, { line: 2, result: 'not_done', reason: 'Not mine.' }]);
+  assert.deepEqual(codes(result), ['change-reply-behind', 'change-reply-behind', 'change-reply-stale']);
+  assert.deepEqual(checkpointOf(run).asked.map(each => each.reason), ['It is shorter.', 'Two prices.']);
+});
+
+test('the last step before the checkpoint is warned once of a line that still reads as an earlier step left it', t => {
+  const run = sentBack(t, 'Tighten the intro\nAdd a price list');
+  assert.deepEqual(codes(draft(run, [PARTLY, NOT_YET])), []);
+  const result = review(run);
+  assert.deepEqual(codes(result), ['change-reply-stale']);
+  assert.match(result.stderr, /change-reply-stale:review — of the change asked at review-approval, line 1 still reads partly, as draft left it; line 2 still reads not_done, as draft left it\. .*send nothing/);
+  assert.deepEqual(codes(lands(run, { node_summaries: { review: { headline: 'Reviewed.' } } })), []);
+  const all = sentBack(t, 'Tighten the intro');
+  draft(all, [{ line: 1, result: 'done', reason: 'It is shorter.' }]);
+  assert.deepEqual(codes(review(all)), []);
+});
+
+test('a later step\'s reply is no reply to the next change, nor once that step is skipped or run again', t => {
+  const run = sentBack(t, 'Tighten the intro\nAdd a price list');
+  draft(run, [PARTLY, NOT_YET]);
+  review(run, [{ line: 1, result: 'done', reason: 'All of it.' }]);
+  revise(run, 'Cut it by half\nName the author');
+  draft(run, [{ line: 1, result: 'partly', reason: 'Half is cut.' }]);
+  review(run);
+  assert.deepEqual(checkpointOf(run).asked, [{ line: 1, text: 'Cut it by half', result: 'partly', reason: 'Half is cut.' }, { line: 2, text: 'Name the author' }], 'the reply to the first change is not read');
+  const at = (status, attempt) => ({
+    workflow: { nodes: {
+      a: { kind: 'direct', needs: [], status: 'completed', attempt: 2 },
+      b: { kind: 'direct', needs: ['a'], status, attempt },
+      g: { kind: 'gate', needs: ['b'], status: 'pending', attempt: 2, reruns: { back: 'a' } },
+    } },
+    node_summaries: {
+      a: { change_replies: [{ line: 1, result: 'partly', reason: 'Half.', gate: 'g', revision: 1 }] },
+      b: { change_replies: [{ line: 1, result: 'done', reason: 'All.', gate: 'g', revision: 1, attempt: 2 }] },
+      g: { decisions: [{ option: 'back', by: 'operator', attempt: 1, reruns: 'a', note: 'x', at: '2026-01-05T09:00:00Z' }] },
+    },
+  });
+  assert.equal(askedAt(at('completed', 2), 'g').asked[0].reason, 'All.');
+  assert.equal(askedAt(at('completed', 3), 'g').asked[0].reason, 'Half.', 'run again');
+  assert.equal(askedAt(at('skipped', 2), 'g').asked[0].reason, 'Half.', 'skipped');
+});
+
+test('a second change sent from another checkpoint leaves no reply of a step it ran again', t => {
+  const run = atGate(t);
+  continues(run, GATE, 'publish-draft');
+  lands(run, { nodes: { publish: { status: 'completed' } }, node_summaries: { publish: { summary: 'Published.' } } });
+  revise(run, 'Use the new title', { node: 'final-approval', option: 'redo-draft' });
+  draft(run, [{ line: 1, result: 'partly', reason: 'Only on the cover.' }]);
+  review(run, [{ line: 1, result: 'done', reason: 'Everywhere.' }]);
+  revise(run, 'Shorten it');
+  draft(run, [{ line: 1, result: 'done', reason: 'Half as long.' }]);
+  review(run);
+  continues(run, GATE, 'publish-draft');
+  lands(run, { nodes: { publish: { status: 'completed' } }, node_summaries: { publish: { summary: 'Published again.' } } });
+  const [line] = checkpointOf(run, 'final-approval').asked;
+  assert.equal(line.text, 'Use the new title');
+  assert.notEqual(line.reason, 'Everywhere.');
+});
+
 // ---------------------------------------------------------------------------
 // which checkpoint carries it
 // ---------------------------------------------------------------------------
@@ -387,12 +481,12 @@ test('a choice settled in the note is kept exactly as the guide records it and r
     assert.deepEqual(codes(close([record])), [], at);
     on();
     assert.deepEqual(readState(run).node_summaries.draft.decisions, [record], `${at}: the revise's person and time, nothing stamped`);
-    assert.deepEqual(statesOf(run), [['answered', 'No'], ['unanswered', undefined]], at);
+    assert.deepEqual(statesOf(run), [['answered', 'No, never lent books.'], ['unanswered', undefined]], at);
     const checkpoint = JSON.parse(call(['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--checkpoint'], undefined, engine).stdout);
     assert.deepEqual(checkpoint.risks.open.map(each => each.risk), ['Who may remove a book?'], `${at}: only the one the note does not name is asked`);
     assert.deepEqual(checkpoint.asked.map(each => each.result), ['done', 'done'], `${at}: the line that settled it has its reply`);
     assert.ok(call(['prior-context', `--state=${run.state}`], undefined, engine).stdout.includes(`${CHOICES[0]} — answered: No`), at);
-    assert.ok(JSON.stringify(readDashboard(run)).includes(`"risk":"${CHOICES[0]}","tag":"resolved","change":"answered: No"`), at);
+    assert.ok(JSON.stringify(readDashboard(run)).includes(`"risk":"${CHOICES[0]}","tag":"resolved","change":"answered: No, never lent books."`), at);
   }
 });
 
@@ -430,7 +524,7 @@ test('the brief hands over the record of a choice the note settles, and filled i
     assert.match(prior, /names the answer to an open choice above.*A delegate returns the choice's name and the note's own words/, at);
 
     assert.deepEqual(codes(close([{ ...printed, answer: 'No, never lent books.' }])), [], at);
-    assert.deepEqual(statesOf(run), [['answered', 'No'], ['unanswered', undefined]], at);
+    assert.deepEqual(statesOf(run), [['answered', 'No, never lent books.'], ['unanswered', undefined]], at);
     const later = call(['node-brief', `--state=${run.state}`, '--node=draft'], undefined, engine).stdout;
     assert.deepEqual(linesOf(later, 'or with: '), [], `${at}: a settled choice is offered no longer`);
     assert.deepEqual(linesOf(later, 'record: ').map(line => JSON.parse(line.slice(8)).question), [SECOND], at);
@@ -559,7 +653,7 @@ test('under a driver an answer from the note that leaves out which choice it ans
       assert.deepEqual(turnedOf(close([{ ...bare, ...change, ...(change.at ? { at: given } : {}) }])), [], at);
       const { by, answered_by: who, question_id: id, choice, at: time } = lastOf(run);
       assert.deepEqual([by, who, id, choice, time], ['operator', 'dana', NAME, undefined, given], at);
-      assert.deepEqual(statesOf(run)[0], ['answered', 'No'], at);
+      assert.deepEqual(statesOf(run)[0], ['answered', 'No, never lent books.'], at);
     }
     // Which choice it answers is not certain: a time alone would stand on an answer to no question.
     const { run, record, close } = choiceInNote(t, { driver });

@@ -252,7 +252,8 @@ export const CHANGE_REASON_MAX = 300;
  * The replies of the step a change names, on its own summary: one per line of
  * the note, numbered from 1, with a reason for anything but `done`. `gate` and
  * `revision` say which checkpoint's change is answered, `round` and `attempt`
- * which change to the step's question set; the writer sets them. It sets
+ * which change to the step's question set; the writer sets them, though a later
+ * step finishing a line of a checkpoint's change sends its `gate`. It sets
  * `before` too, the result the person last read, on a reply to a question
  * set's change that became another one after a follow-up showed it.
  */

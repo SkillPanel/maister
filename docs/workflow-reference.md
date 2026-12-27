@@ -66,7 +66,7 @@ Started with `/maister:development`. Definition: `plugins/maister/skills/workflo
 
 ### Checkpoint answers
 
-**`gap-approval`** (kind `scope-approval`) asks: "Approve gap analysis?"; asked again after its change: "The gap analysis is back after your note. Approve it?"
+**`gap-approval`** (kind `scope-approval`) asks: "Here is what is missing or wrong today. Go on from this?"; asked again after its change: "The gap analysis is back after your note. Approve it?"
 
 - `continue-past-analysis`: continue
 - `revise-gap-analysis`: revise: sends the run back to `gap-analysis`
@@ -378,7 +378,7 @@ Started with `/maister:migration`. Definition: `plugins/maister/skills/workflow-
 
 ### Checkpoint answers
 
-**`gap-approval`** (kind `scope-approval`) asks: "Approve gap analysis?"; asked again after its change: "The gap analysis is back after your note. Approve it?"
+**`gap-approval`** (kind `scope-approval`) asks: "Here is what has to change to get to the new setup. Write the specification from this?"; asked again after its change: "The gap analysis is back after your note. Approve it?"
 
 - `continue-to-specification`: continue
 - `revise-gap-analysis`: revise: sends the run back to `gap-analysis`
