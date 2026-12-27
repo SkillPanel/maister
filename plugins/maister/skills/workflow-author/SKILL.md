@@ -100,7 +100,8 @@ questions:
    one stop (§ 6), or one continue per way on when the gate decides the optional phase after it. Where the author wants a way to send a document back, add a revise option
    naming the node that wrote it (§ 6). The engine's node conventions already say how a step a
    revise names runs again; its section takes a **Re-run.** part only for what it does beyond them
-   (§ 11). Propose its `display.revised_asks` question too, what the gate asks when it comes back. **What kind of checkpoint is each gate?** Propose the kind from what the gate approves —
+   (§ 11). Propose its `display.revised_asks` question too, what the gate asks when it comes back, and
+   a `display.asks` question where the gate's title makes a poor one (§ 3.1). **What kind of checkpoint is each gate?** Propose the kind from what the gate approves —
    a scope, a plan, code, documentation — out of the grammar's closed list (§ 3.1); the answer
    becomes `display.gate_kinds`. A gate none fits is left out. The kind only labels the gate for
    a tool that shows or routes checkpoints; it changes nothing about how the gate is asked.

@@ -128,7 +128,8 @@ of checkpoint each gate is, under `display.gate_kinds` — `approve: documentati
 one of the ten kinds the grammar lists. A tool that shows or routes checkpoints reads it from the
 gate's request; it labels the gate and never changes who may answer it or how it is asked. The
 block is optional, and a gate no kind fits is left out of it; `/maister:workflow-author check`
-notes each gate that has none. A definition with a `part` input can also give a gate a question of
+notes each gate that has none. A gate asks its title as the question ("Approve the plan?"); to word the
+question yourself and keep the title as the gate's name, put it under `display.asks`. A definition with a `part` input can also give a gate a question of
 its own for a run that builds one part of a larger delivery, under `display.part_asks`, and any gate with a
 revise option the question it asks when it comes back after a change, under `display.revised_asks`. To have the
 task dashboard open a run's main result first, list its pages under `display.main_result`, in the

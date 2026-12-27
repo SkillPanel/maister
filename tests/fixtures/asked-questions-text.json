@@ -285,7 +285,7 @@
       "gap-approval": {
         "checkpoint": {
           "approves": [],
-          "ask": "Approve gap analysis?",
+          "ask": "Here is what is missing or wrong today. Go on from this?",
           "closed": [
             {
               "headline": "Done.",
@@ -425,7 +425,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Approve gap analysis?"
+        "question": "Here is what is missing or wrong today. Go on from this?"
       },
       "implementation-approval": {
         "checkpoint": {
@@ -1531,7 +1531,7 @@
       "gap-approval": {
         "checkpoint": {
           "approves": [],
-          "ask": "Approve gap analysis?",
+          "ask": "Here is what is missing or wrong today. Go on from this?",
           "closed": [
             {
               "headline": "Done.",
@@ -1671,7 +1671,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Approve gap analysis?"
+        "question": "Here is what is missing or wrong today. Go on from this?"
       },
       "implementation-approval": {
         "checkpoint": {
@@ -2569,7 +2569,7 @@
             "label": "More details"
           }
         ],
-        "question": "Done: Done.\nNext: Specification (skipping Failing test and UI mockups)\nApprove gap analysis?"
+        "question": "Done: Done.\nNext: Specification (skipping Failing test and UI mockups)\nHere is what is missing or wrong today. Go on from this?"
       },
       "implementation-approval": {
         "header": "Implemented",
@@ -2863,7 +2863,7 @@
       "gap-approval": {
         "checkpoint": {
           "approves": [],
-          "ask": "Approve gap analysis?",
+          "ask": "Here is what has to change to get to the new setup. Write the specification from this?",
           "closed": [
             {
               "headline": "Done.",
@@ -2992,7 +2992,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Approve gap analysis?"
+        "question": "Here is what has to change to get to the new setup. Write the specification from this?"
       },
       "planning-approval": {
         "checkpoint": {
@@ -3635,7 +3635,7 @@
       "gap-approval": {
         "checkpoint": {
           "approves": [],
-          "ask": "Approve gap analysis?",
+          "ask": "Here is what has to change to get to the new setup. Write the specification from this?",
           "closed": [
             {
               "headline": "Done.",
@@ -3764,7 +3764,7 @@
             "label": "Stop here"
           }
         ],
-        "question": "Approve gap analysis?"
+        "question": "Here is what has to change to get to the new setup. Write the specification from this?"
       },
       "planning-approval": {
         "checkpoint": {
@@ -4332,7 +4332,7 @@
             "label": "More details"
           }
         ],
-        "question": "Done: Done.\nNext: Specification\nApprove gap analysis?"
+        "question": "Done: Done.\nNext: Specification\nHere is what has to change to get to the new setup. Write the specification from this?"
       },
       "planning-approval": {
         "header": "Plan",

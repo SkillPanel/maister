@@ -162,7 +162,7 @@ import { pathToFileURL } from 'node:url';
 import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, areasNeedOf, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, markingContinueOf, nodeKindIn, resolve, reviseStretch, skipGuardAsks, turnOptionsOf } from './graph.mjs';
-import { displayOf, gateKindOf, headerOf, humanize, labelOf, openingOf, partAskOf, revisedAskOf, subjectRefOf, titleOf } from './display.mjs';
+import { displayOf, gateKindOf, headerOf, humanize, labelOf, openingOf, partAskOf, plainAskOf, revisedAskOf, subjectRefOf, titleOf } from './display.mjs';
 import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, isSuiteSearch, companionsOfRun, definitionPathOf, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
 import { NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, openChoiceHeader, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker, storiesOf } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
@@ -2795,6 +2795,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     // Sent back by its own revise, it is asked again in the words the definition gives for that.
     ask: (sentBack(doc, node) ? revisedAskOf(display, node, inputsOf(doc).part) : null)
       ?? partAskOf(display, node, inputsOf(doc).part)
+      ?? plainAskOf(display, node)
       ?? gateAsk(gateNode?.ask, title(closing.id), Object.hasOwn(titles ?? {}, node) ? titles[node] : null),
     headline: headline || null,
     progress: { checkpoint: gates.indexOf(node) + 1, checkpoints_max: gates.length, node: Math.min(at + 1, order.length), nodes_total: order.length },
@@ -2992,7 +2993,8 @@ function headline_(text) {
 }
 
 /**
- * The one-line ask, generated rather than read off the frozen `ask:`. A gate
+ * The one-line ask of a gate the definition gives no question of its own
+ * (`plainAskOf`), generated rather than read off the frozen `ask:`. A gate
  * the definition titles asks its own title as the question — `Approve the
  * research foundation?` — so two gates closing the same work never read alike.
  * Without a title: the lead of the gate's own ask — what finished, its

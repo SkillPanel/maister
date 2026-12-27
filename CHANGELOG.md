@@ -59,6 +59,11 @@ in flight.
   that runs another as a step, that run is shown the points too, and what it says of them comes back. The engine
   matches a point by its name or its exact words; that a step speaks to it at all rests on the session, which is
   warned when it did not.
+- **The gap analysis checkpoint asks in plain words.** "Approve gap analysis?" is now "Here is what is missing or wrong
+  today. Go on from this?" in development and "Here is what has to change to get to the new setup. Write the
+  specification from this?" in migration, in the terminal and under a driver. The step keeps its name elsewhere, and
+  an overlay that gives the checkpoint a title of its own still asks that title. A workflow of your own words such a
+  question under `display.asks`; one without it asks the title as before.
 - **One choice asked in two steps is listed once.** A step could ask an open choice again in other words, and the
   checkpoint then listed your answer twice. When both carry the choice's own name and the same answer, only the later
   one is listed. Where the answers differ, or the steps used a name of their own, both stay, since they may be two

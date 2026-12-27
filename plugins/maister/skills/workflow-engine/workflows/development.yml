@@ -239,6 +239,8 @@ display:
     verification-approval:    "Verification"
     e2e-approval:             "Browser"
     docs-approval:            "User docs"
+  asks:
+    gap-approval: "Here is what is missing or wrong today. Go on from this?"
   part_asks:
     planning-approval: "The plan for “${inputs.part}” is ready. Build it?"
   # What a checkpoint asks when it comes back after its own change. The words hold

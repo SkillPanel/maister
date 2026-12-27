@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
  * The gate-title lint: no two gates of one workflow definition ask the same
- * question. The question a gate brief shows is generated (`gateAsk`): a gate
- * the definition titles asks its title, any other the lead of its own `ask:`.
+ * question. The question a gate brief shows is the one the definition gives it
+ * (`display.asks`), else generated (`gateAsk`): a gate the definition titles
+ * asks its title, any other the lead of its own `ask:`.
  * Two gates that read alike leave the operator, and a cockpit that shows the
  * question as written, unable to tell which approval is open.
  *
@@ -28,7 +29,7 @@ import { fileURLToPath } from 'node:url';
 
 import { readDefinition } from '../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
 import { resolve } from '../plugins/maister/skills/workflow-engine/scripts/lib/graph.mjs';
-import { displayOf, partAskOf, revisedAskOf, titleOf } from '../plugins/maister/skills/workflow-engine/scripts/lib/display.mjs';
+import { displayOf, partAskOf, plainAskOf, revisedAskOf, titleOf } from '../plugins/maister/skills/workflow-engine/scripts/lib/display.mjs';
 import { gateAsk } from '../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -49,7 +50,7 @@ export function lintDefinition(file) {
   for (const node of graph.nodes) {
     if (node.type !== 'gate') continue;
     const closing = (node.needs ?? []).find(id => byId.get(id)?.type !== 'gate') ?? node.id;
-    const question = gateAsk(node.ask, titleOf(titles, closing), Object.hasOwn(titles, node.id) ? titles[node.id] : null);
+    const question = plainAskOf(display, node.id) ?? gateAsk(node.ask, titleOf(titles, closing), Object.hasOwn(titles, node.id) ? titles[node.id] : null);
     if (asked.has(question)) {
       failures.push(`FAIL: ${path.relative(ROOT, file).split(path.sep).join('/')}: ${asked.get(question)} and ${node.id} both ask "${question}"`);
     } else asked.set(question, node.id);
