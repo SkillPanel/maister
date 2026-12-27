@@ -12,7 +12,8 @@ in flight.
   ran beside a step, two writes close together kept only the later one's entries, without a word, or one was refused. A
   write now waits until the other is done, and both are in the run; you send nothing for it. After 15 seconds a write gives
   up, changes nothing and names the process it waited for; a step's brief is printed all the same. What a command that was
-  killed left behind is cleared by the next write, and never shows in git. Where no lock can be made, such as in a
+  killed left behind is cleared by the next write, and never shows in git. On Windows a write also tries again for a
+  moment when another program has the state file open, where it was refused at once. Where no lock can be made, such as in a
   read-only folder, a write works as before and says so. Editing the state file by hand is not covered, nor is a session
   on an older version. A driver can also send `write-state --based-on` with the digest the new `state-digest` prints,
   and the write is refused when the run has changed since.

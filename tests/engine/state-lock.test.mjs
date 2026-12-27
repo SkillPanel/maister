@@ -16,6 +16,7 @@ import { ENGINE_DIR, FIXTURES, delegating, freeze, freezePatch, git, gitScratch,
 const LIB = name => pathToFileURL(path.join(ENGINE_DIR, 'scripts/lib', name)).href;
 const { assertHeld, lockTrouble, withStateLock } = await import(LIB('state-lock.mjs'));
 const { writeState } = await import(LIB('state.mjs'));
+const { replaceFile } = await import(LIB('../../../../lib/canonical.mjs'));
 
 const OPTIONAL = path.join(FIXTURES, 'definitions/optional-step.yml');
 const DEVELOPMENT = path.join(ENGINE_DIR, 'workflows/development.yml');
@@ -168,6 +169,36 @@ test('a lock whose process is gone is taken at once, by one of the writes that f
   for (const { code, stderr } of results) assert.equal(code, 0, stderr);
   assert.deepEqual(ids.filter(id => readState(run).node_summaries[id]?.summary !== `Said by ${id}.`), []);
   assert.deepEqual(leftovers(run), []);
+});
+
+test('a write lands while another process has the state open to read it', async t => {
+  const run = frozen(t);
+  const reader = spawn(process.execPath, ['-e', 'const fd = require("fs").openSync(process.argv[1], "r"); console.log("open"); setTimeout(() => require("fs").closeSync(fd), 400)', run.state]);
+  t.after(() => reader.kill());
+  await new Promise(resolve => reader.stdout.once('data', resolve));
+  const { code, stderr } = await send(run, { node_summaries: { specification: { summary: 'Written meanwhile.' } } });
+  assert.equal(code, 0, stderr);
+  assert.equal(readState(run).node_summaries.specification.summary, 'Written meanwhile.');
+});
+
+test('a rename Windows refuses for a moment is tried again; one refused for good, or anywhere else, is not hidden', () => {
+  const refusing = (times, code) => {
+    const calls = [];
+    return { calls, rename: (...paths) => { calls.push(paths); if (calls.length <= times) throw Object.assign(new Error(code), { code }); } };
+  };
+  for (const code of ['EPERM', 'EACCES', 'EBUSY']) {
+    const twice = refusing(2, code);
+    replaceFile('a.tmp', 'a', { platform: 'win32', rename: twice.rename });
+    assert.deepEqual(twice.calls, [['a.tmp', 'a'], ['a.tmp', 'a'], ['a.tmp', 'a']]);
+    const always = refusing(Infinity, code);
+    assert.throws(() => replaceFile('a.tmp', 'a', { platform: 'win32', rename: always.rename, wait: 60 }), { code });
+    assert.ok(always.calls.length > 1);
+  }
+  for (const [platform, code] of [['win32', 'ENOENT'], ['linux', 'EPERM'], ['darwin', 'EACCES']]) {
+    const once = refusing(1, code);
+    assert.throws(() => replaceFile('a.tmp', 'a', { platform, rename: once.rename }), { code });
+    assert.equal(once.calls.length, 1, `${platform} ${code}`);
+  }
 });
 
 test('a claim left by a process that died while it took a dead lock is taken too', async t => {
