@@ -72,14 +72,17 @@ able to write:
   sends only that node's `risks`, and its summary, artifacts and answers stay. Send a field as
   `null` to clear it. **The user's answers are history**: a write of a node's `decisions` keeps every
   earlier `by: operator` item it leaves out, unless it carries the same `question_id`, question
-  and `attempt` (none is the first) — a question asked again replaces its own answer. That holds
+  and `attempt` (none is the first) — a question asked again replaces its own answer. Only a person's
+  answer replaces one: a default or a decision of the step's own to a question a person answered is left
+  out, with a warning. That holds
   across a revise, so a node that re-runs records only what it settled this time; a question set
   a driver asks again in the node's new attempt holds only what the note reopened or added, and
   keeps the earlier attempt's answers as history
   (`references/in-node-questions.md` § *In-node questions*); within one attempt, a later round's answer to the same question is the one in effect and the earlier round's stays as history. **Under a `cockpit` or `dispatch`
   driver, a person answers only through a recorded answer**: an operator-shaped item the node
   sends with no name, `via` or `actor` is recorded `by: run`, unless the writer folded it from an
-  answer block, already holds it as an answer, or it carries `on_behalf_of`. An answer given in a
+  answer block, already holds it as an answer, or it carries `on_behalf_of`; that one, with no name
+  of who passed it on, says `answered_by: operator`, which names nobody. An answer given in a
   dispatched run's session is stamped `via: dispatch` on either driver form, one under a cockpit
   driving its run directly `via: cockpit`. An answer's `actor` is `{kind, id}`, recorded as sent;
   its `kind` is the actor's role — `person`, or `coordinator` for the cockpit's coordinator
@@ -160,7 +163,17 @@ never refusals — the write lands and the exit code does not move:
   any other question, ask it, or send what the run settled as `by: run` with its `rationale`. An
   item the step already holds so is not warned of again. Under a driver it also catches a person's
   name copied, with its time or without one, onto a question the step never asked: write nothing more for it, since a
-  marked choice it claimed to settle stays open and the next checkpoint asks it.
+  marked choice it claimed to settle stays open and the next checkpoint asks it. There too, a checkpoint's answer
+  sent without a name, by its option or in words, never replaces one a person gave, held or in the request being
+  closed: that one is recorded, and the rest of the write lands.
+- **`point-name-other:<node>`** — a risk was sent under the `point` name of an open point it shares no word
+  with. It was recorded as a point of its own. Nothing to do, unless the two are one matter: then send it
+  again in words that show it.
+- **`answer-kept:<node>`** — a step sent a default, a decision of the run's or an audit's, or the host's own
+  pick for a question a person had answered. It was left out and their answer stands. Send nothing more for it,
+  unless the person changed their mind: the line says how to record that, and hands over the record when a
+  change they asked for since may hold the new answer. A checkpoint's own answer is kept the same way until
+  the checkpoint is asked again, also when a write sends its `decisions` without it; the rest of the write lands.
 - **`note-answer-unfound:<node>`** — an answer recorded as the person's from a change's note uses words
   the note does not. Check it: a paraphrase may stand, another answer is sent again in the note's words.
 - **`change-reply-missing`** and the other `change-reply-*` — the step a person's change sent back left

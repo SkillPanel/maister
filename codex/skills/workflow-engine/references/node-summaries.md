@@ -17,9 +17,9 @@ node_summaries:
     summary: null        # 1-2 sentence prose summary; the top findings go here, never in risks; a gate shows it whole as Found
     decisions: []        # [{decision, by, rationale?, question_id?, chosen?}] — by: run | audit | default | operator; a by: run item always carries its rationale; chosen: the ids of the options an answer chose
     fixes_applied: []    # [{finding, change, requirement?}] — what the phase fixed without asking; requirement: the id(s) of the specification requirement the fix changed
-    risks: []            # [{risk, tag, change?, step?, option?, note?}] — tag: open | tradeoff | followup | stop | resolved | later (with step); option and note on an open one
+    risks: []            # [{risk, tag, change?, step?, option?, note?, point?}] — tag: open | tradeoff | followup | stop | resolved | later (with step); option and note on an open one
     stories: []          # one-line strings — what the node drafted for the person to confirm; a gate lists each
-    change_replies: []   # [{line, result, reason?}] — only on the step a change names (§ Replies to a change)
+    change_replies: []   # [{line, result, reason}] — only on the step a change names (§ Replies to a change)
     artifacts: []        # [{path, label, html}] — paths relative to task root; html is the page the engine
                          #   draws (references/writing-state.md § A missing page), null when absent
 ```
@@ -37,8 +37,8 @@ writer stamps who answered, how and when (`answered_by`, `via`, `at`), and an an
 phase settled: an earlier phase's decision or answer, whoever gave it and however reworded, is
 never restated as its own. Its `risks` likewise hold only what it raised, but for an earlier
 one still open or settled by a later step (§ *What a risk is*). **An earlier open point keeps its
-words.** A step or a document that names one still open copies its `risk` and `change` word for word,
-so a checkpoint shows it once. Reword it only when its meaning changed: it is then a new point.
+name.** A step that names one still open sends the `point` name `prior-context` prints, also when it words it
+anew, so a checkpoint shows it once; one whose meaning changed goes without. A document has only words: it copies `risk` and `change` word for word.
 
 **The run settles only what the sort settles** (`references/in-node-questions.md`, *A fact is
 what no answer would change*): a `by: run` item is a fact or housekeeping, and its `rationale`
@@ -80,11 +80,10 @@ or been skipped, since nothing settled it. Work settled after the run is a `foll
 `later`. The tag is written typed: no string prefix reads as it.
 
 **A `later` risk may take the place of an earlier step's `open` one.** A step that finds a later
-step settles a matter an earlier step of the same stretch left `open` repeats that item's `risk`
-word for word, tagged `later` with its `step` and its own `change`. The checkpoint then shows the
-matter once, as handled later. The rule runs both ways: of the same words recorded `open` by one
-step and `later` by another, the later step's reading stands. Only spacing, case and closing
-punctuation are ignored: a reworded item is a second one, and both are shown.
+step settles a matter an earlier step of the same stretch left `open` sends that item's `point` name,
+tagged `later` with its `step` and its own `change`. The checkpoint then shows the matter once, as
+handled later. The rule runs both ways: the later step's reading of one `point` stands, as it does
+for the same words with no name. Reworded without it, both are shown.
 
 **An `open` risk may name the answer that settles it now**: `option`, the id of the option of
 the gate after this step that settles it, and `note`, the note that option would send, written
@@ -103,11 +102,11 @@ resolved}`; an older string entry is prefixed `resolved:` instead), and the dash
 A person asks for a change at a checkpoint, which sends a step back, or of a step's whole question
 set. That step's brief prints each line of the note as `asked: <n>. <text>`. It alone replies to
 **every** line in `change_replies`, on its closing write, or for a set before it asks again:
-`result` is `done`, `partly` or `not_done`, the last two with a `reason` of at most 300 characters,
-in words the person reads. A line another step must do is `not_done` with that reason, never left
-out. Reply from what changed, not from what was intended. The writer never refuses: a line with no
-reply reads as not said, and a reply it cannot place is left out.
-The writer sets `before` itself; never send it.
+`result` is `done`, `partly` or `not_done`, each with a `reason` (≤ 300 characters) in words the
+person reads: for `done` what is different now, in one plain sentence, else why. A line another
+step must do is `not_done` with that reason. Reply from what changed, not from what was meant.
+A line with no reply reads as not said, a misplaced one is left out. The writer sets
+`before` itself; never send it.
 
 ## Lifting the summary block of an artifact
 

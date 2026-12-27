@@ -214,8 +214,8 @@ Left out: [what is not covered; leave the line out when nothing is]
 
 ## 1. Identifier
 - **Task**: {task-name}
-- **Task path**: {task_path}
-- **Spec**: {spec_path}
+- **Task path**: {task_path, from the project's root}
+- **Spec**: {spec_path, from the project's root}
 - **Date**: {YYYY-MM-DD}
 - **Git ref**: {short SHA + branch}
 - **Tester**: e2e-test-verifier (maister)

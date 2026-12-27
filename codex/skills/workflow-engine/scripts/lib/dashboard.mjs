@@ -404,7 +404,8 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
     // resolved once that step took the person's choice.
     // A choice reads in the keys the page draws: its question with the ways as
     // the risk, and the record's state as its tag and change.
-    phase.risks = list(summary.risks).map(items.riskOf).filter((r) => r !== null)
+    // An open point's name is for the engine to compare by, never for the page.
+    phase.risks = list(summary.risks).map(items.riskOf).filter((r) => r !== null).map(({ point: _point, ...r }) => r)
       .map((r) => {
         if (!r.ways) return r;
         const risk = items.riskText(r);

@@ -162,12 +162,12 @@ import { pathToFileURL } from 'node:url';
 import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, areasNeedOf, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, markingContinueOf, nodeKindIn, resolve, reviseStretch, skipGuardAsks, turnOptionsOf } from './graph.mjs';
-import { displayOf, gateKindOf, headerOf, humanize, labelOf, openingOf, partAskOf, subjectRefOf, titleOf } from './display.mjs';
+import { displayOf, gateKindOf, headerOf, humanize, labelOf, openingOf, partAskOf, revisedAskOf, subjectRefOf, titleOf } from './display.mjs';
 import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, isSuiteSearch, companionsOfRun, definitionPathOf, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
 import { NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, openChoiceHeader, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker, storiesOf } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
-import { BY_CONFIG, BY_WORKFLOW, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
+import { BY_CONFIG, BY_WORKFLOW, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, itemKey, pointKey, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
 import { autoContinued, configContinueLine, defaultContinueLine } from './workflow-config.mjs';
 import { CHECKBOX } from './dashboard.mjs';
 import { questionSets } from './driver.mjs';
@@ -2430,7 +2430,7 @@ function suggestionsFor(sources, stretch, recorded, others = []) {
   const entries = stretch.map(id => summaryOf(sources, id)).filter(Boolean);
   // A matter a later step of the stretch says a step still to run settles is
   // no longer open, as the brief reads it (`latestReading`).
-  const reread = rereadBy(entries.map(entry => ({ ...entry, risks: entry.risks.map(item => laterWhileAhead(item, recorded)) })), Object.keys(recorded));
+  const reread = rereadBy(entries.map(entry => ({ ...entry, risks: entry.risks.map(item => laterWhileAhead(item, recorded)) })), recorded);
   // Only what is still open is a change to ask for: a trade-off was chosen, a
   // follow-up is for later, and neither is what a revise is for.
   const risks = entries.flatMap((entry, index) => entry.risks.filter((_item, position) => !reread[index].has(position)).map(riskOf).filter(Boolean));
@@ -2670,6 +2670,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
         risk: risk.risk,
         change: risk.change ?? undefined,
         node: entry.id,
+        point: risk.point,
         ...(risk.tag === 'later' ? { step: risk.step, step_title: title(risk.step) } : {}),
         ...(risk.tag === 'open' ? { option: risk.option, note: risk.note } : {}),
       }));
@@ -2789,7 +2790,9 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     ...(gateKind === null ? {} : { gate_kind: gateKind }),
     header: headerOf(display, node, closing.id),
     // A run that is one part of a larger delivery is asked the gate's part ask, which names the part.
-    ask: partAskOf(display, node, inputsOf(doc).part)
+    // Sent back by its own revise, it is asked again in the words the definition gives for that.
+    ask: (sentBack(doc, node) ? revisedAskOf(display, node, inputsOf(doc).part) : null)
+      ?? partAskOf(display, node, inputsOf(doc).part)
       ?? gateAsk(gateNode?.ask, title(closing.id), Object.hasOwn(titles ?? {}, node) ? titles[node] : null),
     headline: headline || null,
     progress: { checkpoint: gates.indexOf(node) + 1, checkpoints_max: gates.length, node: Math.min(at + 1, order.length), nodes_total: order.length },
@@ -2907,7 +2910,7 @@ function panelFor(node, checkpoint, runDir, title = null) {
 /**
  * A continue option's label. One written as a bare "Continue" names where the
  * run goes from the walk: a label naming two destinations — the design or the
- * final summary — read wrong whenever a guard had already settled which one
+ * last step — read wrong whenever a guard had already settled which one
  * runs. Any other label is the definition's own.
  */
 function continueLabel(label, next, parent = null) {
@@ -3042,6 +3045,17 @@ function earlierFiles(doc, runDir, ids) {
 // ---------------------------------------------------------------------------
 
 /**
+ * Whether `gate` is asked again because its own revise sent the run back: its
+ * last answer is one of its revise options, applied. A gate reset by another
+ * gate's revise, or by a changed held choice, is not.
+ */
+function sentBack(doc, gate) {
+  const entry = doc.workflow?.nodes?.[gate];
+  const last = gateAnswer(doc.node_summaries?.[gate]?.decisions);
+  return last !== null && Object.hasOwn(last, 'attempt') && isPlainObject(entry?.reruns) && Object.hasOwn(entry.reruns, last.option);
+}
+
+/**
  * The frozen definition, re-read and re-resolved: `{graph, defaults, display,
  * digest, drift}`. `graph` is kept even under a hash mismatch — its needs and
  * options are still the best knowledge of the gate — and is null only when
@@ -3170,8 +3184,9 @@ export function closingCandidates(recorded, byId, gate) {
  * any answer, are not pooled. Its trade-offs, follow-ups, stops and settled
  * items are.
  *
- * A matter two of them record in the same words, one as `open` and one as
- * `later`, is read as the later step reads it (`latestReading`).
+ * A matter two of them record under one name, or in the same words, one as
+ * `open` and one as `later`, is read as the later step reads it
+ * (`latestReading`).
  */
 function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = false, byId = null) {
   const sources = summarySources(doc);
@@ -3187,7 +3202,7 @@ function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = f
   const asked = new Set(closing.filter(entry => !entry.skipped).map(entry => areasProducer(byId?.get(entry.id))).filter(Boolean));
   const answered = entry => (asked.has(entry.id)
     ? { ...entry, risks: entry.risks.filter(item => riskOf(item)?.tag !== 'open') } : entry);
-  const entries = latestReading([...closing, ...sorted(stretch).map(id => summaryOf(sources, id)).filter(Boolean).map(due).map(answered)], order);
+  const entries = latestReading([...closing, ...sorted(stretch).map(id => summaryOf(sources, id)).filter(Boolean).map(due).map(answered)], recorded);
   if (entries.length === 1) return closingOf(lead);
   return {
     id: lead.id,
@@ -3208,14 +3223,19 @@ function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = f
  * it, or nothing does after all — so its reading stands, and the matter is
  * never shown both as waiting on the person and as handled.
  *
- * The words are the risk's own text, compared by `itemKey`; the `change` is
- * each item's own. An item reworded matches nothing, and both stay: the person
- * sees one item too many, never one too few. A `later` item whose step is no
+ * An open point has a name (`pointName`), and items under one name are one
+ * matter in whatever words: the newest reading alone stands, whatever its tag,
+ * so what a person reads is what was found last. Newest is by when the steps
+ * finished, since a step sent back can finish after one behind it.
+ *
+ * Without a name the words are the risk's own text, compared by `itemKey`; the
+ * `change` is each item's own. An item reworded matches nothing, and both stay:
+ * the person sees one item too many, never one too few. A `later` item whose step is no
  * longer ahead already reads `open` here (`laterWhileAhead`), so it replaces
  * nothing.
  */
-function latestReading(entries, order) {
-  const reread = rereadBy(entries, order);
+function latestReading(entries, recorded) {
+  const reread = rereadBy(entries, recorded);
   return entries.map((entry, index) => (reread[index].size
     ? { ...entry, risks: entry.risks.filter((_item, position) => !reread[index].has(position)) } : entry));
 }
@@ -3224,15 +3244,22 @@ function latestReading(entries, order) {
  * For each of `entries`, the positions in its `risks` of the items a later
  * step read again (`latestReading`): a set per entry, empty for most.
  */
-function rereadBy(entries, order) {
+function rereadBy(entries, recorded) {
   const read = entries.map(entry => entry.risks.map(item => {
     const risk = riskOf(item);
     const key = risk && (risk.tag === 'open' || risk.tag === 'later') ? itemKey(risk.risk) : '';
-    return key ? { key, tag: risk.tag } : null;
+    return key || risk?.point ? { key, tag: risk.tag, point: risk.point ?? null, whole: pointKey(risk) } : null;
   }));
+  const order = Object.keys(recorded);
   const at = index => order.indexOf(entries[index].id);
-  const again = (own, index) => read.some((risks, other) => at(other) > at(index)
-    && risks.some(each => each !== null && each.key === own.key && each.tag !== own.tag));
+  const ended = index => (Object.hasOwn(recorded, entries[index].id) ? String(entryOf(recorded, entries[index].id).completed ?? '') : '');
+  const newer = (other, index) => {
+    const [theirs, own] = [ended(other), ended(index)];
+    return theirs !== '' && own !== '' && theirs !== own ? theirs > own : at(other) > at(index);
+  };
+  const named = (own, each) => own.point !== null && each.point === own.point && (each.tag !== own.tag || each.whole !== own.whole);
+  const again = (own, index) => read.some((risks, other) => other !== index && risks.some(each => each !== null
+    && ((newer(other, index) && named(own, each)) || (at(other) > at(index) && own.key !== '' && each.key === own.key && each.tag !== own.tag))));
   return read.map((risks, index) => new Set(risks.flatMap((own, position) => (own !== null && again(own, index) ? [position] : []))));
 }
 
@@ -3266,14 +3293,9 @@ function laterWhileAhead(item, recorded) {
   return { ...rest, tag: 'open' };
 }
 
-/** What an open point compares by at a later checkpoint: its text and its change, so a new change is a new point. */
-function pointKey({ risk, change }) {
-  return `${itemKey(risk)}\n${itemKey(change ?? '')}`;
-}
-
 /**
  * The open points a person already read and went past before the checkpoint
- * `node`, as a set of `pointKey`s. A step two checkpoints close is gathered at
+ * `node`, as a set of their names and `pointKey`s (`isPast`). A step two checkpoints close is gathered at
  * both, and a later step may name an earlier point again, so the same point
  * would be listed at each.
  *
@@ -3297,14 +3319,22 @@ function wentPast({ doc, runDir, recorded, byId, node, titles, display }) {
     const closed = direct.length ? closingStretch(doc, recorded, direct, stretch, titles, true, byId) : null;
     if (closed === null) continue;
     const handled = new Set(ids.flatMap(id => summaryOf(sources, id)?.risks ?? []).map(riskOf)
-      .filter(risk => risk?.tag === 'later').map(risk => itemKey(risk.risk)));
+      .filter(risk => risk?.tag === 'later').flatMap(risk => [itemKey(risk.risk), ...(risk.point ? [risk.point] : [])]));
     const read = distinct(ledBySubject(closed, subjectOfGate({ doc, runDir, display, gate, ids, byId })).entries.flatMap(entry => entry.risks), item => riskOf(item)?.risk ?? '')
       .map(riskOf).filter(risk => risk !== null && !risk.ways);
     const stops = read.filter(risk => risk.tag === 'stop').length;
-    const listed = read.filter(risk => risk.tag === 'open' && !handled.has(itemKey(risk.risk)) && !past.has(pointKey(risk)));
-    for (const risk of listed.slice(0, Math.max(0, RISK_CAP - stops))) past.add(pointKey(risk));
+    const listed = read.filter(risk => risk.tag === 'open' && !handled.has(itemKey(risk.risk)) && !handled.has(risk.point) && !isPast(past, risk));
+    for (const risk of listed.slice(0, Math.max(0, RISK_CAP - stops))) {
+      past.add(pointKey(risk));
+      if (risk.point) past.add(risk.point);
+    }
   }
   return past;
+}
+
+/** Whether `past` (`wentPast`) holds the open point `risk`: by its name, whatever its words are now, else by its words and change. */
+function isPast(past, risk) {
+  return (risk.point !== undefined && past.has(risk.point)) || past.has(pointKey(risk));
 }
 
 /**
@@ -3317,18 +3347,9 @@ function wentPast({ doc, runDir, recorded, byId, node, titles, display }) {
 function withPast(checkpoint, past, closing) {
   if (past.size === 0) return checkpoint;
   const renewed = new Set(closing.entries.flatMap(entry => entry.risks).map(riskOf)
-    .filter(risk => risk?.tag === 'open' && !past.has(pointKey(risk))).map(risk => itemKey(risk.risk)));
-  const open = checkpoint.risks.open.map(risk => (!risk.ways && past.has(pointKey(risk)) && !renewed.has(itemKey(risk.risk)) ? { ...risk, went_past: true } : risk));
+    .filter(risk => risk?.tag === 'open' && !isPast(past, risk)).map(risk => itemKey(risk.risk)));
+  const open = checkpoint.risks.open.map(risk => (!risk.ways && isPast(past, risk) && !renewed.has(itemKey(risk.risk)) ? { ...risk, went_past: true } : risk));
   return { ...checkpoint, risks: { ...checkpoint.risks, open } };
-}
-
-/**
- * What two items compare by: spacing, case and closing punctuation ignored, so
- * a node restating an earlier node's item word for word is caught. Only that —
- * an item reworded is a different item here.
- */
-function itemKey(text) {
-  return text.replace(/\s+/g, ' ').trim().replace(/[.,;:!?…]+$/u, '').toLowerCase();
 }
 
 /**

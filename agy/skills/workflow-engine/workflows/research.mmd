@@ -11,7 +11,7 @@ flowchart TD
   n_convergence_approval{{"Approve brainstorming<br/>convergence-approval<br/>gate<br/>Brainstorming complete. Continue?<br/>continue-to-design: continue, finish-without-design: continue, revise-convergence: revise → solution-convergence, stop-research: stop<br/>when: ${foundation-approval.values.brainstorming_enabled}"}}
   n_high_level_design{"High-level design<br/>high-level-design<br/>direct:high-level-design<br/>when: ${foundation-approval.values.design_enabled} || ${convergence-approval.values.design_enabled}"}
   n_design_approval{{"Approve design<br/>design-approval<br/>gate<br/>High-level design complete. Continue?<br/>continue-to-completion: continue, revise-design: revise → high-level-design, stop-research: stop<br/>when: ${foundation-approval.values.design_enabled} || ${convergence-approval.values.design_enabled}"}}
-  n_completion{"Final summary<br/>completion<br/>direct:completion<br/>when: !${inputs.embedded}"}
+  n_completion{"Finishing up<br/>completion<br/>direct:completion<br/>when: !${inputs.embedded}"}
   n_research_foundation --> n_foundation_approval
   n_foundation_approval --> n_findings_approval
   n_findings_approval --> n_solution_generation

@@ -1813,7 +1813,7 @@ function askedLines(node, doc) {
   return [
     ...lines.map(({ number, text }) => `asked: ${number}. ${text}`),
     `replies: record node_summaries.${node}.${REPLIES} ${when}, one entry for ${lines.length === 1 ? 'the line' : `each of the ${lines.length} lines`} above: `
-      + `{"line": 1, "result": "done"}; result is ${CHANGE_RESULTS.join(', ')}, the last two with a "reason" of at most ${CHANGE_REASON_MAX} characters; `
+      + `{"line": 1, "result": "done", "reason": "The plan now has three groups instead of five."}; result is ${CHANGE_RESULTS.join(', ')}, each with a "reason" of at most ${CHANGE_REASON_MAX} characters: for done what is different now, in one plain sentence, else why not; `
       + 'a line another step must do is not_done with that reason; when a result changes before the step closes, send that line again under the same number',
     ...settledLines(node, doc),
   ];

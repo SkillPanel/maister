@@ -522,9 +522,9 @@ function fixHtml(f) {
   if (finding && change) return esc(finding) + ' <span class="dim">→ ' + esc(change) + '</span>';
   return esc(finding || change || JSON.stringify(f));
 }
-/* A relayed answer names the person it came from: "lee (via dana)", the machine's operator after "via". */
+/* A relayed answer names the person it came from: "lee (via dana)", or "lee" when nothing says who passed it on. */
 function onBehalf(name, via) {
-  return typeof name === "string" && name.trim() ? name.trim() + " (via " + (via || "operator") + ")" : null;
+  return typeof name === "string" && name.trim() ? name.trim() + (via && via !== "operator" ? " (via " + via + ")" : "") : null;
 }
 function sourceChip(x) {
   if (!x || typeof x !== "object" || !SOURCE_LABEL[x.by]) return "";

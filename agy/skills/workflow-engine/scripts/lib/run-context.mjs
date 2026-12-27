@@ -4,7 +4,8 @@
  * Why this module exists at all. Every delegate an engine run dispatches needs
  * the same handful of run facts: where the task directory is, the style guide
  * when it writes an explainer, the project documentation to read, the
- * grounding pack it must leave alone, how to make a scratch copy, what a
+ * grounding pack it must leave alone, how to make a scratch copy, how a path
+ * is written into a document, what a
  * markdown artifact opens with, what to leave alone when the tests rewrite a
  * tracked file, and which pages the engine draws for it. Each
  * paragraph is printed only where it is used: the summary contract for a node
@@ -168,6 +169,14 @@ const CONTRACT = 'summary contract: open every markdown artifact you write with 
   + 'a risk that an earlier phase or a document you were given lists, and that is still open, is copied word for word with its change, reworded only when its meaning changed; a risk never names a role as the one who decides; '
   + `the full contract is § 7 of ${PATTERNS}`;
 
+/**
+ * How a path is written into any file a step leaves, whether it declares the
+ * file or not: a group's report and a test result travel with the documents. The
+ * paths this block prints stay absolute, since a delegate opens them.
+ */
+const DOCUMENT_PATHS = 'paths in documents: in every file you write for the run, name a path inside the project from the project\'s root (src/books.mjs) and one outside it with ~ for the home folder, never as an absolute path, also in a command you quote; '
+  + 'the absolute paths you are given are for opening files';
+
 const UNKNOWN = 'companions: unknown — the definition this run froze cannot be re-read';
 
 /**
@@ -241,6 +250,7 @@ export function runContext({ state, node }) {
     ...(isDirectory(pack) && code ? [groundingPackLine(pack)] : []),
     ...(code ? [REWRITTEN_FILES] : []),
     scratchLine(state, helpersAreOwn(doc, runDir, sources, declared, node)),
+    DOCUMENT_PATHS,
     ...(declared === null || writesMarkdown(declared) ? [CONTRACT, ...answeredLines(doc, node, entry)] : []),
     ...companions,
   ];

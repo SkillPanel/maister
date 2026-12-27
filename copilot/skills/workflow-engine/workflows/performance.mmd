@@ -17,7 +17,7 @@ flowchart TD
   n_verification_options["Choosing the checks<br/>verification-options<br/>direct:verification-options"]
   n_verification["Verification<br/>verification<br/>skill:implementation-verifier"]
   n_verification_approval{{"Approve verification<br/>verification-approval<br/>gate<br/>Verification complete. Continue to finalization?<br/>continue-to-finalization: continue, fix-findings: revise → verification, stop-performance: stop"}}
-  n_finalization["Finalization<br/>finalization<br/>direct:finalization"]
+  n_finalization["Finishing up<br/>finalization<br/>direct:finalization"]
   n_intake --> n_codebase_analysis
   n_codebase_analysis --> n_bottleneck_analysis
   n_bottleneck_analysis --> n_bottleneck_approval

@@ -60,7 +60,7 @@ import { fileURLToPath } from 'node:url';
 
 import { KNOWN_VERSION, isNewerVersion, nodeOf, readDefinition } from './definition.mjs';
 import { DOCUMENT_KINDS, isArtifactKey, isMarkdown } from './companions.mjs';
-import { GATE_KINDS, HEADER_MAX, ICON_HINTS, OPENING_HEADLINE_MAX, OPENING_REASON_MAX, OUTCOME_MAX, PART_REFERENCE, isHeader, isOpening, isOutcome, isPartAsk, isResultRef, isSubjectRef, isTitle, resultRefParts } from './display.mjs';
+import { GATE_KINDS, HEADER_MAX, ICON_HINTS, OPENING_HEADLINE_MAX, OPENING_REASON_MAX, OUTCOME_MAX, PART_REFERENCE, isHeader, isOpening, isOutcome, isPartAsk, isRevisedAsk, isResultRef, isSubjectRef, isTitle, resultRefParts } from './display.mjs';
 import { HOSTS } from './interface-shapes.mjs';
 import { SHARED_BLOCKS, contextKeyOf, knownContextKey } from './context-shapes.mjs';
 import { ENGINE_DECIDER, checkStageBlock, checkStageGraph, foldStages, stageLayers } from './stages.mjs';
@@ -217,7 +217,7 @@ const TUNABLE = ['with', 'provider'];
 const DEFINITION_KEYS = ['name', 'version', 'description', 'inputs', 'outputs', 'display', 'nodes', 'html_companions', 'document_kinds', 'brief', 'chain_only', 'changes_code', 'auto_continue', 'driven_auto_continue', 'always_ask', 'stages'];
 const OVERLAY_KEYS = ['extends', 'version', 'disable', 'tune', 'add', 'profiles', 'display', 'html_companions', 'document_kinds', 'brief', 'subagents', 'changes_code', 'stages'];
 const PROFILE_KEYS = ['disable', 'tune', 'add', 'display', 'html_companions', 'document_kinds', 'brief', 'subagents', 'changes_code'];
-export const DISPLAY_KEYS = ['icons', 'titles', 'option_labels', 'headers', 'part_asks', 'gate_kinds', 'main_result', 'option_outcomes', 'opening_checkpoints', 'subjects'];
+export const DISPLAY_KEYS = ['icons', 'titles', 'option_labels', 'headers', 'part_asks', 'revised_asks', 'gate_kinds', 'main_result', 'option_outcomes', 'opening_checkpoints', 'subjects'];
 
 /**
  * The keys of one node's entry in the top-level `brief:` block: what the node's
@@ -371,6 +371,8 @@ const WARN = {
   subjectUnknownArtifact: (path, node) => `subject-unknown-artifact:${path}:${node}`,
   headerUnknownNode: (path, node) => `header-unknown-node:${path}:${node}`,
   partAskUnknownNode: (path, node) => `part-ask-unknown-node:${path}:${node}`,
+  revisedAskUnknownNode: (path, node) => `revised-ask-unknown-node:${path}:${node}`,
+  revisedAskNoRevise: (path, node) => `revised-ask-no-revise:${path}:${node}`,
   resultUnknownNode: (path, node) => `main-result-unknown-node:${path}:${node}`,
   resultUnknownArtifact: (path, node) => `main-result-unknown-artifact:${path}:${node}`,
   companionUnknownNode: (path, node) => `html-companion-unknown-node:${path}:${node}`,
@@ -2464,6 +2466,17 @@ function checkDisplayValues(display, file, prefix, errors) {
         + `${typeof ask === 'string' ? JSON.stringify(ask) : describe(ask)} is not`, gate);
     }
   }
+  const revisedAsks = display.revised_asks;
+  if (revisedAsks !== undefined && revisedAsks !== null && !isMap(revisedAsks)) {
+    fail(errors, file, `${at}.revised_asks`,
+      `display.revised_asks is a mapping of gate id to the question asked again after a change; ${describe(revisedAsks)} is not`);
+  } else {
+    for (const [gate, ask] of Object.entries(revisedAsks ?? {})) {
+      if (isRevisedAsk(ask)) continue;
+      fail(errors, file, `${at}.revised_asks.${gate}`,
+        `a revised ask is a question on one line that holds no reference; ${typeof ask === 'string' ? JSON.stringify(ask) : describe(ask)} is not`, gate);
+    }
+  }
   const kinds = display.gate_kinds;
   if (kinds !== undefined && kinds !== null && !isMap(kinds)) {
     fail(errors, file, `${at}.gate_kinds`,
@@ -2600,6 +2613,14 @@ function checkDisplayNodes({ prefix, block }, nodes, warnings) {
   if (isMap(block.part_asks)) {
     for (const gate of Object.keys(block.part_asks)) {
       if (!gateOf(gate)) warnings.push(WARN.partAskUnknownNode(`${prefix}display.part_asks.${gate}`, gate));
+    }
+  }
+  if (isMap(block.revised_asks)) {
+    for (const gate of Object.keys(block.revised_asks)) {
+      const node = gateOf(gate);
+      const at = `${prefix}display.revised_asks.${gate}`;
+      if (!node) warnings.push(WARN.revisedAskUnknownNode(at, gate));
+      else if (!Object.values(isMap(node.options) ? node.options : {}).some(option => isMap(option) && option.effect === 'revise')) warnings.push(WARN.revisedAskNoRevise(at, gate));
     }
   }
 }

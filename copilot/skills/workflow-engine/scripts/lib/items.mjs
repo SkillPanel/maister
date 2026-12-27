@@ -536,11 +536,40 @@ export function askedKey(question) {
  */
 export function choiceName(question) {
   const key = choiceKey(question);
+  return nameOf('choice', key, key);
+}
+
+/** `<kind>-<words>-<hash>`: the leading words of `key`, and a hash of `hashed`. */
+function nameOf(kind, key, hashed) {
   const all = key.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   let words = all.slice(0, CHOICE_WORDS_MAX);
   if (all.length > CHOICE_WORDS_MAX && all[CHOICE_WORDS_MAX] !== '-' && words.includes('-')) words = words.slice(0, words.lastIndexOf('-'));
   words = words.replace(/-$/, '');
-  return `choice-${words ? `${words}-` : ''}${createHash('sha256').update(key).digest('hex').slice(0, 8)}`;
+  return `${kind}-${words ? `${words}-` : ''}${createHash('sha256').update(hashed).digest('hex').slice(0, 8)}`;
+}
+
+/**
+ * What two items compare by: spacing, case and closing punctuation ignored, so
+ * a node restating an earlier node's item word for word is caught. Only that —
+ * an item reworded is a different item here.
+ */
+export function itemKey(text) {
+  return text.replace(/\s+/g, ' ').trim().replace(/[.,;:!?…]+$/u, '').toLowerCase();
+}
+
+/** What an open point compares by at a later checkpoint: its text and its change, so a new change is a new point. */
+export function pointKey({ risk, change }) {
+  return `${itemKey(risk)}\n${itemKey(change ?? '')}`;
+}
+
+/**
+ * The name an open point goes by across the run, `point-<words>-<hash>`: the
+ * risk's leading words and a hash of `pointKey`, so the same words with another
+ * change get another name. The writer gives it where the point is first
+ * recorded; a step that words the point anew sends it as the item's `point`.
+ */
+export function pointName(risk) {
+  return nameOf('point', choiceKey(risk.risk), pointKey(risk));
 }
 
 /** A choice's question as it is shown: ending in a question mark, added when the writer left it out. */
@@ -646,7 +675,8 @@ export function markedChoice(item) {
  * A well-formed choice (`markedChoice`) reads the same from all its spellings:
  * `risk` is its question, `ways` the ways and `choice` its name, with `answer`
  * and `left_open` when the writer recorded them. A malformed one reads as the
- * ordinary risk it is.
+ * ordinary risk it is. A typed item that is no choice carries its `point`, the
+ * open point's name (`pointName`), when it has one: for comparing, never shown.
  */
 export function riskOf(item) {
   const marked = markedChoice(item);
@@ -678,7 +708,7 @@ export function riskOf(item) {
     held.choice = oneLine(item.choice) || choiceName(choice.question);
     if (oneLine(item.answer) !== '') held.answer = oneLine(item.answer);
     if (item.left_open === true) held.left_open = true;
-  }
+  } else if (typeof item.point === 'string' && oneLine(item.point) !== '') held.point = oneLine(item.point);
   return {
     risk: choice ? choice.question : risk, tag, change: change === '' ? null : change, ...(tag === 'later' ? { step } : {}), ...settling, ...held,
   };

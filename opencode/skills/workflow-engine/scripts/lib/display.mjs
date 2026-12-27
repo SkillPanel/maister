@@ -7,7 +7,8 @@
  * keyed by gate id and then option id, the words an operator picks in place of
  * an option id; `headers`, keyed by gate id, the short chip a picker shows
  * above a gate's question; `part_asks`, keyed by gate id, the question asked of
- * a run given a part; and `gate_kinds`, keyed by gate id, what kind of
+ * a run given a part; `revised_asks`, keyed by gate id, the question asked when
+ * the gate's own revise sent the run back to it; and `gate_kinds`, keyed by gate id, what kind of
  * checkpoint the gate is; and `main_result`, the ordered list of pages that are
  * the run's main result, the first one written winning; `option_outcomes`,
  * keyed by gate and then option, the sentence saying what an answer leads to;
@@ -241,6 +242,11 @@ export function isPartAsk(value) {
   return isTitle(value) && value.includes(PART_REFERENCE) && !value.replaceAll(PART_REFERENCE, '').includes('${');
 }
 
+/** A part's name on one line, '' when the run was given none. */
+function partName(part) {
+  return typeof part === 'string' ? part.replace(/\s*[\r\n]+\s*/g, ' ').trim() : '';
+}
+
 /**
  * The question `gate` asks a run that is one part of a larger delivery: its
  * part ask with the part's name in place of the reference, on one line. Null
@@ -248,9 +254,27 @@ export function isPartAsk(value) {
  * own question stands.
  */
 export function partAskOf({ part_asks: asks } = {}, gate, part) {
-  const name = typeof part === 'string' ? part.replace(/\s*[\r\n]+\s*/g, ' ').trim() : '';
+  const name = partName(part);
   if (name === '' || !asks || !Object.hasOwn(asks, gate)) return null;
   return asks[gate].replaceAll(PART_REFERENCE, name);
+}
+
+/** Whether a revised ask is one a reader may show: a question on one line, with no reference, which would reach the person as typed. */
+export function isRevisedAsk(value) {
+  return isTitle(value) && !value.includes('${');
+}
+
+/**
+ * The question `gate` asks again after its own revise, or null when the
+ * definition gives none. A gate that names the part it asks about keeps naming
+ * it: the part's name stands in front, in quotation marks, since it is often a
+ * whole phrase; typographic ones, which a driven request carries unchanged
+ * (`flowLine`).
+ */
+export function revisedAskOf(display, gate, part) {
+  const asks = display?.revised_asks;
+  if (!asks || !Object.hasOwn(asks, gate)) return null;
+  return partAskOf(display, gate, part) === null ? asks[gate] : `Part “${partName(part)}”: ${asks[gate]}`;
 }
 
 /**
@@ -385,7 +409,7 @@ const DELEGATION_MODES = ['nested', 'inline'];
 
 /**
  * The display a resolved graph carries: `{icons, titles, option_labels,
- * headers, part_asks, gate_kinds, main_result, option_outcomes,
+ * headers, part_asks, revised_asks, gate_kinds, main_result, option_outcomes,
  * opening_checkpoints, subjects}`, each but `main_result` a
  * null-prototyped map keyed by node id — `option_labels` one level deeper, by
  * option id, and merged option by option, so an overlay can relabel one option
@@ -412,6 +436,7 @@ export function displayOf({ definition = null, overlays = [], profile = null } =
   const labels = Object.create(null);
   const headers = Object.create(null);
   const partAsks = Object.create(null);
+  const revisedAsks = Object.create(null);
   const kinds = Object.create(null);
   const outcomes = Object.create(null);
   const openings = Object.create(null);
@@ -447,6 +472,9 @@ export function displayOf({ definition = null, overlays = [], profile = null } =
     for (const [gate, ask] of Object.entries(isMap(block.part_asks) ? block.part_asks : {})) {
       if (isPartAsk(ask)) partAsks[gate] = ask;
     }
+    for (const [gate, ask] of Object.entries(isMap(block.revised_asks) ? block.revised_asks : {})) {
+      if (isRevisedAsk(ask)) revisedAsks[gate] = ask;
+    }
     for (const [gate, kind] of Object.entries(isMap(block.gate_kinds) ? block.gate_kinds : {})) {
       if (typeof kind === 'string' && GATE_KINDS.includes(kind)) kinds[gate] = kind;
     }
@@ -467,7 +495,7 @@ export function displayOf({ definition = null, overlays = [], profile = null } =
     if (block.main_result === null) mainResult = [];
     else if (isResultList(block.main_result)) mainResult = [...block.main_result];
   }
-  return { icons, titles, option_labels: labels, headers, part_asks: partAsks, gate_kinds: kinds, main_result: mainResult, option_outcomes: outcomes, opening_checkpoints: openings, subjects };
+  return { icons, titles, option_labels: labels, headers, part_asks: partAsks, revised_asks: revisedAsks, gate_kinds: kinds, main_result: mainResult, option_outcomes: outcomes, opening_checkpoints: openings, subjects };
 }
 
 function docOf(source) {

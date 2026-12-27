@@ -27,7 +27,7 @@ flowchart TD
   n_e2e_approval{{"Approve browser checks<br/>e2e-approval<br/>gate<br/>E2E verification complete. Continue?<br/>continue-past-e2e: continue, fix-browser-findings: revise → verification, revise-browser-checks: revise → e2e-verification, stop-development: stop<br/>when: ${verification-approval.values.browser_tests_enabled}"}}
   n_user_docs{"User documentation<br/>user-docs<br/>agent:user-docs-generator<br/>when: ${verification-options.values.user_docs_enabled}"}
   n_docs_approval{{"Approve documentation<br/>docs-approval<br/>gate<br/>Documentation complete. Continue to finalization?<br/>continue-to-finalization: continue, revise-documentation: revise → user-docs, stop-development: stop<br/>when: ${verification-options.values.user_docs_enabled}"}}
-  n_finalization["Finalization<br/>finalization<br/>direct:finalization"]
+  n_finalization["Finishing up<br/>finalization<br/>direct:finalization"]
   n_intake --> n_codebase_analysis
   n_codebase_analysis --> n_gap_analysis
   n_gap_analysis --> n_gap_approval

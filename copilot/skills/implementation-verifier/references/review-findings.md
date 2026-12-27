@@ -5,7 +5,8 @@ review, the simplicity review and the test-suite runner. The verification runner
 them a `review_brief` path and nothing written for the change; the brief names this file as its
 `contract`. Each reviewer keeps its own method and markdown report. This file covers only what
 all of them share: the brief, the project profile, the findings file each one writes, and
-re-check mode.
+re-check mode. In both files, name a path from the project's root, or with `~` for the home folder
+outside it, never as an absolute path, also in a command you quote.
 
 ## Why it exists
 

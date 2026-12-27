@@ -319,6 +319,9 @@ export function lowered(title) {
   return title.charAt(0).toLowerCase() + title.slice(1);
 }
 
+/** The steps a *Next* line says a way skips, as `nextText` ends it. */
+const SKIPPED_STEPS = / \(skipping .*\)$/;
+
 /** The *Next* text: the node that runs and the work skipped on the way, or where the run is instead. */
 function nextText(next) {
   if (!next) return 'unknown — the workflow changed since this run started';
@@ -567,8 +570,10 @@ function laterLine(checkpoint) {
  * Every item is drawn whole: a risk or a decision cut mid-word reads as a
  * different one. Within `lines` and `budget`, whole items give way from the
  * end to a "(+N more under More details)" count — the decisions first, then
- * the fixes, then the lines of a change not done, then the risks down to one — then the one risk left gives way to
- * a count, and last the choices held for the user's approval, listed after
+ * the fixes, then the done lines of a change, then the risks down to one. A line of a change that is not done
+ * outlasts them, since the person asked for it and is about to go on without it: it loses its reason, then the
+ * lines go down to one, then the one risk left gives way to
+ * a count, then that last line, and last the choices held for the user's approval, listed after
  * *Review* ahead of everything else, down to one and a count. *Done*, *Found*
  * and *Next* are never cut for `budget`; only when what is left still runs
  * past `cap` — the most a question may hold — is *Found* cut at a sentence end,
@@ -614,16 +619,20 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   const { listed } = askedParts(checkpoint);
   const { news } = newsOf(checkpoint);
   const picks = (checkpoint.picks ?? []).length;
-  const unmet = listed.filter(item => item.result !== 'done');
-  const view = { unmet: Math.min(unmet.length, ASKED_CAP), news: Math.min(news.length, ASKED_CAP), held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), picks, words: Infinity, done: Infinity, found: Infinity };
+  // What was not done comes first, then what a done line says is different now; a done line that says nothing is only counted.
+  const replied = [...listed.filter(item => item.result !== 'done'), ...listed.filter(item => item.result === 'done' && item.reason)];
+  const undone = Math.min(listed.filter(item => item.result !== 'done').length, ASKED_CAP);
+  const view = { replied: Math.min(replied.length, ASKED_CAP), reasons: true, news: Math.min(news.length, ASKED_CAP), held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), picks, words: Infinity, done: Infinity, found: Infinity };
   const draw = () => {
     const out = [];
     if (checkpoint.headline) out.push(`Done: ${sentencesWithin(checkpoint.headline, view.done)}`);
     if (found) out.push(`Found: ${sentencesWithin(found, view.found)}`);
     if (changes) {
-      const rest = unmet.length - view.unmet;
-      out.push(`${changes}${rest > 0 ? ` (+${rest} more under More details)` : ''}${view.unmet > 0 ? ':' : '.'}`);
-      out.push(...unmet.slice(0, view.unmet).map(item => `- ${clip(item.text, ASKED_TEXT)}: ${askedResult(item)}`));
+      const rest = replied.length - view.replied;
+      const why = view.replied > 0 && !view.reasons && replied.slice(0, view.replied).some(item => item.reason);
+      const under = rest > 0 ? `+${rest} more${why ? ', and why,' : ''}` : why ? 'why' : '';
+      out.push(`${changes}${under ? ` (${under} under More details)` : ''}${view.replied > 0 ? ':' : '.'}`);
+      out.push(...replied.slice(0, view.replied).map(item => `- ${clip(item.text, ASKED_TEXT)}: ${askedResult(view.reasons ? item : { result: item.result })}`));
     }
     out.push(...updatedLines(checkpoint, view.news, { sayWorse: least !== null }));
     out.push(...nexts);
@@ -686,8 +695,8 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     view.fixes--;
     out = draw();
   }
-  while (!fits() && view.unmet > 0) {
-    view.unmet--;
+  while (!fits() && view.replied > undone) {
+    view.replied--;
     out = draw();
   }
   while (!fits() && view.news > (least ?? 0)) {
@@ -703,8 +712,20 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     view.risks--;
     out = draw();
   }
+  if (!fits() && undone > 0) {
+    view.reasons = false;
+    out = draw();
+  }
+  while (!fits() && view.replied > 1) {
+    view.replied--;
+    out = draw();
+  }
   if (!fits() && view.risks > 0) {
     view.risks = 0;
+    out = draw();
+  }
+  if (!fits() && view.replied > 0) {
+    view.replied = 0;
     out = draw();
   }
   // Cutting the words did not save the risks, or did with room to spare: they come back as far as they fit.
@@ -1008,7 +1029,7 @@ function shownAtFirst(question) {
  * first asking did not show give way whole in `DETAILS_GIVE_WAY`'s order; then
  * the last items of the open risks, the stories and the held choices; *Done*
  * is cut at a sentence only after that, never below the *Done* the first
- * asking showed, and *Next* never. Should it still run past the limit, a
+ * asking showed. Should it still run past the limit, a
  * block the first asking showed, *Files* last, is drawn as that asking drew
  * it, which fitted, each "under More details" it carried pointing to the file
  * line instead, wherever that saves room. Only then, and only when it brings
@@ -1028,6 +1049,9 @@ function shownAtFirst(question) {
  * then *Found* goes whole, so that every answer and the risks have room. The
  * person's own words are cut next; only past the last resort are the last
  * answers counted. What room that leaves is given back (`giveBack`).
+ *
+ * *Next* never goes. Only when no open risk would be left to read does it lose
+ * the steps each way skips, and only where the first asking listed them.
  */
 export function detailsPicker(checkpoint, picker, briefPath) {
   const plain = text => unmarked(text)
@@ -1040,7 +1064,7 @@ export function detailsPicker(checkpoint, picker, briefPath) {
   const nameOf = (kind, line) => `${line.slice(0, line.indexOf(':'))}${kind === 'closed' ? ' summary' : ''}`;
   const blocks = detailBlocks(checkpoint).map(block => {
     const lines = plain(block.text).split('\n');
-    return { ...block, lines, full: lines, name: nameOf(block.kind, lines[0]), shown: first.get(keyOf(block)) ?? null, cut: 0, gone: false, asFirst: false };
+    return { ...block, lines, full: [...lines], name: nameOf(block.kind, lines[0]), shown: first.get(keyOf(block)) ?? null, cut: 0, gone: false, asFirst: false };
   });
   // A question with more than one closing line names them (`closing`, `choicePicker`).
   const closing = (picker.closing ?? picker.question.split('\n').at(-1)).replace(DETAILS_TYPED, '').replace(/ {2,}/g, ' ').trim();
@@ -1086,8 +1110,14 @@ export function detailsPicker(checkpoint, picker, briefPath) {
     }
     // Each keeps its heading and its first item, and every item the first asking listed.
     const least = 2 + Math.max(0, (block.shown?.items ?? 0) - 1);
+    // The done lines of a change go before one that is not done, wherever the person wrote it.
+    const done = block.kind === 'asked' ? askedParts(checkpoint).listed.map(item => item.result === 'done') : [];
     while (over() && block.lines.length > least) {
-      block.lines.pop();
+      // A count of the lines past the limit stands after them all, and goes first.
+      const whole = done.length === block.lines.length - 1;
+      const at = whole ? done.lastIndexOf(true) : -1;
+      if (whole) done.splice(at, 1);
+      block.lines.splice(at > -1 ? at + 1 : -1, 1);
       block.cut += 1;
     }
   }
@@ -1143,7 +1173,7 @@ export function detailsPicker(checkpoint, picker, briefPath) {
     done.lines = [`Done: ${sentencesWithin(text, Math.max(0, text.length - (textOf().length - QUESTION_MAX))).replace(SENTENCE_CUT, '').trimEnd()}`];
     if (over()) Object.assign(done, before);
   }
-  if (picked && !over()) giveBack();
+  if (!over()) giveBack();
   return { question: textOf(), options, dropped: named() };
 
   /** Whether `change`, tried on `each` of the blocks, keeps the question within the limit; it is undone when not. */
@@ -1157,22 +1187,34 @@ export function detailsPicker(checkpoint, picker, briefPath) {
 
   /**
    * The room the cuts left over, given back: first to the open risks, for whose
-   * first one the files may go, since the first asking named them; then to the
-   * person's own words; then to *Found*.
+   * first one *Next* loses the steps it skips and then the files go, since the
+   * first asking named both; then to the person's own words; then to *Found*.
    */
   function giveBack() {
     const risks = blocks.find(block => block.kind === 'open');
     const files = blocks.find(block => block.kind === 'files' && block.shown);
+    // The steps a way skips may go only where the first asking listed them: that is where the person learned what each option leads to.
+    const skips = line => line.startsWith('Next') && SKIPPED_STEPS.test(line);
+    const asked = picker.question.split('\n');
+    const short = next?.lines.some(skips) && next.lines.filter(line => line.startsWith('Next')).every(line => asked.includes(line));
+    const shorten = () => Object.assign(next, { name: 'Next', lines: next.lines.map(line => (skips(line) ? line.replace(SKIPPED_STEPS, '') : line)), asFirst: true });
     const listedNow = risks ? risks.lines.filter(line => line.startsWith('- ')).length : 0;
     const drawRisks = count => Object.assign(risks, { lines: risks.full.slice(0, 1 + count), cut: risks.full.length - 1 - count, asFirst: false });
     for (let count = risks ? risks.full.length - 1 : 0; count > listedNow; count -= 1) {
       if (fitsWith([risks], () => drawRisks(count))) break;
-      // The last try is one risk alone, without what would change it, then also without the files.
+      // The last try is one risk alone, without what would change it, then with *Next* shortened, then also without the files.
       if (count > 1) continue;
       const more = risks.full.length - 2;
       const bare = () => Object.assign(risks, { lines: [more > 0 ? `Open risks (+${more} more in the file below):` : risks.full[0], risks.full[1].replace(/ → .*$/, '')], cut: 0, asFirst: true });
-      if (!fitsWith([risks], bare) && files) fitsWith([risks, files], () => { bare(); files.gone = true; });
+      if (fitsWith([risks], bare)) continue;
+      const tries = [
+        ...(short ? [[[risks, next], () => { bare(); shorten(); }]] : []),
+        ...(files ? [[[risks, files], () => { bare(); files.gone = true; }]] : []),
+        ...(short && files ? [[[risks, next, files], () => { bare(); shorten(); files.gone = true; }]] : []),
+      ];
+      tries.some(([each, change]) => fitsWith(each, change));
     }
+    if (!picked) return;
     const all = checkpoint.picks.length;
     if (picked.asFirst && picked.lines.filter(line => line.startsWith(CHOSE)).length === all
       && !fitsWith([picked], () => Object.assign(picked, { lines: picked.full, asFirst: false }))) {
@@ -1190,7 +1232,8 @@ export function detailsPicker(checkpoint, picker, briefPath) {
 function pointedAtFile(line) {
   return line
     .replace(SENTENCE_CUT, '(The rest is in the file below.)')
-    .replace(/ more(, \d+ worse,| answers?)? under More details\)/g, (_, worse = '') => ` more${worse} in the file below)`)
+    .replace(/ more(, \d+ worse,|, and why,| answers?)? under More details\)/g, (_, worse = '') => ` more${worse} in the file below)`)
+    .replace(' (why under More details)', ' (why in the file below)')
     .replace(/, under More details\.$/, ', in the file below.');
 }
 

@@ -186,8 +186,8 @@ the question in kebab case and the date today's. About a page, in ADR style:
   recommendation. Then the mockup line from the frame, with any override.
 - **Consequences**: what follows from the decision, good and bad.
 - **Unknown, to check**: each gap the design could not settle, with how to settle it.
-- **Proposed issues or slices**: a short list of the pieces of work the decision implies, each a
-  line that could become an issue.
+- **What gets built, in order**: a short list of the pieces of work the decision implies, in the
+  order to build them, each a line that could become an issue.
 
 **When the sketches began `decision.md`**, this step writes it whole, with the same areas and
 options, and then writes `decision-areas.json` again, whole, from the finished document: each
