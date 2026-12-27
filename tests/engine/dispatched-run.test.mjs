@@ -44,10 +44,10 @@ test('write-state: an answer given in a dispatched run says via dispatch on eith
     const run = scratch(t);
     freeze(run, { orchestrator: { driver } });
     assert.deepEqual(readState(run).orchestrator.driver, driver, `${label}: the driver is kept as recorded`);
-    // A relayed answer is a person's under any driver, so the writer stamps its name and via.
+    // A relayed answer is a person's under any driver, so the writer stamps its via, and the fixed word for the name nobody gave.
     write(run, { node_summaries: { analysis: { decisions: [{ decision: 'Yes', by: 'operator', question_id: 'a', question: 'Proceed?', answer: 'Yes', on_behalf_of: 'dana' }] } } });
     const [stored] = readState(run).node_summaries.analysis.decisions;
-    assert.deepEqual([stored.by, stored.answered_by, stored.via], ['operator', OPERATOR, via], label);
+    assert.deepEqual([stored.by, stored.answered_by, stored.via], ['operator', 'operator', via], label);
     assert.equal(Object.hasOwn(stored, 'actor'), false, `${label}: a driven answer gains no actor`);
   }
 });

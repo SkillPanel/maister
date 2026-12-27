@@ -101,12 +101,12 @@ import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, do
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
 import { sameGiven } from './answer-match.mjs';
-import { answerKept, answerStays, changedInNote, isChangeTime, longNote, noteAnswer, noteGives, notThePersons, repeatStays, repliesOwed, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
+import { answerKept, answerStays, changedInNote, isChangeTime, longNote, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, repliesOwed, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, markedChoice, oneLine, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, markedChoice, oneLine, personShown, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance } from './items.mjs';
 import { QUESTION_SET_REFUSALS, asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -6594,13 +6594,13 @@ const FOLDED_ANSWERS = new WeakSet();
  * `decisions` of task node `node`, in a run a driver answers, without the items
  * that would put other words in the place of what a person answered. The
  * person's answer is the one folded from a request in this write, else the one
- * `prior` holds with a name; it stays whole, since `earlierAnswers` keeps what a
+ * `prior` holds with a name or passed on for somebody; it stays whole, since `earlierAnswers` keeps what a
  * write leaves out. Two items answer the same question by one `question_id`,
  * and by its words where an id is missing (`sameQuestion`).
  *
  * Another answer takes its place when a person can have given it: with a name
- * and a time no answer to that question has, relayed for somebody else (`on_behalf_of`), or by the
- * note of a change (`isChangeTime`, `noteGives`). Any other is left out with a
+ * and a time no answer to that question has, relayed for somebody else (`on_behalf_of`) with the
+ * name of who relayed it, or by the note of a change (`isChangeTime`, `noteGives`). Any other is left out with a
  * warning (`answerStays`): a driver brings a new answer in with its name and
  * time, so nothing shows that this one was given.
  *
@@ -6608,33 +6608,46 @@ const FOLDED_ANSWERS = new WeakSet();
  * it: with no name and another time, which nobody vouches for and which would
  * put the machine's account name on it (`operatorName`), it is left out with a
  * warning (`repeatStays`); by the words of its decision alone, or as an earlier
- * answer known by its time or attempt, in silence. With no name and the
+ * answer known by its time or attempt, in silence. Under another name, or as
+ * relayed for somebody else, with no time of its own it is left out with a
+ * warning (`otherNameStays`): it would take the time the first was given at. With no name and the
  * question reworded under an id that names one answer, it is left out with a
  * warning of its own (`rewordedStays`), since it may be another question's.
  */
 function keepPersonsAnswers(typed, node, decisions, prior, same, warnings) {
   if (!Array.isArray(decisions)) return decisions;
-  const theirs = item => isPlainObject(item) && decisionOf(item)?.by === 'operator' && !isChangeRecord(item) && !Object.hasOwn(item, 'option');
-  const held = (Array.isArray(prior) ? prior : []).filter(each => theirs(each) && !isPlaceholderName(each.answered_by));
+  const theirs = item => isPlainObject(item) && decisionOf(item)?.by === 'operator' && !isChangeRecord(item);
+  const relayed = item => (item[ON_BEHALF_OF] ?? null) !== null;
+  const held = (Array.isArray(prior) ? prior : []).filter(each => theirs(each) && (!isPlaceholderName(each.answered_by) || relayed(each)));
   const current = [...held.filter(each => !isEarlierAnswer(each, held)), ...decisions.filter(each => FOLDED_ANSWERS.has(each) && theirs(each))];
   if (current.length === 0) return decisions;
   return decisions.filter(item => {
-    if (!theirs(item) || FOLDED_ANSWERS.has(item)) return true;
+    if (!theirs(item) || FOLDED_ANSWERS.has(item) || held.some(each => sameValue(each, item))) return true;
     // A question asked again in other words was answered in each wording: its own words come first.
     const person = [current, held].map(list => list.findLast(each => sameQuestion(each, item))).find(Boolean) ?? current.findLast(each => sameQuestion(each, item, current));
     if (person === undefined) {
       const under = (item.question_id ?? '') === '' ? [] : current.filter(each => each.question_id === item.question_id);
       if (!isPlaceholderName(item.answered_by) || under.length !== 1 || !same(under[0], item)) return true;
       // One passed on for somebody else than the held one names whose it is: it is theirs, to another question.
-      if ((item[ON_BEHALF_OF] ?? null) !== null && item[ON_BEHALF_OF] !== under[0][ON_BEHALF_OF]) return true;
+      if (passedOn(item, under[0])) return true;
       warnings.push(rewordedStays(node, item));
       return false;
     }
     // An answer given before that one, said again as it is held: with its name and attempt it stands for itself, else the held one does.
     const before = held.find(each => each !== person && sameQuestion(each, item, current) && saysAgain(each, item) && givenThen(each, item));
-    if (before !== undefined) return attemptNumber(item) !== null && !isPlaceholderName(item.answered_by) && same(before, item);
-    if (saysAgain(person, item)) {
-      const anew = hasTime(item) && item.at !== person.at;
+    if (before !== undefined && !otherPerson(before, item)) return attemptNumber(item) !== null && item.answered_by === before.answered_by && !isPlaceholderName(item.answered_by) && same(before, item);
+    if (passedOn(item, person) && isPlaceholderName(item.answered_by)) {
+      warnings.push(passedOnStays(node, item, person));
+      return false;
+    }
+    if (before !== undefined || saysAgain(person, item)) {
+      const anew = before === undefined && hasTime(item) && item.at !== person.at;
+      if (!anew && otherPerson(before ?? person, item)) {
+        warnings.push(otherNameStays(node, item, before ?? person));
+        return false;
+      }
+      // Said again with no name, or its name spelled another way: what is held stands for it.
+      if (isPlaceholderName(item.answered_by) ? isPlaceholderName(person.answered_by) : !anew && !isPlaceholderName(person.answered_by) && item.answered_by !== person.answered_by) return false;
       // Of two questions under one id the first reads as answered before: what is held stands for it.
       if (isPlaceholderName(item.answered_by) && !anew && !current.includes(person)) return false;
       if (!isPlaceholderName(item.answered_by) || !anew) return anew || same(person, item);
@@ -6657,10 +6670,21 @@ function keepPersonsAnswers(typed, node, decisions, prior, same, warnings) {
     return hasTime(item) ? item.at === each.at : attemptNumber(item) !== null && attemptNumber(item) === (attemptNumber(each) ?? 1);
   }
 
+  /** Whether `item` was passed on for somebody `each` was not given for. */
+  function passedOn(item, each) {
+    return relayed(item) && item[ON_BEHALF_OF] !== each[ON_BEHALF_OF];
+  }
+
+  /** Whether `item` names another person than `each`: who gave it, however the name is spelled, or whom it was passed on for. */
+  function otherPerson(each, item) {
+    const name = value => personShown(value).toLowerCase();
+    return !isPlaceholderName(item.answered_by) && (passedOn(item, each) || (!isPlaceholderName(each.answered_by) && name(item.answered_by) !== name(each.answered_by)));
+  }
+
   /** Whether `item`, another answer than `person`, may be one a person gave after it. */
   function givenAnew(item, person) {
-    if ((item[ON_BEHALF_OF] ?? null) !== null && item[ON_BEHALF_OF] !== person[ON_BEHALF_OF]) return true;
     if (isPlaceholderName(item.answered_by)) return false;
+    if (passedOn(item, person)) return true;
     if (!hasTime(item)) return noteGives(typed, node, item);
     return ![person, ...held].some(each => each.at === item.at && sameQuestion(each, item, current));
   }
@@ -7045,6 +7069,14 @@ function isRecordedAnswer(item, prior, same = sameGiven) {
 }
 
 /**
+ * The `answered_by` of an answer passed on in a driven run by somebody it does
+ * not name. A placeholder (`isPlaceholderName`), so no reader takes it for a
+ * person; the field is there because a driver reads an answer without one as
+ * nobody's.
+ */
+const UNNAMED_RELAY = 'operator';
+
+/**
  * The user's answers among `decisions`, each naming the person who gave it.
  * `answered_by` names a person — a cockpit with several operators shows it —
  * and a model left to write it wrote `user`, `operator` or its own guess, three
@@ -7063,6 +7095,10 @@ function isRecordedAnswer(item, prior, same = sameGiven) {
  * An answer with no name that repeats a current one of `prior`, those already
  * held (`repeats`), is that person's: it takes the held name and `via`. One
  * with another time is a new answer, whoever gave the one before.
+ *
+ * In a run a driver answers, one passed on for somebody (`on_behalf_of`) with
+ * no name of who passed it on gets the fixed word `UNNAMED_RELAY`: the account
+ * the run uses is not who did. At the terminal the person there did.
  */
 function stampAnswers(decisions, runDir, via, prior = null, same = sameGiven) {
   const held = Array.isArray(prior) ? prior.filter(other => isPlainObject(other) && decisionOf(other)?.by === 'operator'
@@ -7075,7 +7111,8 @@ function stampAnswers(decisions, runDir, via, prior = null, same = sameGiven) {
     if (again !== undefined) {
       return withPersonActor({ ...judged, answered_by: again.answered_by, ...(Object.hasOwn(judged, 'via') || !Object.hasOwn(again, 'via') ? {} : { via: again.via }) });
     }
-    return withPersonActor({ ...judged, answered_by: operatorName(runDir), ...(Object.hasOwn(judged, 'via') ? {} : { via }) });
+    const name = DRIVEN_VIA.has(via) && (judged[ON_BEHALF_OF] ?? null) !== null ? UNNAMED_RELAY : operatorName(runDir);
+    return withPersonActor({ ...judged, answered_by: name, ...(Object.hasOwn(judged, 'via') ? {} : { via }) });
   });
 }
 

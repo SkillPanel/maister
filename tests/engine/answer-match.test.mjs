@@ -291,6 +291,14 @@ test('under a driver, an answer passed on for somebody to a second question unde
     const run = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD] });
     const result = send(run, [COCKPIT_HELD, answered('7 days', { question: 'And in August?', on_behalf_of: 'Ana', ...extra })]);
     assert.deepEqual(decisions(run).map(item => [item.question, item.by, item.on_behalf_of]), [[QUESTION, 'operator', undefined], ['And in August?', 'operator', 'Ana']], JSON.stringify(extra));
+    assert.deepEqual(decisions(run).map(item => item.answered_by), ['dana', 'operator'], JSON.stringify(extra));
+    const before = decisions(run);
+    send(run, before);
+    assert.deepEqual(decisions(run), before, 'sent again, nothing changes');
+    send(run, [answered('7 days', { question: 'And in August?', on_behalf_of: 'Ana', ...extra })]);
+    assert.deepEqual(decisions(run).map(item => item.answered_by), ['dana', 'operator'], 'nor when it is sent alone');
+    send(run, [answered('14 days', { question: 'And in August?', answered_by: 'kim', at: '2026-01-05T12:00:00Z' })]);
+    assert.deepEqual(decisions(run).map(item => [item.answer, item.answered_by]), [['7 days', 'dana'], ['14 days', 'kim']]);
     assert.deepEqual(notTheirs(result), [], JSON.stringify(extra));
   }
   // The held answer was passed on for the same person: with no name, it is that one said again.
@@ -356,6 +364,81 @@ test('under a driver, a decision that names no question keeps its person when it
   assert.deepEqual(decisions(run), before);
   send(run, [{ decision: 'The second line goes', by: 'operator', answered_by: 'dana' }]);
   assert.deepEqual(decisions(run).map(item => [item.decision, item.by]), [[held.decision, 'operator'], ['The second line goes', 'operator']]);
+});
+
+test('under a driver, an answer sent with an option key is read like any other: the held one stays', t => {
+  for (const [words, warned] of [['7 days', 0], ['Every week', 1]]) {
+    for (const extra of [{}, { answer: words }, { answer: words, via: 'cockpit' }, { answered_by: 'dana' }]) {
+      const run = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD] });
+      const before = decisions(run);
+      const { answer: _answer, ...item } = answered(words, { option: words });
+      const result = send(run, [{ ...item, ...extra }]);
+      const what = `${words}, ${JSON.stringify(extra)}`;
+      assert.deepEqual(decisions(run).map(each => [each.answer, each.by, each.answered_by, each.at]), before.map(each => [each.answer, each.by, each.answered_by, each.at]), what);
+      assert.equal(notTheirs(result).length, warned, what);
+      assert.deepEqual(kept(result), [], what);
+    }
+  }
+});
+
+test('under a driver, an answer passed on with no name of who passed it on leaves the held one as it is', t => {
+  for (const words of ['Every week', '7 days']) {
+    for (const extra of [{}, { at: LATER }, { answered_by: 'user' }]) {
+      const run = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD] });
+      const before = decisions(run);
+      const result = send(run, [answered(words, { on_behalf_of: 'Ana', ...extra })]);
+      const what = `${words}, ${JSON.stringify(extra)}`;
+      assert.deepEqual(decisions(run), before, what);
+      assert.deepEqual(notTheirs(result), [`warning: answer-not-the-persons:analysis — the answer "${words}" to "${QUESTION}" was passed on for Ana without the name of who passed it on and is not recorded: `
+        + 'the answer the person gave, "7 days", stays with its name and time. If somebody did pass it on, send it again with their name in answered_by'], what);
+    }
+  }
+});
+
+test('under a driver, the held answer under another name takes the time it was given at only when it has one of its own', t => {
+  for (const [extra, how] of [
+    [{ answered_by: 'zoe' }, 'under another name, "zoe"'],
+    [{ answered_by: 'zoe', at: EARLIER }, 'under another name, "zoe"'],
+    [{ answered_by: 'zoe', on_behalf_of: 'Ana' }, 'as passed on for Ana'],
+  ]) {
+    const run = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD] });
+    const before = decisions(run);
+    const result = send(run, [answered('7 days', extra)]);
+    assert.deepEqual(decisions(run), before, JSON.stringify(extra));
+    assert.deepEqual(notTheirs(result), [`warning: answer-not-the-persons:analysis — the answer "7 days" to "${QUESTION}" was sent again ${how}, with no time of its own and is not recorded: `
+      + 'the answer stays with the name and time it was first given with. If that person answered it too, ask the question again, so that their answer comes in with its own time'], JSON.stringify(extra));
+  }
+  // The same name spelled another way is the same person, in silence.
+  for (const answered_by of ['Dana', '@dana']) {
+    const run = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD] });
+    const before = decisions(run);
+    assert.deepEqual(notTheirs(send(run, [answered('7 days', { answered_by })])), [], answered_by);
+    assert.deepEqual(decisions(run), before, answered_by);
+  }
+  // With a time of its own it is that person's answer.
+  const run = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD] });
+  assert.deepEqual(notTheirs(send(run, [answered('7 days', { answered_by: 'zoe', at: LATER })])), []);
+  assert.deepEqual(decisions(run).map(item => [item.answered_by, item.at]), [['zoe', LATER]]);
+});
+
+test('under a driver, an answer passed on without a name says operator, never the account, and is a person\'s from then on', t => {
+  const run = asked(t, { driver: COCKPIT, held: [answered('7 days', { on_behalf_of: 'Ana' })] });
+  const [first] = decisions(run);
+  assert.deepEqual([first.by, first.answered_by, first.on_behalf_of, first.via, first.at], ['operator', 'operator', 'Ana', 'cockpit', undefined]);
+  for (const item of [answered('Every week'), answered('Every week', { on_behalf_of: 'Ben' }), own('default'), answered('7 days', { on_behalf_of: 'Ana' }), answered('7 days'), first]) {
+    send(run, [item]);
+    assert.deepEqual(decisions(run), [first], JSON.stringify(item));
+  }
+  // Nothing a person reads takes the word for a name.
+  const said = notTheirs(send(run, [answered('Every week', { on_behalf_of: 'Ben' })])).join('');
+  assert.match(said, /the answer the person gave, "7 days", stays as it is/);
+  assert.doesNotMatch(said, /operator/);
+  // The name of who passed it on, sent later, takes its place, and so does a new answer.
+  send(run, [answered('7 days', { answered_by: 'kim', on_behalf_of: 'Ana' })]);
+  assert.deepEqual(decisions(run).map(item => [item.answer, item.answered_by, item.on_behalf_of]), [['7 days', 'kim', 'Ana']]);
+  const other = asked(t, { driver: COCKPIT, held: [first] });
+  send(other, [answered('Every week', { answered_by: 'kim', at: LATER })]);
+  assert.deepEqual(decisions(other).map(item => [item.answer, item.answered_by]), [['Every week', 'kim']]);
 });
 
 // ---------------------------------------------------------------------------

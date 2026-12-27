@@ -32,6 +32,9 @@ test('source chip: a host answer reads "Copilot" in a host chip, an unknown host
   assert.equal(chip({ ...host, actor: { kind: 'host', id: 'other-host' } }), '<span class="src host">other-host</span>');
   assert.equal(chip({ by: 'operator', answered_by: 'lee' }), '<span class="src operator">lee</span>');
   assert.equal(chip({ by: 'operator' }), '<span class="src operator">You</span>');
+  // The fixed word in place of who passed an answer on is nobody's name.
+  assert.equal(chip({ by: 'operator', answered_by: 'operator', on_behalf_of: 'lee' }), '<span class="src operator">lee</span>');
+  assert.equal(chip({ by: 'operator', answered_by: 'dana', on_behalf_of: 'lee' }), '<span class="src operator">lee (via dana)</span>');
   assert.equal(chip({ by: 'run' }), '<span class="src run">Analysis</span>');
   assert.equal(chip({ by: 'workflow' }), '<span class="src workflow">Workflow default</span>');
   assert.equal(chip({ by: 'run', actor: { kind: 'person', id: 'lee' } }), '<span class="src run">Analysis</span>');
@@ -53,4 +56,5 @@ test('approval mark: an approval by the operator reads "Approved by you", a name
   assert.equal(context.triageMarks({ ...held, approved: { by: 'operator' } }), '<span class="src approved">Approved by you</span>');
   assert.equal(context.triageMarks({ ...held, approved: {} }), '<span class="src approved">Approved by you</span>');
   assert.equal(context.triageMarks({ ...held, approved: { by: 'lee' } }), '<span class="src approved">Approved by lee</span>');
+  assert.equal(context.triageMarks({ ...held, approved: { by: 'operator', on_behalf_of: 'lee' } }), '<span class="src approved">Approved by lee</span>');
 });

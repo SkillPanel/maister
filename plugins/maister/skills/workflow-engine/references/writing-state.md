@@ -81,7 +81,8 @@ able to write:
   (`references/in-node-questions.md` § *In-node questions*); within one attempt, a later round's answer to the same question is the one in effect and the earlier round's stays as history. **Under a `cockpit` or `dispatch`
   driver, a person answers only through a recorded answer**: an operator-shaped item the node
   sends with no name, `via` or `actor` is recorded `by: run`, unless the writer folded it from an
-  answer block, already holds it as an answer, or it carries `on_behalf_of`. An answer given in a
+  answer block, already holds it as an answer, or it carries `on_behalf_of`; that one, with no name
+  of who passed it on, says `answered_by: operator`, which names nobody. An answer given in a
   dispatched run's session is stamped `via: dispatch` on either driver form, one under a cockpit
   driving its run directly `via: cockpit`. An answer's `actor` is `{kind, id}`, recorded as sent;
   its `kind` is the actor's role — `person`, or `coordinator` for the cockpit's coordinator

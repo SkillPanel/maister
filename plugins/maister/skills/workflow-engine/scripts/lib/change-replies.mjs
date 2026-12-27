@@ -360,13 +360,40 @@ export function rewordedStays(node, item) {
 /** The words an item answers with: its `answer`, else its decision. */
 const answerOf = item => oneLine(item.answer) || (decisionOf(item)?.decision ?? '');
 
+/** What stands of `held`, a person's answer, as a warning says it. */
+function staysAs(held) {
+  const has = [...(isPlaceholderName(held.answered_by) ? [] : ['name']), ...((held.at ?? '') === '' ? [] : ['time'])];
+  return has.length ? `stays with its ${has.join(' and ')}` : 'stays as it is';
+}
+
+/**
+ * The warning for `item`, sent on `node` as passed on for somebody with no name
+ * of who passed it on, and left out: `held` is the answer that stands.
+ */
+export function passedOnStays(node, item, held) {
+  return `${sentAnswer(node, item)} was passed on for ${personShown(item.on_behalf_of) || 'somebody'} without the name of who passed it on and is not recorded: `
+    + `the answer the person gave, "${clipWords(answerOf(held), QUOTED)}", ${staysAs(held)}. If somebody did pass it on, send it again with their name in answered_by`;
+}
+
+/**
+ * The warning for `item`, the answer `held` gives sent again on `node` under
+ * another name, or as passed on for somebody else, with no time of its own,
+ * and left out: it would take the time `held` was given at.
+ */
+export function otherNameStays(node, item, held) {
+  const other = (item.on_behalf_of ?? null) !== null && item.on_behalf_of !== held.on_behalf_of
+    ? `as passed on for ${personShown(item.on_behalf_of) || 'somebody else'}` : `under another name, "${personShown(item.answered_by)}"`;
+  return `${sentAnswer(node, item)} was sent again ${other}, with no time of its own and is not recorded: the answer ${(held.at ?? '') === '' ? 'stays with the name' : 'stays with the name and time'} it was first given with. `
+    + 'If that person answered it too, ask the question again, so that their answer comes in with its own time';
+}
+
 /**
  * The warning for `item`, sent on `node` as a person's and left out, since
  * `held` is what the person answered to that question and nothing shows they
  * said otherwise.
  */
 export function answerStays(node, item, held) {
-  const stays = `stays with its name${(held.at ?? '') === '' ? '' : ' and time'}`;
+  const stays = staysAs(held);
   const lacks = isPlaceholderName(item.answered_by) ? 'with no name' : 'with no time of its own';
   return `${sentAnswer(node, item)} was sent as a person's ${lacks} and is not recorded: the answer the person gave, "${clipWords(answerOf(held), QUOTED)}", ${stays}. `
     + 'If the person really changed their mind, ask the question again, so that the new answer comes in with its own time';
@@ -436,7 +463,7 @@ export function unsaidAnswer(doc, node, item, { driven }) {
   const named = !isPlaceholderName(item.answered_by) || (item.on_behalf_of ?? null) !== null;
   if (!(driven && named) && ((item.at ?? null) === null || item.at !== check.revise.at)) return null;
   return `note-answer-unfound:${node} — the answer "${clipWords(oneLine(item.answer) || decisionOf(item).decision, QUOTED)}" to "${clipWords(oneLine(check.choice?.question ?? item.question), QUOTED)}" `
-    + `is recorded as ${personShown(item.answered_by ?? item.on_behalf_of) || 'the person'}'s, and those words do not stand in the note of the change: "${clipWords(noteInline(check.change.note), 2 * QUOTED)}". `
+    + `is recorded as ${personShown(isPlaceholderName(item.answered_by) ? item.on_behalf_of : item.answered_by) || 'the person'}'s, and those words do not stand in the note of the change: "${clipWords(noteInline(check.change.note), 2 * QUOTED)}". `
     + 'Check it against the note: a paraphrase may stand; for another answer, send it again in the note\'s own words';
 }
 

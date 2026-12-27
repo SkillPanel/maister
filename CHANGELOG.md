@@ -116,12 +116,16 @@ in flight.
 - **Under a driver, other words never take the place of your answer without a warning.** A step could send "Every
   week" for a question you had answered with "7 days", under your name, or with no name, and your answer was gone.
   Now yours stays with its name and time, the other words are not recorded, and the warning quotes both. A new
-  answer still replaces the old one when it comes with a name and a time of its own, for somebody else, or from the note of
-  a change you asked for.
+  answer still replaces the old one when it comes with a name and a time of its own, for somebody else with the name of
+  who passed it on, or from the note of a change you asked for. This holds for an answer a step sends as an option, and
+  for your own answer sent again under another name without a time, which would have been given your time.
 - **Under a driver, your answer said again no longer gets the machine's account name.** Sent again with no name and
   another time, it could be recorded as given by whoever's account the run uses. Your name and the first time now
   stay, with a warning. The same holds when the question comes back in other words under the same name. An
-  answer passed on for somebody, sent without the name of who passed it on, can still get it.
+  answer passed on for somebody, sent without the name of who passed it on, no longer gets it either: it never
+  replaces an answer that is held, and one to a question nobody had answered is recorded for that person, with the
+  fixed word "operator" where the name of who passed it on belongs. The dashboard then shows only the person it
+  was given for.
 - **Under a driver, a choice nobody asked you stays open.** A step could put your name on an open choice with a time
   none of your answers has, or without saying which question it answers, and the choice read as settled by you. It is now
   recorded as the run's own, with a warning, and the next checkpoint asks the choice. An answer somebody passed on
