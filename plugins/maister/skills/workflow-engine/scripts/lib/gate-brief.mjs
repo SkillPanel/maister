@@ -3254,7 +3254,7 @@ function rereadBy(entries, recorded) {
     if (!risk) return null;
     // A choice is settled by its recorded answer, never by a plain item in its words.
     const waits = Boolean(item?.[WAS_LATER]) || risk.tag === 'open' || risk.tag === 'later';
-    return { key: waits || !risk.ways ? itemKey(risk.risk) : '', waits, choice: Boolean(risk.ways), tag: item?.[WAS_LATER] ? WAS_LATER : risk.tag, point: risk.point ?? null, whole: pointKey(risk) };
+    return { key: waits || !risk.ways ? itemKey(risk.risk) : '', waits, unsaid: Boolean(item?.[UNSAID]), choice: Boolean(risk.ways), tag: item?.[WAS_LATER] ? WAS_LATER : risk.tag, point: risk.point ?? null, whole: pointKey(risk) };
   }));
   const order = Object.keys(recorded);
   const at = index => order.indexOf(entries[index].id);
@@ -3264,7 +3264,8 @@ function rereadBy(entries, recorded) {
     return theirs !== '' && own !== '' && theirs !== own ? theirs > own : at(other) > at(index);
   };
   const named = (own, each) => own.point !== null && each.point === own.point && (each.tag !== own.tag || each.whole !== own.whole);
-  const again = (own, index) => read.some((risks, other) => other !== index && risks.some(each => each !== null
+  const keeps = (own, each) => each.unsaid && own.tag === 'open' && own.key !== '' && own.key === each.key;
+  const again = (own, index) => read.some((risks, other) => other !== index && risks.some(each => each !== null && !keeps(own, each)
     && ((newer(other, index) && named(own, each)) || (at(other) > at(index) && own.waits && own.key !== '' && each.key === own.key && (each.waits || !own.choice) && each.tag !== own.tag))));
   return read.map((risks, index) => new Set(risks.flatMap((own, position) => (own !== null && again(own, index) ? [position] : []))));
 }
@@ -3288,6 +3289,9 @@ function distinct(items, textOf = item => itemText(item, true)) {
 /** Marks a `later` item whose step has ended, so that a later step's reading of the matter stands for it; never printed. */
 const WAS_LATER = Symbol('was later');
 
+/** Marks one of those nobody spoke to: it takes no place from an open item in the same words, whose own `change` still says what settles it. */
+const UNSAID = Symbol('unsaid');
+
 /** A recorded risk as an object, a string's leading tag read. */
 const plainRisk = item => (isPlainObject(item) ? item : riskOf(item));
 
@@ -3309,7 +3313,7 @@ function laterWhileAhead(item, by, { doc, recorded, titles }) {
   const last = lastReading(doc, riskOf(item), { by });
   if (last !== null) return { ...plainRisk(laterWhileAhead(last.item, last.node, { doc, recorded, titles })), [WAS_LATER]: true };
   const ended = status === 'skipped' ? 'did not run' : 'ended without saying what became of it';
-  return { ...rest, tag: 'open', change: `settle it now: it was left for ${titleOf(titles, step)}, which ${ended}`, [WAS_LATER]: true };
+  return { ...rest, tag: 'open', change: `settle it now: it was left for ${titleOf(titles, step)}, which ${ended}`, [WAS_LATER]: true, [UNSAID]: true };
 }
 
 /**

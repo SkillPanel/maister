@@ -60,7 +60,7 @@ test('write-state: a later item naming a task step that runs after the node is k
   ];
   const result = write(run, { nodes: { draft: { status: 'completed', values: { needs_figures: false } } }, node_summaries: { draft: { summary: 'Drafted.', risks } } });
   assert.deepEqual(notesOf(result), []);
-  assert.deepEqual(readState(run).node_summaries.draft.risks, risks);
+  assert.deepEqual(readState(run).node_summaries.draft.risks, risks.map(named));
 });
 
 for (const [label, node, risk, reason] of [
@@ -88,7 +88,7 @@ test('checkpoint: later items are grouped apart with the step and its title, and
   ]);
   const checkpoint = checkpointOf(run, 'review-approval');
   assert.deepEqual(checkpoint.risks.later, [
-    { risk: 'The figures are unlabelled.', change: 'label each one', node: 'draft', step: 'publish', step_title: 'Publish' },
+    named({ risk: 'The figures are unlabelled.', change: 'label each one', node: 'draft', step: 'publish', step_title: 'Publish' }),
   ]);
   assert.deepEqual(checkpoint.risks.open, [named({ risk: 'The tone is uneven.', change: 'rewrite the opening', node: 'draft' })]);
   const revise = checkpoint.options.find(option => option.effect === 'revise');
@@ -170,8 +170,8 @@ test('checkpoint: a later item whose step has finished or was skipped by the gat
   const { risks } = checkpointOf(run, 'review-approval');
   assert.deepEqual(risks.later.map(each => each.step), ['publish']);
   assert.deepEqual(risks.open, [
-    { risk: 'The review checks the citations.', node: 'draft' },
-    { risk: 'The figures step draws the chart.', node: 'draft' },
+    { ...named({ risk: 'The review checks the citations.', node: 'draft' }), change: 'settle it now: it was left for Review, which ended without saying what became of it' },
+    { ...named({ risk: 'The figures step draws the chart.', node: 'draft' }), change: 'settle it now: it was left for Figures, which did not run' },
   ], 'nothing settled them, so the person sees them');
 });
 
@@ -195,7 +195,8 @@ test('checkpoint: a later step\'s later item replaces an earlier step\'s open it
     [{ risk: 'the figures are unlabelled', tag: 'later', step: 'publish', change: 'publishing labels each figure' }]);
   const checkpoint = checkpointOf(run, 'review-approval');
   assert.deepEqual(checkpoint.risks.later, [
-    { risk: 'the figures are unlabelled', change: 'publishing labels each figure', node: 'review', step: 'publish', step_title: 'Publish' },
+    // It carries the name the matter got when the draft raised it.
+    { ...named({ risk: 'The figures are unlabelled.', change: 'label each one' }), risk: 'the figures are unlabelled', change: 'publishing labels each figure', node: 'review', step: 'publish', step_title: 'Publish' },
   ]);
   assert.deepEqual(checkpoint.risks.open, [named({ risk: 'The tone is uneven.', change: 'rewrite the opening', node: 'draft' })], 'the matter is no longer among what the person weighs');
   const revise = checkpoint.options.find(option => option.effect === 'revise');

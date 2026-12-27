@@ -1107,7 +1107,7 @@ test('write-state: a later write retagging one risk keeps the summary, the artif
   const result = write(run, { node_summaries: { analysis: { risks: [{ risk: 'update() returns the live note', tag: 'resolved' }] } } });
   assert.equal(result.code, 0, result.stderr);
   const after = readState(run).node_summaries.analysis;
-  assert.deepEqual(after.risks, [{ risk: 'update() returns the live note', tag: 'resolved' }], 'the field sent replaces that field whole');
+  assert.deepEqual(after.risks, [{ risk: 'update() returns the live note', tag: 'resolved', point: before.risks[0].point }], 'the field sent replaces that field whole, and the point keeps its name');
   for (const field of ['headline', 'summary', 'decisions', 'artifacts', 'status']) {
     assert.deepEqual(after[field], before[field], `${field} is kept`);
   }

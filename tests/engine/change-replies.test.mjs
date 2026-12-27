@@ -481,12 +481,12 @@ test('a choice settled in the note is kept exactly as the guide records it and r
     assert.deepEqual(codes(close([record])), [], at);
     on();
     assert.deepEqual(readState(run).node_summaries.draft.decisions, [record], `${at}: the revise's person and time, nothing stamped`);
-    assert.deepEqual(statesOf(run), [['answered', 'No'], ['unanswered', undefined]], at);
+    assert.deepEqual(statesOf(run), [['answered', 'No, never lent books.'], ['unanswered', undefined]], at);
     const checkpoint = JSON.parse(call(['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--checkpoint'], undefined, engine).stdout);
     assert.deepEqual(checkpoint.risks.open.map(each => each.risk), ['Who may remove a book?'], `${at}: only the one the note does not name is asked`);
     assert.deepEqual(checkpoint.asked.map(each => each.result), ['done', 'done'], `${at}: the line that settled it has its reply`);
     assert.ok(call(['prior-context', `--state=${run.state}`], undefined, engine).stdout.includes(`${CHOICES[0]} — answered: No`), at);
-    assert.ok(JSON.stringify(readDashboard(run)).includes(`"risk":"${CHOICES[0]}","tag":"resolved","change":"answered: No"`), at);
+    assert.ok(JSON.stringify(readDashboard(run)).includes(`"risk":"${CHOICES[0]}","tag":"resolved","change":"answered: No, never lent books."`), at);
   }
 });
 
@@ -524,7 +524,7 @@ test('the brief hands over the record of a choice the note settles, and filled i
     assert.match(prior, /names the answer to an open choice above.*A delegate returns the choice's name and the note's own words/, at);
 
     assert.deepEqual(codes(close([{ ...printed, answer: 'No, never lent books.' }])), [], at);
-    assert.deepEqual(statesOf(run), [['answered', 'No'], ['unanswered', undefined]], at);
+    assert.deepEqual(statesOf(run), [['answered', 'No, never lent books.'], ['unanswered', undefined]], at);
     const later = call(['node-brief', `--state=${run.state}`, '--node=draft'], undefined, engine).stdout;
     assert.deepEqual(linesOf(later, 'or with: '), [], `${at}: a settled choice is offered no longer`);
     assert.deepEqual(linesOf(later, 'record: ').map(line => JSON.parse(line.slice(8)).question), [SECOND], at);
@@ -653,7 +653,7 @@ test('under a driver an answer from the note that leaves out which choice it ans
       assert.deepEqual(turnedOf(close([{ ...bare, ...change, ...(change.at ? { at: given } : {}) }])), [], at);
       const { by, answered_by: who, question_id: id, choice, at: time } = lastOf(run);
       assert.deepEqual([by, who, id, choice, time], ['operator', 'dana', NAME, undefined, given], at);
-      assert.deepEqual(statesOf(run)[0], ['answered', 'No'], at);
+      assert.deepEqual(statesOf(run)[0], ['answered', 'No, never lent books.'], at);
     }
     // Which choice it answers is not certain: a time alone would stand on an answer to no question.
     const { run, record, close } = choiceInNote(t, { driver });

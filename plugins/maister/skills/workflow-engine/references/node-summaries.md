@@ -24,8 +24,7 @@ node_summaries:
                          #   draws (references/writing-state.md § A missing page), null when absent
 ```
 
-`decisions`, `risks` and `artifacts` feed the dashboard and every later step's `prior-context`.
-Empty lists are fine.
+`decisions`, `risks` and `artifacts` feed the dashboard and every later step's `prior-context`; empty lists are fine.
 
 ## Who settled a decision
 
@@ -107,17 +106,17 @@ set. That step's brief prints each line of the note as `asked: <n>. <text>`. It 
 person reads: for `done` what is different now, in one plain sentence, else why. A line a later
 step must do is `not_done` with that reason. **That later step replies again**: its brief prints a checkpoint's
 line as `unfinished:`, and once it did the rest it sends that line with its `gate`; the
-checkpoint shows the newest. Reply from what changed. The writer sets `before` itself.
+checkpoint shows the newest. Reply from what changed. The writer sets `before`.
 
 ## Lifting the summary block of an artifact
 
-A step whose delegate wrote a markdown artifact lifts the artifact's summary block into its
-entry. `decisions` and `risks` entries are copied **verbatim** from the artifact's Key Decisions /
+A step whose delegate wrote a markdown artifact lifts that artifact's summary block into
+its entry. `decisions` and `risks` entries are copied **verbatim** from its Key Decisions /
 Open Questions / Risks blocks. A risk
 written as `<risk> → <what would change>` keeps the part after the `→` as its `change`.
 
-**A lifted risk is tagged by who settles it**, never `open` because it was listed. The words of
-each line are copied as written; its tag is the step's to decide, by § *What a risk is*:
+**A lifted risk is tagged by who settles it**, never `open` because it was listed. Each line
+is copied as written; its tag is the step's to decide, by § *What a risk is*:
 
 - the person, at the gate after this step — a choice still theirs, or something they can still
   change: `open`, with the `option` and `note` when the step knows them;
