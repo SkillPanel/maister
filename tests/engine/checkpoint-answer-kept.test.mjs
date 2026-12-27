@@ -168,11 +168,11 @@ const passedOn = (who, sent) => `warning: answer-not-the-persons:${GATE} — the
   + `"${AUDIT}", stays with its name and time. The rest of the write is recorded. If somebody did pass it on, send it again with their name in answered_by`;
 
 /** The checkpoint's request file, answered by `who` with `option` at `at`. */
-function request(run, option, who, at) {
+function request(run, option, who, at, note = null) {
   fs.mkdirSync(path.join(run.dir, 'gates'), { recursive: true });
   fs.writeFileSync(path.join(run.dir, `gates/${GATE}.request.yml`), `version: 1\nnode: ${GATE}\nkind: approval\nquestion: "Continue?"\nmultiple: false\noptions:\n`
     + `  - {id: continue-to-audit, label: "${AUDIT}"}\n  - {id: continue-to-planning, label: "${PLANNING}"}\nasked_at: "2026-01-05T09:00:00Z"\n`
-    + `answer:\n  option: ${option}\n  answered_by: ${who}\n  at: "${at}"\n  via: cockpit\n`);
+    + `answer:\n  option: ${option}\n  answered_by: ${who}\n  at: "${at}"\n  via: cockpit\n${note === null ? '' : `  note: "${note}"\n`}`);
 }
 
 for (const [where, driver] of DRIVERS) {
@@ -268,6 +268,88 @@ for (const [where, driver] of DRIVERS) {
     assert.deepEqual(values(again), { audit_enabled: false });
   });
 }
+
+// A name alone does not show that a person answered again: another option sent
+// under one with no time of its own leaves the answer that stands.
+
+const nameAlone = (who, sent = PLANNING, stands = AUDIT) => `warning: answer-not-the-persons:${GATE} — the answer "${sent}" at this checkpoint was sent under the name "${who}" with no time of its own and is not recorded: the answer the person gave, "${stands}", `
+  + 'stays with its name and time. The rest of the write is recorded. If the person really changed their mind, record the answer they sent, with its name and time';
+const NAMED = { option: 'continue-to-planning', answered_by: 'dana' };
+
+for (const [where, driver] of DRIVERS) {
+  test(`at ${where}, another option under a name with no time of its own leaves the held answer, and the rest lands`, t => {
+    const forms = [
+      [{ decisions: [NAMED] }, 'dana'], [{ decisions: [{ ...NAMED, by: 'operator', via: 'cockpit' }] }, 'dana'], [{ decisions: [{ ...NAMED, at: AT }] }, 'dana'],
+      [{ decisions: [{ ...NAMED, answered_by: 'kim' }] }, 'kim'], [{ answer: 'continue-to-planning', answered_by: 'dana' }, 'dana'],
+      [{ answer: { option: 'continue-to-planning', answered_by: 'dana' } }, 'dana'], [{ decisions: [HELD, NAMED] }, 'dana'],
+    ];
+    for (const [form, who] of forms) {
+      for (const file of [false, true]) {
+        const run = answered(t, driver);
+        if (file) request(run, 'continue-to-audit', 'dana', AT);
+        const result = send(run, { ...form, headline: 'The limits are named.' }, { status: 'completed' });
+        assert.deepEqual(gateOf(run).decisions, [HELD], JSON.stringify(form));
+        assert.deepEqual(values(run), { audit_enabled: true });
+        assert.equal(gateOf(run).headline, 'The limits are named.');
+        assert.deepEqual(unnamed(result), [nameAlone(who)], JSON.stringify(form));
+      }
+    }
+  });
+
+  test(`at ${where}, another option under a name still takes the answer's place with its own time, or passed on for somebody`, t => {
+    for (const item of [{ ...NAMED, at: LATER }, { ...NAMED, answered_by: 'kim', at: LATER }, { ...NAMED, answered_by: 'kim', on_behalf_of: 'Ana' }]) {
+      const run = answered(t, driver);
+      assert.deepEqual(unnamed(send(run, { decisions: [item] })), [], JSON.stringify(item));
+      assert.deepEqual(gateOf(run).decisions.map(each => [each.option, each.answered_by, each.at, each.on_behalf_of]), [[item.option, item.answered_by, item.at, item.on_behalf_of]]);
+      assert.deepEqual(values(run), { audit_enabled: false });
+    }
+  });
+
+  test(`at ${where}, the answer the request holds takes the place of the held one under a name alone, with its time and note`, t => {
+    // One given later, and one recorded wrongly before under the very same time.
+    for (const at of [LATER, AT]) {
+      for (const item of [NAMED, { option: 'continue-to-planning' }]) {
+        const run = answered(t, driver);
+        request(run, 'continue-to-planning', 'dana', at, 'Skip it this once.');
+        assert.deepEqual(unnamed(send(run, { decisions: [item] })), [], JSON.stringify(item));
+        assert.deepEqual(gateOf(run).decisions.map(each => [each.option, each.answered_by, each.at, each.via, each.note]), [['continue-to-planning', 'dana', at, 'cockpit', 'Skip it this once.']]);
+        assert.deepEqual(values(run), { audit_enabled: false });
+      }
+    }
+    // One left from before the held answer proves nothing.
+    const old = answered(t, driver, [{ ...HELD, at: LATER }]);
+    request(old, 'continue-to-planning', 'dana', AT);
+    assert.deepEqual(unnamed(send(old, { decisions: [NAMED] })), [nameAlone('dana')]);
+    assert.deepEqual(gateOf(old).decisions, [{ ...HELD, at: LATER }]);
+  });
+
+  test(`at ${where}, a checkpoint asked again after a change takes an answer under a name alone`, t => {
+    const run = answered(t, driver, null);
+    sentBack(run, GATE, 'revise-specification', driver);
+    assert.deepEqual(unnamed(send(run, { decisions: [{ ...NAMED, at: LATER }] }, { status: 'completed' })), []);
+    assert.equal(gateOf(run).decisions.at(-1).option, 'continue-to-planning');
+    const bare = answered(t, driver, null);
+    sentBack(bare, GATE, 'revise-specification', driver);
+    assert.deepEqual(unnamed(send(bare, { decisions: [NAMED] }, { status: 'completed' })), []);
+    assert.equal(gateOf(bare).decisions.at(-1).option, 'continue-to-planning');
+  });
+
+  test(`at ${where}, the same option under another name, and a named person's words, are taken as before`, t => {
+    const run = answered(t, driver);
+    assert.deepEqual(unnamed(send(run, { decisions: [{ option: 'continue-to-audit', answered_by: 'kim' }] })), []);
+    assert.equal(gateOf(run).decisions[0].answered_by, 'kim');
+    const words = answered(t, driver);
+    const item = { decision: PLANNING, by: 'operator', answered_by: 'kim' };
+    assert.deepEqual(unnamed(send(words, { decisions: [item] })), []);
+    assert.deepEqual(gateOf(words).decisions, [HELD, item]);
+  });
+}
+
+test('at the terminal, another option under a name with no time is a change of mind, as before', t => {
+  const run = answered(t, null);
+  assert.deepEqual(unnamed(send(run, { decisions: [NAMED] })), []);
+  assert.deepEqual(gateOf(run).decisions.map(item => [item.option, item.answered_by]), [['continue-to-planning', 'dana']]);
+});
 
 test('at the terminal, another option without a name is the person\'s change of mind, as before', t => {
   const run = answered(t, null);

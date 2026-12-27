@@ -170,6 +170,11 @@ in flight.
   answer still replaces the old one when it comes with a name and a time of its own, for somebody else with the name of
   who passed it on, or from the note of a change you asked for. This holds for an answer a step sends as an option, and
   for your own answer sent again under another name without a time, which would have been given your time.
+- **Under a driver, a name alone no longer replaces your answer at a checkpoint.** You chose to continue to the audit; a
+  later write that sent another option under your name, or somebody else's, with no time of its own took its place without a
+  word. Your answer now stays with its name, its time and what it set, the rest of the write is recorded, and the session reads a
+  warning. An answer still replaces yours when it has a time of its own, when the request a driver answered holds it, or when
+  somebody named passed it on for another person. The same option sent under another name is taken as before.
 - **Under a driver, an answer without a name no longer replaces yours at a checkpoint.** You chose to continue to the
   audit; a later write that sent another option as a person's, with no name, took its place under the machine's account name.
   Your answer now stays with its name, its time and what it set, the rest of the write is recorded, and the session
