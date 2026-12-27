@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { refreshIndex } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-index.mjs';
 import { delegating, ENGINE_DIR, FIXTURES, freeze, freezePatch, readDashboard, readState, run as runScript, scratch, verb, write } from '../helpers.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
 import { parseDefinition } from '../../plugins/maister/skills/workflow-engine/scripts/lib/definition.mjs';
@@ -729,6 +730,62 @@ test('guards: the directions are drawn whenever the intake found something to se
   answer(drawn, 'problem-approval', 'approve-problem');
   walk(drawn, { nodes: { alternatives: { status: 'completed', values: { visual_areas: false } } } });
   assertHeldBy(drawn, 'direction-approval', 'sketches');
+});
+
+test('brief-approval: under a driver, an approval with a long note stays when a change arrives with no name and the note\'s words, and nothing is sent back', t => {
+  const note = 'Approved. One thing for whoever builds it: the brief should say that a guest never sees another guest\'s bookings, that the calendar opens '
+    + 'on the current week, and that the empty state names the next free day. Change the brief only, the screens stay as they are; nothing here needs another round with me.';
+  for (const nodes of [{}, { 'brief-approval': { status: 'completed' } }]) {
+    const run = atBriefApproval(t, { driver: { kind: 'cockpit', cwd: '/work' } });
+    write(run, {
+      nodes: { 'brief-approval': { status: 'completed' } },
+      node_summaries: { 'brief-approval': { decisions: [{ option: 'approve-brief', answered_by: 'dana', at: '2026-01-05T09:05:00Z', via: 'cockpit', note }] } },
+    });
+    const before = readState(run);
+    assert.equal(before.node_summaries['brief-approval'].decisions[0].note, note);
+    const result = write(run, { nodes, node_summaries: { 'brief-approval': { summary: 'The brief is approved.', decisions: [{ option: 'change-brief', decision: 'Change the brief only', note }] } } });
+    assert.match(result.stderr, /answer-not-the-persons:brief-approval — the answer "Change the brief only" at this checkpoint was sent as a person's with no name and is not recorded: the answer the person gave, "Approve the brief", stays with its name and time/);
+    const after = readState(run);
+    assert.deepEqual(after.node_summaries['brief-approval'], { ...before.node_summaries['brief-approval'], summary: 'The brief is approved.' });
+    assert.deepEqual(after.workflow.nodes, before.workflow.nodes, 'no step is sent back');
+
+    // The change the write claimed cannot be carried out after it either.
+    const sent = revise(run, 'brief-approval', 'change-brief', note);
+    assert.match(sent.stderr, /revise-gate-not-current/);
+    assert.deepEqual(readState(run).workflow.nodes, before.workflow.nodes);
+  }
+});
+
+// The shape of a recorded run: the driver's request holds the approval and its note, the session wrote another answer into the
+// record in its place, naming nobody, and the write that closes the request took it.
+test('brief-approval: an approval that stands in the request alone is recorded, with its note, in the place of a change the session wrote with no name', t => {
+  const gate = 'brief-approval';
+  const note = 'Fill in the date for every booking made before the change, not only bookings still open. Say what the panel shows when a booking has no date. Change the brief only, the screens stay.';
+  const forms = [['the option', '      - {option: change-brief, decision: "Change the brief only"}\n'], ['only words', '      - {decision: "Change the brief only", by: operator}\n'],
+    ['words credited to nobody', '      - {decision: "Change the brief only"}\n'], ['a default', '      - {option: change-brief, by: default}\n']];
+  for (const [form, item] of forms) {
+    const run = atBriefApproval(t, { driver: { kind: 'cockpit', cwd: '/work' } });
+    const before = readState(run).workflow.nodes;
+    const file = path.join(run.dir, `gates/${gate}.request.yml`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const head = `version: 1\nnode: ${gate}\nkind: gate\nquestion: "Approve the brief and the screens?"\noptions:\n  - {id: approve-brief, label: "Approve the brief"}\n`
+      + '  - {id: change-brief, label: "Change the brief only"}\nasked_at: "2026-01-05T09:00:00Z"\n';
+    fs.writeFileSync(file, `${head}answer: null\n`);
+    refreshIndex(run.dir);
+    write(run, { orchestrator: { gate_pending: { node: gate, request: `gates/${gate}.request.yml`, since: '2026-01-05T09:00:00Z' } }, nodes: { [gate]: { status: 'suspended' } } });
+    fs.writeFileSync(file, `${head}answer:\n  option: "approve-brief"\n  note: ${JSON.stringify(note)}\n  answered_by: "dana"\n  at: "2026-01-05T09:05:00Z"\n  via: "cockpit"\n  actor: {kind: "person", id: "dana"}\n`);
+    const text = fs.readFileSync(run.state, 'utf8').replace(/^ {2}gate_pending: .*$/m, '  gate_pending: null').replace(new RegExp(`^( {4}${gate}: \\{kind: gate, status: )suspended`, 'm'), '$1completed');
+    fs.writeFileSync(run.state, `${text}  ${gate}:\n    headline: "Sent back: change the brief."\n    decisions:\n${item}    status: completed\n`);
+
+    const result = write(run, {});
+    const { decisions, headline } = readState(run).node_summaries[gate];
+    assert.deepEqual(decisions, [{ option: 'approve-brief', note, answered_by: 'dana', at: '2026-01-05T09:05:00Z', via: 'cockpit', actor: { kind: 'person', id: 'dana' }, decision: 'Approve the brief', by: 'operator' }], form);
+    assert.equal(headline, 'Sent back: change the brief.');
+    assert.match(result.stderr, form === 'a default' ? /answer-kept:brief-approval/ : /answer-not-the-persons:brief-approval — the answer "Change the brief only" at this checkpoint was sent as a person's with no name/, form);
+    const after = readState(run).workflow.nodes;
+    assert.deepEqual([after.brief, after[gate].status, after[gate].attempt], [before.brief, 'completed', undefined], 'nothing is sent back');
+    assert.match(revise(run, gate, 'change-brief', note).stderr, /revise-gate-not-current/);
+  }
 });
 
 test('brief-approval: with the screens skipped, the checkpoint marks them skipped and its panel is titled by the brief', t => {

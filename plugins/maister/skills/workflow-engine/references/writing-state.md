@@ -163,7 +163,9 @@ never refusals — the write lands and the exit code does not move:
   any other question, ask it, or send what the run settled as `by: run` with its `rationale`. An
   item the step already holds so is not warned of again. Under a driver it also catches a person's
   name copied, with its time or without one, onto a question the step never asked: write nothing more for it, since a
-  marked choice it claimed to settle stays open and the next checkpoint asks it.
+  marked choice it claimed to settle stays open and the next checkpoint asks it. There too, a checkpoint's answer
+  sent without a name, by its option or in words, never replaces one a person gave, held or in the request being
+  closed: that one is recorded, and the rest of the write lands.
 - **`point-name-other:<node>`** — a risk was sent under the `point` name of an open point it shares no word
   with. It was recorded as a point of its own. Nothing to do, unless the two are one matter: then send it
   again in words that show it.

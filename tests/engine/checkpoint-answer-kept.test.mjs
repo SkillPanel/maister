@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 
 import { FIXTURES, OPERATOR, freeze, readState, scratch, verb, write } from '../helpers.mjs';
@@ -154,4 +155,123 @@ test('an answer held with no name is a person\'s, and is kept without gaining a 
   assert.equal(before[0].answered_by, OPERATOR);
   send(run, { decisions: [{ option: 'continue-to-planning', by: 'run' }] });
   assert.deepEqual(gateOf(run).decisions, before);
+});
+
+// Under a driver an answer sent as a person's names who gave it: one that names
+// nobody never takes the place of one that does.
+
+const DRIVERS = ROUTES.filter(([, driver]) => driver !== null);
+const unnamed = result => result.stderr.split('\n').filter(line => line.startsWith('warning: answer-not-the-persons:'));
+const noName = (sent = PLANNING) => `warning: answer-not-the-persons:${GATE} — the answer "${sent}" at this checkpoint was sent as a person's with no name and is not recorded: the answer the person gave, "${AUDIT}", `
+  + 'stays with its name and time. The rest of the write is recorded. If the person really changed their mind, record the answer they sent, with its name and time';
+const passedOn = (who, sent) => `warning: answer-not-the-persons:${GATE} — the answer "${sent}" at this checkpoint was passed on for ${who} without the name of who passed it on and is not recorded: the answer the person gave, `
+  + `"${AUDIT}", stays with its name and time. The rest of the write is recorded. If somebody did pass it on, send it again with their name in answered_by`;
+
+/** The checkpoint's request file, answered by `who` with `option` at `at`. */
+function request(run, option, who, at) {
+  fs.mkdirSync(path.join(run.dir, 'gates'), { recursive: true });
+  fs.writeFileSync(path.join(run.dir, `gates/${GATE}.request.yml`), `version: 1\nnode: ${GATE}\nkind: approval\nquestion: "Continue?"\nmultiple: false\noptions:\n`
+    + `  - {id: continue-to-audit, label: "${AUDIT}"}\n  - {id: continue-to-planning, label: "${PLANNING}"}\nasked_at: "2026-01-05T09:00:00Z"\n`
+    + `answer:\n  option: ${option}\n  answered_by: ${who}\n  at: "${at}"\n  via: cockpit\n`);
+}
+
+for (const [where, driver] of DRIVERS) {
+  for (const file of [false, true]) {
+    const beside = file ? 'with the request still there' : 'with no request file';
+    test(`at ${where}, ${beside}, another option without a name leaves the named answer, and the rest lands`, t => {
+      const forms = [{ decisions: [{ option: 'continue-to-planning' }] }, { decisions: [{ option: 'continue-to-planning', by: 'operator', at: LATER }] },
+        { decisions: [{ option: 'continue-to-planning', answered_by: 'operator', at: LATER }] }, { answer: 'continue-to-planning' }, { answer: 'continue-to-planning', at: LATER }];
+      for (const form of forms) {
+        const run = answered(t, driver);
+        if (file) request(run, 'continue-to-audit', 'dana', AT);
+        const result = send(run, { ...form, headline: 'The limits are named.' }, { status: 'completed' });
+        assert.deepEqual(gateOf(run).decisions, [HELD], JSON.stringify(form));
+        assert.deepEqual(values(run), { audit_enabled: true });
+        assert.equal(gateOf(run).headline, 'The limits are named.');
+        assert.deepEqual(unnamed(result), [noName()], JSON.stringify(form));
+      }
+    });
+
+    test(`at ${where}, ${beside}, the same option without a name is the held answer, in silence`, t => {
+      for (const form of [{ decisions: [{ option: 'continue-to-audit' }] }, { decisions: [{ option: 'continue-to-audit', at: LATER }] }, { answer: 'continue-to-audit' }]) {
+        const run = answered(t, driver);
+        if (file) request(run, 'continue-to-audit', 'dana', AT);
+        const result = send(run, form);
+        assert.deepEqual(gateOf(run).decisions, [HELD], JSON.stringify(form));
+        assert.deepEqual([...unnamed(result), ...kept(result)], []);
+      }
+    });
+  }
+
+  test(`at ${where}, an answer passed on without the name of who did leaves the held one, and with it takes its place`, t => {
+    for (const [option, words] of [['continue-to-planning', PLANNING], ['continue-to-audit', AUDIT]]) {
+      const run = answered(t, driver);
+      assert.deepEqual(unnamed(send(run, { decisions: [{ option, on_behalf_of: 'Ana' }] })), [passedOn('Ana', words)]);
+      assert.deepEqual(gateOf(run).decisions, [HELD]);
+      assert.deepEqual(unnamed(send(run, { decisions: [{ option, on_behalf_of: 'Ana', answered_by: 'kim', at: LATER }] })), []);
+      assert.deepEqual(gateOf(run).decisions.map(item => [item.option, item.answered_by, item.on_behalf_of]), [[option, 'kim', 'Ana']]);
+    }
+  });
+
+  test(`at ${where}, an entry with no option, only words, never takes the answer's place`, t => {
+    const words = 'Skip the audit this time';
+    const cases = [[{ decision: PLANNING }, [noName()]], [PLANNING, [noName()]], [{ decision: PLANNING, by: 'operator', at: LATER }, [noName()]],
+      [{ question: 'Continue?', answer: PLANNING, by: 'operator' }, [noName()]], [{ decision: words, by: 'operator' }, [noName(words)]], [{ decision: AUDIT, by: 'operator' }, []]];
+    for (const [item, warned] of cases) {
+      const run = answered(t, driver);
+      const result = send(run, { decisions: [item], headline: 'The limits are named.' });
+      assert.deepEqual(gateOf(run).decisions, [HELD], JSON.stringify(item));
+      assert.deepEqual(values(run), { audit_enabled: true });
+      assert.equal(gateOf(run).headline, 'The limits are named.');
+      assert.deepEqual(unnamed(result), warned, JSON.stringify(item));
+    }
+    // Other words credited to nobody are a note beside the answer, and a named person's words stay theirs.
+    for (const item of [{ decision: words }, { decision: words, by: 'operator', answered_by: 'kim', at: LATER, via: 'cockpit' }]) {
+      const run = answered(t, driver);
+      assert.deepEqual(unnamed(send(run, { decisions: [item] })), []);
+      assert.deepEqual(gateOf(run).decisions, [HELD, item]);
+      assert.deepEqual(values(run), { audit_enabled: true });
+    }
+  });
+
+  test(`at ${where}, a held answer passed on for somebody is a person's too`, t => {
+    const run = answered(t, driver, [{ ...HELD, on_behalf_of: 'Ana' }]);
+    assert.deepEqual(unnamed(send(run, { decisions: [{ option: 'continue-to-planning', on_behalf_of: 'Ana' }] })), [noName()]);
+    assert.deepEqual(gateOf(run).decisions, [{ ...HELD, on_behalf_of: 'Ana' }]);
+  });
+
+  test(`at ${where}, an answer the driver's request holds since then is that answer, with its name and time`, t => {
+    for (const form of [{ answer: 'continue-to-planning' }, { decisions: [{ option: 'continue-to-planning', at: LATER }] }]) {
+      const run = answered(t, driver);
+      request(run, 'continue-to-planning', 'kim', LATER);
+      const result = send(run, form);
+      assert.deepEqual(unnamed(result), []);
+      assert.deepEqual(gateOf(run).decisions.map(item => [item.option, item.answered_by, item.at, item.via]), [['continue-to-planning', 'kim', LATER, 'cockpit']]);
+      assert.deepEqual(values(run), { audit_enabled: false });
+    }
+    // One left from before the held answer brings nothing back.
+    const old = answered(t, driver, [{ ...HELD, at: LATER }]);
+    request(old, 'continue-to-planning', 'kim', AT);
+    assert.equal(unnamed(send(old, { answer: 'continue-to-planning' })).length, 1);
+    assert.equal(gateOf(old).decisions[0].answered_by, 'dana');
+  });
+
+  test(`at ${where}, a checkpoint asked again takes an answer without a name, as does one that holds none`, t => {
+    const first = answered(t, driver, [{ option: 'continue-to-planning' }]);
+    assert.deepEqual(gateOf(first).decisions.map(item => [item.option, item.by, item.answered_by]), [['continue-to-planning', 'operator', OPERATOR]]);
+
+    const again = answered(t, driver);
+    write(again, { nodes: { audit: { status: 'completed' } }, node_summaries: { audit: { summary: 'Audited it.' } } });
+    sentBack(again, 'audit-approval', 'redo-specification', driver);
+    assert.deepEqual(unnamed(send(again, { decisions: [{ option: 'continue-to-planning' }] }, { status: 'completed' })), []);
+    assert.equal(gateOf(again).decisions.at(-1).option, 'continue-to-planning');
+    assert.deepEqual(values(again), { audit_enabled: false });
+  });
+}
+
+test('at the terminal, another option without a name is the person\'s change of mind, as before', t => {
+  const run = answered(t, null);
+  const result = send(run, { decisions: [{ option: 'continue-to-planning' }] });
+  assert.deepEqual([...unnamed(result), ...kept(result)], []);
+  assert.deepEqual(gateOf(run).decisions.map(item => [item.option, item.answered_by]), [['continue-to-planning', OPERATOR]]);
 });

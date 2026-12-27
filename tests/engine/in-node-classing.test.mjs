@@ -1492,6 +1492,25 @@ test('held-approval: a person\'s continue or stop is not replaced by a default s
   }
 });
 
+test('held-approval: under a driver, another option without a name leaves the person\'s answer, and a named one replaces it', t => {
+  const at = '2026-12-01T09:00:00Z';
+  for (const [option, other, outstanding] of [['continue', 'stop', 0], ['stop', 'continue', 1]]) {
+    const run = heldClosing(t);
+    if (option === 'continue') drivenAnswer(run, HELD_APPROVAL_ID, option);
+    ok(QUESTIONS.engine, run, option === 'continue' ? {} : { node_summaries: { [HELD_APPROVAL_ID]: { decisions: [{ option, answered_by: 'dana', at }] } } });
+    const before = decisionsAt(run, HELD_APPROVAL_ID);
+    const result = send(QUESTIONS.engine, run, { node_summaries: { [HELD_APPROVAL_ID]: { decisions: [{ option: other }] } } });
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stderr, /answer-not-the-persons:held-approval — the answer "[^"]+" at this checkpoint was sent as a person's with no name/);
+    assert.deepEqual(decisionsAt(run, HELD_APPROVAL_ID), before, option);
+    assert.equal(outstandingHeld(readState(run)).length, outstanding);
+    if (option === 'continue') {
+      ok(QUESTIONS.engine, run, { node_summaries: { [HELD_APPROVAL_ID]: { decisions: [{ option: other, answered_by: 'kim', at: '2027-01-01T00:00:00Z' }] } } });
+      assert.equal(decisionsAt(run, HELD_APPROVAL_ID).find(item => typeof item.option === 'string').answered_by, 'kim');
+    }
+  }
+});
+
 test('held-approval: with a question held with no choice it offers no continue — its step\'s revise, recommended, asks for the choice', t => {
   const run = heldClosing(t, { owners: [] });
   const open = { ...unrecommended('closing-choice'), triage: APPROVE_TRIAGE };

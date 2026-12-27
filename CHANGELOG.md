@@ -48,7 +48,8 @@ in flight.
   yours without a word, and the run could then skip the audit you had asked for. A write that sent the checkpoint's
   decisions without your answer dropped it too. Your answer now stays whole, at the terminal and under a driver,
   with what it set, and the rest of the write is recorded; the session reads a warning when a record of the run's
-  own was left out. Changing your mind, a change you ask for and a checkpoint asked again work as before.
+  own was left out. Changing your mind, a change you ask for and a checkpoint asked again work as before, except that
+  under a driver a new answer needs a name, below.
 - **An answer taken from your change's note keeps the time of the note.** Under a driver, an answer a step took from
   the note of the change you asked for could be recorded with no time. When it comes without one, names you, and your
   note holds its words, it now takes the time you asked for the change, and the choice it answers when the step left
@@ -125,6 +126,14 @@ in flight.
   answer still replaces the old one when it comes with a name and a time of its own, for somebody else with the name of
   who passed it on, or from the note of a change you asked for. This holds for an answer a step sends as an option, and
   for your own answer sent again under another name without a time, which would have been given your time.
+- **Under a driver, an answer without a name no longer replaces yours at a checkpoint.** You chose to continue to the
+  audit; a later write that sent another option as a person's, with no name, took its place under the machine's account name.
+  Your answer now stays with its name, its time and what it set, the rest of the write is recorded, and the session
+  reads a warning. The same option sent again without a name changes nothing. One passed on for somebody needs the
+  name of who passed it on. The same holds for an entry with no option, only words: words that say another option, or
+  that are sent as a person's with no name, are left out. When your answer stands only in the request a driver answered, and the
+  session wrote another one without a name beside it, yours is now taken from the request, with your note. An answer that
+  comes in through a request, or with a name and a time of its own, still replaces yours.
 - **Under a driver, your answer said again no longer gets the machine's account name.** Sent again with no name and
   another time, it could be recorded as given by whoever's account the run uses. Your name and the first time now
   stay, with a warning. The same holds when the question comes back in other words under the same name. An

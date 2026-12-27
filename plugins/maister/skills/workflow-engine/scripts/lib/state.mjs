@@ -101,7 +101,7 @@ import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, do
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
 import { sameGiven } from './answer-match.mjs';
-import { answerKept, checkpointKept, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, repliesOwed, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
+import { answerKept, checkpointKept, checkpointUnnamed, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, repliesOwed, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -2169,7 +2169,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (out.evidence !== null) {
     out.noteUse = assertPersonAnswered({ typed: typedNow(), prior, patch, evidence: out.evidence, judged, fresh, regress, before: out.before, runDir, picks: out.picks });
   }
-  if (foldDrivenAnswers(doc, typedNow(), closing, runDir, changed)) typed = null;
+  if (foldDrivenAnswers(doc, typedNow(), closing, runDir, changed, { regress, warnings: writeWarnings })) typed = null;
   if (runDir !== null && copyDrivenMarks(doc, typedNow(), closing, runDir, graphOf, changed)) typed = null;
   if (runDir !== null && settleMarks(doc, typedNow(), marksJudged(patch, judged, fresh), runDir, graphOf, changed)) typed = null;
   if (runDir !== null && copyDrivenProvenance(doc, typedNow(), runDir, changed, judged, writeWarnings)) typed = null;
@@ -5282,11 +5282,16 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         const given = entry.decisions.filter(isChoiceItem);
         const choices = [...keptChoiceItems(heldOf(key)?.decisions, given), ...given];
         entry.decisions = entry.decisions.filter(item => !isChoiceItem(item));
-        entry.decisions = stampAnswers(foldAnswers(entry.decisions, key, display, gateHeldRevises(typedNow(), key).map(each => each.id), shown.get(key)), runDir, via,
+        const prior = heldOf(key)?.decisions;
+        const driven = DRIVEN_VIA.has(via);
+        const answers = foldAnswers(entry.decisions, key, display, gateHeldRevises(typedNow(), key).map(each => each.id), shown.get(key));
+        let standing = standingAnswer(typedNow(), key, prior, classing);
+        if (driven && !namesPerson(standing) && (classing?.regress ?? null) === null) standing = requestedInstead(key, answers, prior, { runDir, display }) ?? standing;
+        const theirs = driven ? withoutUnnamed(key, answers, prior, standing, { runDir, display, warnings: writeWarnings }) : answers;
+        entry.decisions = stampAnswers(theirs, runDir, via,
           // Asked again, the same option is a new answer: only one sent again to a finished checkpoint repeats the held one.
-          classing?.out?.before?.[key] === 'completed' ? heldOf(key)?.decisions : null);
-        entry.decisions = withStandingAnswer(key, entry.decisions, heldOf(key)?.decisions, standingAnswer(typedNow(), key, heldOf(key)?.decisions, classing),
-          { driven: DRIVEN_VIA.has(via), warnings: writeWarnings });
+          classing?.out?.before?.[key] === 'completed' ? prior : null);
+        entry.decisions = withStandingAnswer(key, entry.decisions, prior, standing, { driven, warnings: writeWarnings });
         // An approval carrying its attempt is kept once, as an approval, not as an earlier revision.
         const revisions = earlierRevisions(doc, key, entry.decisions).filter(item => !isApproval(item));
         entry.decisions = [...revisions, ...keptRemarks(heldOf(key)?.decisions, entry.decisions), ...choices.filter(item => !isLeftOpen(item)),
@@ -6821,6 +6826,75 @@ function standingAnswer(typed, key, decisions, classing) {
 }
 
 /**
+ * The `decisions` sent for the checkpoint `key`, in a run a driver answers,
+ * without the answers sent as a person's that name nobody, while the
+ * `standing` answer (`standingAnswer`) names who gave it or for whom it was
+ * passed on: nothing shows a person gave another, and the machine's account
+ * name would go on it (`operatorName`). One with another option, or passed on
+ * for somebody else, is left out with a warning (`checkpointUnnamed`); the
+ * same option is the standing answer said again, left out in silence.
+ *
+ * One with no option is read by its words: an option's label or id is that
+ * option, and any others credited to a person are left out with the warning
+ * too. Words credited to nobody are a note, and stay.
+ *
+ * One the driver's request answered since is that answer, and takes its name
+ * and time from there. An item with an attempt is history, and passes, as do
+ * the records the writer makes beside an answer.
+ */
+function withoutUnnamed(key, decisions, held, standing, { runDir, display, warnings }) {
+  if (!namesPerson(standing)) return decisions;
+  const labels = [...Object.entries(display?.option_labels?.[key] ?? {}), ...requestLabels(runDir, key)];
+  const optionSaid = item => {
+    if (typeof item?.option === 'string') return item.option;
+    const said = choiceKey(typeof item === 'string' ? item : oneLine(item.decision) || oneLine(item.answer));
+    return said === '' ? undefined : labels.find(each => each.some(words => choiceKey(words) === said))?.[0];
+  };
+  const besides = [isRemarkItem, isApproval, isChoiceItem, item => isSettlement(item, key), item => Object.hasOwn(item, 'attempt')];
+  const last = decisions.findLastIndex(each => sameValue(each, standing));
+  return decisions.flatMap((item, index) => {
+    if (typeof item !== 'string' && (!isPlainObject(item) || besides.some(is => is(item)) || !isPlaceholderName(item.answered_by))) return [item];
+    const option = optionSaid(item);
+    if ((item.by ?? 'operator') !== 'operator' || (item.by === undefined && option === undefined)) return [item];
+    // One the checkpoint held before the standing answer keeps its place before it.
+    if (index < last && (held ?? []).some(each => sameValue(each, item))) return [item];
+    const passedOn = (item[ON_BEHALF_OF] ?? null) !== null && item[ON_BEHALF_OF] !== standing[ON_BEHALF_OF];
+    const same = option === standing.option && (item.mark === undefined || sameValue(item.mark, standing.mark));
+    if (same && !passedOn) return [];
+    const given = typeof item.option === 'string' ? drivenAnswerOf(runDir, key, option, held) : null;
+    if (given?.answered_by !== undefined && given.at > (standing.at ?? '') && (!hasTime(item) || item.at === given.at)) return [withDrivenStamp(item, given)];
+    warnings.push(checkpointUnnamed(key, typeof item === 'string' ? { decision: item } : item, standing, { passedOn }));
+    return [];
+  });
+}
+
+/** Whether `answer` says whose it is: who gave it, or for whom it was passed on. */
+function namesPerson(answer) {
+  return answer !== null && (!isPlaceholderName(answer.answered_by) || (answer[ON_BEHALF_OF] ?? null) !== null);
+}
+
+/**
+ * The person's answer the request of the checkpoint `key` holds, as the
+ * decision it is recorded as, when this write closes that request
+ * (`closingRows`) and `decisions` give another in its place that names nobody,
+ * one of the run's own, or none; null otherwise. The driver wrote it there
+ * with a name, so what a session writes beside it from memory is no answer.
+ * One a revise already applied (`held`) is spent, and one with answers to open
+ * choices beside it is taken apart elsewhere (`recordHeldPicks`).
+ */
+function requestedInstead(key, decisions, held, { runDir, display }) {
+  if (runDir === null || !closingRows(runDir).includes(key)) return null;
+  const block = requestAnswer(runDir, key);
+  const labels = requestLabels(runDir, key);
+  if (!isPlainObject(block) || !labels.has(block.option) || Object.keys(block).some(field => !ANSWER_BLOCK.includes(field))) return null;
+  if (isPlaceholderName(block.answered_by) || drivenAnswerOf(runDir, key, block.option, held ?? []) === null) return null;
+  const answer = currentAnswer(decisions);
+  if (answer !== null && (answer.by ?? 'operator') === 'operator' && (answer.option === block.option || !isPlaceholderName(answer.answered_by))) return null;
+  const given = Object.fromEntries(Object.entries(block).filter(([field, value]) => field !== 'grants' && value !== null));
+  return foldAnswers([given], key, display, [], labels)[0];
+}
+
+/**
  * The `decisions` sent for the checkpoint `key` with the person's `standing`
  * answer (`standingAnswer`) kept among them. Only a person's answer replaces
  * it: a record of the run's own that names an option is left out with a
@@ -6830,7 +6904,7 @@ function standingAnswer(typed, key, decisions, classing) {
  */
 function withStandingAnswer(key, decisions, held, standing, { driven, warnings }) {
   if (standing === null) return decisions;
-  const known = item => held.some(each => sameValue(each, item));
+  const known = item => (held ?? []).some(each => sameValue(each, item));
   const persons = item => isPlainObject(item) && typeof item.option === 'string' && item.by === 'operator' && !(Object.hasOwn(item, 'attempt') && known(item));
   const answer = decisions.findLast(persons) ?? standing;
   const kept = decisions.filter((item, index) => {
@@ -9183,9 +9257,11 @@ function assertMarkShape(at, mark) {
  * written with the option alone, so without this the decision carried no time,
  * and a revise that followed stamped the engine's clock. A closed
  * row does not close again, so no later write folds, and an answer held from
- * before this fold is left as it stands. Returns whether it wrote.
+ * before this fold is left as it stands. An answer in the place of the one the
+ * request holds, which names nobody, gives way to it (`requestedInstead`).
+ * Returns whether it wrote.
  */
-function foldDrivenAnswers(doc, typed, closing, runDir, changed) {
+function foldDrivenAnswers(doc, typed, closing, runDir, changed, { regress = null, warnings = [] } = {}) {
   if (closing.length === 0) return false;
   const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
   const recorded = recordedNodes(doc);
@@ -9198,12 +9274,17 @@ function foldDrivenAnswers(doc, typed, closing, runDir, changed) {
     display ??= displayOfRun(typed, runDir);
     const held = gateHeldRevises(typed, id).map(each => each.id);
     const asked = requestLabels(runDir, id);
-    const decisions = summary.decisions;
+    // Another answer in the place of the request's own, naming nobody, gives way to it.
+    const history = summary.decisions.filter(item => isPlainObject(item) && Object.hasOwn(item, 'attempt'));
+    const closed = id === HELD_APPROVAL || typed.workflow?.nodes?.[id]?.status === 'completed';
+    const given = regress === null && closed ? requestedInstead(id, summary.decisions, history, { runDir, display }) : null;
+    const decisions = given === null ? summary.decisions
+      : withStandingAnswer(id, withoutUnnamed(id, summary.decisions, history, given, { runDir, display, warnings }), history, given, { driven: true, warnings });
     const answer = currentAnswer(decisions);
     const driven = answer === null ? null : drivenAnswerOf(runDir, id, answer.option, decisions);
     const stamped = item => (item === answer && driven !== null ? withDrivenStamp(item, driven) : item);
     const folded = decisions.map(item => (decisionOf(item)?.by === 'operator' ? foldAnswers([stamped(item)], id, display, held, asked)[0] : item));
-    if (summary === summaries[id] && sameValue(folded, decisions)) continue;
+    if (summary === summaries[id] && sameValue(folded, summary.decisions)) continue;
     doc.set(['node_summaries', id], block(id, { ...summary, decisions: folded }, 2));
     if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
     wrote = true;
