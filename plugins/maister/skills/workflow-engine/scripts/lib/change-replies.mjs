@@ -22,7 +22,7 @@
 
 import { downstreamOf } from './graph.mjs';
 import { CHANGE_REASON_MAX, CHANGE_RESULTS, NOTE_LIMITS, NOT_SAID } from './interface-shapes.mjs';
-import { attemptNumber, choiceKey, choiceName, clipWords, creditOf, decisionOf, gateAnswer, isChangeRecord, isEarlierAnswer, isPlaceholderName, noteInline, noteLines, oneLine, personShown } from './items.mjs';
+import { attemptNumber, choiceKey, choiceName, clipWords, creditOf, decisionOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, noteInline, noteLines, oneLine, personShown } from './items.mjs';
 import { knownChoices, knownName, picksAt, runChoices, wayNamed } from './open-choices.mjs';
 import { roundsAsked } from './question-set.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
@@ -400,7 +400,7 @@ export function answerStays(node, item, held) {
 }
 
 /** Who the record `item` of a question a person answered is by, as a warning says it. */
-const OWN_RECORD = { default: 'the step\'s own default', run: 'the step\'s own decision', audit: 'an audit\'s decision' };
+export const OWN_RECORD = { default: 'the step\'s own default', run: 'the step\'s own decision', audit: 'an audit\'s decision' };
 
 /**
  * The warning for `item`, a record on `node` that no person made, left out
@@ -420,6 +420,17 @@ export function answerKept(doc, node, item, held, { driven, host = false }) {
   const note = change === undefined ? '' : 'A person asked for a change since: when the note of the change gives another answer, record that as by: operator in the words of the note, as '
     + `${JSON.stringify(noteRecord(doc, node, { choice: held.question_id, question: decisionOf(held)?.question }, change, said ? answerOf(item) : ANSWER_BLANK))}${said ? '' : `, ${ANSWER_BLANK} being the note's own words`}. `;
   return `${head}${note || mind}A decision about something else goes under its own question and question_id`;
+}
+
+/**
+ * The warning for `item`, a record of the run's own at the checkpoint `gate`,
+ * left out because `held` is what a person answered there. Only that record is
+ * left out, so the line says the rest of the write stands.
+ */
+export function checkpointKept(gate, item, held, { driven }) {
+  const mind = driven ? 'record the answer they sent, with its name and time' : 'record their new answer as by: operator, with the option they chose';
+  return `answer-kept:${gate} — ${isHostAnswer(item) ? 'the host\'s own pick' : (OWN_RECORD[item.by] ?? 'the run\'s own record').replace('step', 'run')} "${clipWords(answerOf(item), QUOTED)}" at this checkpoint `
+    + `is not recorded: a person answered it, "${clipWords(answerOf(held), QUOTED)}", and that answer stands. The rest of the write is recorded. If the person really changed their mind, ${mind}`;
 }
 
 /**

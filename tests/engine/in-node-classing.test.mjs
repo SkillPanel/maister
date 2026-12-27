@@ -1477,6 +1477,21 @@ test('held-approval: its answer is folded, held to its options, stamped and judg
   assert.equal(outstandingHeld(readState(stopped)).length, 1);
 });
 
+test('held-approval: a person\'s continue or stop is not replaced by a default sent later, and the approval stays with it', t => {
+  for (const [option, outstanding] of [['continue', 0], ['stop', 1]]) {
+    const run = heldClosing(t);
+    if (option === 'continue') carried(run, HELD_APPROVAL_ID, option, { on_behalf_of: 'lee' });
+    else ok(QUESTIONS.engine, run, { node_summaries: { [HELD_APPROVAL_ID]: { answer: option } } });
+    const before = decisionsAt(run, HELD_APPROVAL_ID);
+    const other = option === 'stop' ? 'continue' : 'stop';
+    const result = send(QUESTIONS.engine, run, { node_summaries: { [HELD_APPROVAL_ID]: { decisions: [{ option: other, by: 'default' }] } } });
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stderr, /answer-kept:held-approval — the run's own default/);
+    assert.deepEqual(decisionsAt(run, HELD_APPROVAL_ID), before, option);
+    assert.equal(outstandingHeld(readState(run)).length, outstanding);
+  }
+});
+
 test('held-approval: with a question held with no choice it offers no continue — its step\'s revise, recommended, asks for the choice', t => {
   const run = heldClosing(t, { owners: [] });
   const open = { ...unrecommended('closing-choice'), triage: APPROVE_TRIAGE };

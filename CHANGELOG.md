@@ -43,6 +43,12 @@ in flight.
   to record that one as yours, in the words of your note; that the session does so rests on it following the
   warning. The step's own decision is recognised by the question's id and words; one it words another way
   stands beside your answer, as before.
+- **Your answer at a checkpoint is no longer replaced by the run's own.** You chose to continue to the audit; a later
+  write that recorded a default, or a decision of the run's or an audit's, at that checkpoint put it in place of
+  yours without a word, and the run could then skip the audit you had asked for. A write that sent the checkpoint's
+  decisions without your answer dropped it too. Your answer now stays whole, at the terminal and under a driver,
+  with what it set, and the rest of the write is recorded; the session reads a warning when a record of the run's
+  own was left out. Changing your mind, a change you ask for and a checkpoint asked again work as before.
 - **An answer taken from your change's note keeps the time of the note.** Under a driver, an answer a step took from
   the note of the change you asked for could be recorded with no time. When it comes without one, names you, and your
   note holds its words, it now takes the time you asked for the change, and the choice it answers when the step left

@@ -170,7 +170,8 @@ never refusals — the write lands and the exit code does not move:
 - **`answer-kept:<node>`** — a step sent a default, a decision of the run's or an audit's, or the host's own
   pick for a question a person had answered. It was left out and their answer stands. Send nothing more for it,
   unless the person changed their mind: the line says how to record that, and hands over the record when a
-  change they asked for since may hold the new answer.
+  change they asked for since may hold the new answer. A checkpoint's own answer is kept the same way until
+  the checkpoint is asked again, also when a write sends its `decisions` without it; the rest of the write lands.
 - **`note-answer-unfound:<node>`** — an answer recorded as the person's from a change's note uses words
   the note does not. Check it: a paraphrase may stand, another answer is sent again in the note's words.
 - **`change-reply-missing`** and the other `change-reply-*` — the step a person's change sent back left

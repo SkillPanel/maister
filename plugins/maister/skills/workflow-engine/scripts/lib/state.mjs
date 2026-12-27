@@ -101,7 +101,7 @@ import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, do
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
 import { sameGiven } from './answer-match.mjs';
-import { answerKept, answerStays, changedInNote, isChangeTime, longNote, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, repliesOwed, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
+import { answerKept, checkpointKept, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, repliesOwed, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -2135,7 +2135,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   const answeredAt = patch.node_summaries ? heldSummaries(doc) : {};
   if (patch.node_summaries) {
     const checked = requirementChecksOf(doc, patch.node_summaries, runDir, writeWarnings);
-    applySummaries(doc, withStandards(withReplies(typedOf(doc), patch.node_summaries, writeWarnings, out.before), runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
+    applySummaries(doc, withStandards(withReplies(typedOf(doc), patch.node_summaries, writeWarnings, out.before), runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now, regress }, shown);
     if (checked.length) applyRequirementChecks(doc, checked, runDir, changed);
     intended.add('node_summaries');
   }
@@ -5162,7 +5162,8 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         const graph = graphOf === null || !isPlainObject(entry.answer) ? null : graphOf();
         // A block that answers open choices is refused before this (`assertNoPatchedPicks`); one that breaks that shape is refused here.
         choicesAnswerOf(entry.answer, key, { typed: typedNow(), graph, runDir, notes: classing?.notes, writeWarnings });
-        entry = foldGateAnswer(entry, key);
+        const own = typeof entry.answer === 'string' && Object.hasOwn(OWN_RECORD, entry.by ?? '') && standingAnswer(typedNow(), key, heldOf(key)?.decisions, classing) !== null;
+        entry = foldGateAnswer(entry, key, own ? { by: entry.by } : {});
       } else if (isPlainObject(entry.answer)) {
         const change = asksForChange(entry.answer) ? entry.answer.rework : null;
         entry = foldQuestionAnswer(entry, key, runDir, heldOf(key), attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null), writeWarnings);
@@ -5174,8 +5175,12 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     }
     // An older driver's answer may still carry `grants`: the key is dropped from every decision.
     if (Array.isArray(entry.decisions)) entry.decisions = entry.decisions.map(withoutGrants).map(item => joinedDetail(item, heldOf(key)?.decisions));
-    // A value that is no list would drop the answers to open choices a checkpoint holds.
-    if (Object.hasOwn(entry, 'decisions') && !Array.isArray(entry.decisions) && heldChoiceItems(heldOf(key)?.decisions).length) entry.decisions = [];
+    // A value that is no list would drop the answers a checkpoint holds, its own and those to open choices.
+    if (Object.hasOwn(entry, 'decisions') && !Array.isArray(entry.decisions)) {
+      recorded ??= recordedNodes(doc);
+      if (heldChoiceItems(heldOf(key)?.decisions).length
+        || (isGateSummary(recorded, key) && standingAnswer(typedNow(), key, heldOf(key)?.decisions, classing) !== null)) entry.decisions = [];
+    }
     // An answer to an open choice is held to the choices its open checkpoint
     // closes and stamped as the person's, as a remark below is.
     if (Array.isArray(entry.decisions) && entry.decisions.some(isSentChoice)) {
@@ -5280,6 +5285,8 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         entry.decisions = stampAnswers(foldAnswers(entry.decisions, key, display, gateHeldRevises(typedNow(), key).map(each => each.id), shown.get(key)), runDir, via,
           // Asked again, the same option is a new answer: only one sent again to a finished checkpoint repeats the held one.
           classing?.out?.before?.[key] === 'completed' ? heldOf(key)?.decisions : null);
+        entry.decisions = withStandingAnswer(key, entry.decisions, heldOf(key)?.decisions, standingAnswer(typedNow(), key, heldOf(key)?.decisions, classing),
+          { driven: DRIVEN_VIA.has(via), warnings: writeWarnings });
         // An approval carrying its attempt is kept once, as an approval, not as an earlier revision.
         const revisions = earlierRevisions(doc, key, entry.decisions).filter(item => !isApproval(item));
         entry.decisions = [...revisions, ...keptRemarks(heldOf(key)?.decisions, entry.decisions), ...choices.filter(item => !isLeftOpen(item)),
@@ -6510,16 +6517,17 @@ const ANSWER_BLOCK = ['option', 'note', 'mark', 'answered_by', 'at', 'via', 'gra
  * A block that holds no option id, or a key a gate's answer does not carry (a
  * question set's `answers` or `rework`), is refused `state-gate-answer-invalid`
  * rather than kept: a block kept as it is completes the gate with no answer.
- * Any other `answer` that is not an option id is left as it is.
+ * Any other `answer` that is not an option id is left as it is. `credit` is
+ * whose a flat answer is when it is no person's: `{by}`, moved from the summary.
  */
-function foldGateAnswer(entry, gate) {
+function foldGateAnswer(entry, gate, credit = {}) {
   if (isPlainObject(entry.answer)) return foldAnswerBlock(entry, gate);
   if (typeof entry.answer !== 'string' || entry.answer.trim() === '') return entry;
   const moved = [...FLAT_ANSWER, ...PROVENANCE_KEYS];
-  const answer = { option: entry.answer.trim() };
+  const answer = { option: entry.answer.trim(), ...credit };
   for (const field of moved.slice(1)) if (Object.hasOwn(entry, field)) answer[field] = entry[field];
   // A `grants` an older driver wrote beside the flat answer is dropped, not moved.
-  const rest = Object.fromEntries(Object.entries(entry).filter(([field]) => !moved.includes(field) && field !== 'grants'));
+  const rest = Object.fromEntries(Object.entries(entry).filter(([field]) => !moved.includes(field) && field !== 'grants' && !Object.hasOwn(credit, field)));
   return withAnswer(rest, entry.decisions, answer, item => withProvenance(item, answer));
 }
 
@@ -6794,6 +6802,44 @@ function withoutOverruled(typed, node, decisions, prior, { driven, notes, warnin
     const { question_id: _id, ...rest } = item;
     return [rest];
   });
+}
+
+/**
+ * The answer a person gave at the checkpoint `key` that still stands, among
+ * the `decisions` it holds, or null. It stands once the checkpoint is
+ * completed, and while one never sent back is still open: a checkpoint asked
+ * again waits for its next answer, whoever gives it, and so does the closing
+ * one while choices are held, unless the person stopped there. A revise's own
+ * reset replaces the answer it applies, so nothing stands against it.
+ */
+function standingAnswer(typed, key, decisions, classing) {
+  const answer = currentAnswer(decisions);
+  if (answer === null || decisionOf(foldAnswers([answer], key, null)[0])?.by !== 'operator' || (classing?.regress ?? null) !== null) return null;
+  const stands = key === HELD_APPROVAL ? answer.option === 'stop' || !asksStill(typed, key)
+    : classing?.out?.before?.[key] === 'completed' || attemptOf(typed.workflow?.nodes?.[key]) === 1;
+  return stands ? answer : null;
+}
+
+/**
+ * The `decisions` sent for the checkpoint `key` with the person's `standing`
+ * answer (`standingAnswer`) kept among them. Only a person's answer replaces
+ * it: a record of the run's own that names an option is left out with a
+ * warning, and a list without an answer gains the one that stands, as
+ * recorded. One of the run's the checkpoint already `held` before the
+ * person's keeps its place there, and is otherwise dropped in silence.
+ */
+function withStandingAnswer(key, decisions, held, standing, { driven, warnings }) {
+  if (standing === null) return decisions;
+  const known = item => held.some(each => sameValue(each, item));
+  const persons = item => isPlainObject(item) && typeof item.option === 'string' && item.by === 'operator' && !(Object.hasOwn(item, 'attempt') && known(item));
+  const answer = decisions.findLast(persons) ?? standing;
+  const kept = decisions.filter((item, index) => {
+    if (!isPlainObject(item) || typeof item.option !== 'string' || item.by === 'operator' || Object.hasOwn(item, 'attempt')) return true;
+    if (known(item)) return decisions.slice(index + 1).some(persons);
+    warnings.push(checkpointKept(key, item, answer, { driven }));
+    return false;
+  });
+  return kept.some(persons) ? kept : [standing, ...kept];
 }
 
 /**
