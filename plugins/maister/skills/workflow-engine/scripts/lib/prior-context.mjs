@@ -251,6 +251,9 @@ function render(summaries, background = false, held = new Map(), taskDir = '.', 
     out.push('');
     out.push(`${counts}These are binding. Every item below is one item in state — do not drop one, `
       + `do not merge two, and do not re-word them. ${recordSentence(taskDir)}`);
+    if (entries.some(([, entry]) => listOf(entry.risks).some(item => pointNote(item) !== ''))) {
+      out.push('', 'A risk\'s `point` is its name in the run\'s record, never part of its text: no document carries it.');
+    }
   }
   out.push('');
 
@@ -270,7 +273,7 @@ function render(summaries, background = false, held = new Map(), taskDir = '.', 
       out.push('');
     }
     const heldNote = item => (held.size > 0 && isPlainObject(item) && typeof item.question_id === 'string' ? held.get(approvalKey(key, item)) ?? '' : '');
-    for (const field of CONTRACT_LISTS) out.push(...section(field, listOf(entry[field]), true, heldNote, key, choiceNote));
+    for (const field of CONTRACT_LISTS) out.push(...section(field, listOf(entry[field]), true, heldNote, key, item => `${choiceNote(item)}${background ? '' : pointNote(item)}`));
     for (const [field, value] of Object.entries(entry)) {
       // A reply means something only beside the line it answers, which the revision section and the checkpoint carry.
       if (HEADING_FIELDS.has(field) || WRITER_FIELDS.has(field) || CONTRACT_LISTS.includes(field) || field === REPLIES) continue;
@@ -324,6 +327,12 @@ function choiceNotes(doc) {
     const note = laterNote(doc, each);
     return ` — answered: ${each.answer}${note === null ? '' : ` — the later note stands where they differ: "${note}"`}`;
   };
+}
+
+/** The name an open point goes by (`pointName`), as a later step is told it after the item, or ''. */
+function pointNote(item) {
+  const risk = riskOf(item);
+  return risk?.point && (risk.tag === 'open' || risk.tag === 'later') ? ` — point: ${risk.point}` : '';
 }
 
 /** The note of the latest revise applied at the checkpoint that holds a pick, given after it, or null. */

@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 
-import { FIXTURES, OPERATOR, freeze, scratch, verb, write } from '../helpers.mjs';
+import { FIXTURES, OPERATOR, freeze, readState, scratch, verb, write } from '../helpers.mjs';
 import { gateBrief } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 
 // An open point a person read at one checkpoint and went past is gathered
@@ -58,6 +59,10 @@ function listed(question) {
   const end = rest.findIndex(line => !line.startsWith('- '));
   return rest.slice(0, end < 0 ? undefined : end).map(line => line.slice(2));
 }
+
+/** The name the run recorded for the first open point of `node`. */
+const nameOf = (run, node = 'draft') => readState(run).node_summaries[node].risks[0].point;
+const detailsOf = run => ok(verb(['gate-brief', `--state=${run.state}`, '--node=final-approval', '--ask', '--details'])).stdout;
 
 test('a point read at one checkpoint and gone past is counted at the next, not listed, and whole under More details', t => {
   const run = atFirst(t, [TONE]);
@@ -125,13 +130,115 @@ test('a checkpoint sent back lists the point again when it is asked again', t =>
   assert.deepEqual(listed(brief(run, 'review-approval').question), [TONE.risk]);
 });
 
-test('what a driver reads holds the point as before, with no key added', t => {
+test('what a driver reads holds the point as before, with its name', t => {
   const run = atLast(atFirst(t, [TONE]));
-  const open = [{ risk: TONE.risk, change: TONE.change, node: 'draft' }];
+  const open = [{ risk: TONE.risk, change: TONE.change, node: 'draft', point: nameOf(run) }];
   assert.deepEqual(json(run, 'final-approval', '--checkpoint').risks.open, open);
   assert.deepEqual(json(run, 'final-approval', '--request').context.checkpoint.risks.open, open);
   const whole = brief(run, 'final-approval');
   assert.doesNotMatch(JSON.stringify(whole), /went_past/);
   const { panel } = gateBrief({ state: run.state, node: 'final-approval', form: 'checkpoint' });
   assert.equal(panel.question, whole.question, 'the panel names the question asked');
+});
+
+const REWORDED = { risk: 'The opening\'s uneven tone puts readers off.', tag: 'open', change: 'write a new opening' };
+
+test('an open point gets a name of its words and change, and a copy in the same words gets the same one', t => {
+  const run = atFirst(t, [TONE, { risk: 'Costs more.', tag: 'tradeoff' }, 'open: The index is missing.']);
+  const [tone, cost, text] = readState(run).node_summaries.draft.risks;
+  assert.match(tone.point, /^point-the-tone-is-uneven-[0-9a-f]{8}$/);
+  assert.equal(Object.hasOwn(cost, 'point'), false, 'only an open point has one');
+  assert.equal(text, 'open: The index is missing.', 'a string stays as sent');
+  atLast(run, [{ ...TONE, risk: 'the tone is  uneven' }], {}, [{ ...TONE, change: 'drop the opening' }]);
+  assert.equal(nameOf(run, 'publish'), tone.point);
+  assert.notEqual(nameOf(run, 'side-note'), tone.point, 'a new change is a new point');
+});
+
+test('a point gone past and worded anew under its name stays gone past, and shows its newest words alone', t => {
+  for (const later of ['publish', 'side-note']) {
+    const run = atFirst(t, [TONE]);
+    const sent = [{ ...REWORDED, point: nameOf(run) }];
+    atLast(run, later === 'publish' ? sent : [], {}, later === 'publish' ? [] : sent);
+    const { question } = brief(run, 'final-approval');
+    assert.deepEqual(listed(question), [], later);
+    assert.ok(question.includes(PAST), question);
+    const details = detailsOf(run);
+    assert.match(details, /The opening's uneven tone puts readers off\. → write a new opening \(you already went past this one\)/, later);
+    assert.doesNotMatch(details, /The tone is uneven/, later);
+    assert.deepEqual(json(run, 'final-approval', '--checkpoint').risks.open.map(each => [each.risk, each.node, each.point]), [[REWORDED.risk, later, nameOf(run)]], later);
+  }
+});
+
+test('of two later wordings of one name the newest stands, by when its step finished', t => {
+  const run = atFirst(t, [TONE]);
+  const point = nameOf(run);
+  atLast(run, [{ ...REWORDED, risk: 'The tone of the opening is still uneven.', point }], {}, [{ ...REWORDED, point }]);
+  assert.deepEqual(json(run, 'final-approval', '--checkpoint').risks.open.map(each => each.node), ['publish']);
+  // The step in front finished last, as one sent back does: its words are the newest.
+  const at = (node, completed) => fs.writeFileSync(run.state, fs.readFileSync(run.state, 'utf8').replace(new RegExp(`^( {4}${node}: \\{.*?completed: )[^,}]+`, 'm'), `$1${completed}`));
+  at('publish', '2026-01-05T09:00:00Z');
+  at('side-note', '2026-01-05T10:00:00Z');
+  at('draft', '2026-01-05T08:00:00Z');
+  assert.deepEqual(json(run, 'final-approval', '--checkpoint').risks.open.map(each => each.node), ['side-note']);
+});
+
+test('a later step\'s reading of a name stands whatever its tag: settled later, or settled', t => {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  ok(write(run, { nodes: { draft: { status: 'completed', values: { needs_figures: false } } }, node_summaries: { draft: { summary: 'Drafted.', risks: [TONE] } } }));
+  const point = nameOf(run);
+  for (const [tag, extra] of [['later', { step: 'publish' }], ['resolved', {}]]) {
+    ok(write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.', risks: [{ ...REWORDED, tag, point, ...extra }] } } }));
+    const { risks } = json(run, 'review-approval', '--checkpoint');
+    assert.deepEqual([risks.open, risks[tag].map(each => [each.risk, each.point])], [[], [[REWORDED.risk, point]]], tag);
+  }
+});
+
+test('a name the run has not recorded is dropped with a note, and the point is new', t => {
+  const run = atFirst(t, [TONE]);
+  const result = ok(write(run, { nodes: { 'side-note': { status: 'completed' } }, node_summaries: { 'side-note': { summary: 'Noted.', risks: [{ ...REWORDED, point: 'point-tone-1a2b3c4d' }, { risk: 'Fixed the tone.', tag: 'resolved', point: 'point-tone-1a2b3c4d' }] } } }));
+  const [open, resolved] = readState(run).node_summaries['side-note'].risks;
+  assert.match(open.point, /^point-the-opening-s-uneven-tone-/);
+  assert.equal(Object.hasOwn(resolved, 'point'), false);
+  const said = result.stdout + result.stderr;
+  assert.ok(said.includes(`note: node_summaries.side-note.risks[0] names the point "point-tone-1a2b3c4d", which this run has not recorded; it is recorded as ${open.point}`), said);
+  assert.match(said, /risks\[1\] names the point "point-tone-1a2b3c4d", which this run has not recorded; it is recorded without one/);
+});
+
+test('a name sent with a plainly different matter hides nothing: the item is a point of its own, with a warning', t => {
+  for (const tag of ['open', 'resolved']) {
+    const run = atFirst(t, [TONE]);
+    const point = nameOf(run);
+    ok(write(run, { nodes: { 'review-approval': { status: 'completed' } }, node_summaries: { 'review-approval': { decisions: [{ decision: 'Publish', by: 'operator', option: 'publish-draft', answered_by: OPERATOR, via: 'terminal' }] } } }));
+    ok(write(run, { nodes: { 'side-note': { status: 'completed' } }, node_summaries: { 'side-note': { summary: 'Noted.' } } }));
+    const { stderr } = ok(write(run, { nodes: { publish: { status: 'completed' } }, node_summaries: { publish: { summary: 'Published.', risks: [{ risk: 'The link may break.', tag, point }] } } }));
+    assert.match(stderr, /^warning: point-name-other:publish — node_summaries\.publish\.risks\[0\], "The link may break\.", carries the name of the open point "The tone is uneven\.", and the two share no words: it is recorded as a point of its own\. Send a point's name only with the same matter$/m);
+    const { question } = brief(run, 'final-approval');
+    assert.deepEqual(listed(question), tag === 'open' ? ['The link may break.'] : []);
+    assert.ok(question.includes(PAST), `${tag}: the first point stays open: ${question}`);
+  }
+});
+
+test('a point\'s name is in what a driver compares, and in nothing a person reads', t => {
+  const run = atFirst(t, [TONE]);
+  const point = nameOf(run);
+  atLast(run, [{ ...REWORDED, point }, { risk: 'The link may break.', tag: 'open' }]);
+  const request = json(run, 'final-approval', '--request');
+  assert.equal(request.context.checkpoint.risks.open[0].point, point);
+  const { panel } = gateBrief({ state: run.state, node: 'final-approval', form: 'checkpoint' });
+  const { context: _context, ...asked } = request;
+  for (const [what, shown] of [['the question', brief(run, 'final-approval')], ['the plain question', brief(run, 'final-approval', 'plain')], ['More details', detailsOf(run)], ['the panel', panel], ['the request\'s own text', asked]]) {
+    assert.doesNotMatch(JSON.stringify(shown), /point-the-/, what);
+  }
+  assert.doesNotMatch(fs.readFileSync(path.join(run.dir, 'dashboard-data.js'), 'utf8'), /point-the-/, 'the dashboard');
+});
+
+test('a run recorded before points had names is compared by words', t => {
+  const run = atFirst(t, [TONE]);
+  fs.writeFileSync(run.state, fs.readFileSync(run.state, 'utf8').replace(/, point: point-[a-z0-9-]+|\n\s+point: point-[a-z0-9-]+/g, ''));
+  assert.equal(nameOf(run), undefined);
+  atLast(run, [TONE]);
+  const { question } = brief(run, 'final-approval');
+  assert.deepEqual(listed(question), []);
+  assert.ok(question.includes(PAST), question);
 });

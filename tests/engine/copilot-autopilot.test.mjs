@@ -489,6 +489,21 @@ test('autopilot (variant): an in-step pick nobody answered is the host\'s whatev
   assert.equal(stepAnswers(earlier).find(item => Number(item.attempt) === 2).by, 'operator');
 });
 
+test('autopilot (variant): the host\'s pick never takes the place of what a person answered to that question', t => {
+  const answer = { decision: 'Wide', by: 'operator', question_id: 'scope', question: 'Widen the scope?', answer: 'Wide' };
+  const runDir = scratch(t);
+  freeze(runDir);
+  noteWith(runDir.dir, { questions: ['scope'] });
+  wrote(variantEngine(), runDir, { node_summaries: { analysis: { decisions: [answer] } } });
+  const before = stepAnswers(runDir);
+  assert.equal(before[0].by, 'operator');
+  note(runDir.dir, 'host', ['scope']);
+  const { stderr } = wrote(variantEngine(), runDir, { node_summaries: { analysis: { decisions: [{ ...answer, decision: 'Narrow', answer: 'Narrow' }] } } });
+  assert.deepEqual(stepAnswers(runDir), before);
+  assert.match(stderr, /^warning: answer-kept:analysis — the host's own pick "Narrow" to "Widen the scope\?" is not recorded: a person answered that question, "Wide"/m);
+  assert.doesNotMatch(stderr, /answer-not-the-persons/);
+});
+
 test('autopilot (variant): a pick sent as taken by default for a question the host answered is the host\'s; any other default stays one', t => {
   const sent = { decision: 'Narrow', by: 'default', question_id: 'scope', question: 'Widen the scope?', answer: 'Narrow', recommended: 'Narrow' };
   const host = scratch(t);

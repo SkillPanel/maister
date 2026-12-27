@@ -133,7 +133,7 @@ test('accept: the node is recorded completed, and what is held an open risk', t 
   write(run, { nodes: { remote: { status: 'completed' } }, node_summaries: { remote: { risks: [{ risk: `Held after dispatch: ${HELD}`, tag: 'open' }] } } });
   const state = readState(run);
   assert.equal(state.workflow.nodes.remote.status, 'completed');
-  assert.deepEqual(JSON.parse(JSON.stringify(state.node_summaries.remote.risks)), [{ risk: `Held after dispatch: ${HELD}`, tag: 'open' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(state.node_summaries.remote.risks)).map(({ point, ...risk }) => [risk, typeof point]), [[{ risk: `Held after dispatch: ${HELD}`, tag: 'open' }, 'string']], 'an open risk, with the name every open point has');
   assert.equal(state.node_summaries.remote.decisions.length, 1, 'the answer stays recorded');
 });
 

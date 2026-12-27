@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { freeze, readState, scratch, write } from '../helpers.mjs';
+import { FIXTURES, freeze, readState, scratch, variantRoot, verb, write, run as runScript } from '../helpers.mjs';
 import { sameGiven } from '../../plugins/maister/skills/workflow-engine/scripts/lib/answer-match.mjs';
 
 // One option is one answer, in whichever of its forms a session records it:
@@ -291,6 +291,14 @@ test('under a driver, an answer passed on for somebody to a second question unde
     const run = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD] });
     const result = send(run, [COCKPIT_HELD, answered('7 days', { question: 'And in August?', on_behalf_of: 'Ana', ...extra })]);
     assert.deepEqual(decisions(run).map(item => [item.question, item.by, item.on_behalf_of]), [[QUESTION, 'operator', undefined], ['And in August?', 'operator', 'Ana']], JSON.stringify(extra));
+    assert.deepEqual(decisions(run).map(item => item.answered_by), ['dana', 'operator'], JSON.stringify(extra));
+    const before = decisions(run);
+    send(run, before);
+    assert.deepEqual(decisions(run), before, 'sent again, nothing changes');
+    send(run, [answered('7 days', { question: 'And in August?', on_behalf_of: 'Ana', ...extra })]);
+    assert.deepEqual(decisions(run).map(item => item.answered_by), ['dana', 'operator'], 'nor when it is sent alone');
+    send(run, [answered('14 days', { question: 'And in August?', answered_by: 'kim', at: '2026-01-05T12:00:00Z' })]);
+    assert.deepEqual(decisions(run).map(item => [item.answer, item.answered_by]), [['7 days', 'dana'], ['14 days', 'kim']]);
     assert.deepEqual(notTheirs(result), [], JSON.stringify(extra));
   }
   // The held answer was passed on for the same person: with no name, it is that one said again.
@@ -356,4 +364,175 @@ test('under a driver, a decision that names no question keeps its person when it
   assert.deepEqual(decisions(run), before);
   send(run, [{ decision: 'The second line goes', by: 'operator', answered_by: 'dana' }]);
   assert.deepEqual(decisions(run).map(item => [item.decision, item.by]), [[held.decision, 'operator'], ['The second line goes', 'operator']]);
+});
+
+test('under a driver, an answer sent with an option key is read like any other: the held one stays', t => {
+  for (const [words, warned] of [['7 days', 0], ['Every week', 1]]) {
+    for (const extra of [{}, { answer: words }, { answer: words, via: 'cockpit' }, { answered_by: 'dana' }]) {
+      const run = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD] });
+      const before = decisions(run);
+      const { answer: _answer, ...item } = answered(words, { option: words });
+      const result = send(run, [{ ...item, ...extra }]);
+      const what = `${words}, ${JSON.stringify(extra)}`;
+      assert.deepEqual(decisions(run).map(each => [each.answer, each.by, each.answered_by, each.at]), before.map(each => [each.answer, each.by, each.answered_by, each.at]), what);
+      assert.equal(notTheirs(result).length, warned, what);
+      assert.deepEqual(kept(result), [], what);
+    }
+  }
+});
+
+test('under a driver, an answer passed on with no name of who passed it on leaves the held one as it is', t => {
+  for (const words of ['Every week', '7 days']) {
+    for (const extra of [{}, { at: LATER }, { answered_by: 'user' }]) {
+      const run = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD] });
+      const before = decisions(run);
+      const result = send(run, [answered(words, { on_behalf_of: 'Ana', ...extra })]);
+      const what = `${words}, ${JSON.stringify(extra)}`;
+      assert.deepEqual(decisions(run), before, what);
+      assert.deepEqual(notTheirs(result), [`warning: answer-not-the-persons:analysis — the answer "${words}" to "${QUESTION}" was passed on for Ana without the name of who passed it on and is not recorded: `
+        + 'the answer the person gave, "7 days", stays with its name and time. If somebody did pass it on, send it again with their name in answered_by'], what);
+    }
+  }
+});
+
+test('under a driver, the held answer under another name takes the time it was given at only when it has one of its own', t => {
+  for (const [extra, how] of [
+    [{ answered_by: 'zoe' }, 'under another name, "zoe"'],
+    [{ answered_by: 'zoe', at: EARLIER }, 'under another name, "zoe"'],
+    [{ answered_by: 'zoe', on_behalf_of: 'Ana' }, 'as passed on for Ana'],
+  ]) {
+    const run = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD] });
+    const before = decisions(run);
+    const result = send(run, [answered('7 days', extra)]);
+    assert.deepEqual(decisions(run), before, JSON.stringify(extra));
+    assert.deepEqual(notTheirs(result), [`warning: answer-not-the-persons:analysis — the answer "7 days" to "${QUESTION}" was sent again ${how}, with no time of its own and is not recorded: `
+      + 'the answer stays with the name and time it was first given with. If that person answered it too, ask the question again, so that their answer comes in with its own time'], JSON.stringify(extra));
+  }
+  // The same name spelled another way is the same person, in silence.
+  for (const answered_by of ['Dana', '@dana']) {
+    const run = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD] });
+    const before = decisions(run);
+    assert.deepEqual(notTheirs(send(run, [answered('7 days', { answered_by })])), [], answered_by);
+    assert.deepEqual(decisions(run), before, answered_by);
+  }
+  // With a time of its own it is that person's answer.
+  const run = asked(t, { driver: COCKPIT, held: [COCKPIT_HELD] });
+  assert.deepEqual(notTheirs(send(run, [answered('7 days', { answered_by: 'zoe', at: LATER })])), []);
+  assert.deepEqual(decisions(run).map(item => [item.answered_by, item.at]), [['zoe', LATER]]);
+});
+
+test('under a driver, an answer passed on without a name says operator, never the account, and is a person\'s from then on', t => {
+  const run = asked(t, { driver: COCKPIT, held: [answered('7 days', { on_behalf_of: 'Ana' })] });
+  const [first] = decisions(run);
+  assert.deepEqual([first.by, first.answered_by, first.on_behalf_of, first.via, first.at], ['operator', 'operator', 'Ana', 'cockpit', undefined]);
+  for (const item of [answered('Every week'), answered('Every week', { on_behalf_of: 'Ben' }), own('default'), answered('7 days', { on_behalf_of: 'Ana' }), answered('7 days'), first]) {
+    send(run, [item]);
+    assert.deepEqual(decisions(run), [first], JSON.stringify(item));
+  }
+  // Nothing a person reads takes the word for a name.
+  const said = notTheirs(send(run, [answered('Every week', { on_behalf_of: 'Ben' })])).join('');
+  assert.match(said, /the answer the person gave, "7 days", stays as it is/);
+  assert.doesNotMatch(said, /operator/);
+  // The name of who passed it on, sent later, takes its place, and so does a new answer.
+  send(run, [answered('7 days', { answered_by: 'kim', on_behalf_of: 'Ana' })]);
+  assert.deepEqual(decisions(run).map(item => [item.answer, item.answered_by, item.on_behalf_of]), [['7 days', 'kim', 'Ana']]);
+  const other = asked(t, { driver: COCKPIT, held: [first] });
+  send(other, [answered('Every week', { answered_by: 'kim', at: LATER })]);
+  assert.deepEqual(decisions(other).map(item => [item.answer, item.answered_by]), [['Every week', 'kim']]);
+});
+
+// ---------------------------------------------------------------------------
+// a step's own record of a question a person answered
+// ---------------------------------------------------------------------------
+
+const kept = result => result.stderr.split('\n').filter(line => line.startsWith('warning: answer-kept:'));
+const OWN = { default: ['default', 'the step\'s own default'], run: ['run', 'the step\'s own decision'], audit: ['audit', 'an audit\'s decision'] };
+const own = (by, extra = {}) => ({ decision: '14 days', by, question_id: 'hold', question: QUESTION, ...(by === 'default' ? {} : { rationale: 'The code says so.' }), ...extra });
+const inAttempt = (run, attempt) => fs.writeFileSync(run.state, fs.readFileSync(run.state, 'utf8').replace(/^( {4}analysis: \{)/m, `$1attempt: ${attempt}, `));
+
+test('a default or a decision of the step\'s own never replaces what a person answered, at the terminal and under a driver, in any attempt', t => {
+  for (const [driver, mind] of [
+    [null, 'record their new answer as by: operator, in their own words'],
+    [COCKPIT, 'ask the question again, so that the new answer comes in with its name and time'],
+  ]) {
+    for (const [by, who] of Object.values(OWN)) {
+      for (const [attempt, extra] of [[1, {}], [2, {}], [2, { attempt: 2 }]]) {
+        const what = `${driver?.kind ?? 'terminal'}, ${by}, attempt ${attempt}, ${JSON.stringify(extra)}`;
+        const run = asked(t, { driver });
+        if (attempt > 1) inAttempt(run, attempt);
+        const before = decisions(run);
+        const result = send(run, [own(by, extra)]);
+        assert.deepEqual(decisions(run), before, what);
+        assert.deepEqual(kept(result), [`warning: answer-kept:analysis — ${who} "14 days" to "${QUESTION}" is not recorded: a person answered that question, "7 days", and that answer stands. `
+          + `If the person really changed their mind, ${mind}. A decision about something else goes under its own question and question_id`], what);
+      }
+    }
+  }
+});
+
+test('the step\'s own record of an answered question is known by the question\'s words without an id, and a default by the id alone', t => {
+  const { question_id: _id, ...worded } = own('run');
+  const { question: _question, ...bare } = own('default');
+  for (const item of [worded, bare, 'defaulted: hold -> 14 days']) {
+    const run = asked(t);
+    const before = decisions(run);
+    assert.equal(kept(send(run, [HELD, item])).length, 1, JSON.stringify(item));
+    assert.deepEqual(decisions(run), before, JSON.stringify(item));
+  }
+});
+
+test('a decision with the id of an answered question alone stays as one of its own, without the id', t => {
+  const run = asked(t);
+  const { question: _question, ...bare } = own('run', { decision: 'Renewals follow the same rule' });
+  const result = send(run, [HELD, bare]);
+  assert.deepEqual(decisions(run).map(item => [item.decision, item.by, item.question_id]), [['7 days', 'operator', 'hold'], ['Renewals follow the same rule', 'run', undefined]]);
+  assert.deepEqual(kept(result), []);
+  assert.match(result.stdout + result.stderr, /note: dropped the question_id hold of the run decision "Renewals follow the same rule" on node_summaries\.analysis: a person answered that question, "7 days"; the decision is recorded as one of its own/);
+  // The answer's own words are no other decision.
+  const { question: _again, ...same } = own('run', { decision: '7 days' });
+  assert.equal(kept(send(run, [HELD, same])).length, 1);
+  assert.equal(decisions(run).filter(item => item.decision === '7 days').length, 1);
+});
+
+test('the checkpoint counts a question a person answered as theirs alone after the step sent its own record of it', t => {
+  const run = asked(t);
+  write(run, { nodes: { analysis: { status: 'completed' } }, node_summaries: { analysis: { summary: 'Read.', decisions: [own('default')] } } });
+  const checkpoint = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=approval', '--checkpoint']).stdout);
+  assert.deepEqual([checkpoint.decisions.default, checkpoint.decisions.run, checkpoint.decisions.operator.count], [[], [], 1]);
+});
+
+test('an answer the person changed in the note of a change is asked for in the note\'s words, and recorded so it replaces the first', t => {
+  for (const [driver, engine] of [[null, null], [COCKPIT, null], [null, path.join(variantRoot(), 'skills/workflow-engine/scripts/workflow.mjs')]]) {
+    for (const decision of ['14 days', 'Hold it for two weeks']) {
+      const what = `${driver?.kind ?? 'terminal'}, ${engine === null ? 'this host' : 'the Copilot build'}, ${decision}`;
+      const run = scratch(t);
+      const call = (args, patch) => (engine === null ? verb(args, patch) : runScript(engine, args, patch));
+      const sent = patch => call(['write-state', `--state=${run.state}`], patch);
+      const close = items => sent({ nodes: { draft: { status: 'completed', values: { needs_figures: false } } }, node_summaries: { draft: { summary: 'Drafted.', decisions: items } } });
+      const reviewed = () => { sent({ nodes: { figures: { status: 'skipped' } } }); sent({ nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.' } } }); };
+      freeze(run, { definition: path.join(FIXTURES, 'definitions/revise.yml'), orchestrator: driver === null ? {} : { driver } });
+      close([{ ...HELD, via: driver === null ? 'terminal' : 'cockpit' }]);
+      reviewed();
+      if (engine !== null) fs.writeFileSync(path.join(run.dir, '.ask.result.json'), JSON.stringify({ outcome: 'person', at: LATER, questions: ['note'], answers: { note: 'Make it 14 days.' } }));
+      const revised = call(['gate-revise', `--state=${run.state}`, '--node=review-approval', '--option=send-back'], { note: 'Make it 14 days.', ...(driver === null ? {} : { answered_by: 'dana', at: LATER, via: 'cockpit' }) });
+      assert.equal(revised.code, 0, revised.stderr);
+
+      const [line, ...more] = kept(close([own('run', { decision })]));
+      assert.deepEqual(more, [], what);
+      assert.match(line, /A person asked for a change since: when the note of the change gives another answer, record that as by: operator in the words of the note, as \{/, what);
+      assert.doesNotMatch(line, /ask the question again|If the person really/, what);
+      assert.equal(line.includes('<answer> being the note\'s own words'), decision !== '14 days', what);
+      const held = () => readState(run).node_summaries.draft.decisions;
+      assert.deepEqual(held().map(item => [item.answer, item.by]), [['7 days', 'operator']], what);
+
+      const record = JSON.parse(line.slice(line.indexOf('{'), line.lastIndexOf('}') + 1));
+      const again = close([{ ...record, answer: '14 days' }]);
+      assert.deepEqual([...kept(again), ...notTheirs(again)], [], what);
+      assert.deepEqual(held().map(item => [item.answer, item.by, item.attempt]), [['7 days', 'operator', 1], ['14 days', 'operator', 2]], what);
+      assert.equal(held()[1].answered_by, record.answered_by, what);
+      reviewed();
+      const checkpoint = JSON.parse(call(['gate-brief', `--state=${run.state}`, '--node=review-approval', '--checkpoint']).stdout);
+      assert.equal(checkpoint.decisions.operator.count, 1, `${what}: the first answer is history`);
+    }
+  }
 });

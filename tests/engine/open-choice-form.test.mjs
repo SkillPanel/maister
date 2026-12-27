@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { FIXTURES, ROOT, freeze, readState, scratch, verb, write } from '../helpers.mjs';
-import { choiceName, parseChoice, riskOf, riskText } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
+import { choiceName, parseChoice, pointName, riskOf, riskText } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
 import { runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 import { QUESTION_ID } from '../../plugins/maister/skills/workflow-engine/scripts/lib/question-set.mjs';
 
@@ -102,7 +102,7 @@ test('a malformed choice stays the open risk it was, with one exact note, and th
     const { notes, risks } = recorded(run, ['open: thin corpus', item]);
     assert.deepEqual(notes, [`note: node_summaries.draft.risks[1] is marked as your choice but ${reason}; it is kept as an open risk. `
       + 'Write it as "Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>"']);
-    assert.deepEqual(risks, ['open: thin corpus', item]);
+    assert.deepEqual(risks, ['open: thin corpus', typeof item === 'string' ? item : { ...item, point: pointName(riskOf(item)) }]);
     assert.equal(riskOf(item).tag, 'open');
     assert.ok(!Object.hasOwn(riskOf(item), 'ways'));
   }
@@ -184,7 +184,7 @@ test('an ordinary risk with an arrow reads and is stored as before', t => {
   assert.equal(riskText(riskOf(risks[0])), 'thin corpus → gather | sort more');
   assert.deepEqual(riskOf(risks[1]), { risk: 'The tone is uneven', tag: 'open', change: 'rewrite it' });
   const run = started(t);
-  assert.deepEqual(recorded(run, risks), { notes: [], risks });
+  assert.deepEqual(recorded(run, risks), { notes: [], risks: [risks[0], { ...risks[1], point: pointName(risks[1]) }, risks[2]] }, 'only a typed open one gains its name');
 });
 
 // The lift: a choice a step's document marks and its record lacks is added when

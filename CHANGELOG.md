@@ -35,6 +35,21 @@ in flight.
   the person who gave it stays too, and no warning says the answer is not theirs. An option's id or description is
   recognised only where the run still holds the question's options. Another answer, or the same one with a time of
   its own, still counts as a new answer, except for what a driven run leaves out, below.
+- **A step's own record no longer replaces your answer.** You answered "7 days"; a step that later recorded "14 days"
+  as its default, or as a decision of its own, wiped your answer out, and the checkpoint listed the question as
+  settled by the run. Your answer now stays whole, at the terminal and under a driver, also when the step runs
+  again, and the session reads a warning naming the answer that was kept. The same holds for a pick the host made
+  and for a choice the project's settings would settle. When a change you asked for may hold another answer, the warning says
+  to record that one as yours, in the words of your note; that the session does so rests on it following the
+  warning. The step's own decision is recognised by the question's id and words; one it words another way
+  stands beside your answer, as before.
+- **Your answer at a checkpoint is no longer replaced by the run's own.** You chose to continue to the audit; a later
+  write that recorded a default, or a decision of the run's or an audit's, at that checkpoint put it in place of
+  yours without a word, and the run could then skip the audit you had asked for. A write that sent the checkpoint's
+  decisions without your answer dropped it too. Your answer now stays whole, at the terminal and under a driver,
+  with what it set, and the rest of the write is recorded; the session reads a warning when a record of the run's
+  own was left out. Changing your mind, a change you ask for and a checkpoint asked again work as before, except that
+  under a driver a new answer needs a name, below.
 - **An answer taken from your change's note keeps the time of the note.** Under a driver, an answer a step took from
   the note of the change you asked for could be recorded with no time. When it comes without one, names you, and your
   note holds its words, it now takes the time you asked for the change, and the choice it answers when the step left
@@ -108,12 +123,24 @@ in flight.
 - **Under a driver, other words never take the place of your answer without a warning.** A step could send "Every
   week" for a question you had answered with "7 days", under your name, or with no name, and your answer was gone.
   Now yours stays with its name and time, the other words are not recorded, and the warning quotes both. A new
-  answer still replaces the old one when it comes with a name and a time of its own, for somebody else, or from the note of
-  a change you asked for.
+  answer still replaces the old one when it comes with a name and a time of its own, for somebody else with the name of
+  who passed it on, or from the note of a change you asked for. This holds for an answer a step sends as an option, and
+  for your own answer sent again under another name without a time, which would have been given your time.
+- **Under a driver, an answer without a name no longer replaces yours at a checkpoint.** You chose to continue to the
+  audit; a later write that sent another option as a person's, with no name, took its place under the machine's account name.
+  Your answer now stays with its name, its time and what it set, the rest of the write is recorded, and the session
+  reads a warning. The same option sent again without a name changes nothing. One passed on for somebody needs the
+  name of who passed it on. The same holds for an entry with no option, only words: words that say another option, or
+  that are sent as a person's with no name, are left out. When your answer stands only in the request a driver answered, and the
+  session wrote another one without a name beside it, yours is now taken from the request, with your note. An answer that
+  comes in through a request, or with a name and a time of its own, still replaces yours.
 - **Under a driver, your answer said again no longer gets the machine's account name.** Sent again with no name and
   another time, it could be recorded as given by whoever's account the run uses. Your name and the first time now
   stay, with a warning. The same holds when the question comes back in other words under the same name. An
-  answer passed on for somebody, sent without the name of who passed it on, can still get it.
+  answer passed on for somebody, sent without the name of who passed it on, no longer gets it either: it never
+  replaces an answer that is held, and one to a question nobody had answered is recorded for that person, with the
+  fixed word "operator" where the name of who passed it on belongs. The dashboard then shows only the person it
+  was given for.
 - **Under a driver, a choice nobody asked you stays open.** A step could put your name on an open choice with a time
   none of your answers has, or without saying which question it answers, and the choice read as settled by you. It is now
   recorded as the run's own, with a warning, and the next checkpoint asks the choice. An answer somebody passed on
@@ -173,8 +200,15 @@ in flight.
 - **An open point you went past is not listed again at every checkpoint.** In the terminal, the next
   checkpoint counts it, "1 open point you already went past, under More details", and lists what is
   new. It is listed again when its text or the change it proposes is different, and a reason to stop
-  is always listed. Later steps and documents now repeat such a point word for word, so it no longer
-  comes back in new words. A driver still gets every point, as before.
+  is always listed. Documents now repeat such a point word for word, so it does not come back in a
+  document's new words; a later step's new words are the next entry. A driver still gets every point, as before.
+- **An open point keeps its name when a later step words it anew.** You went past "The tone is uneven."; a later step
+  wrote "The opening's uneven tone puts readers off." and it came back as a new problem. An open point now has a name
+  in the run's record, printed for every later step and carried in a driver's request as `point`. When a step sends the
+  name, the point stays the one you know: counted under "already went past" if you did, and shown in its newest
+  words, or as handled later or settled when the step says so. That a step sends the name rests on the session
+  following the instruction. A name sent with a matter that shares no word with the point is not believed: the item is listed as new,
+  with a warning; one that shares a word is taken as sent. Points recorded before are compared by their words, as before.
 - **A "Yes" to one question no longer settles another.** An answer could count for a different open
   choice of the same step because it happened to fit one of its ways: "Yes" to a dark mode could
   settle who may delete customer records. Fitting one of the ways is no longer enough: the other

@@ -22,7 +22,7 @@
 
 import { downstreamOf } from './graph.mjs';
 import { CHANGE_REASON_MAX, CHANGE_RESULTS, NOTE_LIMITS, NOT_SAID } from './interface-shapes.mjs';
-import { attemptNumber, choiceKey, choiceName, clipWords, creditOf, decisionOf, gateAnswer, isChangeRecord, isEarlierAnswer, isPlaceholderName, noteInline, noteLines, oneLine, personShown } from './items.mjs';
+import { attemptNumber, choiceKey, choiceName, clipWords, creditOf, decisionOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, noteInline, noteLines, oneLine, personShown } from './items.mjs';
 import { knownChoices, knownName, picksAt, runChoices, wayNamed } from './open-choices.mjs';
 import { roundsAsked } from './question-set.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
@@ -360,16 +360,114 @@ export function rewordedStays(node, item) {
 /** The words an item answers with: its `answer`, else its decision. */
 const answerOf = item => oneLine(item.answer) || (decisionOf(item)?.decision ?? '');
 
+/** What stands of `held`, a person's answer, as a warning says it. */
+function staysAs(held) {
+  const has = [...(isPlaceholderName(held.answered_by) ? [] : ['name']), ...((held.at ?? '') === '' ? [] : ['time'])];
+  return has.length ? `stays with its ${has.join(' and ')}` : 'stays as it is';
+}
+
+/**
+ * The warning for `item`, sent on `node` as passed on for somebody with no name
+ * of who passed it on, and left out: `held` is the answer that stands.
+ */
+export function passedOnStays(node, item, held) {
+  return `${sentAnswer(node, item)} was passed on for ${personShown(item.on_behalf_of) || 'somebody'} without the name of who passed it on and is not recorded: `
+    + `the answer the person gave, "${clipWords(answerOf(held), QUOTED)}", ${staysAs(held)}. If somebody did pass it on, send it again with their name in answered_by`;
+}
+
+/**
+ * The warning for `item`, the answer `held` gives sent again on `node` under
+ * another name, or as passed on for somebody else, with no time of its own,
+ * and left out: it would take the time `held` was given at.
+ */
+export function otherNameStays(node, item, held) {
+  const other = (item.on_behalf_of ?? null) !== null && item.on_behalf_of !== held.on_behalf_of
+    ? `as passed on for ${personShown(item.on_behalf_of) || 'somebody else'}` : `under another name, "${personShown(item.answered_by)}"`;
+  return `${sentAnswer(node, item)} was sent again ${other}, with no time of its own and is not recorded: the answer ${(held.at ?? '') === '' ? 'stays with the name' : 'stays with the name and time'} it was first given with. `
+    + 'If that person answered it too, ask the question again, so that their answer comes in with its own time';
+}
+
 /**
  * The warning for `item`, sent on `node` as a person's and left out, since
  * `held` is what the person answered to that question and nothing shows they
  * said otherwise.
  */
 export function answerStays(node, item, held) {
-  const stays = `stays with its name${(held.at ?? '') === '' ? '' : ' and time'}`;
+  const stays = staysAs(held);
   const lacks = isPlaceholderName(item.answered_by) ? 'with no name' : 'with no time of its own';
   return `${sentAnswer(node, item)} was sent as a person's ${lacks} and is not recorded: the answer the person gave, "${clipWords(answerOf(held), QUOTED)}", ${stays}. `
     + 'If the person really changed their mind, ask the question again, so that the new answer comes in with its own time';
+}
+
+/** Who the record `item` of a question a person answered is by, as a warning says it. */
+export const OWN_RECORD = { default: 'the step\'s own default', run: 'the step\'s own decision', audit: 'an audit\'s decision' };
+
+/**
+ * The warning for `item`, a record on `node` that no person made, left out
+ * because `held` is what a person answered to that question. A person may have
+ * changed that answer in the note that sent the step back since, which no
+ * record of the step's own can say: it then hands over the record to send.
+ */
+export function answerKept(doc, node, item, held, { driven, host = false }) {
+  const about = oneLine(decisionOf(held)?.question) || oneLine(item.question) || item.question_id || 'a question it does not name';
+  const head = `answer-kept:${node} — ${host ? 'the host\'s own pick' : OWN_RECORD[item.by] ?? 'the step\'s own record'} "${clipWords(answerOf(item), QUOTED)}" to "${clipWords(about, QUOTED)}" `
+    + `is not recorded: a person answered that question, "${clipWords(answerOf(held), QUOTED)}", and that answer stands. `;
+  const changes = changesSince(doc, node, held);
+  const said = changes.findLast(change => saidIn(change.note, answerOf(item)));
+  const change = said ?? changes.at(-1);
+  const mind = driven ? 'If the person really changed their mind, ask the question again, so that the new answer comes in with its name and time. '
+    : 'If the person really changed their mind, record their new answer as by: operator, in their own words. ';
+  const note = change === undefined ? '' : 'A person asked for a change since: when the note of the change gives another answer, record that as by: operator in the words of the note, as '
+    + `${JSON.stringify(noteRecord(doc, node, { choice: held.question_id, question: decisionOf(held)?.question }, change, said ? answerOf(item) : ANSWER_BLANK))}${said ? '' : `, ${ANSWER_BLANK} being the note's own words`}. `;
+  return `${head}${note || mind}A decision about something else goes under its own question and question_id`;
+}
+
+/**
+ * The warning for `item`, a record of the run's own at the checkpoint `gate`,
+ * left out because `held` is what a person answered there. Only that record is
+ * left out, so the line says the rest of the write stands.
+ */
+export function checkpointKept(gate, item, held, { driven }) {
+  const mind = driven ? 'record the answer they sent, with its name and time' : 'record their new answer as by: operator, with the option they chose';
+  return `answer-kept:${gate} — ${isHostAnswer(item) ? 'the host\'s own pick' : (OWN_RECORD[item.by] ?? 'the run\'s own record').replace('step', 'run')} "${clipWords(answerOf(item), QUOTED)}" at this checkpoint `
+    + `is not recorded: a person answered it, "${clipWords(answerOf(held), QUOTED)}", and that answer stands. The rest of the write is recorded. If the person really changed their mind, ${mind}`;
+}
+
+/**
+ * The warning for `item`, sent at the checkpoint `gate` as a person's with no
+ * name, or as passed on for somebody (`passedOn`) with no name of who did, and
+ * left out: `held` is the answer that stands there.
+ */
+export function checkpointUnnamed(gate, item, held, { passedOn }) {
+  const sent = passedOn ? `was passed on for ${personShown(item.on_behalf_of) || 'somebody'} without the name of who passed it on` : 'was sent as a person\'s with no name';
+  const mend = passedOn ? 'If somebody did pass it on, send it again with their name in answered_by'
+    : 'If the person really changed their mind, record the answer they sent, with its name and time';
+  return `answer-not-the-persons:${gate} — the answer "${clipWords(answerOf(item), QUOTED)}" at this checkpoint ${sent} and is not recorded: `
+    + `the answer the person gave, "${clipWords(answerOf(held), QUOTED)}", ${staysAs(held)}. The rest of the write is recorded. ${mend}`;
+}
+
+/**
+ * The changes asked since the answer `held` was given on `node`: those `node`
+ * works on, and a checkpoint's that sent it back behind an earlier step. One
+ * whose note gave that very answer came with it, not after it.
+ */
+function changesSince(doc, node, held) {
+  const again = Number(nodesOf(doc)[node]?.attempt ?? 1) > (attemptNumber(held) ?? 1);
+  const sent = changesOf(doc).filter(change => change.gate !== undefined && (again || change.reruns === node));
+  return [...sent, ...setChangesAt(doc, node)].filter(change => {
+    const [asked, given] = [change.revise?.at ?? '', held.at ?? ''];
+    return mayAnswer(change) && (given === '' || asked > given || (asked === given && !saidIn(change.note, held.answer)));
+  });
+}
+
+/**
+ * Whether `item`, sent on `node` as a person's, is the other answer the note
+ * of a change gave to the question they had answered with `held`: the words
+ * stand in the note, and the attempt, the person and the time are the change's.
+ */
+export function changedInNote(doc, node, item, held) {
+  return (attemptNumber(item) ?? 1) === Number(nodesOf(doc)[node]?.attempt ?? 1)
+    && changesSince(doc, node, held).some(({ note, revise }) => REVISE_KEYS.every(key => (item[key] ?? null) === (revise[key] ?? null)) && saidIn(note, item.answer));
 }
 
 /**
@@ -389,7 +487,7 @@ export function unsaidAnswer(doc, node, item, { driven }) {
   const named = !isPlaceholderName(item.answered_by) || (item.on_behalf_of ?? null) !== null;
   if (!(driven && named) && ((item.at ?? null) === null || item.at !== check.revise.at)) return null;
   return `note-answer-unfound:${node} — the answer "${clipWords(oneLine(item.answer) || decisionOf(item).decision, QUOTED)}" to "${clipWords(oneLine(check.choice?.question ?? item.question), QUOTED)}" `
-    + `is recorded as ${personShown(item.answered_by ?? item.on_behalf_of) || 'the person'}'s, and those words do not stand in the note of the change: "${clipWords(noteInline(check.change.note), 2 * QUOTED)}". `
+    + `is recorded as ${personShown(isPlaceholderName(item.answered_by) ? item.on_behalf_of : item.answered_by) || 'the person'}'s, and those words do not stand in the note of the change: "${clipWords(noteInline(check.change.note), 2 * QUOTED)}". `
     + 'Check it against the note: a paraphrase may stand; for another answer, send it again in the note\'s own words';
 }
 

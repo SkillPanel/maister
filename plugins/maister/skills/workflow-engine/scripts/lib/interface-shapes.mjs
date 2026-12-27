@@ -432,11 +432,16 @@ export const CHECKPOINT_SUBJECT = {
   kind: text,
 };
 
-/** One risk of a gate checkpoint: what could go wrong, the change that would resolve it, and the step that recorded it. */
+/**
+ * One risk of a gate checkpoint: what could go wrong, the change that would
+ * resolve it, and the step that recorded it. `point` is an open point's name,
+ * the same at every checkpoint however it is worded: to compare by, never to show.
+ */
 export const CHECKPOINT_RISK = {
   risk: text,
   change: optionalText,
   node: text,
+  point: optionalText,
 };
 
 /**
@@ -490,6 +495,7 @@ export const SUMMARY_RISK = {
   step: optionalText,
   option: optionalText,
   note: optionalText,
+  point: optionalText,
   ways: ways(false),
   choice: optionalText,
   answer: optionalText,

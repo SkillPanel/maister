@@ -5,8 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { FIXTURES, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
-import { RISK_TAGS, riskOf, riskTagText } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
+import { RISK_TAGS, pointName, riskOf, riskTagText } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
 import { QUESTION_MAX, moreDetails } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+
+/** An open point as the writer records it: with its name. */
+const named = risk => ({ ...risk, point: pointName(risk) });
 
 // An open item says who settles it. One a later step of the run settles is
 // tagged `later` and names that step; the writer holds the name to the run's
@@ -74,7 +77,7 @@ for (const [label, node, risk, reason] of [
     assert.deepEqual(notesOf(result), [
       `note: kept node_summaries.${node}.risks[1] as open: ${reason}; a later item names a step of this run that runs after ${node}`,
     ]);
-    assert.deepEqual(readState(run).node_summaries[node].risks, ['open: thin corpus', { risk: 'x', tag: 'open', change: 'c' }], 'the item stays, open, its step dropped');
+    assert.deepEqual(readState(run).node_summaries[node].risks, ['open: thin corpus', named({ risk: 'x', tag: 'open', change: 'c' })], 'the item stays, open, its step dropped');
   });
 }
 
@@ -87,7 +90,7 @@ test('checkpoint: later items are grouped apart with the step and its title, and
   assert.deepEqual(checkpoint.risks.later, [
     { risk: 'The figures are unlabelled.', change: 'label each one', node: 'draft', step: 'publish', step_title: 'Publish' },
   ]);
-  assert.deepEqual(checkpoint.risks.open, [{ risk: 'The tone is uneven.', change: 'rewrite the opening', node: 'draft' }]);
+  assert.deepEqual(checkpoint.risks.open, [named({ risk: 'The tone is uneven.', change: 'rewrite the opening', node: 'draft' })]);
   const revise = checkpoint.options.find(option => option.effect === 'revise');
   assert.deepEqual(revise.suggestions.map(each => each.label), ['The tone is uneven.'], 'a later item is nothing to ask a re-run for');
   assert.equal(checkpoint.recommended.reason, 'the open item does not block going on', 'one open item is counted, the later one is not');
@@ -194,7 +197,7 @@ test('checkpoint: a later step\'s later item replaces an earlier step\'s open it
   assert.deepEqual(checkpoint.risks.later, [
     { risk: 'the figures are unlabelled', change: 'publishing labels each figure', node: 'review', step: 'publish', step_title: 'Publish' },
   ]);
-  assert.deepEqual(checkpoint.risks.open, [{ risk: 'The tone is uneven.', change: 'rewrite the opening', node: 'draft' }], 'the matter is no longer among what the person weighs');
+  assert.deepEqual(checkpoint.risks.open, [named({ risk: 'The tone is uneven.', change: 'rewrite the opening', node: 'draft' })], 'the matter is no longer among what the person weighs');
   const revise = checkpoint.options.find(option => option.effect === 'revise');
   assert.deepEqual(revise.suggestions.map(each => each.label), ['The tone is uneven.'], 'and is nothing to ask a re-run for');
   assert.equal(checkpoint.recommended.reason, 'the open item does not block going on', 'one open item is counted');
@@ -221,7 +224,7 @@ test('checkpoint: an earlier step\'s later item gives way to a later step\'s ope
     [{ risk: 'The figures are unlabelled.', tag: 'open', change: 'label each one before publishing' }]);
   const { risks } = checkpointOf(run, 'review-approval');
   assert.deepEqual(risks.later, [], 'the later step read it again and found nothing settles it');
-  assert.deepEqual(risks.open, [{ risk: 'The figures are unlabelled.', change: 'label each one before publishing', node: 'review' }]);
+  assert.deepEqual(risks.open, [named({ risk: 'The figures are unlabelled.', change: 'label each one before publishing', node: 'review' })]);
 });
 
 test('checkpoint: a later item whose step has already run replaces nothing', t => {
@@ -232,7 +235,7 @@ test('checkpoint: a later item whose step has already run replaces nothing', t =
   write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed the draft.' } } });
   const { risks } = checkpointOf(run, 'review-approval');
   assert.deepEqual(risks.later, [], 'the review has run, and nothing says it settled the matter');
-  assert.deepEqual(risks.open, [{ risk: 'The figures are unlabelled.', change: 'label each one', node: 'draft' }], 'so it is shown open, once');
+  assert.deepEqual(risks.open, [named({ risk: 'The figures are unlabelled.', change: 'label each one', node: 'draft' })], 'so it is shown open, once');
 });
 
 test('dashboard: a later item is projected with its step and the step\'s title', t => {
@@ -292,9 +295,9 @@ test('write-state: an option no checkpoint after the node offers is dropped with
     'note: dropped the option "refine" of node_summaries.draft.risks[0]: no checkpoint after draft offers it; the item stays open',
   ]);
   assert.deepEqual(readState(run).node_summaries.draft.risks, [
-    { risk: 'The tone is uneven.', tag: 'open', note: 'Rewrite the opening.' },
-    { risk: 'The licence is unset.', tag: 'open', option: 'redo-draft' },
-    { risk: 'The title is long.', tag: 'open', option: 'send-back' },
+    named({ risk: 'The tone is uneven.', tag: 'open', note: 'Rewrite the opening.' }),
+    named({ risk: 'The licence is unset.', tag: 'open', option: 'redo-draft' }),
+    named({ risk: 'The title is long.', tag: 'open', option: 'send-back' }),
   ], 'an option of either checkpoint after the step is kept');
 });
 
@@ -306,9 +309,9 @@ test('checkpoint: an open item carries its option only when this gate offers it,
   ]);
   const checkpoint = checkpointOf(run, 'review-approval');
   assert.deepEqual(checkpoint.risks.open, [
-    { risk: 'The tone is uneven.', change: 'rewrite the opening', node: 'draft', option: 'send-back', note: 'Rewrite the opening in plain words' },
-    { risk: 'The licence is unset.', node: 'draft', note: 'Set the licence' },
-    { risk: 'The title is long.', change: 'cut it to six words', node: 'draft' },
+    named({ risk: 'The tone is uneven.', change: 'rewrite the opening', node: 'draft', option: 'send-back', note: 'Rewrite the opening in plain words' }),
+    named({ risk: 'The licence is unset.', node: 'draft', note: 'Set the licence' }),
+    named({ risk: 'The title is long.', change: 'cut it to six words', node: 'draft' }),
   ], 'the option of a later checkpoint is not this gate\'s to name');
   const revise = checkpoint.options.find(option => option.id === 'send-back');
   assert.deepEqual(revise.suggestions.map(each => [each.label, each.description, each.note]), [

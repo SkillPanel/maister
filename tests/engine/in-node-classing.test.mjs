@@ -519,6 +519,17 @@ test('writer-classed items survive later writes and the answer fold; a sent item
 // 7. the revise reset
 // ---------------------------------------------------------------------------
 
+test('a question a person answered is not settled by the policy when its set is classed again', t => {
+  const run = started(t, QUESTIONS.engine);
+  const answer = { decision: 'Option B', by: 'operator', question_id: 'quick-choice', question: 'Which quick-choice?', answer: 'Option B' };
+  ok(QUESTIONS.engine, run, { node_summaries: { scoping: { decisions: [answer] } } });
+  const before = summaryOf(run).decisions;
+  const result = classing(QUESTIONS.engine, run, ['quick-choice']);
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(summaryOf(run).decisions, before);
+  assert.match(result.stderr, /^warning: answer-kept:scoping — the step's own (decision|default) "Option A" to "Which quick-choice\?" is not recorded/m);
+});
+
 test('a revise reset clears the reset nodes\' writer-classed items and their remainder; operator answers stay', t => {
   const run = started(t, QUESTIONS.engine, { definition: REVISE, node: 'draft', driver: DISPATCH });
   classing(QUESTIONS.engine, run, ['layout-choice'], { node: 'draft' });
@@ -1464,6 +1475,40 @@ test('held-approval: its answer is folded, held to its options, stamped and judg
   const stopped = heldClosing(t);
   ok(QUESTIONS.engine, stopped, { node_summaries: { [HELD_APPROVAL_ID]: { answer: 'stop' } } });
   assert.equal(outstandingHeld(readState(stopped)).length, 1);
+});
+
+test('held-approval: a person\'s continue or stop is not replaced by a default sent later, and the approval stays with it', t => {
+  for (const [option, outstanding] of [['continue', 0], ['stop', 1]]) {
+    const run = heldClosing(t);
+    if (option === 'continue') carried(run, HELD_APPROVAL_ID, option, { on_behalf_of: 'lee' });
+    else ok(QUESTIONS.engine, run, { node_summaries: { [HELD_APPROVAL_ID]: { answer: option } } });
+    const before = decisionsAt(run, HELD_APPROVAL_ID);
+    const other = option === 'stop' ? 'continue' : 'stop';
+    const result = send(QUESTIONS.engine, run, { node_summaries: { [HELD_APPROVAL_ID]: { decisions: [{ option: other, by: 'default' }] } } });
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stderr, /answer-kept:held-approval — the run's own default/);
+    assert.deepEqual(decisionsAt(run, HELD_APPROVAL_ID), before, option);
+    assert.equal(outstandingHeld(readState(run)).length, outstanding);
+  }
+});
+
+test('held-approval: under a driver, another option without a name leaves the person\'s answer, and a named one replaces it', t => {
+  const at = '2026-12-01T09:00:00Z';
+  for (const [option, other, outstanding] of [['continue', 'stop', 0], ['stop', 'continue', 1]]) {
+    const run = heldClosing(t);
+    if (option === 'continue') drivenAnswer(run, HELD_APPROVAL_ID, option);
+    ok(QUESTIONS.engine, run, option === 'continue' ? {} : { node_summaries: { [HELD_APPROVAL_ID]: { decisions: [{ option, answered_by: 'dana', at }] } } });
+    const before = decisionsAt(run, HELD_APPROVAL_ID);
+    const result = send(QUESTIONS.engine, run, { node_summaries: { [HELD_APPROVAL_ID]: { decisions: [{ option: other }] } } });
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stderr, /answer-not-the-persons:held-approval — the answer "[^"]+" at this checkpoint was sent as a person's with no name/);
+    assert.deepEqual(decisionsAt(run, HELD_APPROVAL_ID), before, option);
+    assert.equal(outstandingHeld(readState(run)).length, outstanding);
+    if (option === 'continue') {
+      ok(QUESTIONS.engine, run, { node_summaries: { [HELD_APPROVAL_ID]: { decisions: [{ option: other, answered_by: 'kim', at: '2027-01-01T00:00:00Z' }] } } });
+      assert.equal(decisionsAt(run, HELD_APPROVAL_ID).find(item => typeof item.option === 'string').answered_by, 'kim');
+    }
+  }
 });
 
 test('held-approval: with a question held with no choice it offers no continue — its step\'s revise, recommended, asks for the choice', t => {
