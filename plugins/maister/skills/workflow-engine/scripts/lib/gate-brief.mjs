@@ -3253,7 +3253,7 @@ function rereadBy(entries, recorded) {
     const risk = riskOf(item);
     if (!risk) return null;
     // A choice is settled by its recorded answer, never by a plain item in its words.
-    const waits = risk.tag === 'open' || risk.tag === 'later';
+    const waits = Boolean(item?.[WAS_LATER]) || risk.tag === 'open' || risk.tag === 'later';
     return { key: waits || !risk.ways ? itemKey(risk.risk) : '', waits, choice: Boolean(risk.ways), tag: item?.[WAS_LATER] ? WAS_LATER : risk.tag, point: risk.point ?? null, whole: pointKey(risk) };
   }));
   const order = Object.keys(recorded);

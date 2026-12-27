@@ -282,6 +282,14 @@ test('what the later step says of the point is what the checkpoint shows, by nam
   }
 });
 
+test('in a run recorded before such points had names, the step that settled the point in the same words is the one shown', t => {
+  const run = atFirst(t, [LEFT]);
+  approve(run);
+  publishes(run, [{ risk: LEFT.risk, tag: 'resolved', change: 'the page names both plans' }]);
+  fs.writeFileSync(run.state, fs.readFileSync(run.state, 'utf8').replace(/, point: point-[a-z0-9-]+|\n\s+point: point-[a-z0-9-]+/g, ''));
+  assert.deepEqual([risksAt(run).open, risksAt(run).resolved], [[], [{ risk: LEFT.risk, change: 'the page names both plans', node: 'publish' }]]);
+});
+
 test('a point nobody spoke to stays open and says so, warned of once', t => {
   const run = atFirst(t, [LEFT]);
   const point = nameOf(run);
