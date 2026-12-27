@@ -55,6 +55,7 @@ import { stageOptionsFor } from './stages.mjs';
 import { titleOf } from './display.mjs';
 import { isTerminalDriver } from './driver.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
+import { leftFor, readBySubrun } from './left-points.mjs';
 import { runChoices } from './open-choices.mjs';
 
 /** The child statuses a parent adopts; any other leaves the node waiting. */
@@ -155,8 +156,9 @@ function adopt(run, node, doc, budget) {
   }
   // A completed child's open choices go on to the parent's step, which a
   // parent checkpoint asks; a failed or stopped child hands over none.
-  const choices = childStatus === 'completed' ? handedChoices(child.state) : [];
-  const summary = { summary: `Sub-run ${runId} ${childStatus}.`, ...(Object.keys(absent).length ? { absent } : {}), ...(choices.length ? { risks: choices } : {}) };
+  // So does what it says of each point a step left for this one.
+  const risks = childStatus === 'completed' ? [...handedChoices(child.state), ...readBySubrun(child.state, leftFor(doc, node))] : [];
+  const summary = { summary: `Sub-run ${runId} ${childStatus}.`, ...(Object.keys(absent).length ? { absent } : {}), ...(risks.length ? { risks } : {}) };
   const nodes = { [node]: { status: childStatus, values: copied } };
   const patch = { nodes, node_summaries: { [node]: summary } };
   if (childStatus === 'stopped') {

@@ -217,7 +217,7 @@ const TUNABLE = ['with', 'provider'];
 const DEFINITION_KEYS = ['name', 'version', 'description', 'inputs', 'outputs', 'display', 'nodes', 'html_companions', 'document_kinds', 'brief', 'chain_only', 'changes_code', 'auto_continue', 'driven_auto_continue', 'always_ask', 'stages'];
 const OVERLAY_KEYS = ['extends', 'version', 'disable', 'tune', 'add', 'profiles', 'display', 'html_companions', 'document_kinds', 'brief', 'subagents', 'changes_code', 'stages'];
 const PROFILE_KEYS = ['disable', 'tune', 'add', 'display', 'html_companions', 'document_kinds', 'brief', 'subagents', 'changes_code'];
-export const DISPLAY_KEYS = ['icons', 'titles', 'option_labels', 'headers', 'part_asks', 'revised_asks', 'gate_kinds', 'main_result', 'option_outcomes', 'opening_checkpoints', 'subjects'];
+export const DISPLAY_KEYS = ['icons', 'titles', 'option_labels', 'headers', 'asks', 'part_asks', 'revised_asks', 'gate_kinds', 'main_result', 'option_outcomes', 'opening_checkpoints', 'subjects'];
 
 /**
  * The keys of one node's entry in the top-level `brief:` block: what the node's
@@ -370,6 +370,7 @@ const WARN = {
   subjectUnknownNode: (path, node) => `subject-unknown-node:${path}:${node}`,
   subjectUnknownArtifact: (path, node) => `subject-unknown-artifact:${path}:${node}`,
   headerUnknownNode: (path, node) => `header-unknown-node:${path}:${node}`,
+  askUnknownNode: (path, node) => `ask-unknown-node:${path}:${node}`,
   partAskUnknownNode: (path, node) => `part-ask-unknown-node:${path}:${node}`,
   revisedAskUnknownNode: (path, node) => `revised-ask-unknown-node:${path}:${node}`,
   revisedAskNoRevise: (path, node) => `revised-ask-no-revise:${path}:${node}`,
@@ -2452,6 +2453,17 @@ function checkDisplayValues(display, file, prefix, errors) {
         `a subject is a node id and one of its artifact keys joined by a dot (spec-approval's specification.spec); ${typeof ref === 'string' ? JSON.stringify(ref) : describe(ref)} is not`, gate);
     }
   }
+  const asks = display.asks;
+  if (asks !== undefined && asks !== null && !isMap(asks)) {
+    fail(errors, file, `${at}.asks`,
+      `display.asks is a mapping of gate id to the question the gate asks in place of its title; ${describe(asks)} is not`);
+  } else {
+    for (const [gate, ask] of Object.entries(asks ?? {})) {
+      if (isRevisedAsk(ask)) continue;
+      fail(errors, file, `${at}.asks.${gate}`,
+        `an ask is a question on one line that holds no reference; ${typeof ask === 'string' ? JSON.stringify(ask) : describe(ask)} is not`, gate);
+    }
+  }
   // A part ask is the one question that carries a value of the run: the name
   // of the part it builds, and nothing else, which would reach the person as typed.
   const partAsks = display.part_asks;
@@ -2608,6 +2620,11 @@ function checkDisplayNodes({ prefix, block }, nodes, warnings) {
   if (isMap(block.headers)) {
     for (const gate of Object.keys(block.headers)) {
       if (!gateOf(gate)) warnings.push(WARN.headerUnknownNode(`${prefix}display.headers.${gate}`, gate));
+    }
+  }
+  if (isMap(block.asks)) {
+    for (const gate of Object.keys(block.asks)) {
+      if (!gateOf(gate)) warnings.push(WARN.askUnknownNode(`${prefix}display.asks.${gate}`, gate));
     }
   }
   if (isMap(block.part_asks)) {

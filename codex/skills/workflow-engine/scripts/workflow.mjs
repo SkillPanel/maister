@@ -39,6 +39,9 @@
  *                  node-brief prints it, or the closing patch's line; a walk
  *                  that cannot finish prints one `warning:` line and the
  *                  `next:` line the state then gives, at exit 0
+ *                  With --based-on, the digest state-digest printed, it is
+ *                  refused `state-changed` when the state has another by now
+ *   state-digest   --state                       the digest of the file's bytes
  *   gate-request   --state, --patch-file (or the request as JSON on stdin);
  *                  or --state, --node [--reask | --patch-file holding the
  *                  node's question set] [--choices=ask|past|explained,
@@ -359,7 +362,10 @@ const VERBS = {
   // `--host` is read at the freeze only, for the run's delegation record.
   // `--no-open` keeps the freeze from opening the dashboard (`openAfter`).
   // `--next` walks the run once the write has landed (`lib/closing-walk.mjs`).
-  'write-state': { module: 'state.mjs', flags: ['state', 'patch-file', 'host', 'no-open', 'next'] },
+  // `--based-on` is the digest of the state the caller decided on, from the verb
+  // below: the write is refused when the state has changed since.
+  'write-state': { module: 'state.mjs', flags: ['state', 'patch-file', 'host', 'no-open', 'next', 'based-on'] },
+  'state-digest': { module: 'state-digest.mjs', flags: ['state'] },
   // The flags of `write-state`, and for the same reason: everything the verb
   // needs — the run directory, the `gates/` directory and the frozen graph — is
   // derived from the state file, so there is no second path a caller could get
@@ -531,7 +537,8 @@ const USAGE = {
   locate: '[--name=<workflow name> [--overlay=<overlay file>…] [--profile=<name>] | --state=<state file>]',
   'wave-start': '--plan=<implementation-plan.md> --wave=<wave number> --groups=<id>[,<id>…] [--state=<orchestrator-state.yml>, for a plan outside the run\'s implementation folder]',
   'group-done': '--plan=<implementation-plan.md> --groups=<id>[,<id>…] --entry-file=<plan folder>/.work-log-entry.md [--state=<orchestrator-state.yml>, for a plan outside the run\'s implementation folder, the entry file then in that folder]',
-  'write-state': `--state=<orchestrator-state.yml> [--patch-file=<patch file> | the patch as JSON on stdin] [--host=<${hostsText()}>, at the freeze] [--no-open] [--next]`,
+  'write-state': `--state=<orchestrator-state.yml> [--patch-file=<patch file> | the patch as JSON on stdin] [--host=<${hostsText()}>, at the freeze] [--no-open] [--next] [--based-on=<digest state-digest printed>]`,
+  'state-digest': '--state=<orchestrator-state.yml>',
   'gate-request': '--state=<orchestrator-state.yml> (--patch-file=<request file> | the request as JSON on stdin | --node=<gate or running node> (--reask=<revise option> | --patch-file=<the node\'s question set> | --choices=<ask, past or explained>, explained with --patch-file=<the explanations>))',
   'gate-answer': '--state=<orchestrator-state.yml> --node=<the suspended gate> (--answer-file=<gates/<node>.answer.<who>.yml> | the answer as JSON on stdin)',
   'gate-prepare': '--state=<orchestrator-state.yml> --node=<gate or running step> [--check]',
@@ -1062,6 +1069,9 @@ async function runLocate(flags) {
 async function runWriteState(flags) {
   if (!flags.state) throw new UsageError('write-state needs --state');
   if (flags.host !== undefined && !HOSTS.includes(flags.host)) throw new UsageError(`--host is ${hostsText()}, not "${flags.host}"`);
+  if (flags['based-on'] !== undefined && !(await loadModule(VERBS['state-digest'].module)).DIGEST.test(flags['based-on'])) {
+    throw new UsageError(`--based-on is a digest as state-digest prints it, sha256: and 64 hex digits, not "${flags['based-on']}"`);
+  }
   const module = await loadModule(VERBS['write-state'].module);
   const write = entryOf(module, 'writeState', VERBS['write-state'].module);
   // The verb that freezes a run and carries every write after it, so refusing
@@ -1070,7 +1080,7 @@ async function runWriteState(flags) {
   if (refusedForEditions(module, flags)) return EXIT.REJECTED;
   const freezePlace = await freezePatchPlace(flags);
   const input = await readInput(flags, 'the patch', freezePlace);
-  const result = write({ state: flags.state, patch: input.document, host: flags.host ?? null });
+  const result = write({ state: flags.state, patch: input.document, host: flags.host ?? null, basedOn: flags['based-on'] ?? null });
   // Only the freeze prints a banner, and a retried freeze prints none, so the
   // dashboard opens once per run start and never on a later write. It opens
   // before the banner prints, so the relay line tells what the opener did.
@@ -1089,6 +1099,19 @@ async function runWriteState(flags) {
   }
   await walkAndPrint(flags.state, result.next ?? null);
   return code;
+}
+
+/** `state-digest` prints the digest of the state file's bytes as its one stdout line. */
+async function runStateDigest(flags) {
+  if (!flags.state) throw new UsageError('state-digest needs --state');
+  const digest = entryOf(await loadModule(VERBS['state-digest'].module), 'stateDigest', VERBS['state-digest'].module);
+  const result = digest({ state: flags.state });
+  if (!result.ok) {
+    for (const reason of result.errors) process.stderr.write(`${reason.message}\n`);
+    return EXIT.REJECTED;
+  }
+  process.stdout.write(`${result.digest}\n`);
+  return EXIT.OK;
 }
 
 /**
@@ -2991,6 +3014,7 @@ const RUNNERS = {
   'runner-step': runRunnerStep,
   'in-flight': runInFlight,
   'scratch-dir': runScratchDir,
+  'state-digest': runStateDigest,
   reference: runReference,
 };
 

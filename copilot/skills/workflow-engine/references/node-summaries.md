@@ -19,13 +19,12 @@ node_summaries:
     fixes_applied: []    # [{finding, change, requirement?}] — what the phase fixed without asking; requirement: the id(s) of the specification requirement the fix changed
     risks: []            # [{risk, tag, change?, step?, option?, note?, point?}] — tag: open | tradeoff | followup | stop | resolved | later (with step); option and note on an open one
     stories: []          # one-line strings — what the node drafted for the person to confirm; a gate lists each
-    change_replies: []   # [{line, result, reason}] — only on the step a change names (§ Replies to a change)
+    change_replies: []   # [{line, result, reason}] — § Replies to a change
     artifacts: []        # [{path, label, html}] — paths relative to task root; html is the page the engine
                          #   draws (references/writing-state.md § A missing page), null when absent
 ```
 
-`decisions`, `risks` and `artifacts` feed the dashboard and every later step's `prior-context`.
-Empty lists are fine when a step produced none.
+`decisions`, `risks` and `artifacts` feed the dashboard and every later step's `prior-context`; empty lists are fine.
 
 ## Who settled a decision
 
@@ -36,7 +35,7 @@ a person's answer — recorded with the question it answered, never credited to 
 writer stamps who answered, how and when (`answered_by`, `via`, `at`), and an answer sent again keeps its `at`. An answer a driver brought carries the driver's time or none, never the engine's. A folded answer also carries `chosen`, the ids of the options chosen as a list (one id for a single choice), beside its `answer`, and leaves it out when the answer was the person's own words; the key is never `option`, which on a decision means a checkpoint's answer. A phase's `decisions` hold only what that
 phase settled: an earlier phase's decision or answer, whoever gave it and however reworded, is
 never restated as its own. Its `risks` likewise hold only what it raised, but for an earlier
-one still open or settled by a later step (§ *What a risk is*). **An earlier open point keeps its
+one still open or since settled (§ *What a risk is*). **An earlier open point keeps its
 name.** A step that names one still open sends the `point` name `prior-context` prints, also when it words it
 anew, so a checkpoint shows it once; one whose meaning changed goes without. A document has only words: it copies `risk` and `change` word for word.
 
@@ -75,14 +74,16 @@ its `change` saying what that step does about it. The id is one of the brief's `
 line, the task steps that run after this one. The tag takes the item out of what the person is
 asked to weigh, so it holds only while the run backs it: the writer keeps an item naming no
 step, a step of another run, a checkpoint or a step that does not run after this one as `open`,
-with a `note:` line saying which, and a gate reads the item as `open` once its step has finished
-or been skipped, since nothing settled it. Work settled after the run is a `followup`, never
-`later`. The tag is written typed: no string prefix reads as it.
+with a `note:` line saying which. Work settled after the run is a `followup`, never
+`later`. The tag is written typed. **That step says what became of it**: its brief
+lists each as `left for this step:`, or `left for this run:` in a sub-run, and it sends the item
+again under its `point`, mostly `resolved`. One nobody spoke to turns `open` at the
+next gate, its `change` saying so.
 
 **A `later` risk may take the place of an earlier step's `open` one.** A step that finds a later
 step settles a matter an earlier step of the same stretch left `open` sends that item's `point` name,
 tagged `later` with its `step` and its own `change`. The checkpoint then shows the matter once, as
-handled later. The rule runs both ways: the later step's reading of one `point` stands, as it does
+handled later. The later step's reading of one `point` stands, whatever its tag, as
 for the same words with no name. Reworded without it, both are shown.
 
 **An `open` risk may name the answer that settles it now**: `option`, the id of the option of
@@ -94,29 +95,28 @@ line.
 
 **A resolved risk keeps its entry**: when a later phase settles a risk recorded earlier, it sets
 that entry's `tag` to `resolved` (e.g. `{risk: "transient warning — query lookup chosen", tag:
-resolved}`; an older string entry is prefixed `resolved:` instead), and the dashboard strikes it. Plain strings written by older runs still read — a decision as `by: run`, a risk as
-`open`.
+resolved}`; an older string entry is prefixed `resolved:` instead), and the dashboard strikes it. Plain strings of older runs still read: a decision as `by: run`, a risk as `open`.
 
 ## Replies to a change
 
 A person asks for a change at a checkpoint, which sends a step back, or of a step's whole question
-set. That step's brief prints each line of the note as `asked: <n>. <text>`. It alone replies to
+set. That step's brief prints each line of the note as `asked: <n>. <text>`. It replies to
 **every** line in `change_replies`, on its closing write, or for a set before it asks again:
 `result` is `done`, `partly` or `not_done`, each with a `reason` (≤ 300 characters) in words the
-person reads: for `done` what is different now, in one plain sentence, else why. A line another
-step must do is `not_done` with that reason. Reply from what changed, not from what was meant.
-A line with no reply reads as not said, a misplaced one is left out. The writer sets
-`before` itself; never send it.
+person reads: for `done` what is different now, in one plain sentence, else why. A line a later
+step must do is `not_done` with that reason. **That later step replies again**: its brief prints a checkpoint's
+line as `unfinished:`, and once it did the rest it sends that line with its `gate`; the
+checkpoint shows the newest. Reply from what changed. The writer sets `before`.
 
 ## Lifting the summary block of an artifact
 
-A step whose delegate wrote a markdown artifact lifts the artifact's summary block into its
-entry. `decisions` and `risks` entries are copied **verbatim** from the artifact's Key Decisions /
+A step whose delegate wrote a markdown artifact lifts that artifact's summary block into
+its entry. `decisions` and `risks` entries are copied **verbatim** from its Key Decisions /
 Open Questions / Risks blocks. A risk
 written as `<risk> → <what would change>` keeps the part after the `→` as its `change`.
 
-**A lifted risk is tagged by who settles it**, never `open` because it was listed. The words of
-each line are copied as written; its tag is the step's to decide, by § *What a risk is*:
+**A lifted risk is tagged by who settles it**, never `open` because it was listed. Each line
+is copied as written; its tag is the step's to decide, by § *What a risk is*:
 
 - the person, at the gate after this step — a choice still theirs, or something they can still
   change: `open`, with the `option` and `note` when the step knows them;
@@ -141,7 +141,7 @@ arrow, the ways are separated by ` | `, and every way says after a dash what it 
 (`choice-way-bare`). There are
 two ways at least, none of them "Ask me first", "Go on without choosing", "More details", "None of
 the above" or "Unanswered", and none called recommended by a mark. An item that breaks this stays an
-ordinary open risk, with a note saying why. A choice a later step settles is no such line: it says
+ordinary open risk, with a note. A choice a later step settles is no such line: it says
 after the arrow which step, and is a `later` risk.
 
 **Every way is complete.** Picked as written, it can be carried out with no second question, its
@@ -234,8 +234,8 @@ and warns `requirement-results-absent:<node>`.
 ## In the words of the reader
 
 `summary`, `decisions` and `risks` are read by the operator, at a gate and on the dashboard, so
-write them in the operator's words: what was found and what it means, no state key, a value
-name, an internal flag or a slug used as a label ("no UI work, so no mockups" — not "ui_heavy
+write them in the operator's words: what was found and what it means, no state key, value
+name, flag or slug used as a label ("no UI work, so no mockups" — not "ui_heavy
 false, mockups off"). List decisions and risks most important first, and lead each with a short
 sentence that stands on its own: a gate question shows the first three of each by that sentence
 alone, and the dashboard shows the whole item. A risk that waits on a choice speaks to whoever
@@ -259,5 +259,5 @@ detail comes second, in sentences of its own: where the cause sits, and what the
 not change ("The retry does not check `payment_id` before it submits again."). A `followup` reads
 the same way — what is left undone and what that costs, then where — and so does a `change`: what
 the reader would get first, the instruction for the re-run after it. A surface short of room
-shows the first sentence and folds the rest, so a first sentence that only names a place in the
-code leaves the reader with nothing to weigh.
+shows only the first sentence, so one that only names a place in the
+code leaves nothing to weigh.

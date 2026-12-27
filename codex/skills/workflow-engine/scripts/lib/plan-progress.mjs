@@ -65,6 +65,7 @@ import {
 import { syncPlan } from './plan-sync.mjs';
 import { readApplied } from './standards-applied.mjs';
 import { writeState } from './state.mjs';
+import { STATE_LOCKED, withStateLock } from './state-lock.mjs';
 import { stamp } from '../../../../lib/canonical.mjs';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 
@@ -100,7 +101,12 @@ const OPEN_BOX = /^([ \t]*-\s)\[ \]/gm;
  * standards the group's report named as applied, null when it could not be
  * read for them.
  */
-export function groupDone({ plan, state = null, groups: given, entry }) {
+export function groupDone(args) {
+  return underLock(args, () => markDone(args));
+}
+
+/** `groupDone` under the run's lock. */
+function markDone({ plan, state = null, groups: given, entry }) {
   const at = placeOf(plan, state);
   const verb = 'group-done';
   const groups = keysOf(given);
@@ -192,7 +198,12 @@ export function groupDone({ plan, state = null, groups: given, entry }) {
  * appends nothing. Returns `{ok, wave, groups, logged, reprojected, warnings,
  * errors}`.
  */
-export function waveStart({ plan, state = null, wave, groups: given }) {
+export function waveStart(args) {
+  return underLock(args, () => logStart(args));
+}
+
+/** `waveStart` under the run's lock. */
+function logStart({ plan, state = null, wave, groups: given }) {
   const at = placeOf(plan, state);
   const verb = 'wave-start';
   const groups = keysOf(given);
@@ -241,6 +252,20 @@ function placeOf(plan, state) {
   const beside = path.dirname(plan);
   if (state === null) return { plan, folder: beside, state: path.join(beside, '..', STATE_FILE) };
   return { plan, folder: path.join(path.dirname(state), IMPLEMENTATION), state };
+}
+
+/**
+ * `run` with the run's lock held, since the plan and the work log are read and
+ * written back whole, as the state is: two groups returning at once would each
+ * undo the other's marks. A plan with no run beside it has no state to lock.
+ */
+function underLock({ plan, state = null }, run) {
+  const at = placeOf(plan, state);
+  if (!fs.existsSync(at.state)) return run();
+  const result = withStateLock(at.state, run);
+  // The lock's own refusal; one of the state write inside is a warning by now.
+  const [error] = result.errors;
+  return error?.code === STATE_LOCKED ? refuse(error.code, error.message) : result;
 }
 
 /**
@@ -465,7 +490,7 @@ function reproject(at, warnings, after, taskGroups) {
   for (const warning of result.warnings ?? []) {
     warnings.push(`reprojection-incomplete: ${warning.file ?? 'dashboard-data.js'} was not written (${warning.code}: ${warning.message})`);
   }
-  warnings.push(...(result.writeWarnings ?? []).filter(warning => warning.startsWith('standards-unrecorded')));
+  warnings.push(...(result.writeWarnings ?? []).filter(warning => /^(standards-unrecorded|state-unlocked)/.test(warning)));
   return true;
 }
 

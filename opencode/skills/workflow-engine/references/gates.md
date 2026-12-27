@@ -565,7 +565,8 @@ questions.
    `--choices=past` and ask what that prints. Going past records each unanswered choice as left
    open: a later step that needs it asks you, under its name. Whatever is not listed is named in
    the question, and a typed answer that is none of the options answers the choice in the
-   person's words. After a pick the write prints `chosen:`, `correct:`, `check:`, `rebuild:`,
+   person's words, all of them, also when they open with a way and ask for more. After a pick the write
+   prints `chosen:`, `correct:`, `words:`, `check:`, `rebuild:`,
    `recommend:` and `then:` lines: do what each says, as printed, before the next question.
 
    When the question comes with no options — the definition changed and no longer holds the
@@ -1048,7 +1049,7 @@ is no note: run the same call again, then ask the note as typed text. The `send 
 this gate and option.
 **A note is read line by line.** So is a change to a whole question set. Each line is one point, numbered in the order sent; empty lines are
 dropped. Keep the person's lines as they typed them, one `\n` between two in the JSON, and never merge
-or reword them. The `reruns` step alone replies to each
+or reword them. The `reruns` step replies to each, and a later step again to one it finishes
 (`references/node-summaries.md` § *Replies to a change*), and the next checkpoint and its request
 carry them as `asked`: 20 lines at most, the rest counted in `asked_more`, and a line past 1000
 characters cut with what is left out counted. `before`, the result the person last read, stands on

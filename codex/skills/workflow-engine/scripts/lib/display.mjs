@@ -6,7 +6,8 @@
  * operator reads in place of the id, each keyed by node id; `option_labels`,
  * keyed by gate id and then option id, the words an operator picks in place of
  * an option id; `headers`, keyed by gate id, the short chip a picker shows
- * above a gate's question; `part_asks`, keyed by gate id, the question asked of
+ * above a gate's question; `asks`, keyed by gate id, the question asked in place
+ * of the gate's title; `part_asks`, keyed by gate id, the question asked of
  * a run given a part; `revised_asks`, keyed by gate id, the question asked when
  * the gate's own revise sent the run back to it; and `gate_kinds`, keyed by gate id, what kind of
  * checkpoint the gate is; and `main_result`, the ordered list of pages that are
@@ -259,9 +260,14 @@ export function partAskOf({ part_asks: asks } = {}, gate, part) {
   return asks[gate].replaceAll(PART_REFERENCE, name);
 }
 
-/** Whether a revised ask is one a reader may show: a question on one line, with no reference, which would reach the person as typed. */
+/** Whether an ask or a revised ask is one a reader may show: a question on one line, with no reference, which would reach the person as typed. */
 export function isRevisedAsk(value) {
   return isTitle(value) && !value.includes('${');
+}
+
+/** The question the definition gives `gate` in place of its title, or null when it gives none. */
+export function plainAskOf(display, gate) {
+  return display?.asks && Object.hasOwn(display.asks, gate) ? display.asks[gate] : null;
 }
 
 /**
@@ -409,7 +415,7 @@ const DELEGATION_MODES = ['nested', 'inline'];
 
 /**
  * The display a resolved graph carries: `{icons, titles, option_labels,
- * headers, part_asks, revised_asks, gate_kinds, main_result, option_outcomes,
+ * headers, asks, part_asks, revised_asks, gate_kinds, main_result, option_outcomes,
  * opening_checkpoints, subjects}`, each but `main_result` a
  * null-prototyped map keyed by node id — `option_labels` one level deeper, by
  * option id, and merged option by option, so an overlay can relabel one option
@@ -420,7 +426,9 @@ const DELEGATION_MODES = ['nested', 'inline'];
  * Base first, then each overlay's own `display:`, then the `display:` of each
  * overlay's selected profile — the order the resolver applies operations in, so
  * an overlay can title the nodes it adds and retitle the base's, and a profile
- * has the last word. Later entries win, key by key.
+ * has the last word. Later entries win, key by key. A layer that titles a gate
+ * and gives it no ask drops the ask of the layers before: the title is the
+ * question its author sees asked.
  *
  * Values are filtered here as well as in the validator: the validator guards
  * what an author writes and this guards what a reader is handed, and an ejected
@@ -435,6 +443,7 @@ export function displayOf({ definition = null, overlays = [], profile = null } =
   const titles = Object.create(null);
   const labels = Object.create(null);
   const headers = Object.create(null);
+  const asks = Object.create(null);
   const partAsks = Object.create(null);
   const revisedAsks = Object.create(null);
   const kinds = Object.create(null);
@@ -456,7 +465,9 @@ export function displayOf({ definition = null, overlays = [], profile = null } =
       if (typeof hint === 'string' && ICON_HINTS.includes(hint)) icons[id] = hint;
     }
     for (const [id, title] of Object.entries(isMap(block.titles) ? block.titles : {})) {
-      if (isTitle(title)) titles[id] = title;
+      if (!isTitle(title)) continue;
+      titles[id] = title;
+      delete asks[id];
     }
     for (const [gate, options] of Object.entries(isMap(block.option_labels) ? block.option_labels : {})) {
       if (!isMap(options)) continue;
@@ -468,6 +479,9 @@ export function displayOf({ definition = null, overlays = [], profile = null } =
     }
     for (const [gate, header] of Object.entries(isMap(block.headers) ? block.headers : {})) {
       if (isHeader(header)) headers[gate] = header;
+    }
+    for (const [gate, ask] of Object.entries(isMap(block.asks) ? block.asks : {})) {
+      if (isRevisedAsk(ask)) asks[gate] = ask;
     }
     for (const [gate, ask] of Object.entries(isMap(block.part_asks) ? block.part_asks : {})) {
       if (isPartAsk(ask)) partAsks[gate] = ask;
@@ -495,7 +509,7 @@ export function displayOf({ definition = null, overlays = [], profile = null } =
     if (block.main_result === null) mainResult = [];
     else if (isResultList(block.main_result)) mainResult = [...block.main_result];
   }
-  return { icons, titles, option_labels: labels, headers, part_asks: partAsks, revised_asks: revisedAsks, gate_kinds: kinds, main_result: mainResult, option_outcomes: outcomes, opening_checkpoints: openings, subjects };
+  return { icons, titles, option_labels: labels, headers, asks, part_asks: partAsks, revised_asks: revisedAsks, gate_kinds: kinds, main_result: mainResult, option_outcomes: outcomes, opening_checkpoints: openings, subjects };
 }
 
 function docOf(source) {

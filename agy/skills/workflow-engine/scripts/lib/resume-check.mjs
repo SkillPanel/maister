@@ -338,7 +338,7 @@ function correctionsOwed(doc, dir) {
   try {
     return owedCorrections(doc, documentsOfRun(doc, dir)).map(each => {
       const documents = [...new Set(each.documents.map(found => found.path))];
-      return { node: each.at, choice: each.choice, question: each.question, answer: each.answer, documents, line: correctLine(each.question, each.answer, documents) };
+      return { node: each.at, choice: each.choice, question: each.question, answer: each.answer, documents, line: correctLine(each, documents) };
     });
   } catch {
     return [];

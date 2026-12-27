@@ -1782,6 +1782,7 @@
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
+          "state-changed",
           "state-choice-unknown",
           "state-choices-answer-in-patch",
           "state-config-decision-invalid",
@@ -1807,6 +1808,7 @@
           "state-held-approval-not-askable",
           "state-incomplete",
           "state-inline-collection",
+          "state-locked",
           "state-mark-invalid",
           "state-mark-missing",
           "state-mark-unknown",
@@ -1962,6 +1964,7 @@
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
+          "state-changed",
           "state-choice-unknown",
           "state-choices-answer-in-patch",
           "state-config-decision-invalid",
@@ -1987,6 +1990,7 @@
           "state-held-approval-not-askable",
           "state-incomplete",
           "state-inline-collection",
+          "state-locked",
           "state-mark-invalid",
           "state-mark-missing",
           "state-mark-unknown",
@@ -2047,6 +2051,7 @@
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
+          "state-changed",
           "state-choice-unknown",
           "state-choices-answer-in-patch",
           "state-config-decision-invalid",
@@ -2072,6 +2077,7 @@
           "state-held-approval-not-askable",
           "state-incomplete",
           "state-inline-collection",
+          "state-locked",
           "state-mark-invalid",
           "state-mark-missing",
           "state-mark-unknown",
@@ -2166,6 +2172,7 @@
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
+          "state-changed",
           "state-choice-unknown",
           "state-choices-answer-in-patch",
           "state-config-decision-invalid",
@@ -2191,6 +2198,7 @@
           "state-held-approval-not-askable",
           "state-incomplete",
           "state-inline-collection",
+          "state-locked",
           "state-mark-invalid",
           "state-mark-missing",
           "state-mark-unknown",
@@ -2242,6 +2250,7 @@
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
+          "state-changed",
           "state-choice-unknown",
           "state-choices-answer-in-patch",
           "state-config-decision-invalid",
@@ -2267,6 +2276,7 @@
           "state-held-approval-not-askable",
           "state-incomplete",
           "state-inline-collection",
+          "state-locked",
           "state-mark-invalid",
           "state-mark-missing",
           "state-mark-unknown",
@@ -2449,6 +2459,14 @@
           "scratch-dir-unwritable"
         ]
       },
+      "state-digest": {
+        "flags": [
+          "state"
+        ],
+        "refusals": [
+          "state-digest-unreadable"
+        ]
+      },
       "subrun-handoff": {
         "flags": [
           "at",
@@ -2466,6 +2484,7 @@
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
+          "state-changed",
           "state-choice-unknown",
           "state-choices-answer-in-patch",
           "state-config-decision-invalid",
@@ -2491,6 +2510,7 @@
           "state-held-approval-not-askable",
           "state-incomplete",
           "state-inline-collection",
+          "state-locked",
           "state-mark-invalid",
           "state-mark-missing",
           "state-mark-unknown",
@@ -2609,6 +2629,7 @@
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
+          "state-changed",
           "state-choice-unknown",
           "state-choices-answer-in-patch",
           "state-config-decision-invalid",
@@ -2634,6 +2655,7 @@
           "state-held-approval-not-askable",
           "state-incomplete",
           "state-inline-collection",
+          "state-locked",
           "state-mark-invalid",
           "state-mark-missing",
           "state-mark-unknown",
@@ -2673,6 +2695,7 @@
       },
       "write-state": {
         "flags": [
+          "based-on",
           "host",
           "next",
           "no-open",
@@ -2690,6 +2713,7 @@
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
+          "state-changed",
           "state-choice-unknown",
           "state-choices-answer-in-patch",
           "state-config-decision-invalid",
@@ -2715,6 +2739,7 @@
           "state-held-approval-not-askable",
           "state-incomplete",
           "state-inline-collection",
+          "state-locked",
           "state-mark-invalid",
           "state-mark-missing",
           "state-mark-unknown",
@@ -3411,6 +3436,7 @@
       "titles",
       "option_labels",
       "headers",
+      "asks",
       "part_asks",
       "revised_asks",
       "gate_kinds",
@@ -3650,7 +3676,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.1",
+  "interface_version": "3.2",
   "mcp": {
     "servers": [],
     "tools": [

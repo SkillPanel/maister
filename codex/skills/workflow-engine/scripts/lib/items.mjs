@@ -638,6 +638,26 @@ function typedChoice(item) {
   return choiceFrom(markedParts(item.risk)?.question ?? oneLine(item.risk), Array.isArray(item.ways) ? item.ways : []);
 }
 
+/** The question a typed risk is marked with, whether or not its ways read; null when it is not marked. */
+export function markedQuestion(item) {
+  return isMap(item) && typeof item.risk === 'string' ? markedParts(item.risk)?.question ?? null : null;
+}
+
+/**
+ * A typed risk marked as a choice whose ways stand in its `change`, as an item
+ * lifted from a document's `<risk> → <what would change>` leaves them, with
+ * the ways under `ways` and no `change`; any other item as given.
+ */
+export function withWaysOfChange(item) {
+  if (!isMap(item) || !CHOICE_TAGS.includes(item.tag ?? 'open') || (item.ways ?? null) !== null) return item;
+  const parts = typeof item.risk === 'string' ? markedParts(item.risk) : null;
+  if (parts === null || parts.ways.some(way => way.trim() !== '')) return item;
+  const read = parseChoice(`${item.risk.replace(/\s*(?:→|->)\s*$/, '')} → ${oneLine(item.change)}`);
+  if (read.malformed) return item;
+  const { change: _change, ...rest } = item;
+  return { ...rest, risk: read.question, ways: read.ways };
+}
+
 /** A recorded string's text past its leading tag or slug key, and the tag it reads as. */
 function taggedText(item) {
   const text = oneLine(item);

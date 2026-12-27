@@ -165,7 +165,7 @@ function revisionOf(doc, runDir) {
     `Option: \`${open.option}\`${label === null ? '' : ` — ${label}`}`,
     ...(lines.length > 1
       ? ['Note, one point per line:', ...lines.map((line, index) => `${index + 1}. ${line}`), '',
-        `\`${open.reruns}\` replies to every line (\`${REPLIES}\` on its summary); no other step does.`]
+        `\`${open.reruns}\` replies to every line (\`${REPLIES}\` on its summary); a later step that does the rest of a line replies to that line again.`]
       : [`Note: ${lines[0] ?? ''}`]),
     ...(choicesToSettle(doc, open.reruns).length
       ? ['', `When the note names the answer to an open choice above, \`${open.reruns}\` takes it as decided. A delegate returns the choice's name and the note's own words for the answer; the session records it.`]

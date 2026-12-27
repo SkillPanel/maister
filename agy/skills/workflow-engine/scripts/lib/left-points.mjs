@@ -1,0 +1,89 @@
+/**
+ * The open points one step leaves for a later one, and what became of them.
+ *
+ * A `later` risk names the step that settles it. That step is told of each
+ * (`leftFor`), a run it started is told too (`leftByParent`), and what a step
+ * after the one that left the point says of the same matter is its newest
+ * reading (`lastReading`). Nothing here decides that a point is settled: one
+ * nobody speaks to stays open, and the checkpoint says so.
+ *
+ * A matter is known by the point's name, or by the risk's own words when a
+ * step sent it without one. A choice is no point: its answer is recorded under
+ * the choice's own name.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { itemKey, riskOf } from './items.mjs';
+import { frozenIds } from './question-triage.mjs';
+import { isPlainObject, parse } from './state-read.mjs';
+import { projectRootOf } from '../../../../lib/run-dirs.mjs';
+
+const nodesOf = doc => (isPlainObject(doc?.workflow?.nodes) ? doc.workflow.nodes : {});
+
+/** The points `node` recorded, as `{node, item, risk}`; none of a step waiting to run, whose summary is an earlier attempt's. */
+function pointsOf(doc, node) {
+  const entry = nodesOf(doc)[node];
+  if (!isPlainObject(entry) || (entry.status ?? 'pending') === 'pending') return [];
+  const risks = doc.node_summaries?.[node]?.risks;
+  return (Array.isArray(risks) ? risks : []).map(item => ({ node, item, risk: riskOf(item) })).filter(({ risk }) => risk !== null && !risk.ways);
+}
+
+/** Whether two risks are one matter. */
+const sameMatter = (one, other) => (one.point !== undefined && one.point === other.point) || (itemKey(one.risk) !== '' && itemKey(one.risk) === itemKey(other.risk));
+
+/** The newest reading of `risk` by a step after `by`, or by any step when `by` is null, in the frozen order; null when there is none. `but` leaves a step out. */
+export function lastReading(doc, risk, { by = null, but = null } = {}) {
+  const ids = frozenIds(nodesOf(doc));
+  return ids.slice(by === null ? 0 : ids.indexOf(by) + 1).filter(id => id !== but)
+    .flatMap(id => pointsOf(doc, id)).findLast(each => sameMatter(risk, each.risk)) ?? null;
+}
+
+/**
+ * The points left for `node` that no later step has spoken to, each once, as
+ * their risks. The step's own word counts only when `own` is set: its brief is
+ * printed before it says anything, and its completion is judged after.
+ */
+export function leftFor(doc, node, { own = false } = {}) {
+  const left = [];
+  for (const id of frozenIds(nodesOf(doc))) {
+    if (id === node) continue;
+    for (const { risk } of pointsOf(doc, id)) {
+      if (risk.tag !== 'later' || risk.step !== node || left.some(each => sameMatter(each, risk))) continue;
+      if (lastReading(doc, risk, { by: id, but: own ? null : node }) === null) left.push(risk);
+    }
+  }
+  return left;
+}
+
+/** The points the parent of a run that another run started left for the step that started it; none for any other run, or a parent that cannot be read. */
+export function leftByParent(doc, runDir) {
+  const link = doc?.orchestrator?.parent;
+  if (!isPlainObject(link) || typeof link.run !== 'string' || link.run === '' || typeof link.node !== 'string') return [];
+  try {
+    const file = path.join(projectRootOf(runDir, link), ...link.run.split('/'), 'orchestrator-state.yml');
+    return leftFor(parse(fs.readFileSync(file, 'utf8')), link.node);
+  } catch {
+    return [];
+  }
+}
+
+/** What a finished sub-run says of each point `left` for it, under the parent's name; one it never spoke to, or left for a step of its own that said nothing, is not among them. */
+export function readBySubrun(childDoc, left) {
+  return left.flatMap(point => {
+    const last = lastReading(childDoc, point);
+    if (last === null || last.risk.tag === 'later') return [];
+    const { risk, tag, change } = last.risk;
+    return [{ risk, tag, ...(change === null ? {} : { change }), ...(point.point === undefined ? {} : { point: point.point }) }];
+  });
+}
+
+/** One `point-unsaid:<node>` warning for each step this write completed that said nothing of a point left for it. */
+export function pointsUnsaid(doc, before) {
+  return Object.entries(nodesOf(doc)).filter(([id, entry]) => entry?.status === 'completed' && before[id] !== 'completed').flatMap(([id]) => {
+    const left = leftFor(doc, id, { own: true });
+    if (left.length === 0) return [];
+    const them = left.map(each => `"${each.risk}"${each.point === undefined ? '' : ` (${each.point})`}`).join(', ');
+    return [`point-unsaid:${id} — the step completed without a word on what was left for it: ${them}. The next checkpoint shows ${left.length === 1 ? 'it' : 'each'} as open. `
+      + `If this step settled one, send it in node_summaries.${id}.risks under its point name, as resolved, its change what settled it`];
+  });
+}

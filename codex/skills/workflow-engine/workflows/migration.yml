@@ -138,6 +138,8 @@ display:
     execution-approval:      "Migrated"
     verification-approval:   "Verification"
     resolution-approval:     "Fixes"
+  asks:
+    gap-approval: "Here is what has to change to get to the new setup. Write the specification from this?"
   # What a checkpoint asks when it comes back after its own change. The words hold
   # also when the step did only part of what was asked.
   revised_asks:

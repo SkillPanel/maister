@@ -1780,7 +1780,7 @@ export const EXPLAINING = 'say which way the document leans to when it says so, 
  * none here, else one more question, asked through the engine so that a host's
  * report of who answered covers the pick.
  */
-const OWN_WORDS = 'anything else answers the choice: record it with "words" in place of "way". '
+const OWN_WORDS = 'anything else answers the choice: record it whole with "words" in place of "way", also when it opens with a listed way and asks for more. '
   + 'A detail those words leave out: use the one the document recommends, send it beside "words" as "detail": "<the detail alone>", never inside "words", and say which you used in your reply and in the document. '
   + 'When the document recommends none, record nothing yet: ask once more, now, by the "Ask me first" call, its explanation naming the missing detail and two to four complete answers, then record both answers together in "words"';
 

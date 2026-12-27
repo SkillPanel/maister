@@ -25,7 +25,9 @@ starts, like the gate mode.
   marked line's own words and no others, any context in its options, and record those words as its
   `question`. A document written after you asked uses your question's words. In other words, under another id,
   the next checkpoint asks it again (*A product choice left open*).
-- **A typed answer is used in full.** For a detail it leaves out, use the recommended one and say
+- **A typed answer is used in full.** Record all its words as the `answer`, also when they open with an
+  option and ask for more. What they ask beyond the choice, do, or tell the person in one plain sentence
+  that you do not; never drop it without a word. For a detail it leaves out, use the recommended one and say
   which you used, in your reply and in the document. Ask again only when nothing was recommended,
   once, with complete answers (*How a question is asked*). Send the detail alone beside the `answer`,
   as `detail`: the writer joins the two and credits the person with their own words only.
@@ -54,7 +56,8 @@ ways to answer, not answers. This holds in session, in a question set and for a 
 
 **An answer in the person's own words may leave a detail open.** Use the recommended detail, and tell
 the person which one you used, in your reply and in the document. Ask again only when nothing was
-recommended, once, and then with complete answers.
+recommended, once, and then with complete answers. **It may also ask for more than the choice**: "18:00, and
+say who is affected" is recorded whole, and the rest is done or plainly declined.
 
 **A recommended set is offered as one single choice, never as empty checkboxes**, since a
 multi-select cannot pre-tick anything. Offer the bundles instead, as one single-select — "Every
@@ -802,7 +805,7 @@ A choice the person went past at a checkpoint stays recorded as left open
 settle it. **A step that needs the answer asks it under its name, in session or in a question set**, and the
 choice's name is the question's id: the `question_id` is the choice's name, and the answer is
 recorded `by: operator` with the question's own text beside it, so the writer closes the choice
-from it. The write that records the answer prints the `chosen:` and `correct:` lines of a pick; do
+from it. The write that records the answer prints the `chosen:` and `correct:` lines of a pick, and `words:` for an answer in the person's own; do
 what they say, and the step that asks in session takes the marked line out of its document as it
 records the answer.
 

@@ -281,6 +281,28 @@ function isWholeFlow(text) {
  */
 export const STALE_TEMP_MS = 60_000;
 
+/** How long Windows may refuse to replace a file that another process has open. */
+const OPEN_ELSEWHERE_MS = 2_000;
+
+/**
+ * Rename `from` over `to`. Windows refuses that while another process has `to`
+ * open, if only to read it, and a reader or a virus scanner is done in a
+ * moment: there the rename is tried again for up to `wait` milliseconds before
+ * its error is thrown. Elsewhere, and for any other error, it is thrown at once.
+ */
+export function replaceFile(from, to, { platform = process.platform, rename = fs.renameSync, wait = OPEN_ELSEWHERE_MS } = {}) {
+  const start = performance.now();
+  for (;;) {
+    try {
+      rename(from, to);
+      return;
+    } catch (err) {
+      if (platform !== 'win32' || !['EPERM', 'EACCES', 'EBUSY'].includes(err.code) || performance.now() - start >= wait) throw err;
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10 + Math.random() * 30);
+  }
+}
+
 /**
  * One whole-file write, temp-then-rename, under a name the caller chooses.
  *
@@ -321,7 +343,7 @@ export function commit({ target, text, tmp, codes }) {
     fs.fsyncSync(fd);
     fs.closeSync(fd);
     fd = null;
-    fs.renameSync(tmp, resolved);
+    replaceFile(tmp, resolved);
   } catch (err) {
     if (fd !== null) {
       try {
