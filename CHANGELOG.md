@@ -49,6 +49,9 @@ in flight.
   checkpoint shows the newest reply. A later reply never turns a finished line back, and one given for an earlier
   change, or by a step since skipped or run again, is not shown. That a step replies again rests on the session; it is
   reminded once, when the last step before the checkpoint closes and a line still reads as an earlier step left it.
+- **A choice you answered no longer stands open beside its answer.** When a step sent an open choice with its ways in
+  another field than the document's line has them, the run recorded it twice and your answer closed only one of the two.
+  Both forms are now read as the one choice. Runs recorded before keep what they hold until the step is written again.
 - **One choice asked in two steps is listed once.** A step could ask an open choice again in other words, and the
   checkpoint then listed your answer twice. When both carry the choice's own name and the same answer, only the later
   one is listed. Where the answers differ, or the steps used a name of their own, both stay, since they may be two

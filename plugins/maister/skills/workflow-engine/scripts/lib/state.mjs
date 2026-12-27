@@ -106,7 +106,7 @@ import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsTo
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, markedChoice, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
 import { QUESTION_SET_REFUSALS, asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -5570,7 +5570,8 @@ function readsSettled(stored, settlement) {
  * never hides a new one. One already answered or left open takes that state
  * (`settlements`), with a note when the write says otherwise. `answer` and
  * `left_open` are the writer's and dropped, but for a `left_open` on a step that
- * ran a sub-run, whose choices were left open in the child. A choice this step
+ * ran a sub-run, whose choices were left open in the child. A marked question
+ * whose ways came in `change` is read whole (`withWaysOfChange`). A choice this step
  * holds in `held`, sent back without its ways, keeps them: the ways are what
  * makes it one to ask. A way that does not say what it changes is warned of
  * when the choice is first recorded or its ways change (`warnBareWays`).
@@ -5580,7 +5581,7 @@ function sentChoices(risks, node, held, typedNow, notes, writeWarnings = []) {
   let settle = null;
   return risks.map((sent, index) => {
     const at = `node_summaries.${node}.risks[${index}]`;
-    const item = withHeldWays(sent, at, held, notes);
+    const item = withHeldWays(withWaysOfChange(sent), at, held, notes);
     const marked = markedChoice(item);
     if (marked?.malformed) {
       notes?.push(`${at} is marked as your choice but ${marked.malformed}; it is kept as an open risk. Write it as "${CHOICE_FORM}"`);
@@ -5698,7 +5699,8 @@ function warnBareWays(node, question, ways, writeWarnings) {
 function withHeldWays(item, at, held, notes) {
   const read = riskOf(item);
   if (read === null || read.ways || !CHOICE_TAGS.includes(read.tag)) return item;
-  const name = choiceNameOf(item);
+  const question = markedQuestion(item);
+  const name = choiceNameOf(item) ?? (question === null ? null : choiceName(question));
   const same = choicesIn(held).find(each => each.read.choice === name);
   if (!same) return item;
   notes?.push(`kept the ways of the choice "${same.read.risk}" at ${at}, which this write left out`);
@@ -5794,7 +5796,8 @@ function reopenedByCopies(risks, copies, marked) {
  * when the step holds that name under any tag, by its own words or its `choice`,
  * or holds a person's answer to the same question (its words, or `question_id`
  * equal to the name); a decision the run took itself is no such answer. One the
- * run already holds a person's answer to is added as answered, and one left
+ * run already holds a person's answer to is added as answered, one the step sent
+ * under the mark in a form that does not read takes that item's place, and one left
  * open as left open (`settlements`). A step with no summary, a missing or unreadable document
  * and a definition that cannot be read add nothing, and the write lands.
  *
@@ -5832,16 +5835,24 @@ function liftChoices(doc, before, runDir, changed, notes, writeWarnings = []) {
           const name = knownName(known, choice);
           markedNames.add(name).add(choice.choice);
           markedKeys.add(choiceKey(choice.question));
-          if (choice.tag !== 'open' || names.has(name) || names.has(choice.choice)) continue;
+          if (choice.tag !== 'open') continue;
           const key = choiceKey(choice.question);
+          // The step's own copy of the choice, marked and not readable as one.
+          const unread = risks.findIndex(item => markedChoice(item)?.malformed && choiceKey(markedQuestion(item) ?? '') === key);
           const person = answered.some(item => item.question_id === name || item.question_id === choice.choice || askedKey(decisionOf(item)?.question) === key);
-          if (person) continue;
+          if (names.has(name) || names.has(choice.choice) || person) {
+            if (unread >= 0) {
+              risks.splice(unread, 1);
+              added = true;
+            }
+            continue;
+          }
           names.add(name);
           // A later copy in the same words joins this name.
           known.set(choice.choice, name);
           const stored = { risk: choice.question, tag: 'open', ways: choice.ways, choice: name };
           const settlement = settle(name, [choice.question], choice.ways, [choice.choice]);
-          risks.push(settlement === null ? stored : settledChoice(stored, settlement));
+          risks.splice(unread < 0 ? risks.length : unread, unread < 0 ? 0 : 1, settlement === null ? stored : settledChoice(stored, settlement));
           if (settlement === null) {
             leftOpen.push({ question: choice.question, name });
             warnBareWays(id, choice.question, choice.ways, writeWarnings);
