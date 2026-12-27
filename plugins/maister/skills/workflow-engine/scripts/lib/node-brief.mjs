@@ -775,7 +775,7 @@ function owedLines(doc, runDir, node, byId) {
   try {
     const documentsOf = documentsOfRun(doc, runDir);
     return owedCorrections(doc, documentsOf, correctedBefore(doc, node, byId))
-      .map(each => correctLine(each.question, each.answer, [...new Set(each.documents.map(found => found.path))]))
+      .map(each => correctLine(each, [...new Set(each.documents.map(found => found.path))]))
       .filter(line => line !== null);
   } catch {
     return [];

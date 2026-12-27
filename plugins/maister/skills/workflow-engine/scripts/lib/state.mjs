@@ -2039,7 +2039,7 @@ function pickedLines(text, runDir, answeredBefore) {
     return fresh.map(each => {
       const gate = each.at === HELD_APPROVAL || nodes[each.at]?.kind === 'gate' ? each.at : null;
       const lines = [chosenLine(each.question, each.answer)];
-      const corrected = correctLine(each.question, each.answer, documentsToCorrect(typed, documentsOf, each));
+      const corrected = correctLine(each, documentsToCorrect(typed, documentsOf, each));
       if (corrected !== null) lines.push(corrected);
       const words = wordsLine(each);
       if (words !== null) lines.push(words);

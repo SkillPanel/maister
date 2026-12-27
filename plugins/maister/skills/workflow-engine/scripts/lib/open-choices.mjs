@@ -219,13 +219,18 @@ function saysMore(text, { way, brings }) {
   return rest !== '' && rest !== choiceKey(brings).replace(/^[\p{P}\s]+/u, '');
 }
 
+/** `words` without the mark a picker puts on the way it recommends. */
+const unmarked = words => words.replace(/\s*\(recommended\)[.\s]*$/i, '');
+
 /**
  * The words of an answered choice when they are the person's own, or a way with
- * more after it, without the detail a document added; null for a way as offered.
+ * more after it, without the detail a document added; null for a way as offered,
+ * the mark a picker puts on it included.
  */
 function ownWordsOf({ answer, ways = [] }) {
   const { words } = creditOf(answer);
-  return words === '' || ways.some(({ way }) => choiceKey(way) === choiceKey(words)) ? null : words;
+  const said = [words, unmarked(words)].map(choiceKey);
+  return words === '' || ways.some(({ way }) => said.includes(choiceKey(way))) ? null : words;
 }
 
 /**
@@ -453,12 +458,16 @@ export function chosenLine(question, answer) {
  * The line that asks for the document to say the answer where the choice
  * stood, or null when there is no document to correct. A detail the document
  * added to the person's words is credited to the document (`creditedWords`).
+ * Words of the person's own may ask for more than the choice (`wordsLine`), so
+ * the line asks for the part that answers it and never quotes them as chosen.
  */
-export function correctLine(question, answer, paths) {
+export function correctLine({ question, answer, ways }, paths) {
   if (paths.length === 0) return null;
   const { words, close } = creditedWords(answer);
+  const own = ownWordsOf({ answer, ways });
+  const [said, which] = own === null ? [unmarked(words), ''] : ['<their choice>', `, where <their choice> is only the part of "${words}" that answers the question, in their words`];
   return `correct: ${paths.join(', ')} — say the answer where the choice stood: take the "Your choice:" line out of Open Questions / Risks, `
-    + `add "${questionShown(question)} ${words} ${close}" to Key Decisions, and change every other line the answer changes. Never "you" for who chose, and no more than they said`;
+    + `add "${questionShown(question)} ${said} ${close}" to Key Decisions${which}, and change every other line the answer changes. Never "you" for who chose, and no more than they said`;
 }
 
 /** The line that tells a session how to say an answer contradicts finished work. */

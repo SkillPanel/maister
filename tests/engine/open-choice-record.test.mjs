@@ -456,7 +456,7 @@ test('a pick prints chosen, correct, check and then, and the correction is owed 
 test('a detail the document added is recorded in the answer and credited to the document, not to the person', t => {
   const answerIn = run => picksAt(readState(run), GATE)[0].answer;
   const correct = result => result.stdout.split('\n').find(line => line.startsWith('correct: '));
-  const credited = `add "${QUESTION} A few days — chosen by a person; 7 days, as the document recommends" to Key Decisions`;
+  const credited = `add "${QUESTION} <their choice> — chosen by a person; 7 days, as the document recommends" to Key Decisions, where <their choice> is only the part of "A few days`;
   const JOINED = 'A few days (7 days, as the document recommends)';
   for (const sent of [
     { words: 'A few days', detail: '7 days' }, { words: 'A few days', detail: '(7 days, as the document recommends).' }, { words: 'A few days.', detail: '7 days' },
@@ -478,6 +478,15 @@ test('a detail the document added is recorded in the answer and credited to the 
   const way = atCheckpoint(t);
   assert.match(lands(way, pick({ way: 'way-1', detail: '7 days' })).stderr, /note: dropped the detail of node_summaries\.review-approval\.decisions\[0\]: a listed way is complete/);
   assert.equal(answerIn(way), 'Yes');
+});
+
+test('a way sent as words with the picker\'s mark is that way: no words to read again, and the document says the way', t => {
+  for (const said of ['Yes (Recommended)', 'yes', 'Yes']) {
+    const { stdout } = lands(atCheckpoint(t), pick({ words: said }));
+    assert.match(stdout, /^chosen: /m, said);
+    assert.doesNotMatch(stdout, /^words: |<their choice>/m, said);
+    assert.match(stdout, /^correct: .* yes — chosen by a person" to Key Decisions, and change/im, said);
+  }
 });
 
 test('the words and the detail of an answer are told apart, whatever brackets either holds', () => {

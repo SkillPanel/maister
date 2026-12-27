@@ -76,7 +76,8 @@ in flight.
   in one sentence who is affected", and only "18:00" was passed on. An answer that says more than the option is now
   kept whole for every later step and checkpoint, and it still counts as that option. When an answer to an open choice is in your own
   words, the step that records it is shown them again and told to do what else they ask, or to tell you plainly that it
-  does not. The engine keeps the words it is sent; that the session sends all of them, and does the rest or says so,
+  does not. The document's Key Decisions are to hold only the part that answers the choice, where the whole answer used to
+  be asked for. The engine keeps the words it is sent; that the session sends all of them, and does the rest or says so,
   rests on the session following the instruction.
 - **One choice asked in two steps is listed once.** A step could ask an open choice again in other words, and the
   checkpoint then listed your answer twice. When both carry the choice's own name and the same answer, only the later

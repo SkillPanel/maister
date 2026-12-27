@@ -110,7 +110,9 @@ test('an answer that opens with a way and asks for more is kept whole, names the
   assert.deepEqual([choice.state, choice.answer, choice.way], ['answered', said, 'way-1']);
   const lines = printed.split('\n');
   assert.ok(lines.includes(`chosen: ${TONE} ${said}`), printed);
-  assert.ok(lines.find(line => line.startsWith('correct: ')).includes(`${said} — chosen by a person`));
+  const correct = lines.find(line => line.startsWith('correct: '));
+  assert.ok(correct.includes(`add "${TONE} <their choice> — chosen by a person" to Key Decisions, where <their choice> is only the part of "${said}" that answers the question`), correct);
+  assert.ok(!correct.includes(`${said} — chosen`), 'the request beside the choice is not written down as chosen');
   assert.ok(lines.includes(`words: the person said "${said}". If these words ask for anything beyond the choice, do it, or tell the person in one plain sentence what you are not doing; such a request is no part of what was chosen, so leave it out of Key Decisions`), printed);
   assert.ok(call(['prior-context', `--state=${run.state}`]).includes(`answered: ${said}`), 'a later step reads it whole');
   assert.ok(JSON.stringify(request(run, 'gap-approval').context.checkpoint).includes(said), 'and so does the checkpoint');
