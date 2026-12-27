@@ -167,6 +167,9 @@ never refusals — the write lands and the exit code does not move:
   sent without a name, by its option or in words, never replaces one a person gave, held or in the request being
   closed, nor does another option under a name with no time of its own replace a held one: the person's is
   recorded, and the rest of the write lands.
+- **`request-picks-unrecorded:<node>`** — the request this write closes holds answers to open choices beside
+  the checkpoint's option, and they cannot be recorded. The checkpoint's own answer is, and those choices are left
+  open. The line says what is wrong with them: tell the person.
 - **`point-name-other:<node>`** — a risk was sent under the `point` name of an open point it shares no word
   with. It was recorded as a point of its own. Nothing to do, unless the two are one matter: then send it
   again in words that show it.

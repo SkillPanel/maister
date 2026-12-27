@@ -678,6 +678,81 @@ test('picks beside another option folded by all five steps, the line left pendin
 });
 
 // ---------------------------------------------------------------------------
+// a careless close beside a request that holds an option and picks
+// ---------------------------------------------------------------------------
+
+/** The answer in the request alone, and the checkpoint closed with `items` instead: by a patch, or (`byHand`) edited into the state. */
+function closedWith(engine, run, block, items, { byHand = false } = {}) {
+  STEPS[2](run, block, GATE);
+  if (!byHand) {
+    return write(engine, run, { orchestrator: { gate_pending: null }, nodes: { [GATE]: { status: 'completed' } }, node_summaries: { [GATE]: { decisions: items } } });
+  }
+  edit(run.state, text => {
+    const at = text.indexOf('\nnode_summaries:');
+    return `${text.slice(0, at).replace(new RegExp(`(^    ${GATE}: \\{.*status: )\\w+`, 'm'), '$1completed')}${text.slice(at)}  ${GATE}:\n    decisions:\n${items.map(item => `      - {${Object.entries(item).map(([key, value]) => `${key}: ${value}`).join(', ')}}\n`).join('')}`;
+  });
+  STEPS[5](run);
+  return write(engine, run, {});
+}
+
+test('an entry nobody gave, beside a request that holds an option and picks, gives way to the request\'s answer and its picks', t => {
+  const engine = suspendingEngine(t);
+  for (const item of [{ option: 'abandon', by: 'run' }, { option: 'abandon', by: 'default' }, { option: 'abandon' }, { option: 'abandon', by: 'operator', answered_by: 'operator' }]) {
+    for (const byHand of [false, true]) {
+      const run = driven(t, engine);
+      suspend(engine, run);
+      const [one, two, three] = namesOf(run);
+      const block = { option: 'publish-draft', picks: { [one]: 'way-1', [two]: { other: 'Its owner, or me' } }, note: 'Ship it.', ...WHO };
+      const at = JSON.stringify({ item, byHand });
+      const landed = closedWith(engine, run, block, [item], { byHand });
+      const { decisions } = readState(run).node_summaries[GATE];
+      const [answer, ...others] = decisions.filter(each => Object.hasOwn(each, 'option'));
+      assert.deepEqual(others, [], at);
+      assert.deepEqual([answer.option, answer.by, answer.note, answer.answered_by, answer.at, answer.via], ['publish-draft', 'operator', 'Ship it.', WHO.answered_by, WHO.at, WHO.via], at);
+      assert.ok(!Object.hasOwn(answer, 'picks'));
+      assert.deepEqual(picksAt(readState(run), GATE).map(each => [each.choice, each.way, each.answer, each.answered_by, each.at]),
+        [[one, 'way-1', 'Yes', WHO.answered_by, WHO.at], [two, undefined, 'Its owner, or me', WHO.answered_by, WHO.at]], at);
+      assert.deepEqual(decisions.filter(each => each.left_open).map(each => each.choice), [three], at);
+      assert.equal(entryAt(run).status, 'completed');
+      assert.equal(landed.stderr.split('\n').filter(line => /^warning: answer-(kept|not-the-persons):/.test(line)).length, 1, `${at}: ${landed.stderr}`);
+
+      const held = readState(run).node_summaries[GATE];
+      write(engine, run, {});
+      write(engine, run, { node_summaries: { review: { summary: 'Reviewed again.' } } });
+      assert.deepEqual(readState(run).node_summaries[GATE], held, 'nothing is recorded twice');
+    }
+  }
+});
+
+test('the request\'s own option closed without its picks records them too, and picks that cannot be recorded never refuse the write', t => {
+  const engine = suspendingEngine(t);
+  const run = driven(t, engine);
+  suspend(engine, run);
+  const [one, two, three] = namesOf(run);
+  closedWith(engine, run, { option: 'publish-draft', picks: { [one]: 'way-1' }, ...WHO }, [{ option: 'publish-draft', ...WHO }]);
+  assert.deepEqual(recorded(run), [[one, 'way-1', 'Yes']]);
+  assert.deepEqual(readState(run).node_summaries[GATE].decisions.filter(each => each.left_open).map(each => each.choice), [two, three]);
+
+  const wrong = driven(t, engine);
+  suspend(engine, wrong);
+  const landed = closedWith(engine, wrong, { option: 'publish-draft', picks: { [one]: 'way-9' }, ...WHO }, [{ option: 'abandon', by: 'run' }]);
+  assert.match(landed.stderr, new RegExp(`^warning: request-picks-unrecorded:${GATE} — the request holds answers to open choices that cannot be recorded: .*way-9.*\\. The checkpoint's own answer is recorded, and the rest of this write landed$`, 'm'));
+  assert.deepEqual(recorded(wrong), []);
+  assert.equal(readState(wrong).node_summaries[GATE].decisions.find(each => Object.hasOwn(each, 'option')).option, 'publish-draft');
+  assert.doesNotMatch(write(engine, wrong, {}).stderr, /request-picks-unrecorded/, 'said once');
+});
+
+test('another person\'s answer recorded by name takes no pick from the request', t => {
+  const engine = suspendingEngine(t);
+  const run = driven(t, engine);
+  suspend(engine, run);
+  const [one] = namesOf(run);
+  closedWith(engine, run, { option: 'publish-draft', picks: { [one]: 'way-1' }, ...WHO }, [{ option: 'publish-draft', answered_by: 'kim', at: '2026-01-05T11:00:00Z', via: 'cockpit' }]);
+  assert.deepEqual(recorded(run), []);
+  assert.equal(readState(run).node_summaries[GATE].decisions[0].answered_by, 'kim');
+});
+
+// ---------------------------------------------------------------------------
 // answers beside a change
 // ---------------------------------------------------------------------------
 

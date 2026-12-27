@@ -175,6 +175,11 @@ in flight.
   word. Your answer now stays with its name, its time and what it set, the rest of the write is recorded, and the session reads a
   warning. An answer still replaces yours when it has a time of its own, when the request a driver answered holds it, or when
   somebody named passed it on for another person. The same option sent under another name is taken as before.
+- **Under a driver, your answers to open choices stay with your approval.** When the session closed a checkpoint with
+  something you had not sent, a default or an option without a name, your own answer was taken from the request instead, but not
+  when you had answered open choices in the same reply: then the session's entry stood, and the choices you had answered
+  were recorded as left open. Now your answer is recorded with your note, and so are the choices; only the ones you did not
+  answer are left open. An answer to a choice that cannot be recorded is named in a warning, and the rest is recorded.
 - **Under a driver, an answer without a name no longer replaces yours at a checkpoint.** You chose to continue to the
   audit; a later write that sent another option as a person's, with no name, took its place under the machine's account name.
   Your answer now stays with its name, its time and what it set, the rest of the write is recorded, and the session

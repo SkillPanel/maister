@@ -2179,6 +2179,8 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (patch.nodes) warnAnswerMissing(typedNow(), patch.nodes, out.before, writeWarnings);
   if (runDir !== null && stampAnsweredIn(doc, typedNow(), out.before, graphOf, runDir, changed)) typed = null;
   judgeGates(doc, typedNow, judged, changed, writeWarnings, runDir);
+  // Before the approvals: the reserved checkpoint asks nothing more once its choices are approved.
+  if (runDir !== null && regress === null) recordRequestPicks(doc, closing, graphOf, runDir, changed, out, unrecorded);
   approveHeld(doc, fresh, graphOf, changed, runDir);
   leaveChoicesOpen(doc, fresh, graphOf, changed, runDir);
   dropAnsweredReasons(doc, out.answered, patch, graphOf, changed);
@@ -6428,6 +6430,45 @@ function heldAnswerParts(block) {
   return { choices: { option: CHOICES_OPTION, picks, ...stamp }, answer };
 }
 
+/** The checkpoint's own answer in `block`: less any picks beside its option, null when it answers only open choices. */
+function ownAnswerOf(block) {
+  const parts = heldAnswerParts(block);
+  return parts === null ? block : parts.answer ?? null;
+}
+
+/**
+ * The answers to open choices the request of a checkpoint in `closing` holds
+ * beside its option, recorded as the ones a session folds onto the summary are
+ * (`recordHeldPicks`), when the answer the checkpoint is completed with is the
+ * request's own (`sameDrivenAnswer`): closing it without them would record
+ * each as left open. A choice already answered there keeps its answer. Picks
+ * that cannot be recorded are one warning, and the write lands.
+ */
+function recordRequestPicks(doc, closing, graphOf, runDir, changed, { notes, writeWarnings }, unrecorded) {
+  for (const id of closing.filter(each => !unrecorded.has(each))) {
+    const typed = typedOf(doc);
+    const summary = typed.node_summaries?.[id];
+    const given = requestAnswer(runDir, id);
+    if (!isPlainObject(summary) || !isPlainObject(given?.picks) || ownAnswerOf(given) === null) continue;
+    const answer = currentAnswer(summary.decisions);
+    if (answer === null || answer.by !== 'operator' || !sameDrivenAnswer(given, answer) || (id !== HELD_APPROVAL && asksStill(typed, id))) continue;
+    const answered = new Set(picksAt(typed, id).map(item => item.choice));
+    const picks = Object.fromEntries(Object.entries(given.picks).filter(([name]) => !answered.has(name)));
+    if (Object.keys(picks).length === 0) continue;
+    const judged = judgedHeldPicks({ ...typed, node_summaries: { ...typed.node_summaries, [id]: { ...summary, answer: { ...given, picks } } } }, id, graphOf, runDir);
+    if (judged === null) continue;
+    if (judged.refusal) {
+      writeWarnings.push(`request-picks-unrecorded:${id} — the request holds answers to open choices that cannot be recorded: ${judged.refusal.reason.replace(/\.\s*$/, '')}. `
+        + "The checkpoint's own answer is recorded, and the rest of this write landed");
+      continue;
+    }
+    notes.push(...judged.notes);
+    writeWarnings.push(...judged.writeWarnings.filter(line => !writeWarnings.includes(line)));
+    doc.set(['node_summaries', id], block(id, { ...summary, decisions: judged.decisions }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+  }
+}
+
 /** `typed` with the checkpoint `id` asked again, as it stood when the answer it holds was given. */
 function asAsked(typed, id) {
   if (id === HELD_APPROVAL || !CLOSED_STATUSES.includes(typed.workflow?.nodes?.[id]?.status)) return typed;
@@ -6899,12 +6940,13 @@ function asRequested(item, given, block) {
  * (`closingRows`) and `decisions` give another in its place that names nobody,
  * one of the run's own, or none; null otherwise. The driver wrote it there
  * with a name, so what a session writes beside it from memory is no answer.
- * One a revise already applied (`held`) is spent, and one with answers to open
- * choices beside it is taken apart elsewhere (`recordHeldPicks`).
+ * One a revise already applied (`held`) is spent. Of one with answers to open
+ * choices beside it this is the checkpoint's own part (`heldAnswerParts`); the
+ * choices are recorded after it (`recordRequestPicks`).
  */
 function requestedInstead(key, decisions, held, { runDir, display }) {
   if (runDir === null || !closingRows(runDir).includes(key)) return null;
-  const block = requestAnswer(runDir, key);
+  const block = ownAnswerOf(requestAnswer(runDir, key));
   const labels = requestLabels(runDir, key);
   if (!isPlainObject(block) || !labels.has(block.option) || Object.keys(block).some(field => !ANSWER_BLOCK.includes(field))) return null;
   if (isPlaceholderName(block.answered_by) || drivenAnswerOf(runDir, key, block.option, held ?? []) === null) return null;
