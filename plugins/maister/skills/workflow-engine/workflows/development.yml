@@ -301,7 +301,7 @@ display:
       fix-browser-findings: "Sends what the browser checks found to be fixed, with your note; the change is checked again before you are asked again."
       revise-browser-checks: "Sends the browser checks back with your note, then asks you again."
     docs-approval:
-      continue-to-finalization: "Accepts the user documentation; the run goes on to finishing up."
+      continue-to-finalization: "Accepts the user documentation; the run goes on to its closing work."
       revise-documentation: "Sends the documentation back with your note, then asks you again."
 
   # The step and artifact key a checkpoint leads its review list with, per gate.

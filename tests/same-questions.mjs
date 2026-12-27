@@ -191,7 +191,7 @@ function askable(run, graph, gate, args) {
   if (!option) throw new Error(`${gate.id}: no continue of ${owner} sets ${key}`);
   const answer = chosen => write(run, {
     nodes: { [owner]: { status: 'completed' } },
-    node_summaries: { [owner]: { decisions: [{ option: chosen, answered_by: 'operator', at: '2026-10-09T09:00:00Z' }] } },
+    node_summaries: { [owner]: { decisions: [{ option: chosen, answered_by: 'dana', at: '2026-10-09T09:00:00Z' }] } },
   });
   answer(option);
   return () => answer(firstContinue(source));

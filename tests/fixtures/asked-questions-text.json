@@ -36,11 +36,11 @@
           "node": "docs-approval",
           "options": [
             {
-              "consequence": "Accepts the user documentation; the run goes on to finishing up.",
+              "consequence": "Accepts the user documentation; the run goes on to its closing work.",
               "effect": "continue",
               "id": "continue-to-finalization",
               "label": "Finish up",
-              "outcome": "Accepts the user documentation; the run goes on to finishing up.",
+              "outcome": "Accepts the user documentation; the run goes on to its closing work.",
               "recommended": true
             },
             {
@@ -100,7 +100,7 @@
         },
         "options": [
           {
-            "description": "Accepts the user documentation; the run goes on to finishing up.",
+            "description": "Accepts the user documentation; the run goes on to its closing work.",
             "effect": "continue",
             "id": "continue-to-finalization",
             "label": "Finish up",
@@ -1282,11 +1282,11 @@
           "node": "docs-approval",
           "options": [
             {
-              "consequence": "Accepts the user documentation; the run goes on to finishing up.",
+              "consequence": "Accepts the user documentation; the run goes on to its closing work.",
               "effect": "continue",
               "id": "continue-to-finalization",
               "label": "Finish up",
-              "outcome": "Accepts the user documentation; the run goes on to finishing up.",
+              "outcome": "Accepts the user documentation; the run goes on to its closing work.",
               "recommended": true
             },
             {
@@ -1346,7 +1346,7 @@
         },
         "options": [
           {
-            "description": "Accepts the user documentation; the run goes on to finishing up.",
+            "description": "Accepts the user documentation; the run goes on to its closing work.",
             "effect": "continue",
             "id": "continue-to-finalization",
             "label": "Finish up",
@@ -2497,7 +2497,7 @@
         "header": "User docs",
         "options": [
           {
-            "description": "Accepts the user documentation; the run goes on to finishing up.",
+            "description": "Accepts the user documentation; the run goes on to its closing work.",
             "id": "continue-to-finalization",
             "label": "Finish up (Recommended)"
           },
@@ -5012,11 +5012,11 @@
           "node": "verification-approval",
           "options": [
             {
-              "consequence": "Accepts these results; the run goes on to finishing up.",
+              "consequence": "Accepts these results; the run goes on to its closing work.",
               "effect": "continue",
               "id": "continue-to-finalization",
               "label": "Finish up",
-              "outcome": "Accepts these results; the run goes on to finishing up.",
+              "outcome": "Accepts these results; the run goes on to its closing work.",
               "recommended": true
             },
             {
@@ -5076,7 +5076,7 @@
         },
         "options": [
           {
-            "description": "Accepts these results; the run goes on to finishing up.",
+            "description": "Accepts these results; the run goes on to its closing work.",
             "effect": "continue",
             "id": "continue-to-finalization",
             "label": "Finish up",
@@ -5661,11 +5661,11 @@
           "node": "verification-approval",
           "options": [
             {
-              "consequence": "Accepts these results; the run goes on to finishing up.",
+              "consequence": "Accepts these results; the run goes on to its closing work.",
               "effect": "continue",
               "id": "continue-to-finalization",
               "label": "Finish up",
-              "outcome": "Accepts these results; the run goes on to finishing up.",
+              "outcome": "Accepts these results; the run goes on to its closing work.",
               "recommended": true
             },
             {
@@ -5725,7 +5725,7 @@
         },
         "options": [
           {
-            "description": "Accepts these results; the run goes on to finishing up.",
+            "description": "Accepts these results; the run goes on to its closing work.",
             "effect": "continue",
             "id": "continue-to-finalization",
             "label": "Finish up",
@@ -5867,7 +5867,7 @@
         "header": "Verification",
         "options": [
           {
-            "description": "Accepts these results; the run goes on to finishing up.",
+            "description": "Accepts these results; the run goes on to its closing work.",
             "id": "continue-to-finalization",
             "label": "Finish up (Recommended)"
           },
