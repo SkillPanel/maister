@@ -49,6 +49,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse, isPlainObject } from './state-read.mjs';
 import { answerVia, attemptOf, drivenAnswerOf, explainerState, operatorName, writeState } from './state.mjs';
+import { withStateLock } from './state-lock.mjs';
 import { downstreamOf, reviseStretch } from './graph.mjs';
 import { atClose, heldApprovalBefore } from './gate-brief.mjs';
 import {
@@ -79,8 +80,18 @@ const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
  * the caller knows it; a driver's answer on disk gives all three first
  * (`decisionOf`) — and any provenance the answer carried
  * (`PROVENANCE_KEYS`), recorded on the decision.
+ *
+ * The checkpoint's decisions are built from the state as read here and replace
+ * the ones it holds, so the run's lock is held from that read to the write.
  */
-export function gateRevise({ state, node, option, input }) {
+export function gateRevise(args) {
+  // Asks git, and is kept for the process: never under the lock.
+  operatorName(path.dirname(args.state));
+  return withStateLock(args.state, () => revised(args));
+}
+
+/** `gateRevise` under the run's lock. */
+function revised({ state, node, option, input }) {
   if (node === HELD_APPROVAL) return heldApprovalRevise({ state, option, input });
   let doc;
   try {

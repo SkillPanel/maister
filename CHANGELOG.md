@@ -8,6 +8,14 @@ in flight.
 
 ### What's new
 
+- **Two commands on one run no longer lose each other's entries.** When two sessions worked on one run, or a command
+  ran beside a step, two writes close together kept only the later one's entries, without a word, or one was refused. A
+  write now waits until the other is done, and both are in the run; you send nothing for it. After 15 seconds a write gives
+  up, changes nothing and names the process it waited for; a step's brief is printed all the same. What a command that was
+  killed left behind is cleared by the next write, and never shows in git. Where no lock can be made, such as in a
+  read-only folder, a write works as before and says so. Editing the state file by hand is not covered, nor is a session
+  on an older version. A driver can also send `write-state --based-on` with the digest the new `state-digest` prints,
+  and the write is refused when the run has changed since.
 - **Documents name files from the project's root.** Plans, reports and test results often held paths such as
   `/Users/<name>/shop/src/books.mjs`, so the account name went along with every document you shared. Every step is
   now told to write `src/books.mjs`, and `~` for a path in the home folder outside the project, also in a command it

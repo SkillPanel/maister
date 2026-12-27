@@ -127,6 +127,8 @@ import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { shellPath } from '../../../../lib/shell-path.mjs';
 import { QUESTION_SETS, canAsk, driverFeatures, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
 import { atClose, dueNext, heldApprovalBefore, renderedLabels, reread, unmetNeeds, unreadGuard } from './gate-brief.mjs';
+import { assertBasedOn } from './state-digest.mjs';
+import { assertHeld, lockTrouble, withStateLock } from './state-lock.mjs';
 // The display files, a projection of this write on the dashboard's terms. Like
 // `dashboard.mjs` it knows nothing of this module, which keeps the edge acyclic.
 import { DISPLAY_DIR, NEXT as NEXT_PANEL, SESSION_ID, briefPrinted, hostSession, publishRun } from './display-files.mjs';
@@ -617,8 +619,71 @@ export function warningsOf(result) {
  * (`assertRequirementResults`) and records it whole as `requirement_results`
  * on the summary of the step that runs the verification
  * (`requirementResultsOf`).
+ *
+ * `basedOn`, given only by `write-state --based-on`, is the digest of the state
+ * the caller read (`state-digest.mjs`): the write is refused `state-changed`
+ * when the file has another by now.
+ *
+ * The whole write, from the read to the projections, runs under the run's lock
+ * (`state-lock.mjs`), so another command's entries are never written over and
+ * an older write never draws over a newer one; one that cannot get it is
+ * refused `state-locked`. What asks git is done outside: the freeze's base
+ * commit and the person's name before, the tree the browser checks ran on
+ * after the state has landed, the lock taken again for the projections, which
+ * then draw the state as it stands. The write has landed by then, so they are
+ * drawn with or without it.
  */
-export function writeState({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, requirementResults = null, shipped = SHIPPED_HOST }) {
+export function writeState(args) {
+  const { state } = args;
+  const base = aheadOfLock(state, args.patch);
+  let landed = null;
+  const result = withStateLock(state, () => {
+    const write = writeHeld({ ...args, base });
+    if (write.finish === undefined) return write;
+    if (write.steps.length === 0) return write.finish();
+    landed = write;
+    return null;
+  });
+  if (landed === null) return result;
+  landed.record();
+  let done;
+  withStateLock(state, () => {
+    done = landed.finish(textNow(state));
+  });
+  return done ?? landed.finish();
+}
+
+/** The state file's text as it stands, or undefined when it cannot be read. */
+function textNow(state) {
+  try {
+    return fs.readFileSync(state, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * What a write asks git, asked before it takes the lock: the name of the person
+ * at this terminal, kept for the process, when the patch records an answer, and
+ * the freeze's base commit, returned as `baseAtFreeze` gives it. Undefined on
+ * any other write.
+ */
+function aheadOfLock(state, patch) {
+  if (!isPlainObject(patch)) return undefined;
+  const runDir = path.dirname(path.resolve(state));
+  const summaries = isPlainObject(patch.node_summaries) ? Object.values(patch.node_summaries) : [];
+  if (summaries.some(each => isPlainObject(each) && (each.answer !== undefined || (Array.isArray(each.decisions) && each.decisions.length > 0)))) operatorName(runDir);
+  return patch.workflow && !/^workflow:/m.test(textNow(state) ?? '') ? baseAtFreeze(projectRootOf(runDir)) : undefined;
+}
+
+/**
+ * `writeState` under the lock, up to the state file's rename: the refused
+ * result, or `{steps, record, finish}`, the write landed. `steps` are the steps
+ * whose browser checks' tree is still to be recorded, by `record`; `finish`
+ * draws the projections, from another text of the state when it is given one,
+ * and returns the result.
+ */
+function writeHeld({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, requirementResults = null, shipped = SHIPPED_HOST, basedOn = null, base = undefined }) {
   const warnings = [];
   // What `apply` reports back about the record it built. `changed`: the dotted
   // paths it wrote. `ignored`: the clock fields the patch carried and the
@@ -631,7 +696,9 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
   const undeclared = [];
   const writeWarnings = [];
   const notes = [];
+  const refused = err => ({ ok: false, changed: [], errors: [{ code: err.code, message: err.message }], warnings });
   try {
+    if (basedOn !== null) assertBasedOn(state, basedOn);
     const misplaced = checkPatch(patch);
     const doc = readDoc(state);
     requoteSummaries(doc, changed, notes);
@@ -661,7 +728,7 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
     // `reworked`: the steps whose question set this write records a change to;
     // `answered`: the open choices answered before it (`answeredChoices`).
     const answeredBefore = answeredChoices(doc.text());
-    const out = { answered: answeredBefore, changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [], leftOut: [], reworked: [] };
+    const out = { answered: answeredBefore, changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [], leftOut: [], reworked: [], base };
     for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped, requirementResults)) allowed.add(key);
     const text = doc.text();
     selfCheck(text, state, allowed);
@@ -675,51 +742,66 @@ export function writeState({ state, patch, regress = null, host = null, moveBase
       changed.push(GATE_INDEX);
     }
     commit(state, text);
+    const trouble = lockTrouble(state);
+    if (trouble !== null) {
+      writeWarnings.push(`state-unlocked — no lock file could be made in the run's display folder (${trouble}), so nothing kept a second command from writing at the same moment; this write landed`);
+    }
     // Only once the write has landed: a refused write never retires a note.
     if (out.noteUse !== null) retireNote(path.dirname(path.resolve(state)), out.noteUse, out.evidence, warnings);
-    // As soon as the write has landed, so an edit made from here on is one the
-    // browser checks did not see.
-    browserChecksOf(state, text, before, warnings);
-    // The run's document pages, drawn from the state this write committed and
-    // so after the commit: a refused write draws nothing. A page that cannot
-    // be drawn is a warning, on the projection's terms, and the missing-page
-    // check below names it.
-    if (!endedBefore) drawPagesOf(state, text, warnings);
-    // After the commit, and the asymmetry against `syncIndex` above is
-    // deliberate: the index mirrors request files that are already on disk, so
-    // publishing it early can never be wrong, while the dashboard is a projection
-    // OF THIS WRITE — projected before the rename it would describe a state the
-    // run might never have. A projection failure is a warning and never a refusal:
-    // the state write already landed and un-publishing it is not on offer.
-    project(state, text, now, changed, warnings);
-    const freeze = Boolean(patch.workflow) && !hadWorkflow;
-    if (freeze) createFolders(state, text, warnings);
-    if (freeze) installViewer(state, text, changed, warnings);
-    const banner = freeze ? bannerOf(state, text) : null;
-    // After the viewer, so the status file's dashboard link sees the page the
-    // freeze just installed; on the projection's terms, a warning at worst.
-    warnings.push(...display(state, text, now, banner));
-    const result = { ok: true, changed, errors: [], warnings, ignored, undeclared, writeWarnings, notes: [...new Set(notes)] };
-    if (freeze) result.banner = [hasParentLink(text) ? BANNER_CHILD : `${BANNER_RELAY}.`, ...banner.lines].map(line => `${line}\n`).join('');
-    if (out.asking !== null) result.asking = out.asking;
-    const companionMissing = companionCheck(text, path.dirname(path.resolve(state)), before);
-    if (companionMissing.length) result.companionMissing = companionMissing;
-    const opening = documentCheck(text, path.dirname(path.resolve(state)), before);
-    if (opening.length) result.documentOpening = { lines: [...opening, `${MEND_LINE}`] };
-    if (out.reworked.length) result.reworked = out.reworked;
-    const picked = pickedLines(text, path.dirname(path.resolve(state)), answeredBefore);
-    if (picked.length) result.picked = picked;
-    if (out.explain.length) {
-      const patchFile = shellPath(path.join(path.dirname(path.resolve(state)), '.state-patch.json'));
-      result.explain = out.explain.map(({ gate, choices }) => ({ gate, lines: explainLines(choices, { target: gateTarget(state, gate), patchFile }) }));
+    // Recorded as soon as the write has landed, so an edit made from here on is
+    // one the browser checks did not see.
+    const checked = browserStepsOf(state, text, before, warnings);
+    const finish = (shown = text) => {
+      try {
+        return finishWrite(shown);
+      } catch (err) {
+        if (err instanceof Refusal) return refused(err);
+        throw err;
+      }
+    };
+    return { steps: checked, record: () => browserChecksOf(state, text, checked, warnings), finish };
+
+    // What follows the commit; `shown` is the state the projections draw.
+    function finishWrite(shown) {
+      // The run's document pages, drawn from the state this write committed and
+      // so after the commit: a refused write draws nothing. A page that cannot
+      // be drawn is a warning, on the projection's terms, and the missing-page
+      // check below names it.
+      if (!endedBefore) drawPagesOf(state, shown, warnings);
+      // After the commit, and the asymmetry against `syncIndex` above is
+      // deliberate: the index mirrors request files that are already on disk, so
+      // publishing it early can never be wrong, while the dashboard is a projection
+      // OF THIS WRITE — projected before the rename it would describe a state the
+      // run might never have. A projection failure is a warning and never a refusal:
+      // the state write already landed and un-publishing it is not on offer.
+      project(state, shown, now, changed, warnings);
+      const freeze = Boolean(patch.workflow) && !hadWorkflow;
+      if (freeze) createFolders(state, text, warnings);
+      if (freeze) installViewer(state, text, changed, warnings);
+      const banner = freeze ? bannerOf(state, text) : null;
+      // After the viewer, so the status file's dashboard link sees the page the
+      // freeze just installed; on the projection's terms, a warning at worst.
+      warnings.push(...display(state, shown, now, banner));
+      const result = { ok: true, changed, errors: [], warnings, ignored, undeclared, writeWarnings, notes: [...new Set(notes)] };
+      if (freeze) result.banner = [hasParentLink(text) ? BANNER_CHILD : `${BANNER_RELAY}.`, ...banner.lines].map(line => `${line}\n`).join('');
+      if (out.asking !== null) result.asking = out.asking;
+      const companionMissing = companionCheck(text, path.dirname(path.resolve(state)), before);
+      if (companionMissing.length) result.companionMissing = companionMissing;
+      const opening = documentCheck(text, path.dirname(path.resolve(state)), before);
+      if (opening.length) result.documentOpening = { lines: [...opening, `${MEND_LINE}`] };
+      if (out.reworked.length) result.reworked = out.reworked;
+      const picked = pickedLines(text, path.dirname(path.resolve(state)), answeredBefore);
+      if (picked.length) result.picked = picked;
+      if (out.explain.length) {
+        const patchFile = shellPath(path.join(path.dirname(path.resolve(state)), '.state-patch.json'));
+        result.explain = out.explain.map(({ gate, choices }) => ({ gate, lines: explainLines(choices, { target: gateTarget(state, gate), patchFile }) }));
+      }
+      const next = nextCheck(text, state, before, picked.length > 0);
+      if (next !== null) result.next = next;
+      return result;
     }
-    const next = nextCheck(text, state, before, picked.length > 0);
-    if (next !== null) result.next = next;
-    return result;
   } catch (err) {
-    if (err instanceof Refusal) {
-      return { ok: false, changed: [], errors: [{ code: err.code, message: err.message }], warnings };
-    }
+    if (err instanceof Refusal) return refused(err);
     throw err;
   }
 }
@@ -1209,11 +1291,10 @@ function waitingSince(runDir, node) {
 }
 
 /**
- * The tree the browser checks ran on, recorded for each step this write
- * completed that declares the browser report (`browser-checks.mjs`). A tree
- * that could not be taken is a warning, on the projection's terms.
+ * The steps this write completed that declare the browser report: the ones
+ * whose tree `browserChecksOf` records.
  */
-function browserChecksOf(state, text, before, warnings) {
+function browserStepsOf(state, text, before, warnings) {
   try {
     const runDir = path.dirname(path.resolve(state));
     const doc = parseState(text);
@@ -1221,14 +1302,32 @@ function browserChecksOf(state, text, before, warnings) {
     const ids = Object.keys(nodes).filter(id => isPlainObject(nodes[id]) && nodes[id].status === 'completed' && before[id] !== 'completed');
     // The report first: most writes complete a step long before there is one,
     // and need no definition read.
-    if (!ids.length || !fs.existsSync(path.join(runDir, browserReport()))) return;
+    if (!ids.length || !fs.existsSync(path.join(runDir, browserReport()))) return [];
     const declared = definitionOf(doc, runDir)?.nodes;
-    for (const node of ids) {
+    return ids.filter(node => {
       const artifacts = isPlainObject(declared) && isPlainObject(declared[node]) ? declared[node].outputs?.artifacts : null;
-      if (!isPlainObject(artifacts) || !Object.values(artifacts).includes(browserReport())) continue;
-      const recorded = isPlainObject(doc.task?.base_commit) ? doc.task.base_commit.sha : null;
+      return isPlainObject(artifacts) && Object.values(artifacts).includes(browserReport());
+    });
+  } catch (err) {
+    warnings.push({ file: BROWSER_TREE, code: BROWSER_UNRECORDED, message: err && err.message ? String(err.message) : String(err) });
+    return [];
+  }
+}
+
+/**
+ * The tree the browser checks ran on, recorded for each of `steps`
+ * (`browser-checks.mjs`). It hashes the whole checkout, which can take minutes,
+ * so it never runs under the run's lock. A tree that could not be taken is a
+ * warning, on the projection's terms.
+ */
+function browserChecksOf(state, text, steps, warnings) {
+  try {
+    const runDir = path.dirname(path.resolve(state));
+    const doc = parseState(text);
+    const recorded = isPlainObject(doc.task?.base_commit) ? doc.task.base_commit.sha : null;
+    for (const node of steps) {
       const error = recordBrowserChecks({
-        runDir, projectRoot: projectRootOf(runDir), node, started: nodes[node].started, base: typeof recorded === 'string' ? recorded : null,
+        runDir, projectRoot: projectRootOf(runDir), node, started: doc.workflow.nodes[node].started, base: typeof recorded === 'string' ? recorded : null,
       });
       if (error !== null) warnings.push({ file: BROWSER_TREE, code: BROWSER_UNRECORDED, message: error });
     }
@@ -2089,7 +2188,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
     applyScalars(doc, 'task', task, changed);
     intended.add('task');
   }
-  if (freezing && runDir !== null && seedBaseCommit(doc, runDir, changed, writeWarnings)) intended.add('task');
+  if (freezing && runDir !== null && seedBaseCommit(doc, runDir, changed, writeWarnings, out.base)) intended.add('task');
   if (moveBase !== null) {
     applyMoveBase(doc, moveBase, now, changed);
     intended.add('task');
@@ -4344,8 +4443,9 @@ function seedPolicyHash(doc, workflow, loaded, changed, writeWarnings) {
  * The one later change is `move-base`'s (`applyMoveBase`), which adds the key
  * `previous`; a run that never moves keeps exactly the two keys written here.
  */
-function seedBaseCommit(doc, runDir, changed, writeWarnings) {
-  const base = baseAtFreeze(projectRootOf(runDir));
+function seedBaseCommit(doc, runDir, changed, writeWarnings, read) {
+  // Read before the write took the run's lock (`aheadOfLock`).
+  const base = read === undefined ? baseAtFreeze(projectRootOf(runDir)) : read;
   if (base === null) return false;
   if (base.warning) writeWarnings.push(base.warning);
   if (!base.sha) return false;
@@ -10968,9 +11068,10 @@ function topLevelKeys(text) {
  *
  * The publish path itself is `canonical.commit`; what stays here is the pair of
  * facts only this writer knows — the frozen temp name and this module's own
- * refusal codes.
+ * refusal codes — and the last look at the lock.
  */
 function commit(state, text) {
+  assertHeld(state);
   const tmp = path.join(path.dirname(path.resolve(state)), TMP_NAME);
   canonical.commit({ target: state, text, tmp, codes: COMMIT_CODES });
 }
