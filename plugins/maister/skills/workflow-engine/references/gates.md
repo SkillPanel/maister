@@ -801,12 +801,12 @@ questions.
    checkpoint's `decisions` with no status, or with `words` in place of `way` for a person's own
    words. Ask me first is never recorded: write `{"explanation": "<what each way changes and for
    whom>"}` to the patch file — say which way the step leans to and why, or what is missing to
-   lean to one, when the choice says so, and recommend none of your own, then run the ask call with `--choices=explained --patch-file=<patch file>`
-   and ask what it prints; after an `explanation-shortened` warning, write a shorter one and run it
-   again first. Go on without choosing is the checkpoint's own continue when the
+   lean to one, when the choice says so, and recommend none of your own, then run the ask call
+   with `--choices=explained --patch-file=<patch file>` and ask what it prints; after an
+   `explanation-shortened` warning, write a shorter one first. Go on without choosing is the checkpoint's own continue when the
    checkpoint has one way on and it takes no mark; otherwise its line says to run the ask call with
-   `--choices=past` and ask what that prints. Going past records each unanswered choice as left
-   open: a later step that needs it asks you, under its name. Whatever is not listed is named in
+   `--choices=past`. Going past records each unanswered choice as left
+   open: a later step that needs it asks under its name. Whatever is not listed is named in
    the question, and a typed answer that is none of the options answers the choice in the
    person's words, all of them, also when they open with a way and ask for more. After a pick the write
    prints `chosen:`, `correct:`, `words:`, `check:`, `rebuild:`,
