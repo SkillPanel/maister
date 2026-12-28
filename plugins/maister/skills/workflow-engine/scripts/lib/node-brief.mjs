@@ -1888,7 +1888,11 @@ function unfinishedText(node, doc, builds) {
   const why = ({ reason }) => (reason ? `: ${reason}` : '');
   const so = last => (last === null ? 'no reply yet' : `${last.reply.result}, by ${last.by}${why(last.reply)}`);
   // A step sent back does not remember what it said, and its silence would leave that reply out of date.
-  const but = other => (other === null ? '' : `; ${other.by} said ${other.reply.result}${other.again ? ' before it ran again' : ' since'}${why(other.reply)}${other.again && other.by === node ? ' Reply again if that still holds' : ''}`);
+  const but = other => {
+    if (other === null) return '';
+    const said = `; ${other.by} said ${other.reply.result}${other.again ? ' before it ran again' : ' since'}${why(other.reply)}`;
+    return other.again && other.by === node ? `${said}${/[.!?]$/.test(said) ? '' : '.'} Reply again if that still holds` : said;
+  };
   // Two changes may each have a line 1: each is then named with its checkpoint, which its reply carries.
   const several = new Set(lines.map(({ gate }) => gate)).size > 1;
   return [

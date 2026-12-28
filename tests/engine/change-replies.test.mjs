@@ -451,6 +451,13 @@ test('a later step that says less than what was approved is not said to have bee
   assert.match(lastQuestion(run), /^- Tighten the intro: was left partly done\. A later step said not done — The page is locked\.$/m);
 });
 
+test('an earlier reply with no reason ends in a full stop before the step is asked to reply again', t => {
+  const run = approvedUnfinished(t, republishing(t));
+  publishes(run, [{ line: 1, gate: GATE, result: 'done' }]);
+  revise(run, 'Use the new title', { node: LAST, option: 'redo-publish' });
+  assert.match(unfinishedIn(run, 'publish')[0], /; publish said done before it ran again\. Reply again if that still holds$/);
+});
+
 test('a line said done before its step ran again is told as that: the reply is kept, never read as done now, and gone once the step replies or is skipped', t => {
   const run = approvedUnfinished(t, republishing(t));
   publishes(run, [{ line: 1, gate: GATE, result: 'done', reason: 'Intro and summary are short.' }]);
