@@ -108,7 +108,7 @@ import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
 import { buildSteps } from './step-role.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, LEANING_FAULTS, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, keptLeaning, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, LEANING_FAULTS, LOOSE_FAULT, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, keptLeaning, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
 import { QUESTION_SET_REFUSALS, asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -5853,8 +5853,9 @@ function earlierCopy(name, held, typedNow) {
  * earlier copy has other words under it, nobody can tell which way is meant.
  */
 function sentLeaning(item, read, { leaningFault }, earlier) {
-  if (item.leaning === null) return {};
+  // Also beside one withdrawn: a part worded loosely may be a way, so its words are told of.
   if (leaningFault) return { leaningFault };
+  if (item.leaning === null) return {};
   if (read.leaning) {
     const id = isPlainObject(item.leaning) ? oneLine(item.leaning.way) : '';
     const counted = id !== '' && id === read.leaning.way && !(Array.isArray(item.ways) && item.ways.some(way => isPlainObject(way) && Object.hasOwn(way, 'id')));
@@ -5867,9 +5868,12 @@ function sentLeaning(item, read, { leaningFault }, earlier) {
 /** The words every `choice-leaning-dropped` warning of `node` about the choice `question` opens with. */
 const leaningWarned = (node, question) => `choice-leaning-dropped:${node} — the leaning of the choice "${question}" `;
 
-/** One `choice-leaning-dropped` warning for a leaning that cannot be used, once a choice and write. The choice stays. */
+/** Whether a fault quotes words that may be a way after all, so that no later warning may stand for it. */
+const quotesPart = fault => fault.startsWith(LOOSE_FAULT);
+
+/** One `choice-leaning-dropped` warning for a leaning that cannot be used, once a choice and write, and once for each loosely worded part. The choice stays. */
 function warnLeaning(node, question, fault, writeWarnings) {
-  if (writeWarnings.some(each => each.startsWith(leaningWarned(node, question)))) return;
+  if (writeWarnings.some(each => each.startsWith(`${leaningWarned(node, question)}${quotesPart(fault) ? fault : ''}`))) return;
   writeWarnings.push(`${leaningWarned(node, question)}${fault}, so it is left out; the choice itself stays. `
     + 'End the line with "Leaning: <way> — <why>", the way in the words of one of them, or "No leaning: <what is missing to lean to one>", in the document, '
     + `and send node_summaries.${node}.risks again with it`);
@@ -5890,7 +5894,8 @@ function leaningOfDocument(item, choice, id, writeWarnings) {
   if (fault !== null) warnLeaning(id, read.risk, fault, writeWarnings);
   else {
     // What was sent and dropped is said in the document after all.
-    const told = writeWarnings.findIndex(each => each.startsWith(leaningWarned(id, read.risk)));
+    const opening = leaningWarned(id, read.risk);
+    const told = writeWarnings.findIndex(each => each.startsWith(opening) && !quotesPart(each.slice(opening.length)));
     if (told >= 0) writeWarnings.splice(told, 1);
   }
   return sameValue(found.leaning ?? null, read.leaning ?? null) ? null : storedChoice(item, { ...read, leaning: fault === null ? found.leaning : undefined }, read.tag);

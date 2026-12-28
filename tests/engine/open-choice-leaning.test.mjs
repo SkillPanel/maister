@@ -160,6 +160,85 @@ test('the mark is told from a way whatever inline marks, dash or quotes a writer
   assert.deepEqual(draftOf(run)[0].ways, WAYS);
 });
 
+const LOOSE = part => `reads "${part}", which is not how one is written (if that is a way, word it so that it does not read as a leaning)`;
+
+/** Every reading of one line's parts: the line, typed ways, the lift from `change`, and a document. */
+const readingsOf = parts => {
+  const line = parts.join(' | ');
+  return {
+    line: parseChoice(`Your choice: ${QUESTION} → ${line}`),
+    typed: riskOf({ risk: QUESTION, tag: 'open', ways: parts }),
+    change: riskOf(withWaysOfChange({ risk: `Your choice: ${QUESTION}`, tag: 'open', change: line })),
+    document: readDocument(documentOf(`Your choice: ${QUESTION} → ${line}`).replace(/\n/g, '\r\n')).choices[0],
+  };
+};
+
+test('one table: what is a leaning, what is one worded loosely and only warned of, and what is a way', () => {
+  const three = ['No limit — a book can stay out', 'Once — it is back within 42 days', 'Twice — it is back within 63 days'];
+  const short = { way: 'way-2', reason: 'short' };
+  const missing = { missing: 'nobody says' };
+  const table = [
+    // The exact mark, whatever list mark, bracket or quote stands before it: read.
+    ...['(Leaning: Once — short)', '[Leaning: Once — short]', '- Leaning: Once — short', '• Leaning: Once — short', '"Leaning: Once — short"', '“Leaning: Once — short”', 'Leaning： Once — short',
+      '~~Leaning~~: Once — short', '<b>Leaning:</b> Once — short', 'Leaning -- Once -- short'].map(part => [three, part, short]),
+    ...['(No leaning: nobody says)', '- No leaning: nobody says', 'No leaning：nobody says'].map(part => [three, part, missing]),
+    // Worded another way, naming a way, or speaking of the writer: no way, and its words are told of.
+    ...['Leaning to Once — short', 'Leaning to: Once — short', 'Leaning toward Once — short', 'Leaning towards Once — short', 'Leaning (slight): Once — short', 'My leaning: Once — short', 'Leans to: Once — short',
+      'I lean to Once — short', '**Leaning to** Once — short', 'Leaning Once — short', 'Leaning, Once — short', 'Leaning against Once — short', 'Leaning to Once or Twice — short', 'My leaning: Often — short', 'Weak leaning: Often — short', 'Leaning',
+      'No leaning, nobody says', 'No leaning yet: nobody says', 'No clear leaning: nobody says', 'No leaning (nobody says)', 'No leaning because nobody says', 'No leaning either way: nobody says', 'No clear leaning',
+    ].map(part => [three, part, LOOSE(part)]),
+    [['Leaning shelves — they save room', 'Upright — it is safe'], 'Leaning to Leaning shelves — short', LOOSE('Leaning to Leaning shelves — short')],
+    // Ways, also where the choice is about leaning and one way names another.
+    ...['Leaning shelves — they save room', 'Leaning-post — it saves room', 'No leaning on the counter — it stays clean', 'No leaning shelves — they stand straight', 'Lean stock — less to count', 'Leaning on the wall — it saves room',
+      'Leaning shelves — twice as many books', 'Leaning shelves twice a week', 'A leaning wall — it looks odd', 'Leaning, not standing — it saves room', 'Clean — once a week'].map(part => [three, part, null]),
+    [['Shelves — as now', 'Stock — as now', 'The counter — as now'], 'Leaning shelves — they save room', null],
+    [['Shelves — as now', 'Stock — as now', 'The counter — as now'], 'Lean stock — less to count', null],
+    // Never fewer than two ways: a part that could be a way is one there.
+    [['Upright — it is safe'], 'Leaning — it saves room', null],
+    [['Upright — it is safe'], 'Leaning', null],
+    [['Upright — it is safe'], 'No leaning — they stand straight', null],
+    [['Upright — it is safe'], 'My leaning shelves — they save room', null],
+  ];
+  for (const [ways, part, expected] of table) {
+    for (const at of [0, 1, ways.length]) {
+      const parts = [...ways.slice(0, at), part, ...ways.slice(at)];
+      const kept = expected === null ? parts : ways;
+      for (const [route, read] of Object.entries(readingsOf(parts))) {
+        const where = `${part}, at ${at}, ${route}`;
+        assert.deepEqual(read.ways?.map(each => (each.brings === undefined ? each.way : `${each.way} — ${each.brings}`)), kept, where);
+        if (expected === null || typeof expected === 'string') assert.equal(read.leaning, undefined, where);
+        else assert.deepEqual(read.leaning, expected.way ? { ...expected, way: read.ways.find(each => each.way === 'Once').id } : expected, where);
+        if (route === 'line' || route === 'document') assert.equal(read.leaningFault, typeof expected === 'string' ? expected : undefined, where);
+      }
+    }
+  }
+});
+
+test('an exact leaning written on at the end of the last way is read, after a sentence end, a semicolon or a bare bar only', () => {
+  for (const [joined, leaning] of [['. Leaning: Once — short', { way: 'way-2', reason: 'short' }], ['; Leaning: Once — short', { way: 'way-2', reason: 'short' }], ['|Leaning: Once — short', { way: 'way-2', reason: 'short' }],
+    [' |**Leaning:** Once — short', { way: 'way-2', reason: 'short' }], ['. No leaning: nobody says', { missing: 'nobody says' }]]) {
+    for (const [route, read] of Object.entries(readingsOf(`${BARE.split(' → ')[1]}${joined}`.split(' | ')))) assert.deepEqual([read.ways, read.leaning], [WAYS, leaning], `${joined}, ${route}`);
+  }
+  for (const joined of ['. Leaning to Once — short', ', leaning: Once — short', ' Leaning: Once — short', '. The shelves are leaning.']) {
+    const { ways, leaning } = parseChoice(`${BARE}${joined}`);
+    assert.deepEqual([ways[2].brings, leaning], [`${WAYS[2].brings}${joined}`, undefined], joined);
+  }
+});
+
+test('the words of a part that may be a way after all are always told of: beside a good leaning, one withdrawn, and a document that reads', t => {
+  const part = 'Leaning to Once — short';
+  const beside = started(t);
+  assert.deepEqual(warned(sends(beside, [`${FORM} | ${part}`])), dropped(LOOSE(part)));
+  assert.deepEqual([draftOf(beside)[0].ways, leaningIn(beside)], [WAYS, undefined]);
+  const withdrawn = started(t);
+  assert.deepEqual(warned(sends(withdrawn, [{ risk: QUESTION, tag: 'open', ways: [...WAYS, part], leaning: null }])), dropped(LOOSE(part)));
+  const mended = started(t, documentOf(FORM));
+  assert.deepEqual(warned(closes(mended, { risks: [`${BARE} | ${part}`] })), dropped(LOOSE(part)), 'the document reads, and the words sent are told of still');
+  assert.deepEqual(leaningIn(mended), LEANING);
+  const two = started(t, documentOf(`${BARE} | My leaning: Often`));
+  assert.deepEqual(warned(closes(two, { risks: [`${BARE} | ${part}`] })), [...dropped(LOOSE(part)), ...dropped(LOOSE('My leaning: Often'))]);
+});
+
 test('a leaning that cannot be used goes with one warning that says what to write, and the choice stays', t => {
   for (const [part, cause] of [
     ['Leaning: Three times — it is fair', `names "Three times", which is none of its ways ${ALL}`],
