@@ -10,7 +10,8 @@
  *               folded to one line, markup kept; a `Left out:` line is never it;
  *   `leftOut`   the words of the first `Left out:` line, without its label;
  *   `choices`   the items under `Open Questions / Risks` marked as a choice and
- *               well formed, each `{text, tag, question, ways, choice}`;
+ *               well formed, each `{text, tag, question, ways, choice}`, with
+ *               `leaning` or `leaningFault` as `parseChoice` reads one;
  *   `malformed` those marked but not well formed, each `{text, tag, reason}`;
  *   `items`     every other item, each `{text, first}`.
  *
@@ -76,7 +77,8 @@ function openItemsOf(sections) {
       const marked = markedChoice(text);
       if (marked === null) items.push({ text, first: firstSentence(text) });
       else if (marked.malformed) malformed.push({ text, tag: marked.tag, reason: marked.malformed });
-      else choices.push({ text, tag: marked.tag, question: marked.question, ways: marked.ways, choice: choiceName(marked.question) });
+      else choices.push({ text, tag: marked.tag, question: marked.question, ways: marked.ways, choice: choiceName(marked.question),
+        ...(marked.leaning ? { leaning: marked.leaning } : {}), ...(marked.leaningFault ? { leaningFault: marked.leaningFault } : {}) });
     }
   }
   return { choices, malformed, items };

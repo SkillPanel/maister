@@ -973,6 +973,27 @@ in flight.
   and is now counted; "None at this time." and "There are none." only say that there is none and no longer are. An
   explanation that names no open point stays uncounted. An open point is recognised by a short list of phrases, such as
   "is still open", "is not yet decided" and "has to be agreed"; one worded another way after "None." is still not counted.
+- **An open choice says which way the step leans, and why.** A checkpoint asked "How many times can one loan be
+  renewed?" with its ways and nothing on which one the step would take. The question now has one line more: "Leaning:
+  Once, because a loan then ends within 42 days.", or "No leaning: no file says how late a text may arrive." when the
+  step lacks something to lean to one. It is never an answer: nothing is recommended, preselected or recorded from it,
+  and the ways keep their order. The steps are asked to write it as the last part of the choice's line in the document,
+  `| Leaning: <way> — <why>` or `| No leaning: <what is missing to lean to one>`, so this rests on the step; without it
+  the choice is asked as before. A leaning that names none of the ways, or gives no reason, is left out with a warning
+  that says what to write. A step that runs again and changes its mind shows the new leaning. On a crowded question the
+  reason gives way first, and the line says it is under More details. In a product design that asks nothing on the way,
+  the recommended way is no longer put first with its reason in its own text.
+- **For drivers: interface 4.5.** An open choice may carry `leaning`, in a request's `choices`, in the checkpoint's
+  `risks.open` and in the run's record: `{way, reason}` with the id of one of its ways, or `{missing}`. It is never an
+  answer and never a form default. Keys added only.
+- **A folder up for review says what it holds.** Under More details a folder read "128 files" and nothing more. It now
+  reads "Mockups, 128 files": the name the workflow declares that folder, or the one above it, under, else the folder's
+  own name. A label the step gave the folder is shown as given, also when the folder's files are too many to list one by
+  one, where it was lost before. A program that answers checkpoints reads the same text as the file's `label`.
+- **A plan's headline says what the plan does.** The checkpoint after planning could open with "Done: Three parts." The
+  planning step is now asked to say what the plan builds, moves or makes faster, such as "Readers can renew a loan once,
+  at the desk or on their page", and to keep the number of groups, steps and waves for the summary below it. That rests
+  on the step.
 
 ### Breaking changes
 

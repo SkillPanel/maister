@@ -236,6 +236,7 @@ export async function describe(root) {
     choices: {
       answer_option: shapes.CHOICES_OPTION,
       open_note: shapes.OPEN_NOTE,
+      leaning_note: shapes.LEANING_NOTE,
       decision_keys: DECISION_KEYS,
       owed: { verb: 'resume-check', key: 'choices_owed', keys: OWED_KEYS },
     },

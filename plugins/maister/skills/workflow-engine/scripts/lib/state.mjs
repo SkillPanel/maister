@@ -108,7 +108,7 @@ import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
 import { buildSteps } from './step-role.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, LEANING_FAULTS, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, keptLeaning, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
 import { QUESTION_SET_REFUSALS, asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -2270,7 +2270,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (patch.nodes && runDir !== null) settleNeeds(doc, patch.nodes, out.before, runDir, now, out, graphOf);
   if (patch.nodes && runDir !== null) assertDelegates(doc, out.before, runDir, graphOf);
   if (patch.nodes && runDir !== null) assertDeliveryScope(doc, out.before, runDir, graphOf, notes);
-  if (patch.nodes && runDir !== null) liftChoices(doc, out.before, runDir, changed, notes, writeWarnings);
+  if (patch.nodes && runDir !== null) liftChoices(doc, out.before, runDir, changed, notes, writeWarnings, out.leanings);
   if ((patch.node_summaries || patch.context) && runDir !== null) nameMarkedChoices(doc, patch, out.before, runDir, notes);
   // The document as it now stands, parsed once for the passes below and again
   // only after a pass that changed it.
@@ -5360,7 +5360,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     }
     assertItems(`node_summaries.${key}`, entry);
     if (Array.isArray(entry.risks) && entry.risks.length) {
-      entry.risks = sentChoices(entry.risks, key, heldOf(key)?.risks, typedNow, classing?.notes, writeWarnings);
+      entry.risks = sentChoices(entry.risks, key, heldOf(key)?.risks, typedNow, classing?.notes, writeWarnings, classing?.out ? (classing.out.leanings ??= new Set()) : undefined);
     }
     if (Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && risk.tag === 'later')) {
       // The typed document: the scan's node entries carry no `needs`.
@@ -5643,9 +5643,9 @@ function choicesIn(risks) {
 }
 
 /** A well-formed choice in the one typed shape the record stores, whatever else the item carried kept beside it. */
-function storedChoice(item, { risk, ways, choice }, tag) {
-  const { risk: _risk, tag: _tag, ways: _ways, choice: _choice, ...rest } = isPlainObject(item) ? item : {};
-  return { risk, tag, ways, choice, ...rest };
+function storedChoice(item, { risk, ways, choice, leaning }, tag) {
+  const { risk: _risk, tag: _tag, ways: _ways, choice: _choice, leaning: _leaning, ...rest } = isPlainObject(item) ? item : {};
+  return { risk, tag, ways, choice, ...(leaning ? { leaning } : {}), ...rest };
 }
 
 /**
@@ -5697,8 +5697,12 @@ function readsSettled(stored, settlement) {
  * holds in `held`, sent back without its ways, keeps them: the ways are what
  * makes it one to ask. A way that does not say what it changes is warned of
  * when the choice is first recorded or its ways change (`warnBareWays`).
+ *
+ * The leaning is the one sent, or the earlier copy's when none is
+ * (`sentLeaning`). `leanings` gathers the choices whose leaning this write sent,
+ * as `<node>\n<choice>`, a withdrawn one too: `liftChoices` leaves those alone.
  */
-function sentChoices(risks, node, held, typedNow, notes, writeWarnings = []) {
+function sentChoices(risks, node, held, typedNow, notes, writeWarnings = [], leanings = new Set()) {
   let names = null;
   let settle = null;
   return risks.map((sent, index) => {
@@ -5725,8 +5729,14 @@ function sentChoices(risks, node, held, typedNow, notes, writeWarnings = []) {
       if (read.choice !== own) notes?.push(`${at} names the choice ${JSON.stringify(read.choice)}, which this run has not recorded; it is recorded as ${named}`);
       read.choice = named;
     }
-    const stored = storedChoice(item, read, marked.tag);
     const settlement = settle(read.choice, [read.risk], read.ways);
+    const { leaning, leaningFault, kept } = sentLeaning(item, read, marked, earlierCopy(read.choice, held, typedNow));
+    if (item.leaning === null || (leaning && !kept)) leanings.add(`${node}\n${read.choice}`);
+    if (settlement === null) {
+      if (leaningFault) warnLeaning(node, read.risk, leaningFault, writeWarnings);
+      else if (kept) notes?.push(`kept the leaning of the choice "${read.risk}" at ${at}, which this write left out`);
+    }
+    const stored = storedChoice(item, { ...read, leaning }, marked.tag);
     if (settlement !== null) {
       if (!readsSettled(stored, settlement)) notes?.push(`${at} repeats the choice "${read.risk}", ${settledWords(settlement)}`);
       return settledChoice(stored, settlement);
@@ -5830,6 +5840,62 @@ function warnBareWays(node, question, ways, writeWarnings) {
     + `Write it as "${CHOICE_FORM}" in the document, and send node_summaries.${node}.risks again with it`);
 }
 
+/** The copy of the choice `name` a leaning may be kept from: the one this step holds, else the run's latest; undefined when there is none. */
+function earlierCopy(name, held, typedNow) {
+  return choicesIn(held).find(({ read }) => read.choice === name)?.read ?? runChoices(typedNow()).find(each => each.names.includes(name));
+}
+
+/**
+ * The leaning a sent choice is recorded with, as `{leaning?, leaningFault?,
+ * kept?}`: its own, else the one of `earlier`, whose way is found again by its
+ * words, since a step may reword or reorder the ways. A null withdraws it. An
+ * id sent with ways that carry none counts the written order, so where the
+ * earlier copy has other words under it, nobody can tell which way is meant.
+ */
+function sentLeaning(item, read, { leaningFault }, earlier) {
+  if (item.leaning === null) return {};
+  if (leaningFault) return { leaningFault };
+  if (read.leaning) {
+    const id = isPlainObject(item.leaning) ? oneLine(item.leaning.way) : '';
+    const counted = id !== '' && id === read.leaning.way && !(Array.isArray(item.ways) && item.ways.some(way => isPlainObject(way) && Object.hasOwn(way, 'id')));
+    const [before, now] = counted ? [earlier?.ways, read.ways].map(ways => ways?.find(each => each.id === id)?.way) : [];
+    return before !== undefined && choiceKey(before) !== choiceKey(now) ? { leaningFault: LEANING_FAULTS.id(id, before, now) } : { leaning: read.leaning };
+  }
+  return earlier?.leaning ? { ...keptLeaning(earlier.leaning, earlier.ways, read.ways), kept: true } : {};
+}
+
+/** The words every `choice-leaning-dropped` warning of `node` about the choice `question` opens with. */
+const leaningWarned = (node, question) => `choice-leaning-dropped:${node} — the leaning of the choice "${question}" `;
+
+/** One `choice-leaning-dropped` warning for a leaning that cannot be used, once a choice and write. The choice stays. */
+function warnLeaning(node, question, fault, writeWarnings) {
+  if (writeWarnings.some(each => each.startsWith(leaningWarned(node, question)))) return;
+  writeWarnings.push(`${leaningWarned(node, question)}${fault}, so it is left out; the choice itself stays. `
+    + 'End the line with "Leaning: <way> — <why>", the way in the words of one of them, or "No leaning: <what is missing to lean to one>", in the document, '
+    + `and send node_summaries.${node}.risks again with it`);
+}
+
+/**
+ * The leaning the document line `choice` gives the copy `item` a step holds, as
+ * the item to record, or null when it changes nothing. The document is what the
+ * step says now, so its leaning takes the place of one only kept from earlier;
+ * its way is found by its words among the held ways.
+ */
+function leaningOfDocument(item, choice, id, writeWarnings) {
+  const read = riskOf(item);
+  if (!(choice.leaning || choice.leaningFault) || !read?.ways || read.tag === 'resolved' || read.answer !== undefined || read.left_open) return null;
+  const words = choice.ways.find(each => each.id === choice.leaning?.way)?.way;
+  const found = choice.leaning ? keptLeaning(choice.leaning, choice.ways, read.ways) : {};
+  const fault = choice.leaningFault ?? (found.leaningFault ? LEANING_FAULTS.way(words, read.ways) : null);
+  if (fault !== null) warnLeaning(id, read.risk, fault, writeWarnings);
+  else {
+    // What was sent and dropped is said in the document after all.
+    const told = writeWarnings.findIndex(each => each.startsWith(leaningWarned(id, read.risk)));
+    if (told >= 0) writeWarnings.splice(told, 1);
+  }
+  return sameValue(found.leaning ?? null, read.leaning ?? null) ? null : storedChoice(item, { ...read, leaning: fault === null ? found.leaning : undefined }, read.tag);
+}
+
 /** An item that is a choice this step holds, sent back without its ways, with them put back; any other item as sent. */
 function withHeldWays(item, at, held, notes) {
   const read = riskOf(item);
@@ -5919,7 +5985,7 @@ function reopenedByCopies(risks, copies, marked) {
     const { answer: _answer, ...rest } = isPlainObject(item) ? item : { risk: read.risk };
     const own = choiceNamesOf(item);
     const line = marked().find(each => own.includes(each.choice));
-    return line === undefined ? { ...rest, tag: 'open' } : storedChoice(rest, { risk: line.question, ways: line.ways, choice: line.choice }, 'open');
+    return line === undefined ? { ...rest, tag: 'open' } : storedChoice(rest, { risk: line.question, ways: line.ways, choice: line.choice, leaning: line.leaning }, 'open');
   });
   return changed ? out : null;
 }
@@ -5941,8 +6007,13 @@ function reopenedByCopies(risks, copies, marked) {
  * question's words, gets one `choice-answer-unnamed:<node>` warning naming
  * each choice left open (`unnamedAnswerWarning`). They stay open and the next
  * checkpoint asks them: nothing shows that the answer was given to one.
+ *
+ * A choice the step holds takes the leaning its document gives it now
+ * (`leaningOfDocument`), unless this write sent one (`leanings`, as
+ * `sentChoices` gathers them): one kept from an earlier copy, or from before the
+ * step ran again, is not what the step says today.
  */
-function liftChoices(doc, before, runDir, changed, notes, writeWarnings = []) {
+function liftChoices(doc, before, runDir, changed, notes, writeWarnings = [], leanings = new Set()) {
   try {
     const typed = typedOf(doc);
     const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
@@ -5980,13 +6051,25 @@ function liftChoices(doc, before, runDir, changed, notes, writeWarnings = []) {
               risks.splice(unread, 1);
               added = true;
             }
+            const own = risks.findIndex(item => riskOf(item)?.ways && choiceNamesOf(item).some(each => each === name || each === choice.choice));
+            const said = `${id}\n${name}`;
+            const taken = own < 0 || person || leanings.has(said) ? null : leaningOfDocument(risks[own], choice, id, writeWarnings);
+            if (choice.leaning) leanings.add(said);
+            if (taken !== null) {
+              risks[own] = taken;
+              if (taken.leaning) notes.push(`took the leaning of the choice "${riskOf(taken).risk}" from ${each.path}, which says it now`);
+              added = true;
+            }
             continue;
           }
           names.add(name);
           // A later copy in the same words joins this name.
           known.set(choice.choice, name);
-          const stored = { risk: choice.question, tag: 'open', ways: choice.ways, choice: name };
           const settlement = settle(name, [choice.question], choice.ways, [choice.choice]);
+          const { leaning, leaningFault } = sentLeaning({}, { ways: choice.ways, leaning: choice.leaning }, choice, earlierCopy(name, summary.risks, () => typed));
+          if (leaning) leanings.add(`${id}\n${name}`);
+          if (leaningFault && settlement === null) warnLeaning(id, choice.question, leaningFault, writeWarnings);
+          const stored = storedChoice(null, { risk: choice.question, ways: choice.ways, choice: name, leaning }, 'open');
           risks.splice(unread < 0 ? risks.length : unread, unread < 0 ? 0 : 1, settlement === null ? stored : settledChoice(stored, settlement));
           if (settlement === null) {
             leftOpen.push({ question: choice.question, name });

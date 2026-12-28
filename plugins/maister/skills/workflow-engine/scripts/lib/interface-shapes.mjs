@@ -218,14 +218,29 @@ export const CHOICE_WAY = { id: text, way: text, brings: optionalText };
 const ways = required => ({ type: 'array', required, items: { type: 'object', keys: CHOICE_WAY } });
 
 /**
+ * Which way the step that raised an open choice leans to (`way`, the id of one
+ * of its ways, with `reason`), or what is missing to lean to one (`missing`).
+ */
+export const CHOICE_LEANING = { way: optionalText, reason: optionalText, missing: optionalText };
+
+const leaning = { type: 'object', required: false, keys: CHOICE_LEANING };
+
+/** What a leaning is and is not, as the interface file says it. */
+export const LEANING_NOTE = 'An open choice may carry leaning: the way its step leans to (way, the id of one of its ways, with reason), or what is missing to lean to one (missing). '
+  + 'It is never an answer and never a form default: nothing is selected, marked as recommended or recorded from it, and the choice is still asked. '
+  + 'reason and missing are one sentence of at most 120 characters, as guidance: a longer one is recorded whole. Without the key, the step wrote neither.';
+
+/**
  * One open product choice a gate's request asks beside its options: its name
  * across the run, the question, the ways to answer it, the step that raised
- * it, and the explanation a person asked for before choosing.
+ * it, its leaning (`LEANING_NOTE`), and the explanation a person asked for
+ * before choosing.
  */
 export const REQUEST_CHOICE = {
   choice: text,
   question: text,
   ways: ways(true),
+  leaning,
   node: text,
   explanation: optionalText,
 };
@@ -502,6 +517,7 @@ export const CHECKPOINT_OPEN_RISK = {
   note: optionalText,
   ways: ways(false),
   choice: optionalText,
+  leaning,
 };
 
 /** How a reader tells an open point that waits for an answer from one that is only a note, as the interface file says it. */
@@ -531,7 +547,8 @@ export const CHECKPOINT_RISKS = {
  * `RISK_TAGS` (`items.mjs`); `step` goes with the `later` tag alone, `option`
  * and `note` with `open`. An open product choice is a risk whose `risk` is its
  * question: `ways` holds the two or more ways to answer it and `choice` its
- * name across the run. `answer` (the way taken, or the person's own words) and
+ * name across the run; `leaning` names its way by its words or its id, may be
+ * the text after its mark, and null withdraws it. `answer` (the way taken, or the person's own words) and
  * `left_open` (gone past unanswered) are the writer's, dropped from a patch.
  */
 export const SUMMARY_RISK = {
@@ -544,6 +561,7 @@ export const SUMMARY_RISK = {
   point: optionalText,
   ways: ways(false),
   choice: optionalText,
+  leaning,
   answer: optionalText,
   left_open: optionalFlag,
 };

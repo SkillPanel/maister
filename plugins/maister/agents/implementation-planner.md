@@ -400,7 +400,7 @@ Before completing, verify:
 
 ```yaml
 status: "success" | "failed"
-headline: "[...]"   # one sentence, at most 220 characters: the plan's groups and their order; the node summary's headline
+headline: "[...]"   # one sentence, at most 220 characters: what the plan builds or changes for the people who use it, never how many parts it has; the node summary's headline
 plan_path: "implementation/implementation-plan.md"
 
 summary:

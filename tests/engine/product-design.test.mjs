@@ -1396,19 +1396,20 @@ test('rules: the convergence guide asks each proposed rule at the brief checkpoi
   assert.match(brief, /asked at the brief checkpoint|asks each/);
 });
 
-test('rules: the example is a well-formed choice, the recommended way first with its reason after the dash', () => {
+test('rules: the example is a well-formed choice, the ways in the file\'s order and the recommended one as its leaning', () => {
   const section = guideSection('product-design.md', '## `convergence`', '## `specification`');
   const line = /Your choice: [^`\n]*→[^`\n]*/.exec(section);
   assert.ok(line, 'the guide shows the marked form');
   const choice = parseChoice(line[0].replace(/<[^>]*>/g, m => m.replace(/[<>]/g, '')));
   assert.ok(choice, 'the example reads as a choice');
   assert.ok(choice.ways.length >= 2);
-  assert.match(section, /the design leans to it: /);
+  assert.match(line[0], /\| Leaning: <recommended alternative> — <its reason>/);
+  assert.doesNotMatch(section, /the design leans to it|the recommended one first/);
 });
 
 test('rules: an area with no recommendation takes the same form, in product design and in research', () => {
   const design = guideSection('product-design.md', '## `convergence`', '## `specification`');
-  assert.match(design, /no recommendation[^]*?(same form|in the file's order)/);
+  assert.match(design, /no recommendation[^]*?(same\s+form|in the file's order)/);
   const research = guideSection('research.md', '## `solution-convergence`', '## `high-level-design`');
   assert.match(research, /Your choice: /);
   assert.doesNotMatch(research, /you have not yet chosen between/i);
