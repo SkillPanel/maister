@@ -109,12 +109,14 @@
  *                  guide or off, documentation, scratch rule, summary contract
  *                  and the companions the node owes — as markdown to paste;
  *                  read-only over a run
- *   node-brief     --state, --node                            what a node
+ *   node-brief     --state, --node, optional --read-only      what a node
  *                  reads before it runs — how it runs, its guard, attempt,
  *                  inputs filled in, writes, questions, the checkpoint it
  *                  feeds, its brief: data and the convention rows that apply,
- *                  then its own section of the guide, as markdown; read-only
- *                  over a run
+ *                  then its own section of the guide, as markdown. It writes
+ *                  to the run: a ready step is recorded running, a gate that
+ *                  passes by itself is recorded, display files are written.
+ *                  With --read-only the same brief and nothing written
  *   gate-brief     --state, --node, optional one of --oneline,
  *                  --json [--picker=rich|plain], --checkpoint, --request
  *                  [--reask=<revise option>], --ask [--picker=rich|plain]
@@ -143,8 +145,11 @@
  *                  under the rich profile, the call of a question tool that
  *                  shows a description under each option, below the `question:`
  *                  line and one line for what each answer means — reads
- *                  the run, and writes only its display/next.json, the panel
- *                  an editor extension draws above the question. --node
+ *                  the run, and writes no state: its display/next.json, the
+ *                  panel an editor extension draws above the question, and the
+ *                  dashboard's data, and under --ask what the asking needs.
+ *                  With --read-only, never beside --ask or --patch-file,
+ *                  nothing. --node
  *                  names a frozen gate, or held-approval: the checkpoint a
  *                  run raises before it closes while choices are held
  *   area-brief     --state, --node (the convergence node asking), and one of
@@ -418,11 +423,12 @@ const VERBS = {
   // because what a node owes is the node's, and the state records no
   // "current" one while a prompt is being composed.
   'run-context': { module: 'run-context.mjs', flags: ['state', 'node'] },
-  // Read-only as well, but for a step's start, the session's conventions marker
-  // and the display's brief stamp: the brief a node reads before it runs. `--node` for
+  // Never a mere read, whatever its name: it records a ready step's start and a gate that
+  // passes by itself, and writes the session's conventions marker and the display's files.
+  // `--read-only` leaves all of it out. The brief a node reads before it runs: `--node` for
   // `run-context`'s reason; nothing else is taken, because the definition,
   // its overlays, the guide and the conventions are all found from the run.
-  'node-brief': { module: 'node-brief.mjs', flags: ['state', 'node'] },
+  'node-brief': { module: 'node-brief.mjs', flags: ['state', 'node', 'read-only'] },
   // The other verb that never writes state — only the panel beside it, a
   // display file. `--node` because a run has many gates and the
   // state records no "current" one while a question is being composed; the
@@ -439,7 +445,7 @@ const VERBS = {
   // suspends on is built by the same verb a gate's is. `--choices` says how the
   // product choices still open are asked, since nothing is recorded by asking
   // to be told more or by going past one, so the state cannot say it.
-  'gate-brief': { module: 'gate-brief.mjs', flags: ['state', 'node', 'oneline', 'json', 'picker', 'checkpoint', 'request', 'reask', 'patch-file', 'ask', 'note', 'details', 'choices'] },
+  'gate-brief': { module: 'gate-brief.mjs', flags: ['state', 'node', 'oneline', 'json', 'picker', 'checkpoint', 'request', 'reask', 'patch-file', 'ask', 'note', 'details', 'choices', 'read-only'] },
   // One decision area of a brainstorm, rendered from the file it wrote, so a
   // convergence node pastes its questions instead of composing them. `--node`
   // for `gate-brief`'s reason, and because the file is found through that
@@ -548,8 +554,8 @@ const USAGE = {
   'run-complete': '--state=<orchestrator-state.yml> [--outbox=<outbox root> --dispatch-id=<dispatch id>, in a dispatched run] [--attribution-asked-by=<project file>, when the project\'s own instructions ask for the attribution its commit message carries]',
   'prior-context': '--state=<orchestrator-state.yml> [--background] [--node=<node>]',
   'run-context': '--state=<orchestrator-state.yml> --node=<node about to delegate>',
-  'node-brief': '--state=<orchestrator-state.yml> --node=<node about to run>',
-  'gate-brief': '--state=<orchestrator-state.yml> --node=<gate, held-approval or running node> [--oneline | --json [--picker=<rich or plain>] | --checkpoint | --request [--reask=<revise option>] | --ask [--picker=<rich or plain>] [--note=<revise option> | --details]] [--choices=<ask, past or explained>, with --ask, --json, --checkpoint or --request; explained, not with --checkpoint, with --patch-file=<the explanation>] [--patch-file=<the node\'s question set>, with --checkpoint, --request or --ask]',
+  'node-brief': '--state=<orchestrator-state.yml> --node=<node about to run> [--read-only]',
+  'gate-brief': '--state=<orchestrator-state.yml> --node=<gate, held-approval or running node> [--oneline | --json [--picker=<rich or plain>] | --checkpoint | --request [--reask=<revise option>] | --ask [--picker=<rich or plain>] [--note=<revise option> | --details]] [--choices=<ask, past or explained>, with --ask, --json, --checkpoint or --request; explained, not with --checkpoint, with --patch-file=<the explanation>] [--patch-file=<the node\'s question set>, with --checkpoint, --request or --ask] [--read-only], not with --ask or --patch-file',
   'area-brief': '--state=<orchestrator-state.yml> --node=<convergence node> (--area=<area id> [--json [--picker=<rich or plain>] [--details, with --picker=rich] | --ask [--details]] | --patch-file=<patch file> [--area=<area id>…] | --check)',
   'finding-brief': '--state=<orchestrator-state.yml> --node=<reviewing node> --findings-file=<findings file in the run> [--patch-file=<patch file>]',
   'resume-check': '[--state=<orchestrator-state.yml>] [--no-open]',
@@ -666,7 +672,7 @@ const PICKERS = ['rich', 'plain'];
 const CHOICE_WAYS = ['ask', 'past', 'explained'];
 
 /** The flags that take no value: present means true. Every other flag needs one. */
-const BOOLEAN = new Set(['oneline', 'json', 'checkpoint', 'request', 'background', 'refresh', 'answered', 'ask', 'details', 'no-open', 'fill', 'check', 'short', 'next']);
+const BOOLEAN = new Set(['oneline', 'json', 'checkpoint', 'request', 'background', 'refresh', 'answered', 'ask', 'details', 'no-open', 'fill', 'check', 'short', 'next', 'read-only']);
 
 /**
  * The warning recorded for a definition that declares a format this build does
@@ -1827,6 +1833,8 @@ async function runRunComplete(flags) {
   process.stdout.write(`${result.marker}\n`);
   if (result.wrap_up === 'run') {
     process.stderr.write(`${WRAP_UP}\n`);
+    // A change approved while unfinished that no checkpoint spoke of again is said here.
+    for (const line of result.earlier ?? []) process.stderr.write(`${line}\n`);
     // The run's standard candidate lines follow the pointer, in the block the wrap-up relays.
     const candidates = candidateLines(flags.state);
     for (const line of candidates.lines) process.stderr.write(`${line}\n`);
@@ -1878,7 +1886,7 @@ async function runNodeBrief(flags) {
   if (!flags.node) throw new UsageError('node-brief needs --node');
   const module = await loadModule(VERBS['node-brief'].module);
   const render = entryOf(module, 'nodeBrief', VERBS['node-brief'].module);
-  return reportContext(render({ state: flags.state, node: flags.node, rules: rulesOf('nodeBrief') }));
+  return reportContext(render({ state: flags.state, node: flags.node, rules: rulesOf('nodeBrief'), readOnly: flags['read-only'] === true }));
 }
 
 /** `browser-scenarios` prints the list a delegate's prompt carries as it stands, like the context verbs. */
@@ -1920,6 +1928,10 @@ async function runGateBrief(flags) {
       + '--json is the in-session picker, --oneline the driven summary, --checkpoint the structured checkpoint, --request the driven gate request');
   }
   const form = forms[0] ?? 'plain';
+  // Asking records the question and a set's file is used up, so neither is a look.
+  if (flags['read-only'] === true && (form === 'ask' || flags['patch-file'] !== undefined)) {
+    throw new UsageError(`gate-brief takes --read-only only with the forms that print, not with ${form === 'ask' ? '--ask' : '--patch-file'}: that one records the question or uses up the file`);
+  }
   if ((flags.note !== undefined && form !== 'ask') || (flags.details === true && form !== 'ask' && form !== 'plain')) {
     throw new UsageError('gate-brief takes --note only with --ask, and --details alone or with --ask: they print the question tool\'s call for a revise\'s note, or the full brief, at a gate asked in session');
   }
@@ -1978,7 +1990,7 @@ async function runGateBrief(flags) {
   // closed documents a driver or a panel reads, so they point at nothing.
   if (!result.ok && (form === 'plain' || form === 'ask')) refuseRules('gateBrief');
   for (const warning of result.warnings || []) process.stderr.write(`warning: ${warning.message ?? warning}\n`);
-  if (result.ok && result.panel) await publishPanel(flags.state, result.panel);
+  if (result.ok && result.panel && flags['read-only'] !== true) await publishPanel(flags.state, result.panel);
   const warnings = (result.warnings || []).map(warning => warning.message ?? warning);
   if (detailsAlone) {
     if (!result.ok) return EXIT.REJECTED;

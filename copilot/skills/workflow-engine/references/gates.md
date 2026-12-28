@@ -1029,15 +1029,14 @@ as the arguments, whole and unchanged, as at the gate. Its one property, `note`,
 any of them, none recommended; the note is the chosen values, a line each, then any text typed
 through Other, its lines kept. With fewer than two suggestions the property is text, and the reply is the note —
 a reply of "yes" sends the one suggestion the question names.
-**A note is read line by line.** So is a change to a whole question set. Each line is one point, numbered in the order sent; empty lines are
-dropped. Keep the person's lines as they typed them, one `\n` between two in the JSON, and never merge
-or reword them. The `reruns` step replies to each, and a later step again to one it finishes
+**A note is read line by line.** So is a change to a question set. Each line is one point, numbered in the order sent. Keep the person's lines as they typed them, one `\n`
+between two in the JSON, never merged or reworded. The `reruns` step replies to each, and a later step again to one it finishes
 (`references/node-summaries.md` § *Replies to a change*), and the next checkpoint and its request
 carry them as `asked`: 20 lines at most, the rest counted in `asked_more`, and a line past 1000
-characters cut with what is left out counted. `before`, the result the person last read, stands on
-every line listed only because its reply changed since a follow-up showed it, and on no other: a
-line without it belongs to a change listed in full. The record and the step's brief hold all of it, and
-`gate-revise` warns `revise-note-long`.
+characters cut, what is left out counted. `before`, the result the person last read, stands only on
+a line whose reply changed since a follow-up showed it. A line approved while not done comes at one
+later checkpoint as `asked_earlier`: `before` is what was approved, no `result` that no
+step replied since. The record holds it whole; `gate-revise` warns `revise-note-long`.
 
 When nothing is chosen and nothing typed, there is no note: ask the gate again from its brief.
 A send-back with no person's answer to it is refused with the writer's `state-answer-needs-person`

@@ -173,6 +173,8 @@ import path from 'node:path';
 
 import { published } from '../../../../lib/outbox-files.mjs';
 import { Refusal } from '../../../../lib/canonical.mjs';
+import { earlierAtClose } from './change-replies.mjs';
+import { earlierSentence } from './checkpoint.mjs';
 import { gateCard } from './dashboard.mjs';
 import { isDispatchedRun, isTerminalDriver } from './driver.mjs';
 import { committedText, repoOf } from './git-tree.mjs';
@@ -181,6 +183,7 @@ import { REQUEST_SUFFIX } from './gate-index.mjs';
 import { currentAnswer } from './items.mjs';
 import { isChoicesAnswer } from './open-choices.mjs';
 import { HELD_APPROVAL, isOpenHeld, outstandingHeld } from './question-triage.mjs';
+import { buildSteps } from './step-role.mjs';
 import { companionsOfRun, htmlOutput, missingCompanions, projectRootOf, sanctionedAbsences } from './state.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
 
@@ -264,6 +267,7 @@ export function runComplete({ state, outbox, dispatch_id: dispatchId, attributio
     // What the entry point prints under a terminal driver: a child run's
     // parent walks on, so only a top-level run is pointed at the wrap-up.
     if (isTerminalDriver(doc)) result.wrap_up = isPlainObject(doc.orchestrator) && isPlainObject(doc.orchestrator.parent) ? 'child' : 'run';
+    if (result.wrap_up === 'run' && status === 'completed') result.earlier = earlierAtClose(doc, buildSteps(close.graph)).map(earlierSentence);
     if (status === 'stopped') result.notice = `run stopped: ${stopOf(nodes, doc, runDir)}`;
     return result;
   } catch (err) {

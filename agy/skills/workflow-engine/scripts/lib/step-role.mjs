@@ -32,6 +32,11 @@ export function impliedRole(node) {
   return ROLE_OF_SKILL.get(node?.uses) ?? null;
 }
 
+/** The ids of the steps of `graph` that build the change; none without a graph. */
+export function buildSteps(graph) {
+  return new Set((graph?.nodes ?? []).filter(node => roleOf(node) === 'implement').map(node => node.id));
+}
+
 /** A step's role: the declared one, else the one its skill implies, else null. */
 export function roleOf(node) {
   return STEP_ROLES.includes(node?.role) ? node.role : impliedRole(node);

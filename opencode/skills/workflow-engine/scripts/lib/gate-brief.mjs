@@ -185,7 +185,7 @@ export { noteForm } from './checkpoint.mjs';
 import { checkCites, checkEvidence, checkSketches, citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { subjectByRef, subjectKey, subjectOf } from './gate-subject.mjs';
 import { choicesHeld, chosenAt, specificationFacts, storyShown, summaryShown } from './summary-shown.mjs';
-import { askedAt, askedInSet, askedKeys } from './change-replies.mjs';
+import { askedAt, askedInSet, askedKeys, earlierAt } from './change-replies.mjs';
 import { answersAt, choicesAt, holdsUnrecordedPicks, runChoices } from './open-choices.mjs';
 import { lastReading } from './left-points.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
@@ -194,7 +194,7 @@ import { CHECKPOINT_KIND, CHECKPOINT_VERSION, OPTION_EFFECTS, REQUEST_ALIASES, c
 import { declaredIdOf, effectiveCeiling, loadPolicy, triageFor } from './policy.mjs';
 import { withoutClosingSections } from './group-id.mjs';
 import { planFileOf } from './plan-path.mjs';
-import { roleOf } from './step-role.mjs';
+import { buildSteps, roleOf } from './step-role.mjs';
 import { HELD_APPROVAL, REVISION_CEILING, choiceWorded, declaredQuestionIds, declaredReworkIds, frozenIds, gateHeldRevises, gateTriage, heldApprovalBlockers, heldApprovalLabel, heldApprovalOptions, isHeld, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
 
 /** The warning `workflow.mjs` records for a format this build does not know. */
@@ -2811,6 +2811,8 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     ...(picks.length ? { picks: picks.map(({ choice, question, answer, redo }) => compact({ choice, question: questionShown(question), answer, redo })) } : {}),
     // What the person asked to change since the last checkpoint, with the steps' replies.
     ...askedKeys(askedAt(doc, node)),
+    // What became of the lines approved at an earlier checkpoint while not done, said at this one alone.
+    ...earlierKey(earlierAt(doc, node, buildSteps(graph ?? { nodes: [...byId.values()] }))),
     recommended: { option: recommended, reason },
     // A suite the project's rule kept out of local runs is owed to its CI: one
     // sentence of its own, which every form draws on a line no cut reaches.
@@ -2824,6 +2826,9 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     truncated,
   };
 }
+
+/** The lines `earlierAt` gives as the key a checkpoint and a request carry; none for an empty list. */
+const earlierKey = lines => (lines.length ? { asked_earlier: lines } : {});
 
 /**
  * The directions marked at the gates the stretch `ids` starts from, each

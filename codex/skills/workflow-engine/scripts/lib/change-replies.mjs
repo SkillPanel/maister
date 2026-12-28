@@ -13,7 +13,9 @@
  * summary of the step the change names, as `change_replies`. A step after it
  * that does the rest of a line of a checkpoint's change replies to that line
  * again on its own summary (`changeLeftTo`), and the furthest reply is the one
- * shown (`latestReply`). The writer
+ * shown (`latestReply`). A line approved while it was not done stays open to
+ * the steps after that checkpoint, and is said once more, by one later
+ * checkpoint or the run's close (`earlierAt`, `earlierAtClose`). The writer
  * puts the change they answer on each (`gate` and `revision`, or `round` and
  * `attempt` for a set's), with the line's number in that change, so a reply to
  * an earlier change is never read as one to this change, and a line with no
@@ -25,7 +27,7 @@
 
 import { downstreamOf } from './graph.mjs';
 import { CHANGE_REASON_MAX, CHANGE_RESULTS, NOTE_LIMITS, NOT_SAID } from './interface-shapes.mjs';
-import { attemptNumber, choiceKey, choiceName, clipWords, creditOf, decisionOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, noteInline, noteLines, oneLine, personShown } from './items.mjs';
+import { CONTINUE_SOURCES, attemptNumber, choiceKey, choiceName, clipWords, creditOf, decisionOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, noteInline, noteLines, oneLine, personShown } from './items.mjs';
 import { knownChoices, knownName, picksAt, runChoices, wayNamed } from './open-choices.mjs';
 import { roundsAsked } from './question-set.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
@@ -107,6 +109,105 @@ function changesRepliedTo(doc, node, closed) {
 }
 
 /**
+ * The checkpoints' changes `node` may finish though none names it: the one the
+ * run is working on (`changeLeftTo`), then each approved while a line of it was
+ * not done (`approvedChanges`), for a step after that checkpoint, until a
+ * checkpoint after the step was answered or every such line was said.
+ */
+function changesLeftTo(doc, node, builds) {
+  const open = changeLeftTo(doc, node);
+  return [...(open === null ? [] : [open]), ...approvedLeftTo(doc, node, builds)];
+}
+
+function approvedLeftTo(doc, node, builds) {
+  const recorded = nodesOf(doc);
+  if (!Object.hasOwn(recorded, node) || recorded[node]?.kind === 'gate') return [];
+  const later = after(doc, node);
+  return approvedChanges(doc).filter(change => after(doc, change.gate).has(node) && ![...later].some(id => told(doc, id))
+    && change.unfinished.some(each => !saidBefore(doc, each, builds())));
+}
+
+/**
+ * The changes a person approved while a line of them was not done: at each
+ * completed checkpoint the last applied revise, when only other answers came
+ * after it; an answer to an open choice carries no option, so it never stands
+ * between. Each is a change as `changesOf` gives one, with `unfinished`, its
+ * numbered lines whose reply then was short of done, each with that reply as
+ * `then`. A line with no reply is none: the checkpoint said the step did not
+ * say. Nor is one of a change that a later checkpoint sent the run back past.
+ */
+function approvedChanges(doc) {
+  const recorded = nodesOf(doc);
+  return frozenIds(recorded).filter(id => recorded[id]?.kind === 'gate' && recorded[id].status === 'completed').flatMap(gate => {
+    const revise = decisionsOf(doc, gate).filter(item => typeof item.option === 'string').findLast(isRevise);
+    if (revise === undefined || revise === gateAnswer(decisionsOf(doc, gate)) || sentBackPast(doc, gate, revise.at)) return [];
+    const [change] = withLines([{ gate, reruns: revise.reruns, note: revise.note, stamp: { gate, revision: attemptNumber(revise) ?? 1 }, revise }]);
+    if (change === undefined) return [];
+    const unfinished = numberedLines([change]).map(each => ({ ...each, then: latestReply(doc, each, { to: gate }) }))
+      .filter(({ then }) => then !== null && then.reply.result !== 'done');
+    return unfinished.length ? [{ ...change, unfinished }] : [];
+  });
+}
+
+/** Whether a checkpoint's decision is a revise that was carried out. */
+const isRevise = item => Object.hasOwn(item, 'attempt') && typeof item.reruns === 'string';
+
+/** Whether a checkpoint after `gate` sent the run back past it since `at`. */
+function sentBackPast(doc, gate, at) {
+  return [...after(doc, gate), HELD_APPROVAL].some(id => decisionsOf(doc, id).some(item => isRevise(item) && String(item.at ?? '') >= String(at ?? '')
+    && (item.reruns === gate || after(doc, item.reruns).has(gate))));
+}
+
+/** Whether a person answered the checkpoint `id`, and so read what it said: not one skipped, sent back since, or passed by itself. */
+function told(doc, id) {
+  const answer = gateAnswer(decisionsOf(doc, id));
+  const entry = nodesOf(doc)[id];
+  return entry?.kind === 'gate' && entry.status === 'completed' && !CONTINUE_SOURCES.includes(answer?.by);
+}
+
+/**
+ * Whether the checkpoint `gate` is one that says what became of `each`, an
+ * unfinished line: it stands after the one that approved it, and the line is
+ * done by then, or no step that builds the change (`builds`) is still ahead.
+ * The reserved closing checkpoint says none: it may be asked in mid-run too.
+ */
+function saysAt(doc, each, gate, builds) {
+  if (!after(doc, each.change.gate).has(gate)) return false;
+  if (latestReply(doc, each, { to: gate })?.reply.result === 'done') return true;
+  const ahead = after(doc, gate);
+  return ![...builds].some(id => ahead.has(id));
+}
+
+/** Whether a checkpoint other than `but` has said what became of `each` already. */
+function saidBefore(doc, each, builds, but = null) {
+  return [...after(doc, each.change.gate)].some(id => id !== but && told(doc, id) && saysAt(doc, each, id, builds));
+}
+
+/** An unfinished line as the checkpoint `gate` says it: `before` what was approved, and the reply given since, neither `result` nor `reason` when nobody gave one. */
+function earlierLine(doc, { change, line, text, then, ...each }, gate) {
+  const now = latestReply(doc, { change, line, text, ...each }, { to: gate });
+  const since = now !== null && now.by !== then.by && after(doc, change.gate).has(now.by) ? now.reply : null;
+  return { gate: change.gate, line, text: marked(text), before: then.reply.result, ...(since === null ? {} : { result: since.result, ...(since.reason ? { reason: since.reason } : {}) }) };
+}
+
+/**
+ * The lines approved at an earlier checkpoint while not done, as the
+ * checkpoint `gate` says once what became of each: `{gate, line, text, before,
+ * result?, reason?}`. `builds` holds the ids of the steps that build the
+ * change. Read off the record, so the same checkpoint asked again says the
+ * same, and no other says it once a person answered this one.
+ */
+export function earlierAt(doc, gate, builds) {
+  return approvedChanges(doc).flatMap(change => change.unfinished).filter(each => saysAt(doc, each, gate, builds) && !saidBefore(doc, each, builds, gate))
+    .map(each => earlierLine(doc, each, gate));
+}
+
+/** Those no checkpoint has said by the time the run has ended, as `earlierAt` gives them. */
+export function earlierAtClose(doc, builds) {
+  return approvedChanges(doc).flatMap(change => change.unfinished).filter(each => !saidBefore(doc, each, builds)).map(each => earlierLine(doc, each, null));
+}
+
+/**
  * The checkpoint's change `node` may finish though it does not name it: `node`
  * runs after the step sent back and before the checkpoint that asked, or, when
  * that one was skipped or stands after every step, simply after. Null for any
@@ -131,9 +232,9 @@ const reached = reply => REACHED[reply?.result] ?? -1;
  * the line at least as far, the last in the frozen order. A later step's reply
  * counts only for the attempt it was given in, and not once the step is
  * skipped: what it did then is no part of the work under review. `but` leaves
- * that step's own replies out.
+ * that step's own replies out; `to` those of the steps not before that checkpoint.
  */
-function latestReply(doc, each, { but = null } = {}) {
+function latestReply(doc, each, { but = null, to = null } = {}) {
   const { change } = each;
   const own = replyTo(heldReplies(doc, change.reruns), each);
   let last = own === undefined ? null : { reply: own, by: change.reruns };
@@ -142,6 +243,7 @@ function latestReply(doc, each, { but = null } = {}) {
   const later = after(doc, change.reruns);
   for (const id of frozenIds(recorded)) {
     if (id === but || !later.has(id) || recorded[id]?.status === 'skipped') continue;
+    if (to !== null && !after(doc, id).has(to)) continue;
     const reply = heldReplies(doc, id).find(given => given.line === each.line && answers(change, given) && given.attempt === attemptOf(doc, id));
     if (reply !== undefined && reached(reply) >= reached(last?.reply)) last = { reply, by: id };
   }
@@ -152,14 +254,15 @@ function latestReply(doc, each, { but = null } = {}) {
 const attemptOf = (doc, node) => Number(nodesOf(doc)[node]?.attempt ?? 1);
 
 /**
- * The lines of a checkpoint's change `node` may finish that are not done yet:
- * each numbered line with its `last` reply (`latestReply`), or null, and the
- * `gate` that asked; none for a step no such change is left to.
+ * The lines of the checkpoints' changes `node` may finish that are not done
+ * yet: each line, numbered in its own change, with its `last` reply
+ * (`latestReply`), or null, and the `gate` that asked; none for a step no such
+ * change is left to. `builds` gives the ids of the steps that build the change.
  */
-export function unfinishedLines(doc, node) {
-  const change = changeLeftTo(doc, node);
-  if (change === null) return [];
-  return numberedLines([change]).map(each => ({ ...each, gate: change.gate, last: latestReply(doc, each) })).filter(({ last }) => last?.reply.result !== 'done');
+export function unfinishedLines(doc, node, builds = () => new Set()) {
+  return changesLeftTo(doc, node, builds)
+    .flatMap(change => (change.unfinished === undefined ? numberedLines([change]) : change.unfinished.filter(each => !saidBefore(doc, each, builds()))))
+    .map(each => ({ ...each, gate: each.change.gate, last: latestReply(doc, each) })).filter(({ last }) => last?.reply.result !== 'done');
 }
 
 /**
@@ -676,21 +779,23 @@ const listed = numbers => `${numbers.length === 1 ? 'line' : 'lines'} ${numbers.
  * keeps, as `before`, the result they read once its own is another. A reply of
  * a step after the one a checkpoint's change names is taken for what is left
  * of that change (`laterReplies`): one that names the checkpoint as its `gate`,
- * or any at a step that owes no replies of its own.
+ * or any at a step that owes no replies of its own and has one such change
+ * left to it (`changesLeftTo`, which reads `builds`).
  */
-export function withReplies(doc, summaries, warnings, before = {}) {
+export function withReplies(doc, summaries, warnings, before = {}, builds = () => new Set()) {
   if (!isPlainObject(summaries)) return summaries;
   return Object.fromEntries(Object.entries(summaries).map(([node, value]) => {
     if (!isPlainObject(value) || !Object.hasOwn(value, REPLIES)) return [node, value];
     const { [REPLIES]: given, ...entry } = value;
     const at = `node_summaries.${node}.${REPLIES}`;
     const changes = changesRepliedTo(doc, node, before?.[node] === 'completed');
-    const left = Array.isArray(given) ? changeLeftTo(doc, node) : null;
-    const forLeft = item => left !== null && (changes.length === 0 || (isPlainObject(item) && item.gate === left.gate));
-    const sent = left === null ? given : given.filter(item => !forLeft(item));
-    const finished = left === null ? [] : laterReplies(doc, node, left, { sent: given.filter(forLeft), at }, warnings);
-    if (left !== null && changes.length === 0) {
-      entry[REPLIES] = [...heldReplies(doc, node).filter(each => !answers(left, each)), ...finished];
+    const lefts = Array.isArray(given) ? changesLeftTo(doc, node, builds) : [];
+    const leftOf = item => lefts.find(change => isPlainObject(item) && item.gate === change.gate) ?? (changes.length === 0 && lefts.length === 1 ? lefts[0] : null);
+    const sent = lefts.length === 0 ? given : given.filter(item => leftOf(item) === null);
+    const finished = lefts.flatMap(change => laterReplies(doc, node, change, { sent: given.filter(item => leftOf(item) === change), at }, warnings));
+    if (lefts.length > 0 && changes.length === 0) {
+      if (sent.length) warnings.push(`change-reply-unclear: ${sent.length === 1 ? 'a reply' : `${sent.length} replies`} in ${at} ${sent.length === 1 ? 'was' : 'were'} left out: more than one checkpoint's change is open to this step. Send each with its gate, ${lefts.map(change => change.gate).join(' or ')}`);
+      entry[REPLIES] = [...heldReplies(doc, node).filter(each => !lefts.some(change => answers(change, each))), ...finished];
       return [node, entry];
     }
     if (changes.length === 0) {
@@ -716,7 +821,7 @@ export function withReplies(doc, summaries, warnings, before = {}) {
       const before = last?.before ?? last?.result ?? NOT_SAID;
       if (before !== reply.result) reply.before = before;
     }
-    const others = held.filter(each => !changes.some(change => change.gate === each.gate) && !(left !== null && answers(left, each)));
+    const others = held.filter(each => !changes.some(change => change.gate === each.gate) && !lefts.some(change => answers(change, each)));
     entry[REPLIES] = [...others, ...finished, ...lines.map(each => replies.get(each.number) ?? replyTo(held, each)).filter(reply => reply !== undefined)];
     return [node, entry];
   }));
@@ -841,12 +946,38 @@ export function repliesStale(doc, before) {
   if (node === undefined) return [];
   const change = changeLeftTo(doc, node);
   if (frozenIds(recorded).some(id => !ended(id) && changeLeftTo(doc, id) !== null)) return [];
-  const stale = unfinishedLines(doc, node).filter(({ last }) => last !== null && last.by !== node && !closed.includes(last.by));
+  const stale = unfinishedLines(doc, node).filter(each => each.gate === change.gate).filter(({ last }) => last !== null && last.by !== node && !closed.includes(last.by));
   if (stale.length === 0) return [];
+  return [staleLine(node, stale, `asked at ${change.gate}`)];
+}
+
+function staleLine(node, stale, where) {
   const [first] = stale;
   const says = stale.map(({ number, last }) => `line ${number} still reads ${last.reply.result}, as ${last.by} left it`).join('; ');
-  return [`change-reply-stale:${node} — of the change asked at ${change.gate}, ${says}. If a step since did the rest, send node_summaries.${node}.${REPLIES}: `
-    + `${JSON.stringify([{ line: first.number, gate: change.gate, result: 'done', reason: '<what is different now>' }])}. If it still holds, send nothing`];
+  return `change-reply-stale:${node} — of the change ${where}, ${says}. If a step since did the rest, send node_summaries.${node}.${REPLIES}: `
+    + `${JSON.stringify([{ line: first.number, gate: first.change.gate, result: 'done', reason: '<what is different now>' }])}. If it still holds, send nothing`;
+}
+
+/**
+ * The same warning for the lines approved while not done: owed once, when the
+ * last step before the checkpoint that would say nobody spoke to a line closes.
+ */
+export function earlierStale(doc, before, builds) {
+  const changes = approvedChanges(doc);
+  if (changes.length === 0) return [];
+  const recorded = nodesOf(doc);
+  const ended = id => ['completed', 'skipped'].includes(recorded[id]?.status);
+  return changes.flatMap(change => {
+    const later = after(doc, change.gate);
+    const silent = change.unfinished.filter(each => !saidBefore(doc, each, builds()) && latestReply(doc, each)?.by === each.then.by);
+    if (silent.length === 0) return [];
+    const gate = frozenIds(recorded).find(id => recorded[id]?.kind === 'gate' && !ended(id) && silent.some(each => saysAt(doc, each, id, builds())));
+    if (gate === undefined) return [];
+    const way = frozenIds(recorded).filter(id => later.has(id) && after(doc, id).has(gate));
+    const node = way.findLast(id => recorded[id]?.kind !== 'gate' && recorded[id]?.status === 'completed');
+    if (node === undefined || !way.every(ended) || !way.some(id => recorded[id]?.kind !== 'gate' && before[id] !== recorded[id]?.status)) return [];
+    return [staleLine(node, silent.map(each => ({ ...each, last: each.then })), `approved unfinished at ${change.gate}`)];
+  });
 }
 
 /** What the write recording a change says of a note past the published limits, which is kept whole; or none. */

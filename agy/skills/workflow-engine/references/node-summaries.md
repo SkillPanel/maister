@@ -99,14 +99,14 @@ resolved}`; an older string entry is prefixed `resolved:` instead), and the dash
 
 ## Replies to a change
 
-A person asks for a change at a checkpoint, which sends a step back, or of a step's whole question
-set. That step's brief prints each line of the note as `asked: <n>. <text>`. It replies to
+A person asks for a change at a checkpoint or of a step's question set. The brief of the step sent
+back prints each line as `asked: <n>. <text>`. It replies to
 **every** line in `change_replies`, on its closing write, or for a set before it asks again:
 `result` is `done`, `partly` or `not_done`, each with a `reason` (≤ 300 characters) in words the
 person reads: for `done` what is different now, in one plain sentence, else why. A line a later
-step must do is `not_done` with that reason. **That later step replies again**: its brief prints a checkpoint's
-line as `unfinished:`, and once it did the rest it sends that line with its `gate`; the
-checkpoint shows the newest. Reply from what changed. The writer sets `before`.
+step must do is `not_done` with that reason. **That later step replies again**, also once the line was
+approved unfinished: its brief prints it as `unfinished:`, and once it did the rest it sends the line
+with its `gate`. A later checkpoint or the wrap-up says once what became of it.
 
 ## Lifting the summary block of an artifact
 
