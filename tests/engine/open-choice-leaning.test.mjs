@@ -193,11 +193,10 @@ test('one table: what is a leaning, what is one worded loosely and only warned o
       'Leaning shelves — twice as many books', 'Leaning shelves twice a week', 'A leaning wall — it looks odd', 'Leaning, not standing — it saves room', 'Clean — once a week'].map(part => [three, part, null]),
     [['Shelves — as now', 'Stock — as now', 'The counter — as now'], 'Leaning shelves — they save room', null],
     [['Shelves — as now', 'Stock — as now', 'The counter — as now'], 'Lean stock — less to count', null],
-    // Never fewer than two ways: a part that could be a way is one there.
+    // With one other way left, a part that names no way and could be one is one.
     [['Upright — it is safe'], 'Leaning — it saves room', null],
     [['Upright — it is safe'], 'Leaning', null],
-    [['Upright — it is safe'], 'No leaning — they stand straight', null],
-    [['Upright — it is safe'], 'My leaning shelves — they save room', null],
+    [['Upright — it is safe'], 'We lean on volunteers — they save room', null],
   ];
   for (const [ways, part, expected] of table) {
     for (const at of [0, 1, ways.length]) {
@@ -212,6 +211,30 @@ test('one table: what is a leaning, what is one worded loosely and only warned o
       }
     }
   }
+});
+
+test('beside one way only, a part that names it or says there is no leaning is still no way: the line has too few', () => {
+  for (const part of ['Leaning to Once, the reader waits less', 'Leaning to Once — short', 'My leaning: Once — short', 'My leaning: Often — short', 'Leaning to Often — short', 'Leaning — Once — short', 'No leaning', 'No leaning — nobody says', 'No leaning, nobody says', 'No clear leaning: nobody says']) {
+    for (const parts of [['Once — it is back within 42 days', part], [part, 'Once — it is back within 42 days']]) {
+      const line = `Your choice: ${QUESTION} → ${parts.join(' | ')}`;
+      assert.deepEqual(parseChoice(line), { malformed: 'names fewer than two ways' }, line);
+      assert.equal(riskOf({ risk: QUESTION, tag: 'open', ways: parts }).ways, undefined, line);
+      assert.deepEqual(readDocument(documentOf(line)).choices, [], line);
+    }
+  }
+  assert.equal(parseChoice(`Your choice: ${QUESTION} → Leaning to Once — a | Leaning to Twice — b`).malformed, 'names no ways');
+});
+
+test('a way that reads as a leaning and is kept for want of another is told of with its words, once', t => {
+  const doubtful = result => result.stderr.split('\n').filter(line => line.startsWith('warning: choice-way-doubtful:'));
+  const run = started(t);
+  const line = `Your choice: ${QUESTION} → Leaning — it rests on the wall | Upright — it stands free`;
+  const first = doubtful(sends(run, [line]));
+  assert.equal(first.length, 1);
+  assert.ok(first[0].startsWith(`warning: choice-way-doubtful:draft — the choice "${QUESTION}" offers "Leaning" as a way, and it reads as a leaning. `), first[0]);
+  assert.deepEqual(draftOf(run)[0].ways.map(each => each.way), ['Leaning', 'Upright']);
+  assert.deepEqual(doubtful(sends(run, [line])), []);
+  assert.deepEqual(doubtful(sends(started(t), [BARE])), []);
 });
 
 test('a way may be named by its words before its own colon, semicolon, comma or bracket when they fit one way only', t => {

@@ -108,7 +108,7 @@ import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
 import { buildSteps } from './step-role.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, LEANING_FAULTS, LOOSE_FAULT, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, keptLeaning, leaningAlone, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, LEANING_FAULTS, LOOSE_FAULT, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, keptLeaning, leaningAlone, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, waysInDoubt, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
 import { QUESTION_SET_REFUSALS, asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -5696,7 +5696,8 @@ function readsSettled(stored, settlement) {
  * whose ways came in `change` is read whole (`withWaysOfChange`). A choice this step
  * holds in `held`, sent back without its ways, keeps them: the ways are what
  * makes it one to ask. A way that does not say what it changes is warned of
- * when the choice is first recorded or its ways change (`warnBareWays`).
+ * when the choice is first recorded or its ways change (`warnBareWays`), and so
+ * is one that reads as a leaning (`warnDoubtfulWays`).
  *
  * The leaning is the one sent, or the earlier copy's when none is
  * (`sentLeaning`). `leanings` gathers the choices whose leaning this write sent,
@@ -5752,7 +5753,10 @@ function sentChoices(risks, node, held, typedNow, notes, writeWarnings = [], lea
     const handedOver = typedNow().workflow?.nodes?.[node]?.kind === 'workflow';
     // A child run warned of its own as it recorded them.
     const same = (Array.isArray(held) ? held : []).map(riskOf).some(each => each?.choice === read.choice && sameValue(each.ways, read.ways));
-    if (!handedOver && !same) warnBareWays(node, read.risk, read.ways, writeWarnings);
+    if (!handedOver && !same) {
+      warnBareWays(node, read.risk, read.ways, writeWarnings);
+      warnDoubtfulWays(node, read.risk, read.ways, writeWarnings);
+    }
     const claimed = CHOICE_WRITER_KEYS.filter(key => Object.hasOwn(stored, key) && !(handedOver && key === 'left_open' && stored.left_open === true));
     if (claimed.length) {
       for (const key of claimed) delete stored[key];
@@ -5846,6 +5850,15 @@ function warnBareWays(node, question, ways, writeWarnings) {
   if (!bare.length) return;
   writeWarnings.push(`choice-way-bare:${node} — the choice "${question}" does not say what ${bare.join(' and ')} ${bare.length === 1 ? 'changes' : 'change'}, so the person choosing sees only ${bare.length === 1 ? 'its name' : 'their names'}. `
     + `Write it as "${CHOICE_FORM}" in the document, and send node_summaries.${node}.risks again with it`);
+}
+
+/** One `choice-way-doubtful` warning for each way that reads as a leaning and is offered because the choice has too few without it. The write lands. */
+function warnDoubtfulWays(node, question, ways, writeWarnings) {
+  for (const way of waysInDoubt(ways)) {
+    writeWarnings.push(`choice-way-doubtful:${node} — the choice "${question}" offers "${way}" as a way, and it reads as a leaning. `
+      + 'If it is a way, word it so that it does not; if it is a leaning, write another way and end the line with "Leaning: <way> — <why>", '
+      + `then send node_summaries.${node}.risks again with it`);
+  }
 }
 
 /** The copy of the choice `name` a leaning may be kept from: the one this step holds, else the run's latest; undefined when there is none. */
@@ -6097,6 +6110,7 @@ function liftChoices(doc, before, runDir, changed, notes, writeWarnings = [], le
           if (settlement === null) {
             leftOpen.push({ question: choice.question, name });
             warnBareWays(id, choice.question, choice.ways, writeWarnings);
+            warnDoubtfulWays(id, choice.question, choice.ways, writeWarnings);
           }
           notes.push(settlement === null ? `added to ${id}'s open items the choice "${choice.question}", marked in ${each.path}`
             : `${each.path} repeats the choice "${choice.question}", ${settledWords(settlement)} in node_summaries.${id}.risks`);
