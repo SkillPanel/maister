@@ -869,6 +869,55 @@ test('wrap-up: nothing is printed under a cockpit driver, and a failed run print
   assert.ok(!complete(failed).stderr.includes('wrap-up'));
 });
 
+test('--json: one line above the marker holds the lines left open of a completed top-level run, and the marker alone for any other ending', t => {
+  const facts = (run, extra = []) => {
+    const plain = complete(run, extra);
+    const result = complete(run, [...extra, '--json']);
+    const lines = result.stdout.trimEnd().split('\n');
+    const json = lines.splice(-2, 1)[0];
+    assert.deepEqual([result.code, result.stderr, `${lines.join('\n')}\n`], [plain.code, plain.stderr, plain.stdout], 'everything else is as without the flag');
+    assert.equal(JSON.parse(json).marker, lines.at(-1), 'the marker stays last');
+    return JSON.parse(json);
+  };
+  const done = { task: { status: 'completed' }, nodes: SAMPLE_DONE };
+  const cockpit = { orchestrator: { driver: { kind: 'cockpit', cwd: '/work' } } };
+  // The approval was given with the first line of a change to the analysis not done.
+  const change = { approval: { decisions: [
+    { option: 'revise', by: 'operator', attempt: 1, reruns: 'analysis', note: 'Add a price list\nFix section 2', at: '2026-01-05T09:00:00Z' },
+    { option: 'approve', by: 'operator', at: '2026-01-05T10:00:00Z' },
+  ] }, analysis: { change_replies: [{ line: 1, result: 'not_done', reason: 'No prices yet.', gate: 'approval', revision: 1 }, { line: 2, result: 'done', reason: 'It has its table.', gate: 'approval', revision: 1 }] } };
+  const left = run => {
+    const doc = parse(fs.readFileSync(run.state, 'utf8'));
+    const text = fs.readFileSync(run.state, 'utf8').replace(/^node_summaries:[^]*?(?=^\S)/m, '');
+    const summaries = { ...doc.node_summaries, analysis: { ...doc.node_summaries?.analysis, ...change.analysis }, approval: change.approval };
+    fs.writeFileSync(run.state, `${text}node_summaries: ${JSON.stringify(summaries)}\n`);
+    return run;
+  };
+  const line = { gate: 'approval', line: 1, text: 'Add a price list', before: 'not_done', sentence: 'The change "Add a price list" was left not done, and no later step has said it is done.' };
+
+  assert.deepEqual(facts(left(ended(t, done, cockpit))), { marker: 'RUN-COMPLETE', asked_earlier: [line] });
+  assert.deepEqual(facts(left(ended(t, done))), { marker: 'RUN-COMPLETE', asked_earlier: [line] }, 'under the terminal too');
+  assert.deepEqual(facts(ended(t, done, cockpit)), { marker: 'RUN-COMPLETE', asked_earlier: [] }, 'nothing open');
+
+  const dispatched = left(ended(t, done, { orchestrator: DISPATCH('c') }));
+  assert.deepEqual(facts(dispatched), { marker: 'RUN-FAILED: closeout-unpublished' }, 'without the outbox and the dispatch id the close is refused');
+  const outbox = path.join(dispatched.root, 'outbox');
+  publishOutbox(outbox, 'd-1', 'closeout', { grade: 'success', summary: 'done' });
+  assert.deepEqual(facts(dispatched, [`--outbox=${outbox}`, '--dispatch-id=d-1']).asked_earlier, [line]);
+
+  const child = left(ended(t, done, cockpit));
+  fs.writeFileSync(child.state, fs.readFileSync(child.state, 'utf8').replace(/^orchestrator:\r?\n/m, all => `${all}  parent: {state: ../parent/orchestrator-state.yml, node: child}\n`));
+  assert.deepEqual(facts(child), { marker: 'RUN-COMPLETE' }, 'a child run');
+  const stopped = { task: { status: 'stopped' }, nodes: { analysis: { status: 'completed' }, approval: { status: 'completed' }, implementation: { status: 'stopped' }, research: { status: 'stopped' } } };
+  assert.deepEqual(facts(left(ended(t, stopped, cockpit))), { marker: 'RUN-COMPLETE' }, 'a stopped run');
+  const failed = facts(left(ended(t, { task: { status: 'failed' }, nodes: { analysis: { status: 'completed' }, implementation: { status: 'failed' }, research: { status: 'failed' } } }, cockpit)));
+  assert.deepEqual(Object.keys(failed), ['marker']);
+  assert.match(failed.marker, /^RUN-FAILED: /);
+  const running = scratch(t);
+  freeze(running);
+  assert.deepEqual(facts(running), { marker: 'RUN-FAILED: run-not-ended' }, 'a refused one');
+});
+
 test('run-complete: the wrap-up line names the six sections writing-state.md labels, in its order', () => {
   const text = fs.readFileSync(path.join(ENGINE_DIR, 'references/writing-state.md'), 'utf8').replace(/\r\n?/g, '\n');
   const section = text.split('\n## Ending the run — the wrap-up\n')[1].split('\n## ')[0];

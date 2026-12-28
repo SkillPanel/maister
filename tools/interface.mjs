@@ -242,6 +242,7 @@ export async function describe(root) {
     engine: {
       verbs: Object.fromEntries(Object.entries(verbs).map(([verb, { flags }]) => [verb, { flags, refusals: refusals[verb] }])),
       runner_step: declared(shapes.RUNNER_STEP_FACTS),
+      run_complete: declared(shapes.RUN_COMPLETE_FACTS),
     },
     agents: names(path.join(root, 'agents'), entry => entry.isFile() && entry.name.endsWith('.md'), name => name.slice(0, -3)),
     skills: names(path.join(root, 'skills'), entry => entry.isDirectory() && fs.existsSync(path.join(root, 'skills', entry.name, 'SKILL.md'))),

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { ENGINE, FIXTURES, codexEngine, freeze, readDashboard, readState, run as runScript, scratch, suspendingEngine, variantRoot } from '../helpers.mjs';
 import { asksForAll, namedIn } from '../../plugins/maister/skills/workflow-engine/scripts/lib/browser-scenarios.mjs';
 import { askedAt, earlierAt, earlierAtClose, longNote, unfinishedLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs';
-import { detailsPicker, richPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+import { detailsPicker, earlierSentence, moreDetails, richPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 import { noteInline, noteLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
 
@@ -47,16 +47,16 @@ function onToGate(run) {
   return lands(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed the draft.' } } });
 }
 
-function atGate(t, orchestrator = {}) {
+function atGate(t, orchestrator = {}, definition = REVISE) {
   const run = scratch(t);
-  freeze(run, { definition: REVISE, orchestrator });
+  freeze(run, { definition, orchestrator });
   draft(run);
   onToGate(run);
   return run;
 }
 
-function sentBack(t, note = THREE) {
-  const run = atGate(t);
+function sentBack(t, note = THREE, definition = REVISE) {
+  const run = atGate(t, {}, definition);
   revise(run, note);
   return run;
 }
@@ -316,12 +316,17 @@ test('a later step is told what is left of a line, and its reply is the one the 
   assert.equal(repliesOf(run, 'review').length, 2);
 });
 
-test('a later reply never says less than what stands', t => {
+test('a line already done never goes back, and one short of done keeps its result beside a later step\'s reason for less', t => {
   const run = sentBack(t, 'Tighten the intro\nAdd a price list');
   draft(run, [{ line: 1, result: 'done', reason: 'It is shorter.' }, { line: 2, result: 'partly', reason: 'Two prices.' }]);
   const result = review(run, [{ line: 1, result: 'partly', reason: 'Not all.' }, { line: 2, result: 'not_done', reason: 'Not mine.' }]);
-  assert.deepEqual(codes(result), ['change-reply-behind', 'change-reply-behind', 'change-reply-stale']);
-  assert.deepEqual(checkpointOf(run).asked.map(each => each.reason), ['It is shorter.', 'Two prices.']);
+  assert.deepEqual(codes(result), ['change-reply-behind'], 'and nobody is reminded of a line the last step spoke to');
+  assert.match(result.stderr, /the reply to line 1 .* it says partly, and draft already recorded that line as done\. If it no longer holds, say so as an open risk$/m);
+  assert.deepEqual(checkpointOf(run).asked, [
+    { line: 1, text: 'Tighten the intro', result: 'done', reason: 'It is shorter.' },
+    { line: 2, text: 'Add a price list', result: 'partly', reason: 'Two prices.', also: { result: 'not_done', reason: 'Not mine.' } },
+  ]);
+  assert.match(questionOf(run), /^- Add a price list: partly done — Two prices\. A later step said not done — Not mine\.$/m);
 });
 
 test('the last step before the checkpoint is warned once of a line that still reads as an earlier step left it', t => {
@@ -387,9 +392,19 @@ const publishes = (run, replies, status = 'completed') => lands(run, { nodes: { 
 const lastQuestion = run => JSON.parse(call(['gate-brief', `--state=${run.state}`, `--node=${LAST}`, '--ask', '--picker=rich']).stdout.split('\n\n').slice(1).join('\n\n')).questions[0].question;
 const unfinishedIn = (run, node) => call(['node-brief', `--state=${run.state}`, `--node=${node}`]).stdout.split('\n').filter(line => line.startsWith('unfinished'));
 
+/** The review loop with a last checkpoint that may also send the publishing step back alone. */
+function republishing(t) {
+  const definition = path.join(path.dirname(scratch(t).state), 'republish.yml');
+  fs.writeFileSync(definition, fs.readFileSync(REVISE, 'utf8').replace(/\r\n/g, '\n')
+    .replace('      redo-draft: {effect: revise, reruns: draft}\n', all => `${all}      redo-publish: {effect: revise, reruns: publish}\n`)
+    .replace('redo-draft: "Redo the draft"', all => `${all}, redo-publish: "Publish again"`));
+  fs.copyFileSync(REVISE.replace(/yml$/, 'md'), definition.replace(/yml$/, 'md'));
+  return definition;
+}
+
 /** The run with "Tighten the intro." partly done and "Add a price list" not, approved like that. */
-function approvedUnfinished(t) {
-  const run = sentBack(t, 'Tighten the intro.\nAdd a price list\nFix section 2');
+function approvedUnfinished(t, definition) {
+  const run = sentBack(t, 'Tighten the intro.\nAdd a price list\nFix section 2', definition);
   draft(run, [PARTLY, NOT_YET, { line: 3, result: 'done', reason: 'Section 2 has its table.' }]);
   review(run);
   continues(run, GATE, 'publish-draft');
@@ -430,8 +445,35 @@ test('a line nobody spoke to since is not called done, and the session is remind
 test('a later step that says less than what was approved is not said to have been silent', t => {
   const run = approvedUnfinished(t);
   const result = publishes(run, [{ line: 1, gate: GATE, result: 'not_done', reason: 'The page is locked.' }]);
-  assert.ok(codes(result).includes('change-reply-behind'));
-  assert.match(lastQuestion(run), /^- Tighten the intro: was left partly done, and no later step has said it is done$/m);
+  assert.deepEqual(codes(result), ['change-reply-stale']);
+  assert.match(result.stderr, /approved unfinished at review-approval, line 2 still reads/, 'the reminder is for the line nobody spoke to alone');
+  assert.deepEqual(checkpointOf(run, LAST).asked_earlier[0], { gate: GATE, line: 1, text: 'Tighten the intro.', before: 'partly', also: { result: 'not_done', reason: 'The page is locked.' } });
+  assert.match(lastQuestion(run), /^- Tighten the intro: was left partly done\. A later step said not done — The page is locked\.$/m);
+});
+
+test('a line said done before its step ran again is told as that: the reply is kept, never read as done now, and gone once the step replies or is skipped', t => {
+  const run = approvedUnfinished(t, republishing(t));
+  publishes(run, [{ line: 1, gate: GATE, result: 'done', reason: 'Intro and summary are short.' }]);
+  revise(run, 'Use the new title', { node: LAST, option: 'redo-publish' });
+  assert.deepEqual(unfinishedIn(run, 'publish')[0], 'unfinished: 1. Tighten the intro. — partly, by draft: The review corrects the summary next.; publish said done before it ran again: Intro and summary are short. Reply again if that still holds');
+  const result = publishes(run, [{ line: 1, gate: LAST, result: 'done', reason: 'The title is new.' }]);
+  assert.deepEqual(codes(result), ['change-reply-stale'], 'the step is reminded of a reply it gave before it ran again');
+  assert.deepEqual(repliesOf(run, 'publish').map(each => [each.gate, each.result, each.attempt]), [[GATE, 'done', 1], [LAST, 'done', undefined]]);
+  const [line] = checkpointOf(run, LAST).asked_earlier;
+  assert.deepEqual(line, { gate: GATE, line: 1, text: 'Tighten the intro.', before: 'partly', also: { result: 'done', reason: 'Intro and summary are short.', run_again: true } });
+  const words = 'was left partly done. A later step called it done before it ran again, and nothing newer is on record. It said: Intro and summary are short.';
+  assert.ok(lastQuestion(run).includes(`- Tighten the intro: ${words}\n`), lastQuestion(run));
+  assert.equal(earlierSentence(line), `say under Follow-ups, in these words: the change "Tighten the intro" ${words}`);
+  publishes(run, [{ line: 1, gate: GATE, result: 'done', reason: 'Still short.' }]);
+  assert.deepEqual(checkpointOf(run, LAST).asked_earlier[0], { gate: GATE, line: 1, text: 'Tighten the intro.', before: 'partly', result: 'done', reason: 'Still short.' });
+});
+
+test('a reply from before a re-run is told by its own result', () => {
+  const said = also => earlierSentence({ gate: 'g', line: 1, text: 'One', before: 'not_done', also });
+  const was = 'say under Follow-ups, in these words: the change "One" was left not done. A later step';
+  assert.equal(said({ result: 'partly', reason: 'Half.', run_again: true }), `${was} left it partly done before it ran again, and nothing newer is on record. It said: Half.`);
+  assert.equal(said({ result: 'not_done', run_again: true }), `${was} said it was not done before it ran again, and nothing newer is on record.`);
+  assert.equal(said({ result: 'done', run_again: true }), `${was} called it done before it ran again, and nothing newer is on record.`);
 });
 
 test('an answer to an open choice between the change and the approval changes nothing', t => {
@@ -445,6 +487,43 @@ test('an answer to an open choice between the change and the approval changes no
   assert.deepEqual(kept.map(item => item.option ?? item.answer), ['send-back', 'Two weeks', 'publish-draft']);
   publishes(run, [{ line: 1, gate: GATE, result: 'done', reason: 'It is short.' }]);
   assert.equal(checkpointOf(run, LAST).asked_earlier[0].result, 'done');
+});
+
+test('the write that answers the last open choice says once which lines are short of done, and its then: line leads on whatever is sent', t => {
+  const WAYS = [{ way: 'Yes', brings: 'it waits' }, { way: 'No', brings: 'it stays' }];
+  const risks = ['May a lent book be queued?', 'Who looks at it?'].map(risk => ({ risk, tag: 'open', ways: WAYS }));
+  const asking = 'who looks was not named, so it is asked at this checkpoint';
+  const waiting = () => {
+    const run = sentBack(t, 'Tighten the intro\nSay who looks at it');
+    draft(run, [{ line: 1, result: 'done', reason: 'It is short.' }, { line: 2, result: 'partly', reason: asking }], { risks });
+    review(run);
+    return run;
+  };
+  const pick = (run, at) => call(['write-state', `--state=${run.state}`, '--next'],
+    { node_summaries: { [GATE]: { decisions: [{ choice: runChoices(readState(run))[at].choice, way: 'way-1', answered_by: 'dana' }] } } }).stdout.split('\n');
+  const replyIn = lines => lines.filter(line => line.startsWith('reply: '));
+
+  const run = waiting();
+  assert.deepEqual(replyIn(pick(run, 0)), [], 'another choice is still open');
+  const last = pick(run, 1);
+  assert.deepEqual(replyIn(last), [`reply: line 2 "Say who looks at it" stands as partly done — ${asking}. Only when these answers finish it, send node_summaries.draft.change_replies `
+    + '[{"line":2,"result":"done","reason":"<what is different now>"}]; otherwise send nothing and go on']);
+  assert.doesNotMatch(last.join('\n'), /"questions"/, 'the question is built after the reply');
+  const then = last.findLast(line => line.trim() !== '');
+  assert.equal(then, `then: node-brief --state=${run.state} --node=${GATE}`);
+
+  // Nothing sent: the printed call leads on to the question, and no later write says it again.
+  const onward = call(then.slice('then: '.length).split(' ')).stdout;
+  assert.match(onward, /"question": "Done: .*partly done — who looks was not named/);
+  assert.doesNotMatch(onward, /^reply: /m);
+  assert.match(questionOf(run), /^- Say who looks at it: partly done — who looks was not named/m);
+  assert.deepEqual(replyIn(lands(run, { node_summaries: { review: { headline: 'Reviewed.' } } }).stdout.split('\n')), []);
+
+  // Sent: the closed step's reply lands beside its others, and the next question says it.
+  assert.deepEqual(codes(lands(run, { node_summaries: { draft: { change_replies: [{ line: 2, result: 'done', reason: 'The team lead looks at it.' }] } } })), []);
+  assert.deepEqual(repliesOf(run).map(each => each.result), ['done', 'done']);
+  assert.match(questionOf(run), /^You asked for 2 changes: 2 done:$/m);
+  assert.match(questionOf(run), /^- Say who looks at it: done — The team lead looks at it\.$/m);
 });
 
 test('a line is quoted without the bullet the person typed and without its closing full stop', t => {
@@ -509,6 +588,9 @@ test('the checkpoint that says it says it again when asked again, and a reply of
   assert.deepEqual(sayings(chain({ statuses: again, answers: back, attempts: { b: 2, p: 2 }, replies: { b: [[1, 'done', 2]] } }).doc, 'p'), ['1 done']);
   assert.deepEqual(sayings(chain({ statuses: again, answers: back, attempts: { b: 2, p: 2 }, replies: { b: [[1, 'done', 1]] } }).doc, 'p'), ['1 silent'], 'run again');
   assert.deepEqual(sayings(chain({ statuses: { ...again, b: 'skipped' }, replies: { b: [[1, 'done', 1]] } }).doc, 'p'), ['1 silent'], 'skipped');
+  const others = (statuses, attempts, replies) => earlierAt(chain({ statuses, answers: back, attempts, replies }).doc, 'p', new Set()).map(each => each.also);
+  assert.deepEqual(others(again, { b: 2, p: 2 }, { b: [[1, 'done', 1]] }), [{ result: 'done', reason: 'done there', run_again: true }]);
+  assert.deepEqual(others({ ...again, b: 'skipped' }, { b: 2, p: 2 }, { b: [[1, 'done', 1]] }), [undefined], 'a skipped step\'s reply stays out');
 });
 
 test('nothing is carried past a change that sent the run back behind the approval, nor of a line the step never spoke to', () => {
@@ -547,6 +629,39 @@ test('at a crowded checkpoint the lines approved earlier give way before any ris
     const details = detailsPicker(crowded, with_, 'briefs/g.md');
     assert.match(details.question, /Changes not finished when you approved them/);
   }
+});
+
+test('at a crowded checkpoint a line\'s other reply goes first, to a pointer and then altogether, and pushes nothing out', () => {
+  const long = (word, length) => `${word} ${'word '.repeat(length / 5)}`.trim();
+  const base = size => ({
+    node: 'g', kind: 'gate', header: 'Review', ask: 'Go on?', headline: 'The draft is ready.', closed: [], review: [], fixes: [], next: null, decisions: { run: [], default: [], audit: [], operator: { count: 0 } },
+    risks: { stop: [], open: ['A', 'B', 'C'].map(name => ({ risk: long(name, size), tag: 'open' })), tradeoff: [], followup: [], resolved: [], later: [] },
+    options: [{ id: 'on', label: 'Go on', effect: 'continue', consequence: 'Goes on.', recommended: true }, { id: 'stop', label: 'Stop here', effect: 'stop', consequence: 'Ends.' }],
+    recommended: { option: 'on', reason: 'nothing' }, run: { dir: '/run', dashboard: null }, progress: {},
+  });
+  const seen = new Set();
+  for (let size = 100; size <= 600; size += 10) {
+    for (const again of [true, false]) {
+      const also = { result: again ? 'done' : 'not_done', reason: long('Because', 240), ...(again ? { run_again: true } : {}) };
+      const lines = more => ({
+        asked: [{ line: 1, text: 'Cut it by half', result: 'partly', reason: 'Half.', ...more }],
+        asked_earlier: [{ gate: 'g0', line: 1, text: 'Name it', before: 'partly', ...more }],
+      });
+      const [plain, full] = [lines({}), lines({ also })].map(each => ({ ...base(size), ...each }));
+      const [without, with_] = [plain, full].map(each => richPicker(each));
+      const [short, details] = [[plain, without], [full, with_]].map(([each, picker]) => detailsPicker(each, picker, 'briefs/g.md'));
+      const items = question => question.split('\n').filter(line => /^- ([ABC] word|(1\. )?Cut|Name)/.test(line)).map(line => line.slice(0, 12));
+      for (const [bare, question] of [[without.question, with_.question], [short.question, details.question]]) {
+        assert.ok(question.length <= Math.max(1800, bare.length), `${size}: ${question.length}`);
+        assert.deepEqual(items(bare).filter(line => !items(question).includes(line)), [], `${size}: nothing the plain line leaves room for is pushed out`);
+        if (again) assert.doesNotMatch(question, /^- Name it.*no later step has said it is done/m, 'never untrue, however short');
+      }
+      assert.doesNotMatch(details.question, /under More details/);
+      seen.add(/^- Name it: was left partly done(.{0,16})/m.exec(with_.question)?.[1].trim());
+      assert.ok(moreDetails(full).includes('A later step'), 'More details holds it whole');
+    }
+  }
+  for (const words of ['(more under Mor', '. A later step c', '']) assert.ok([...seen].some(each => each === words || (words && each?.startsWith(words.slice(0, 12)))), `${words}: ${[...seen]}`);
 });
 
 test('with no checkpoint left the close of the run hands over what to say, and a line said at a checkpoint is not repeated', t => {

@@ -88,7 +88,7 @@ test('the page shows the card and tiles, the ledger, the chosen direction, one r
     '<h2 class="t-sect" id="notes">Notes</h2>',
     'Source: <span class="fam-link" data-kind="source" data-href="design-decisions.md">',
   ]);
-  assert.ok(page.includes('<div class="doc-tiles"><a href="#dd-decisions"><b>3</b>areas</a><a href="#dd-areas"><b>2</b>areas decided</a><a href="#dd-decisions"><b>1</b>answers as recommended · 1 not</a><a href="#dd-areas"><b>9</b>alternatives considered</a><a href="#dd-risks"><b>2</b>trade-offs accepted</a></div>'));
+  assert.ok(page.includes('<div class="doc-tiles"><a href="#dd-decisions"><b>3</b>areas</a><a href="#dd-areas"><b>2</b>areas decided</a><a href="#dd-decisions"><b>1</b>answer as recommended · 1 not</a><a href="#dd-areas"><b>9</b>alternatives considered</a><a href="#dd-risks"><b>2</b>trade-offs accepted</a></div>'));
   assert.match(page, /<pre class="diagram bf-diagram"><code>\+-+\+\n\| Share calendar/, 'the picture is the preformatted block under the heading');
   const side = /<nav class="side fs-toc"[^]*?<\/nav>/.exec(html)[0];
   for (const id of ['dd-decisions', 'the-chosen-direction', 'dd-areas', 'dd-risks', 'notes']) assert.ok(side.includes(`data-section="${id}"`), id);
@@ -294,7 +294,7 @@ test('inside a run, the page is drawn from the areas file beside the document an
     },
   });
   assertPlainPage(page(), ['<h2 class="t-sect" id="dd-decisions">The decisions</h2>', '<b>Storage</b><span>Same database</span>'], 'the design decisions page');
-  assert.ok(page().includes('<b>1</b>trade-offs accepted'));
+  assert.ok(page().includes('<b>1</b>trade-off accepted'));
   assert.deepEqual(readState(run).node_summaries.convergence.decisions[0].chosen, ['same-db'], 'the writer keeps chosen');
 
   fs.writeFileSync(path.join(analysis, 'alternatives.md'), `${source}\nchanged\n`);
@@ -351,7 +351,7 @@ test('the chosen direction links its clickable page and is counted with the answ
   const page = body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: { ...MARK, as_recommended: false, clickable: { version: 'v003', page: 'mockups/versions/v003/prototype.html' } } }));
   const section = page.slice(page.indexOf('id="dd-direction"'), page.indexOf('id="dd-areas"'));
   inOrder(section, ['not as recommended', 'chosen by a person', 'Clickable page', 'mockups/versions/v003/prototype.html', 'Open the clickable page', 'Pins']);
-  const not = text => Number(/answers as recommended · (\d+) not/.exec(text)[1]);
+  const not = text => Number(/answers? as recommended · (\d+) not/.exec(text)[1]);
   assert.equal(not(page), not(body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: MARK }))) + 1, 'one more choice that was not the recommended one');
   assert.ok(!body(draw({ areas: [DIRECTION_AREA, ...AREAS], mark: MARK })).includes('Clickable page'), 'no row with no page');
 });

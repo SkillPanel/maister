@@ -360,6 +360,22 @@ test('a request file a driver wrote its own lines into is answered as one withou
   assert.doesNotMatch(plain.said.join('\n'), /opening:|first_risk|left_out/);
 });
 
+test('picks a driver passed on name the line of the change they may have finished, and the run goes on with or without a reply', t => {
+  const engine = suspendingEngine(t);
+  const run = driven(t, engine);
+  const names = namesOf(run);
+  const sent = runScript(engine, ['gate-revise', `--state=${run.state}`, `--node=${GATE}`, '--option=send-back'], { note: 'Say who looks at it' });
+  assert.equal(sent.code, 0, sent.stderr);
+  closeDraft(engine, run);
+  write(engine, run, { node_summaries: { draft: { change_replies: [{ line: 1, result: 'partly', reason: 'It is asked here.' }] } } });
+  fold(run, suspend(engine, run), picksBlock(Object.fromEntries(names.map(name => [name, 'way-1']))));
+  const printed = revalidate(engine, run).stdout.split('\n').filter(line => /^(reply|then): /.test(line));
+  assert.deepEqual(printed.map(line => line.slice(0, 45)), ['reply: line 1 "Say who looks at it" stands as', 'then: node-brief --state=' + run.state.slice(0, 20)]);
+  const onward = call(engine, printed[1].slice('then: '.length).split(' ')).stdout;
+  assert.match(onward, /^ask it: gate-request /m);
+  assert.equal(suspend(engine, run).asked[0].result, 'partly', 'nothing sent: the next request says what stood');
+});
+
 test('after two picks the first revise is revision 1 with ten left, and no patch sets the count it rests on', t => {
   const engine = suspendingEngine(t);
   const run = driven(t, engine);

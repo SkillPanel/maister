@@ -910,6 +910,42 @@ in flight.
   one reached since, or none when no later step reported at least as much. A driver has to show these lines
   itself: once a person has answered that checkpoint, the lines count as said and no later one repeats them.
   `node-brief` and `gate-brief` take `--read-only`. Keys and flags added only.
+- **A checkpoint says when a line of your change was called done before its step ran again, and why a later
+  step could not do it.** You approved a line "partly done", the build finished it, and you sent the build back
+  for something else. The next checkpoint then claimed that no later step had said it was done. It now reads "was
+  left partly done. A later step called it done before it ran again, and nothing newer is on record", with what
+  that step said; a reply of "partly" or "not done" from before is told by its own words. Where a later step
+  answers "not done" to a line that stands as partly done, the result stays and that step's reason stands beside
+  it. A line already done never goes back: such a reply is left out, and the step is told to raise an open risk
+  if the line no longer holds. The closing message uses the same words. At a crowded checkpoint they give way
+  first. The step that runs again is shown its earlier reply; that it replies anew rests on the session.
+- **For drivers: interface 4.4.** An item of `asked` and `asked_earlier` may carry `also`, another reply on
+  record: its `result`, its `reason`, and `run_again` when a step gave it before it ran again and has said
+  nothing newer. Without `run_again` a later step reported less than what stands. It is never the line's
+  result, so a line is not to be shown as done because of it. Keys added only.
+- **A page counts only what is there.** "None." under Open Questions / Risks or Key Decisions counted as one
+  open question or one decision. An entry that only says there is none, alone or with an explanation after it, is
+  no longer counted; one that names something, such as "None of the findings below blocks merge", still is. The
+  specification's left-out items and the accepted trade-offs follow the same rule. One of a kind reads "1 section"
+  or "1 open question or risk", on the plan and design decision pages too.
+- **An answer that finishes a line of your change can say so.** A line left "partly done" because it waited for
+  an open choice stayed listed that way above your answer to that choice. Nothing in the record ties the two, so
+  the engine never calls the line done by itself. When you answer the last open choice of a checkpoint, the write
+  now names each line still short of done and how to reply to it again before the next question is asked. Whether
+  the answers finished the line is the session's to judge, so this rests on it; when it sends nothing the run
+  goes on and the line reads as before.
+- **Steps are told how long a checkpoint's texts may be.** The reason for a recommendation is one full sentence
+  of at most 120 characters, which a picker that shows labels alone cuts at. A story you confirm keeps to 120
+  characters of its own words, and a note suggested for a change to 280. This is guidance the session has to
+  follow: a longer text is neither refused nor warned about.
+- **For drivers only: the end of a run returns the lines it left open.** Nothing changes in the terminal, whose
+  closing message has them already. A run a driver answers could end without anyone hearing of a line approved
+  unfinished. `run-complete` now takes `--json` and prints one line of JSON directly above the marker, which
+  stays last. For a completed run that no other run started it holds `asked_earlier`, each line as a request
+  carries it with a `sentence` to show, and an empty list when nothing is open. For a run that was refused,
+  failed or stopped, or that another run started, it holds the marker alone. The verb writes nothing, so a driver
+  can run it itself, also on a run that ended before, with the flags the session passed: in a dispatched run
+  `--outbox` and `--dispatch-id`, without which the close is refused.
 
 ### Breaking changes
 

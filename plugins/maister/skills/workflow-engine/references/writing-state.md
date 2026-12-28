@@ -187,7 +187,7 @@ never refusals — the write lands and the exit code does not move:
   the note does not. Check it: a paraphrase may stand, another answer is sent again in the note's words.
 - **`change-reply-missing`** and the other `change-reply-*` — the step a person's change sent back left
   a line without a reply, or sent one the writer left out or cut, as one that could name two lines
-  (`change-reply-unclear`), or as a later step's that says less than what stands (`change-reply-behind`).
+  (`change-reply-unclear`), or as a later step's to a line already done (`change-reply-behind`).
   `change-reply-stale` is sent once, when the last step before the checkpoint closes and a line still reads as an
   earlier step left it. The line names what is wrong: send `change_replies` again for those lines (`references/node-summaries.md` § *Replies to a change*).
 
