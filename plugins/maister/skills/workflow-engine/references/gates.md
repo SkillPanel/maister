@@ -810,7 +810,7 @@ questions.
    the question, and a typed answer that is none of the options answers the choice in the
    person's words, all of them, also when they open with a way and ask for more. After a pick the write
    prints `chosen:`, `correct:`, `words:`, `check:`, `rebuild:`,
-   `recommend:` and `then:` lines: do what each says, as printed, before the next question.
+   `recommend:`, `reply:` and `then:` lines: do what each says, as printed, before the next question.
 
    When the question comes with no options — the definition changed and no longer holds the
    gate — ask with the gate's own option ids, and More details after them.

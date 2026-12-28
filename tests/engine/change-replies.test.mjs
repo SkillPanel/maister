@@ -489,6 +489,43 @@ test('an answer to an open choice between the change and the approval changes no
   assert.equal(checkpointOf(run, LAST).asked_earlier[0].result, 'done');
 });
 
+test('the write that answers the last open choice says once which lines are short of done, and its then: line leads on whatever is sent', t => {
+  const WAYS = [{ way: 'Yes', brings: 'it waits' }, { way: 'No', brings: 'it stays' }];
+  const risks = ['May a lent book be queued?', 'Who looks at it?'].map(risk => ({ risk, tag: 'open', ways: WAYS }));
+  const asking = 'who looks was not named, so it is asked at this checkpoint';
+  const waiting = () => {
+    const run = sentBack(t, 'Tighten the intro\nSay who looks at it');
+    draft(run, [{ line: 1, result: 'done', reason: 'It is short.' }, { line: 2, result: 'partly', reason: asking }], { risks });
+    review(run);
+    return run;
+  };
+  const pick = (run, at) => call(['write-state', `--state=${run.state}`, '--next'],
+    { node_summaries: { [GATE]: { decisions: [{ choice: runChoices(readState(run))[at].choice, way: 'way-1', answered_by: 'dana' }] } } }).stdout.split('\n');
+  const replyIn = lines => lines.filter(line => line.startsWith('reply: '));
+
+  const run = waiting();
+  assert.deepEqual(replyIn(pick(run, 0)), [], 'another choice is still open');
+  const last = pick(run, 1);
+  assert.deepEqual(replyIn(last), [`reply: line 2 "Say who looks at it" stands as partly done — ${asking}. Only when these answers finish it, send node_summaries.draft.change_replies `
+    + '[{"line":2,"result":"done","reason":"<what is different now>"}]; otherwise send nothing and go on']);
+  assert.doesNotMatch(last.join('\n'), /"questions"/, 'the question is built after the reply');
+  const then = last.findLast(line => line.trim() !== '');
+  assert.equal(then, `then: node-brief --state=${run.state} --node=${GATE}`);
+
+  // Nothing sent: the printed call leads on to the question, and no later write says it again.
+  const onward = call(then.slice('then: '.length).split(' ')).stdout;
+  assert.match(onward, /"question": "Done: .*partly done — who looks was not named/);
+  assert.doesNotMatch(onward, /^reply: /m);
+  assert.match(questionOf(run), /^- Say who looks at it: partly done — who looks was not named/m);
+  assert.deepEqual(replyIn(lands(run, { node_summaries: { review: { headline: 'Reviewed.' } } }).stdout.split('\n')), []);
+
+  // Sent: the closed step's reply lands beside its others, and the next question says it.
+  assert.deepEqual(codes(lands(run, { node_summaries: { draft: { change_replies: [{ line: 2, result: 'done', reason: 'The team lead looks at it.' }] } } })), []);
+  assert.deepEqual(repliesOf(run).map(each => each.result), ['done', 'done']);
+  assert.match(questionOf(run), /^You asked for 2 changes: 2 done:$/m);
+  assert.match(questionOf(run), /^- Say who looks at it: done — The team lead looks at it\.$/m);
+});
+
 test('a line is quoted without the bullet the person typed and without its closing full stop', t => {
   const run = sentBack(t, '- Tighten the intro.\n- And so on...');
   draft(run, [PARTLY, NOT_YET]);

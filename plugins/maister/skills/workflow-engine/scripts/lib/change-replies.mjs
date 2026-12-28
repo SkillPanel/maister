@@ -1085,6 +1085,20 @@ function listOf(doc, lines, to = null) {
   return { asked, more: lines.length - asked.length };
 }
 
+/**
+ * The `reply:` line of each line the checkpoint `gate` carries that is short
+ * of done, for the write that answers its last open choice: a step may have
+ * left the line for that very answer. Nothing on record ties the two, so the
+ * line says how to reply again and that sending nothing leaves it as it is.
+ */
+export function replyLines(doc, gate) {
+  return [...new Set(changesOf(doc).map(change => change.reruns))].flatMap(node => numberedLines(changesAskedOf(doc, node))
+    .filter(({ change }) => (change.gate === undefined ? carriesSet : carries)(doc, change, gate))
+    .map(each => ({ ...each, reply: latestReply(doc, each)?.reply })).filter(({ reply }) => reply?.result !== 'done')
+    .map(({ number, text, reply }) => `reply: line ${number} "${clipWords(oneLine(text), QUOTED)}" ${reply === undefined ? 'has no reply' : `stands as ${reply.result === 'partly' ? 'partly done' : 'not done'}${reply.reason ? ` — ${reply.reason}` : ''}`}${/[.!?]$/.test(reply?.reason ?? '') ? '' : '.'} `
+      + `Only when these answers finish it, send node_summaries.${node}.${REPLIES} ${JSON.stringify([{ line: number, result: 'done', reason: '<what is different now>' }])}; otherwise send nothing and go on`));
+}
+
 /** What `askedAt` or `askedInSet` gives, as the two keys a request and a checkpoint carry; none for null. */
 export function askedKeys(change) {
   return change === null ? {} : { asked: change.asked, ...(change.more > 0 ? { asked_more: change.more } : {}) };

@@ -928,6 +928,12 @@ in flight.
   no longer counted; one that names something, such as "None of the findings below blocks merge", still is. The
   specification's left-out items and the accepted trade-offs follow the same rule. One of a kind reads "1 section"
   or "1 open question or risk", on the plan and design decision pages too.
+- **An answer that finishes a line of your change can say so.** A line left "partly done" because it waited for
+  an open choice stayed listed that way above your answer to that choice. Nothing in the record ties the two, so
+  the engine never calls the line done by itself. When you answer the last open choice of a checkpoint, the write
+  now names each line still short of done and how to reply to it again before the next question is asked. Whether
+  the answers finished the line is the session's to judge, so this rests on it; when it sends nothing the run
+  goes on and the line reads as before.
 
 ### Breaking changes
 

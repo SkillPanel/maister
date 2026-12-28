@@ -1098,7 +1098,9 @@ async function runWriteState(flags) {
   // request, and the call printed above carries the explanations. An answer a
   // document does not say yet: the walk would ask a checkpoint that passes by
   // itself once it does, and the pick's `then:` line leads on after the correction.
-  const owed = (result.picked ?? []).some(each => each.lines.some(line => line.startsWith('correct: ')));
+  // A line of a change the answers may have finished: the question would still
+  // say it is not, and `then:` leads on whether or not a reply is sent.
+  const owed = (result.picked ?? []).some(each => each.lines.some(line => /^(?:correct|reply): /.test(line)));
   if (!result.ok || !flags.next || result.explain || owed || Object.hasOwn(input.document, 'workflow')) {
     if (result.ok && result.next) printNext(result.next);
     return code;
