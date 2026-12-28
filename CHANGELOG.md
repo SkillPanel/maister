@@ -923,6 +923,11 @@ in flight.
   record: its `result`, its `reason`, and `run_again` when a step gave it before it ran again and has said
   nothing newer. Without `run_again` a later step reported less than what stands. It is never the line's
   result, so a line is not to be shown as done because of it. Keys added only.
+- **A page counts only what is there.** "None." under Open Questions / Risks or Key Decisions counted as one
+  open question or one decision. An entry that only says there is none, alone or with an explanation after it, is
+  no longer counted; one that names something, such as "None of the findings below blocks merge", still is. The
+  specification's left-out items and the accepted trade-offs follow the same rule. One of a kind reads "1 section"
+  or "1 open question or risk", on the plan and design decision pages too.
 
 ### Breaking changes
 

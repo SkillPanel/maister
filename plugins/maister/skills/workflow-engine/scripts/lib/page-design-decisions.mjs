@@ -39,7 +39,7 @@
 import path from 'node:path';
 import { escapeHtml } from '../../../mockup-studio/scripts/lib/render.mjs';
 import { blocksHtml, inlineHtml } from './markdown.mjs';
-import { plainText, sameHeading } from './page.mjs';
+import { labelFor, plainText, sameHeading, saysNone } from './page.mjs';
 import { INVESTIGATE_FIRST_ID, QUESTION_PREFIX, ruleAreas } from './decision-areas.mjs';
 import { attemptNumber, choiceKey, SOURCE_LABELS } from './items.mjs';
 
@@ -284,14 +284,15 @@ function tilesOf(areas, states, design) {
     const taken = [design?.mark?.as_recommended ?? null, ...states.map(state => state.asRecommended)];
     const asked = taken.filter(each => each === true).length;
     const not = taken.filter(each => each === false).length;
-    tiles.push([areas.length, 'areas', 'dd-decisions']);
-    if (decided) tiles.push([decided, 'areas decided', 'dd-areas']);
-    if (asked + not) tiles.push([asked, `answers as recommended · ${not} not`, 'dd-decisions']);
-    tiles.push([areas.reduce((sum, area) => sum + area.alternatives.length, 0), 'alternatives considered', 'dd-areas']);
+    const considered = areas.reduce((sum, area) => sum + area.alternatives.length, 0);
+    tiles.push([areas.length, labelFor(areas.length, 'area', 'areas'), 'dd-decisions']);
+    if (decided) tiles.push([decided, labelFor(decided, 'area decided', 'areas decided'), 'dd-areas']);
+    if (asked + not) tiles.push([asked, `${labelFor(asked, 'answer', 'answers')} as recommended · ${not} not`, 'dd-decisions']);
+    tiles.push([considered, labelFor(considered, 'alternative considered', 'alternatives considered'), 'dd-areas']);
   }
   if (design) {
     const accepted = acceptedOf(design).length;
-    if (accepted) tiles.push([accepted, 'trade-offs accepted', 'dd-risks']);
+    if (accepted) tiles.push([accepted, labelFor(accepted, 'trade-off accepted', 'trade-offs accepted'), 'dd-risks']);
   }
   if (!tiles.length) return null;
   const cell = ([count, label, id]) => `<a href="#${attr(id)}"><b>${count}</b>${escapeHtml(label)}</a>`;
@@ -453,7 +454,7 @@ function roundsHtml(state, area) {
 
 /** The accepted trade-offs: the phase's own list, else its risks tagged `tradeoff`. */
 function acceptedOf(design) {
-  const listed = design.tradeOffs.map(item => (typeof item === 'string' ? item.trim() : '')).filter(Boolean);
+  const listed = design.tradeOffs.map(item => (typeof item === 'string' ? item.trim() : '')).filter(item => item !== '' && !saysNone(item));
   return listed.length ? listed : design.risks.filter(risk => risk.tag === 'tradeoff').map(risk => risk.risk);
 }
 

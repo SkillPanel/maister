@@ -86,10 +86,27 @@ test('the page holds its parts in order: over-label, title, the phase line, the 
 test('the tiles count sections, decisions and open questions and risks, and a zero tile is left out', () => {
   assert.ok(page.includes('<div class="doc-tiles"><span><b>4</b>sections</span><span><b>2</b>decisions</span><span><b>3</b>open questions and risks</span></div>'));
   const bare = drawPage({ file: 'notes.md', markdown: '# Notes\n\n## TL;DR\n\nShort.\n\n## One\n\nText.\n', run: null });
-  assert.ok(bare.includes('<div class="doc-tiles"><span><b>1</b>sections</span></div>'), 'no decisions and no risks: their tiles are left out');
+  assert.ok(bare.includes('<div class="doc-tiles"><span><b>1</b>section</span></div>'), 'no decisions and no risks: their tiles are left out');
   const none = drawPage({ file: 'notes.md', markdown: '# Notes\n\nOnly a paragraph.\n', run: null });
   assert.doesNotMatch(none, /class="doc-tiles"/, 'nothing to count: no tiles');
   assertPlainPage(none, ['Only a paragraph.'], 'a page with no sections');
+});
+
+test('an item that only says there is none is not counted, a real one that starts like it is, and one of a kind reads in the singular', () => {
+  const tilesFor = (items, heading = 'Open Questions / Risks', eol = '\n') => /<div class="doc-tiles">.*?<\/div>/.exec(drawPage({
+    file: 'notes.md', markdown: ['# Notes', '', '## TL;DR', '', 'Short.', '', `## ${heading}`, '', ...items.map(item => `- ${item}`), '', '## One', '', 'Text.', ''].join(eol), run: null,
+  }))[0].replace(/<\/?(?:div|span)[^>]*>/g, ' ').replace(/<\/?b>/g, ' ').replace(/\s+/g, ' ').trim();
+  for (const none of ['None.', 'none', '**None.**', '_None_', 'None open.', 'Nothing', 'N/A', 'No open question.', 'No open questions or risks.', 'No known risks so far', 'None. Both files also pass whole.',
+    'None open: every story was confirmed as drafted.', 'None — all settled in the interview.', 'None (see the audit).', 'None - all settled.']) {
+    for (const eol of ['\n', '\r\n']) assert.equal(tilesFor([none], undefined, eol), '1 section', none);
+    assert.equal(tilesFor([none], 'Key Decisions'), '1 section', none);
+  }
+  for (const real of ['None of the findings below blocks merge.', 'None blocks this change. Four items are follow-ups.', 'None that need a person.', 'No text goes out from 20:30 until 8:00.', 'None, except the retry limit.',
+    'None. But who may delete a book is not settled.', 'None-blocking: the cache is cold.', 'No questions asked at checkout', 'None.\n  - The limit is a guess.']) {
+    assert.equal(tilesFor([real]), '1 section 1 open question or risk', real);
+  }
+  assert.equal(tilesFor(['Books are held a week'], 'Key Decisions'), '1 section 1 decision');
+  assert.equal(tilesFor(['None.', 'The limit is a guess', 'The cache is cold']), '1 section 2 open questions and risks');
 });
 
 test('the contents: one row per section ending in its count, every third-level heading in the markup, and a closed fold with the count', () => {

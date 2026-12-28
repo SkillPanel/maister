@@ -57,7 +57,7 @@ test('the specification page shows its views in order: goal, summary card and ti
     '<h2 class="t-sect" id="notes">Notes</h2>',
     'Source: <span class="fam-link" data-kind="source" data-href="spec.md">',
   ]);
-  assert.ok(html.includes('<div class="doc-tiles"><a href="#core-requirements"><b>3</b>requirements</a><a href="#user-stories"><b>2</b>stories · 1 not confirmed</a><a href="#sp-scope"><b>2</b>left out</a><a href="#open-questions--risks"><b>1</b>open risks</a></div>'));
+  assert.ok(html.includes('<div class="doc-tiles"><a href="#core-requirements"><b>3</b>requirements</a><a href="#user-stories"><b>2</b>stories · 1 not confirmed</a><a href="#sp-scope"><b>2</b>left out</a><a href="#open-questions--risks"><b>1</b>open risk</a></div>'));
   assert.ok(html.includes('<span class="t-body sp-act">they open an option and put two side by side.</span>'), 'a covered story carries the text of its Action line');
   assert.ok(html.includes('<span class="pill ok">confirmed</span>') && html.includes('<span class="pill warn">drafted</span>'));
   assert.ok(html.includes('<div class="lrow"><span class="id">2</span><span class="words">Storing a person&#39;s place.</span></div>'), 'the left-out items are numbered');
@@ -112,7 +112,7 @@ test('the audit mark is read from the fix\'s requirement in the run\'s record, a
 
   write(run, { nodes: { specification: { status: 'completed' } }, node_summaries: { specification: { summary: 'Specified.', risks: ['Open: the first story is unconfirmed', 'Trade-off: one file'] } } });
   assertPlainPage(page(), ['Requirement <code>2</code>, in full'], 'the specification page');
-  assert.ok(page().includes('<b>1</b>open risks'), 'open risks count the writing phase\'s recorded risks tagged open');
+  assert.ok(page().includes('<b>1</b>open risk'), 'open risks count the writing phase\'s recorded risks tagged open');
   assert.doesNotMatch(page(), /changed by the audit/);
 
   write(run, { nodes: { 'spec-audit': { status: 'running' } } });
