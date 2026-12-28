@@ -275,11 +275,31 @@ export function plainText(text) {
     .replace(/(^|\W)_+|_+(?=\W|$)/g, '$1');
 }
 
-/** The count of top-level list items under the summary section named `heading`. */
-function itemsUnder(summary, heading) {
+/** An entry that says there is none of what it is listed under, up to where an explanation starts. */
+const NONE = /^(?:none|nothing|n\/a|no (?:(?:open|known) )?(?:question|risk|decision)s?(?: (?:or|and) (?:question|risk|decision)s?)?)(?: (?:open|known|left|remaining|so far|yet|identified))*(?=\s*$|[.:;](?:\s|$)|\s*[([—]|\s[-–]\s)/i;
+
+/** What names something after all: "None, except the retry limit". */
+const EXCEPTED = /\b(?:but|except|apart from|other than|only)\b/i;
+
+/** Whether `text`, an entry of a list, only says that there is none; one in doubt does not. */
+export function saysNone(text) {
+  const said = plainText(text).replace(/\s+/g, ' ').trim();
+  return NONE.test(said) && !EXCEPTED.test(said);
+}
+
+/** How many of a list's `items` name something. One with more than a line of text always does. */
+export function countItems(items) {
+  return items.filter(({ blocks }) => !(blocks.length === 1 && blocks[0].type === 'paragraph' && saysNone(blocks[0].text))).length;
+}
+
+/** A tile's label for `count`: `one` for a single one, else `many`. */
+export const labelFor = (count, one, many) => (count === 1 ? one : many);
+
+/** The count of top-level list items under the summary section named `heading`, without one that only says there is none. */
+export function itemsUnder(summary, heading) {
   const section = summary.find(each => sameHeading(each.heading.text, heading));
   if (!section) return 0;
-  return section.blocks.filter(block => block.type === 'list').reduce((sum, list) => sum + list.items.length, 0);
+  return section.blocks.filter(block => block.type === 'list').reduce((sum, list) => sum + countItems(list.items), 0);
 }
 
 function summaryCard(summary, options) {
@@ -291,7 +311,11 @@ function summaryCard(summary, options) {
 }
 
 function tilesOf({ sections, decisions, risks }) {
-  const tiles = [[sections, 'sections'], [decisions, 'decisions'], [risks, 'open questions and risks']].filter(([count]) => count > 0);
+  const tiles = [
+    [sections, labelFor(sections, 'section', 'sections')],
+    [decisions, labelFor(decisions, 'decision', 'decisions')],
+    [risks, labelFor(risks, 'open question or risk', 'open questions and risks')],
+  ].filter(([count]) => count > 0);
   if (!tiles.length) return null;
   return `<div class="doc-tiles">${tiles.map(([count, label]) => `<span><b>${count}</b>${label}</span>`).join('')}</div>`;
 }

@@ -222,7 +222,9 @@ question. The person may still choose the narrower reading; the run never makes 
 facts asked one by one. The questions that belong to one topic are drafted into one user story,
 or journey, and asked as one question: the actor, the entry point, the action, the resulting
 state change — what is stored and what is audited — and what is visible afterwards, each part
-filled with the reading the run's evidence best supports. Its options are answers: accept the
+filled with the reading the run's evidence best supports. Keep the story's own words to 120
+characters, in its question and in the summary's `stories`; its id, "Story: " and "Accept it?" do not
+count, and its parts stay on lines of their own. Its options are answers: accept the
 story (the recommendation, its reason naming what the defaults rest on); accept it with the
 corrections the run lists — its weakest defaults, each changed to the next-best reading; and a
 concrete alternative story where one exists. More details is last while a slot is free, and the

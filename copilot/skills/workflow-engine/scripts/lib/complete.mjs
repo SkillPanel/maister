@@ -174,7 +174,7 @@ import path from 'node:path';
 import { published } from '../../../../lib/outbox-files.mjs';
 import { Refusal } from '../../../../lib/canonical.mjs';
 import { earlierAtClose } from './change-replies.mjs';
-import { earlierSentence } from './checkpoint.mjs';
+import { earlierSentence, earlierWords } from './checkpoint.mjs';
 import { gateCard } from './dashboard.mjs';
 import { isDispatchedRun, isTerminalDriver } from './driver.mjs';
 import { committedText, repoOf } from './git-tree.mjs';
@@ -213,7 +213,9 @@ const ENDINGS = new Set(['completed', 'failed', 'stopped']);
  * point prints the `missing` lines, then `notice` (when there is one), then the
  * marker as the last line, puts each of `warnings` on stderr, and maps `ok`
  * onto the exit code. `ok` is true exactly when the marker is `RUN-COMPLETE`.
- * A refusal carries neither list. Only a genuine internal fault escapes.
+ * A refusal carries neither list. A completed top-level run carries
+ * `asked_earlier`, the lines of a change approved unfinished that no checkpoint
+ * said, under any driver (`endingFacts`). Only a genuine internal fault escapes.
  */
 export function runComplete({ state, outbox, dispatch_id: dispatchId, attribution_asked_by: askedBy }) {
   try {
@@ -266,8 +268,13 @@ export function runComplete({ state, outbox, dispatch_id: dispatchId, attributio
     const result = { ok: true, marker: COMPLETE, errors: [], ...reconciled };
     // What the entry point prints under a terminal driver: a child run's
     // parent walks on, so only a top-level run is pointed at the wrap-up.
-    if (isTerminalDriver(doc)) result.wrap_up = isPlainObject(doc.orchestrator) && isPlainObject(doc.orchestrator.parent) ? 'child' : 'run';
-    if (result.wrap_up === 'run' && status === 'completed') result.earlier = earlierAtClose(doc, buildSteps(close.graph)).map(earlierSentence);
+    const child = isPlainObject(doc.orchestrator) && isPlainObject(doc.orchestrator.parent);
+    if (isTerminalDriver(doc)) result.wrap_up = child ? 'child' : 'run';
+    if (!child && status === 'completed') {
+      const earlier = earlierAtClose(doc, buildSteps(close.graph));
+      result.asked_earlier = earlier.map(item => ({ ...item, sentence: earlierWords(item) }));
+      if (result.wrap_up === 'run') result.earlier = earlier.map(earlierSentence);
+    }
     if (status === 'stopped') result.notice = `run stopped: ${stopOf(nodes, doc, runDir)}`;
     return result;
   } catch (err) {
@@ -276,6 +283,11 @@ export function runComplete({ state, outbox, dispatch_id: dispatchId, attributio
     }
     throw err;
   }
+}
+
+/** The one JSON line `--json` prints above the marker, of any ending or refusal: the marker, and the lines only where the run completed (`RUN_COMPLETE_FACTS`). */
+export function endingFacts({ marker, asked_earlier: earlier }) {
+  return JSON.stringify({ marker, ...(earlier === undefined ? {} : { asked_earlier: earlier }) });
 }
 
 /** The warning for a last commit that holds this ended run's state as not ended, or null. */

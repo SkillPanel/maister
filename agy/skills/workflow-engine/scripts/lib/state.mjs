@@ -101,7 +101,7 @@ import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, do
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
 import { sameGiven } from './answer-match.mjs';
-import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
+import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements, wordsLine } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
@@ -2013,7 +2013,8 @@ function freshAnswers(typed, answeredBefore) {
  * own words (`wordsLine`), and for a pick `check:` and, once no
  * choice of the checkpoint is left unanswered and a step it closes declares an
  * explainer that is on disk, `rebuild:`, then a `recommend:` for each closed
- * step whose recommendation was made before the answers. Never throws: documents or a
+ * step whose recommendation was made before the answers and a `reply:` for each
+ * line of the person's change still short of done (`replyLines`). Never throws: documents or a
  * definition that cannot be read give fewer lines.
  */
 function pickedLines(text, runDir, answeredBefore) {
@@ -2053,7 +2054,7 @@ function pickedLines(text, runDir, answeredBefore) {
             if (page !== null && page.off === undefined && fs.existsSync(path.resolve(runDir, page.path))) lines.push(rebuildLine(page.path));
           }
           // Several picks in one write ask it once, after the last.
-          if (!CLOSED_STATUSES.includes(nodes[gate]?.status) && fresh.findLast(other => other.at === gate) === each) lines.push(...recommendLines(typed, gate, graphNodes()));
+          if (!CLOSED_STATUSES.includes(nodes[gate]?.status) && fresh.findLast(other => other.at === gate) === each) lines.push(...recommendLines(typed, gate, graphNodes()), ...replyLines(typed, gate));
         }
       }
       // A checkpoint an option beside the picks answered goes on by the `next:` line, never its brief.

@@ -249,6 +249,21 @@ const before = { type: 'string', required: false, values: [...CHANGE_RESULTS, NO
 export const CHANGE_REASON_MAX = 300;
 
 /**
+ * Another reply on record to a line short of done, never the line's result: a
+ * later step reported less than what stands, or, with `run_again`, a step gave
+ * it before it ran again and has said nothing newer.
+ */
+const also = {
+  type: 'object',
+  required: false,
+  keys: {
+    result: { type: 'string', required: true, values: CHANGE_RESULTS },
+    reason: optionalText,
+    run_again: { type: 'boolean', required: false, values: [true] },
+  },
+};
+
+/**
  * The replies of the step a change names, on its own summary: one per line of
  * the note, numbered from 1, with a reason for anything but `done`. `gate` and
  * `revision` say which checkpoint's change is answered, `round` and `attempt`
@@ -297,6 +312,7 @@ const asked = {
         result: { type: 'string', required: false, values: CHANGE_RESULTS },
         reason: optionalText,
         before,
+        also,
       },
     },
   },
@@ -322,6 +338,7 @@ const askedEarlier = {
         before: { type: 'string', required: true, values: CHANGE_RESULTS },
         result: { type: 'string', required: false, values: CHANGE_RESULTS },
         reason: optionalText,
+        also,
       },
     },
   },
@@ -970,6 +987,17 @@ export const SUITE_SEARCH = {
  * the run directory, and the path a run without the key has it at.
  */
 export const PLAN_LOCATION = { option: PLAN_OPTION, default: DEFAULT_PLAN };
+
+/**
+ * The JSON line `run-complete --json` prints above the marker, whatever the
+ * ending: `asked_earlier` stands only on a completed top-level run, empty when
+ * nothing is left to say, each item as a request carries it with the
+ * `sentence` to show.
+ */
+export const RUN_COMPLETE_FACTS = {
+  marker: text,
+  asked_earlier: { type: 'array', required: false, items: { type: 'object', keys: { ...askedEarlier.asked_earlier.items.keys, sentence: text } } },
+};
 
 /**
  * What `runner-step --runner=implementation` prints beside `dispatch` and

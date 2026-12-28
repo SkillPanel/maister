@@ -409,7 +409,7 @@ const VERBS = {
   // dispatch's, not the run's, and the worker already holds both — its seed
   // hands them over under exactly these two spellings for the outbox verb it
   // publishes with.
-  'run-complete': { module: 'complete.mjs', flags: ['state', 'outbox', 'dispatch-id', 'attribution-asked-by'] },
+  'run-complete': { module: 'complete.mjs', flags: ['state', 'outbox', 'dispatch-id', 'attribution-asked-by', 'json'] },
   // One of the two verbs that read a run and write nothing. One flag, for
   // `write-state`'s reason: the summaries it renders are found inside the
   // state file, so there is nothing else a caller could name
@@ -551,7 +551,7 @@ const USAGE = {
   'gate-revise': '--state=<orchestrator-state.yml> --node=<gate> --option=<revise option> [--patch-file=<note file> | the note as JSON on stdin]',
   'move-base': '--state=<orchestrator-state.yml> [--to=<commit>] [--reason=<text>]',
   'update-branch-result': '[--state=<orchestrator-state.yml>] [--result=<result file>], at least one of them, [--checks=<findings file>] [--patch-file=<target dir>/.update-branch-draft.json | the draft as JSON on stdin]',
-  'run-complete': '--state=<orchestrator-state.yml> [--outbox=<outbox root> --dispatch-id=<dispatch id>, in a dispatched run] [--attribution-asked-by=<project file>, when the project\'s own instructions ask for the attribution its commit message carries]',
+  'run-complete': '--state=<orchestrator-state.yml> [--outbox=<outbox root> --dispatch-id=<dispatch id>, in a dispatched run] [--attribution-asked-by=<project file>, when the project\'s own instructions ask for the attribution its commit message carries] [--json, a JSON line above the marker, for a driver]',
   'prior-context': '--state=<orchestrator-state.yml> [--background] [--node=<node>]',
   'run-context': '--state=<orchestrator-state.yml> --node=<node about to delegate>',
   'node-brief': '--state=<orchestrator-state.yml> --node=<node about to run> [--read-only]',
@@ -1098,7 +1098,9 @@ async function runWriteState(flags) {
   // request, and the call printed above carries the explanations. An answer a
   // document does not say yet: the walk would ask a checkpoint that passes by
   // itself once it does, and the pick's `then:` line leads on after the correction.
-  const owed = (result.picked ?? []).some(each => each.lines.some(line => line.startsWith('correct: ')));
+  // A line of a change the answers may have finished: the question would still
+  // say it is not, and `then:` leads on whether or not a reply is sent.
+  const owed = (result.picked ?? []).some(each => each.lines.some(line => /^(?:correct|reply): /.test(line)));
   if (!result.ok || !flags.next || result.explain || owed || Object.hasOwn(input.document, 'workflow')) {
     if (result.ok && result.next) printNext(result.next);
     return code;
@@ -1814,7 +1816,8 @@ function consume(input) {
  * A warning goes to stderr, opening with `warning:`, and moves no exit code.
  * A top-level run's successful close under a terminal driver points at the
  * wrap-up on stderr, and the run's standard candidate lines follow that
- * pointer there, so stdout stays the marker.
+ * pointer there, so stdout stays the marker. `--json` puts one line of facts
+ * directly above it, for a driver, whatever the ending.
  */
 async function runRunComplete(flags) {
   if (!flags.state) throw new UsageError('run-complete needs --state');
@@ -1830,6 +1833,7 @@ async function runRunComplete(flags) {
   for (const warning of result.warnings || []) process.stderr.write(`warning: ${warning}\n`);
   for (const line of result.missing || []) process.stdout.write(`${line}\n`);
   if (result.notice) process.stdout.write(`${result.notice}\n`);
+  if (flags.json === true) process.stdout.write(`${entryOf(module, 'endingFacts', VERBS['run-complete'].module)(result)}\n`);
   process.stdout.write(`${result.marker}\n`);
   if (result.wrap_up === 'run') {
     process.stderr.write(`${WRAP_UP}\n`);

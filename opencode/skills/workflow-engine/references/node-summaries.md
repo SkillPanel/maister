@@ -88,9 +88,9 @@ for the same words with no name. Reworded without it, both are shown.
 
 **An `open` risk may name the answer that settles it now**: `option`, the id of the option of
 the gate after this step that settles it, and `note`, the note that option would send, written
-as the person would send it ("Keep today's self view"). Each is optional. A revise suggests the item's own `note` in place of one built from its `change`. The option is one the gate offers: the writer drops an `option` no checkpoint
-after the step offers, with a `note:` line, and the gate leaves out one it does not offer when
-it asks. The item stays `open` either way, its `note` kept. The ids are on the brief's `feeds:`
+as the person would send it ("Keep today's self view"). Each is optional. A revise suggests the `note`, else the risk's first sentence with its `change`: keep either to 280 characters. The writer drops an `option` no checkpoint
+after the step offers, with a `note:` line, and the gate leaves out one it does not offer.
+The item stays `open` either way, its `note` kept. The ids are on the brief's `feeds:`
 line.
 
 **A resolved risk keeps its entry**: when a later phase settles a risk recorded earlier, it sets

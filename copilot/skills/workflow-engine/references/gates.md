@@ -95,8 +95,8 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     logs are never offered for review. A node may add `metrics`, a list of
     `{label, value, unit?, of?}`.
   - **`recommends`** — the option this node recommends at the gate that closes it, and why:
-    `{option: <option id>, reason: "<one line>"}`. On a gate with several continues it names
-    the continue to take. It names the gate's **revise** when the node finds its own work short
+    `{option: <option id>, reason: "<a full sentence, at most 120 characters>"}`. Of several
+    continues it names one. It names the gate's **revise** when the node finds its work short
     of what was agreed — a point dropped, an agreed exclusion unstated — so the gate never
     recommends going on past the gap; the reason names what is missing, and each missing point
     is an `open` risk with its `change`, which the revise offers as a suggested note. It keeps
@@ -554,7 +554,7 @@ questions.
    the question, and a typed answer that is none of the options answers the choice in the
    person's words, all of them, also when they open with a way and ask for more. After a pick the write
    prints `chosen:`, `correct:`, `words:`, `check:`, `rebuild:`,
-   `recommend:` and `then:` lines: do what each says, as printed, before the next question.
+   `recommend:`, `reply:` and `then:` lines: do what each says, as printed, before the next question.
 
    When the question comes with no options — the definition changed and no longer holds the
    gate — ask with the gate's own option ids, and More details after them.
@@ -1036,7 +1036,9 @@ carry them as `asked`: 20 lines at most, the rest counted in `asked_more`, and a
 characters cut, what is left out counted. `before`, the result the person last read, stands only on
 a line whose reply changed since a follow-up showed it. A line approved while not done comes at one
 later checkpoint as `asked_earlier`: `before` is what was approved, no `result` that no
-step replied since. The record holds it whole; `gate-revise` warns `revise-note-long`.
+step since reported at least as much. In both lists `also` is another reply on record, never the line's
+result: a later step reported less, or, with `run_again`, a step gave it before it ran again and has said
+nothing newer. The record holds it whole; `gate-revise` warns `revise-note-long`.
 
 When nothing is chosen and nothing typed, there is no note: ask the gate again from its brief.
 A send-back with no person's answer to it is refused with the writer's `state-answer-needs-person`

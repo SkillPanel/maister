@@ -30,7 +30,7 @@
 import path from 'node:path';
 import { escapeHtml } from '../../../mockup-studio/scripts/lib/render.mjs';
 import { blocksHtml, inlineHtml } from './markdown.mjs';
-import { plainText, timeElement } from './page.mjs';
+import { labelFor, plainText, timeElement } from './page.mjs';
 import { PLAN_WORDS, readPlanGroups } from './page-shape.mjs';
 import { REVERT_HEADING, deriveProgress, stampOf } from './dashboard.mjs';
 import { groupAlternation, groupKey } from './group-id.mjs';
@@ -187,10 +187,10 @@ function compose({ blocks, markdown = '', summary, others, preamble = [], option
 
   function tiles() {
     const cells = [
-      [plan.groups.length, 'groups', groupsId],
-      [steps, 'steps', null],
-      [wavesShown ? waves.length : 0, 'waves', 'pl-waves'],
-      [files.size, 'files touched', null],
+      [plan.groups.length, labelFor(plan.groups.length, 'group', 'groups'), groupsId],
+      [steps, labelFor(steps, 'step', 'steps'), null],
+      [wavesShown ? waves.length : 0, labelFor(waves.length, 'wave', 'waves'), 'pl-waves'],
+      [files.size, labelFor(files.size, 'file touched', 'files touched'), null],
     ].filter(([count]) => count > 0);
     if (!cells.length) return null;
     const cell = ([count, label, id]) => (id ? `<a href="#${attr(id)}"><b>${count}</b>${label}</a>` : `<span><b>${count}</b>${label}</span>`);

@@ -22,7 +22,7 @@
 
 import { escapeHtml } from '../../../mockup-studio/scripts/lib/render.mjs';
 import { blocksHtml, inlineHtml } from './markdown.mjs';
-import { plainText, sameHeading } from './page.mjs';
+import { countItems, itemsUnder, labelFor, plainText, sameHeading } from './page.mjs';
 import { readSpecification, storyTitle } from './page-shape.mjs';
 
 const AUDITED = 'changed by the audit';
@@ -100,6 +100,7 @@ function compose(kind, { blocks, summary, others, options, run, rowOf, summaryRo
   // The scope band.
   const covers = stories.length > 0;
   const scopeOut = spec.outOfScope && !spec.outOfScope.fault ? spec.outOfScope : null;
+  const leftOut = scopeOut ? countItems(scopeOut.items) : 0;
   if (spec.outOfScope) take(spec.outOfScope.section);
   const band = [];
   if (covers) {
@@ -111,11 +112,11 @@ function compose(kind, { blocks, summary, others, options, run, rowOf, summaryRo
   }
   if (scopeOut) {
     const items = scopeOut.items.map((item, at) => `<div class="lrow"><span class="id">${at + 1}</span><span class="words">${itemHtml(item, options)}</span></div>`);
-    band.push(`<div>\n<div class="over">Left out <span class="doc-n">${scopeOut.items.length}</span></div>\n<div class="lrows sp-out">${items.join('')}</div>\n</div>`);
+    band.push(`<div>\n<div class="over">Left out${leftOut ? ` <span class="doc-n">${leftOut}</span>` : ''}</div>\n<div class="lrows sp-out">${items.join('')}</div>\n</div>`);
   }
   if (band.length) {
     views.push(`<h2 class="t-sect" id="sp-scope">Scope</h2>\n<div class="grid2 sp-pair sp-scope${band.length === 1 ? ' sp-one' : ''}">\n${band.join('\n')}\n</div>`);
-    rows.push({ heading: { id: 'sp-scope', text: 'Scope' }, subs: [], count: covers ? stories.length : scopeOut.items.length });
+    rows.push({ heading: { id: 'sp-scope', text: 'Scope' }, subs: [], count: covers ? stories.length : leftOut });
   }
 
   // The requirements, or the screens and steps.
@@ -248,17 +249,17 @@ function compose(kind, { blocks, summary, others, options, run, rowOf, summaryRo
   function tilesOf() {
     const tiles = [];
     if (requirementsCount) {
-      tiles.push([requirementsCount, feature ? 'screens and steps' : 'requirements', feature ? 'sp-screens' : reqHeadingId]);
+      tiles.push([requirementsCount, feature ? labelFor(requirementsCount, 'screen or step', 'screens and steps') : labelFor(requirementsCount, 'requirement', 'requirements'), feature ? 'sp-screens' : reqHeadingId]);
     }
     if (stories.length) {
       const unconfirmed = stories.filter(story => !confirmed(story)).length;
-      tiles.push([stories.length, `stories · ${unconfirmed ? `${unconfirmed} not` : 'all'} confirmed`, spec.storiesHeading.heading.id]);
+      tiles.push([stories.length, `${labelFor(stories.length, 'story', 'stories')} · ${unconfirmed ? `${unconfirmed} not` : 'all'} confirmed`, spec.storiesHeading.heading.id]);
     }
-    if (scopeOut && scopeOut.items.length) tiles.push([scopeOut.items.length, 'left out', 'sp-scope']);
+    if (leftOut) tiles.push([leftOut, 'left out', 'sp-scope']);
     const risks = run && typeof run.openRisks === 'number' ? run.openRisks : itemsUnder(summary, 'Open Questions / Risks');
     if (risks > 0) {
       const section = summary.find(each => sameHeading(each.heading.text, 'Open Questions / Risks'));
-      tiles.push([risks, 'open risks', section ? section.heading.id : null]);
+      tiles.push([risks, labelFor(risks, 'open risk', 'open risks'), section ? section.heading.id : null]);
     }
     if (!tiles.length) return null;
     const cell = ([count, label, id]) => (id ? `<a href="#${attr(id)}"><b>${count}</b>${escapeHtml(label)}</a>` : `<span><b>${count}</b>${escapeHtml(label)}</span>`);
@@ -276,10 +277,4 @@ function opensWithStory(line, id) {
   const slug = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').replace(/^user-story-/, '');
   const opening = /^(.+?)(?:\s*\((?:confirmed|drafted)[^)]*\))?[`*]*\s*(?::|\s[—–-]\s)/.exec(`${line.trim()}:`)[1];
   return [id, storyTitle(id)].some(name => slug(name) === slug(opening));
-}
-
-function itemsUnder(summary, heading) {
-  const section = summary.find(each => sameHeading(each.heading.text, heading));
-  if (!section) return 0;
-  return section.blocks.filter(block => block.type === 'list').reduce((sum, list) => sum + list.items.length, 0);
 }

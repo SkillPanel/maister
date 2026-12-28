@@ -595,6 +595,8 @@ function laterLine(checkpoint) {
  * The lines approved at an earlier checkpoint while not done (`earlierLines`) stand below the risks and give way
  * whole before the person's own words, a risk or an undone line does; More details holds them.
  *
+ * A line's reply that does not stand (`alsoWords`) is the first thing to go: to a pointer, then altogether.
+ *
  * The owed-suite line, the counts of what was gone past and of what a later step handles and the count of
  * a change's lines are never
  * given up, and no item gives way to them: the limits grow by their room.
@@ -629,7 +631,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   // What was not done comes first, then what a done line says is different now; a done line that says nothing is only counted.
   const replied = [...listed.filter(item => item.result !== 'done'), ...listed.filter(item => item.result === 'done' && item.reason)];
   const undone = Math.min(listed.filter(item => item.result !== 'done').length, ASKED_CAP);
-  const view = { replied: Math.min(replied.length, ASKED_CAP), reasons: true, news: Math.min(news.length, ASKED_CAP), earlier: Math.min(earlier.length, ASKED_CAP), held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), picks, words: Infinity, done: Infinity, found: Infinity };
+  const view = { replied: Math.min(replied.length, ASKED_CAP), reasons: true, news: Math.min(news.length, ASKED_CAP), earlier: Math.min(earlier.length, ASKED_CAP), also: ALSO.words, held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), picks, words: Infinity, done: Infinity, found: Infinity };
   const draw = () => {
     const out = [];
     if (checkpoint.headline) out.push(`Done: ${sentencesWithin(checkpoint.headline, view.done)}`);
@@ -639,7 +641,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
       const why = view.replied > 0 && !view.reasons && replied.slice(0, view.replied).some(item => item.reason);
       const under = rest > 0 ? `+${rest} more${why ? ', and why,' : ''}` : why ? 'why' : '';
       out.push(`${changes}${under ? ` (${under} under More details)` : ''}${view.replied > 0 ? ':' : '.'}`);
-      out.push(...replied.slice(0, view.replied).map(item => `- ${clip(lineText(item.text), ASKED_TEXT)}: ${askedResult(view.reasons ? item : { result: item.result })}`));
+      out.push(...replied.slice(0, view.replied).map(item => `- ${clip(lineText(item.text), ASKED_TEXT)}: ${askedResult(view.reasons ? item : { result: item.result }, view.also)}`));
     }
     out.push(...updatedLines(checkpoint, view.news, { sayWorse: least !== null }));
     out.push(...nexts);
@@ -667,7 +669,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     if (past) out.push(past);
     out.push(...waiting);
     if (handled) out.push(handled);
-    if (earlier.length && view.earlier >= 0) out.push(...earlierLines(earlier, view.earlier));
+    if (earlier.length && view.earlier >= 0) out.push(...earlierLines(earlier, view.earlier, view.also));
     if (view.fixes > 0) {
       const rest = fixes.length - view.fixes;
       out.push(`${FIXED_HEADING}: ${fixes.length}${rest > 0 ? ` (+${rest} more under More details)` : ''}`);
@@ -695,6 +697,12 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   const most = lines + added.length;
   const room = Math.min(budget + added.reduce((sum, line) => sum + line.length + 1, 0), Math.max(budget, cap));
   const fits = () => out.length <= most && size() <= room;
+  // The other reply of a line goes before anything else: with it gone the question is laid out as if the line had none.
+  const others = [...replied, ...earlier].some(item => item.also);
+  while (!fits() && others && view.also > ALSO.none) {
+    view.also--;
+    out = draw();
+  }
   while (!fits() && view.shown > 0) {
     view.shown--;
     out = draw();
@@ -748,6 +756,15 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
       view.words = max;
       out = draw();
       if (max === cut || fits()) break;
+    }
+  }
+  // Giving way did not save the room the other replies left, or left some over: they come back as far as they fit.
+  if (others && view.also < ALSO.words && fits()) {
+    const cut = view.also;
+    for (let level = ALSO.words; level >= cut; level -= 1) {
+      view.also = level;
+      out = draw();
+      if (level === cut || fits()) break;
     }
   }
   // The choices waiting for approval give way last, and never to none: the
@@ -897,9 +914,27 @@ export function moreDetails(checkpoint) {
 /** The result words a reader sees, by a reply's `result`. */
 const ASKED_WORDS = { done: 'done', partly: 'partly done', not_done: 'not done' };
 
+/** How much is said of the reply a line has beside the one that stands (`also`): its words, where to read them, or nothing. */
+const ALSO = { words: 2, pointer: 1, none: 0 };
+
+/** The other reply on record to a line, in words that never call the line done now. */
+function alsoWords({ result, reason, run_again: again }) {
+  if (!again) return `A later step said ${ASKED_WORDS[result]}${reason ? ` — ${reason}` : '.'}`;
+  const said = { done: 'called it done', partly: 'left it partly done', not_done: 'said it was not done' }[result];
+  return `A later step ${said} before it ran again, and nothing newer is on record.${reason ? ` It said: ${reason}` : ''}`;
+}
+
+/** What a line says of its result, `base`, and after it as much of its other reply as `level` (`ALSO`) allows. */
+function withAlso(base, { also }, level) {
+  if (!also || level === ALSO.none) return base;
+  if (level === ALSO.pointer) return `${base} (more under More details)`;
+  return `${base}${/[.!?…]$/.test(base) ? '' : '.'} ${alsoWords(also)}`;
+}
+
 /** What became of one line of a change, with the reason the step gave; a line with no reply says so. */
-function askedResult({ result, reason }) {
-  return `${ASKED_WORDS[result] ?? 'the step did not say'}${reason ? ` — ${reason}` : ''}`;
+function askedResult(item, level = ALSO.words) {
+  const { result, reason } = item;
+  return withAlso(`${ASKED_WORDS[result] ?? 'the step did not say'}${reason ? ` — ${reason}` : ''}`, item, level);
 }
 
 /** What a line's reply became and what the person read before: `now done (was partly done) — <reason>`. */
@@ -918,26 +953,37 @@ function earlierOf({ asked_earlier: lines }) {
   return [...all.filter(item => item.result !== 'done'), ...all.filter(item => item.result === 'done')];
 }
 
-/** What became of a line since it was approved while not done. One with no result may still have a reply, left out as saying less than what stands, so the words claim no more than that nobody said it is done. */
-function earlierResult({ before, result, reason }) {
-  if (!Object.hasOwn(ASKED_WORDS, result)) return `was left ${ASKED_WORDS[before]}, and no later step has said it is done`;
-  return `${result === before ? 'still' : 'now'} ${ASKED_WORDS[result]}${reason ? ` — ${reason}` : ''}`;
+/**
+ * What became of a line since it was approved while not done. With no result
+ * the words claim no more than that nobody said it is done, and not even that
+ * where a step did before it ran again. The other reply's words take the place of that claim.
+ */
+function earlierResult(item, level = ALSO.words) {
+  const { before, result, reason, also } = item;
+  if (Object.hasOwn(ASKED_WORDS, result)) return withAlso(`${result === before ? 'still' : 'now'} ${ASKED_WORDS[result]}${reason ? ` — ${reason}` : ''}`, item, level);
+  const claimed = also ? also.result !== 'done' && level !== ALSO.words : true;
+  return withAlso(`was left ${ASKED_WORDS[before]}${claimed ? ', and no later step has said it is done' : ''}`, item, level);
 }
 
 /** Those lines as a question's: the heading with a count of the rest, then the first `shown`, or the count alone. */
-function earlierLines(lines, shown) {
+function earlierLines(lines, shown, level) {
   const rest = lines.length - shown;
   if (shown < 1) return [`${EARLIER_HEADING}: ${rest}, under More details.`];
   return [
     `${EARLIER_HEADING}${rest > 0 ? ` (+${rest} more under More details)` : ''}:`,
-    ...lines.slice(0, shown).map(item => `- ${clip(lineText(item.text), ASKED_TEXT)}: ${earlierResult(item)}`),
+    ...lines.slice(0, shown).map(item => `- ${clip(lineText(item.text), ASKED_TEXT)}: ${earlierResult(item, level)}`),
   ];
 }
 
-/** Such a line for the wrap-up of a run with no checkpoint left to say it: where it goes and the words. */
-export function earlierSentence(item) {
+/** Such a line as one sentence of its own, for whoever shows it once no checkpoint is left to say it. */
+export function earlierWords(item) {
   const became = `${Object.hasOwn(ASKED_WORDS, item.result) ? 'is ' : ''}${earlierResult(item)}`;
-  return `say under ${item.result === 'done' ? 'Done' : 'Follow-ups'}, in these words: the change "${lineText(item.text)}" ${became}${/[.!?]$/.test(became) ? '' : '.'}`;
+  return `The change "${lineText(item.text)}" ${became}${/[.!?]$/.test(became) ? '' : '.'}`;
+}
+
+/** That sentence for the wrap-up of a run asked in the terminal: where it goes and the words. */
+export function earlierSentence(item) {
+  return `say under ${item.result === 'done' ? 'Done' : 'Follow-ups'}, in these words: ${earlierWords(item).replace(/^The/, 'the')}`;
 }
 
 /** Whether a changed reply says less is done than the one before it. */
@@ -1109,18 +1155,21 @@ export function detailsPicker(checkpoint, picker, briefPath) {
   const keyOf = block => (block.kind === 'closed' ? (lead !== undefined && block.node === lead ? 'found' : null) : block.kind);
   // A closed step's block is named by its title as its summary: "Verification summary".
   const nameOf = (kind, line) => `${line.slice(0, line.indexOf(':'))}${kind === 'closed' ? ' summary' : ''}`;
-  const blocks = detailBlocks(checkpoint).map(block => {
-    const lines = plain(block.text).split('\n');
+  const blocksAt = level => detailBlocks(checkpoint, level).map(block => {
+    const lines = plain(block.text).split('\n').map(line => (level === ALSO.pointer ? pointedAtFile(line) : line));
     return { ...block, lines, full: [...lines], name: nameOf(block.kind, lines[0]), shown: first.get(keyOf(block)) ?? null, cut: 0, gone: false, asFirst: false };
   });
+  let blocks = blocksAt(ALSO.words);
+  // Whether the line naming the file says it holds the other replies this question left out.
+  let alsoInFile = false;
   // A question with more than one closing line names them (`closing`, `choicePicker`).
   const closing = (picker.closing ?? picker.question.split('\n').at(-1)).replace(DETAILS_TYPED, '').replace(/ {2,}/g, ' ').trim();
   const options = picker.options.filter(option => !option.details);
-  const named = () => blocks.filter(block => block.gone || block.cut || block.asFirst).map(block => {
+  const named = () => [...blocks.filter(block => block.gone || block.cut || block.asFirst).map(block => {
     if (block.gone) return block.name;
     if (block.asFirst) return `${block.name} in full`;
     return block.kind === 'done' ? 'the rest of Done' : `${block.name} (${block.cut} more)`;
-  });
+  }), ...(alsoInFile ? ['what else later steps said of a change'] : [])];
   const textOf = () => {
     const lines = blocks.filter(block => !block.gone).flatMap(block => block.lines);
     const gave = named();
@@ -1128,6 +1177,20 @@ export function detailsPicker(checkpoint, picker, briefPath) {
     return [...lines, closing].join('\n');
   };
   const over = () => textOf().length > QUESTION_MAX;
+  // A line's other reply goes before anything else: to a pointer, then altogether, from what the first asking drew too.
+  const others = [...(checkpoint.asked ?? []), ...(checkpoint.asked_earlier ?? [])].some(item => item.also);
+  let alsoLost = false;
+  if (over() && others) {
+    blocks = blocksAt(ALSO.pointer);
+    alsoInFile = true;
+    if (over()) {
+      const bare = withoutAlso(unmarkedAll(checkpoint));
+      for (const each of first.values()) each.lines = each.lines.map(bare);
+      blocks = blocksAt(ALSO.none);
+      alsoInFile = false;
+      alsoLost = true;
+    }
+  }
   // The reason the recommended option was marked goes first, and unnamed,
   // when that option's description on screen already carries it.
   const next = blocks.find(block => block.kind === 'next');
@@ -1221,6 +1284,11 @@ export function detailsPicker(checkpoint, picker, briefPath) {
     if (over()) Object.assign(done, before);
   }
   if (!over()) giveBack();
+  // Said to be in the file only where that costs nothing else its place.
+  if (alsoLost && !over()) {
+    alsoInFile = true;
+    if (over()) alsoInFile = false;
+  }
   return { question: textOf(), options, dropped: named() };
 
   /** Whether `change`, tried on `each` of the blocks, keeps the question within the limit; it is undone when not. */
@@ -1271,6 +1339,16 @@ export function detailsPicker(checkpoint, picker, briefPath) {
   }
 }
 
+/** A line of the first asking without the other reply it says or points to, as it reads for a line that has none. */
+function withoutAlso(checkpoint) {
+  const said = [...(checkpoint.asked ?? []).map(item => [item, askedResult]), ...(checkpoint.asked_earlier ?? []).map(item => [item, earlierResult])]
+    .filter(([item]) => item.also).flatMap(([item, words]) => [ALSO.words, ALSO.pointer].map(level => [`: ${words(item, level)}`, `: ${words(item, ALSO.none)}`]));
+  return line => {
+    const found = said.find(([long]) => line.startsWith('- ') && line.endsWith(long));
+    return found === undefined ? line : `${line.slice(0, -found[0].length)}${found[1]}`;
+  };
+}
+
 /**
  * A line of the first asking, drawn again in the details question: what it
  * pointed to under More details is in the file the question's closing line
@@ -1280,6 +1358,7 @@ function pointedAtFile(line) {
   return line
     .replace(SENTENCE_CUT, '(The rest is in the file below.)')
     .replace(/ more(, \d+ worse,|, and why,| answers?)? under More details\)/g, (_, worse = '') => ` more${worse} in the file below)`)
+    .replace(/ \(more under More details\)$/, ' (more in the file below)')
     .replace(' (why under More details)', ' (why in the file below)')
     .replace(/, under More details\.$/, ', in the file below.');
 }
@@ -1299,13 +1378,13 @@ export function detailsBriefPath(state, gate) {
  * The full brief's blocks in `moreDetails`'s order, each `{kind, text}`: the
  * kind is what the details question gives way by (`detailsPicker`).
  */
-export function detailBlocks(checkpoint) {
+export function detailBlocks(checkpoint, also = ALSO.words) {
   const blocks = [];
   const push = (kind, text, node) => blocks.push(node === undefined ? { kind, text } : { kind, text, node });
   if (checkpoint.headline) push('done', `Done: ${checkpoint.headline}`);
   const { listed, listedMore, updated, updatedMore } = askedParts(checkpoint);
   const past = more => (more ? [`- ${more} more in the run's record, past the ${checkpoint.asked.length} listed here`] : []);
-  if (listed.length) push('asked', [`**${askedCount(checkpoint)}**`, ...listed.map(item => `- ${item.line}. ${lineText(item.text)} — ${askedResult(item)}`), ...past(listedMore)].join('\n'));
+  if (listed.length) push('asked', [`**${askedCount(checkpoint)}**`, ...listed.map(item => `- ${item.line}. ${lineText(item.text)} — ${askedResult(item, also)}`), ...past(listedMore)].join('\n'));
   if (updated.length) push('updated', [`**${UPDATED_HEADING}**`, ...updated.map(item => `- ${item.line}. ${lineText(item.text)} — ${updatedResult(item)}`), ...past(updatedMore)].join('\n'));
   const picks = checkpoint.picks ?? [];
   if (picks.length) push('picked', ['**You chose**', ...picks.map(pick => `- ${pick.question} ${pick.answer}`)].join('\n'));
@@ -1350,7 +1429,7 @@ export function detailBlocks(checkpoint) {
   const open = [...all.filter(risk => !risk.went_past), ...all.filter(risk => risk.went_past)];
   if (open.length) push('open', ['**Open**', ...open.map(risk => riskLine(risk, capitalized(risk.risk)))].join('\n'));
   const earlier = earlierOf(checkpoint);
-  if (earlier.length) push('earlier', [`**${EARLIER_HEADING}**`, ...earlier.map(item => `- ${lineText(item.text)} — ${earlierResult(item)}`)].join('\n'));
+  if (earlier.length) push('earlier', [`**${EARLIER_HEADING}**`, ...earlier.map(item => `- ${lineText(item.text)} — ${earlierResult(item, also)}`)].join('\n'));
   // Nothing to answer here: each names the step of this run that settles it.
   if (risks.later?.length) {
     push('later', [`**${LATER_HEADING}**`, ...risks.later.map(risk => `- ${risk.step_title ?? risk.step}: ${riskLine(risk).slice(2)}`)].join('\n'));

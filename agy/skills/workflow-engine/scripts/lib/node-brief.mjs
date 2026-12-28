@@ -1885,11 +1885,18 @@ function leftLines(node, { doc, runDir }) {
 function unfinishedText(node, doc, builds) {
   const lines = unfinishedLines(doc, node, () => builds);
   if (lines.length === 0) return [];
-  const so = last => (last === null ? 'no reply yet' : `${last.reply.result}, by ${last.by}${last.reply.reason ? `: ${last.reply.reason}` : ''}`);
+  const why = ({ reason }) => (reason ? `: ${reason}` : '');
+  const so = last => (last === null ? 'no reply yet' : `${last.reply.result}, by ${last.by}${why(last.reply)}`);
+  // A step sent back does not remember what it said, and its silence would leave that reply out of date.
+  const but = other => {
+    if (other === null) return '';
+    const said = `; ${other.by} said ${other.reply.result}${other.again ? ' before it ran again' : ' since'}${why(other.reply)}`;
+    return other.again && other.by === node ? `${said}${/[.!?]$/.test(said) ? '' : '.'} Reply again if that still holds` : said;
+  };
   // Two changes may each have a line 1: each is then named with its checkpoint, which its reply carries.
   const several = new Set(lines.map(({ gate }) => gate)).size > 1;
   return [
-    ...lines.map(({ number, text, last, gate }) => `unfinished${several ? ` (${gate})` : ''}: ${number}. ${text} — ${so(last)}`),
+    ...lines.map(({ number, text, last, other, gate }) => `unfinished${several ? ` (${gate})` : ''}: ${number}. ${text} — ${so(last)}${but(other)}`),
     `replies: when this step does the rest of a line above, add node_summaries.${node}.${REPLIES} on the closing write: `
       + `${JSON.stringify({ line: lines[0].number, gate: lines[0].gate, result: 'done', reason: '<what is different now>' })}; a line it does not touch gets no reply`,
   ];
