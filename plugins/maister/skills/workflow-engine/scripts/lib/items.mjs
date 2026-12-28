@@ -659,7 +659,8 @@ function namesOne(rest, names) {
  * (`<way> — <why>`) or `{missing}` under the exact mark, `{loose}`, its own
  * words, when it is worded another way. `names` are the other parts' ways,
  * which a loose one is judged by. `doubt` is set where a way could read so
- * too, `naming` where it names one of the others.
+ * too: never where it opens with "no" or "my", names one of the others, or goes
+ * on with a colon or "to".
  */
 function leaningPart(text, names) {
   const body = unwrapped(text.startsWith('<') ? text.replace(/<\/?(?:b|strong|em|i|u|code)>/gi, '') : text);
@@ -667,17 +668,18 @@ function leaningPart(text, names) {
   if (exact) {
     const said = body.slice(exact[0].length).trim();
     const naming = !exact[1] && namesOne(`: ${said}`, names);
-    return { ...(exact[1] ? { missing: said } : { said }), naming, doubt: exact[2] === undefined && !naming };
+    return { ...(exact[1] ? { missing: said } : { said }), doubt: !exact[1] && exact[2] === undefined && !naming };
   }
-  if (/^no\s+leaning[*_`~.]*$/i.test(body)) return { missing: '', doubt: true };
-  if (LOOSE_NONE.test(body)) return { loose: text, doubt: true };
+  if (/^no\s+leaning[*_`~.]*$/i.test(body)) return { missing: '' };
+  if (LOOSE_NONE.test(body)) return { loose: text };
   const lean = LOOSE_LEAN.exec(body);
   if (lean === null) return null;
   const rest = body.slice(lean[0].length);
   const naming = namesOne(rest, names);
-  // Naming no way, it is one still when it speaks of the writer, stands alone, or comes to a colon at once.
-  const own = /^(?:my|our|i|we)\s/i.test(lean[1]) || (lean[1] === '' && /^[*_`~.\s]*$/.test(rest)) || /[:：]/.test(TOWARD.exec(rest)[0]);
-  return naming || own ? { loose: text, naming, doubt: true } : null;
+  // Naming no way, it is one still when it says so itself: my, a colon, "to". Speaking of the writer or standing alone, it may be a way.
+  const sure = naming || /^(?:my|our)\s/i.test(lean[1]) || /[:：]/.test(TOWARD.exec(rest)[0]) || (lean[1] === '' && /^[*_`~\s]*(?:to|towards?)(?!\p{L})/iu.test(rest));
+  const own = sure || /^(?:i|we)\s/i.test(lean[1]) || (lean[1] === '' && /^[*_`~.\s]*$/.test(rest));
+  return own ? { loose: text, doubt: !sure } : null;
 }
 
 /** `item`, a way as text or typed, less an exact leaning written on at its end, and that leaning's text; null without one. */
@@ -692,9 +694,9 @@ function withoutTail(item) {
 /**
  * The parts of a choice's line, as text or typed, told apart as
  * `{ways, leanings}`, each leaning as `leaningPart` reads it with its `text`.
- * The one place that tells a leaning from a way. No choice is lost by it: where
- * fewer than two ways would be left, a part in doubt is a way after all, one
- * that names no other way first.
+ * The one place that tells a leaning from a way. Where fewer than two ways
+ * would be left, a part in doubt is a way after all. One that names another way
+ * or says there is no leaning never is: the line then has too few ways.
  */
 function toldApart(items) {
   const named = items.map(item => wayOf(item).way);
@@ -707,11 +709,15 @@ function toldApart(items) {
     parts.push({ text: cut.text, leaning: leaningPart(cut.text, []) });
   }
   const count = () => new Set(parts.filter(isWay).map(({ item }) => wayOf(item).way.toLowerCase())).size;
-  const doubted = parts.filter(({ leaning }) => leaning?.doubt);
-  for (const part of [...doubted.filter(({ leaning }) => !leaning.naming), ...doubted.filter(({ leaning }) => leaning.naming)]) {
+  for (const part of parts.filter(({ leaning }) => leaning?.doubt)) {
     if (count() < 2) part.leaning = null;
   }
   return { ways: parts.filter(isWay).map(({ item }) => item), leanings: parts.filter(({ leaning }) => leaning !== null).map(({ text, leaning }) => ({ ...leaning, text })) };
+}
+
+/** The ways of a choice as recorded that read as a leaning, by their words: `toldApart` kept them only for want of another way. */
+export function waysInDoubt(ways) {
+  return ways.filter((way, at) => leaningPart(partText(way), ways.filter((_, other) => other !== at).map(each => each.way)) !== null).map(({ way }) => way);
 }
 
 /** A leaning's reason less the "because" it is shown after. */
