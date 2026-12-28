@@ -370,7 +370,7 @@ test('picks a driver passed on name the line of the change they may have finishe
   write(engine, run, { node_summaries: { draft: { change_replies: [{ line: 1, result: 'partly', reason: 'It is asked here.' }] } } });
   fold(run, suspend(engine, run), picksBlock(Object.fromEntries(names.map(name => [name, 'way-1']))));
   const printed = revalidate(engine, run).stdout.split('\n').filter(line => /^(reply|then): /.test(line));
-  assert.deepEqual(printed.map(line => line.slice(0, 45)), ['reply: line 1 "Say who looks at it" stands as', 'then: node-brief --state=' + run.state.slice(0, 20)]);
+  assert.deepEqual(printed.map(line => line.slice(0, 45)), ['reply: line 1 "Say who looks at it" stands as', 'then: node-brief --state=' + run.state.replaceAll('\\', '/').slice(0, 20)]);
   const onward = call(engine, printed[1].slice('then: '.length).split(' ')).stdout;
   assert.match(onward, /^ask it: gate-request /m);
   assert.equal(suspend(engine, run).asked[0].result, 'partly', 'nothing sent: the next request says what stood');

@@ -510,7 +510,8 @@ test('the write that answers the last open choice says once which lines are shor
     + '[{"line":2,"result":"done","reason":"<what is different now>"}]; otherwise send nothing and go on']);
   assert.doesNotMatch(last.join('\n'), /"questions"/, 'the question is built after the reply');
   const then = last.findLast(line => line.trim() !== '');
-  assert.equal(then, `then: node-brief --state=${run.state} --node=${GATE}`);
+  // The engine prints a path with forward slashes on Windows too.
+  assert.equal(then, `then: node-brief --state=${run.state.replaceAll('\\', '/')} --node=${GATE}`);
 
   // Nothing sent: the printed call leads on to the question, and no later write says it again.
   const onward = call(then.slice('then: '.length).split(' ')).stdout;
