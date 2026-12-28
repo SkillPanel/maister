@@ -1911,6 +1911,7 @@
           "oneline",
           "patch-file",
           "picker",
+          "read-only",
           "reask",
           "request",
           "state"
@@ -2282,6 +2283,7 @@
       "node-brief": {
         "flags": [
           "node",
+          "read-only",
           "state"
         ],
         "refusals": [

@@ -1331,6 +1331,7 @@ test('every row of the choices and opening interface is in the file, as addition
     opening_warning: 'document-opening',
   });
   assert.ok(INTERFACE.engine.verbs['gate-brief'].flags.includes('choices'));
+  for (const name of ['node-brief', 'gate-brief']) assert.ok(INTERFACE.engine.verbs[name].flags.includes('read-only'), name);
   assert.ok(INTERFACE.engine.verbs['gate-request'].flags.includes('choices'));
   assert.ok(INTERFACE.engine.verbs['write-state'].refusals.includes('state-choice-unknown'));
 });

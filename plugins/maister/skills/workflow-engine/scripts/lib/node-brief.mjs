@@ -315,6 +315,9 @@ const REFERENCE = /\$\{([^}]*)\}/g;
 /** A value whose whole text is one reference, which keeps its type. */
 const WHOLE = /^\$\{([^}]*)\}$/;
 
+/** The first line of a brief that only looks, so it is never taken for the one a step runs on. */
+const READ_ONLY = 'read only: nothing was recorded and no step was started; a session that runs this step calls node-brief without the flag';
+
 const NOT_RECORDED = '(not recorded yet)';
 const OWED = 'page drawn by the engine:';
 const NO_SECTION = 'section: none — the conventions above apply';
@@ -332,10 +335,13 @@ const MISSING = Symbol('not recorded');
  * handed in by a caller that attempted it (the closing walk): the brief prints
  * it — its `say:` lines above `ask it:`, or the refusal's warning — and never
  * attempts the continue again. Left out, a gate's brief attempts it itself.
+ * `readOnly` is for a look into a run: the same brief, with no step started, no
+ * gate continued, no question handed over and no file or lock made, which its
+ * first line says.
  *
  * Returns `{ok, text, errors, warnings}`; `text` ends with a newline.
  */
-export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node conventions`, continueOutcome = null }) {
+export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node conventions`, continueOutcome = null, readOnly = false }) {
   const pointer = quotedPointer(rules);
   let doc;
   try {
@@ -365,7 +371,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
   if (table === null) warnings.push(`node-brief-conventions-unread: ${CONVENTIONS_FILE}`);
   // The rows this session was already shown whole; null prints every one whole.
   // The marker sits under the session's folder, which its compaction hook clears.
-  const shown = table === null ? null : conventionsShown({ root: sessionFolder() });
+  const shown = table === null || readOnly ? null : conventionsShown({ root: sessionFolder() });
   const printedWhole = new Set();
 
   const nodes = current.graph?.nodes ?? [];
@@ -393,7 +399,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
   // After the header is rendered, so it reads the statuses the brief found.
   // A ready step the engine runs here has its start recorded; any other ready
   // step, or one whose start was refused, is told the start is its own write.
-  if (!gate && readyToStart(node, resolved, nodes, context)) {
+  if (!gate && !readOnly && readyToStart(node, resolved, nodes, context)) {
     if (RECORDED_SCHEMES.includes(schemeOf(resolved))) {
       const started = recordStart(state, node, entry, { nodes: { [node]: { status: 'running' } }, ...planPatch(resolved, context) });
       if (started.ok) lines.splice(2, 0, STARTED);
@@ -412,7 +418,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
     const banner = startBanner(state);
     if (banner !== null) lines.unshift(BANNER_SAY, ...banner);
   }
-  lines.unshift(ENGINE_SKILL_LINE, COMMANDS_LINE, FILES_LINE);
+  lines.unshift(...(readOnly ? [READ_ONLY] : []), ENGINE_SKILL_LINE, COMMANDS_LINE, FILES_LINE);
   // A marker that cannot be written only means the next brief prints the rows whole again.
   if (shown !== null && printedWhole.size) markConventionsShown({ root: sessionFolder(), rows: new Set([...shown, ...printedWhole]) });
   lines.push('');
@@ -426,7 +432,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
     // A gate the project config continues is recorded here and asks nothing;
     // one it would continue but its brief advises against is asked, the reason first.
     // An outcome handed in was attempted already: it is printed, never attempted twice.
-    const auto = continueOutcome ?? (autoContinued(workflowConfigOf(doc)).includes(node) ? continueNow({ state, node }) : {});
+    const auto = continueOutcome ?? (autoContinued(workflowConfigOf(doc)).includes(node) ? (readOnly ? continued({ state, node, readOnly }) : continueNow({ state, node })) : {});
     if (typeof auto.refused === 'string') warnings.push(`node-brief-config-continue-refused: ${auto.refused}; the gate is asked as usual`);
     if (auto.lines) lines.push(...auto.lines, ...(auto.next ?? []));
     else {
@@ -442,7 +448,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
       // other gate, or one whose question could not be built, keeps its call.
       // A gate prepared first keeps its call too: its question is built by that
       // call, after the preparation, so what the edition prepared reaches it.
-      const question = prepare === null && FOLDED_QUESTION[host] === true && !current.drift && isTerminalDriver(doc) && dueInOrder(node, resolved, nodes, context)
+      const question = prepare === null && !readOnly && FOLDED_QUESTION[host] === true && !current.drift && isTerminalDriver(doc) && dueInOrder(node, resolved, nodes, context)
         ? foldedQuestion({ state, node, doc, runDir, host, warnings })
         : null;
       const ask = foldedAsk({ host, state, node, askIt, question: question?.text ?? null, answers: question?.answers });
@@ -456,7 +462,7 @@ export function nodeBrief({ state, node, rules = `${CONVENTIONS_FILE} § Node co
     lines.push(printed ?? NO_SECTION);
   }
   // The display's proof that this call printed a brief, whether or not it started the node.
-  warnings.push(...publishBrief({ runDir, node, title, kind: gate ? 'gate' : 'step' }).map(each => `${each.code}: ${each.file}: ${each.message}`));
+  if (!readOnly) warnings.push(...publishBrief({ runDir, node, title, kind: gate ? 'gate' : 'step' }).map(each => `${each.code}: ${each.file}: ${each.message}`));
   return { ok: true, text: `${lines.join('\n')}\n`, errors: [], warnings };
 }
 
@@ -622,7 +628,7 @@ function continueNow({ state, node }) {
   return outcome.ok === false ? { refused: outcome.errors.map(error => error.code).join(', ') } : outcome;
 }
 
-function continued({ state, node }) {
+function continued({ state, node, readOnly = false }) {
   let doc;
   try {
     doc = parse(fs.readFileSync(state, 'utf8'));
@@ -638,7 +644,7 @@ function continued({ state, node }) {
   const resolved = byId.get(node) ?? null;
   if (resolved?.type !== 'gate') return {};
   const context = contextOf({ doc, state, runDir, recorded, byId, current });
-  return continueDecision({ state, node, doc, resolved, nodes, context, title: titleOf(current.display.titles, node), display: current.display });
+  return continueDecision({ state, node, doc, resolved, nodes, context, title: titleOf(current.display.titles, node), display: current.display, readOnly });
 }
 
 /**
@@ -694,9 +700,9 @@ function contextOf({ doc, state, runDir, recorded, byId, current, warnings = [] 
  * (`listedContinueOf`), its values stamped as for any answer, and is asked
  * when no step named one: the engine's own fallback never counts. A gate
  * whose continue takes a mark, or one the definition always asks, is never
- * taken.
+ * taken. `readOnly` says what would be recorded, and records nothing.
  */
-function continueDecision({ state, node, doc, resolved, nodes, context, title, display = {} }) {
+function continueDecision({ state, node, doc, resolved, nodes, context, title, display = {}, readOnly = false }) {
   if (!autoContinued(workflowConfigOf(doc)).includes(node)) return {};
   const alwaysAsk = frozenAlwaysAsk(doc.workflow, context.runDir);
   if (!listableGate(resolved, { alwaysAsk, id: node }) || !readyToStart(node, resolved, nodes, context)) return {};
@@ -720,6 +726,7 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title, d
   if (against !== null) return { say: [sayOnOneLine(`${who}, but ${against}; the gate is asked as usual.`)] };
   const option = listedContinueOf(resolved, verdict, { alwaysAsk, id: node });
   if (option === null) return { say: [sayOnOneLine(`${who}, but no step recommended an outcome; the gate is asked as usual.`)] };
+  if (readOnly) return { lines: [`would pass by itself: ${node} — ${option}; nothing was recorded`] };
   // A gate with several continues names the one taken, by its label.
   const line = plainContinueOf(resolved) === null
     ? `The ${lowered(headerOf(display, node, verdict.closing))} checkpoint passed by itself: ${labelOf(display.option_labels, node, option)}, recommended with nothing open`

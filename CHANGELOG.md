@@ -900,9 +900,13 @@ in flight.
   step replies, and that the closing message carries the line, rests on the session following the instruction; it is
   reminded once when nobody replied. A line of your change is also quoted without its closing full stop and the
   bullet you typed, where "- - … itself.: done" stood.
+- **A step's brief can be read without touching the run.** `node-brief` starts the step it describes, so a script that
+  only wanted to look changed the run. With `--read-only` it prints the brief and writes nothing, and so does
+  `gate-brief` in the forms that do not ask. This is for anyone looking into a run, or a script; a run itself works
+  as before.
 - **For drivers: interface 4.3.** A gate's checkpoint and request may carry `asked_earlier`: the lines of a change
   approved at an earlier checkpoint while not done, each with the result approved (`before`) and the one reached
-  since, or none when no step replied. Keys added only.
+  since, or none when no step replied. `node-brief` and `gate-brief` take `--read-only`. Keys and flags added only.
 
 ### Breaking changes
 
