@@ -6506,7 +6506,7 @@ function explainFirst(out, gate, names, typed, graph) {
   const choices = names.filter(name => !answered.has(name)).map(name => {
     const choice = open.find(each => each.choice === name);
     if (choice === undefined) throw choiceUnknown(gate, name, `${gate} asks no such choice`, open);
-    return { choice: name, question: choice.question };
+    return { choice: name, question: choice.question, ways: choice.ways, ...(choice.leaning ? { leaning: choice.leaning } : {}) };
   });
   if (choices.length && SUSPENDING_KINDS.has(typed.orchestrator?.driver?.kind)) out.explain.push({ gate, choices });
 }
