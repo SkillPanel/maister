@@ -698,7 +698,8 @@ sections, in this order, and nothing else.
 
 - **Done:** the outcome in plain words — completed, stopped at a named checkpoint with the
   option taken, or failed at a named phase — then, when the run filed standard candidates, the
-  lines `run-complete` prints below its pointer, every one as printed;
+  lines `run-complete` prints below its pointer, every one as printed. A `say under` line it prints
+  gives the section and the words, here or under Follow-ups;
 - **Needs you:** each `open` risk still open, one line each — what is open and where to take
   it — or "nothing". Each choice still unanswered or left open goes here too, with its ways, and
   where no checkpoint follows it stays recorded and is named here. Every `missing-artifact:` and `missing-companion:` line goes here too,
