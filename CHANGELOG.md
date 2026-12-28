@@ -946,6 +946,21 @@ in flight.
   failed or stopped, or that another run started, it holds the marker alone. The verb writes nothing, so a driver
   can run it itself, also on a run that ended before, with the flags the session passed: in a dispatched run
   `--outbox` and `--dispatch-id`, without which the close is refused.
+- **A later step's "not done" on a finished line of your change is shown.** One step called your line done, a later
+  one said "not done", and the checkpoint read "done" with no sign of it. The line still reads as done, and the later
+  step's own words now stand beside it: "done — It is shorter. A later step said not done — The page is locked." The
+  closing message says both too. A later "partly" or "not done" that gives no reason is left out, since it may name the
+  wrong line, and the session is told to send it with one. Once you approved a checkpoint that showed the line as
+  done, no later one lists it again; the session is then told to raise an open risk, which rests on it. At a crowded
+  checkpoint these words give way first.
+- **What a step says now goes before what another said before it ran again.** Where two later steps spoke to a line of
+  your change, an old "called it done before it ran again" could hide the other step's current "not done". The current
+  one is now shown. The words about an old reply speak of that step alone, "and has said nothing newer since", where
+  they claimed that nothing newer was on record. A line that waited for your answers is also brought up to date by the
+  last step that spoke to it, so that step's older "partly" doesn't stay beside the new "done".
+- **For drivers: `also` may stand on a line whose `result` is `done`.** The line stays done, and `also` is a later
+  step's own statement, `partly` or `not_done`, always with its reason. Where `also` stands, do not add that no later
+  step called the line done: one may have before it ran again. No key changes, and the interface stays 4.4.
 
 ### Breaking changes
 
