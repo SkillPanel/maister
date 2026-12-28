@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { ENGINE, FIXTURES, codexEngine, freeze, readDashboard, readState, run as runScript, scratch, suspendingEngine, variantRoot } from '../helpers.mjs';
 import { asksForAll, namedIn } from '../../plugins/maister/skills/workflow-engine/scripts/lib/browser-scenarios.mjs';
-import { askedAt, earlierAt, earlierAtClose, longNote, unfinishedLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs';
+import { askedAt, earlierAt, earlierAtClose, longNote, replyLines, unfinishedLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs';
 import { detailsPicker, earlierSentence, moreDetails, richPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 import { noteInline, noteLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
@@ -565,7 +565,8 @@ test('the write that answers the last open choice says once which lines are shor
   const run = waiting();
   assert.deepEqual(replyIn(pick(run, 0)), [], 'another choice is still open');
   const last = pick(run, 1);
-  assert.deepEqual(replyIn(last), [`reply: line 2 "Say who looks at it" stands as partly done — ${asking}. Only when these answers finish it, send node_summaries.draft.change_replies `
+  assert.deepEqual(replyIn(last), ['reply: line 1 "Tighten the intro" stands as done — It is short. Only when these answers leave that reason out of date, send node_summaries.draft.change_replies '
+    + '[{"line":1,"result":"done","reason":"<what is different now>"}], which replaces it; otherwise send nothing and go on', `reply: line 2 "Say who looks at it" stands as partly done — ${asking}. Only when these answers finish it, send node_summaries.draft.change_replies `
     + '[{"line":2,"result":"done","reason":"<what is different now>"}]; otherwise send nothing and go on']);
   assert.doesNotMatch(last.join('\n'), /"questions"/, 'the question is built after the reply');
   const then = last.findLast(line => line.trim() !== '');
@@ -595,6 +596,55 @@ test('the line that asks for a reply again names the last step that spoke, whose
   assert.match(out, /^reply: line 2 .* send node_summaries\.review\.change_replies \[\{"line":2,"gate":"review-approval","result":"done",/m);
   lands(run, { node_summaries: { review: { change_replies: [{ line: 2, gate: GATE, result: 'done', reason: 'The team lead looks.' }] } } });
   assert.deepEqual(checkpointOf(run).asked[1], { line: 2, text: 'Say who looks at it', result: 'done', reason: 'The team lead looks.' });
+});
+
+test('the write that answers the last open choice also names a done line whose step raised it, and the new reason takes the old one\'s place', t => {
+  const WAYS = [{ way: 'Sunday', brings: 'it goes out' }, { way: 'Monday', brings: 'it waits' }];
+  const open = risk => ({ risks: [{ risk, tag: 'open', ways: WAYS }] });
+  const asking = 'The draft sets out both ways and chooses neither, so you are asked here.';
+  const answer = run => call(['write-state', `--state=${run.state}`, '--next'],
+    { node_summaries: { [GATE]: { decisions: [{ choice: runChoices(readState(run)).find(each => each.state === 'unanswered').choice, way: 'way-1', answered_by: 'dana' }] } } }).stdout;
+  const replyIn = text => text.split('\n').filter(line => line.startsWith('reply: '));
+  const reviewed = (run, more) => { review(run); if (more) lands(run, { node_summaries: { review: more } }); };
+
+  // Raised by the step that called the line done: named, once. The line without a reason has none to overtake.
+  const run = sentBack(t, 'Say when it goes out\nTighten the intro');
+  draft(run, [{ line: 1, result: 'done', reason: asking }, { line: 2, result: 'done' }], open('When does it go out?'));
+  reviewed(run);
+  assert.deepEqual(replyIn(answer(run)), [`reply: line 1 "Say when it goes out" stands as done — ${asking} Only when these answers leave that reason out of date, send node_summaries.draft.change_replies `
+    + '[{"line":1,"result":"done","reason":"<what is different now>"}], which replaces it; otherwise send nothing and go on']);
+  assert.deepEqual(replyIn(lands(run, { node_summaries: { review: { headline: 'Reviewed.' } } }).stdout), []);
+  assert.deepEqual(codes(lands(run, { node_summaries: { draft: { change_replies: [{ line: 1, result: 'done', reason: 'It goes out on Sunday.' }] } } })), []);
+  assert.equal(checkpointOf(run).asked[0].reason, 'It goes out on Sunday.');
+
+  // Raised by another step: that step's choice is not what the reason was about.
+  const other = sentBack(t, 'Say when it goes out');
+  draft(other, [{ line: 1, result: 'done', reason: 'It says Sunday.' }]);
+  reviewed(other, open('Who looks at it?'));
+  assert.deepEqual(replyIn(answer(other)), []);
+
+  // Finished by a later step, which raised the choice: that step is named, and its new reason is the one shown.
+  const later = sentBack(t, 'Say when it goes out');
+  draft(later, [{ line: 1, result: 'partly', reason: 'Half.' }]);
+  lands(later, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
+  lands(later, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.', change_replies: [{ line: 1, result: 'done', reason: asking }], ...open('When does it go out?') } } });
+  assert.match(replyIn(answer(later))[0], /send node_summaries\.review\.change_replies \[\{"line":1,"gate":"review-approval","result":"done",/);
+  assert.deepEqual(codes(lands(later, { node_summaries: { review: { change_replies: [{ line: 1, gate: GATE, result: 'done', reason: 'It goes out on Sunday.' }] } } })), []);
+  assert.deepEqual(checkpointOf(later).asked, [{ line: 1, text: 'Say when it goes out', result: 'done', reason: 'It goes out on Sunday.' }]);
+});
+
+test('an answer given before the change, or with it, leaves no reason to bring up to date', () => {
+  const at = (answered, more = {}) => ({
+    workflow: { nodes: { a: { kind: 'direct', needs: [], status: 'completed', attempt: 2 }, g: { kind: 'gate', needs: ['a'], status: 'pending', attempt: 2, reruns: { back: 'a' } } } },
+    node_summaries: {
+      a: { risks: [{ risk: 'When?', tag: 'open', choice: 'choice-when', ways: [{ id: 'way-1', way: 'Sunday' }, { id: 'way-2', way: 'Monday' }] }], change_replies: [{ line: 1, result: 'done', reason: 'Both ways.', gate: 'g', revision: 1 }] },
+      g: { decisions: [{ option: 'back', by: 'operator', attempt: 1, reruns: 'a', note: 'x', at: '2026-01-05T09:00:00Z', ...more },
+        { choice: 'choice-when', question: 'When?', answer: 'Sunday', way: 'way-1', by: 'operator', at: answered, ...more }] },
+    },
+  });
+  assert.equal(replyLines(at('2026-01-05T09:30:00Z'), 'g').length, 1);
+  assert.deepEqual(replyLines(at('2026-01-05T08:30:00Z'), 'g'), []);
+  assert.deepEqual(replyLines(at('2026-01-05T09:00:00Z', { via: 'cockpit', answered_by: 'dana' }), 'g'), []);
 });
 
 test('a line is quoted without the bullet the person typed and without its closing full stop', t => {

@@ -961,6 +961,12 @@ in flight.
 - **For drivers: `also` may stand on a line whose `result` is `done`.** The line stays done, and `also` is a later
   step's own statement, `partly` or `not_done`, always with its reason. Where `also` stands, do not add that no later
   step called the line done: one may have before it ran again. No key changes, and the interface stays 4.4.
+- **A finished line's reason can be brought up to date after you answer.** A line of your change stood as "done — the
+  spec sets out both ways and chooses neither, so you are asked", right above the answer you had just given. The write
+  that answers the last open choice of a checkpoint now also names such a done line, when the step that called it done
+  had raised one of the choices you answered there. It can then send a new reason, which takes the old one's place.
+  Whether the old reason is out of date is the session's to judge, so this rests on it; when it sends nothing the line
+  reads as before. A step's other done lines with a reason are named with it, as the record cannot tell them apart.
 
 ### Breaking changes
 

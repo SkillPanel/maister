@@ -1131,24 +1131,46 @@ function listOf(doc, lines, to = null) {
 }
 
 /**
- * The `reply:` line of each line the checkpoint `gate` carries that is short
- * of done, for the write that answers its last open choice: a step may have
- * left the line for that very answer. Nothing on record ties the two, so the
- * line says how to reply again and that sending nothing leaves it as it is.
- * It names the last step that spoke to the line, whose new reply then takes
- * the place of its old one and leaves none that says less beside it.
+ * The `reply:` lines of the checkpoint `gate`, for the write that answers its
+ * last open choice. One for each line it carries that is short of done: a step
+ * may have left the line for that very answer. Nothing on record ties the two,
+ * so the line says how to reply again and that sending nothing leaves it as it
+ * is. It names the last step that spoke to the line, whose new reply then takes
+ * the place of its old one and leaves none that says less beside it. And one
+ * for each done line whose reason the answers may have overtaken
+ * (`mayBeOutdated`), naming the step whose reply stands: another step's `done`
+ * would not take its place.
  */
 export function replyLines(doc, gate) {
   return [...new Set(changesOf(doc).map(change => change.reruns))].flatMap(node => numberedLines(changesAskedOf(doc, node))
     .filter(({ change }) => (change.gate === undefined ? carriesSet : carries)(doc, change, gate))
-    .map(each => ({ ...each, last: latestReply(doc, each), other: otherReply(doc, each, { to: gate === HELD_APPROVAL ? null : gate }) })).filter(({ last }) => last?.reply.result !== 'done')
-    .map(each => {
-      const { text, last, other } = each;
+    .flatMap(each => {
+      const last = latestReply(doc, each);
       const reply = last?.reply;
+      const head = `reply: line ${each.number} "${clipWords(oneLine(each.text), QUOTED)}" `;
+      const reason = reply?.reason ? ` — ${reply.reason}` : '';
+      const stop = /[.!?]$/.test(reason) ? '' : '.';
+      if (reply?.result === 'done') {
+        return mayBeOutdated(doc, each, last, gate)
+          ? [`${head}stands as done${reason}${stop} Only when these answers leave that reason out of date, send ${sendAgain(each, last.by)}, which replaces it; otherwise send nothing and go on`] : [];
+      }
+      const other = otherReply(doc, each, { to: gate === HELD_APPROVAL ? null : gate });
       const step = [other?.by, last?.by].find(id => id !== undefined && changeLeftTo(doc, id) !== null) ?? node;
-      return `reply: line ${each.number} "${clipWords(oneLine(text), QUOTED)}" ${reply === undefined ? 'has no reply' : `stands as ${reply.result === 'partly' ? 'partly done' : 'not done'}${reply.reason ? ` — ${reply.reason}` : ''}`}${/[.!?]$/.test(reply?.reason ?? '') ? '' : '.'} `
-        + `Only when these answers finish it, send ${sendAgain(each, step)}; otherwise send nothing and go on`;
+      return [`${head}${reply === undefined ? 'has no reply' : `stands as ${reply.result === 'partly' ? 'partly done' : 'not done'}${reason}`}${stop} `
+        + `Only when these answers finish it, send ${sendAgain(each, step)}; otherwise send nothing and go on`];
     }));
+}
+
+/**
+ * Whether the reason of `last`, the `done` that stands for a line, may be older
+ * than what a person has chosen since: its step held a choice answered at the
+ * checkpoint `gate` after the change was asked, so it wrote the reason before
+ * the answer. An answer that came with the change, or before it, was there to
+ * read, and a choice another step raised is not one this step wrote about.
+ */
+function mayBeOutdated(doc, { change: { revise } }, last, gate) {
+  return last.reply.reason !== undefined && runChoices(doc).some(({ state, at, item, nodes }) => state === 'answered' && at === gate && nodes.includes(last.by)
+    && !sameAnswer(revise, item) && String(item.at ?? '~') >= String(revise.at ?? ''));
 }
 
 /** What `step` sends to say anew that a line is done: a step the change does not name counts the line in that change and names its checkpoint. */
