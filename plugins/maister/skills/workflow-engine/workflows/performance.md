@@ -253,8 +253,9 @@ audit findings — hand it `verification/spec-audit.md` when it exists, since a
 project's overlay may disable the audit — and the performance analysis, and sequences the optimizations so
 that a change whose measurement depends on an earlier one lands after it.
 
-**Summary.** The `headline` — the groups, the steps and the waves they run in;
-how many task groups it carries and the total number of steps in `summary`; the
+**Summary.** The `headline` — what the plan makes faster, in the reader's words,
+never how many parts it has; how many task groups, steps and waves it carries in
+`summary`; the
 key dependencies between groups and the optimization sequence as `by: run`
 decisions.
 

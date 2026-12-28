@@ -557,9 +557,10 @@ planner with the specification's rule: the groups build against the interfaces
 and contracts it names and never redesign them, and a step that cannot follow it
 is raised as an `open` risk in this node's summary.
 
-**Summary.** The `headline` gives how many task groups and steps the plan
-carries and how many waves they run in ("Four task groups, 23 steps, in three
-waves"). In `summary`, the groups in a line each and the estimated complexity.
+**Summary.** The `headline` says what the plan builds, in the reader's words,
+never how many parts it has ("Readers can renew a loan once, at the desk or on
+their page"). In `summary`, how many task groups, steps and waves, the groups in
+a line each and the estimated complexity.
 In `decisions`, the key ordering and dependency choices, `by: run`. In `risks`,
 a cost accepted on purpose, such as a group that must run alone, as a
 `tradeoff`. The entry carries the task-group count as `task_group_count`.

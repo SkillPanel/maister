@@ -990,6 +990,10 @@ in flight.
   reads "Mockups, 128 files": the name the workflow declares that folder, or the one above it, under, else the folder's
   own name. A label the step gave the folder is shown as given, also when the folder's files are too many to list one by
   one, where it was lost before. A program that answers checkpoints reads the same text as the file's `label`.
+- **A plan's headline says what the plan does.** The checkpoint after planning could open with "Done: Three parts." The
+  planning step is now asked to say what the plan builds, moves or makes faster, such as "Readers can renew a loan once,
+  at the desk or on their page", and to keep the number of groups, steps and waves for the summary below it. That rests
+  on the step.
 
 ### Breaking changes
 
