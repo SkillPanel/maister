@@ -49,7 +49,7 @@ test('usage: a missing required flag of another verb prints that verb\'s usage l
   assert.equal(result.code, 2);
   const [first, second, ...rest] = lines(result);
   assert.equal(first, 'usage: node-brief needs --node');
-  assert.equal(second, 'usage: workflow.mjs node-brief --state=<orchestrator-state.yml> --node=<node about to run>');
+  assert.equal(second, 'usage: workflow.mjs node-brief --state=<orchestrator-state.yml> --node=<node about to run> [--read-only]');
   assert.deepEqual(rest, []);
 });
 
