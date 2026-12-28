@@ -886,10 +886,10 @@ test('--json: one line above the marker holds the lines left open of a completed
     { option: 'revise', by: 'operator', attempt: 1, reruns: 'analysis', note: 'Add a price list\nFix section 2', at: '2026-01-05T09:00:00Z' },
     { option: 'approve', by: 'operator', at: '2026-01-05T10:00:00Z' },
   ] }, analysis: { change_replies: [{ line: 1, result: 'not_done', reason: 'No prices yet.', gate: 'approval', revision: 1 }, { line: 2, result: 'done', reason: 'It has its table.', gate: 'approval', revision: 1 }] } };
-  const left = run => {
+  const left = (run, more = {}) => {
     const doc = parse(fs.readFileSync(run.state, 'utf8'));
     const text = fs.readFileSync(run.state, 'utf8').replace(/^node_summaries:[^]*?(?=^\S)/m, '');
-    const summaries = { ...doc.node_summaries, analysis: { ...doc.node_summaries?.analysis, ...change.analysis }, approval: change.approval };
+    const summaries = { ...doc.node_summaries, analysis: { ...doc.node_summaries?.analysis, ...change.analysis }, approval: change.approval, ...more };
     fs.writeFileSync(run.state, `${text}node_summaries: ${JSON.stringify(summaries)}\n`);
     return run;
   };
@@ -898,6 +898,11 @@ test('--json: one line above the marker holds the lines left open of a completed
   assert.deepEqual(facts(left(ended(t, done, cockpit))), { marker: 'RUN-COMPLETE', asked_earlier: [line] });
   assert.deepEqual(facts(left(ended(t, done))), { marker: 'RUN-COMPLETE', asked_earlier: [line] }, 'under the terminal too');
   assert.deepEqual(facts(ended(t, done, cockpit)), { marker: 'RUN-COMPLETE', asked_earlier: [] }, 'nothing open');
+
+  const said = (result, reason) => ({ change_replies: [{ line: 1, result, reason, gate: 'approval', revision: 1, attempt: 1 }] });
+  const finished = { gate: 'approval', line: 1, text: 'Add a price list', before: 'not_done', result: 'done', reason: 'Five prices.', also: { result: 'partly', reason: 'Two are old.' },
+    sentence: 'The change "Add a price list" is now done — Five prices. A later step said partly done — Two are old.' };
+  assert.deepEqual(facts(left(ended(t, done, cockpit), { implementation: said('done', 'Five prices.'), research: said('partly', 'Two are old.') })).asked_earlier, [finished], 'done, beside what a step after that said');
 
   const dispatched = left(ended(t, done, { orchestrator: DISPATCH('c') }));
   assert.deepEqual(facts(dispatched), { marker: 'RUN-FAILED: closeout-unpublished' }, 'without the outbox and the dispatch id the close is refused');

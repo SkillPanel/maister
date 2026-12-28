@@ -97,13 +97,17 @@ test('an item that only says there is none is not counted, a real one that start
     file: 'notes.md', markdown: ['# Notes', '', '## TL;DR', '', 'Short.', '', `## ${heading}`, '', ...items.map(item => `- ${item}`), '', '## One', '', 'Text.', ''].join(eol), run: null,
   }))[0].replace(/<\/?(?:div|span)[^>]*>/g, ' ').replace(/<\/?b>/g, ' ').replace(/\s+/g, ' ').trim();
   for (const none of ['None.', 'none', '**None.**', '_None_', 'None open.', 'Nothing', 'N/A', 'No open question.', 'No open questions or risks.', 'No known risks so far', 'None. Both files also pass whole.',
-    'None open: every story was confirmed as drafted.', 'None — all settled in the interview.', 'None (see the audit).', 'None - all settled.']) {
+    'None open: every story was confirmed as drafted.', 'None — all settled in the interview.', 'None (see the audit).', 'None - all settled.',
+    'None at this time.', 'None at present', 'None at the moment.', 'None for now.', 'There are none.', 'There is nothing open.', 'There are no open questions at this time.', '**There are none.**',
+    'None. All were settled in the interview.', 'None. Nothing is still open.', 'None: no point remains open.', 'None open. No process was started that is still running.']) {
     for (const eol of ['\n', '\r\n']) assert.equal(tilesFor([none], undefined, eol), '1 section', none);
     assert.equal(tilesFor([none], 'Key Decisions'), '1 section', none);
   }
   for (const real of ['None of the findings below blocks merge.', 'None blocks this change. Four items are follow-ups.', 'None that need a person.', 'No text goes out from 20:30 until 8:00.', 'None, except the retry limit.',
-    'None. But who may delete a book is not settled.', 'None-blocking: the cache is cold.', 'No questions asked at checkout', 'None.\n  - The limit is a guess.']) {
-    assert.equal(tilesFor([real]), '1 section 1 open question or risk', real);
+    'None. But who may delete a book is not settled.', 'None-blocking: the cache is cold.', 'No questions asked at checkout', 'None.\n  - The limit is a guess.',
+    'None. The retry limit is still open.', 'None — the start date still has to be agreed with the desk.', 'None (the hour is not yet decided).', 'None: who may delete a book remains unclear.', 'None. All settled; the price is not known.',
+    'None at this time. The date needs to be confirmed.', 'There are none of the usual limits.', 'There is no question the desk may skip.', 'None at this time blocks merge.']) {
+    for (const eol of ['\n', '\r\n']) assert.equal(tilesFor([real], undefined, eol), '1 section 1 open question or risk', real);
   }
   assert.equal(tilesFor(['Books are held a week'], 'Key Decisions'), '1 section 1 decision');
   assert.equal(tilesFor(['None.', 'The limit is a guess', 'The cache is cold']), '1 section 2 open questions and risks');

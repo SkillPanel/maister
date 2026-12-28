@@ -249,9 +249,12 @@ const before = { type: 'string', required: false, values: [...CHANGE_RESULTS, NO
 export const CHANGE_REASON_MAX = 300;
 
 /**
- * Another reply on record to a line short of done, never the line's result: a
- * later step reported less than what stands, or, with `run_again`, a step gave
- * it before it ran again and has said nothing newer.
+ * Another reply on record to a line, never the line's result: a later step
+ * reported less than what stands, or, with `run_again`, a step gave it before
+ * it ran again and has said nothing newer. It may stand on a line whose
+ * `result` is `done`: the line stays done, and `also` is that step's own
+ * statement, `partly` or `not_done`, always with its reason. A reply from a
+ * step's current run goes before one from an earlier run.
  */
 const also = {
   type: 'object',

@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { ENGINE, FIXTURES, codexEngine, freeze, readDashboard, readState, run as runScript, scratch, suspendingEngine, variantRoot } from '../helpers.mjs';
 import { asksForAll, namedIn } from '../../plugins/maister/skills/workflow-engine/scripts/lib/browser-scenarios.mjs';
-import { askedAt, earlierAt, earlierAtClose, longNote, unfinishedLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs';
+import { askedAt, earlierAt, earlierAtClose, longNote, replyLines, unfinishedLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs';
 import { detailsPicker, earlierSentence, moreDetails, richPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 import { noteInline, noteLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
@@ -316,17 +316,69 @@ test('a later step is told what is left of a line, and its reply is the one the 
   assert.equal(repliesOf(run, 'review').length, 2);
 });
 
-test('a line already done never goes back, and one short of done keeps its result beside a later step\'s reason for less', t => {
-  const run = sentBack(t, 'Tighten the intro\nAdd a price list');
-  draft(run, [{ line: 1, result: 'done', reason: 'It is shorter.' }, { line: 2, result: 'partly', reason: 'Two prices.' }]);
-  const result = review(run, [{ line: 1, result: 'partly', reason: 'Not all.' }, { line: 2, result: 'not_done', reason: 'Not mine.' }]);
-  assert.deepEqual(codes(result), ['change-reply-behind'], 'and nobody is reminded of a line the last step spoke to');
-  assert.match(result.stderr, /the reply to line 1 .* it says partly, and draft already recorded that line as done\. If it no longer holds, say so as an open risk$/m);
-  assert.deepEqual(checkpointOf(run).asked, [
-    { line: 1, text: 'Tighten the intro', result: 'done', reason: 'It is shorter.' },
+test('a line stays done, and one short of done keeps its result, beside a later step\'s reason for less', t => {
+  const run = sentBack(t, 'Tighten the intro\nAdd a price list\nFix section 2');
+  draft(run, [{ line: 1, result: 'done', reason: 'It is shorter.' }, { line: 2, result: 'partly', reason: 'Two prices.' }, { line: 3, result: 'done' }]);
+  const locked = { result: 'not_done', reason: 'The page is locked.' };
+  const result = review(run, [{ line: 1, ...locked }, { line: 2, result: 'not_done', reason: 'Not mine.' }, { line: 3, result: 'partly', reason: 'Not all.' }]);
+  assert.deepEqual(codes(result), ['change-reply-behind', 'change-reply-behind'], 'and nobody is reminded of a line the last step spoke to');
+  assert.match(result.stderr, /the reply to line 1 in \S+ says not_done, and draft already recorded that line as done: the line stays done and this reply is kept beside it\. If the line no longer holds, say so as an open risk$/m);
+  const asked = [
+    { line: 1, text: 'Tighten the intro', result: 'done', reason: 'It is shorter.', also: locked },
     { line: 2, text: 'Add a price list', result: 'partly', reason: 'Two prices.', also: { result: 'not_done', reason: 'Not mine.' } },
-  ]);
-  assert.match(questionOf(run), /^- Add a price list: partly done — Two prices\. A later step said not done — Not mine\.$/m);
+    { line: 3, text: 'Fix section 2', result: 'done', also: { result: 'partly', reason: 'Not all.' } },
+  ];
+  assert.deepEqual(checkpointOf(run).asked, asked);
+  assert.deepEqual(JSON.parse(call(['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--request']).stdout).asked, asked);
+  const question = questionOf(run);
+  assert.match(question, /^You asked for 3 changes: 2 done, 1 partly done:$/m);
+  assert.match(question, /^- Tighten the intro: done — It is shorter\. A later step said not done — The page is locked\.$/m);
+  assert.match(question, /^- Add a price list: partly done — Two prices\. A later step said not done — Not mine\.$/m);
+  assert.match(question, /^- Fix section 2: done\. A later step said partly done — Not all\.$/m, 'a done line with no reason of its own is listed for it');
+  assert.match(moreDetails(checkpointOf(run)), /^- 1\. Tighten the intro — done — It is shorter\. A later step said not done — The page is locked\.$/m);
+  assert.deepEqual(codes(lands(run, { node_summaries: { review: { change_replies: repliesOf(run, 'review') } } })), [], 'sent again as recorded it is warned of no more');
+});
+
+test('a later step\'s less on a done line needs a reason, and a second done stays out unless it answers one', t => {
+  const run = sentBack(t, 'Tighten the intro');
+  draft(run, [{ line: 1, result: 'done', reason: 'It is shorter.' }]);
+  const silent = review(run, [{ line: 1, result: 'not_done' }]);
+  assert.deepEqual(codes(silent), ['change-reply-reason-missing', 'change-reply-behind']);
+  assert.match(silent.stderr, /was left out: it says not_done with no reason, and draft already recorded that line as done\. Only a reply that says why is kept beside a done line, so send it again with its reason\. If the line no longer holds, say so as an open risk$/m);
+  const plain = [{ line: 1, text: 'Tighten the intro', result: 'done', reason: 'It is shorter.' }];
+  assert.deepEqual(checkpointOf(run).asked, plain);
+  const send = reply => lands(run, { node_summaries: { review: { change_replies: [{ line: 1, ...reply }] } } });
+  assert.match(send({ result: 'done', reason: 'Mine too.' }).stderr, /was left out: it says done, and draft already recorded that line as done$/m);
+  assert.deepEqual(checkpointOf(run).asked, plain);
+  send({ result: 'partly', reason: 'Not all.' });
+  assert.deepEqual(checkpointOf(run).asked, [{ ...plain[0], also: { result: 'partly', reason: 'Not all.' } }]);
+  assert.deepEqual(codes(send({ result: 'done', reason: 'All of it now.' })), [], 'the step that said less takes it back');
+  assert.deepEqual(checkpointOf(run).asked, [{ ...plain[0], reason: 'All of it now.' }]);
+});
+
+test('a step after the one that said less says done again, and that reply stands alone', t => {
+  const run = atGate(t);
+  continues(run, GATE, 'publish-draft');
+  publishes(run);
+  revise(run, 'Use the new title', { node: LAST, option: 'redo-draft' });
+  draft(run, [{ line: 1, result: 'done', reason: 'On the cover.' }]);
+  review(run, [{ line: 1, result: 'not_done', reason: 'The page is locked.' }]);
+  assert.deepEqual(checkpointOf(run).asked, [{ line: 1, text: 'Use the new title', result: 'done', reason: 'On the cover.', also: { result: 'not_done', reason: 'The page is locked.' } }]);
+  continues(run, GATE, 'publish-draft');
+  assert.deepEqual(codes(publishes(run, [{ line: 1, result: 'done', reason: 'Everywhere.' }])), []);
+  assert.deepEqual(checkpointOf(run, LAST).asked, [{ line: 1, text: 'Use the new title', result: 'done', reason: 'Everywhere.' }]);
+});
+
+test('a line approved as done is listed no more, so a later step that says less is told to raise a risk', t => {
+  const run = approvedUnfinished(t);
+  const result = publishes(run, [{ line: 3, gate: GATE, result: 'not_done', reason: 'The table is gone.' }]);
+  assert.match(result.stderr, /the reply to line 3 in \S+ was left out: it says not_done, draft already recorded that line as done, and no checkpoint to come lists it\. If it no longer holds, say so as an open risk$/m);
+  assert.deepEqual(repliesOf(run, 'publish') ?? [], []);
+  const all = sentBack(t, 'Tighten the intro');
+  draft(all, [{ line: 1, result: 'done', reason: 'It is shorter.' }]);
+  review(all);
+  continues(all, GATE, 'publish-draft');
+  assert.match(publishes(all, [{ line: 1, gate: GATE, result: 'not_done', reason: 'It grew.' }]).stderr, /^warning: change-reply-unasked: .* If a line of an earlier change no longer holds, say so as an open risk$/m);
 });
 
 test('the last step before the checkpoint is warned once of a line that still reads as an earlier step left it', t => {
@@ -468,7 +520,7 @@ test('a line said done before its step ran again is told as that: the reply is k
   assert.deepEqual(repliesOf(run, 'publish').map(each => [each.gate, each.result, each.attempt]), [[GATE, 'done', 1], [LAST, 'done', undefined]]);
   const [line] = checkpointOf(run, LAST).asked_earlier;
   assert.deepEqual(line, { gate: GATE, line: 1, text: 'Tighten the intro.', before: 'partly', also: { result: 'done', reason: 'Intro and summary are short.', run_again: true } });
-  const words = 'was left partly done. A later step called it done before it ran again, and nothing newer is on record. It said: Intro and summary are short.';
+  const words = 'was left partly done. A later step called it done before it ran again, and has said nothing newer since. It said: Intro and summary are short.';
   assert.ok(lastQuestion(run).includes(`- Tighten the intro: ${words}\n`), lastQuestion(run));
   assert.equal(earlierSentence(line), `say under Follow-ups, in these words: the change "Tighten the intro" ${words}`);
   publishes(run, [{ line: 1, gate: GATE, result: 'done', reason: 'Still short.' }]);
@@ -478,9 +530,9 @@ test('a line said done before its step ran again is told as that: the reply is k
 test('a reply from before a re-run is told by its own result', () => {
   const said = also => earlierSentence({ gate: 'g', line: 1, text: 'One', before: 'not_done', also });
   const was = 'say under Follow-ups, in these words: the change "One" was left not done. A later step';
-  assert.equal(said({ result: 'partly', reason: 'Half.', run_again: true }), `${was} left it partly done before it ran again, and nothing newer is on record. It said: Half.`);
-  assert.equal(said({ result: 'not_done', run_again: true }), `${was} said it was not done before it ran again, and nothing newer is on record.`);
-  assert.equal(said({ result: 'done', run_again: true }), `${was} called it done before it ran again, and nothing newer is on record.`);
+  assert.equal(said({ result: 'partly', reason: 'Half.', run_again: true }), `${was} left it partly done before it ran again, and has said nothing newer since. It said: Half.`);
+  assert.equal(said({ result: 'not_done', run_again: true }), `${was} said it was not done before it ran again, and has said nothing newer since.`);
+  assert.equal(said({ result: 'done', run_again: true }), `${was} called it done before it ran again, and has said nothing newer since.`);
 });
 
 test('an answer to an open choice between the change and the approval changes nothing', t => {
@@ -513,7 +565,8 @@ test('the write that answers the last open choice says once which lines are shor
   const run = waiting();
   assert.deepEqual(replyIn(pick(run, 0)), [], 'another choice is still open');
   const last = pick(run, 1);
-  assert.deepEqual(replyIn(last), [`reply: line 2 "Say who looks at it" stands as partly done — ${asking}. Only when these answers finish it, send node_summaries.draft.change_replies `
+  assert.deepEqual(replyIn(last), ['reply: line 1 "Tighten the intro" stands as done — It is short. Only when these answers leave that reason out of date, send node_summaries.draft.change_replies '
+    + '[{"line":1,"result":"done","reason":"<what is different now>"}], which replaces it; otherwise send nothing and go on', `reply: line 2 "Say who looks at it" stands as partly done — ${asking}. Only when these answers finish it, send node_summaries.draft.change_replies `
     + '[{"line":2,"result":"done","reason":"<what is different now>"}]; otherwise send nothing and go on']);
   assert.doesNotMatch(last.join('\n'), /"questions"/, 'the question is built after the reply');
   const then = last.findLast(line => line.trim() !== '');
@@ -532,6 +585,66 @@ test('the write that answers the last open choice says once which lines are shor
   assert.deepEqual(repliesOf(run).map(each => each.result), ['done', 'done']);
   assert.match(questionOf(run), /^You asked for 2 changes: 2 done:$/m);
   assert.match(questionOf(run), /^- Say who looks at it: done — The team lead looks at it\.$/m);
+});
+
+test('the line that asks for a reply again names the last step that spoke, whose done leaves nothing that says less', t => {
+  const WAYS = [{ way: 'Yes', brings: 'it waits' }, { way: 'No', brings: 'it stays' }];
+  const run = sentBack(t, 'Tighten the intro\nSay who looks at it');
+  draft(run, [{ line: 1, result: 'done', reason: 'It is short.' }, { line: 2, result: 'partly', reason: 'Half.' }], { risks: [{ risk: 'Who looks at it?', tag: 'open', ways: WAYS }] });
+  review(run, [{ line: 2, result: 'not_done', reason: 'Nobody is named.' }]);
+  const out = call(['write-state', `--state=${run.state}`, '--next'], { node_summaries: { [GATE]: { decisions: [{ choice: runChoices(readState(run))[0].choice, way: 'way-1', answered_by: 'dana' }] } } }).stdout;
+  assert.match(out, /^reply: line 2 .* send node_summaries\.review\.change_replies \[\{"line":2,"gate":"review-approval","result":"done",/m);
+  lands(run, { node_summaries: { review: { change_replies: [{ line: 2, gate: GATE, result: 'done', reason: 'The team lead looks.' }] } } });
+  assert.deepEqual(checkpointOf(run).asked[1], { line: 2, text: 'Say who looks at it', result: 'done', reason: 'The team lead looks.' });
+});
+
+test('the write that answers the last open choice also names a done line whose step raised it, and the new reason takes the old one\'s place', t => {
+  const WAYS = [{ way: 'Sunday', brings: 'it goes out' }, { way: 'Monday', brings: 'it waits' }];
+  const open = risk => ({ risks: [{ risk, tag: 'open', ways: WAYS }] });
+  const asking = 'The draft sets out both ways and chooses neither, so you are asked here.';
+  const answer = run => call(['write-state', `--state=${run.state}`, '--next'],
+    { node_summaries: { [GATE]: { decisions: [{ choice: runChoices(readState(run)).find(each => each.state === 'unanswered').choice, way: 'way-1', answered_by: 'dana' }] } } }).stdout;
+  const replyIn = text => text.split('\n').filter(line => line.startsWith('reply: '));
+  const reviewed = (run, more) => { review(run); if (more) lands(run, { node_summaries: { review: more } }); };
+
+  // Raised by the step that called the line done: named, once. The line without a reason has none to overtake.
+  const run = sentBack(t, 'Say when it goes out\nTighten the intro');
+  draft(run, [{ line: 1, result: 'done', reason: asking }, { line: 2, result: 'done' }], open('When does it go out?'));
+  reviewed(run);
+  assert.deepEqual(replyIn(answer(run)), [`reply: line 1 "Say when it goes out" stands as done — ${asking} Only when these answers leave that reason out of date, send node_summaries.draft.change_replies `
+    + '[{"line":1,"result":"done","reason":"<what is different now>"}], which replaces it; otherwise send nothing and go on']);
+  assert.deepEqual(replyIn(lands(run, { node_summaries: { review: { headline: 'Reviewed.' } } }).stdout), []);
+  assert.deepEqual(codes(lands(run, { node_summaries: { draft: { change_replies: [{ line: 1, result: 'done', reason: 'It goes out on Sunday.' }] } } })), []);
+  assert.equal(checkpointOf(run).asked[0].reason, 'It goes out on Sunday.');
+
+  // Raised by another step: that step's choice is not what the reason was about.
+  const other = sentBack(t, 'Say when it goes out');
+  draft(other, [{ line: 1, result: 'done', reason: 'It says Sunday.' }]);
+  reviewed(other, open('Who looks at it?'));
+  assert.deepEqual(replyIn(answer(other)), []);
+
+  // Finished by a later step, which raised the choice: that step is named, and its new reason is the one shown.
+  const later = sentBack(t, 'Say when it goes out');
+  draft(later, [{ line: 1, result: 'partly', reason: 'Half.' }]);
+  lands(later, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
+  lands(later, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.', change_replies: [{ line: 1, result: 'done', reason: asking }], ...open('When does it go out?') } } });
+  assert.match(replyIn(answer(later))[0], /send node_summaries\.review\.change_replies \[\{"line":1,"gate":"review-approval","result":"done",/);
+  assert.deepEqual(codes(lands(later, { node_summaries: { review: { change_replies: [{ line: 1, gate: GATE, result: 'done', reason: 'It goes out on Sunday.' }] } } })), []);
+  assert.deepEqual(checkpointOf(later).asked, [{ line: 1, text: 'Say when it goes out', result: 'done', reason: 'It goes out on Sunday.' }]);
+});
+
+test('an answer given before the change, or with it, leaves no reason to bring up to date', () => {
+  const at = (answered, more = {}) => ({
+    workflow: { nodes: { a: { kind: 'direct', needs: [], status: 'completed', attempt: 2 }, g: { kind: 'gate', needs: ['a'], status: 'pending', attempt: 2, reruns: { back: 'a' } } } },
+    node_summaries: {
+      a: { risks: [{ risk: 'When?', tag: 'open', choice: 'choice-when', ways: [{ id: 'way-1', way: 'Sunday' }, { id: 'way-2', way: 'Monday' }] }], change_replies: [{ line: 1, result: 'done', reason: 'Both ways.', gate: 'g', revision: 1 }] },
+      g: { decisions: [{ option: 'back', by: 'operator', attempt: 1, reruns: 'a', note: 'x', at: '2026-01-05T09:00:00Z', ...more },
+        { choice: 'choice-when', question: 'When?', answer: 'Sunday', way: 'way-1', by: 'operator', at: answered, ...more }] },
+    },
+  });
+  assert.equal(replyLines(at('2026-01-05T09:30:00Z'), 'g').length, 1);
+  assert.deepEqual(replyLines(at('2026-01-05T08:30:00Z'), 'g'), []);
+  assert.deepEqual(replyLines(at('2026-01-05T09:00:00Z', { via: 'cockpit', answered_by: 'dana' }), 'g'), []);
 });
 
 test('a line is quoted without the bullet the person typed and without its closing full stop', t => {
@@ -609,6 +722,27 @@ test('nothing is carried past a change that sent the run back behind the approva
   assert.deepEqual(sayings(chain({ statuses, replies: { a: [[2, 'done']] } }).doc, 'p'), [], 'a run from before replies');
 });
 
+test('a reply of a step\'s current run goes before one from before a step ran again, whichever step comes later', () => {
+  const read = (b, c, attempts) => {
+    const { doc } = chain({ statuses: { a: DONE, g: DONE, b: DONE, p: 'skipped', c: DONE }, attempts, replies: { a: [[1, 'partly'], [2, 'done']], b: [[1, ...b]], c: [[1, ...c]] } });
+    return earlierAt(doc, 'q', new Set())[0].also;
+  };
+  const current = { result: 'not_done', reason: 'not_done there' };
+  assert.deepEqual(read(['not_done', 1], ['done', 1], { c: 2 }), current);
+  assert.deepEqual(read(['done', 1], ['not_done', 1], { b: 2 }), current);
+  assert.deepEqual(read(['partly', 1], ['done', 1], { b: 2, c: 2 }), { result: 'done', reason: 'done there', run_again: true }, 'between equals the later step');
+  const { doc } = chain({ statuses: { a: DONE, g: DONE, b: DONE, p: 'skipped', c: 'running' }, attempts: { c: 2 }, replies: { b: [[1, 'not_done', 1]], c: [[1, 'done', 1]] } });
+  assert.equal(unfinishedLines(doc, 'c')[0].other.by, 'c', 'a step that runs again still reads what it said itself');
+});
+
+test('a line finished since stays done beside what a step after that says, and the close says both', () => {
+  const { doc } = chain({ statuses: { a: DONE, g: DONE, b: DONE, p: 'skipped', c: DONE }, replies: { b: [[1, 'done', 1]], c: [[1, 'not_done', 1]] } });
+  const [line] = earlierAt(doc, 'q', new Set());
+  assert.deepEqual(line, { gate: 'g', line: 1, text: 'One', before: 'partly', result: 'done', reason: 'done there', also: { result: 'not_done', reason: 'not_done there' } });
+  assert.equal(earlierSentence(line), 'say under Done, in these words: the change "One" is now done — done there. A later step said not done — not_done there.');
+  assert.deepEqual(earlierAtClose(doc, new Set())[0], line);
+});
+
 test('two checkpoints approved with a line unfinished each keep their own, told apart by the checkpoint', t => {
   const { doc, sent, on } = chain({ statuses: { a: DONE, g: DONE, b: DONE, p: DONE, c: 'running' }, attempts: { b: 2 } });
   doc.node_summaries.p = { decisions: [sent('b', '2026-01-05T11:00:00Z'), on('2026-01-05T12:00:00Z')] };
@@ -662,7 +796,7 @@ test('at a crowded checkpoint a line\'s other reply goes first, to a pointer and
       for (const [bare, question] of [[without.question, with_.question], [short.question, details.question]]) {
         assert.ok(question.length <= Math.max(1800, bare.length), `${size}: ${question.length}`);
         assert.deepEqual(items(bare).filter(line => !items(question).includes(line)), [], `${size}: nothing the plain line leaves room for is pushed out`);
-        if (again) assert.doesNotMatch(question, /^- Name it.*no later step has said it is done/m, 'never untrue, however short');
+        assert.doesNotMatch(question, /^- Name it.*no later step has said it is done/m, 'never untrue, however short');
       }
       assert.doesNotMatch(details.question, /under More details/);
       seen.add(/^- Name it: was left partly done(.{0,16})/m.exec(with_.question)?.[1].trim());
@@ -670,6 +804,30 @@ test('at a crowded checkpoint a line\'s other reply goes first, to a pointer and
     }
   }
   for (const words of ['(more under Mor', '. A later step c', '']) assert.ok([...seen].some(each => each === words || (words && each?.startsWith(words.slice(0, 12)))), `${words}: ${[...seen]}`);
+});
+
+test('at a crowded checkpoint another reply beside a done line goes first, and with it gone the question is as without it', () => {
+  const word = (name, length) => `${name} ${'word '.repeat(length / 5)}`.trim();
+  const seen = new Set();
+  for (let size = 100; size <= 600; size += 10) {
+    const base = {
+      node: 'g', kind: 'gate', header: 'Review', ask: 'Go on?', headline: 'The draft is ready.', closed: [], review: [], fixes: [], next: null, decisions: { run: [], default: [], audit: [], operator: { count: 0 } },
+      risks: { stop: [], open: ['A', 'B', 'C'].map(name => ({ risk: word(name, size), tag: 'open' })), tradeoff: [], followup: [], resolved: [], later: [] },
+      options: [{ id: 'on', label: 'Go on', effect: 'continue', consequence: 'Goes on.', recommended: true }, { id: 'stop', label: 'Stop here', effect: 'stop', consequence: 'Ends.' }],
+      recommended: { option: 'on', reason: 'nothing' }, run: { dir: '/run', dashboard: null }, progress: {},
+    };
+    const asked = also => [{ line: 1, text: 'Cut it by half', result: 'partly', reason: 'Half.' }, { line: 2, text: 'Name it', result: 'done', reason: 'Named.' }, { line: 3, text: 'Date it', result: 'done', ...also }];
+    const [plain, full] = [{}, { also: { result: 'not_done', reason: word('Because', 240) } }].map(also => ({ ...base, asked: asked(also) }));
+    const [without, with_] = [plain, full].map(each => richPicker(each));
+    const details = detailsPicker(full, with_, 'briefs/g.md');
+    const [bare, short] = [detailsPicker(plain, without, 'briefs/g.md'), details];
+    const weighs = question => question.split('\n').filter(line => /^- ([ABC] word|(1\. )?Cut)/.test(line)).map(line => line.slice(0, 12));
+    for (const [one, other] of [[without, with_], [bare, short]]) assert.deepEqual(weighs(one.question).filter(line => !weighs(other.question).includes(line)), [], `${size}: no risk and no undone line is pushed out`);
+    const said = /^- Date it: done(.{0,10})/m.exec(with_.question)?.[1];
+    if (said === undefined && !/more under More details\)/.test(/^You asked.*$/m.exec(with_.question)[0])) assert.equal(with_.question, without.question, `${size}: as without it`);
+    seen.add(said ?? 'gone');
+  }
+  assert.ok(seen.has('. A later ') && seen.size > 1, [...seen].join('|'));
 });
 
 test('with no checkpoint left the close of the run hands over what to say, and a line said at a checkpoint is not repeated', t => {
