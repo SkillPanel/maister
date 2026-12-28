@@ -530,7 +530,7 @@ test('a built-in child as shipped prints none of its author warnings at its star
 const CHOICE = 'Can a book that is lent out join the reading queue?';
 const CHOICE_FORM = `Your choice: ${CHOICE} → Yes — it waits for its return | No`;
 const OTHER = 'Who may remove a book?';
-const OTHER_FORM = `Your choice: ${OTHER} → Its owner | Anyone`;
+const OTHER_FORM = `Your choice: ${OTHER} → Its owner | Anyone | Leaning: Anyone — owners move away`;
 
 /** A child that holds one choice from its first step on, which its gate went past, and one raised after. */
 function childWithChoices(t, status = 'completed') {
@@ -558,6 +558,7 @@ test('a completed child hands its left-open and its unanswered choices to the pa
   assert.equal(open.tag, 'open');
   assert.ok(!Object.hasOwn(open, 'left_open'), 'one the child could not ask is asked at the parent');
   assert.deepEqual(open.ways.map(each => each.way), ['Its owner', 'Anyone']);
+  assert.deepEqual([left.leaning, open.leaning], [undefined, { way: 'way-2', reason: 'owners move away' }], 'and so is the leaning');
 });
 
 test('a failed or a stopped child hands over no choice', t => {

@@ -45,7 +45,7 @@
 import path from 'node:path';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 import { CODEX_ASK, OPENCODE_ASK, REQUEST_SUGGESTION, keysOf } from './interface-shapes.mjs';
-import { answerPatch, classWords, creditOf, hostLabel, questionShown, riskText, withDetail } from './items.mjs';
+import { answerPatch, classWords, creditOf, hostLabel, leaningSentence, questionShown, riskText, withDetail } from './items.mjs';
 import { choiceHeader, outcomeOf, wordsHeader } from './display.mjs';
 
 /**
@@ -1907,7 +1907,7 @@ export function answerLines({ options, directions = null, choice = null, details
 }
 
 /** What an explanation of an open choice says of the ways, for every line that asks for one. */
-export const EXPLAINING = 'say which way the document leans to when it says so, and recommend none of your own';
+export const EXPLAINING = 'say which way the step leans to and why, or what is missing to lean to one, when the choice says so, and recommend none of your own';
 
 /**
  * How words typed at an open choice's question answer it, and what becomes of
@@ -2429,12 +2429,13 @@ export function notRecommendedFor(reason) {
  * Going past can approve the checkpoint, so a reply that got worse is the last
  * thing the rich question gives up: the other choices' names, the answers
  * given here and the explanation down to its first sentence give way before
- * it. The second and third such reply go before that sentence does.
+ * it. The second and third such reply go before that sentence does. The
+ * choice's leaning gives way before any of them, down to the way it names.
  */
 export function choicePicker(checkpoint, profile, { choices, codex = false, advised = null, withheld = null, explanation = null, passes = false, past, explained }) {
   const rich = profile === 'rich';
   const shown = shownOf(checkpoint);
-  const [{ choice, question, ways }, ...others] = choices;
+  const [{ choice, question, ways, leaning }, ...others] = choices;
   const asked = unmarked(questionShown(question));
   const options = ordered(shown);
   const on = options.filter(option => option.effect === 'continue');
@@ -2466,11 +2467,15 @@ export function choicePicker(checkpoint, profile, { choices, codex = false, advi
   const also = codex
     ? [...(titles.length ? [`${NAMED_OPEN} ${titles.join('; ')}${CODEX_NAMED_CLOSE}`] : []), CODEX_DETAILS.brief].join('\n')
     : [titles.length ? `${NAMED_OPEN} ${titles.join(', ')}${NAMED_CLOSE}` : '', DETAILS_TYPED].filter(Boolean).join(' ');
-  const closing = [
+  // The leaning is the first thing a crowded question gives up, down to the way it names.
+  const leans = leaningSentence({ ways, leaning });
+  const closingWith = line => [
     `Nothing is recommended: each way is an answer, and ${passes ? 'the run goes on by itself after it when nothing else is open' : 'this checkpoint is asked again after it'}.`,
     asked,
+    ...(line === null ? [] : [unmarked(line)]),
     also,
   ].join('\n');
+  let closing = closingWith(leans);
   const advice = advised === null ? null : options.find(option => option.id === advised.option);
   const picks = shown.picks ?? [];
   let chosen = chosenLines(shown);
@@ -2480,9 +2485,11 @@ export function choicePicker(checkpoint, profile, { choices, codex = false, advi
   let waiting = others.length ? [`${choices.length} choices are open and this is the first. Then: ${others.map(each => `"${unmarked(questionShown(each.question))}"`).join('; ')}`] : [];
   const size = lines => lines.reduce((sum, line) => sum + line.length + 1, 0);
   const roomLeft = () => QUESTION_MAX - closing.length - size([...chosen, ...suggested, ...waiting]);
+  const explainedRoom = explanation === null ? 0 : 'About this choice: '.length + 1 + unmarked(explanation.replace(/\s+/g, ' ').trim()).length;
   // The replies that got worse, as many as a question lists, and the room they take.
   let worse = rich ? Math.min(newsOf(shown).worse, ASKED_CAP) : 0;
   const told = () => (worse ? size(updatedLines(shown, worse, { sayWorse: true })) : 0);
+  if (rich && leans !== null && roomLeft() < OPENING_ROOM + told() + explainedRoom) closing = closingWith(leaningSentence({ ways, leaning }, { brief: true }));
   if (worse && waiting.length && roomLeft() < OPENING_ROOM + told()) waiting = [`${choices.length} choices are open and this is the first; the others are under More details.`];
   if (worse && chosen.length && roomLeft() < OPENING_ROOM + told()) chosen = [`You answered ${chosen.length} ${chosen.length === 1 ? 'choice' : 'choices'} here already.`];
   let room = rich ? roomLeft() : Infinity;

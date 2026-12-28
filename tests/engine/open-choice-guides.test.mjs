@@ -109,8 +109,8 @@ test('the in-step rule: a step that needs a choice left open asks it under its n
   assert.match(rule, /`chosen:` and `correct:` lines/);
 });
 
-test('whoever explains a choice says where the document leans and recommends nothing: the guide and the printed line of a driver\'s request', () => {
-  const rule = 'say which way the document leans to when it says so, and recommend none of your own';
+test('whoever explains a choice says where the step leans and recommends nothing: the guide and the printed line of a driver\'s request', () => {
+  const rule = 'say which way the step leans to and why, or what is missing to lean to one, when the choice says so, and recommend none of your own';
   const text = folded(readText(GATES));
   const passage = text.slice(text.indexOf('**A choice asked first.**'), text.indexOf('When the question comes with no options'));
   assert.ok(passage.includes(rule), passage);

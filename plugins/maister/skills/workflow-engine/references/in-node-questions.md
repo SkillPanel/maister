@@ -1072,7 +1072,7 @@ takes:
 |---|---|
 | A clarification | nothing is asked; the analysis or the delegate's own answers stand, and the node writes its artifact and sets its flag as a run with nothing to ask already does |
 | An opt-in | the recommended option |
-| A decision between alternatives | the recommended one; when nothing is recommended, the decision stays open and is recorded as a marked choice (`Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>`) in the node's summary, which the next gate asks |
+| A decision between alternatives | the recommended one; when nothing is recommended, the decision stays open and is recorded as a marked choice (`Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes> | No leaning: <what is missing to lean to one>`) in the node's summary, which the next gate asks |
 | A set offered as bundles | the recommended bundle |
 | A drafted story | the story as drafted, kept in the requirements as drafted rather than confirmed |
 | A loop offering another pass | the accept-as-is exit — the pass the loop would have added is not taken, and the following gate is the operator's route back |

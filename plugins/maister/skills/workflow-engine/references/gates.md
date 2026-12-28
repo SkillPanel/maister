@@ -555,7 +555,7 @@ came without its note is asked again with (*Revising at a gate*), never beside `
 closes, never from a document. The checkpoint lists it first under `risks.open` with its `ways` and
 `choice`, and the picks given there under `picks`. **An open point with `choice` and `ways` needs an
 answer; any other open point is a note**, and nothing waits on it. The request adds, only while a choice
-is open, `choices`, `{choice, question, ways, node, explanation?}` in the order raised. Ways are
+is open, `choices`, `{choice, question, ways, leaning?, node, explanation?}` in the order raised. Ways are
 never among `options`, which stay the checkpoint's own, none recommended while a choice is open.
 `--choices` says how the choice is asked, with `--ask`, `--json`, `--checkpoint` or `--request`
 (`gate-request` takes it too): `ask` asks it even beside a recommended stop, `past` asks the
@@ -800,8 +800,8 @@ questions.
    recorded through `write-state --next` as `{"choice": "<name>", "way": "<way id>"}` under the
    checkpoint's `decisions` with no status, or with `words` in place of `way` for a person's own
    words. Ask me first is never recorded: write `{"explanation": "<what each way changes and for
-   whom>"}` to the patch file — say which way the document leans to when it says so, and recommend
-   none of your own, then run the ask call with `--choices=explained --patch-file=<patch file>`
+   whom>"}` to the patch file — say which way the step leans to and why, or what is missing to
+   lean to one, when the choice says so, and recommend none of your own, then run the ask call with `--choices=explained --patch-file=<patch file>`
    and ask what it prints; after an `explanation-shortened` warning, write a shorter one and run it
    again first. Go on without choosing is the checkpoint's own continue when the
    checkpoint has one way on and it takes no mark; otherwise its line says to run the ask call with

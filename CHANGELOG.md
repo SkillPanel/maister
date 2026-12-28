@@ -973,6 +973,19 @@ in flight.
   and is now counted; "None at this time." and "There are none." only say that there is none and no longer are. An
   explanation that names no open point stays uncounted. An open point is recognised by a short list of phrases, such as
   "is still open", "is not yet decided" and "has to be agreed"; one worded another way after "None." is still not counted.
+- **An open choice says which way the step leans, and why.** A checkpoint asked "How many times can one loan be
+  renewed?" with its ways and nothing on which one the step would take. The question now has one line more: "Leaning:
+  Once, because a loan then ends within 42 days.", or "No leaning: no file says how late a text may arrive." when the
+  step lacks something to lean to one. It is never an answer: nothing is recommended, preselected or recorded from it,
+  and the ways keep their order. The steps are asked to write it as the last part of the choice's line in the document,
+  `| Leaning: <way> — <why>` or `| No leaning: <what is missing to lean to one>`, so this rests on the step; without it
+  the choice is asked as before. A leaning that names none of the ways, or gives no reason, is left out with a warning
+  that says what to write. A step that runs again and changes its mind shows the new leaning. On a crowded question the
+  reason gives way first, and the line says it is under More details. In a product design that asks nothing on the way,
+  the recommended way is no longer put first with its reason in its own text.
+- **For drivers: interface 4.5.** An open choice may carry `leaning`, in a request's `choices`, in the checkpoint's
+  `risks.open` and in the run's record: `{way, reason}` with the id of one of its ways, or `{missing}`. It is never an
+  answer and never a form default. Keys added only.
 
 ### Breaking changes
 

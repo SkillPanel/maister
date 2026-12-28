@@ -343,7 +343,9 @@ longer changes code, eject it. The built-ins that carry it are `development`, `m
 `performance`.
 
 **Marking a choice, and checking a document.** A step's document leaves a product choice open with
-one line among its open questions: `Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>`.
+one line among its open questions: `Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes> | Leaning: <way> — <why>`.
+The last part says which way the step leans to, in that way's words, and why, or `No leaning: <what is missing to lean to one>`;
+the question shows it, a leaning that names no way is left out with a warning, and a line without it is asked as before.
 It needs a question and at least two ways, and every way says after its dash what it changes for the
 people who use the result: a write that records one without it prints a warning, and lands; write each way so that picking it needs no second question ("until 21:30, then hold it until 9:00", not "a set limit"); a line that is marked but malformed is named in a note and kept as an ordinary
 open risk. Every checkpoint of your workflow asks the choices of the steps it closes, so a gate of

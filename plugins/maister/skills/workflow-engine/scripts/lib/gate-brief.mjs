@@ -2580,7 +2580,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
   // grouped by who settled them and by what they are.
   const fixes = [];
   const decisions = { run: [], audit: [], default: [], operator: { count: 0, actors: {}, not_recommended: [] } };
-  const open = choices.map(({ choice, question, ways, node: raised }) => ({ risk: questionShown(question), node: raised, ways, choice }));
+  const open = choices.map(({ choice, question, ways, leaning, node: raised }) => ({ risk: questionShown(question), node: raised, ways, choice, ...(leaning ? { leaning } : {}) }));
   const risks = { open, tradeoff: [], followup: [], stop: [], resolved: [], later: [] };
   const recordedChoices = new Map(runChoices(doc).map(choice => [choice.choice, choice]));
   const asked = new Set(choices.map(choice => choice.choice));
@@ -4107,8 +4107,8 @@ function closingShown(closing, { doc, runDir }) {
 /** What a gate's request tells a driver beside its question (`requestOf`): the unanswered choices, each with its explanation when one was sent. */
 function saidToDriver({ choices, explanations = null }) {
   return {
-    choices: choices.map(({ choice, question, ways, node }) => ({
-      choice, question: questionShown(question), ways, node,
+    choices: choices.map(({ choice, question, ways, leaning, node }) => ({
+      choice, question: questionShown(question), ways, ...(leaning ? { leaning } : {}), node,
       // One line with no double quote, as a driver's request carries its other sentences.
       ...(explanations !== null && Object.hasOwn(explanations, choice) ? { explanation: scalarText(explanations[choice]).replace(/"/g, "'") } : {}),
     })),

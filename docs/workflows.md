@@ -36,8 +36,10 @@ already went past") and list it under More details. A reason to stop is always l
 
 **An open choice at a checkpoint.** A step that cannot settle a choice about what the product does
 or who may do it leaves it open in its document, as a line in the open questions that reads
-`Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>`. Before a checkpoint recommends going on, it asks each
-open choice of the steps it closes. A question offers each way, **Ask me first** and **Go on without
+`Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes> | Leaning: <way> — <why>`,
+or with `No leaning: <what is missing to lean to one>` as its last part. Before a checkpoint recommends going on, it asks each
+open choice of the steps it closes. The question says which way the step leans to and why, or what is
+missing to lean to one, when the step wrote it; that is never an answer, and nothing is selected for you. It offers each way, **Ask me first** and **Go on without
 choosing**, and none of them is recommended. When you asked for a change, the question also shows
 what became of it. Pick a way and the document says it, and the checkpoint
 then asks for approval as usual. **Ask me first** explains what each way changes and for whom, then

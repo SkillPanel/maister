@@ -110,8 +110,8 @@ who sees only the terminal.
   hears what is happening.
 - **Expand every code the first time, or don't use it.**
 - **Say "you"**, never "the operator" or "a person"; in a document, "chosen by a person". A
-  choice still open is written to the reader as `Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>`, every way complete
-  as picked, never to a role (owner, lead, operator, reviewer): who is asked is decided outside the run.
+  choice still open is written to the reader as `Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes> | Leaning: <way> — <why>`, every way complete
+  as picked, or `No leaning: <what is missing to lean to one>` as the last part, never to a role (owner, lead, operator, reviewer): who is asked is decided outside the run.
 - **Credit each decision to whoever made it** — you, the audit, the step that settled it, or a
   default — through its `by`, never in the decision text; never "as you chose" for what the spec
   decided.

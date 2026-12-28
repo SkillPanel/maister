@@ -101,7 +101,7 @@ test('a malformed choice stays the open risk it was, with one exact note, and th
   for (const [item, reason] of cases) {
     const { notes, risks } = recorded(run, ['open: thin corpus', item]);
     assert.deepEqual(notes, [`note: node_summaries.draft.risks[1] is marked as your choice but ${reason}; it is kept as an open risk. `
-      + 'Write it as "Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>"']);
+      + 'Write it as "Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes> | Leaning: <way> — <why>"']);
     assert.deepEqual(risks, ['open: thin corpus', typeof item === 'string' ? item : { ...item, point: pointName(riskOf(item)) }]);
     assert.equal(riskOf(item).tag, 'open');
     assert.ok(!Object.hasOwn(riskOf(item), 'ways'));
@@ -367,7 +367,8 @@ test('every place that shows the marked form shows what each way changes', () =>
   let shown = 0;
   for (const file of files) {
     for (const [form] of fs.readFileSync(file, 'utf8').replace(/\n \* /g, ' ').matchAll(/Your choice: [<[][^`"']*?\?\s*→[^`"']*/g)) {
-      const ways = form.slice(form.indexOf('→') + 1).split('|');
+      const ways = form.slice(form.indexOf('→') + 1).split('|').filter(part => !/^\s*(?:No )?Leaning:/i.test(part));
+      assert.match(form, /\| (?:Leaning: \S.* — |No leaning: )/, `${path.relative(ROOT, file)}: ${form}`);
       shown += 1;
       assert.ok(ways.length >= 2 && ways.every(way => / — /.test(way)), `${path.relative(ROOT, file)}: ${form}`);
     }
