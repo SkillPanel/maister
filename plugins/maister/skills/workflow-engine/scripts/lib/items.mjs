@@ -643,7 +643,7 @@ function unwrapped(text) {
  * "Leaning shelves" beside a way "Shelves" names none.
  */
 function namesOne(rest, names) {
-  return names.map(unstyled).filter(name => name !== '').some(name => {
+  return names.flatMap(name => [name, ...shortNames(name)]).map(unstyled).filter(name => name !== '').some(name => {
     for (let at = rest.toLowerCase().indexOf(name.toLowerCase()); at >= 0; at = rest.toLowerCase().indexOf(name.toLowerCase(), at + 1)) {
       const before = rest.slice(0, at);
       if (/[\p{L}\p{N}]$/u.test(before) || !NAME_END.test(rest.slice(at + name.length))) continue;
@@ -726,12 +726,26 @@ const waysNamed = (words, ways) => {
   return quoted ? ways.filter(each => choiceKey(each.way) === choiceKey(quoted[1])) : named;
 };
 
+/** What a way is called in short: its words before each colon, semicolon, comma or bracket of its own; the colon of 21:30 is none. */
+const shortNames = way => [...way.matchAll(/[;；(（]|[:,](?=\s)|[：，]/g)].map(({ index }) => way.slice(0, index).trim()).filter(name => choiceKey(name) !== '');
+
+/** The ways a leaning's words name: `waysNamed`, else those called so in short (`shortNames`). Only one is a clear answer. */
+const waysMeant = (words, ways) => {
+  const named = waysNamed(words, ways);
+  return named.length ? named : ways.filter(each => waysNamed(words, shortNames(each.way).map(way => ({ way }))).length > 0);
+};
+
 /** What the fault of a loosely worded leaning opens with. */
 export const LOOSE_FAULT = 'reads "';
 
 /** The faults of a leaning, each the words a warning says after the choice's question. */
 export const LEANING_FAULTS = {
-  way: (words, ways) => words === '' ? 'names no way' : `names "${words}", which is none of its ways (${ways.map(each => `"${each.way}"`).join(', ')})`,
+  way: (words, ways) => {
+    const listed = each => each.map(({ way }) => `"${way}"`).join(', ');
+    const meant = waysMeant(words, ways);
+    if (words === '') return 'names no way';
+    return meant.length > 1 ? `names "${words}", which fits more than one of its ways (${listed(meant)})` : `names "${words}", which is none of its ways (${listed(ways)})`;
+  },
   reason: way => `names "${way}" and gives no reason`,
   missing: () => 'says there is none, and not what is missing to lean to one',
   twice: () => 'is given twice',
@@ -752,11 +766,11 @@ function leaningOfPart(part, ways) {
   if (part.missing !== undefined) return part.missing === '' ? { leaningFault: LEANING_FAULTS.missing() } : { leaning: { missing: part.missing } };
   // "Once, because …" is how a question says it, so a copy of that reads too.
   for (const split of [...part.said.matchAll(/\s[—–-]{1,3}(?=\s)|,?\s+because(?=\s)/gi)].reverse()) {
-    const named = waysNamed(part.said.slice(0, split.index), ways);
+    const named = waysMeant(part.said.slice(0, split.index), ways);
     if (named.length === 1) return leansTo(named[0], part.said.slice(split.index + split[0].length));
   }
   const whole = part.said.replace(/\s*—$|\s[—–-]{1,3}$/, '');
-  const named = waysNamed(whole, ways);
+  const named = waysMeant(whole, ways);
   return { leaningFault: named.length === 1 ? LEANING_FAULTS.reason(named[0].way) : LEANING_FAULTS.way(whole.split(SPACED_DASH)[0], ways) };
 }
 
@@ -782,7 +796,7 @@ function leaningOf(sent, parts, ways, ids) {
     const missing = oneLine(sent.missing);
     return missing === '' ? { leaningFault: LEANING_FAULTS.missing() } : { leaning: { missing } };
   }
-  const named = waysNamed(words, ways);
+  const named = waysMeant(words, ways);
   if (named.length === 1) return leansTo(named[0], sent.reason);
   const byId = ways.filter(each => (ids.size ? ids.get(each.id) : each.id) === words);
   return byId.length === 1 ? leansTo(byId[0], sent.reason) : { leaningFault: LEANING_FAULTS.way(words, ways) };
@@ -791,7 +805,8 @@ function leaningOf(sent, parts, ways, ids) {
 /**
  * The leaning of an earlier copy, whose ways were `before`, for a copy whose
  * ways are `ways`: `{leaning}` naming the way that has the same words, or
- * `{leaningFault}` when none has, since an id only counts the written order.
+ * `{leaningFault}` when none has, since an id only counts the written order. A
+ * way called so in short is another way here: its words were changed.
  */
 export function keptLeaning(leaning, before, ways) {
   if (leaning.way === undefined) return { leaning };

@@ -201,7 +201,7 @@ Left out: [what is not covered; leave the line out when nothing is]
 
 ## Open Questions / Risks
 - [gap in plain words, e.g. "no test checks an unknown customer listed before a known one"] → [what would change in the spec to close it]
-- Your choice: [question, word for word the `title` of its finding]? → [way] — [what it changes] | [way] — [what it changes] | Leaning: [way] — [why], or "No leaning: [what is missing to lean to one]" as the last part
+- Your choice: [question, word for word the `title` of its finding]? → [way] — [what it changes] | [way] — [what it changes] | Leaning: [the way you lean to, in its full words as written before its dash] — [why], or "No leaning: [what is missing to lean to one]" as the last part
 [Omit section entirely when none]
 ```
 

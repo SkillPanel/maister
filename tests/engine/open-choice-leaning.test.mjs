@@ -27,7 +27,7 @@ const WAYS = [
   { id: 'way-3', way: 'Twice', brings: 'it is back within 63 days' },
 ];
 const ALL = '("No limit", "Once", "Twice")';
-const MEND = 'End the line with "Leaning: <way> — <why>", the way in the words of one of them, or "No leaning: <what is missing to lean to one>", in the document, and send node_summaries.draft.risks again with it';
+const MEND = 'End the line with "Leaning: <way> — <why>", the way in its full words as written before its dash, or "No leaning: <what is missing to lean to one>", in the document, and send node_summaries.draft.risks again with it';
 
 const documentOf = form => `# Draft\n\n## TL;DR\nYou can renew a loan.\n\n## Open Questions / Risks\n- ${form}\n`;
 const linesOf = (result, opening) => `${result.stdout}\n${result.stderr}`.split('\n').filter(line => line.startsWith(opening));
@@ -212,6 +212,34 @@ test('one table: what is a leaning, what is one worded loosely and only warned o
       }
     }
   }
+});
+
+test('a way may be named by its words before its own colon, semicolon, comma or bracket when they fit one way only', t => {
+  const long = ['7 days: until closing at 20:00 on the same weekday — a book is back sooner', '14 days (two weekends) — more time to read', 'From the text, as sent — nobody counts', 'At 21:30; never later — the desk is still open'];
+  const lineOf = (ways, part) => `Your choice: ${QUESTION} → ${ways.join(' | ')} | ${part}`;
+  for (const [short, way] of [['7 days', 'way-1'], ['"7 Days"', 'way-1'], ['14 days', 'way-2'], ['from the text', 'way-3'], ['At 21:30', 'way-4'], ['7 days: until closing at 20:00 on the same weekday', 'way-1']]) {
+    assert.deepEqual(parseChoice(lineOf(long, `Leaning: ${short} — short`)).leaning, { way, reason: 'short' }, short);
+    assert.deepEqual(riskOf({ risk: QUESTION, tag: 'open', ways: long, leaning: { way: short, reason: 'short' } }).leaning, { way, reason: 'short' }, `${short}, typed`);
+  }
+  const listed = '("7 days: until closing at 20:00 on the same weekday", "14 days (two weekends)", "From the text, as sent", "At 21:30; never later")';
+  for (const none of ['the first', 'two', 'At 21', '7']) assert.equal(parseChoice(lineOf(long, `Leaning: ${none} — short`)).leaningFault, `names "${none}", which is none of its ways ${listed}`);
+  // Worded loosely it is known by the short name too, and is no way.
+  assert.deepEqual([parseChoice(lineOf(long, 'Leaning to 7 days — short'))].map(read => [read.ways.length, read.leaningFault]), [[4, LOOSE('Leaning to 7 days — short')]]);
+  const two = ['7 days: until closing — a', '7 days, then a reminder — b'];
+  assert.equal(parseChoice(lineOf(two, 'Leaning: 7 days — short')).leaningFault, 'names "7 days", which fits more than one of its ways ("7 days: until closing", "7 days, then a reminder")');
+  // A way that is just those words is the one meant.
+  assert.equal(parseChoice(lineOf([...two, '7 days — c'], 'Leaning: 7 days — short')).leaning.way, 'way-3');
+
+  // A leaning kept from an earlier copy needs the way as it was: one reworded round the same short name is another way.
+  const run = started(t);
+  sends(run, [lineOf(long, 'Leaning: 7 days — short')]);
+  assert.deepEqual(leaningIn(run), { way: 'way-1', reason: 'short' });
+  const reworded = sends(run, [`Your choice: ${QUESTION} → 7 days: until noon — back sooner | 14 days (two weekends) — more time`]);
+  assert.match(warned(reworded).join(''), /named "7 days: until closing at 20:00 on the same weekday" in an earlier copy, and none of its ways reads so now/);
+  const bare = started(t);
+  sends(bare, [FORM]);
+  sends(bare, [`Your choice: ${QUESTION} → Once: for 21 days — back | No limit — out`]);
+  assert.equal(leaningIn(bare), undefined);
 });
 
 test('an exact leaning written on at the end of the last way is read, after a sentence end, a semicolon or a bare bar only', () => {

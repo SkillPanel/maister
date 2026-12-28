@@ -586,7 +586,8 @@ this step. This node does every part of the convergence except the choice:
 - `risks` carries one marked choice per area, most consequential first, as
   `- Your choice: <the area's question>? → <first alternative> — <what it changes> | <second alternative> — <what it changes> | Leaning: <recommended alternative> — <its reason>`:
   the ways are the area's alternatives in the file's order, each with what it changes
-  for the people who use the result, and no way is marked recommended. The brief checkpoint asks each
+  for the people who use the result, the leaning names its way in the full words
+  before its dash, and no way is marked recommended. The brief checkpoint asks each
   one before it recommends approval; a pick is recorded for the area, and a
   different one than the recommendation is the usual case for "Change the screens
   and brief";

@@ -5875,7 +5875,7 @@ const quotesPart = fault => fault.startsWith(LOOSE_FAULT);
 function warnLeaning(node, question, fault, writeWarnings) {
   if (writeWarnings.some(each => each.startsWith(`${leaningWarned(node, question)}${quotesPart(fault) ? fault : ''}`))) return;
   writeWarnings.push(`${leaningWarned(node, question)}${fault}, so it is left out; the choice itself stays. `
-    + 'End the line with "Leaning: <way> — <why>", the way in the words of one of them, or "No leaning: <what is missing to lean to one>", in the document, '
+    + 'End the line with "Leaning: <way> — <why>", the way in its full words as written before its dash, or "No leaning: <what is missing to lean to one>", in the document, '
     + `and send node_summaries.${node}.risks again with it`);
 }
 

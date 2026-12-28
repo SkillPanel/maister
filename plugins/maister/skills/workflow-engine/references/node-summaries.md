@@ -142,9 +142,9 @@ two at least, none "Ask me first", "Go on without choosing", "More details", "No
 the above" or "Unanswered", none marked recommended. An item that breaks this stays an
 open risk, with a note. A choice a later step settles is a `later` risk, never such a line.
 
-**The line ends with the leaning**: the way you lean to, in its own words, and why, or
-`No leaning: <what is missing to lean to one>`, one sentence of at most 120 characters. It is no
-answer: the choice is asked all the same. An unusable one is dropped with a warning.
+**The line ends with the leaning**: the way you lean to, in its full words as written before its dash,
+and why, or `No leaning: <what is missing to lean to one>`, one sentence of at most 120 characters. It
+is no answer: the choice is asked all the same.
 
 **Every way is complete.** Picked as written, it can be carried out with no second question, its
 details in it: "until 21:30, then hold it until 9:00", never "a set limit". When the details give
