@@ -934,6 +934,10 @@ in flight.
   now names each line still short of done and how to reply to it again before the next question is asked. Whether
   the answers finished the line is the session's to judge, so this rests on it; when it sends nothing the run
   goes on and the line reads as before.
+- **Steps are told how long a checkpoint's texts may be.** The reason for a recommendation is one full sentence
+  of at most 120 characters, which a picker that shows labels alone cuts at. A story you confirm keeps to 120
+  characters of its own words, and a note suggested for a change to 280. This is guidance the session has to
+  follow: a longer text is neither refused nor warned about.
 
 ### Breaking changes
 

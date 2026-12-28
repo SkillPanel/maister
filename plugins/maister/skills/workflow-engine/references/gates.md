@@ -95,8 +95,8 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     logs are never offered for review. A node may add `metrics`, a list of
     `{label, value, unit?, of?}`.
   - **`recommends`** — the option this node recommends at the gate that closes it, and why:
-    `{option: <option id>, reason: "<one line>"}`. On a gate with several continues it names
-    the continue to take. It names the gate's **revise** when the node finds its own work short
+    `{option: <option id>, reason: "<a full sentence, at most 120 characters>"}`. Of several
+    continues it names one. It names the gate's **revise** when the node finds its work short
     of what was agreed — a point dropped, an agreed exclusion unstated — so the gate never
     recommends going on past the gap; the reason names what is missing, and each missing point
     is an `open` risk with its `change`, which the revise offers as a suggested note. It keeps
