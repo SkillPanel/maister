@@ -7,7 +7,7 @@ import { ENGINE, FIXTURES, freeze, readDashboard, readState, run as runScript, s
 import { choicePicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { readDocument } from '../../plugins/maister/skills/workflow-engine/scripts/lib/document-opening.mjs';
 import { CHECKPOINT_OPEN_RISK, CHOICE_LEANING, REQUEST_CHOICE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/interface-shapes.mjs';
-import { leaningSentence, parseChoice, riskOf, riskText, withWaysOfChange } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
+import { CHOICE_FORM, leaningSentence, parseChoice, riskOf, riskText, withWaysOfChange } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
 import { explainLines, runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 
 // An open choice may say, as the last part of its line, which way its step
@@ -265,6 +265,29 @@ test('the words of a part that may be a way after all are always told of: beside
   assert.deepEqual(leaningIn(mended), LEANING);
   const two = started(t, documentOf(`${BARE} | My leaning: Often`));
   assert.deepEqual(warned(closes(two, { risks: [`${BARE} | ${part}`] })), [...dropped(LOOSE(part)), ...dropped(LOOSE('My leaning: Often'))]);
+});
+
+test('a line of the person\'s change that is not done outlives the reason of the leaning', () => {
+  const words = count => 'the next reader waits '.repeat(count).trim();
+  const asked = [1, 2, 3].map(at => ({ gate: GATE, line: at, text: `- Line ${at} ${words(4)}`, result: 'not_done', reason: words(3) }));
+  const checkpoint = {
+    node: GATE, kind: 'approval', ask: 'Publish it?', headline: 'Drafted.', closed: [], review: [], risks: { open: [] }, decisions: { operator: { count: 0 } }, asked,
+    recommended: { option: null, reason: 'a choice is open' }, options: [{ id: 'go', label: 'Publish', effect: 'continue', consequence: 'Publishes it.' }],
+  };
+  const others = Array.from({ length: 5 }, (_, at) => ({ choice: `c${at}`, question: `Other ${at} ${words(6)}?`, ways: WAYS }));
+  const ask = leaning => choicePicker(checkpoint, 'rich', { choices: [{ choice: 'a', question: QUESTION, ways: WAYS, ...(leaning ? { leaning } : {}) }, ...others], past: 'p', explained: 'e' }).question;
+  const undone = text => text.split('\n').filter(line => line.startsWith('- Line ')).length;
+  let shortened = 0;
+  for (let at = 1; at < 40; at += 1) {
+    const leaning = { way: 'way-2', reason: words(at) };
+    const question = ask(leaning);
+    const best = undone(ask({ way: 'way-2', reason: 'x' }));
+    assert.ok(question.length <= 1800);
+    if (question.includes(words(at))) assert.equal(undone(question), best, `a reason of ${at} parts`);
+    else if (undone(question) === best) shortened += 1;
+    assert.match(question, /^Leaning: Once[.,]/m);
+  }
+  assert.ok(shortened > 0);
 });
 
 test('a leaning that cannot be used goes with one warning that says what to write, and the choice stays', t => {
