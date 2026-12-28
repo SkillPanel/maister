@@ -276,15 +276,28 @@ export function plainText(text) {
 }
 
 /** An entry that says there is none of what it is listed under, up to where an explanation starts. */
-const NONE = /^(?:none|nothing|n\/a|no (?:(?:open|known) )?(?:question|risk|decision)s?(?: (?:or|and) (?:question|risk|decision)s?)?)(?: (?:open|known|left|remaining|so far|yet|identified))*(?=\s*$|[.:;](?:\s|$)|\s*[([—]|\s[-–]\s)/i;
+const NONE = /^(?:there (?:is|are) )?(?:none|nothing|n\/a|no (?:(?:open|known) )?(?:question|risk|decision)s?(?: (?:or|and) (?:question|risk|decision)s?)?)(?: (?:open|known|left|remaining|so far|yet|identified|at this time|at present|at the moment|for now))*(?=\s*$|[.:;](?:\s|$)|\s*[([—]|\s[-–]\s)/i;
 
 /** What names something after all: "None, except the retry limit". */
 const EXCEPTED = /\b(?:but|except|apart from|other than|only)\b/i;
 
+/** What an explanation names an open point with: "The retry limit is still open", "The date has to be agreed". */
+const STILL_OPEN = new RegExp([
+  String.raw`\b(?:is|are|stays?|remains?|still) (?:still )?(?:open|undecided|unresolved|unsettled|unclear)\b`,
+  String.raw`\b(?:(?:is|are) (?:still )?not(?: yet)?|not yet) (?:settled|decided|agreed|confirmed|known|clear)\b`,
+  String.raw`\b(?:(?:has|have|needs?)|still) to be (?:settled|decided|agreed|confirmed|clarified)\b`,
+].join('|'), 'i');
+
+/** Whether an explanation names a point still open. A clause that opens on a no names none: "Nothing is still open". */
+function namesOpenPoint(explanation) {
+  return explanation.split(/[.;:!?—]\s*|\s[-–]\s/).some(clause => STILL_OPEN.test(clause) && !/^\W*(?:no|none|nothing|neither)\b/i.test(clause));
+}
+
 /** Whether `text`, an entry of a list, only says that there is none; one in doubt does not. */
 export function saysNone(text) {
   const said = plainText(text).replace(/\s+/g, ' ').trim();
-  return NONE.test(said) && !EXCEPTED.test(said);
+  const none = NONE.exec(said);
+  return none !== null && !EXCEPTED.test(said) && !namesOpenPoint(said.slice(none[0].length));
 }
 
 /** How many of a list's `items` name something. One with more than a line of text always does. */

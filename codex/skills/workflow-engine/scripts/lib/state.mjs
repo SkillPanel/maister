@@ -2014,7 +2014,8 @@ function freshAnswers(typed, answeredBefore) {
  * choice of the checkpoint is left unanswered and a step it closes declares an
  * explainer that is on disk, `rebuild:`, then a `recommend:` for each closed
  * step whose recommendation was made before the answers and a `reply:` for each
- * line of the person's change still short of done (`replyLines`). Never throws: documents or a
+ * line of the person's change still short of done, or done for a reason the
+ * answers may have overtaken (`replyLines`). Never throws: documents or a
  * definition that cannot be read give fewer lines.
  */
 function pickedLines(text, runDir, answeredBefore) {

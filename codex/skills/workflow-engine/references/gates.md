@@ -1067,7 +1067,7 @@ a line whose reply changed since a follow-up showed it. A line approved while no
 later checkpoint as `asked_earlier`: `before` is what was approved, no `result` that no
 step since reported at least as much. In both lists `also` is another reply on record, never the line's
 result: a later step reported less, or, with `run_again`, a step gave it before it ran again and has said
-nothing newer. The record holds it whole; `gate-revise` warns `revise-note-long`.
+nothing newer. A line whose `result` is `done` may carry it too, and stays done. The record holds it whole; `gate-revise` warns `revise-note-long`.
 
 When nothing is chosen and nothing typed, there is no note: ask the gate again from its brief.
 A send-back with no person's answer to it is refused with the writer's `state-answer-needs-person`

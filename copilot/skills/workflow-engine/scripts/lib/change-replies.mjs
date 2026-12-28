@@ -260,28 +260,44 @@ function latestReply(doc, each, { but = null, to = null } = {}) {
 }
 
 /**
- * The reply on record to a line short of done that is not the one that stands,
- * as `{reply, by, again}`, or null: of a step after the one whose reply stands,
- * the last such step in the frozen order. `again`: it was given before that
- * step ran again and the step has said nothing newer; else the step reported
- * less than what stands. A skipped step's counts nowhere, and neither does one
- * of a step sent back that has not closed again, but for `node`, the step
- * asking what it said itself. A line approved unfinished reads only the steps
- * after that approval: what was said before it, the person has read.
+ * Whether `reply` may stand beside `last`, the reply that stands for its line.
+ * Beside a done line only one that says less and why: with no reason a person
+ * cannot tell a line that no longer holds from a wrong line number.
+ */
+function standsBeside(last, reply) {
+  if (last?.reply.result !== 'done') return true;
+  return reply.result !== 'done' && reply.reason !== undefined;
+}
+
+/**
+ * The reply on record to a line that is not the one that stands, as `{reply,
+ * by, again}`, or null: of a step after the one whose reply stands, and on a
+ * done line only one that may stand beside it (`standsBeside`). `again`: it
+ * was given before that step ran again and the step has said nothing newer;
+ * else the step reported less than what stands. One of a step's current run
+ * goes before one from an earlier run, and the frozen order decides between
+ * equals, the last one first. A skipped step's counts nowhere, and neither does
+ * one of a step sent back that has not closed again, but for `node`, the step
+ * asking what it said itself, which goes before every other. A line approved
+ * unfinished reads only the steps after that approval: what was said before
+ * it, the person has read.
  */
 function otherReply(doc, each, { to = null, node = null } = {}) {
   const { change } = each;
   const last = latestReply(doc, each, { to });
-  if (change.gate === undefined || last?.reply.result === 'done') return null;
+  if (change.gate === undefined) return null;
   const recorded = nodesOf(doc);
   const ids = frozenIds(recorded);
   const later = after(doc, each.then === undefined ? change.reruns : change.gate);
+  const rank = ({ by, again }) => (by === node ? 2 : again ? 0 : 1);
   let other = null;
   for (const id of ids.slice(last === null ? 0 : ids.indexOf(last.by) + 1)) {
     if (!later.has(id) || recorded[id]?.status === 'skipped' || (to !== null && !after(doc, id).has(to))) continue;
     if (id !== node && recorded[id]?.status !== 'completed') continue;
     const reply = replyTo(heldReplies(doc, id), each);
-    if (reply !== undefined) other = { reply, by: id, again: reply.attempt !== attemptOf(doc, id) };
+    if (reply === undefined || !standsBeside(last, reply)) continue;
+    const found = { reply, by: id, again: reply.attempt !== attemptOf(doc, id) };
+    if (other === null || rank(found) >= rank(other)) other = found;
   }
   return other;
 }
@@ -293,8 +309,8 @@ function alsoOf(other) {
   return { also: { result, ...(reason ? { reason } : {}), ...(again ? { run_again: true } : {}) } };
 }
 
-/** Whether a step after the one whose reply stands has spoken to a line as it stands now, though it reported less. */
-const spokenSince = (doc, each) => otherReply(doc, each)?.again === false;
+/** Whether a step after the one whose reply stands has spoken to a line short of done as it stands now, though it reported less. */
+const spokenSince = (doc, each) => latestReply(doc, each)?.reply.result !== 'done' && otherReply(doc, each)?.again === false;
 
 /** The attempt `node` stands at. */
 const attemptOf = (doc, node) => Number(nodesOf(doc)[node]?.attempt ?? 1);
@@ -838,14 +854,14 @@ export function withReplies(doc, summaries, warnings, before = {}, builds = () =
     const lefts = Array.isArray(given) ? changesLeftTo(doc, node, builds) : [];
     const leftOf = item => lefts.find(change => isPlainObject(item) && item.gate === change.gate) ?? (changes.length === 0 && lefts.length === 1 ? lefts[0] : null);
     const sent = lefts.length === 0 ? given : given.filter(item => leftOf(item) === null);
-    const finished = lefts.flatMap(change => laterReplies(doc, node, change, { sent: given.filter(item => leftOf(item) === change), at }, warnings));
+    const finished = lefts.flatMap(change => laterReplies(doc, node, change, { sent: given.filter(item => leftOf(item) === change), at, builds }, warnings));
     if (lefts.length > 0 && changes.length === 0) {
       if (sent.length) warnings.push(`change-reply-unclear: ${sent.length === 1 ? 'a reply' : `${sent.length} replies`} in ${at} ${sent.length === 1 ? 'was' : 'were'} left out: more than one checkpoint's change is open to this step. Send each with its gate, ${lefts.map(change => change.gate).join(' or ')}`);
       entry[REPLIES] = [...heldReplies(doc, node).filter(each => !lefts.some(change => answers(change, each))), ...finished];
       return [node, entry];
     }
     if (changes.length === 0) {
-      warnings.push(`change-reply-unasked: ${at} was left out: no change a person asked for sends this step back or reworks its question set, and only the step a change names, or one after it on the way back to the checkpoint, replies to it`);
+      warnings.push(`change-reply-unasked: ${at} was left out: no change a person asked for sends this step back or reworks its question set, and only the step a change names, or one after it on the way back to the checkpoint, replies to it. If a line of an earlier change no longer holds, say so as an open risk`);
       return [node, entry];
     }
     if (!Array.isArray(sent)) {
@@ -878,27 +894,57 @@ export function withReplies(doc, summaries, warnings, before = {}, builds = () =
  * step, once those `sent` are laid over its own. A line keeps the person's
  * number, and the reply of an earlier attempt until this one gives its own,
  * since a checkpoint says that it was given (`otherReply`). One that says less
- * than what stands is kept for the same reason, but for a line already done,
- * which never goes back: that reply is left out.
+ * than what stands is kept for the same reason. A line already done never goes
+ * back (`besideDone`).
  */
-function laterReplies(doc, node, change, { sent, at }, warnings) {
+function laterReplies(doc, node, change, { sent, at, builds }, warnings) {
   const lines = numberedLines([change]);
   const attempt = attemptOf(doc, node);
+  const held = heldReplies(doc, node);
   const replies = new Map();
   for (const item of sent) {
     // A reply copied from the record carries the attempt this step gave it in.
     const { attempt: from, ...rest } = isPlainObject(item) ? item : {};
     const read = readReply(isPlainObject(item) ? { ...rest, ...((from ?? attempt) === attempt ? {} : { attempt: from }) } : item, { lines, replies, moved: false, at }, warnings);
     if (read === null) continue;
-    const last = latestReply(doc, lines[read.number - 1], { but: node });
-    if (last?.reply.result === 'done') {
-      warnings.push(`change-reply-behind: the reply to line ${read.number} in ${at} was left out: it says ${read.reply.result}, and ${last.by} already recorded that line as done${read.reply.result === 'done' ? '' : '. If it no longer holds, say so as an open risk'}`);
-      continue;
-    }
-    replies.set(read.number, { ...read.reply, attempt });
+    const each = change.unfinished?.find(({ line }) => line === read.number) ?? lines[read.number - 1];
+    if (besideDone(doc, node, each, { reply: read.reply, held: replyTo(held, each), at, builds }, warnings)) replies.set(read.number, { ...read.reply, attempt });
   }
-  const held = heldReplies(doc, node);
   return lines.map(each => replies.get(each.number) ?? replyTo(held, each)).filter(reply => reply !== undefined);
+}
+
+/**
+ * Whether `reply`, sent on `node` to the line `each`, is recorded: always while
+ * the line is short of done. On a done line one that says less is kept beside
+ * it when it may stand there (`standsBeside`) and a checkpoint to come, or the
+ * run's close, still lists the line; a second `done` only where it answers such
+ * a reply, of a step before `node` or `held`, the one `node` gave itself. Any
+ * other is left out. Every reply that says less is warned of, but for one sent
+ * again as recorded.
+ */
+function besideDone(doc, node, each, { reply, held, at, builds }, warnings) {
+  const last = latestReply(doc, each, { but: node });
+  if (last?.reply.result !== 'done') return true;
+  const head = `change-reply-behind: the reply to line ${each.line} in ${at}`;
+  const recorded = `${last.by} already recorded that line as done`;
+  if (reply.result === 'done') {
+    if (held !== undefined || otherReply(doc, each, { to: node }) !== null) return true;
+    warnings.push(`${head} was left out: it says done, and ${recorded}`);
+    return false;
+  }
+  // A line approved unfinished carries `then`; another of that change was read as done at its approval.
+  if (each.then === undefined ? each.change.unfinished !== undefined : saidBefore(doc, each, builds())) {
+    warnings.push(`${head} was left out: it says ${reply.result}, ${recorded}, and no checkpoint to come lists it. If it no longer holds, say so as an open risk`);
+    return false;
+  }
+  if (!standsBeside(last, reply)) {
+    warnings.push(`${head} was left out: it says ${reply.result} with no reason, and ${recorded}. Only a reply that says why is kept beside a done line, so send it again with its reason. If the line no longer holds, say so as an open risk`);
+    return false;
+  }
+  if (held?.result !== reply.result || held.reason !== reply.reason || held.attempt !== attemptOf(doc, node)) {
+    warnings.push(`${head} says ${reply.result}, and ${recorded}: the line stays done and this reply is kept beside it. If the line no longer holds, say so as an open risk`);
+  }
+  return true;
 }
 
 /**
@@ -1086,17 +1132,59 @@ function listOf(doc, lines, to = null) {
 }
 
 /**
- * The `reply:` line of each line the checkpoint `gate` carries that is short
- * of done, for the write that answers its last open choice: a step may have
- * left the line for that very answer. Nothing on record ties the two, so the
- * line says how to reply again and that sending nothing leaves it as it is.
+ * The `reply:` lines of the checkpoint `gate`, for the write that answers its
+ * last open choice. One for each line it carries that is short of done: a step
+ * may have left the line for that very answer. Nothing on record ties the two,
+ * so the line says how to reply again and that sending nothing leaves it as it
+ * is. It names the last step that spoke to the line, whose new reply then takes
+ * the place of its old one and leaves none that says less beside it. One, for
+ * the same reason, for each done line with a reply that says less beside it:
+ * the answers may have settled that, and only a new reply of the step that gave
+ * it takes it away. And one for each other done line whose reason the answers
+ * may have overtaken (`mayBeOutdated`), naming the step whose reply stands:
+ * another step's `done` would not take its place.
  */
 export function replyLines(doc, gate) {
   return [...new Set(changesOf(doc).map(change => change.reruns))].flatMap(node => numberedLines(changesAskedOf(doc, node))
     .filter(({ change }) => (change.gate === undefined ? carriesSet : carries)(doc, change, gate))
-    .map(each => ({ ...each, reply: latestReply(doc, each)?.reply })).filter(({ reply }) => reply?.result !== 'done')
-    .map(({ number, text, reply }) => `reply: line ${number} "${clipWords(oneLine(text), QUOTED)}" ${reply === undefined ? 'has no reply' : `stands as ${reply.result === 'partly' ? 'partly done' : 'not done'}${reply.reason ? ` — ${reply.reason}` : ''}`}${/[.!?]$/.test(reply?.reason ?? '') ? '' : '.'} `
-      + `Only when these answers finish it, send node_summaries.${node}.${REPLIES} ${JSON.stringify([{ line: number, result: 'done', reason: '<what is different now>' }])}; otherwise send nothing and go on`));
+    .flatMap(each => {
+      const last = latestReply(doc, each);
+      const reply = last?.reply;
+      const head = `reply: line ${each.number} "${clipWords(oneLine(each.text), QUOTED)}" `;
+      const reason = reply?.reason ? ` — ${reply.reason}` : '';
+      const stop = /[.!?]$/.test(reason) ? '' : '.';
+      const other = otherReply(doc, each, { to: gate === HELD_APPROVAL ? null : gate });
+      if (reply?.result === 'done') {
+        if (other !== null && changeLeftTo(doc, other.by) !== null) {
+          const { result, reason: why } = other.reply;
+          return [`${head}stands as done${reason}${stop} Beside it, ${other.by} said ${result === 'partly' ? 'partly done' : 'not done'} — ${why}${/[.!?]$/.test(why) ? '' : '.'} `
+            + `Only when these answers settle that, send ${sendAgain(each, other.by)}, which replaces both; otherwise send nothing and go on`];
+        }
+        return mayBeOutdated(doc, each, last, gate)
+          ? [`${head}stands as done${reason}${stop} Only when these answers leave that reason out of date, send ${sendAgain(each, last.by)}, which replaces it; otherwise send nothing and go on`] : [];
+      }
+      const step = [other?.by, last?.by].find(id => id !== undefined && changeLeftTo(doc, id) !== null) ?? node;
+      return [`${head}${reply === undefined ? 'has no reply' : `stands as ${reply.result === 'partly' ? 'partly done' : 'not done'}${reason}`}${stop} `
+        + `Only when these answers finish it, send ${sendAgain(each, step)}; otherwise send nothing and go on`];
+    }));
+}
+
+/**
+ * Whether the reason of `last`, the `done` that stands for a line, may be older
+ * than what a person has chosen since: its step held a choice answered at the
+ * checkpoint `gate` after the change was asked, so it wrote the reason before
+ * the answer. An answer that came with the change, or before it, was there to
+ * read, and a choice another step raised is not one this step wrote about.
+ */
+function mayBeOutdated(doc, { change: { revise } }, last, gate) {
+  return last.reply.reason !== undefined && runChoices(doc).some(({ state, at, item, nodes }) => state === 'answered' && at === gate && nodes.includes(last.by)
+    && !sameAnswer(revise, item) && String(item.at ?? '~') >= String(revise.at ?? ''));
+}
+
+/** What `step` sends to say anew that a line is done: a step the change does not name counts the line in that change and names its checkpoint. */
+function sendAgain({ change, line, number }, step) {
+  const named = step === change.reruns ? { line: number } : { line, gate: change.gate };
+  return `node_summaries.${step}.${REPLIES} ${JSON.stringify([{ ...named, result: 'done', reason: '<what is different now>' }])}`;
 }
 
 /** What `askedAt` or `askedInSet` gives, as the two keys a request and a checkpoint carry; none for null. */

@@ -629,11 +629,17 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   const earlier = earlierOf(checkpoint);
   const picks = (checkpoint.picks ?? []).length;
   // What was not done comes first, then what a done line says is different now; a done line that says nothing is only counted.
-  const replied = [...listed.filter(item => item.result !== 'done'), ...listed.filter(item => item.result === 'done' && item.reason)];
+  // Another step's reply beside a done line lists the line, ahead of the other done ones, for as long as that reply is said.
+  const repliedAt = level => {
+    const [undoneOnes, doneOnes] = [listed.filter(item => item.result !== 'done'), listed.filter(item => item.result === 'done')];
+    const besides = level === ALSO.none ? [] : doneOnes.filter(item => item.also);
+    return [...undoneOnes, ...besides, ...doneOnes.filter(item => item.reason && !besides.includes(item))];
+  };
   const undone = Math.min(listed.filter(item => item.result !== 'done').length, ASKED_CAP);
-  const view = { replied: Math.min(replied.length, ASKED_CAP), reasons: true, news: Math.min(news.length, ASKED_CAP), earlier: Math.min(earlier.length, ASKED_CAP), also: ALSO.words, held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), picks, words: Infinity, done: Infinity, found: Infinity };
+  const view = { replied: Math.min(repliedAt(ALSO.words).length, ASKED_CAP), reasons: true, news: Math.min(news.length, ASKED_CAP), earlier: Math.min(earlier.length, ASKED_CAP), also: ALSO.words, held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), picks, words: Infinity, done: Infinity, found: Infinity };
   const draw = () => {
     const out = [];
+    const replied = repliedAt(view.also);
     if (checkpoint.headline) out.push(`Done: ${sentencesWithin(checkpoint.headline, view.done)}`);
     if (found) out.push(`Found: ${sentencesWithin(found, view.found)}`);
     if (changes) {
@@ -698,9 +704,10 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   const room = Math.min(budget + added.reduce((sum, line) => sum + line.length + 1, 0), Math.max(budget, cap));
   const fits = () => out.length <= most && size() <= room;
   // The other reply of a line goes before anything else: with it gone the question is laid out as if the line had none.
-  const others = [...replied, ...earlier].some(item => item.also);
+  const others = [...listed, ...earlier].some(item => item.also);
   while (!fits() && others && view.also > ALSO.none) {
     view.also--;
+    view.replied = Math.min(view.replied, repliedAt(view.also).length);
     out = draw();
   }
   while (!fits() && view.shown > 0) {
@@ -921,7 +928,7 @@ const ALSO = { words: 2, pointer: 1, none: 0 };
 function alsoWords({ result, reason, run_again: again }) {
   if (!again) return `A later step said ${ASKED_WORDS[result]}${reason ? ` — ${reason}` : '.'}`;
   const said = { done: 'called it done', partly: 'left it partly done', not_done: 'said it was not done' }[result];
-  return `A later step ${said} before it ran again, and nothing newer is on record.${reason ? ` It said: ${reason}` : ''}`;
+  return `A later step ${said} before it ran again, and has said nothing newer since.${reason ? ` It said: ${reason}` : ''}`;
 }
 
 /** What a line says of its result, `base`, and after it as much of its other reply as `level` (`ALSO`) allows. */
@@ -956,13 +963,13 @@ function earlierOf({ asked_earlier: lines }) {
 /**
  * What became of a line since it was approved while not done. With no result
  * the words claim no more than that nobody said it is done, and not even that
- * where a step did before it ran again. The other reply's words take the place of that claim.
+ * where another reply is on record, however little of it is said: a step may
+ * have called the line done before it ran again.
  */
 function earlierResult(item, level = ALSO.words) {
   const { before, result, reason, also } = item;
   if (Object.hasOwn(ASKED_WORDS, result)) return withAlso(`${result === before ? 'still' : 'now'} ${ASKED_WORDS[result]}${reason ? ` — ${reason}` : ''}`, item, level);
-  const claimed = also ? also.result !== 'done' && level !== ALSO.words : true;
-  return withAlso(`was left ${ASKED_WORDS[before]}${claimed ? ', and no later step has said it is done' : ''}`, item, level);
+  return withAlso(`was left ${ASKED_WORDS[before]}${!also ? ', and no later step has said it is done' : ''}`, item, level);
 }
 
 /** Those lines as a question's: the heading with a count of the rest, then the first `shown`, or the count alone. */
