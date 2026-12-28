@@ -918,9 +918,9 @@ function earlierOf({ asked_earlier: lines }) {
   return [...all.filter(item => item.result !== 'done'), ...all.filter(item => item.result === 'done')];
 }
 
-/** What became of a line since it was approved while not done; one nobody replied to says so. */
+/** What became of a line since it was approved while not done. One with no result may still have a reply, left out as saying less than what stands, so the words claim no more than that nobody said it is done. */
 function earlierResult({ before, result, reason }) {
-  if (!Object.hasOwn(ASKED_WORDS, result)) return `was left ${ASKED_WORDS[before]}, and no step has said what became of it`;
+  if (!Object.hasOwn(ASKED_WORDS, result)) return `was left ${ASKED_WORDS[before]}, and no later step has said it is done`;
   return `${result === before ? 'still' : 'now'} ${ASKED_WORDS[result]}${reason ? ` — ${reason}` : ''}`;
 }
 

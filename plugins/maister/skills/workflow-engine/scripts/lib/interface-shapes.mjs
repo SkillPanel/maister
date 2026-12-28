@@ -306,8 +306,8 @@ const asked = {
 /**
  * The lines of a change approved at an earlier checkpoint, `gate`, while not
  * done, with what became of each: `before` is the result approved, `result`
- * the reply a later step gave, left out when none did. `line` is the line's
- * number in that change. Said at one checkpoint only.
+ * the reply a later step gave, left out when none reported at least as much.
+ * `line` is the line's number in that change. Said at one checkpoint only.
  */
 const askedEarlier = {
   asked_earlier: {

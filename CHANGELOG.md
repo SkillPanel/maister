@@ -890,23 +890,26 @@ in flight.
 - **A checkbox written between two plan groups keeps the plan open.** One in a `## ` section of prose
   between two groups belongs to neither, so finishing a group does not tick it, and the checkpoint
   after implementation asks while it is open.
-- **A change finished after you approved it is reported once.** You approved a specification with a line of your
-  change "partly done — edited at implementation", and nothing later said it was done. A step after that checkpoint is
-  now shown the line and may reply to it. The next checkpoint then says "now done" with what is different, below its
-  own open risks. A line still not finished is said at the checkpoint after the build, or at the next one where
-  nothing is built any more: how far it got, or that it was left unfinished and no step has said what became of
-  it. Each line is said at one checkpoint only. At a crowded one these lines make room first, and
-  More details holds them. In the terminal, a run with no checkpoint left hands such lines to its closing message. That a
-  step replies, and that the closing message carries the line, rests on the session following the instruction; it is
-  reminded once when nobody replied. A line of your change is also quoted without its closing full stop and the
-  bullet you typed, where "- - … itself.: done" stood.
+- **A change finished after you approved it is reported once.** You approved a specification with a line of
+  your change "partly done — edited at implementation", and nothing later said it was done. A step after that
+  checkpoint is now shown the line and may reply to it. The next checkpoint then says "now done" with what is
+  different, below its own open risks. A line still not finished is said at the checkpoint after the build, or
+  at the next one where nothing is built any more: how far it got, or that it was left unfinished and no later
+  step has said it is done. Each line is said at one checkpoint only, and only the last change you asked for
+  at a checkpoint is followed. At a crowded one these lines make room first, and More details holds them. In
+  the terminal, a run with no checkpoint left hands such lines to its closing message. That a step replies,
+  and that the closing message carries the line, rests on the session following the instruction; it is
+  reminded once when nobody replied. A line of your change is also quoted without its closing full stop and
+  the bullet you typed, where "- - … itself.: done" stood.
 - **A step's brief can be read without touching the run.** `node-brief` starts the step it describes, so a script that
   only wanted to look changed the run. With `--read-only` it prints the brief and writes nothing, and so does
   `gate-brief` in the forms that do not ask. This is for anyone looking into a run, or a script; a run itself works
   as before.
-- **For drivers: interface 4.3.** A gate's checkpoint and request may carry `asked_earlier`: the lines of a change
-  approved at an earlier checkpoint while not done, each with the result approved (`before`) and the one reached
-  since, or none when no step replied. `node-brief` and `gate-brief` take `--read-only`. Keys and flags added only.
+- **For drivers: interface 4.3.** A gate's checkpoint and request may carry `asked_earlier`: the lines of a
+  change approved at an earlier checkpoint while not done, each with the result approved (`before`) and the
+  one reached since, or none when no later step reported at least as much. A driver has to show these lines
+  itself: once a person has answered that checkpoint, the lines count as said and no later one repeats them.
+  `node-brief` and `gate-brief` take `--read-only`. Keys and flags added only.
 
 ### Breaking changes
 

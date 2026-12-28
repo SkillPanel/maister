@@ -423,8 +423,15 @@ test('a line nobody spoke to since is not called done, and the session is remind
   assert.match(result.stderr, /change-reply-stale:publish — of the change approved unfinished at review-approval, line 1 still reads partly, as draft left it; line 2 .*"gate":"review-approval"/);
   assert.deepEqual(codes(lands(run, { node_summaries: { publish: { headline: 'Published.' } } })), []);
   const question = lastQuestion(run);
-  assert.match(question, /^- Tighten the intro: was left partly done, and no step has said what became of it$/m);
-  assert.match(question, /^- Add a price list: was left not done, and no step has said what became of it$/m);
+  assert.match(question, /^- Tighten the intro: was left partly done, and no later step has said it is done$/m);
+  assert.match(question, /^- Add a price list: was left not done, and no later step has said it is done$/m);
+});
+
+test('a later step that says less than what was approved is not said to have been silent', t => {
+  const run = approvedUnfinished(t);
+  const result = publishes(run, [{ line: 1, gate: GATE, result: 'not_done', reason: 'The page is locked.' }]);
+  assert.ok(codes(result).includes('change-reply-behind'));
+  assert.match(lastQuestion(run), /^- Tighten the intro: was left partly done, and no later step has said it is done$/m);
 });
 
 test('an answer to an open choice between the change and the approval changes nothing', t => {
@@ -561,7 +568,7 @@ test('with no checkpoint left the close of the run hands over what to say, and a
   const lines = call(['run-complete', `--state=${run.state}`]).stderr.split('\n').filter(line => line.startsWith('say under '));
   assert.deepEqual(lines, [
     'say under Done, in these words: the change "Tighten the intro" is now done — It is short.',
-    'say under Follow-ups, in these words: the change "Add a price list" was left not done, and no step has said what became of it.',
+    'say under Follow-ups, in these words: the change "Add a price list" was left not done, and no later step has said it is done.',
   ]);
   const state = fs.readFileSync(run.state, 'utf8').replace(/^orchestrator:\n/m, 'orchestrator:\n  parent: {state: ../parent/orchestrator-state.yml, node: child}\n');
   fs.writeFileSync(run.state, state);
