@@ -910,6 +910,19 @@ in flight.
   one reached since, or none when no later step reported at least as much. A driver has to show these lines
   itself: once a person has answered that checkpoint, the lines count as said and no later one repeats them.
   `node-brief` and `gate-brief` take `--read-only`. Keys and flags added only.
+- **A checkpoint says when a line of your change was called done before its step ran again, and why a later
+  step could not do it.** You approved a line "partly done", the build finished it, and you sent the build back
+  for something else. The next checkpoint then claimed that no later step had said it was done. It now reads "was
+  left partly done. A later step called it done before it ran again, and nothing newer is on record", with what
+  that step said; a reply of "partly" or "not done" from before is told by its own words. Where a later step
+  answers "not done" to a line that stands as partly done, the result stays and that step's reason stands beside
+  it. A line already done never goes back: such a reply is left out, and the step is told to raise an open risk
+  if the line no longer holds. The closing message uses the same words. At a crowded checkpoint they give way
+  first. The step that runs again is shown its earlier reply; that it replies anew rests on the session.
+- **For drivers: interface 4.4.** An item of `asked` and `asked_earlier` may carry `also`, another reply on
+  record: its `result`, its `reason`, and `run_again` when a step gave it before it ran again and has said
+  nothing newer. Without `run_again` a later step reported less than what stands. It is never the line's
+  result, so a line is not to be shown as done because of it. Keys added only.
 
 ### Breaking changes
 
