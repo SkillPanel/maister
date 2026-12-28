@@ -986,6 +986,10 @@ in flight.
 - **For drivers: interface 4.5.** An open choice may carry `leaning`, in a request's `choices`, in the checkpoint's
   `risks.open` and in the run's record: `{way, reason}` with the id of one of its ways, or `{missing}`. It is never an
   answer and never a form default. Keys added only.
+- **A folder up for review says what it holds.** Under More details a folder read "128 files" and nothing more. It now
+  reads "Mockups, 128 files": the name the workflow declares that folder, or the one above it, under, else the folder's
+  own name. A label the step gave the folder is shown as given, also when the folder's files are too many to list one by
+  one, where it was lost before. A program that answers checkpoints reads the same text as the file's `label`.
 
 ### Breaking changes
 

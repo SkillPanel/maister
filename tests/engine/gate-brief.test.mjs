@@ -1890,7 +1890,7 @@ test('Review line: a step whose files outnumber the list is named once by its de
   const checkpoint = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=approval', '--checkpoint']).stdout);
   assert.deepEqual(checkpoint.review, [
     { path: 'analysis/spec.md', label: 'Specification', html: null, role: 'primary' },
-    { path: 'analysis/mockups/', label: '3 files', html: null, role: 'review' },
+    { path: 'analysis/mockups/', label: 'Mockups, 3 files', html: null, role: 'review' },
   ]);
   assert.equal(picker(run, 'approval').code, 0);
   const panel = JSON.parse(fs.readFileSync(path.join(run.dir, 'display/next.json'), 'utf8'));
@@ -1915,7 +1915,7 @@ test('Review line: a step that registered only its folder is named by it, so the
   const checkpoint = JSON.parse(verb(['gate-brief', `--state=${run.state}`, '--node=approval', '--checkpoint']).stdout);
   assert.deepEqual(checkpoint.review, [
     { path: 'analysis/spec.md', label: 'Specification', html: null, role: 'primary' },
-    { path: 'analysis/mockups/', label: '3 files', html: null, role: 'review' },
+    { path: 'analysis/mockups/', label: 'Mockups, 3 files', html: null, role: 'review' },
   ]);
 });
 
@@ -1980,7 +1980,7 @@ test('Review line: a document and its page alone in a folder are that document, 
 
 test('Review line: a document beside another document\'s page is two files, named by the folder', t => {
   const run = contextRun(t, ['context.md', 'notes.html']);
-  assert.deepEqual(reviewOf(run)[1], { path: 'analysis/work-context/', label: '2 files', html: null, role: null });
+  assert.deepEqual(reviewOf(run)[1], { path: 'analysis/work-context/', label: 'Work context, 2 files', html: null, role: null });
   assert.equal(lastLine(brief(run, 'approval').stdout),
     `Review: ${fromRoot(run, 'analysis/spec.md')}, ${fromRoot(run, 'analysis/work-context')}/`);
 });
@@ -2088,7 +2088,28 @@ test('Review line: the one file of a folder, also registered on its own, is name
 
 test('Review line: a registered folder holding two files stays one folder entry', t => {
   const run = mockupsRun(t, 2, 'folder');
-  assert.deepEqual(reviewOf(run)[1], { path: 'analysis/mockups/', label: '2 files', html: null, role: 'review' });
+  assert.deepEqual(reviewOf(run)[1], { path: 'analysis/mockups/', label: 'Mockups, 2 files', html: null, role: 'review' });
+});
+
+test('Review line: a folder without a label says what it holds by its declared name, the nearest one above it, or its own', t => {
+  const labelled = (held, artifact) => {
+    const run = mockupsRun(t, 0, 'nothing');
+    for (const file of ['one.html', 'two.html']) onDisk(run, `${held}/${file}`, '<p>page</p>\n');
+    write(run, { node_summaries: { mockups: { artifacts: [{ path: held, role: 'review', ...artifact }] } } });
+    return reviewOf(run)[1].label;
+  };
+  assert.equal(labelled('analysis/mockups'), 'Mockups, 2 files');
+  assert.equal(labelled('analysis/mockups/v2'), 'Mockups, 2 files', 'a folder inside a declared one goes by its name');
+  assert.equal(labelled('analysis/api_notes'), 'API notes, 2 files');
+  assert.equal(labelled('analysis/2026-01'), '2 files', 'no word to say');
+  assert.equal(labelled('analysis/mockups', { label: 'Three directions' }), 'Three directions', 'a given label stays as given');
+});
+
+test('Review line: the label a step gave its folder stays when the folder\'s files outnumber the list', t => {
+  const run = mockupsRun(t, 3);
+  const { artifacts } = readState(run).node_summaries.mockups;
+  write(run, { node_summaries: { mockups: { artifacts: [...artifacts.filter(each => each.path !== 'analysis/mockups'), { path: 'analysis/mockups', label: 'Three directions', role: 'review' }] } } });
+  assert.deepEqual(reviewOf(run)[1], { path: 'analysis/mockups/', label: 'Three directions', html: null, role: 'review' });
 });
 
 test('checkpoint: a step the definition gives no title reads in sentence case, a known acronym in capitals', t => {
