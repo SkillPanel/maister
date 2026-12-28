@@ -7,7 +7,7 @@ import { ENGINE, FIXTURES, freeze, readDashboard, readState, run as runScript, s
 import { choicePicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { readDocument } from '../../plugins/maister/skills/workflow-engine/scripts/lib/document-opening.mjs';
 import { CHECKPOINT_OPEN_RISK, CHOICE_LEANING, REQUEST_CHOICE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/interface-shapes.mjs';
-import { leaningSentence, parseChoice, riskOf, riskText } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
+import { leaningSentence, parseChoice, riskOf, riskText, withWaysOfChange } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
 import { explainLines, runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 
 // An open choice may say, as the last part of its line, which way its step
@@ -120,6 +120,44 @@ test('a typed choice may name the way by its words or its id, and its ways never
   assert.deepEqual(leaningIn(run), { missing: 'nobody has said how long readers wait' });
   sends(run, [typed({ leaning: null })]);
   assert.ok(!Object.hasOwn(draftOf(run)[0], 'leaning'), 'null withdraws it');
+});
+
+test('the mark is told from a way whatever inline marks, dash or quotes a writer sets, in a line, in typed ways, in `change` and in a document', t => {
+  const leans = [
+    '**Leaning: Once** — short', '**Leaning: Once — short**', '*Leaning: Once* — short', '*Leaning:* Once — short', '`Leaning:` Once — short', '`Leaning: Once` — short',
+    '**Leaning**: Once — short', '__Leaning: Once__ — short', '***Leaning: Once*** — short', '**_Leaning:_ Once** — short', '**Leaning: *Once*** — short', '**Leaning — Once** — short',
+    'Leaning — Once — short', 'Leaning – Once – short', 'Leaning - Once - short', 'Leaning: Once – short', 'Leaning: Once - short', 'Leaning: "Once" — short', 'Leaning: \u201cOnce\u201d — short',
+  ];
+  const none = ['**No leaning: nobody says**', '*No leaning:* nobody says', '`No leaning:` nobody says', 'No leaning — nobody says', '**No leaning** - nobody says'];
+  const spellings = [...leans.map(part => [part, { way: 'way-2', reason: 'short' }]), ...none.map(part => [part, { missing: 'nobody says' }])];
+  const change = BARE.split(' → ')[1];
+  for (const [part, leaning] of spellings) {
+    const expected = { question: QUESTION, ways: WAYS, leaning };
+    assert.deepEqual(parseChoice(`${BARE} | ${part}`), expected, part);
+    assert.deepEqual(readDocument(documentOf(`${BARE} | ${part}`)).choices[0].leaning, leaning, `${part}, in a document`);
+    const [way, ...brings] = part.split(' — ');
+    for (const item of [
+      { risk: QUESTION, tag: 'open', ways: [...WAYS, part] },
+      { risk: QUESTION, tag: 'open', ways: [...WAYS, brings.length ? { way, brings: brings.join(' — ') } : { way }] },
+      withWaysOfChange({ risk: `Your choice: ${QUESTION}`, tag: 'open', change: `${change} | ${part}` }),
+    ]) {
+      const { ways, leaning: read } = riskOf(item);
+      assert.deepEqual([ways, read], [WAYS, leaning], `${part}, typed`);
+    }
+  }
+  // What is said keeps the marks inside it, and no mark whose partner went.
+  assert.equal(parseChoice(`${BARE} | **Leaning: Once** — see **the desk** first`).leaning.reason, 'see **the desk** first');
+  assert.equal(parseChoice(`${BARE} | **No leaning: nobody **ever** says**`).ways.length, 3);
+  assert.equal(parseChoice(`${BARE} | **No leaning:** nobody **ever** says`).leaning.missing, 'nobody **ever** says');
+  // A way that only begins with the word is a way, and one that holds a dash of its own is matched whole.
+  for (const way of ['Leaning shelves', '**Leaning shelves**', 'Leaning-post', 'No leaning shelves']) {
+    assert.deepEqual(parseChoice(`${BARE} | ${way} — they save room`).ways[3], { id: 'way-4', way, brings: 'they save room' });
+  }
+  assert.deepEqual(parseChoice(`Your choice: ${QUESTION} → Once | Once - a week | Leaning: Once - a week - fair`).leaning, { way: 'way-2', reason: 'fair' });
+  // "No leaning" alone says nothing is chosen, and is no way either.
+  const run = started(t);
+  assert.deepEqual(warned(sends(run, [`${BARE} | **No leaning**`])), dropped('says there is none, and not what is missing to lean to one'));
+  assert.deepEqual(draftOf(run)[0].ways, WAYS);
 });
 
 test('a leaning that cannot be used goes with one warning that says what to write, and the choice stays', t => {
