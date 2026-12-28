@@ -967,6 +967,8 @@ in flight.
   had raised one of the choices you answered there. It can then send a new reason, which takes the old one's place.
   Whether the old reason is out of date is the session's to judge, so this rests on it; when it sends nothing the line
   reads as before. A step's other done lines with a reason are named with it, as the record cannot tell them apart.
+  A done line with a later step's "not done" beside it is named whoever raised the choice, and it is that later step
+  that is asked to reply again, so that an objection your answer settled can go.
 - **A page counts a few more wordings of "None" right.** "None. The retry limit is still open." names an open point
   and is now counted; "None at this time." and "There are none." only say that there is none and no longer are. An
   explanation that names no open point stays uncounted. An open point is recognised by a short list of phrases, such as

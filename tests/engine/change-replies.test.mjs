@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { ENGINE, FIXTURES, codexEngine, freeze, readDashboard, readState, run as runScript, scratch, suspendingEngine, variantRoot } from '../helpers.mjs';
 import { asksForAll, namedIn } from '../../plugins/maister/skills/workflow-engine/scripts/lib/browser-scenarios.mjs';
-import { askedAt, earlierAt, earlierAtClose, longNote, replyLines, unfinishedLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs';
+import { askedAt, earlierAt, earlierAtClose, longNote, replyLines, unfinishedLines, withReplies } from '../../plugins/maister/skills/workflow-engine/scripts/lib/change-replies.mjs';
 import { detailsPicker, earlierSentence, moreDetails, richPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 import { noteInline, noteLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
@@ -631,6 +631,34 @@ test('the write that answers the last open choice also names a done line whose s
   assert.match(replyIn(answer(later))[0], /send node_summaries\.review\.change_replies \[\{"line":1,"gate":"review-approval","result":"done",/);
   assert.deepEqual(codes(lands(later, { node_summaries: { review: { change_replies: [{ line: 1, gate: GATE, result: 'done', reason: 'It goes out on Sunday.' }] } } })), []);
   assert.deepEqual(checkpointOf(later).asked, [{ line: 1, text: 'Say when it goes out', result: 'done', reason: 'It goes out on Sunday.' }]);
+});
+
+test('a done line with an objection beside it is named for the step that objected, whoever raised the choice, and its done clears both', t => {
+  const WAYS = [{ way: 'Sunday', brings: 'it goes out' }, { way: 'Monday', brings: 'it waits' }];
+  const choice = { risks: [{ risk: 'When does it go out?', tag: 'open', ways: WAYS }] };
+  for (const raisedBy of ['draft', 'review']) {
+    const run = sentBack(t, 'Say when it goes out');
+    draft(run, [{ line: 1, result: 'done', reason: 'It sets out both ways.' }], raisedBy === 'draft' ? choice : {});
+    review(run, [{ line: 1, result: 'not_done', reason: 'It chooses neither way' }]);
+    if (raisedBy === 'review') lands(run, { node_summaries: { review: choice } });
+    const out = call(['write-state', `--state=${run.state}`, '--next'], { node_summaries: { [GATE]: { decisions: [{ choice: runChoices(readState(run))[0].choice, way: 'way-1', answered_by: 'dana' }] } } }).stdout;
+    assert.deepEqual(out.split('\n').filter(line => line.startsWith('reply: ')), ['reply: line 1 "Say when it goes out" stands as done — It sets out both ways. Beside it, review said not done — It chooses neither way. '
+      + 'Only when these answers settle that, send node_summaries.review.change_replies [{"line":1,"gate":"review-approval","result":"done","reason":"<what is different now>"}], which replaces both; otherwise send nothing and go on'], raisedBy);
+    assert.deepEqual(codes(lands(run, { node_summaries: { review: { change_replies: [{ line: 1, gate: GATE, result: 'done', reason: 'It goes out on Sunday.' }] } } })), []);
+    assert.deepEqual(checkpointOf(run).asked, [{ line: 1, text: 'Say when it goes out', result: 'done', reason: 'It goes out on Sunday.' }]);
+  }
+});
+
+test('a line finished since and told as done is listed no more either, though another line of its change still is', () => {
+  const { doc } = chain({ statuses: { a: DONE, g: DONE, b: DONE, p: DONE, c: 'running' }, replies: { a: [[1, 'partly'], [2, 'partly']], b: [[1, 'done', 1]] }, answers: { p: ({ on }) => [on('2026-01-05T12:00:00Z')] } });
+  const send = line => {
+    const warnings = [];
+    const summaries = { c: { change_replies: [{ line, gate: 'g', result: 'not_done', reason: 'The page is locked.' }] } };
+    const written = withReplies(doc, summaries, warnings, {}, () => new Set(['c']));
+    return { kept: written.c.change_replies.length, warnings };
+  };
+  assert.deepEqual(send(1), { kept: 0, warnings: ['change-reply-behind: the reply to line 1 in node_summaries.c.change_replies was left out: it says not_done, b already recorded that line as done, and no checkpoint to come lists it. If it no longer holds, say so as an open risk'] });
+  assert.deepEqual(send(2), { kept: 1, warnings: [] });
 });
 
 test('an answer given before the change, or with it, leaves no reason to bring up to date', () => {

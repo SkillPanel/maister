@@ -932,7 +932,8 @@ function besideDone(doc, node, each, { reply, held, at, builds }, warnings) {
     warnings.push(`${head} was left out: it says done, and ${recorded}`);
     return false;
   }
-  if (each.change.unfinished !== undefined && (each.then === undefined || saidBefore(doc, each, builds()))) {
+  // A line approved unfinished carries `then`; another of that change was read as done at its approval.
+  if (each.then === undefined ? each.change.unfinished !== undefined : saidBefore(doc, each, builds())) {
     warnings.push(`${head} was left out: it says ${reply.result}, ${recorded}, and no checkpoint to come lists it. If it no longer holds, say so as an open risk`);
     return false;
   }
@@ -1136,10 +1137,12 @@ function listOf(doc, lines, to = null) {
  * may have left the line for that very answer. Nothing on record ties the two,
  * so the line says how to reply again and that sending nothing leaves it as it
  * is. It names the last step that spoke to the line, whose new reply then takes
- * the place of its old one and leaves none that says less beside it. And one
- * for each done line whose reason the answers may have overtaken
- * (`mayBeOutdated`), naming the step whose reply stands: another step's `done`
- * would not take its place.
+ * the place of its old one and leaves none that says less beside it. One, for
+ * the same reason, for each done line with a reply that says less beside it:
+ * the answers may have settled that, and only a new reply of the step that gave
+ * it takes it away. And one for each other done line whose reason the answers
+ * may have overtaken (`mayBeOutdated`), naming the step whose reply stands:
+ * another step's `done` would not take its place.
  */
 export function replyLines(doc, gate) {
   return [...new Set(changesOf(doc).map(change => change.reruns))].flatMap(node => numberedLines(changesAskedOf(doc, node))
@@ -1150,11 +1153,16 @@ export function replyLines(doc, gate) {
       const head = `reply: line ${each.number} "${clipWords(oneLine(each.text), QUOTED)}" `;
       const reason = reply?.reason ? ` — ${reply.reason}` : '';
       const stop = /[.!?]$/.test(reason) ? '' : '.';
+      const other = otherReply(doc, each, { to: gate === HELD_APPROVAL ? null : gate });
       if (reply?.result === 'done') {
+        if (other !== null && changeLeftTo(doc, other.by) !== null) {
+          const { result, reason: why } = other.reply;
+          return [`${head}stands as done${reason}${stop} Beside it, ${other.by} said ${result === 'partly' ? 'partly done' : 'not done'} — ${why}${/[.!?]$/.test(why) ? '' : '.'} `
+            + `Only when these answers settle that, send ${sendAgain(each, other.by)}, which replaces both; otherwise send nothing and go on`];
+        }
         return mayBeOutdated(doc, each, last, gate)
           ? [`${head}stands as done${reason}${stop} Only when these answers leave that reason out of date, send ${sendAgain(each, last.by)}, which replaces it; otherwise send nothing and go on`] : [];
       }
-      const other = otherReply(doc, each, { to: gate === HELD_APPROVAL ? null : gate });
       const step = [other?.by, last?.by].find(id => id !== undefined && changeLeftTo(doc, id) !== null) ?? node;
       return [`${head}${reply === undefined ? 'has no reply' : `stands as ${reply.result === 'partly' ? 'partly done' : 'not done'}${reason}`}${stop} `
         + `Only when these answers finish it, send ${sendAgain(each, step)}; otherwise send nothing and go on`];
