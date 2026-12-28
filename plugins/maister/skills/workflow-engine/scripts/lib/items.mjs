@@ -493,14 +493,35 @@ const CHOICE_WORDS_MAX = 25;
 /** The marked form, as a note tells a writer to spell it. */
 export const CHOICE_FORM = 'Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes> | Leaning: <way> — <why>';
 
-/** The part of a choice's line that says which way its writer leans to, or, with "no" before it, what is missing to lean to one. */
-const LEANING_MARK = /^([*_`]*)(no\s+)?leaning([*_`]*)(?:\s*:|\s+[—–-](?=[*_`]*(?:\s|$)))([*_`]*)\s*/i;
+/** Inline marks as they may stand between the words of a leaning. */
+const MARKS = '[*_`~]*';
 
-/** "No leaning" and nothing after it, less the marks round it: it says no way and not what is missing. */
-const NO_LEANING = /^[*_`]*no\s+leaning[*_`.]*$/i;
+/** What stands before a part's words and says nothing of them: a list mark, brackets, quotes, inline marks. */
+const PART_OPENING = /^(?:(?:[-+*•]|\d+[.)])\s+)?((?:[*_`~"'“‘«([{]|\s)*)/;
+
+/** The partner of a bracket or quote; an inline mark is its own. */
+const PARTNER = { '(': ')', '[': ']', '{': '}', '“': '”', '‘': '’', '«': '»' };
+
+/** The exact mark: "Leaning", or "No leaning" for what is missing, with a colon or a spaced dash after it. */
+const LEANING_MARK = new RegExp(`^(no\\s+)?leaning${MARKS}(?:\\s*([:：])|\\s+[—–-]{1,3}(?=${MARKS}(?:\\s|$)))${MARKS}\\s*`, 'i');
+
+/** The exact mark with its colon, apart from the way it is written on to: after a sentence end, a semicolon or a bare bar. */
+const TAIL_MARK = new RegExp(`(?:([.!?…]["'”’)]*)\\s+|[;|]\\s*)(?=[*_\`~"'“‘(\\[]*(?:no\\s+)?leaning${MARKS}\\s*[:：])`, 'i');
+
+/** "No … leaning" that ends there or goes on as a remark does; a real way goes on with what leans, or where. */
+const LOOSE_NONE = /^no\s+(?:[\p{L}\p{N}'’]+\s+){0,3}leanings?[*_`~"'”’)]*\s*(?:$|[:：,;.!=→([—–]|-+\s|(?:because|yet|either\s+way)(?!\p{L}))/iu;
+
+/** An opening that says lean, leans or leaning, a few words at most before it. */
+const LOOSE_LEAN = /^((?:[\p{L}\p{N}'’]+\s+){0,3}?)lean(?:s|ings?)?(?![\p{L}\p{N}]|-\p{L})/iu;
+
+/** What may stand between that and a way it names: how much, a word such as "to", a bracket, punctuation. */
+const TOWARD = /^(?:\([^)]*\)|\[[^\]]*\]|[\s:：,;=→—–*_`~"'“‘«(-]|(?:to|towards?|for|is|more|\p{L}+ly)(?!\p{L}))*/iu;
+
+/** What follows the name of a way where the name ends. */
+const NAME_END = /^[*_`~"'”’»)\]]*\s*(?:$|[:：,;.!=→([—–]|-+\s|(?:because|since|as|or|and)(?!\p{L}))/iu;
 
 /** Any dash that stands between a way and its reason. */
-const SPACED_DASH = /\s[—–-]\s/;
+const SPACED_DASH = /\s[—–-]{1,3}\s/;
 
 /** Bold or emphasis around whole words: a mark inside a word, or one with no partner, belongs to the text. */
 const EMPHASIS = /(?<![\p{L}\p{N}])(\*{1,3}|_{1,3})(?=\S)(.+?)(?<=\S)\1(?![\p{L}\p{N}])/gu;
@@ -603,30 +624,94 @@ function partText(item) {
   return `${oneLine(item.way)}${brings === '' ? '' : ` — ${brings}`}`;
 }
 
-/** `text` less the partner of each inline mark in `opened`: the first run of its own length, else the first that holds it. */
-function closed(text, opened) {
-  return opened.reduce((rest, mark) => {
-    const own = [...rest.matchAll(/\*+|_+|`+/g)].find(([run]) => run === mark);
-    const at = own ? own.index : rest.indexOf(mark);
-    return at < 0 ? rest : `${rest.slice(0, at)}${rest.slice(at + mark.length)}`;
-  }, text);
+/** `text` less what `PART_OPENING` takes off its front and the partner of each mark, bracket and quote in that. */
+function unwrapped(text) {
+  const [all, opening] = PART_OPENING.exec(text);
+  return (opening.match(/\*+|_+|`+|~+|["'“‘«([{]/g) ?? []).reduce((rest, mark) => {
+    const partner = PARTNER[mark] ?? mark;
+    // One round the whole part closes at its end; an inline mark is closed by the first run of its own length.
+    const own = [...rest.matchAll(/\*+|_+|`+|~+/g)].find(([run]) => run === partner);
+    const at = !/[*_`~]/.test(mark) && rest.endsWith(partner) ? rest.length - 1 : own?.index ?? rest.indexOf(partner);
+    return at < 0 ? rest : `${rest.slice(0, at)}${rest.slice(at + partner.length)}`;
+  }, text.slice(all.length)).trim();
 }
 
 /**
- * One part of a choice's line read as its leaning, whatever inline marks stand
- * round the words: `{said}`, `<way> — <why>` with every dash still to try,
- * `{missing}`, or null for a part that is a way. The one place that tells a
- * leaning from a way. A mark opened before the words and closed after them
- * goes with them; the marks inside what is said stay.
+ * Whether `rest`, what follows a word that says a leaning, names one of the
+ * ways `names`: after nothing but words and marks such as `TOWARD` has, or a
+ * few words on, before any dash or colon, spelled with the way's own capital.
+ * "Leaning shelves" beside a way "Shelves" names none.
  */
-function leaningPart(text) {
-  if (NO_LEANING.test(text)) return { missing: '' };
-  const mark = LEANING_MARK.exec(text);
-  if (mark === null) return null;
-  const [all, opening, none, ...after] = mark;
-  const opened = (opening.match(/\*+|_+|`+/g) ?? []).filter(each => !after.some(marks => marks.includes(each)));
-  const said = closed(text.slice(all.length), opened).trim();
-  return none ? { missing: said } : { said };
+function namesOne(rest, names) {
+  return names.flatMap(name => [name, ...shortNames(name)]).map(unstyled).filter(name => name !== '').some(name => {
+    for (let at = rest.toLowerCase().indexOf(name.toLowerCase()); at >= 0; at = rest.toLowerCase().indexOf(name.toLowerCase(), at + 1)) {
+      const before = rest.slice(0, at);
+      if (/[\p{L}\p{N}]$/u.test(before) || !NAME_END.test(rest.slice(at + name.length))) continue;
+      if (/[^\s*_`~]/.test(before) && TOWARD.exec(before)[0] === before) return true;
+      if (/^\p{Lu}/u.test(name) && rest.startsWith(name, at) && /^(?:\s*[\p{L}'’]+){0,4}[\s*_`~"'“‘]*$/u.test(before)) return true;
+    }
+    return false;
+  });
+}
+
+/**
+ * One part of a choice's line as the leaning it is, or null for a way: `{said}`
+ * (`<way> — <why>`) or `{missing}` under the exact mark, `{loose}`, its own
+ * words, when it is worded another way. `names` are the other parts' ways,
+ * which a loose one is judged by. `doubt` is set where a way could read so
+ * too, `naming` where it names one of the others.
+ */
+function leaningPart(text, names) {
+  const body = unwrapped(text.startsWith('<') ? text.replace(/<\/?(?:b|strong|em|i|u|code)>/gi, '') : text);
+  const exact = LEANING_MARK.exec(body);
+  if (exact) {
+    const said = body.slice(exact[0].length).trim();
+    const naming = !exact[1] && namesOne(`: ${said}`, names);
+    return { ...(exact[1] ? { missing: said } : { said }), naming, doubt: exact[2] === undefined && !naming };
+  }
+  if (/^no\s+leaning[*_`~.]*$/i.test(body)) return { missing: '', doubt: true };
+  if (LOOSE_NONE.test(body)) return { loose: text, doubt: true };
+  const lean = LOOSE_LEAN.exec(body);
+  if (lean === null) return null;
+  const rest = body.slice(lean[0].length);
+  const naming = namesOne(rest, names);
+  // Naming no way, it is one still when it speaks of the writer, stands alone, or comes to a colon at once.
+  const own = /^(?:my|our|i|we)\s/i.test(lean[1]) || (lean[1] === '' && /^[*_`~.\s]*$/.test(rest)) || /[:：]/.test(TOWARD.exec(rest)[0]);
+  return naming || own ? { loose: text, naming, doubt: true } : null;
+}
+
+/** `item`, a way as text or typed, less an exact leaning written on at its end, and that leaning's text; null without one. */
+function withoutTail(item) {
+  const key = !isMap(item) ? null : oneLine(item.brings) === '' ? 'way' : 'brings';
+  const text = oneLine(key === null ? item : item[key]);
+  const mark = TAIL_MARK.exec(text);
+  const own = mark === null ? '' : `${text.slice(0, mark.index)}${mark[1] ?? ''}`.replace(/[\s\\|;]+$|(?<!\.)\.$/, '');
+  return own === '' ? null : { item: key === null ? own : { ...item, [key]: own }, text: text.slice(mark.index + mark[0].length) };
+}
+
+/**
+ * The parts of a choice's line, as text or typed, told apart as
+ * `{ways, leanings}`, each leaning as `leaningPart` reads it with its `text`.
+ * The one place that tells a leaning from a way. No choice is lost by it: where
+ * fewer than two ways would be left, a part in doubt is a way after all, one
+ * that names no other way first.
+ */
+function toldApart(items) {
+  const named = items.map(item => wayOf(item).way);
+  const parts = items.map((item, at) => ({ item, text: partText(item), leaning: leaningPart(partText(item), named.filter((_, other) => other !== at)) }));
+  const isWay = part => part.leaning === null && part.text !== '';
+  const last = parts.findLast(isWay);
+  const cut = last ? withoutTail(last.item) : null;
+  if (cut) {
+    last.item = cut.item;
+    parts.push({ text: cut.text, leaning: leaningPart(cut.text, []) });
+  }
+  const count = () => new Set(parts.filter(isWay).map(({ item }) => wayOf(item).way.toLowerCase())).size;
+  const doubted = parts.filter(({ leaning }) => leaning?.doubt);
+  for (const part of [...doubted.filter(({ leaning }) => !leaning.naming), ...doubted.filter(({ leaning }) => leaning.naming)]) {
+    if (count() < 2) part.leaning = null;
+  }
+  return { ways: parts.filter(isWay).map(({ item }) => item), leanings: parts.filter(({ leaning }) => leaning !== null).map(({ text, leaning }) => ({ ...leaning, text })) };
 }
 
 /** A leaning's reason less the "because" it is shown after. */
@@ -641,12 +726,30 @@ const waysNamed = (words, ways) => {
   return quoted ? ways.filter(each => choiceKey(each.way) === choiceKey(quoted[1])) : named;
 };
 
+/** What a way is called in short: its words before each colon, semicolon, comma or bracket of its own; the colon of 21:30 is none. */
+const shortNames = way => [...way.matchAll(/[;；(（]|[:,](?=\s)|[：，]/g)].map(({ index }) => way.slice(0, index).trim()).filter(name => choiceKey(name) !== '');
+
+/** The ways a leaning's words name: `waysNamed`, else those called so in short (`shortNames`). Only one is a clear answer. */
+const waysMeant = (words, ways) => {
+  const named = waysNamed(words, ways);
+  return named.length ? named : ways.filter(each => waysNamed(words, shortNames(each.way).map(way => ({ way }))).length > 0);
+};
+
+/** What the fault of a loosely worded leaning opens with. */
+export const LOOSE_FAULT = 'reads "';
+
 /** The faults of a leaning, each the words a warning says after the choice's question. */
 export const LEANING_FAULTS = {
-  way: (words, ways) => `names "${words}", which is none of its ways (${ways.map(each => `"${each.way}"`).join(', ')})`,
+  way: (words, ways) => {
+    const listed = each => each.map(({ way }) => `"${way}"`).join(', ');
+    const meant = waysMeant(words, ways);
+    if (words === '') return 'names no way';
+    return meant.length > 1 ? `names "${words}", which fits more than one of its ways (${listed(meant)})` : `names "${words}", which is none of its ways (${listed(ways)})`;
+  },
   reason: way => `names "${way}" and gives no reason`,
   missing: () => 'says there is none, and not what is missing to lean to one',
   twice: () => 'is given twice',
+  loose: texts => `${LOOSE_FAULT}${texts.join('" and "')}", which is not how one is written (if that is a way, word it so that it does not read as a leaning)`,
   id: (id, before, now) => `names ${id}, which is "${before}" in the run's record and "${now}" here`,
   gone: (before, ways) => `named "${before}" in an earlier copy, and none of its ways reads so now (${ways.map(each => `"${each.way}"`).join(', ')})`,
 };
@@ -657,17 +760,17 @@ function leansTo(named, reason) {
   return why === '' ? { leaningFault: LEANING_FAULTS.reason(named.way) } : { leaning: { way: named.id, reason: why } };
 }
 
-/** A leaning written as text, `<way> — <why>`, read against `ways`: the way's own words may hold a dash, so each is tried and the longest way stands. */
-function leaningOfText(text, ways) {
-  const part = leaningPart(text) ?? { said: text };
+/** A leaning as `leaningPart` gives it, read against `ways`: the way's own words may hold a dash, so each is tried and the longest way stands. */
+function leaningOfPart(part, ways) {
+  if (part.loose !== undefined) return { leaningFault: LEANING_FAULTS.loose([part.loose]) };
   if (part.missing !== undefined) return part.missing === '' ? { leaningFault: LEANING_FAULTS.missing() } : { leaning: { missing: part.missing } };
   // "Once, because …" is how a question says it, so a copy of that reads too.
-  for (const split of [...part.said.matchAll(/\s[—–-](?=\s)|,?\s+because(?=\s)/gi)].reverse()) {
-    const named = waysNamed(part.said.slice(0, split.index), ways);
+  for (const split of [...part.said.matchAll(/\s[—–-]{1,3}(?=\s)|,?\s+because(?=\s)/gi)].reverse()) {
+    const named = waysMeant(part.said.slice(0, split.index), ways);
     if (named.length === 1) return leansTo(named[0], part.said.slice(split.index + split[0].length));
   }
-  const whole = part.said.replace(/\s*—$|\s[–-]$/, '');
-  const named = waysNamed(whole, ways);
+  const whole = part.said.replace(/\s*—$|\s[—–-]{1,3}$/, '');
+  const named = waysMeant(whole, ways);
   return { leaningFault: named.length === 1 ? LEANING_FAULTS.reason(named[0].way) : LEANING_FAULTS.way(whole.split(SPACED_DASH)[0], ways) };
 }
 
@@ -679,18 +782,21 @@ function leaningOfText(text, ways) {
  * sent under where the ways carry ids, else its place in the order written.
  */
 function leaningOf(sent, parts, ways, ids) {
+  // One worded loosely may be a way after all, so its words are told of whatever else was sent.
+  const loose = parts.filter(part => part.loose !== undefined);
+  if (loose.length) return { leaningFault: LEANING_FAULTS.loose(loose.map(part => part.loose)) };
   if (sent === null) return {};
   if (sent === undefined) {
     if (parts.length === 0) return {};
-    return parts.length > 1 ? { leaningFault: LEANING_FAULTS.twice() } : leaningOfText(parts[0], ways);
+    return parts.length > 1 ? { leaningFault: LEANING_FAULTS.twice() } : leaningOfPart(parts[0], ways);
   }
-  if (!isMap(sent)) return leaningOfText(oneLine(sent), ways);
+  if (!isMap(sent)) return leaningOfPart(leaningPart(oneLine(sent), ways.map(each => each.way)) ?? { said: oneLine(sent) }, ways);
   const words = oneLine(sent.way);
   if (words === '') {
     const missing = oneLine(sent.missing);
     return missing === '' ? { leaningFault: LEANING_FAULTS.missing() } : { leaning: { missing } };
   }
-  const named = waysNamed(words, ways);
+  const named = waysMeant(words, ways);
   if (named.length === 1) return leansTo(named[0], sent.reason);
   const byId = ways.filter(each => (ids.size ? ids.get(each.id) : each.id) === words);
   return byId.length === 1 ? leansTo(byId[0], sent.reason) : { leaningFault: LEANING_FAULTS.way(words, ways) };
@@ -699,7 +805,8 @@ function leaningOf(sent, parts, ways, ids) {
 /**
  * The leaning of an earlier copy, whose ways were `before`, for a copy whose
  * ways are `ways`: `{leaning}` naming the way that has the same words, or
- * `{leaningFault}` when none has, since an id only counts the written order.
+ * `{leaningFault}` when none has, since an id only counts the written order. A
+ * way called so in short is another way here: its words were changed.
  */
 export function keptLeaning(leaning, before, ways) {
   if (leaning.way === undefined) return { leaning };
@@ -718,8 +825,8 @@ function choiceFrom(question, items, { sent = undefined, parts = [] } = {}) {
   if (choiceKey(question) === '') return { malformed: 'asks no question' };
   const seen = new Set();
   const ids = new Map();
-  const leanings = [...parts, ...items.map(partText).filter(text => leaningPart(text) !== null)];
-  const ways = items.filter(item => leaningPart(partText(item)) === null).map(item => ({ item, read: wayOf(item) })).filter(({ read: { way } }) => {
+  const told = toldApart(items);
+  const ways = told.ways.map(item => ({ item, read: wayOf(item) })).filter(({ read: { way } }) => {
     const key = way.toLowerCase();
     if (key === '' || seen.has(key)) return false;
     seen.add(key);
@@ -733,7 +840,7 @@ function choiceFrom(question, items, { sent = undefined, parts = [] } = {}) {
   if (ways.length < 2) return { malformed: 'names fewer than two ways' };
   const taken = ways.find(({ way }) => RESERVED_WAYS.includes(way.toLowerCase()));
   if (taken) return { malformed: `uses "${taken.way}" as a way, which the question itself offers` };
-  return { question, ways, ...leaningOf(sent, leanings, ways, ids) };
+  return { question, ways, ...leaningOf(sent, [...parts, ...told.leanings], ways, ids) };
 }
 
 /** `text` split at its mark into the question and what follows the arrow, or null when it is not marked. */
@@ -772,13 +879,22 @@ function typedChoice(item) {
   const sent = item.leaning;
   const marked = markedParts(item.risk);
   if (!Object.hasOwn(item, 'ways') || item.ways === null) return marked === null ? null : choiceFrom(marked.question, marked.ways, { sent });
-  const parts = (marked?.ways ?? []).map(oneLine).filter(text => leaningPart(text) !== null);
-  return choiceFrom(marked?.question ?? oneLine(item.risk), Array.isArray(item.ways) ? item.ways : [], { sent, parts });
+  const ways = Array.isArray(item.ways) ? item.ways : [];
+  const parts = (marked?.ways ?? []).map(text => leaningPart(oneLine(text), ways.map(way => wayOf(way).way))).filter(part => part !== null);
+  return choiceFrom(marked?.question ?? oneLine(item.risk), ways, { sent, parts });
 }
 
 /** The question a typed risk is marked with, whether or not its ways read; null when it is not marked. */
 export function markedQuestion(item) {
   return isMap(item) && typeof item.risk === 'string' ? markedParts(item.risk)?.question ?? null : null;
+}
+
+/** The leaning an item with no ways brings: the typed one, null for one withdrawn, or the marked words that stand where the ways would; undefined when there is none. */
+export function leaningAlone(item) {
+  if (isMap(item) && Object.hasOwn(item, 'leaning')) return item.leaning;
+  const read = riskOf(item);
+  const ways = markedParts(read.change ? `${read.risk} → ${read.change}` : read.risk)?.ways.map(oneLine).filter(way => way !== '') ?? [];
+  return ways.length === 1 && leaningPart(ways[0], []) !== null ? ways[0] : undefined;
 }
 
 /**
@@ -795,7 +911,7 @@ export function withWaysOfChange(item) {
   if (read.malformed) return item;
   const { change: _change, ...rest } = item;
   // The marked part goes along as written, so one that cannot be used is still told of.
-  const leanings = oneLine(item.change).split(/\s\|(?=\s)/).map(oneLine).filter(text => leaningPart(text) !== null);
+  const leanings = toldApart(` ${oneLine(item.change)} `.split(/\s\|(?=\s)/)).leanings.map(({ text }) => text);
   return { ...rest, risk: read.question, ways: [...read.ways.map(({ id: _id, ...way }) => way), ...leanings] };
 }
 

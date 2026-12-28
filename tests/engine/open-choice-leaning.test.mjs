@@ -7,7 +7,7 @@ import { ENGINE, FIXTURES, freeze, readDashboard, readState, run as runScript, s
 import { choicePicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { readDocument } from '../../plugins/maister/skills/workflow-engine/scripts/lib/document-opening.mjs';
 import { CHECKPOINT_OPEN_RISK, CHOICE_LEANING, REQUEST_CHOICE } from '../../plugins/maister/skills/workflow-engine/scripts/lib/interface-shapes.mjs';
-import { leaningSentence, parseChoice, riskOf, riskText, withWaysOfChange } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
+import { CHOICE_FORM, leaningSentence, parseChoice, riskOf, riskText, withWaysOfChange } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
 import { explainLines, runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 
 // An open choice may say, as the last part of its line, which way its step
@@ -27,7 +27,7 @@ const WAYS = [
   { id: 'way-3', way: 'Twice', brings: 'it is back within 63 days' },
 ];
 const ALL = '("No limit", "Once", "Twice")';
-const MEND = 'End the line with "Leaning: <way> — <why>", the way in the words of one of them, or "No leaning: <what is missing to lean to one>", in the document, and send node_summaries.draft.risks again with it';
+const MEND = 'End the line with "Leaning: <way> — <why>", the way in its full words as written before its dash, or "No leaning: <what is missing to lean to one>", in the document, and send node_summaries.draft.risks again with it';
 
 const documentOf = form => `# Draft\n\n## TL;DR\nYou can renew a loan.\n\n## Open Questions / Risks\n- ${form}\n`;
 const linesOf = (result, opening) => `${result.stdout}\n${result.stderr}`.split('\n').filter(line => line.startsWith(opening));
@@ -158,6 +158,183 @@ test('the mark is told from a way whatever inline marks, dash or quotes a writer
   const run = started(t);
   assert.deepEqual(warned(sends(run, [`${BARE} | **No leaning**`])), dropped('says there is none, and not what is missing to lean to one'));
   assert.deepEqual(draftOf(run)[0].ways, WAYS);
+});
+
+const LOOSE = part => `reads "${part}", which is not how one is written (if that is a way, word it so that it does not read as a leaning)`;
+
+/** Every reading of one line's parts: the line, typed ways, the lift from `change`, and a document. */
+const readingsOf = parts => {
+  const line = parts.join(' | ');
+  return {
+    line: parseChoice(`Your choice: ${QUESTION} → ${line}`),
+    typed: riskOf({ risk: QUESTION, tag: 'open', ways: parts }),
+    change: riskOf(withWaysOfChange({ risk: `Your choice: ${QUESTION}`, tag: 'open', change: line })),
+    document: readDocument(documentOf(`Your choice: ${QUESTION} → ${line}`).replace(/\n/g, '\r\n')).choices[0],
+  };
+};
+
+test('one table: what is a leaning, what is one worded loosely and only warned of, and what is a way', () => {
+  const three = ['No limit — a book can stay out', 'Once — it is back within 42 days', 'Twice — it is back within 63 days'];
+  const short = { way: 'way-2', reason: 'short' };
+  const missing = { missing: 'nobody says' };
+  const table = [
+    // The exact mark, whatever list mark, bracket or quote stands before it: read.
+    ...['(Leaning: Once — short)', '[Leaning: Once — short]', '- Leaning: Once — short', '• Leaning: Once — short', '"Leaning: Once — short"', '“Leaning: Once — short”', 'Leaning： Once — short',
+      '~~Leaning~~: Once — short', '<b>Leaning:</b> Once — short', 'Leaning -- Once -- short'].map(part => [three, part, short]),
+    ...['(No leaning: nobody says)', '- No leaning: nobody says', 'No leaning：nobody says'].map(part => [three, part, missing]),
+    // Worded another way, naming a way, or speaking of the writer: no way, and its words are told of.
+    ...['Leaning to Once — short', 'Leaning to: Once — short', 'Leaning toward Once — short', 'Leaning towards Once — short', 'Leaning (slight): Once — short', 'My leaning: Once — short', 'Leans to: Once — short',
+      'I lean to Once — short', '**Leaning to** Once — short', 'Leaning Once — short', 'Leaning, Once — short', 'Leaning against Once — short', 'Leaning to Once or Twice — short', 'My leaning: Often — short', 'Weak leaning: Often — short', 'Leaning',
+      'No leaning, nobody says', 'No leaning yet: nobody says', 'No clear leaning: nobody says', 'No leaning (nobody says)', 'No leaning because nobody says', 'No leaning either way: nobody says', 'No clear leaning',
+    ].map(part => [three, part, LOOSE(part)]),
+    [['Leaning shelves — they save room', 'Upright — it is safe'], 'Leaning to Leaning shelves — short', LOOSE('Leaning to Leaning shelves — short')],
+    // Ways, also where the choice is about leaning and one way names another.
+    ...['Leaning shelves — they save room', 'Leaning-post — it saves room', 'No leaning on the counter — it stays clean', 'No leaning shelves — they stand straight', 'Lean stock — less to count', 'Leaning on the wall — it saves room',
+      'Leaning shelves — twice as many books', 'Leaning shelves twice a week', 'A leaning wall — it looks odd', 'Leaning, not standing — it saves room', 'Clean — once a week'].map(part => [three, part, null]),
+    [['Shelves — as now', 'Stock — as now', 'The counter — as now'], 'Leaning shelves — they save room', null],
+    [['Shelves — as now', 'Stock — as now', 'The counter — as now'], 'Lean stock — less to count', null],
+    // Never fewer than two ways: a part that could be a way is one there.
+    [['Upright — it is safe'], 'Leaning — it saves room', null],
+    [['Upright — it is safe'], 'Leaning', null],
+    [['Upright — it is safe'], 'No leaning — they stand straight', null],
+    [['Upright — it is safe'], 'My leaning shelves — they save room', null],
+  ];
+  for (const [ways, part, expected] of table) {
+    for (const at of [0, 1, ways.length]) {
+      const parts = [...ways.slice(0, at), part, ...ways.slice(at)];
+      const kept = expected === null ? parts : ways;
+      for (const [route, read] of Object.entries(readingsOf(parts))) {
+        const where = `${part}, at ${at}, ${route}`;
+        assert.deepEqual(read.ways?.map(each => (each.brings === undefined ? each.way : `${each.way} — ${each.brings}`)), kept, where);
+        if (expected === null || typeof expected === 'string') assert.equal(read.leaning, undefined, where);
+        else assert.deepEqual(read.leaning, expected.way ? { ...expected, way: read.ways.find(each => each.way === 'Once').id } : expected, where);
+        if (route === 'line' || route === 'document') assert.equal(read.leaningFault, typeof expected === 'string' ? expected : undefined, where);
+      }
+    }
+  }
+});
+
+test('a way may be named by its words before its own colon, semicolon, comma or bracket when they fit one way only', t => {
+  const long = ['7 days: until closing at 20:00 on the same weekday — a book is back sooner', '14 days (two weekends) — more time to read', 'From the text, as sent — nobody counts', 'At 21:30; never later — the desk is still open'];
+  const lineOf = (ways, part) => `Your choice: ${QUESTION} → ${ways.join(' | ')} | ${part}`;
+  for (const [short, way] of [['7 days', 'way-1'], ['"7 Days"', 'way-1'], ['14 days', 'way-2'], ['from the text', 'way-3'], ['At 21:30', 'way-4'], ['7 days: until closing at 20:00 on the same weekday', 'way-1']]) {
+    assert.deepEqual(parseChoice(lineOf(long, `Leaning: ${short} — short`)).leaning, { way, reason: 'short' }, short);
+    assert.deepEqual(riskOf({ risk: QUESTION, tag: 'open', ways: long, leaning: { way: short, reason: 'short' } }).leaning, { way, reason: 'short' }, `${short}, typed`);
+  }
+  const listed = '("7 days: until closing at 20:00 on the same weekday", "14 days (two weekends)", "From the text, as sent", "At 21:30; never later")';
+  for (const none of ['the first', 'two', 'At 21', '7']) assert.equal(parseChoice(lineOf(long, `Leaning: ${none} — short`)).leaningFault, `names "${none}", which is none of its ways ${listed}`);
+  // Worded loosely it is known by the short name too, and is no way.
+  assert.deepEqual([parseChoice(lineOf(long, 'Leaning to 7 days — short'))].map(read => [read.ways.length, read.leaningFault]), [[4, LOOSE('Leaning to 7 days — short')]]);
+  const two = ['7 days: until closing — a', '7 days, then a reminder — b'];
+  assert.equal(parseChoice(lineOf(two, 'Leaning: 7 days — short')).leaningFault, 'names "7 days", which fits more than one of its ways ("7 days: until closing", "7 days, then a reminder")');
+  // A way that is just those words is the one meant.
+  assert.equal(parseChoice(lineOf([...two, '7 days — c'], 'Leaning: 7 days — short')).leaning.way, 'way-3');
+
+  // A leaning kept from an earlier copy needs the way as it was: one reworded round the same short name is another way.
+  const run = started(t);
+  sends(run, [lineOf(long, 'Leaning: 7 days — short')]);
+  assert.deepEqual(leaningIn(run), { way: 'way-1', reason: 'short' });
+  const reworded = sends(run, [`Your choice: ${QUESTION} → 7 days: until noon — back sooner | 14 days (two weekends) — more time`]);
+  assert.match(warned(reworded).join(''), /named "7 days: until closing at 20:00 on the same weekday" in an earlier copy, and none of its ways reads so now/);
+  const bare = started(t);
+  sends(bare, [FORM]);
+  sends(bare, [`Your choice: ${QUESTION} → Once: for 21 days — back | No limit — out`]);
+  assert.equal(leaningIn(bare), undefined);
+});
+
+test('an exact leaning written on at the end of the last way is read, after a sentence end, a semicolon or a bare bar only', () => {
+  for (const [joined, leaning] of [['. Leaning: Once — short', { way: 'way-2', reason: 'short' }], ['; Leaning: Once — short', { way: 'way-2', reason: 'short' }], ['|Leaning: Once — short', { way: 'way-2', reason: 'short' }],
+    [' |**Leaning:** Once — short', { way: 'way-2', reason: 'short' }], ['. No leaning: nobody says', { missing: 'nobody says' }]]) {
+    for (const [route, read] of Object.entries(readingsOf(`${BARE.split(' → ')[1]}${joined}`.split(' | ')))) assert.deepEqual([read.ways, read.leaning], [WAYS, leaning], `${joined}, ${route}`);
+  }
+  for (const joined of ['. Leaning to Once — short', ', leaning: Once — short', ' Leaning: Once — short', '. The shelves are leaning.']) {
+    const { ways, leaning } = parseChoice(`${BARE}${joined}`);
+    assert.deepEqual([ways[2].brings, leaning], [`${WAYS[2].brings}${joined}`, undefined], joined);
+  }
+});
+
+test('the words of a part that may be a way after all are always told of: beside a good leaning, one withdrawn, and a document that reads', t => {
+  const part = 'Leaning to Once — short';
+  const beside = started(t);
+  assert.deepEqual(warned(sends(beside, [`${FORM} | ${part}`])), dropped(LOOSE(part)));
+  assert.deepEqual([draftOf(beside)[0].ways, leaningIn(beside)], [WAYS, undefined]);
+  const withdrawn = started(t);
+  assert.deepEqual(warned(sends(withdrawn, [{ risk: QUESTION, tag: 'open', ways: [...WAYS, part], leaning: null }])), dropped(LOOSE(part)));
+  const mended = started(t, documentOf(FORM));
+  assert.deepEqual(warned(closes(mended, { risks: [`${BARE} | ${part}`] })), dropped(LOOSE(part)), 'the document reads, and the words sent are told of still');
+  assert.deepEqual(leaningIn(mended), LEANING);
+  const two = started(t, documentOf(`${BARE} | My leaning: Often`));
+  assert.deepEqual(warned(closes(two, { risks: [`${BARE} | ${part}`] })), [...dropped(LOOSE(part)), ...dropped(LOOSE('My leaning: Often'))]);
+});
+
+test('a later step may send a leaning without the ways: it is read against the run\'s latest copy, and one of no recorded choice is told of', t => {
+  const name = riskOf(FORM).choice;
+  const TWICE = { way: 'way-3', reason: 'asked for' };
+  for (const [sent, expected] of [
+    [{ risk: QUESTION, tag: 'open', leaning: { way: 'Twice', reason: 'asked for' } }, TWICE],
+    [{ risk: QUESTION, tag: 'open', leaning: { way: 'way-3', reason: 'asked for' } }, TWICE],
+    [{ risk: 'How many renewals?', tag: 'open', choice: name, leaning: { way: 'Twice', reason: 'asked for' } }, TWICE],
+    [{ risk: QUESTION, tag: 'open', choice: 'made-up', leaning: { missing: 'nobody says' } }, { missing: 'nobody says' }],
+    [{ risk: QUESTION, tag: 'open', leaning: null }, undefined],
+    [{ risk: QUESTION, tag: 'open', choice: name, leaning: null }, undefined],
+    [`Your choice: ${QUESTION} → Leaning: Twice — asked for`, TWICE],
+    [{ risk: `Your choice: ${QUESTION}`, tag: 'open', change: 'Leaning: Twice — asked for' }, TWICE],
+    [{ risk: `Your choice: ${QUESTION} → Leaning: Twice — asked for`, tag: 'open' }, TWICE],
+    [`Your choice: ${QUESTION} → No leaning: nobody says`, { missing: 'nobody says' }],
+  ]) {
+    const run = started(t);
+    closes(run, { risks: [FORM] });
+    const result = toGate(run, { risks: [sent] });
+    const where = JSON.stringify(sent);
+    const held = readState(run).node_summaries.review.risks;
+    assert.deepEqual(held.map(each => [each.choice, each.ways, each.leaning, each.change]), [[name, WAYS, expected, undefined]], where);
+    assert.deepEqual(runChoices(readState(run)).map(each => each.leaning), [expected], where);
+    assert.deepEqual(warned(result), [], where);
+    assert.equal(linesOf(result, `note: kept the ways of the choice "${QUESTION}" at node_summaries.review.risks[0]`).length, 1, where);
+  }
+  // A way that is none of the recorded ones is warned of as ever.
+  const wrong = started(t);
+  closes(wrong, { risks: [FORM] });
+  assert.match(warned(toGate(wrong, { risks: [{ risk: QUESTION, tag: 'open', leaning: { way: 'Often', reason: 'r' } }] })).join(), /names "Often", which is none of its ways/);
+  // Nothing to read it against: said, and the item is the open risk it reads as.
+  const alone = started(t);
+  const result = sends(alone, [{ risk: 'Who is told?', tag: 'open', leaning: { way: 'Twice', reason: 'r' } }]);
+  assert.deepEqual(warned(result), ['warning: choice-leaning-dropped:draft — the leaning of the choice "Who is told?" comes without the ways, and this run has recorded no such choice, so it is left out and the item is an open risk nobody is asked. '
+    + `Send node_summaries.draft.risks again with the ways along, as "${CHOICE_FORM}"`]);
+  assert.equal(Object.hasOwn(draftOf(alone)[0], 'leaning'), false);
+  // Without a leaning, a later step's item of the same words is the plain risk it was.
+  const plain = started(t);
+  closes(plain, { risks: [FORM] });
+  toGate(plain, { risks: [{ risk: QUESTION, tag: 'open' }] });
+  assert.equal(readState(plain).node_summaries.review.risks[0].ways, undefined);
+  // The step that holds the choice may send the leaning alone too.
+  const own = started(t);
+  sends(own, [FORM]);
+  sends(own, [`Your choice: ${QUESTION} → Leaning: Twice — asked for`]);
+  assert.deepEqual(leaningIn(own), TWICE);
+});
+
+test('a line of the person\'s change that is not done outlives the reason of the leaning', () => {
+  const words = count => 'the next reader waits '.repeat(count).trim();
+  const asked = [1, 2, 3].map(at => ({ gate: GATE, line: at, text: `- Line ${at} ${words(4)}`, result: 'not_done', reason: words(3) }));
+  const checkpoint = {
+    node: GATE, kind: 'approval', ask: 'Publish it?', headline: 'Drafted.', closed: [], review: [], risks: { open: [] }, decisions: { operator: { count: 0 } }, asked,
+    recommended: { option: null, reason: 'a choice is open' }, options: [{ id: 'go', label: 'Publish', effect: 'continue', consequence: 'Publishes it.' }],
+  };
+  const others = Array.from({ length: 5 }, (_, at) => ({ choice: `c${at}`, question: `Other ${at} ${words(6)}?`, ways: WAYS }));
+  const ask = leaning => choicePicker(checkpoint, 'rich', { choices: [{ choice: 'a', question: QUESTION, ways: WAYS, ...(leaning ? { leaning } : {}) }, ...others], past: 'p', explained: 'e' }).question;
+  const undone = text => text.split('\n').filter(line => line.startsWith('- Line ')).length;
+  let shortened = 0;
+  for (let at = 1; at < 40; at += 1) {
+    const leaning = { way: 'way-2', reason: words(at) };
+    const question = ask(leaning);
+    const best = undone(ask({ way: 'way-2', reason: 'x' }));
+    assert.ok(question.length <= 1800);
+    if (question.includes(words(at))) assert.equal(undone(question), best, `a reason of ${at} parts`);
+    else if (undone(question) === best) shortened += 1;
+    assert.match(question, /^Leaning: Once[.,]/m);
+  }
+  assert.ok(shortened > 0);
 });
 
 test('a leaning that cannot be used goes with one warning that says what to write, and the choice stays', t => {

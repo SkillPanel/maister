@@ -1037,6 +1037,12 @@ function updatedLines(checkpoint, shown, { sayWorse = false } = {}) {
   ];
 }
 
+/** How many lines of a change that are not done `lines` list, or how many there are without it. */
+function undoneIn({ asked }, lines = null) {
+  const undone = (Array.isArray(asked) ? asked : []).filter(item => item.result !== 'done');
+  return lines === null ? undone.length : undone.filter(item => lines.some(line => line.startsWith(`- ${clip(lineText(item.text), ASKED_TEXT)}: `))).length;
+}
+
 /** `You asked for 3 changes: 2 done, 1 not done`, or '' when no change was asked for. */
 function askedCount(checkpoint) {
   const { listed: asked, listedMore: more } = askedParts(checkpoint);
@@ -2432,7 +2438,7 @@ export function notRecommendedFor(reason) {
  * it. The second and third such reply go before that sentence does. The
  * choice's leaning gives way before any of them, down to the way it names.
  */
-export function choicePicker(checkpoint, profile, { choices, codex = false, advised = null, withheld = null, explanation = null, passes = false, past, explained }) {
+export function choicePicker(checkpoint, profile, { choices, codex = false, advised = null, withheld = null, explanation = null, passes = false, past, explained, briefly = false }) {
   const rich = profile === 'rich';
   const shown = shownOf(checkpoint);
   const [{ choice, question, ways, leaning }, ...others] = choices;
@@ -2475,7 +2481,8 @@ export function choicePicker(checkpoint, profile, { choices, codex = false, advi
     ...(line === null ? [] : [unmarked(line)]),
     also,
   ].join('\n');
-  let closing = closingWith(leans);
+  const short = rich && leans !== null ? leaningSentence({ ways, leaning }, { brief: true }) : null;
+  let closing = closingWith(briefly ? short : leans);
   const advice = advised === null ? null : options.find(option => option.id === advised.option);
   const picks = shown.picks ?? [];
   let chosen = chosenLines(shown);
@@ -2489,7 +2496,7 @@ export function choicePicker(checkpoint, profile, { choices, codex = false, advi
   // The replies that got worse, as many as a question lists, and the room they take.
   let worse = rich ? Math.min(newsOf(shown).worse, ASKED_CAP) : 0;
   const told = () => (worse ? size(updatedLines(shown, worse, { sayWorse: true })) : 0);
-  if (rich && leans !== null && roomLeft() < OPENING_ROOM + told() + explainedRoom) closing = closingWith(leaningSentence({ ways, leaning }, { brief: true }));
+  if (short !== null && roomLeft() < OPENING_ROOM + told() + explainedRoom) closing = closingWith(short);
   if (worse && waiting.length && roomLeft() < OPENING_ROOM + told()) waiting = [`${choices.length} choices are open and this is the first; the others are under More details.`];
   if (worse && chosen.length && roomLeft() < OPENING_ROOM + told()) chosen = [`You answered ${chosen.length} ${chosen.length === 1 ? 'choice' : 'choices'} here already.`];
   let room = rich ? roomLeft() : Infinity;
@@ -2508,8 +2515,14 @@ export function choicePicker(checkpoint, profile, { choices, codex = false, advi
     about.push(`${label}${fitted}`);
     room -= size(about);
   }
+  const opening = openingOf(shown, room - 1);
+  // A line of the person's own change that is not done outlives the leaning's reason.
+  if (short !== null && !briefly && undoneIn(shown, opening) < undoneIn(shown)) {
+    const tighter = choicePicker(checkpoint, profile, { choices, codex, advised, withheld, explanation, passes, past, explained, briefly: true });
+    if (undoneIn(shown, tighter.question.split('\n')) > undoneIn(shown, opening)) return tighter;
+  }
   return {
-    question: [...openingOf(shown, room - 1), ...chosen, ...suggested, ...about, ...waiting, closing].join('\n'),
+    question: [...opening, ...chosen, ...suggested, ...about, ...waiting, closing].join('\n'),
     options: rows.slice(0, places),
     details: 'typed',
     closing,

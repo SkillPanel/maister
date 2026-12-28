@@ -499,6 +499,16 @@ test('after a drawing round and a pick, the question still names what the round 
   assert.equal(again.context.checkpoint.headline, headline);
 });
 
+test('the explain line of a driver\'s answer says which way the step leans, or what is missing', t => {
+  for (const [part, said] of [['Leaning: No — a reader has it', 'Leaning: No, because a reader has it.'], ['No leaning: nobody says who waits', 'No leaning: nobody says who waits.']]) {
+    const engine = suspendingEngine(t);
+    const run = driven(t, engine, { text: `# Draft\n\n## TL;DR\nA book waits.\n\n## Open Questions / Risks\n- ${CHOICE} | ${part}\n` });
+    const request = suspend(engine, run);
+    fold(run, request, picksBlock(null, { ask_first: [NAME] }));
+    assert.ok(revalidate(engine, run).stdout.split('\n').includes(`explain: ${QUESTION} — ${said}`), part);
+  }
+});
+
 /** A dispatched run at its closing checkpoint: a held choice of `choosing`, and an open product choice on it and on `tidy`. */
 function atClosing(t) {
   const engine = suspendingEngine(t, { policy: JSON.parse(fs.readFileSync(path.join(FIXTURES, 'policy/questions.json'), 'utf8')) });

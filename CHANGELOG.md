@@ -979,10 +979,12 @@ in flight.
   step lacks something to lean to one. It is never an answer: nothing is recommended, preselected or recorded from it,
   and the ways keep their order. The steps are asked to write it as the last part of the choice's line in the document,
   `| Leaning: <way> — <why>` or `| No leaning: <what is missing to lean to one>`, so this rests on the step; without it
-  the choice is asked as before. A leaning that names none of the ways, or gives no reason, is left out with a warning
-  that says what to write. A step that runs again and changes its mind shows the new leaning. On a crowded question the
-  reason gives way first, and the line says it is under More details. In a product design that asks nothing on the way,
-  the recommended way is no longer put first with its reason in its own text.
+  the choice is asked as before. A way may be named by its words before its own colon, comma or bracket when they fit
+  one way only. A leaning that names none of the ways, gives no reason or is worded another way is left out with a
+  warning that says what to write; it is not offered as a way. A step that runs again and changes its mind shows the new leaning. On a crowded question the
+  reason goes before a line of your change that is not done, and the leaning then says it is under More details. In a
+  product design that asks nothing on the way, the recommended way is no longer put first with its reason in its own
+  text.
 - **For drivers: interface 4.5.** An open choice may carry `leaning`, in a request's `choices`, in the checkpoint's
   `risks.open` and in the run's record: `{way, reason}` with the id of one of its ways, or `{missing}`. It is never an
   answer and never a form default. Keys added only.
