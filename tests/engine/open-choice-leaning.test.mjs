@@ -267,6 +267,53 @@ test('the words of a part that may be a way after all are always told of: beside
   assert.deepEqual(warned(closes(two, { risks: [`${BARE} | ${part}`] })), [...dropped(LOOSE(part)), ...dropped(LOOSE('My leaning: Often'))]);
 });
 
+test('a later step may send a leaning without the ways: it is read against the run\'s latest copy, and one of no recorded choice is told of', t => {
+  const name = riskOf(FORM).choice;
+  const TWICE = { way: 'way-3', reason: 'asked for' };
+  for (const [sent, expected] of [
+    [{ risk: QUESTION, tag: 'open', leaning: { way: 'Twice', reason: 'asked for' } }, TWICE],
+    [{ risk: QUESTION, tag: 'open', leaning: { way: 'way-3', reason: 'asked for' } }, TWICE],
+    [{ risk: 'How many renewals?', tag: 'open', choice: name, leaning: { way: 'Twice', reason: 'asked for' } }, TWICE],
+    [{ risk: QUESTION, tag: 'open', choice: 'made-up', leaning: { missing: 'nobody says' } }, { missing: 'nobody says' }],
+    [{ risk: QUESTION, tag: 'open', leaning: null }, undefined],
+    [{ risk: QUESTION, tag: 'open', choice: name, leaning: null }, undefined],
+    [`Your choice: ${QUESTION} → Leaning: Twice — asked for`, TWICE],
+    [{ risk: `Your choice: ${QUESTION}`, tag: 'open', change: 'Leaning: Twice — asked for' }, TWICE],
+    [{ risk: `Your choice: ${QUESTION} → Leaning: Twice — asked for`, tag: 'open' }, TWICE],
+    [`Your choice: ${QUESTION} → No leaning: nobody says`, { missing: 'nobody says' }],
+  ]) {
+    const run = started(t);
+    closes(run, { risks: [FORM] });
+    const result = toGate(run, { risks: [sent] });
+    const where = JSON.stringify(sent);
+    const held = readState(run).node_summaries.review.risks;
+    assert.deepEqual(held.map(each => [each.choice, each.ways, each.leaning, each.change]), [[name, WAYS, expected, undefined]], where);
+    assert.deepEqual(runChoices(readState(run)).map(each => each.leaning), [expected], where);
+    assert.deepEqual(warned(result), [], where);
+    assert.equal(linesOf(result, `note: kept the ways of the choice "${QUESTION}" at node_summaries.review.risks[0]`).length, 1, where);
+  }
+  // A way that is none of the recorded ones is warned of as ever.
+  const wrong = started(t);
+  closes(wrong, { risks: [FORM] });
+  assert.match(warned(toGate(wrong, { risks: [{ risk: QUESTION, tag: 'open', leaning: { way: 'Often', reason: 'r' } }] })).join(), /names "Often", which is none of its ways/);
+  // Nothing to read it against: said, and the item is the open risk it reads as.
+  const alone = started(t);
+  const result = sends(alone, [{ risk: 'Who is told?', tag: 'open', leaning: { way: 'Twice', reason: 'r' } }]);
+  assert.deepEqual(warned(result), ['warning: choice-leaning-dropped:draft — the leaning of the choice "Who is told?" comes without the ways, and this run has recorded no such choice, so it is left out and the item is an open risk nobody is asked. '
+    + `Send node_summaries.draft.risks again with the ways along, as "${CHOICE_FORM}"`]);
+  assert.equal(Object.hasOwn(draftOf(alone)[0], 'leaning'), false);
+  // Without a leaning, a later step's item of the same words is the plain risk it was.
+  const plain = started(t);
+  closes(plain, { risks: [FORM] });
+  toGate(plain, { risks: [{ risk: QUESTION, tag: 'open' }] });
+  assert.equal(readState(plain).node_summaries.review.risks[0].ways, undefined);
+  // The step that holds the choice may send the leaning alone too.
+  const own = started(t);
+  sends(own, [FORM]);
+  sends(own, [`Your choice: ${QUESTION} → Leaning: Twice — asked for`]);
+  assert.deepEqual(leaningIn(own), TWICE);
+});
+
 test('a line of the person\'s change that is not done outlives the reason of the leaning', () => {
   const words = count => 'the next reader waits '.repeat(count).trim();
   const asked = [1, 2, 3].map(at => ({ gate: GATE, line: at, text: `- Line ${at} ${words(4)}`, result: 'not_done', reason: words(3) }));

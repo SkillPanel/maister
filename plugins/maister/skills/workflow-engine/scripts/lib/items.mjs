@@ -889,6 +889,14 @@ export function markedQuestion(item) {
   return isMap(item) && typeof item.risk === 'string' ? markedParts(item.risk)?.question ?? null : null;
 }
 
+/** The leaning an item with no ways brings: the typed one, null for one withdrawn, or the marked words that stand where the ways would; undefined when there is none. */
+export function leaningAlone(item) {
+  if (isMap(item) && Object.hasOwn(item, 'leaning')) return item.leaning;
+  const read = riskOf(item);
+  const ways = markedParts(read.change ? `${read.risk} → ${read.change}` : read.risk)?.ways.map(oneLine).filter(way => way !== '') ?? [];
+  return ways.length === 1 && leaningPart(ways[0], []) !== null ? ways[0] : undefined;
+}
+
 /**
  * A typed risk marked as a choice whose ways stand in its `change`, as an item
  * lifted from a document's `<risk> → <what would change>` leaves them, with

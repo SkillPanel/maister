@@ -108,7 +108,7 @@ import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
 import { buildSteps } from './step-role.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, LEANING_FAULTS, LOOSE_FAULT, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, keptLeaning, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, LEANING_FAULTS, LOOSE_FAULT, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, keptLeaning, leaningAlone, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
 import { QUESTION_SET_REFUSALS, asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -5707,8 +5707,16 @@ function sentChoices(risks, node, held, typedNow, notes, writeWarnings = [], lea
   let settle = null;
   return risks.map((sent, index) => {
     const at = `node_summaries.${node}.risks[${index}]`;
-    const item = withHeldWays(withWaysOfChange(sent), at, held, notes);
+    const item = withHeldWays(withWaysOfChange(sent), at, held, notes, typedNow);
     const marked = markedChoice(item);
+    if (marked === null && isPlainObject(item) && Object.hasOwn(item, 'leaning') && !Array.isArray(item.ways)) {
+      const { leaning: _leaning, ...rest } = item;
+      if (CHOICE_TAGS.includes(riskOf(item)?.tag)) {
+        writeWarnings.push(`${leaningWarned(node, riskOf(item).risk)}comes without the ways, and this run has recorded no such choice, so it is left out and the item is an open risk nobody is asked. `
+          + `Send node_summaries.${node}.risks again with the ways along, as "${CHOICE_FORM}"`);
+      }
+      return rest;
+    }
     if (marked?.malformed) {
       notes?.push(`${at} is marked as your choice but ${marked.malformed}; it is kept as an open risk. Write it as "${CHOICE_FORM}"`);
       return item;
@@ -5901,16 +5909,26 @@ function leaningOfDocument(item, choice, id, writeWarnings) {
   return sameValue(found.leaning ?? null, read.leaning ?? null) ? null : storedChoice(item, { ...read, leaning: fault === null ? found.leaning : undefined }, read.tag);
 }
 
-/** An item that is a choice this step holds, sent back without its ways, with them put back; any other item as sent. */
-function withHeldWays(item, at, held, notes) {
+/**
+ * An item that is a choice this step holds, sent back without its ways, with
+ * them put back; any other item as sent. One that brings a leaning, or
+ * withdraws it, may name a choice another step raised: it is read against the
+ * run's latest copy.
+ */
+function withHeldWays(item, at, held, notes, typedNow) {
   const read = riskOf(item);
   if (read === null || read.ways || !CHOICE_TAGS.includes(read.tag)) return item;
-  const question = markedQuestion(item);
+  const leaning = leaningAlone(item);
+  const question = markedQuestion(leaning === undefined ? item : read);
   const name = choiceNameOf(item) ?? (question === null ? null : choiceName(question));
-  const same = choicesIn(held).find(each => each.read.choice === name);
+  const same = choicesIn(held).find(each => each.read.choice === name)?.read
+    ?? (leaning === undefined ? undefined : earlierCopy(name, held, typedNow) ?? earlierCopy(choiceName(question ?? read.risk), held, typedNow));
   if (!same) return item;
-  notes?.push(`kept the ways of the choice "${same.read.risk}" at ${at}, which this write left out`);
-  return { ...(isPlainObject(item) ? item : { risk: read.risk, tag: read.tag }), ways: same.read.ways, choice: name };
+  notes?.push(`kept the ways of the choice "${same.risk ?? same.question}" at ${at}, which this write left out`);
+  const { change, ...rest } = isPlainObject(item) ? item : { risk: read.risk, tag: read.tag };
+  // Marked words that stood where the ways would were the leaning, and no change.
+  const spoken = change === undefined || (leaning !== undefined && !Object.hasOwn(rest, 'leaning')) ? {} : { change };
+  return { ...rest, ...spoken, ...(leaning === undefined ? {} : { leaning }), ways: same.ways, choice: same.choice };
 }
 
 /**

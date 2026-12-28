@@ -151,9 +151,10 @@ never refusals — the write lands and the exit code does not move:
 - **`choice-way-bare:<node>`** — an open choice has a way that does not say what it changes, so the
   person would choose between bare names. Write it in the document and send `risks` again.
 - **`choice-leaning-dropped:<node>`** — an open choice's leaning names none of its ways, gives no reason, is
-  worded another way than the form, or was kept from an earlier copy whose way has been reworded. It is
-  left out and the choice stays. Write what the line says in the document and send `risks` again; when
-  the words it quotes are a way, reword that way.
+  worded another way than the form, was sent without the ways of a choice this run has not recorded, or
+  was kept from an earlier copy whose way has been reworded. It is left out and the choice stays. Write
+  what the line says in the document and send `risks` again; when the words it quotes are a way, reword
+  that way.
 - **`choice-left-out:<node>`** — a step that ran again closed with `risks` that leave out a choice nobody
   answered. It was kept and is still asked. The line says how to answer it, reword it, or close one
   that no longer matters (`references/node-summaries.md` § *Open product choices*).
