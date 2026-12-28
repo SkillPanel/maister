@@ -650,6 +650,10 @@ test('the file is at interface version 4.4, the request\'s opening, first risk a
     assert.deepEqual(keys.asked_earlier.items.keys.also, askedLine.also);
     assert.equal(keys.asked_earlier.items.keys.result.required, false, 'no result: no step replied since');
   }
+  const { asked_earlier: { items: { keys: { sentence, ...left } }, ...list }, marker } = INTERFACE.engine.run_complete;
+  assert.deepEqual([marker.required, list, sentence.required], [true, { type: 'array', required: false }, true], 'the JSON line of run-complete, its lines there only on a completed run');
+  assert.deepEqual(left, INTERFACE.gate_request.keys.asked_earlier.items.keys, 'as a request carries them');
+  assert.ok(INTERFACE.engine.verbs['run-complete'].flags.includes('json'));
   assert.equal(INTERFACE.choices.open_note, 'An open point that carries choice and ways needs an answer; any other open point is a note, and nothing waits on it.');
   const open = INTERFACE.checkpoint.keys.gate.risks.keys.open.items.keys;
   assert.deepEqual([open.choice.required, open.ways.required], [false, false], 'the two keys the rule reads, and no flag beside them');

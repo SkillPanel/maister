@@ -1779,6 +1779,85 @@
     ]
   },
   "engine": {
+    "run_complete": {
+      "asked_earlier": {
+        "items": {
+          "keys": {
+            "also": {
+              "keys": {
+                "reason": {
+                  "required": false,
+                  "type": "string"
+                },
+                "result": {
+                  "required": true,
+                  "type": "string",
+                  "values": [
+                    "done",
+                    "partly",
+                    "not_done"
+                  ]
+                },
+                "run_again": {
+                  "required": false,
+                  "type": "boolean",
+                  "values": [
+                    true
+                  ]
+                }
+              },
+              "required": false,
+              "type": "object"
+            },
+            "before": {
+              "required": true,
+              "type": "string",
+              "values": [
+                "done",
+                "partly",
+                "not_done"
+              ]
+            },
+            "gate": {
+              "required": true,
+              "type": "string"
+            },
+            "line": {
+              "required": true,
+              "type": "integer"
+            },
+            "reason": {
+              "required": false,
+              "type": "string"
+            },
+            "result": {
+              "required": false,
+              "type": "string",
+              "values": [
+                "done",
+                "partly",
+                "not_done"
+              ]
+            },
+            "sentence": {
+              "required": true,
+              "type": "string"
+            },
+            "text": {
+              "required": true,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "required": false,
+        "type": "array"
+      },
+      "marker": {
+        "required": true,
+        "type": "string"
+      }
+    },
     "runner_step": {
       "closing_suite": {
         "keys": {
@@ -2519,6 +2598,7 @@
         "flags": [
           "attribution-asked-by",
           "dispatch-id",
+          "json",
           "outbox",
           "state"
         ],

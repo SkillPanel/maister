@@ -989,6 +989,17 @@ export const SUITE_SEARCH = {
 export const PLAN_LOCATION = { option: PLAN_OPTION, default: DEFAULT_PLAN };
 
 /**
+ * The JSON line `run-complete --json` prints above the marker, whatever the
+ * ending: `asked_earlier` stands only on a completed top-level run, empty when
+ * nothing is left to say, each item as a request carries it with the
+ * `sentence` to show.
+ */
+export const RUN_COMPLETE_FACTS = {
+  marker: text,
+  asked_earlier: { type: 'array', required: false, items: { type: 'object', keys: { ...askedEarlier.asked_earlier.items.keys, sentence: text } } },
+};
+
+/**
  * What `runner-step --runner=implementation` prints beside `dispatch` and
  * `inline`, each only when it is not the usual case: the plan's path, and
  * `closing_suite` when the closing run of the full test suite may be left out

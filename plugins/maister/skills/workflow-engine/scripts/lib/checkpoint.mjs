@@ -975,10 +975,15 @@ function earlierLines(lines, shown, level) {
   ];
 }
 
-/** Such a line for the wrap-up of a run with no checkpoint left to say it: where it goes and the words. */
-export function earlierSentence(item) {
+/** Such a line as one sentence of its own, for whoever shows it once no checkpoint is left to say it. */
+export function earlierWords(item) {
   const became = `${Object.hasOwn(ASKED_WORDS, item.result) ? 'is ' : ''}${earlierResult(item)}`;
-  return `say under ${item.result === 'done' ? 'Done' : 'Follow-ups'}, in these words: the change "${lineText(item.text)}" ${became}${/[.!?]$/.test(became) ? '' : '.'}`;
+  return `The change "${lineText(item.text)}" ${became}${/[.!?]$/.test(became) ? '' : '.'}`;
+}
+
+/** That sentence for the wrap-up of a run asked in the terminal: where it goes and the words. */
+export function earlierSentence(item) {
+  return `say under ${item.result === 'done' ? 'Done' : 'Follow-ups'}, in these words: ${earlierWords(item).replace(/^The/, 'the')}`;
 }
 
 /** Whether a changed reply says less is done than the one before it. */

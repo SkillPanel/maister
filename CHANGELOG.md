@@ -938,6 +938,14 @@ in flight.
   of at most 120 characters, which a picker that shows labels alone cuts at. A story you confirm keeps to 120
   characters of its own words, and a note suggested for a change to 280. This is guidance the session has to
   follow: a longer text is neither refused nor warned about.
+- **For drivers only: the end of a run returns the lines it left open.** Nothing changes in the terminal, whose
+  closing message has them already. A run a driver answers could end without anyone hearing of a line approved
+  unfinished. `run-complete` now takes `--json` and prints one line of JSON directly above the marker, which
+  stays last. For a completed run that no other run started it holds `asked_earlier`, each line as a request
+  carries it with a `sentence` to show, and an empty list when nothing is open. For a run that was refused,
+  failed or stopped, or that another run started, it holds the marker alone. The verb writes nothing, so a driver
+  can run it itself, also on a run that ended before, with the flags the session passed: in a dispatched run
+  `--outbox` and `--dispatch-id`, without which the close is refused.
 
 ### Breaking changes
 
