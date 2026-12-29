@@ -540,7 +540,7 @@ repeated), and the later round's answer supersedes the investigation. Once the
 rounds are spent, the area stays open for `brief-approval` with the finding in its
 risk: its last investigation answer stays recorded as given and is counted, and the
 area is one marked choice (the form below), its question the area's own and the
-finding after its recommended way's dash, with `decision_areas` holding its
+finding as its leaning's reason, with `decision_areas` holding its
 `chosen_approach` unset.
 
 **Without question sets** (`convergence-decisions`): **not defaulted — the rules
@@ -554,18 +554,19 @@ this step. This node does every part of the convergence except the choice:
   and nobody has chosen yet (engine `references/in-node-questions.md` § *A fact is
   what no answer would change*, its *A recommendation settles nothing* rule);
 - `risks` carries one marked choice per area, most consequential first, as
-  `- Your choice: <the area's question>? → <recommended alternative> — the design leans to it: <its reason> | <other alternative> — <its key pro>`:
-  the ways are the area's alternatives, the recommended one first with its reason
-  after the dash, and no way is marked recommended. The brief checkpoint asks each
+  `- Your choice: <the area's question>? → <first alternative> — <what it changes> | <second alternative> — <what it changes> | Leaning: <recommended alternative> — <its reason>`:
+  the ways are the area's alternatives in the file's order, each with what it changes
+  for the people who use the result, the leaning names its way in the full words
+  before its dash, and no way is marked recommended. The brief checkpoint asks each
   one before it recommends approval; a pick is recorded for the area, and a
   different one than the recommendation is the usual case for "Change the screens
   and brief";
 - `decision_areas` records every area with `recommended` set and
   `chosen_approach` unset, and `selected_approach` stays unset;
 - an area with no recommendation is recorded the same way and takes the same
-  form, its ways the alternatives in the file's order, each with its key pro after
-  the dash, the question worded to whoever reads the gate and never naming a role
-  as the one who decides (the engine's *Speaking to the user*).
+  form, ending `No leaning: <what is missing to recommend one>`, the question worded
+  to whoever reads the gate and never naming a role as the one who decides (the
+  engine's *Speaking to the user*).
 
 **Writes.** `analysis/design-decisions.md`, under a first-level title naming the design
 (`# <what is designed>: design decisions`), the summary block after it: the chosen direction, then the key

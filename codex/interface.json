@@ -1445,6 +1445,24 @@
                     "required": false,
                     "type": "string"
                   },
+                  "leaning": {
+                    "keys": {
+                      "missing": {
+                        "required": false,
+                        "type": "string"
+                      },
+                      "reason": {
+                        "required": false,
+                        "type": "string"
+                      },
+                      "way": {
+                        "required": false,
+                        "type": "string"
+                      }
+                    },
+                    "required": false,
+                    "type": "object"
+                  },
                   "node": {
                     "required": true,
                     "type": "string"
@@ -1740,6 +1758,7 @@
       "redo",
       "way"
     ],
+    "leaning_note": "An open choice may carry leaning: the way its step leans to (way, the id of one of its ways, with reason), or what is missing to lean to one (missing). It is never an answer and never a form default: nothing is selected, marked as recommended or recorded from it, and the choice is still asked. reason and missing are one sentence of at most 120 characters, as guidance: a longer one is recorded whole. Without the key, the step wrote neither.",
     "open_note": "An open point that carries choice and ways needs an answer; any other open point is a note, and nothing waits on it.",
     "owed": {
       "key": "choices_owed",
@@ -3249,6 +3268,24 @@
               "required": false,
               "type": "string"
             },
+            "leaning": {
+              "keys": {
+                "missing": {
+                  "required": false,
+                  "type": "string"
+                },
+                "reason": {
+                  "required": false,
+                  "type": "string"
+                },
+                "way": {
+                  "required": false,
+                  "type": "string"
+                }
+              },
+              "required": false,
+              "type": "object"
+            },
             "node": {
               "required": true,
               "type": "string"
@@ -3973,7 +4010,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.4",
+  "interface_version": "3.5",
   "mcp": {
     "servers": [],
     "tools": [
@@ -6088,6 +6125,24 @@
         "choice": {
           "required": false,
           "type": "string"
+        },
+        "leaning": {
+          "keys": {
+            "missing": {
+              "required": false,
+              "type": "string"
+            },
+            "reason": {
+              "required": false,
+              "type": "string"
+            },
+            "way": {
+              "required": false,
+              "type": "string"
+            }
+          },
+          "required": false,
+          "type": "object"
         },
         "left_open": {
           "required": false,

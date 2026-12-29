@@ -180,7 +180,7 @@ function adopt(run, node, doc, budget) {
 /**
  * The choices a finished child left a person to answer, as the risks the
  * parent's step records: its unanswered ones and those it went past as left
- * open, names and ways kept, a left-open one marked so the parent never asks
+ * open, names, ways and leaning kept, a left-open one marked so the parent never asks
  * it again.
  */
 function handedChoices(childState) {
@@ -189,6 +189,8 @@ function handedChoices(childState) {
     tag: 'open',
     ways: each.ways.map(({ way, brings }) => ({ way, ...(brings === undefined ? {} : { brings }) })),
     choice: each.choice,
+    // The way by its words: the parent gives its own ids.
+    ...(each.leaning ? { leaning: { ...each.leaning, ...(each.leaning.way === undefined ? {} : { way: each.ways.find(({ id }) => id === each.leaning.way).way }) } } : {}),
     ...(each.state === 'left-open' ? { left_open: true } : {}),
   }));
 }

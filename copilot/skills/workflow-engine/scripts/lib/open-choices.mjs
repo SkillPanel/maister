@@ -20,7 +20,7 @@
  * `[{path, kind, text}]` (`documentsOfRun` in `state.mjs`).
  */
 
-import { askedKey, choiceKey, choiceName, creditOf, creditedWords, decisionOf, isChangeRecord, isEarlierAnswer, oneLine, questionShown, riskOf } from './items.mjs';
+import { askedKey, choiceKey, choiceName, creditOf, creditedWords, decisionOf, isChangeRecord, isEarlierAnswer, leaningSentence, oneLine, questionShown, riskOf } from './items.mjs';
 import { readDocument } from './document-opening.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
 import { closingCandidates } from './gate-brief.mjs';
@@ -329,7 +329,7 @@ function awaited(read, nodes) {
 /**
  * Every choice a step of the run holds, in the order raised:
  *   `choice`    its name;
- *   `question`, `ways`  as the last step holding it words them;
+ *   `question`, `ways`, `leaning`  as the last step holding it words them, `leaning` when it wrote one;
  *   `state`     `unanswered`, `left-open` or `answered`;
  *   `waits`     the step still to run that settles an unanswered one, when it names one;
  *   `ended`     the step an unanswered one was handed to, when that step ended without settling it;
@@ -359,7 +359,7 @@ export function runChoices(doc) {
   return [...found].map(([choice, { node, nodes: holders, read, questions, aliases }]) => {
     const settled = settle(choice, questions, read.ways, aliases);
     return {
-      choice, question: read.risk, ways: read.ways, state: 'unanswered', ...(settled ?? awaited(read, nodes)),
+      choice, question: read.risk, ways: read.ways, ...(read.leaning ? { leaning: read.leaning } : {}), state: 'unanswered', ...(settled ?? awaited(read, nodes)),
       node, nodes: [...new Set(holders)], names: [...new Set([choice, ...aliases, ...questions.map(choiceName)])],
     };
   });
@@ -478,14 +478,17 @@ export function checkLine(gate, name) {
 
 /**
  * The lines a write prints for the choices a person asked about first:
- * `explain: <question>` for each, then the one call that asks again with every
+ * `explain: <question>` for each, with its leaning when it has one, then the one call that asks again with every
  * explanation in it. `target` names the run and the checkpoint as a call's
  * flags, `patchFile` the run's patch file as a shell reads it.
  */
 export function explainLines(choices, { target, patchFile }) {
   const texts = choices.map(each => `"${each.choice}": "<what each way changes and for whom, and what the document says, in a few plain sentences>"`);
   return [
-    ...choices.map(each => `explain: ${questionShown(each.question)}`),
+    ...choices.map(each => {
+      const leaning = leaningSentence(each);
+      return `explain: ${questionShown(each.question)}${leaning === null ? '' : ` — ${leaning}`}`;
+    }),
     `then: write {"explanations": {${texts.join(', ')}}} to ${patchFile} — ${EXPLAINING}, then run gate-request ${target} --choices=explained --patch-file=${patchFile}`,
   ];
 }

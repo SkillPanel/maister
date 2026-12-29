@@ -136,30 +136,31 @@ made yet becomes an `open` risk.
 
 **A choice that changes what people get or who may do something, and that the writer could not
 settle, is marked** as one list item under *Open Questions / Risks*:
-`- Your choice: <question>? → <way A> — <what it changes> | <way B> — <what it changes>`. The question ends at the first
-arrow, the ways are separated by ` | `, and every way says after a dash what it changes; the writer warns of one that does not
-(`choice-way-bare`). There are
-two ways at least, none of them "Ask me first", "Go on without choosing", "More details", "None of
-the above" or "Unanswered", and none called recommended by a mark. An item that breaks this stays an
-ordinary open risk, with a note. A choice a later step settles is no such line: it says
-after the arrow which step, and is a `later` risk.
+`- Your choice: <question>? → <way A> — <what it changes> | <way B> — <what it changes> | Leaning: <way> — <why>`.
+Every way says after a dash what it changes (`choice-way-bare` warns of one that does not). There are
+two at least, none "Ask me first", "Go on without choosing", "More details", "None of
+the above" or "Unanswered", none marked recommended. An item that breaks this stays an
+open risk, with a note. A choice a later step settles is a `later` risk, never such a line.
+
+**The line ends with the leaning**: the way you lean to, in its full words as written before its dash,
+and why, or `No leaning: <what is missing to lean to one>`, one sentence of at most 120 characters. It
+is no answer: the choice is asked all the same.
 
 **Every way is complete.** Picked as written, it can be carried out with no second question, its
-details in it: "until 21:30, then hold it until 9:00", never "a set limit". A way that needs a
-detail is split into complete ones. When the details give more than four, write the two to four
-likeliest: the person can always answer in their own words. What such an answer leaves open:
+details in it: "until 21:30, then hold it until 9:00", never "a set limit". When the details give
+more than four, write the two to four likeliest. What an answer in the person's own words leaves open:
 `references/in-node-questions.md` § *How a question is asked*.
 
 **The writer keeps one typed record.** A risk with ways carries `ways` (`{id, way, brings?}`, ids
-`way-1`, `way-2`, … in written order), its name `choice`, and, once it has gone past or been
-answered, `left_open` or `answer` — the writer's own, a patch's are dropped. The name is
-`choice-<words>-<hash>`, derived from the question, and a document never shows it; a step may send
-`choice` with the name of a choice the run already recorded so that a reworded copy is the same
-choice, and `prior-context` prints the names.
+`way-1`, `way-2`, … in written order), its name `choice`, its `leaning` (`{way, reason}` or
+`{missing}`; a patch names the way by its words or id, null withdraws it), and, once gone past or
+answered, `left_open` or `answer` — the writer's own, a patch's are dropped. The name,
+`choice-<words>-<hash>`, comes from the question, and a document never shows it; a step may send
+`choice` with a name `prior-context` prints, so that a reworded copy is the same choice.
 
 **Lifting a choice.** The write that completes a step reads each document of it declared as kind
-`document` and adds a well-formed marked choice to the step's `risks` unless the step holds it, or a
-person's answer to the same question, already.
+`document` and adds a well-formed marked choice to the step's `risks`, unless the step holds it or a
+person's answer to it.
 
 **Keeping a choice.** An unanswered choice stays recorded when a later write of the step's `risks`
 leaves it out, also when the step runs again (a warning names it). `resolved` never closes one. When it
@@ -167,11 +168,11 @@ no longer matters, send its question tagged `followup`, or `tradeoff` where the 
 
 **One life.** Unanswered: asked at the checkpoint that closes the step, before anything recommends
 approval. Left open: the person went past it, and a later step that needs the answer asks it under
-its name (`references/in-node-questions.md` § *A product choice left open*). Answered: recorded as
-a pick on the checkpoint or as an answer inside a step, and the document is corrected to say it,
-the marked line taken out and the answer put under Key Decisions. An answer inside a step settles the
-choice only when it was asked under the choice's name or in its words, whatever way it names. The same question in several documents is one choice; two
-questions that only offer the same ways stay two. A checkpoint leaves out a left-open one and
+its name (`references/in-node-questions.md` § *A product choice left open*). Answered: recorded on
+the checkpoint or inside a step, and the document is corrected: the marked line taken out, the
+answer put under Key Decisions. An answer inside a step settles the
+choice only when it was asked under the choice's name or in its words. The same question in several
+documents is one choice; two that only offer the same ways stay two. A checkpoint leaves out a left-open one and
 lists an answered one as resolved.
 
 ## The standards a step applied

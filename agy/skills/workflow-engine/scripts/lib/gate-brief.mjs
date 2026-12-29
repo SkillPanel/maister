@@ -1575,9 +1575,10 @@ function reviewFiles(doc, runDir, ids, byId, drawnDirections = null, subject = n
           id,
           file,
           html: null,
-          label: labelOf(label) ?? `${held.length} files`,
+          label: labelOf(label) ?? folderLabel(file, held.length, runDir, byId.get(id)?.outputs?.artifacts),
           role: typeof role === 'string' ? role : null,
           folder: true,
+          ...(labelOf(label) === null ? {} : { given: true }),
           // A folder holding one document is named by that document, below.
           ...(sole ? { only: () => entryOf(id, sole, html, label, role) } : {}),
         });
@@ -1614,7 +1615,9 @@ function reviewFiles(doc, runDir, ids, byId, drawnDirections = null, subject = n
     const entry = only ? only() : each;
     if (!precise.some(other => other.file === entry.file)) precise.push(entry);
   }
-  const listed = precise.length > REVIEW_MAX ? foldFolders(precise, runDir, byId) : precise;
+  // A label a step gave a folder outlives the folding, whichever of its files stood in for it.
+  const given = new Map(files.filter(each => each.given).map(each => [`${each.id}\0${each.file}`, each.label]));
+  const listed = precise.length > REVIEW_MAX ? foldFolders(precise, runDir, byId, given) : precise;
   // When the cap bites, the deliverable wins: registration order put a brief
   // and a plan ahead of the report they led to. A file registered with no role
   // is the deliverable when its HTML page is beside it: a document owes its own
@@ -1629,7 +1632,7 @@ function reviewFiles(doc, runDir, ids, byId, drawnDirections = null, subject = n
   const capped = [...places, ...ranked.filter(each => !placed.has(each)).map(each => [each])]
     .slice(0, REVIEW_MAX)
     .flat()
-    .map(({ file: { id: _id, declared: _declared, ...file } }) => file);
+    .map(({ file: { id: _id, declared: _declared, given: _given, ...file } }) => file);
   if (chosen !== null) return [...capped.filter(each => !chosen.entries.some(page => page.file === each.file)), ...chosen.entries];
   return withSubjectFirst(capped, subject, runDir, isFile);
 }
@@ -1869,10 +1872,11 @@ function soleOf(held) {
  * `files` with each node's files inside one of its declared output folders
  * replaced by one entry for that folder, where the folder holds two or more of
  * them. The entry takes the place of the first file it replaces, the best role
- * among them and a label counting them. A file outside every declared folder,
+ * among them and the label the step gave that folder (`given`, by step and
+ * folder), else one saying what it holds. A file outside every declared folder,
  * or alone in one, stays as it is.
  */
-function foldFolders(files, runDir, byId) {
+function foldFolders(files, runDir, byId, given) {
   const isDirectory = folder => {
     try {
       return fs.statSync(folder).isDirectory();
@@ -1912,9 +1916,28 @@ function foldFolders(files, runDir, byId) {
     if (placed.has(group)) continue;
     placed.add(group);
     const role = group.members.map(each => each.role).sort((a, b) => rank(a) - rank(b))[0];
-    out.push({ id: file.id, file: group.folder, html: null, label: `${group.members.length} files`, role, folder: true });
+    const label = given.get(`${file.id}\0${group.folder}`)
+      ?? folderLabel(group.folder, group.members.length, runDir, byId.get(file.id)?.outputs?.artifacts);
+    out.push({ id: file.id, file: group.folder, html: null, label, role, folder: true });
   }
   return out;
+}
+
+/**
+ * What a folder of `count` files is called when its step gave it no label:
+ * "Mockups, 128 files". The words are the key the definition declares the
+ * folder under, or the nearest declared folder holding it, else the folder's
+ * own name; a folder with no letter in either is its count alone.
+ */
+function folderLabel(folder, count, runDir, declared) {
+  const files = `${count} ${count === 1 ? 'file' : 'files'}`;
+  const holding = Object.entries(isPlainObject(declared) ? declared : {})
+    .filter(([, relative]) => typeof relative === 'string' && relative !== '' && !relative.includes('${'))
+    .map(([key, relative]) => ({ key, at: path.resolve(runDir, relative) }))
+    .filter(({ at }) => at === folder || folder.startsWith(`${at}${path.sep}`))
+    .sort((a, b) => b.at.length - a.at.length);
+  const name = [holding[0]?.key, path.basename(folder)].find(each => /\p{L}/u.test(each ?? ''));
+  return name === undefined ? files : `${humanize(name.replace(/[_\s]+/g, '-'))}, ${files}`;
 }
 
 /** The most files a gate names as its recommendation's evidence. */
@@ -2580,7 +2603,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
   // grouped by who settled them and by what they are.
   const fixes = [];
   const decisions = { run: [], audit: [], default: [], operator: { count: 0, actors: {}, not_recommended: [] } };
-  const open = choices.map(({ choice, question, ways, node: raised }) => ({ risk: questionShown(question), node: raised, ways, choice }));
+  const open = choices.map(({ choice, question, ways, leaning, node: raised }) => ({ risk: questionShown(question), node: raised, ways, choice, ...(leaning ? { leaning } : {}) }));
   const risks = { open, tradeoff: [], followup: [], stop: [], resolved: [], later: [] };
   const recordedChoices = new Map(runChoices(doc).map(choice => [choice.choice, choice]));
   const asked = new Set(choices.map(choice => choice.choice));
@@ -4107,8 +4130,8 @@ function closingShown(closing, { doc, runDir }) {
 /** What a gate's request tells a driver beside its question (`requestOf`): the unanswered choices, each with its explanation when one was sent. */
 function saidToDriver({ choices, explanations = null }) {
   return {
-    choices: choices.map(({ choice, question, ways, node }) => ({
-      choice, question: questionShown(question), ways, node,
+    choices: choices.map(({ choice, question, ways, leaning, node }) => ({
+      choice, question: questionShown(question), ways, ...(leaning ? { leaning } : {}), node,
       // One line with no double quote, as a driver's request carries its other sentences.
       ...(explanations !== null && Object.hasOwn(explanations, choice) ? { explanation: scalarText(explanations[choice]).replace(/"/g, "'") } : {}),
     })),

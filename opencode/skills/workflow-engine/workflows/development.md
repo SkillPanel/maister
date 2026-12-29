@@ -220,7 +220,7 @@ decision its own question, critical ones included.
 **Without question sets** (`scope-decisions`): each decision takes the option
 the analyzer recommended. A decision left without a recommendation is not
 guessed at: it is written to `analysis/scope-clarifications.md` and recorded as
-a marked choice (`Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>`), so it is asked at
+a marked choice (`Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes> | No leaning: <what is missing to lean to one>`), so it is asked at
 `gap-approval` before anything recommends approval.
 
 **Writes.** `scope` (`analysis/scope-clarifications.md`) is written by this
@@ -420,7 +420,7 @@ each architecture area its own question beside the technical ones.
 each technical question and the recommended approach for each architecture area.
 A choice with no recommendation is not invented: it is written to
 `analysis/technical-clarifications.md` and recorded as a marked choice
-(`Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes>`), asked at the next checkpoint.
+(`Your choice: <question>? → <way> — <what it changes> | <way> — <what it changes> | No leaning: <what is missing to lean to one>`), asked at the next checkpoint.
 
 **With question sets** (rework, `user-story`): each story Part B asks is its own
 question in the same request as the technical questions. Each draft, its corrections and its
@@ -557,9 +557,10 @@ planner with the specification's rule: the groups build against the interfaces
 and contracts it names and never redesign them, and a step that cannot follow it
 is raised as an `open` risk in this node's summary.
 
-**Summary.** The `headline` gives how many task groups and steps the plan
-carries and how many waves they run in ("Four task groups, 23 steps, in three
-waves"). In `summary`, the groups in a line each and the estimated complexity.
+**Summary.** The `headline` says what the plan builds, in the reader's words,
+never how many parts it has ("Readers can renew a loan once, at the desk or on
+their page"). In `summary`, how many task groups, steps and waves, the groups in
+a line each and the estimated complexity.
 In `decisions`, the key ordering and dependency choices, `by: run`. In `risks`,
 a cost accepted on purpose, such as a group that must run alone, as a
 `tradeoff`. The entry carries the task-group count as `task_group_count`.

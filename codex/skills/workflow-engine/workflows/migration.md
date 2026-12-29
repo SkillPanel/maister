@@ -193,8 +193,8 @@ group leaves the system in a state the rollback plan can still undo. Rollback
 steps belong in the plan itself: when the agent returns, confirm that its
 groups carry them, and re-invoke with the constraint named when they do not.
 
-**Summary.** A `headline` naming the groups, the steps and whether each carries
-its rollback step; a `summary` of one labelled line each for how many task
+**Summary.** A `headline` saying what the plan moves and how it can be undone, in
+the reader's words, never how many parts it has; a `summary` of one labelled line each for how many task
 groups it carries, the total number of steps and whether rollback steps are
 included; the key dependencies between groups and the execution sequence as
 `by: run` decisions.

@@ -375,7 +375,7 @@ worked in full: the alternatives are weighed, the recommendation is reasoned,
 and `chosen_approach` is written for every element of `decision_areas`. An
 area with no recommendation is not guessed at — it is recorded with
 `chosen_approach` unset and as one marked choice in `risks`,
-`- Your choice: <the area's question>? → <alternative> — <its key pro> | <alternative> — <its key pro>`,
+`- Your choice: <the area's question>? → <first alternative> — <what it changes> | <second alternative> — <what it changes> | No leaning: <what is missing to recommend one>`,
 its ways the alternatives in the file's order and none marked recommended, which
 the next checkpoint asks. Word it to whoever reads the gate, never naming a role
 as the one who decides (the engine's *Speaking to
