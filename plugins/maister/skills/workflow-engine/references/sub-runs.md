@@ -185,11 +185,12 @@ who wants work to proceed beside a sub-run needs two runs, not two branches.
 lists each product choice still open in the parent, `open in the parent run:`, with its id. A question
 that asks one takes that id, unchanged. When the parent adopts the `completed` child, the state writer
 records the answer a person gave there, whatever it is, on the parent's step, with `answered_in` naming
-the child's run and the step or checkpoint that took it. Under another id an answer counts only when the
-question is word for word the parent's and the answer is one of the parent's ways with nothing added;
-an answer under the choice's own id goes before it. Send no such record yourself: a patch's is dropped
+the child's run and the step or checkpoint that took it. Under another id, or when the child marked
+the same question itself with other ways, an answer counts only when the question is word for word the
+parent's and the answer is one of the parent's ways with nothing added. Of two that count, the later
+stands. Send no such record yourself: a patch's is dropped
 with a note. A choice the parent holds an answer for is left alone, and one the person went past is
-settled. The same words under another id with any other answer settle nothing: the choice stays as it was,
+settled. The same words with any other answer settle nothing there: the choice stays as it was,
 the step's `unmatched_answers` counts it, and the write prints one note. Similar words are never matched.
 
 **The stopped row's W4 write carries a summary, and that summary says `skipped`.** A stopped

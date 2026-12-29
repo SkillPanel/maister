@@ -657,7 +657,7 @@ test('the file is at interface version 4.7, the request\'s opening, first risk a
   assert.equal(INTERFACE.choices.open_note, 'An open point that carries choice and ways needs an answer; any other open point is a note, and nothing waits on it.');
   assert.match(INTERFACE.choices.leaning_note, /never an answer and never a form default/);
   assert.equal(INTERFACE.choices.answered_in_note, 'An answer with answered_in was given in a sub-run and handed over when this run adopted it: run is the sub-run\'s id, node the step or checkpoint there that took it.');
-  assert.equal(INTERFACE.choices.unmatched_answers_note, 'Choices of this run the sub-run asked in the same words under another id, with an answer that is not exactly one of the ways here, so it settled none of them.');
+  assert.equal(INTERFACE.choices.unmatched_answers_note, 'Choices of this run the sub-run asked in the same words, under another id or as a choice of its own with other ways, with an answer that is not exactly one of the ways here, so it settled none of them.');
   assert.deepEqual(INTERFACE.state.summary_subrun_keys, {
     unmatched_answers: { type: 'array', required: false, items: { type: 'object', keys: { choice: { type: 'string', required: true }, question_id: { type: 'string', required: false } } } },
   });

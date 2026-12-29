@@ -164,20 +164,24 @@ function stepAnswers(id, decisions) {
   });
 }
 
+/** The one of `ways` a person's whole answer is, or null when it is none of them or says more. */
+export function wholeWay(item, ways) {
+  const said = choiceKey(answerText(item));
+  return ways.find(each => choiceKey(each.way) === said) ?? null;
+}
+
 /**
- * The last answer a person gave in the run to a question in the words of one of
+ * The answers a person gave in the run to a question in the words of one of
  * `names` (`choiceName`), whatever id it was asked under, inside a step or at a
- * checkpoint: `{at, item, way}`, `way` the one of `ways` the whole answer is, or
- * null when it is none of them or says more. Null when nobody was asked it.
+ * checkpoint, the last one last: `{at, item, way}`, `way` as `wholeWay` gives it.
  */
-export function answeredInWords(doc, names, ways) {
+export function answersInWords(doc, names, ways) {
   const given = summariesOf(doc).flatMap(({ id, entry, checkpoint }) => {
     const decisions = list(entry.decisions);
     return checkpoint ? decisions.filter(isPick).map(item => ({ at: id, item, key: askedKey(item.question) })) : stepAnswers(id, decisions);
-  }).filter(each => each.key !== '' && names.includes(choiceName(each.key))).reduce(later, undefined);
-  if (given === undefined) return null;
-  const said = choiceKey(answerText(given.item));
-  return { at: given.at, item: given.item, way: ways.find(each => choiceKey(each.way) === said) ?? null };
+  }).filter(each => each.key !== '' && names.includes(choiceName(each.key)));
+  const stamp = ({ item }) => String(item.at ?? '');
+  return given.sort((a, b) => (stamp(a) < stamp(b) ? -1 : stamp(a) > stamp(b) ? 1 : 0)).map(({ at, item }) => ({ at, item, way: wholeWay(item, ways) }));
 }
 
 /**

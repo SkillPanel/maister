@@ -10258,7 +10258,7 @@ function withoutHandOver(decisions, key, { held, risks, typedNow, runDir, notes 
  * step that ran it, on the write that adopts it: the one that completes the
  * step, whoever sends it, when the child completed and names this step as its
  * parent. A step already completed is never read again. A choice the child asked
- * in the same words under another id, answered with none of its ways, stays as
+ * in the same words, whose answer does not settle it (`answersOf`), stays as
  * it was, is counted in the step's `unmatched_answers` and gets one note. Whether it wrote.
  */
 function takeSubrunAnswers(doc, sent, before, runDir, changed, notes) {
@@ -10286,7 +10286,7 @@ function takeSubrunAnswers(doc, sent, before, runDir, changed, notes) {
     if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
     wrote = true;
     for (const { choice, question, question_id: name } of unmatched) {
-      notes.push(`the sub-run asked "${question}" in the same words ${name === undefined ? 'without an id' : `under another id (${name})`} and the answer is not exactly one of the ways this run offers, so it does not settle ${choice}, which stays as it was in this run`);
+      notes.push(`the sub-run asked "${question}" in the same words ${name === undefined ? 'without an id' : name === choice ? 'as a choice of its own, with other ways,' : `under another id (${name})`} and the answer is not exactly one of the ways this run offers, so it does not settle ${choice}, which stays as it was in this run`);
     }
   }
   return wrote;

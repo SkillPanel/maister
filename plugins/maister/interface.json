@@ -1785,7 +1785,7 @@
       ],
       "verb": "resume-check"
     },
-    "unmatched_answers_note": "Choices of this run the sub-run asked in the same words under another id, with an answer that is not exactly one of the ways here, so it settled none of them."
+    "unmatched_answers_note": "Choices of this run the sub-run asked in the same words, under another id or as a choice of its own with other ways, with an answer that is not exactly one of the ways here, so it settled none of them."
   },
   "commands": [
     "reviews-code-risk",
