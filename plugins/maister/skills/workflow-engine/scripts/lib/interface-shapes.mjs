@@ -717,14 +717,14 @@ export const SUMMARY_WRITER_KEYS = {
 /**
  * The key of a `workflow:` step's summary only the hand-over of its sub-run
  * writes: the choices of this run the sub-run asked in the same words under
- * another id, so its answer settled none of them.
+ * another id, with an answer that is not exactly one of the ways here.
  */
 export const SUMMARY_SUBRUN_KEYS = {
   unmatched_answers: { type: 'array', required: false, items: { type: 'object', keys: { choice: text, question_id: optionalText } } },
 };
 
 /** What `unmatched_answers` holds, as the interface file says it. */
-export const UNMATCHED_NOTE = 'Choices of this run the sub-run asked in the same words under another id, so its answer settled none of them.';
+export const UNMATCHED_NOTE = 'Choices of this run the sub-run asked in the same words under another id, with an answer that is not exactly one of the ways here, so it settled none of them.';
 
 /** The heading of the section a report names its applied standards under, as a table. */
 export const STANDARDS_SECTION = 'Standards Applied';

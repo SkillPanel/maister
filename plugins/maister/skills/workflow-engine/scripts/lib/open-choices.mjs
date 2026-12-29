@@ -155,6 +155,31 @@ function answerText(item) {
   return text.replace(/\s*\(recommended\)$/i, '');
 }
 
+/** The answers a person gave inside the step `id` that still stand: no change record and none a later answer replaced. */
+function stepAnswers(id, decisions) {
+  return decisions.flatMap(item => {
+    const read = decisionOf(item);
+    if (read?.by !== 'operator' || isChangeRecord(item) || isEarlierAnswer(item, decisions)) return [];
+    return [{ at: id, item: isMap(item) ? item : read, name: isMap(item) ? item.question_id : undefined, key: askedKey(read.question) }];
+  });
+}
+
+/**
+ * The last answer a person gave in the run to a question in the words of one of
+ * `names` (`choiceName`), whatever id it was asked under, inside a step or at a
+ * checkpoint: `{at, item, way}`, `way` the one of `ways` the whole answer is, or
+ * null when it is none of them or says more. Null when nobody was asked it.
+ */
+export function answeredInWords(doc, names, ways) {
+  const given = summariesOf(doc).flatMap(({ id, entry, checkpoint }) => {
+    const decisions = list(entry.decisions);
+    return checkpoint ? decisions.filter(isPick).map(item => ({ at: id, item, key: askedKey(item.question) })) : stepAnswers(id, decisions);
+  }).filter(each => each.key !== '' && names.includes(choiceName(each.key))).reduce(later, undefined);
+  if (given === undefined) return null;
+  const said = choiceKey(answerText(given.item));
+  return { at: given.at, item: given.item, way: ways.find(each => choiceKey(each.way) === said) ?? null };
+}
+
 /**
  * What settles each choice of the run, as a function of a choice's name and the
  * words it was asked in: `{state: 'answered', answer, way?, at, item}`,
@@ -178,11 +203,7 @@ export function settlements(doc) {
       }
       continue;
     }
-    for (const item of decisions) {
-      const read = decisionOf(item);
-      if (read?.by !== 'operator' || isChangeRecord(item) || isEarlierAnswer(item, decisions)) continue;
-      answers.push({ at: id, item: isMap(item) ? item : read, name: isMap(item) ? item.question_id : undefined, key: askedKey(read.question) });
-    }
+    answers.push(...stepAnswers(id, decisions));
     // Only a sub-run's step records one as left open on the risk itself.
     if (nodes[id]?.kind !== 'workflow') continue;
     for (const risk of list(entry.risks)) {

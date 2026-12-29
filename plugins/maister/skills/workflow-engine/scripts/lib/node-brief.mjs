@@ -1698,7 +1698,7 @@ function parentChoiceLines({ doc, runDir }) {
     ...open.map(({ choice, question, ways, state }, index) => `open in the parent run: "${question}"`
       + `${index < PARENT_WAYS_MAX ? ` — ways: ${ways.map(each => each.way).join('; ')}` : ''}`
       + `${state === 'left-open' ? ' — the person went past it, so ask it only if this step needs the answer' : ''} — id: ${choice}`),
-    "to ask one of these: give the question that id, unchanged, and the person's answer settles it in the parent run too; under any other id the parent asks it again. Nothing here has to be asked",
+    "to ask one of these: give the question that id, unchanged, and the person's answer settles it in the parent run too, whatever the answer; under another id only the same question, word for word, answered with one of the parent's ways and nothing added does. Nothing here has to be asked",
   ];
 }
 

@@ -11,7 +11,7 @@ import path from 'node:path';
 import { ENGINE, FIXTURES, freeze, landedRequest, readState, run as runScript, scratch, sibling, suspendingEngine } from '../helpers.mjs';
 import { flow } from '../../plugins/maister/lib/canonical.mjs';
 import { choiceName } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
-import { runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
+import { answeredInWords, runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 
 const QUEUE = 'Can a book that is lent out join the reading queue?';
 const REMOVE = 'Who may remove a book?';
@@ -24,7 +24,7 @@ const LINES = {
 const NOTES = `# Notes\n\n## TL;DR\n\nThe queue is described.\n\n## Key Decisions\n\n- None yet.\n\n## Open Questions / Risks\n\n${Object.values(LINES).map(line => `- ${line}`).join('\n')}\n`;
 const PERSON = { answered_by: 'casey', on_behalf_of: 'robin', at: '2026-01-05T09:30:00Z' };
 const COCKPIT = { kind: 'cockpit', cwd: '/work', features: ['question-sets'] };
-const ASK_ONE = "to ask one of these: give the question that id, unchanged, and the person's answer settles it in the parent run too; under any other id the parent asks it again. Nothing here has to be asked";
+const ASK_ONE = "to ask one of these: give the question that id, unchanged, and the person's answer settles it in the parent run too, whatever the answer; under another id only the same question, word for word, answered with one of the parent's ways and nothing added does. Nothing here has to be asked";
 
 function call(engine, args, patch) {
   const result = runScript(engine, args, patch);
@@ -162,15 +162,82 @@ test('an answer the parent holds stays; a choice gone past in the parent is sett
   assert.deepEqual([stateOf(run, QUEUE).answer, stateOf(run, REMOVE).answer], ['No', 'Anyone']);
 });
 
-test('the same words under another id settle nothing: counted in unmatched_answers, with one note', t => {
+const noteOf = (question, id) => `note: the sub-run asked "${question}" in the same words under another id (${id}) and the answer is not exactly one of the ways this run offers, so it does not settle ${choiceName(question)}, which stays as it was in this run`;
+
+test('the same words under another id settle the choice when the answer is one of the parent\'s ways', t => {
   const { run, child } = started(t);
-  finish(child, [{ ...person(QUEUE, 'Yes'), question_id: 'look-question-queue' }]);
+  finish(child, [
+    { ...person(QUEUE, 'yes. (Recommended)'), question_id: 'look-question-queue', question: 'can a book that is lent out  join the reading queue' },
+    { ...person(HELD, 'Until it is collected'), question_id: 'look-question-held' },
+  ]);
+  assert.doesNotMatch(brief(child, 'ask'), /open in the parent run: "(Can a book|How long)/, 'settled, so no longer listed');
+  const adopted = handoff(run);
+  assert.deepEqual(handed(run)[0], {
+    decision: 'Yes', by: 'operator', question_id: choiceName(QUEUE), question: QUEUE, answer: 'Yes', ...PERSON, answered_in: { run: child.name, node: 'ask' },
+  });
+  assert.deepEqual([stateOf(run, QUEUE).way, stateOf(run, HELD).way, stateOf(run, REMOVE).state], ['way-1', 'way-2', 'unanswered']);
+  assert.equal(readState(run).node_summaries.look.unmatched_answers, undefined);
+  assert.doesNotMatch(adopted.text, /under another id/);
+});
+
+test('under a driver: the same words with a parent\'s way leave the request, and with another option stay in it', t => {
+  const engine = suspendingEngine(t);
+  const { run, child } = started(t, { driver: COCKPIT, engine });
+  const via = { via: 'cockpit', actor: { kind: 'person', id: 'casey' } };
+  finish(child, [
+    { ...person(QUEUE, 'No', via), question_id: 'look-question-queue', chosen: ['n'] },
+    { ...person(HELD, 'A month', via), question_id: 'look-question-held', chosen: ['three days'] },
+  ]);
+  handoff(run);
+  assert.deepEqual(handed(run).map(each => [each.question, each.answer, each.via, each.answered_by, each.on_behalf_of]), [[QUEUE, 'No', 'cockpit', 'casey', 'robin']]);
+  review(run);
+  call(engine, ['gate-request', `--state=${run.state}`, '--node=approval']);
+  assert.deepEqual(landedRequest(run, 'approval').choices.map(each => each.question), [REMOVE, HELD], 'the option id alone names no way');
+});
+
+test('the same words under another id with any other answer settle nothing: counted, with one note each', t => {
+  for (const answer of ['Only on weekdays', 'Yes, and tell its reader', 'Yes: for a week', 'Yes (for a week — detail added by the document)', 'Yes or No']) {
+    const { run, child } = started(t);
+    finish(child, [{ ...person(QUEUE, answer), question_id: 'look-question-queue' }]);
+    assert.ok(brief(child, 'ask').includes(`open in the parent run: "${QUEUE}"`), 'still listed');
+    const adopted = handoff(run);
+    assert.deepEqual(handed(run), [], answer);
+    assert.equal(stateOf(run, QUEUE).state, 'unanswered');
+    assert.deepEqual(readState(run).node_summaries.look.unmatched_answers, [{ choice: choiceName(QUEUE), question_id: 'look-question-queue' }]);
+    assert.equal(adopted.text.split(noteOf(QUEUE, 'look-question-queue')).length, 2, adopted.text);
+  }
+});
+
+test('an answer picked at a checkpoint under another name is read by its words too', () => {
+  const ways = [{ id: 'way-1', way: 'Yes' }, { id: 'way-2', way: 'No' }];
+  const doc = {
+    workflow: { nodes: { settle: { kind: 'gate', status: 'completed', needs: [] } } },
+    node_summaries: { settle: { decisions: [{ decision: `${QUEUE} No`, by: 'operator', choice: 'choice-earlier-words-11111111', question: QUEUE, way: 'way-2', answer: 'No', ...PERSON }] } },
+  };
+  const found = answeredInWords(doc, [choiceName(QUEUE)], ways);
+  assert.deepEqual([found.at, found.way], ['settle', ways[1]]);
+  assert.equal(answeredInWords(doc, [choiceName(REMOVE)], ways), null);
+});
+
+test('similar words settle nothing and are not counted, whatever the answer', t => {
+  const { run, child } = started(t);
+  finish(child, [{ ...person('Can a lent book join the reading queue?', 'Yes'), question_id: 'look-question-queue' }]);
   const adopted = handoff(run);
   assert.deepEqual(handed(run), []);
-  assert.equal(stateOf(run, QUEUE).state, 'unanswered');
-  assert.deepEqual(readState(run).node_summaries.look.unmatched_answers, [{ choice: choiceName(QUEUE), question_id: 'look-question-queue' }]);
-  const note = `note: the sub-run asked "${QUEUE}" in the same words under another id (look-question-queue), so its answer does not settle ${choiceName(QUEUE)}, which stays as it was in this run`;
-  assert.equal(adopted.text.split(note).length, 2, adopted.text);
+  assert.equal(readState(run).node_summaries.look.unmatched_answers, undefined);
+  assert.doesNotMatch(adopted.text, /under another id/);
+});
+
+test('an answer under the choice\'s id goes before one under its words, also a later one; of two under its words the last stands', t => {
+  const { run, child } = started(t);
+  const LATER = { at: '2026-01-05T11:00:00Z' };
+  finish(child, [
+    person(QUEUE, 'Only on weekdays'), { ...person(QUEUE, 'No', LATER), question_id: 'look-question-queue' },
+    { ...person(HELD, 'Three days'), question_id: 'look-question-one' }, { ...person(HELD, 'As long as needed', LATER), question_id: 'look-question-two' },
+  ]);
+  handoff(run);
+  assert.deepEqual(handed(run).map(each => [each.question, each.answer]), [[QUEUE, 'Only on weekdays']]);
+  assert.deepEqual(readState(run).node_summaries.look.unmatched_answers, [{ choice: choiceName(HELD), question_id: 'look-question-two' }]);
 });
 
 test('a question reworded under the name settles the choice in the parent\'s words, and no second choice by its own', t => {
@@ -184,7 +251,7 @@ test('a question reworded under the name settles the choice in the parent\'s wor
 test('the separate W4 write records what the verb records, and neither run twice changes anything', t => {
   const byVerb = started(t);
   const byWrite = started(t);
-  for (const { child } of [byVerb, byWrite]) finish(child, [person(QUEUE, 'Yes'), { ...person(HELD, 'Three days'), question_id: 'look-question' }]);
+  for (const { child } of [byVerb, byWrite]) finish(child, [person(QUEUE, 'Yes'), { ...person(HELD, 'A month'), question_id: 'look-question' }]);
   handoff(byVerb.run);
   const { run, child } = byWrite;
   const adoption = { nodes: { look: { status: 'completed', values: { task_path: child.path, run_id: child.name } } }, node_summaries: { look: { summary: `Sub-run ${child.name} completed.` } } };
