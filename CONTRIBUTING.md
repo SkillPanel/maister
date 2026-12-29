@@ -69,6 +69,10 @@ to read. Only a push to `master` or `beta` goes on to the notification and the p
 To change the number of parts, edit the `part` list of the `test` or `windows` job: the total is
 the list's length. `tests/engine/ci-parts.test.mjs` fails on a list with a gap.
 
+The Windows parts are dealt out by the seconds each test file takes, listed in
+`tests/windows-seconds.txt`. A file missing from it still runs. When the parts drift apart, renew
+the list from a CI run with the command in the header of `tests/run-part.mjs`.
+
 A test file's tests run one after another, so one slow file sets the least time its part can take.
 Split a slow test into several files, as `tests/engine/same-questions-*.test.mjs` are.
 

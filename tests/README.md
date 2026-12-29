@@ -19,6 +19,8 @@ control characters through `write-state`, and reads them back with the engine's 
 - `helpers.mjs` — the scratch project (`<tmp>/.maister/tasks/<type>/<name>/`), the verb runner, the freeze.
 - `warm-engine.mjs` — which engine calls run in the worker, and why the others do not;
   `warm-engine-worker.mjs` is the worker.
+- `run-part.mjs` — runs one of the Windows parts in CI, dealt out by the times in `windows-seconds.txt` so
+  they end at about the same time. Its header says how to renew the list from a CI run.
 - `fixtures/definitions/` — a small definition covering a direct node, a gate, the plan executor and a
   `workflow:` sub-run node, plus one the validator rejects. `closing.yml`, its sub-run child
   `closing-child.yml` and `closing.overlay.yml` carry the guards, `on:` edges and declared artifacts
