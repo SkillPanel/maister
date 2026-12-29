@@ -108,13 +108,14 @@ The plugin root is the directory holding `.codex-plugin/plugin.json` or `.claude
 two levels above the base directory the loader shows for this skill. Write it as that absolute
 path, never through the variable: wherever a command — here, in a reference or in a node's
 section — reads `${MAISTER_PLUGIN_ROOT}`, put the directory in its place, as a permission
-rule or hook matches only the literal path. A root holding a space goes in single quotes.
+rule or hook matches only the literal path. A root holding a space, or another character a
+shell reads, goes in single quotes.
 
 **The invocation is the whole command.** No `cd` in front of it, no `set -e`, no variable
 assigned first and used in it, no redirection, and no JSON in the command. Flag values are bare; a path holding a
-space goes in single quotes, never double quotes or a backslash. Every other command
-a run issues follows the same rule: one command per line, never several chained with `&&`, `;`
-or `|`, because a permission rule matches one command.
+space, or another character a shell reads, goes in single quotes, never double quotes or a
+backslash. Every other command a run issues follows the same rule: one command per line, never
+several chained with `&&`, `;` or `|`, because a permission rule matches one command.
 
 **The patch file** (*Before anything else*) is the one name and place a verb reads a document from
 once the run exists, an empty `{}` included. It holds plain JSON: no shell quoting. The verb

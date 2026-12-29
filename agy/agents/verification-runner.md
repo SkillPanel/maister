@@ -139,9 +139,12 @@ reviewers' shared contract is
    the brief names the run's folder holding them, `snapshot_objects`: a git command of yours that
    reads a snapshot tree sets `GIT_OBJECT_DIRECTORY` to it, whose `info/alternates` names the
    repository's own objects as its alternate. The reviewers read it from the brief.
-   `review-brief-no-base`: you cannot ask, so end with a decision of kind `findings` naming one
-   artifact finding — "the run recorded no base commit" — whose options are the merge base with
-   the default branch and `HEAD`. Any other refusal: say so in the report and run the cycle
+   A brief with `base_from`: the report repeats that sentence as it stands, and never reads as if more was checked.
+   `review-brief-no-base`: the refusal prints what to do. When it prints a `findings:` list, write
+   that list, word for word, as your findings list and end with a decision of kind `findings`.
+   Handed the answer, run the verb again: it prints the same choices, and you pass the `--base` of the
+   label chosen. That answer is no fix. The risk accepted, or nobody answered: say in the report that
+   the change was not measured, run this cycle and the later ones without a brief, and never ask it again. Any other refusal: say so in the report and run the cycle
    without a brief. **Every reviewer prompt carries `review_brief: <the printed path>`.**
 3. **Cycle entry write.** `verification_context` with `cycle` and `snapshot` copied from the
    brief's own `cycle` and `snapshot` fields (null only without a brief), `node`, `last_status: null`,

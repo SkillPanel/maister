@@ -20,7 +20,7 @@
  * `[{path, kind, text}]` (`documentsOfRun` in `state.mjs`).
  */
 
-import { askedKey, choiceKey, choiceName, creditOf, creditedWords, decisionOf, isChangeRecord, isEarlierAnswer, leaningSentence, oneLine, questionShown, riskOf } from './items.mjs';
+import { askedKey, askedKeys, choiceKey, choiceName, creditOf, creditedWords, decisionOf, isChangeRecord, isEarlierAnswer, leaningSentence, notAskable, oneLine, questionShown, riskOf } from './items.mjs';
 import { readDocument } from './document-opening.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
 import { closingCandidates } from './gate-brief.mjs';
@@ -424,6 +424,35 @@ function endedCheckpointsBefore(doc, gate) {
 export function choicesAt(doc, gate, byId = new Map()) {
   return unansweredChoices(doc, [...closedSteps(doc, gate, byId), ...endedCheckpointsBefore(doc, gate)])
     .filter(each => each.ended !== gate);
+}
+
+/**
+ * The lines the documents of the steps the checkpoint `gate` closes mark as the
+ * person's choice and that could not be asked (`notAskable`), in the order they
+ * stand: `[{question, why, node}]`, each question once. Left out is one the run
+ * holds as a choice, one a person settled or went past, and one a risk of these
+ * steps asks in the same words, whatever its tag: the checkpoint shows that
+ * already. Read when the checkpoint is drawn and recorded nowhere, so a
+ * corrected line is gone.
+ */
+export function choicesNotAsked(doc, gate, documentsOf, byId = new Map()) {
+  const nodes = nodesOf(doc);
+  const steps = closedSteps(doc, gate, byId).filter(id => nodes[id]?.status === 'completed');
+  const lines = steps.flatMap(node => documentsOf(node).filter(each => each.kind === 'document')
+    .flatMap(each => readDocument(each.text).malformed).filter(each => each.tag === 'open')
+    .map(({ text }) => ({ ...notAskable(text), node })).filter(each => each.question !== undefined));
+  if (lines.length === 0) return [];
+  const known = knownChoices(doc);
+  const settle = settlements(doc);
+  const closed = new Set(steps);
+  const said = new Set(summariesOf(doc).filter(({ id }) => closed.has(id)).flatMap(({ entry }) => list(entry.risks).flatMap(askedKeys)));
+  return lines.filter(({ question }) => {
+    const key = choiceKey(question);
+    const name = choiceName(question);
+    if (said.has(key) || known.has(name) || settle(name, [question]) !== null) return false;
+    said.add(key);
+    return true;
+  });
 }
 
 /**

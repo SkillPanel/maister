@@ -1463,6 +1463,13 @@
                     "required": false,
                     "type": "object"
                   },
+                  "left_open": {
+                    "required": false,
+                    "type": "boolean",
+                    "values": [
+                      true
+                    ]
+                  },
                   "node": {
                     "required": true,
                     "type": "string"
@@ -1759,6 +1766,7 @@
       "way"
     ],
     "leaning_note": "An open choice may carry leaning: the way its step leans to (way, the id of one of its ways, with reason), or what is missing to lean to one (missing). It is never an answer and never a form default: nothing is selected, marked as recommended or recorded from it, and the choice is still asked. reason and missing are one sentence of at most 120 characters, as guidance: a longer one is recorded whole. Without the key, the step wrote neither.",
+    "left_open_note": "An open point with left_open is a choice the person went past without choosing: nothing waits on it. It carries the choice by its name in choice, and never ways. The last approval of a run lists each such choice.",
     "open_note": "An open point that carries choice and ways needs an answer; any other open point is a note, and nothing waits on it.",
     "owed": {
       "key": "choices_owed",
@@ -4019,7 +4027,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "4.5",
+  "interface_version": "4.6",
   "mcp": {
     "servers": [],
     "tools": [

@@ -80,7 +80,7 @@ export function moveBase({ state, to = null, reason = null }) {
 
   const root = projectRootOf(path.dirname(path.resolve(state)));
   const found = findRepo(root);
-  if (!found.ok && found.cause === 'git-unavailable') {
+  if (!found.ok && found.cause !== 'not-a-repository') {
     return refuse('move-base-git-unavailable',
       `${found.error}, so the repository of the project at ${root} cannot be read. Nothing was written. `
       + 'Call move-base again where the engine can start git');

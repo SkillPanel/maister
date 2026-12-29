@@ -29,11 +29,12 @@
  * (`unindexed-file`), an entry whose document is gone (`dead-entry`), two
  * entries for one document (`duplicate-entry`), a merge's leftover conflict
  * markers (`conflict-marker`), or documents with no INDEX.md at all
- * (`index-missing`). A warning is size guidance and never fails: an entry over
- * its size guide (`entry-over-guide`), an entry holding a date
- * (`entry-date`), a `#NNN` reference (`entry-ticket-ref`) or a count of things
- * (`entry-count`), and a standards file past its size or rule guide
- * (`standards-file-over-guide`).
+ * (`index-missing`). A warning is size guidance and never fails: an index over
+ * its total size guide (`index-over-guide`), which a refresh answers by
+ * shortening the entries over their own; an entry over its size guide
+ * (`entry-over-guide`), an entry holding a date (`entry-date`), a `#NNN`
+ * reference (`entry-ticket-ref`) or a count of things (`entry-count`), and a
+ * standards file past its size or rule guide (`standards-file-over-guide`).
  *
  * Output: one JSON report on stdout, `{ok, docs, index, files, entries,
  * failures, warnings}`, each finding `{code, path, line?, message}`. Exit 0
@@ -56,6 +57,14 @@ const GROUNDING_PACK = 'design-context';
 /** Size guidance, in characters of an entry's body with whitespace collapsed. */
 const ENTRY_GUIDE = 240;
 const STANDARD_ENTRY_GUIDE = 300;
+
+/**
+ * Size guidance for the whole index, in bytes. The project's instructions load
+ * all of it into every session and into each subagent that loads them, or, on a
+ * host without an import, tell them to read it before they work. Around 45
+ * entries within their own guides fit.
+ */
+const INDEX_BYTES = 16 * 1024;
 
 /** Size guidance for one standards file: bytes, and `###` rules. */
 const STANDARDS_FILE_BYTES = 12 * 1024;
@@ -231,6 +240,19 @@ function entryWarnings(entry) {
   return found;
 }
 
+/** The one warning on an index past its total size guide, or none. `long` is how many entries are over their own. */
+function indexWarnings(bytes, long) {
+  if (bytes <= INDEX_BYTES) return [];
+  const remedy = long
+    ? `shorten the ${long === 1 ? 'entry' : `${long} entries`} over ${long === 1 ? 'its' : 'their'} own guide`
+    : 'no entry is over its own guide, so merge documents that cover one topic or cut the text outside the entries';
+  return [{
+    code: 'index-over-guide',
+    path: INDEX,
+    message: `${INDEX} holds ${Math.ceil(bytes / 1024)} KB; the guide is about ${INDEX_BYTES / 1024} KB — every session carries all of it: ${remedy}`,
+  }];
+}
+
 /** The rule headings of a standards file, those inside a fence left out. */
 function ruleCount(text) {
   let fence = null;
@@ -311,6 +333,9 @@ function check(dir) {
   for (const rel of files) {
     if (!seen.has(rel)) report.failures.push({ code: 'unindexed-file', path: rel, message: `${rel} has no entry in ${INDEX}` });
   }
+
+  const long = report.warnings.filter(each => each.code === 'entry-over-guide').length;
+  report.warnings.push(...indexWarnings(fs.statSync(indexFile).size, long));
 
   report.ok = report.failures.length === 0;
   return report;

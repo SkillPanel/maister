@@ -130,7 +130,10 @@ function git(cwd, args, { env = {}, timeout = READ_TIMEOUT_MS, input = null } = 
  * its top and the project root's place inside it as a `/`-ended prefix (`''`
  * when they are one). `{ok: false, cause: 'git-unavailable', error}` when git
  * could not be started, so whether the project is a repository is unknown;
- * `{ok: false, cause: 'not-a-repository'}` when git ran and found none.
+ * `{ok: false, cause: 'unreadable', error}` when git ran and failed although a
+ * `.git` entry stands at the root or above it, as in a sandbox that shows a
+ * linked worktree and not the repository it belongs to;
+ * `{ok: false, cause: 'not-a-repository'}` when git ran and there is none.
  */
 export function findRepo(projectRoot) {
   const none = { ok: false, cause: 'not-a-repository' };
@@ -141,7 +144,8 @@ export function findRepo(projectRoot) {
     return none;
   }
   const found = git(root, ['rev-parse', '--show-toplevel']);
-  if (!found.ok) return found.started === false ? { ok: false, cause: 'git-unavailable', error: found.error } : none;
+  if (!found.ok && found.started === false) return { ok: false, cause: 'git-unavailable', error: found.error };
+  if (!found.ok) return gitEntryAbove(root) ? { ok: false, cause: 'unreadable', error: found.error } : none;
   let top = found.stdout.trim();
   try {
     top = fs.realpathSync.native(top);
@@ -152,6 +156,14 @@ export function findRepo(projectRoot) {
   if (relative.startsWith('..') || path.isAbsolute(relative)) return none;
   const prefix = relative === '' ? '' : `${relative.split(path.sep).join('/')}/`;
   return { ok: true, repo: { top, prefix } };
+}
+
+/** Whether a `.git` file or folder stands in `dir` or in a folder above it. */
+function gitEntryAbove(dir) {
+  for (let at = dir; ; at = path.dirname(at)) {
+    if (fs.lstatSync(path.join(at, '.git'), { throwIfNoEntry: false })) return true;
+    if (path.dirname(at) === at) return false;
+  }
 }
 
 /** The repository holding the project root, as `findRepo` finds it, or null when there is none to read. */
@@ -221,17 +233,24 @@ export function hasObject(repo, id, objects = null) {
  * What a freeze records: HEAD, and the paths already dirty then — modified,
  * staged or untracked, the project's own directory left out. Null when the
  * project is not in a repository (nothing to record and nothing to say);
- * `{warning}` when git could not be started, so no base is recorded and the
- * reason is said, or when the project is in one but HEAD has no commit; `{sha, dirty, warning?}`
+ * `{warning, unread}` when git could not be started or could not read the
+ * repository, so no base is recorded, the reason is said and a later write
+ * tries again (`baseLater`); `{warning}` when HEAD has no commit; `{sha, dirty, warning?}`
  * otherwise, the warning naming a status that could not be read or a dirty
  * list cut at `DIRTY_MAX`.
  */
 export function baseAtFreeze(projectRoot) {
   const found = findRepo(projectRoot);
-  if (!found.ok && found.cause === 'git-unavailable') {
-    return { warning: `base-commit-unrecorded: ${found.error}, so the run records no base; review-brief will need --base once git runs` };
+  if (!found.ok && found.cause === 'not-a-repository') return null;
+  if (!found.ok) {
+    const cause = found.cause === 'git-unavailable' ? found.error : `git can't read this project's repository (${found.error})`;
+    return {
+      unread: found.cause === 'git-unavailable' ? 'not-started' : 'unreadable',
+      warning: `base-commit-unrecorded: ${cause}, so the run does not know yet which commit its changes start from. The work can go on. `
+        + "The run tries again at each step; if it can't be certain, the check of the finished work may ask you what to compare with. "
+        + "If this session runs in a sandbox, let it read the folder that holds the repository's .git data",
+    };
   }
-  if (!found.ok) return null;
   const { repo } = found;
   const sha = commitOf(repo, 'HEAD');
   if (sha === null) {
@@ -246,6 +265,90 @@ export function baseAtFreeze(projectRoot) {
     return { sha, dirty: dirty.slice(0, DIRTY_MAX), warning: `base-dirty-cut: ${dirty.length} paths were dirty at the freeze; the first ${DIRTY_MAX} are recorded` };
   }
   return { sha, dirty };
+}
+
+/** What a base filled in after the freeze was read from, as the run records it. */
+const FILLED_FROM = "the repository's own log of this checkout";
+
+/**
+ * The base of a run whose freeze could not read git, looked for later: `{sha,
+ * dirty: [], from}`, or null while git still cannot say it for certain. `at` is
+ * the freeze's stamp. Which paths were dirty then is lost.
+ */
+export function baseLater(projectRoot, at) {
+  const found = findRepo(projectRoot);
+  if (!found.ok) return null;
+  const { sha, certain } = startByLog(found.repo, at);
+  return certain ? { sha, dirty: [], from: FILLED_FROM } : null;
+}
+
+/** An entry of HEAD's log: the commit left, the commit reached, when, and what moved it. */
+const LOG_ENTRY = /^([0-9a-f]{40,64}) ([0-9a-f]{40,64}) .*?> (\d+) [+-]\d{4}(?:\t(.*))?$/;
+
+/** The moves that add the run's own work and bring in nobody else's. */
+const OWN_COMMIT = /^commit(?: \(amend\))?: /;
+
+/** The seconds round the freeze in which a move cannot be told as before or after it: stamps are whole seconds. */
+const LOG_SLACK = 1;
+
+/**
+ * Where HEAD stood at the time `at`, by its own log in this checkout: `{sha,
+ * certain}`, `sha` null when the log does not say. The log is per worktree and
+ * holds every move, so it needs no guess from a branch. It is believed only
+ * when it is whole (each entry leaves the commit the last one reached, times
+ * never go back, the last reaches HEAD) and no move falls round `at`.
+ *
+ * `certain` also asks that everything since is the run's own: only plain or
+ * amended commits, or moves to the same commit, with `sha` behind HEAD and no
+ * merge between. After a merge, a pull or a rebase the commit is still where
+ * the run started, but what came in would count as the run's work.
+ *
+ * What the log cannot show: a commit made after `at` whose committer date was
+ * set by hand to a time between the last move and `at` reads as made before.
+ */
+export function startByLog(repo, at) {
+  const unknown = { sha: null, certain: false };
+  const frozen = Math.floor(Date.parse(at) / 1000);
+  const place = git(repo.top, ['rev-parse', '--git-path', 'logs/HEAD']);
+  const head = commitOf(repo, 'HEAD');
+  if (!Number.isFinite(frozen) || !place.ok || head === null) return unknown;
+  let text;
+  try {
+    text = fs.readFileSync(path.resolve(repo.top, place.stdout.trim()), 'utf8');
+  } catch {
+    return unknown;
+  }
+  const moves = text.split('\n').filter(line => line !== '').map(line => LOG_ENTRY.exec(line));
+  if (moves.length === 0 || moves.includes(null)) return unknown;
+  const entries = moves.map(([, from, to, time, what = '']) => ({ from, to, time: Number(time), what }));
+  const whole = entries.every((entry, index) => index === 0 || (entry.from === entries[index - 1].to && entry.time >= entries[index - 1].time));
+  if (!whole || entries.at(-1).to !== head || entries.some(({ time }) => Math.abs(time - frozen) <= LOG_SLACK)) return unknown;
+  const before = entries.findLast(({ time }) => time < frozen);
+  if (before === undefined) return unknown;
+  const sha = before.to;
+  const own = entries.filter(({ time }) => time > frozen).every(({ from, to, what }) => from === to || OWN_COMMIT.test(what));
+  const merges = git(repo.top, ['rev-list', '--merges', '--max-count=1', `${sha}..HEAD`]);
+  const behind = isAncestor(repo, sha, head);
+  return { sha, certain: own && merges.ok && merges.stdout.trim() === '' && behind.ok && behind.ancestor };
+}
+
+/**
+ * The default branch as `{name, sha}`, the remote's own mark first, or null
+ * when none of the usual names is there.
+ */
+export function defaultBranch(repo) {
+  const marked = git(repo.top, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']);
+  for (const name of [...(marked.ok ? [marked.stdout.trim()] : []), 'origin/main', 'origin/master', 'main', 'master']) {
+    const sha = commitOf(repo, name);
+    if (sha !== null) return { name: name.replace(/^origin\//, ''), sha };
+  }
+  return null;
+}
+
+/** The commit `a` and `b` last had in common, or null. */
+export function mergeBase(repo, a, b) {
+  const found = git(repo.top, ['merge-base', a, b]);
+  return found.ok ? found.stdout.trim() : null;
 }
 
 /**

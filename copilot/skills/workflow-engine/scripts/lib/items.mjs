@@ -821,14 +821,8 @@ export function keptLeaning(leaning, before, ways) {
   return named.length === 1 ? { leaning: { ...leaning, way: named[0].id } } : { leaningFault: LEANING_FAULTS.gone(words, ways) };
 }
 
-/**
- * A question and its ways as `{question, ways, leaning?, leaningFault?}`, or
- * `{malformed}` saying what keeps them from being a choice. A part of the line
- * marked as the leaning is never a way, and one that cannot be used
- * (`leaningFault`) leaves the choice as it is.
- */
-function choiceFrom(question, items, { sent = undefined, parts = [] } = {}) {
-  if (choiceKey(question) === '') return { malformed: 'asks no question' };
+/** The different ways among the parts `items` of a choice's line, each `{id, way, brings?}`, with the `ids` typed ones came with and what else the line says (`toldApart`). */
+function waysAmong(items) {
   const seen = new Set();
   const ids = new Map();
   const told = toldApart(items);
@@ -842,9 +836,24 @@ function choiceFrom(question, items, { sent = undefined, parts = [] } = {}) {
     if (isMap(item) && oneLine(item.id) !== '') ids.set(id, oneLine(item.id));
     return { id, ...read };
   });
+  return { ways, ids, told };
+}
+
+/** The first of `ways` that the question tool's own answers are called by. */
+const reservedAmong = ways => ways.find(({ way }) => RESERVED_WAYS.includes(way.toLowerCase()));
+
+/**
+ * A question and its ways as `{question, ways, leaning?, leaningFault?}`, or
+ * `{malformed}` saying what keeps them from being a choice. A part of the line
+ * marked as the leaning is never a way, and one that cannot be used
+ * (`leaningFault`) leaves the choice as it is.
+ */
+function choiceFrom(question, items, { sent = undefined, parts = [] } = {}) {
+  if (choiceKey(question) === '') return { malformed: 'asks no question' };
+  const { ways, ids, told } = waysAmong(items);
   if (ways.length === 0) return { malformed: 'names no ways' };
   if (ways.length < 2) return { malformed: 'names fewer than two ways' };
-  const taken = ways.find(({ way }) => RESERVED_WAYS.includes(way.toLowerCase()));
+  const taken = reservedAmong(ways);
   if (taken) return { malformed: `uses "${taken.way}" as a way, which the question itself offers` };
   return { question, ways, ...leaningOf(sent, [...parts, ...told.leanings], ways, ids) };
 }
@@ -893,6 +902,30 @@ function typedChoice(item) {
 /** The question a typed risk is marked with, whether or not its ways read; null when it is not marked. */
 export function markedQuestion(item) {
   return isMap(item) && typeof item.risk === 'string' ? markedParts(item.risk)?.question ?? null : null;
+}
+
+/**
+ * What a person is told of a line marked as their choice that could not be
+ * asked (`parseChoice` reads it as `malformed`): `{question, why}`, or null when
+ * it can be, or asks no question.
+ */
+export function notAskable(text) {
+  const parts = markedParts(taggedText(text).text);
+  if (parts === null || !choiceFrom(parts.question, parts.ways).malformed || choiceKey(parts.question) === '') return null;
+  const { ways } = waysAmong(parts.ways);
+  const words = way => unstyled(way).replace(/[\s.]+$/, '');
+  const why = ways.length === 0 ? 'no option was given'
+    : ways.length === 1 ? `only one option was given: ${words(ways[0].way)}`
+      : `one of its options was "${words(reservedAmong(ways).way)}", which the question itself offers`;
+  return { question: questionShown(unstyled(parts.question)), why };
+}
+
+/** The words a risk asks a choice in, by which another copy of it is known (`choiceKey`): its question, also of a marked one with too few ways, and its first sentence. */
+export function askedKeys(item) {
+  const read = riskOf(item);
+  if (read === null) return [];
+  const text = markedParts(read.risk)?.question ?? read.risk;
+  return [text, firstSentence(text)].map(choiceKey).filter(key => key !== '');
 }
 
 /** The leaning an item with no ways brings: the typed one, null for one withdrawn, or the marked words that stand where the ways would; undefined when there is none. */

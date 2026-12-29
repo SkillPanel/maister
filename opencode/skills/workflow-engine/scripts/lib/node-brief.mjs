@@ -108,9 +108,8 @@
  * so is handed the declared one (the `agent:` row says so).
  * The `with:` values and a `dir:` are printed filled in, by the rules of
  * `references/grammar.md` § 9. A path the header names for a shell — the
- * `rules:` line, the `engine skill:` line, the `ask it:` call — goes in single
- * quotes when it holds whitespace, as the engine's invocation contract writes
- * one.
+ * `rules:` line, the `engine skill:` line, the `ask it:` call — is quoted when
+ * it holds a character a shell reads, as `shellPath` spells it.
  *
  * What it reads. The state file; the definition the run froze, re-read and
  * re-resolved through `gate-brief`'s `reread`; its overlays and profile; the

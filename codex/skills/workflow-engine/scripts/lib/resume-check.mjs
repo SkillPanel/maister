@@ -61,14 +61,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse, isPlainObject } from './state-read.mjs';
-import { TIMESTAMP, dashboardUrl, documentsOfRun, heldPicksFault, htmlOutput, legacyMirrorWarning, projectRootOf, projectRun, refreshViewer } from './state.mjs';
+import { BLOCK_KEY, TIMESTAMP, dashboardUrl, documentsOfRun, heldPicksFault, htmlOutput, legacyMirrorWarning, projectRootOf, projectRun, refreshViewer } from './state.mjs';
 import { drawRunPages } from './pages.mjs';
 import { stamp } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { shellPath } from '../../../../lib/shell-path.mjs';
 import { isSetAside, runFolders } from '../../../../lib/run-dirs.mjs';
 import { forgetConventionsShown, markSectionShown, publishPointer, sectionShown, sessionFolder } from './display-files.mjs';
-import { openRevision, unfoldedAnswer } from './revise.mjs';
+import { openRevision, openRevisions, unfoldedAnswer } from './revise.mjs';
 import { dueNext, reread } from './gate-brief.mjs';
 import { titleOf } from './display.mjs';
 import { isTerminalDriver } from './driver.mjs';
@@ -265,6 +265,8 @@ export function resumeCheck({ state }) {
   if (typeof workflow.name !== 'string' || workflow.name === '') {
     return refuse('state-unreadable', `${state} carries a workflow block with no name, so there is no workflow to resume`);
   }
+  const foreign = foreignName(doc);
+  if (foreign !== null) return refuse('state-unreadable', `${state} cannot be read as a state document: ${foreign}`);
   const task = isPlainObject(doc.task) ? doc.task : {};
   const revision = openRevision(doc);
   const unfolded = unfoldedAnswer(doc);
@@ -281,6 +283,9 @@ export function resumeCheck({ state }) {
   ];
   const redrawn = RUN_ENDED.has(task.status) ? null : redraw({ state, doc, dir, warnings });
   const dashboard = dashboardUrl(doc, dir);
+  // An older file may hold the option's words where its id goes. The run can still be carried on, so it
+  // is not refused, but only an id is put into the document `next` has the session write.
+  const answer = unfolded !== null && BLOCK_KEY.test(unfolded.option) ? unfolded.option : '<the id of the option it names>';
   // A revise of the gate whose answer sits unfolded is run once that answer is written flat.
   const reviseUnfolded = unfolded !== null && revision?.applied === false && revision.gate === unfolded.gate && revision.option === unfolded.option;
   const owed = RUN_ENDED.has(task.status) ? [] : correctionsOwed(doc, dir);
@@ -290,7 +295,7 @@ export function resumeCheck({ state }) {
     ...unrecorded.map(fault => `before anything else, ${fault}`),
     ...owed.map(each => each.line),
     ...(unfolded === null ? [] : [`the answer at ${unfolded.gate} is not recorded: write node_summaries.${unfolded.gate} flat through write-state — `
-      + `{"answer": "${unfolded.option}", "answered_by": ..., "at": ..., "via": ...} from its answer block — `
+      + `{"answer": "${answer}", "answered_by": ..., "at": ..., "via": ...} from its answer block — `
       + (reviseUnfolded ? `then run gate-revise --node=${unfolded.gate} --option=${unfolded.option} with the note, ` : '')
       + 'before anything else']),
     ...(revision && revision.applied === false && !reviseUnfolded
@@ -393,6 +398,31 @@ export function redrawnLine({ documents = 0, explainers = 0, dashboard = false }
   return `Pages drawn again: ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}`;
 }
 
+/**
+ * What in a state document is no name the engine writes, in the words a refusal
+ * ends with, or null. The step and option ids of a state go into the commands of
+ * a run, some only once a later step prints them, so every one is judged here,
+ * where each resume begins, by the rule the writer holds a key to (`BLOCK_KEY`),
+ * which no character a shell reads gets past. The words give the place and not
+ * the name itself, which may hold anything.
+ */
+function foreignName(doc) {
+  const nodes = isPlainObject(doc.workflow?.nodes) ? doc.workflow.nodes : {};
+  const entries = Object.values(nodes).filter(isPlainObject);
+  const maps = key => entries.map(entry => entry[key]).filter(isPlainObject);
+  const waiting = isPlainObject(doc.orchestrator?.gate_pending) ? doc.orchestrator.gate_pending.node : null;
+  const found = [
+    ['a step id under workflow.nodes', [...Object.keys(nodes), ...entries.flatMap(entry => entry.needs ?? []), ...maps('reruns').flatMap(Object.values)]],
+    ['an option id under workflow.nodes', [...maps('reruns'), ...maps('sets')].flatMap(Object.keys)],
+    ['a step id under node_summaries', Object.keys(isPlainObject(doc.node_summaries) ? doc.node_summaries : {})],
+    ['the step id in orchestrator.gate_pending', typeof waiting === 'string' ? [waiting] : []],
+    ['the option of a revise under node_summaries', openRevisions(doc).map(each => each.option)],
+  ].find(([, names]) => names.some(name => !BLOCK_KEY.test(name)));
+  return found === undefined ? null
+    : `${found[0]} is not one the engine writes, which holds only letters, digits, dots, hyphens and underscores. The file was changed `
+      + 'outside the engine, and that name would go into the commands a session runs. Nothing was changed. Check the file, and where it came from, before you use it';
+}
+
 /** Whether the dashboard's data on disk lists the run's pages; false when it cannot be read. */
 function dataListsPages(dir) {
   try {
@@ -410,7 +440,9 @@ function dataListsPages(dir) {
  * several are each an answer, not a refusal. Each entry of `waiting` carries the
  * whole `gate`, so one run found needs no second call. A state with no `workflow:`
  * block is no run of this engine and is left unparsed; one that cannot be read may
- * be waiting, so it is named under `unreadable` rather than taken as not waiting.
+ * be waiting, so it is named under `unreadable` rather than taken as not waiting,
+ * and so is a waiting one holding a name no engine wrote (`foreignName`): one run
+ * found is taken up without a second call.
  *
  * Writes nothing: no pointer, because no run was chosen.
  */
@@ -425,6 +457,8 @@ export function findWaiting({ root }) {
       const doc = parse(raw);
       const gate = waitingGate(doc, dir);
       if (!gate) continue;
+      const foreign = foreignName(doc);
+      if (foreign !== null) throw new Error(foreign);
       const task = isPlainObject(doc.task) ? doc.task : {};
       waiting.push({
         task_path: dir,

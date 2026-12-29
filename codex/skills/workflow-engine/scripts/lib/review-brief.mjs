@@ -14,9 +14,11 @@
  * `orchestrator-state.yml`); standalone mode takes `--task-path` (the task
  * directory) and `--base` (the commit the work starts from). In orchestrator
  * mode the base is the run's current `task.base_commit` — the freeze's, or the
- * one `move-base` moved it to; a run frozen before that
- * key existed has none, and then `--base` is required — the verb never
- * guesses one. The verb writes `verification/review-brief-<N>.json` in the run
+ * one `move-base` moved it to. A run with none is filled in first when git can
+ * now say it for certain, then measured from the commit its earlier brief used,
+ * and otherwise from one of the comparisons still possible (`comparisonsOf`):
+ * the only one left is taken and said, and several are refused with the
+ * question to ask. The verb writes `verification/review-brief-<N>.json` in the run
  * directory and prints its absolute path.
  *
  * The cycle. `--cycle` names it; without it a cycle whose brief exists but
@@ -59,6 +61,9 @@
  *                       (`verification/snapshot-objects`), which every read
  *                       of those trees names as `GIT_OBJECT_DIRECTORY`, and
  *                       whose `info/alternates` names the repository's store
+ *   base_from           only when the freeze recorded no base: where this one
+ *                       comes from and what it leaves out, one sentence the
+ *                       report repeats
  *   changed, diffstat   every path that differs, untracked files included,
  *                       with its status and line counts; `untracked` and
  *                       `dirty_at_freeze` mark what was never added and what
@@ -96,7 +101,7 @@
  *
  * The refusals, each with nothing written: `review-brief-state-unreadable`,
  * `review-brief-task-unreadable`, `review-brief-git-unavailable` (git could not
- * be started), `review-brief-not-a-repository`,
+ * be started, or could not read the repository), `review-brief-not-a-repository`,
  * `review-brief-no-base`, `review-brief-bad-base`, `review-brief-no-previous`
  * (a re-check with no brief for the cycle before) and `review-brief-no-brief`
  * (`--refresh` with no brief for the cycle).
@@ -105,16 +110,18 @@
  * `workflow.mjs`. `node:` builtins and engine libs only, Node >= 20.
  */
 
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 import { stamp } from '../../../../lib/canonical.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
-import { isRunnersCommand, isSuiteRule, isSuiteSearch, projectRootOf, runPlace } from './state.mjs';
+import { isRunnersCommand, isSuiteRule, isSuiteSearch, projectRootOf, runPlace, writeState } from './state.mjs';
 import { DEFAULT_PLAN, planPathOf } from './plan-path.mjs';
 import { readPlan } from './plan-sync.mjs';
 import { projectProfile } from './project-profile.mjs';
-import { changedBetween, commitOf, findRepo, generatedPaths, hasObject, ownDirOf, shortstat, snapshot, untrackedPaths } from './git-tree.mjs';
+import { changedBetween, commitOf, defaultBranch, findRepo, generatedPaths, hasObject, isAncestor, mergeBase, ownDirOf, shortstat, snapshot, startByLog, untrackedPaths } from './git-tree.mjs';
 
 /** The run's verification folder, where every file this verb writes lives. */
 export const VERIFICATION = 'verification';
@@ -172,7 +179,8 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
   const warnings = [];
   const run = runOf({ state, taskPath });
   if (!run.ok) return run;
-  const { runDir, doc, projectRoot } = run;
+  const { runDir, projectRoot } = run;
+  let { doc } = run;
   const dir = path.join(runDir, VERIFICATION);
   const existing = briefCycles(dir);
   const last = existing.length ? existing[existing.length - 1] : null;
@@ -192,7 +200,7 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
   }
 
   const found = findRepo(projectRoot);
-  if (!found.ok && found.cause === 'git-unavailable') {
+  if (!found.ok && found.cause !== 'not-a-repository') {
     return refuse('review-brief-git-unavailable',
       `${found.error}, so whether ${projectRoot} is a git repository is unknown and no change can be measured. Nothing was written. Run verification where the engine can start git; without git the reviewers find their scope as they did without a brief`);
   }
@@ -201,7 +209,11 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
       `${projectRoot} is not inside a git repository, so there is no change to measure. Nothing was written. Run verification from the project's checkout`);
   }
   const { repo } = found;
+  // An empty write fills in a base the freeze could not read, when git can say it now.
+  if (isPlainObject(doc?.task?.base_unread) && writeState({ state, patch: {} }).ok) doc = runOf({ state, taskPath }).doc ?? doc;
   const recorded = isPlainObject(doc?.task?.base_commit) ? doc.task.base_commit : null;
+  const filled = isPlainObject(recorded?.filled) || (Array.isArray(recorded?.previous) && recorded.previous.some(each => isPlainObject(each?.filled)));
+  let baseFrom = filled ? BASE_FROM.filled : null;
   let baseSha;
   let dirty = new Set();
   if (base !== null) {
@@ -210,6 +222,11 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
       return refuse('review-brief-bad-base', `--base=${base} names no commit of ${repo.top}. Nothing was written. Give the commit the work started from`);
     }
     if (recorded?.sha === baseSha) dirty = dirtyOf(recorded);
+    else baseFrom = null;
+    if (doc !== null && recorded === null) {
+      const chosen = comparisonsOf(repo, doc).found.find(each => each.sha === baseSha);
+      if (chosen) baseFrom = chosen.partial ? BASE_FROM.chosePartly : BASE_FROM.chosen(chosen.label);
+    }
   } else if (typeof recorded?.sha === 'string') {
     baseSha = commitOf(repo, recorded.sha);
     if (baseSha === null) {
@@ -217,10 +234,25 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
         `the run's base commit ${recorded.sha} is no longer in ${repo.top} (history was rewritten since the freeze). Nothing was written. Run the verb again with --base naming the commit the work started from`);
     }
     dirty = dirtyOf(recorded);
+  } else if (doc === null) {
+    return refuse('review-brief-no-base', 'a standalone brief has no base commit to measure from. Nothing was written. Run the verb again with --base=<commit the work started from>');
   } else {
-    return refuse('review-brief-no-base',
-      `${doc === null ? 'a standalone brief' : 'this run'} has no base commit to measure from${doc === null ? '' : ' (it was frozen before task.base_commit was recorded)'}. Nothing was written. `
-      + 'Run the verb again with --base=<commit the work started from>');
+    // The commit an earlier cycle was measured from stands, so nobody is asked twice.
+    const earlier = last === null ? null : readJson(path.join(dir, `review-brief-${last}.json`));
+    const held = typeof earlier?.base === 'string' ? commitOf(repo, earlier.base) : null;
+    if (held !== null && isAncestor(repo, held, 'HEAD').ancestor === true) {
+      baseSha = held;
+      baseFrom = typeof earlier.base_from === 'string' ? earlier.base_from : null;
+    } else {
+      const { found: left, error } = comparisonsOf(repo, doc);
+      if (left.length !== 1) return refuse('review-brief-no-base', noBaseText(doc, left, error));
+      const [{ sha, label, partial }] = left;
+      baseSha = sha;
+      baseFrom = partial ? BASE_FROM.onlyPartly : BASE_FROM.only(label);
+      warnings.push(`review-brief-base-worked-out: ${partial
+        ? 'the run recorded no start commit and only the work that is not committed yet can be compared; anything this run already committed is not checked. Say so in the report, never that the whole run was checked, and ask nobody'
+        : `the run recorded no start commit and only one comparison is possible (${label}), so it is used; say so in the report and ask nobody`}`);
+    }
   }
 
   const number = cycle ?? nextCycle(dir, last);
@@ -245,6 +277,7 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
     built_at: stamp(),
     mode: recheck === null ? 'full' : 'recheck',
     base: baseSha,
+    ...(baseFrom === null ? {} : { base_from: baseFrom }),
     ...(movedFrom === null ? {} : { base_moved_from: movedFrom }),
     snapshot: null,
     previous_snapshot: isPlainObject(previous) && typeof previous.snapshot === 'string' ? previous.snapshot : null,
@@ -292,6 +325,80 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
   const file = path.join(dir, `review-brief-${number}.json`);
   writeJson(file, brief);
   return { ok: true, file, cycle: number, errors: [], warnings };
+}
+
+/** What a brief says of a base the freeze did not record (`base_from`), for the report to repeat. */
+const BASE_FROM = {
+  filled: "The start commit was filled in after the start, from the repository's own log. Files that were already changed when the run started are not told apart.",
+  only: label => `The run did not record its start commit. Only one comparison was possible: ${label}.`,
+  onlyPartly: 'The run did not record its start commit. Only the work that is not committed yet could be compared; anything this run already committed was not checked.',
+  chosen: label => `The run did not record its start commit. You chose what to compare with: ${label}.`,
+  chosePartly: 'The run did not record its start commit. You chose to compare only the work that is not committed yet; anything this run already committed was not checked.',
+};
+
+/**
+ * What a run with no recorded base can still be compared with, as `{found:
+ * [{sha, label, files, brings, partial?}], error?}`, widest history first:
+ * where HEAD stood at the start by its own log, the commit the default branch
+ * and HEAD share, and HEAD. Two that show the same difference are one, and one that shows no
+ * changed file is none. `partial` marks HEAD where the log does not show the
+ * run started on it: what the run committed is not in that comparison.
+ */
+function comparisonsOf(repo, doc) {
+  const head = commitOf(repo, 'HEAD');
+  if (head === null) return { found: [], error: 'the repository has no commit yet' };
+  const at = doc.task?.base_unread?.at;
+  const start = typeof at === 'string' ? startByLog(repo, at).sha : null;
+  const branch = defaultBranch(repo);
+  const shared = branch === null ? null : mergeBase(repo, branch.sha, head);
+  const asked = [
+    ...(start !== null && isAncestor(repo, start, head).ancestor === true
+      ? [{ sha: start, label: 'Everything since the run started', brings: 'Includes what a merge or an update brought in since.' }] : []),
+    ...(shared !== null && shared !== head
+      ? [{ sha: shared, label: `Everything that is not in ${branch.name} yet`, brings: 'Includes work done on this branch before the run.' }] : []),
+    ...(start === head ? [] : [{ sha: head, label: 'Only what is not committed yet', brings: 'Leaves out everything already committed.', partial: true }]),
+  ];
+  // The counts need the working tree as a tree; its objects go to a folder of their own where the repository takes none.
+  const folder = path.join(os.tmpdir(), `maister-compare-${randomUUID()}`);
+  try {
+    const taken = snapshot(repo, head, { fallback: folder });
+    if (!taken.ok) return { found: [], error: taken.error };
+    const found = [];
+    for (const each of asked) {
+      const changed = changedBetween(repo, each.sha, taken.tree, taken.objects ?? null);
+      if (!changed.ok) return { found: [], error: changed.error };
+      const same = found.some(({ sha }) => {
+        const between = changedBetween(repo, sha, each.sha);
+        return between.ok && between.changed.length === 0;
+      });
+      if (changed.changed.length > 0 && !same) found.push({ ...each, files: changed.changed.length });
+    }
+    return { found };
+  } finally {
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+/** The refusal of a run with no base: the comparisons to ask about, each with its flag, and the findings list that asks; or that there is none. */
+function noBaseText(doc, left, error) {
+  const opens = 'this run has no base commit to measure from. Nothing was written. ';
+  if (left.length === 0) {
+    return `${opens}No comparison is left to offer${error === undefined ? ': none shows a changed file' : ` (${error})`}. Ask nobody. If you know the commit the work started from, run the verb again with --base=<commit>; otherwise run the cycle without a brief and say so in the report`;
+  }
+  const findings = [{
+    id: 'start-commit',
+    severity: 'warning',
+    title: isPlainObject(doc.task?.base_unread) ? 'git could not be read when this run started, so where its changes begin is not certain'
+      : 'This run did not record where its changes begin',
+    evidence: 'The check compares the project as it is now with an earlier state and looks only at the difference. Each choice sets that earlier state.',
+    options: left.map(({ label, files, brings }) => ({ label, description: `${files} ${files === 1 ? 'file' : 'files'}. ${brings}` })),
+    recommended: null,
+  }];
+  return [
+    `${opens}Ask what to compare with: write the findings list below as it stands to your findings file and end with a decision of kind findings. Once it is answered, run the verb again with the --base of the label chosen`,
+    ...left.map(({ sha, label }) => `base "${label}": --base=${sha}`),
+    `findings: ${JSON.stringify({ findings })}`,
+  ].join('\n');
 }
 
 /** The run directory, its state (null standalone) and the project root. */

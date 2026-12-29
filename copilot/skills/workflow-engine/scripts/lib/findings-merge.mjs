@@ -548,7 +548,7 @@ function fixReader(run, dir, warnings) {
     if (isPlainObject(fix)) {
       if (repo === undefined) repo = findRepo(run.projectRoot);
       const diff = !repo.ok || typeof fix.from !== 'string' || typeof fix.to !== 'string'
-        ? { ok: false, error: !repo.ok ? (repo.cause === 'git-unavailable' ? repo.error : 'the project is not in a git repository') : 'the brief names no snapshots' }
+        ? { ok: false, error: !repo.ok ? (repo.cause !== 'not-a-repository' ? repo.error : 'the project is not in a git repository') : 'the brief names no snapshots' }
         : patch(repo.repo, fix.from, fix.to, objectsOf(brief));
       if (!diff.ok && !warned) {
         warnings.push(`findings-merge-fix-hunks: ${diff.error}; the fix of cycle ${cycle} is matched by its files alone`);
