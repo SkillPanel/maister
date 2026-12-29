@@ -1267,13 +1267,19 @@ function shownAtFirst(question) {
 export function detailsPicker(checkpoint, picker, briefPath) {
   const drawn = drawDetails(checkpoint, picker, briefPath);
   if (checkpoint.base_unread !== true) return drawn;
-  // Not even the count of the line on git costs a risk, an answer or a line of a change its place: then only the file has it.
+  // The first asking said it already, so here it costs no other line its place: then the line naming the file names it.
   const without = drawDetails({ ...checkpoint, base_unread: false }, picker, briefPath);
+  const lines = without.question.split('\n');
+  const at = lines.findIndex(line => line.startsWith(`The rest of the brief is in ${briefPath}: `));
+  if (lines.every((line, index) => index === at || drawn.question.includes(line))) return drawn;
+  const dropped = ['Git at the start', ...without.dropped];
+  if (at > -1) lines[at] = restLine('brief', briefPath, dropped);
+  const question = lines.join('\n');
+  if (at > -1 && question.length <= QUESTION_MAX) return { ...without, question, dropped };
+  // With no room even for its name, the file alone holds it; where no line names a file it stays, unless a risk, an answer or a line of a change goes for it.
   const kept = [...openRisks(checkpoint).map(risk => risk.risk), ...(checkpoint.asked ?? []).map(item => lineText(item.text)), ...(checkpoint.picks ?? []).map(pick => pick.question),
     ...storiesOf(checkpoint), ...heldOf(checkpoint).map(item => item.decision)].map(text => unmarked(text).slice(1));
-  if (!kept.some(text => without.question.includes(text) && !drawn.question.includes(text))) return drawn;
-  const question = without.question.replace(/^The rest of the brief is in [^\n]*?: /m, opens => `${opens}Git at the start, `);
-  return { ...without, question: question.length > QUESTION_MAX ? without.question : question, dropped: ['Git at the start', ...without.dropped] };
+  return at > -1 || kept.some(text => without.question.includes(text) && !drawn.question.includes(text)) ? { ...without, dropped } : drawn;
 }
 
 /** The details question as `detailsPicker` words it, everything the checkpoint tells taken alike. */

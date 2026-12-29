@@ -460,3 +460,23 @@ test('unread base: the details question lists every risk it lists without the li
   }
   assert.ok(named > 0, 'one of them leaves it to the file');
 });
+
+test('unread base: the details question gives up no summary of a step for the line', t => {
+  const run = begun(t, 'migration');
+  run.to(FIRST);
+  const words = count => 'The new queue holds every job once, and the desk reads the right one. '.repeat(count).trim();
+  let crowded = 0;
+  for (let count = 6; count <= 24; count += 1) {
+    const doc = readState(run);
+    doc.node_summaries['current-state-analysis'].summary = words(8).replaceAll('new', 'old');
+    Object.assign(doc.node_summaries['gap-analysis'], { summary: words(count), risks: [{ risk: 'An old job may run a second time', tag: 'open' }] });
+    const read = gateBrief({ state: run.state, node: FIRST, form: 'json', doc });
+    const [{ question, dropped }, { question: without }] = [true, false].map(unread => detailsPicker({ ...read.checkpoint, base_unread: unread }, read.picker, 'briefs/gap-approval.md'));
+    // Where all else fits, the line takes the room that is left and may cost one summary, which the file then holds.
+    if (!without.includes('\nThe rest of the brief is in ')) continue;
+    crowded += 1;
+    for (const line of without.split('\n').filter(each => !each.startsWith('The rest of'))) assert.ok(question.includes(line), `${count}: ${line.slice(0, 60)}`);
+    assert.ok(/Git could not be read/.test(question) || dropped.includes('Git at the start'), String(count));
+  }
+  assert.ok(crowded > 0);
+});
