@@ -45,7 +45,8 @@ what became of it. Pick a way and the document says it, and the checkpoint
 then asks for approval as usual. **Ask me first** explains what each way changes and for whom, then
 asks again; nothing is recorded. **Go on without choosing** keeps the choice as left open: later
 checkpoints do not ask it again, the dashboard and the next steps still show it, and a later step
-that needs it asks you. In a terminal, several open choices are asked one at a time; under a driver
+that needs it asks you. The last approval of the run names each one still open. In a terminal, several
+open choices are asked one at a time; under a driver
 they come together in one request, and your answers come back in one. While a choice is open the
 checkpoint recommends nothing, and its reason is still shown. When your answer changes work that is
 finished, the checkpoint recommends its revise, with your answer ready as the note. A document that

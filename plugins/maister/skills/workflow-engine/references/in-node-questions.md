@@ -1032,6 +1032,10 @@ from it. The write that records the answer prints the `chosen:` and `correct:` l
 what they say, and the step that asks in session takes the marked line out of its document as it
 records the answer.
 
+**The run's last approval names them.** A checkpoint that nothing is sure to ask after lists each
+choice still left open, with a count from the record, and the rest under More details. It asks none
+of them and recommends as before. The request carries each as a note with `left_open`.
+
 **A step that asks a choice still unanswered** — one its own documents mark, or one an earlier step
 marked — asks it the same way: under the choice's name, which `prior-context` prints beside it as
 `choice: <name>`, and in the marked line's own words. As it records the answer, it rewrites the marked

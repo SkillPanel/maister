@@ -1015,6 +1015,15 @@ in flight.
   count of files, without ids. When only the work that is not committed yet could be compared, the check says that anything
   the run already committed was not checked. Passing the warning on to you, and repeating in the report what was
   compared, rests on the session. A project with no git stays as it was, and so does a run started before this.
+- **The last approval names the choices you went past.** You could go on without choosing at several checkpoints and then
+  approve the product brief with nothing on the page saying what was still open. The last approval of a run now lists
+  each choice you went past and nothing has settled since, "Still open, because you went on without choosing (3):", with a
+  count that is right at that moment. It lists at most three and says how many more there are; on a crowded question one
+  line gives the count, and More details holds them all with their ways. This holds in every workflow, at each checkpoint
+  the run may end on. It asks nothing, and what is recommended does not change. The count a step wrote in its own first
+  line stays the step's: the steps are now asked to leave it out, which rests on them.
+- **For drivers: interface 4.6.** An open point in the checkpoint's `risks.open` may carry `left_open: true`: a choice the
+  person went past, named in `choice` and never with `ways`. Nothing waits on it. Added only.
 
 ### Breaking changes
 

@@ -319,7 +319,8 @@ test('a choice a child run left open is asked by a later step of its parent, and
   assert.ok(confirm.question.includes(SECOND) && !confirm.question.includes(QUESTION), confirm.question);
   lands(run, confirm.patchFor('Its owner'));
   const normal = asked(run, 'confirm');
-  assert.ok(!normal.question.includes(QUESTION), 'the one left open is not asked again');
+  assert.match(normal.labels[0], /^Continue|^Go on/i, 'the one left open is not asked again');
+  assert.ok(normal.question.includes(`Still open, because you went on without choosing (1):\n- ${QUESTION}`), 'the last approval names it');
   lands(run, { nodes: { confirm: { status: 'completed' } }, node_summaries: { confirm: { decisions: [{ option: 'continue-past-probe' }] } } });
   child('second', [], []);
 

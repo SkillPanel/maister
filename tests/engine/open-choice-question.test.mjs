@@ -380,6 +380,19 @@ test('several ways on ask which one after the choice, and a checkpoint with none
   }
 });
 
+test('the closing checkpoint for held choices names a choice gone past, since nothing asks after it', t => {
+  const run = heldAtClose(t, true);
+  const text = fs.readFileSync(run.state, 'utf8');
+  const item = { choice: NAME, question: QUESTION, by: 'operator', left_open: true, decision: `${QUESTION} Left open`, at: '2026-01-05T10:00:00Z' };
+  fs.writeFileSync(run.state, text.replace(/(\n {2}outline-approval:\n {4}decisions:\n)/, `$1      - ${JSON.stringify(item)}\n`));
+  assert.equal(readState(run).node_summaries['outline-approval'].decisions[0].left_open, true);
+  const brief = (...flags) => runScript(QUESTIONS.engine, ['gate-brief', `--state=${run.state}`, '--node=held-approval', ...flags]);
+  const picker = JSON.parse(brief('--json').stdout);
+  assert.ok(picker.question.includes(`Still open, because you went on without choosing (1):\n- ${QUESTION}`), picker.question);
+  const [note] = JSON.parse(brief('--request').stdout).context.checkpoint.risks.open;
+  assert.deepEqual([note.choice, note.left_open, Object.hasOwn(note, 'ways')], [NAME, true, false]);
+});
+
 test('the explanation is put into the question once and its file deleted; past asks the checkpoint; ask asks beside a stop; with nothing open the flag does nothing', t => {
   const run = atCheckpoint(t, [FORM, SECOND_FORM]);
   const patch = path.join(run.dir, '.state-patch.json');

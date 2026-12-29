@@ -71,7 +71,7 @@ A finding is neither a decision nor a risk: it belongs in `summary` and `headlin
 
 **A `later` risk names the step that settles it**: `{risk, tag: later, step: <that step's id>}`,
 its `change` saying what that step does about it. The id is one of the brief's `later steps:`
-line, the task steps that run after this one. The tag takes the item out of what the person is
+line. The tag takes the item out of what the person is
 asked to weigh, so it holds only while the run backs it: the writer keeps an item naming no
 step, a step of another run, a checkpoint or a step that does not run after this one as `open`,
 with a `note:` line saying which. Work settled after the run is a `followup`, never
@@ -90,7 +90,7 @@ for the same words with no name. Reworded without it, both are shown.
 the gate after this step that settles it, and `note`, the note that option would send, written
 as the person would send it ("Keep today's self view"). Each is optional. A revise suggests the `note`, else the risk's first sentence with its `change`: keep either to 280 characters. The writer drops an `option` no checkpoint
 after the step offers, with a `note:` line, and the gate leaves out one it does not offer.
-The item stays `open` either way, its `note` kept. The ids are on the brief's `feeds:`
+The ids are on the brief's `feeds:`
 line.
 
 **A resolved risk keeps its entry**: when a later phase settles a risk recorded earlier, it sets
@@ -172,8 +172,8 @@ its name (`references/in-node-questions.md` § *A product choice left open*). An
 the checkpoint or inside a step, and the document is corrected: the marked line taken out, the
 answer put under Key Decisions. An answer inside a step settles the
 choice only when it was asked under the choice's name or in its words. The same question in several
-documents is one choice; two that only offer the same ways stay two. A checkpoint leaves out a left-open one and
-lists an answered one as resolved.
+documents is one choice; two that only offer the same ways stay two. A checkpoint leaves out a left-open one, but
+the run's last approval lists each, so a `headline` never counts them; an answered one is listed as resolved.
 
 ## The standards a step applied
 
