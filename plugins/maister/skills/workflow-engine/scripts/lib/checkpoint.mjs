@@ -1265,6 +1265,19 @@ function shownAtFirst(question) {
  * the steps each way skips, and only where the first asking listed them.
  */
 export function detailsPicker(checkpoint, picker, briefPath) {
+  const drawn = drawDetails(checkpoint, picker, briefPath);
+  if (checkpoint.base_unread !== true) return drawn;
+  // Not even the count of the line on git costs a risk, an answer or a line of a change its place: then only the file has it.
+  const without = drawDetails({ ...checkpoint, base_unread: false }, picker, briefPath);
+  const kept = [...openRisks(checkpoint).map(risk => risk.risk), ...(checkpoint.asked ?? []).map(item => lineText(item.text)), ...(checkpoint.picks ?? []).map(pick => pick.question),
+    ...storiesOf(checkpoint), ...heldOf(checkpoint).map(item => item.decision)].map(text => unmarked(text).slice(1));
+  if (!kept.some(text => without.question.includes(text) && !drawn.question.includes(text))) return drawn;
+  const question = without.question.replace(/^The rest of the brief is in [^\n]*?: /m, opens => `${opens}Git at the start, `);
+  return { ...without, question: question.length > QUESTION_MAX ? without.question : question, dropped: ['Git at the start', ...without.dropped] };
+}
+
+/** The details question as `detailsPicker` words it, everything the checkpoint tells taken alike. */
+function drawDetails(checkpoint, picker, briefPath) {
   const plain = text => unmarked(text)
     .replace(/^\*\*([^*\n]+)\*\*\n(?!- )/, '$1: ')
     .replace(/^\*\*([^*\n]+)\*\*/, '$1:');

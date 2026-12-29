@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { detailsPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+import { gateBrief } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 import { ENGINE_DIR, FIXTURES, delegating, freeze, freezePatch, git, gitScratch, readState, scratch, sibling, verb, write as patch } from '../helpers.mjs';
 
 // A freeze whose git cannot read the repository (a sandbox that shows a
@@ -437,4 +439,24 @@ test('unread base: a question set asked inside a step before the first checkpoin
   const printed = call(['gate-brief', `--state=${run.state}`, '--node=gap-analysis', '--ask', `--patch-file=${file}`]);
   assert.ok(printed.includes('Which queue takes the old jobs?'), printed);
   assert.doesNotMatch(printed, /Git could not be read|Git at the start/);
+});
+
+test('unread base: the details question lists every risk it lists without the line, at any length', t => {
+  const run = begun(t, 'migration');
+  run.to(FIRST);
+  let named = 0;
+  for (let size = 200; size <= 480; size += 4) {
+    const risks = [1, 2, 3, 4, 5].map(n => ({ risk: `Risk ${n}: ${'an old job may run a second time '.repeat(20)}`.slice(0, size).trim(), tag: 'open' }));
+    const doc = readState(run);
+    doc.node_summaries['gap-analysis'].risks = risks;
+    const read = gateBrief({ state: run.state, node: FIRST, form: 'json', doc });
+    assert.equal(read.checkpoint.base_unread, true);
+    const { question, dropped } = detailsPicker(read.checkpoint, read.picker, 'briefs/gap-approval.md');
+    const without = detailsPicker({ ...read.checkpoint, base_unread: false }, read.picker, 'briefs/gap-approval.md').question;
+    for (const { risk } of risks) assert.ok(question.includes(risk) || !without.includes(risk), `${size}: ${risk.slice(0, 7)}`);
+    assert.ok(question.length <= Math.max(1800, without.length), `${size}: ${question.length}`);
+    assert.ok(/Git could not be read|Git at the start/.test(question) || (dropped.includes('Git at the start') && read.picker.question.includes('Git could not be read')), String(size));
+    if (question.includes(': Git at the start, ')) named += 1;
+  }
+  assert.ok(named > 0, 'one of them leaves it to the file');
 });
