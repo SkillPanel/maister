@@ -29,11 +29,13 @@
  * session-start reminders and the destructive-command guard.
  *
  * Last, the commands the hooks and the engine print, each taken out of their
- * output and run as printed, in two rounds. The first runs from a plugin and a
+ * output and run as printed, in three rounds. The first runs from a plugin and a
  * project whose paths hold no space, which a command names bare: there a `\` on
  * Windows would be lost to bash. The second runs from paths with a space, which
- * a command names in single quotes. cmd.exe takes no single quotes, so under it
- * the second round does not run, nor any printed command that holds one.
+ * a command names in single quotes, and the third from a plugin whose path holds
+ * an apostrophe and a project whose path holds what a shell would run. cmd.exe
+ * takes no single quotes, so under it the first round alone runs, without any
+ * printed command that holds one.
  *
  * Prints one `ok`/`FAIL` line per check and exits 1 when any check failed.
  * Node >= 20, no dependencies; everything is written under the OS temp
@@ -259,9 +261,12 @@ try {
   const rounds = [
     { name: 'no space', root: path.join(scratch, 'plain', 'maister'), project: path.join(scratch, 'plain-project') },
     { name: 'a space', root: pluginRoot, project: path.join(scratch, 'printed project') },
+    { name: 'shell characters', root: path.join(scratch, "dana's", 'maister'), project: path.join(scratch, 'a$(exit)&b;c') },
   ];
-  for (const round of rounds) fs.cpSync(project, round.project, { recursive: true });
-  fs.cpSync(SOURCE_PLUGIN, rounds[0].root, { recursive: true });
+  for (const round of rounds) {
+    fs.cpSync(project, round.project, { recursive: true });
+    if (round.root !== pluginRoot) fs.cpSync(SOURCE_PLUGIN, round.root, { recursive: true });
+  }
 
   // --- the dashboard projection --------------------------------------------
   const dataFile = path.join(runDir, 'dashboard-data.js');
@@ -533,7 +538,7 @@ try {
   // Nothing below builds a path or adds a quote: each line comes out of a hook's
   // or a verb's output, its placeholder filled, and goes to the shell whole.
   for (const round of rounds) {
-    if (shellName === 'cmd' && /\s/.test(round.project)) continue;
+    if (shellName === 'cmd' && round.name !== 'no space') continue;
     if (round.name === 'no space' && /\s/.test(round.project + round.root)) {
       process.stdout.write(`skip  the round of printed commands with no space: the temp directory ${scratch} holds one\n`);
       continue;
@@ -570,11 +575,11 @@ try {
     printed('node-brief\'s details call', brief, /^details: (gate-brief .+)$/m, result => result.stdout.includes('"questions"'), line => `${named} ${line}`);
     const made = printed('run-context\'s scratch folder call', verb('run-context', '--node=analysis'), /in the directory (node .+?) makes and prints/, result => fs.existsSync(result.stdout.trim()),
       line => line.replace('<what it holds>', 'probe'));
-    // The folder it printed, put into a command as it stands, with the quotes a space needs.
+    // The folder it printed, put into a command as it stands, with the quotes it needs.
     if (made !== null && made.code === 0) {
       const helper = `${made.stdout.trim()}/probe.mjs`;
       fs.writeFileSync(helper, "process.stdout.write('ran');\n");
-      const ran = runLine(`node ${/\s/.test(helper) ? `'${helper}'` : helper}`, round.project);
+      const ran = runLine(`node ${/[\s$]/.test(helper) ? `'${helper}'` : helper}`, round.project);
       check(`printed, ${round.name}: a script in the scratch folder`, ran.code === 0 && ran.stdout === 'ran', show(ran));
     }
   }
