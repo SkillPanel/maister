@@ -119,7 +119,7 @@ export function updateBranchResult({ state = null, result = null, checks = null,
   }
 
   const found = findRepo(root);
-  if (!found.ok && found.cause === 'git-unavailable') {
+  if (!found.ok && found.cause !== 'not-a-repository') {
     return refuse('update-branch-result-git-unavailable',
       `${found.error}, so the repository of the project at ${root} cannot be read. Nothing was written. `
       + 'Run the verb again where the engine can start git');

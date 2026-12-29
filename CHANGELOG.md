@@ -1005,6 +1005,33 @@ in flight.
   planning step is now asked to say what the plan builds, moves or makes faster, such as "Readers can renew a loan once,
   at the desk or on their page", and to keep the number of groups, steps and waves for the summary below it. That rests
   on the step.
+- **A run whose git can't be read says so at the start, and mostly settles its start commit by itself.** Where a sandbox
+  kept git from reading the repository, the run said nothing, and the check of the finished work then asked you to choose
+  between commit ids, two of which could name the same commit. The run now prints a warning at the start and tries again at
+  each step. It fills the commit in only when the repository's own log of this checkout proves it; a merge, a rebase, a
+  reset or a switch to another commit since the start leaves it open. A commit already recorded is never replaced, and the
+  run's record says that it was filled in later and from what. When it stays open, the check compares with what is left:
+  with one comparison it is used and nobody is asked, with two or three you are asked once, by what each takes in and its
+  count of files, without ids. When only the work that is not committed yet could be compared, the check says that anything
+  the run already committed was not checked. Passing the warning on to you, and repeating in the report what was
+  compared, rests on the session. A project with no git stays as it was, and so does a run started before this.
+- **The last approval names the choices you went past.** You could go on without choosing at several checkpoints and then
+  approve the product brief with nothing on the page saying what was still open. The last approval of a run now lists
+  each choice you went past and nothing has settled since, "Still open, because you went on without choosing (3):", with a
+  count that is right at that moment. It lists at most three and says how many more there are; on a crowded question one
+  line gives the count, and More details holds them all with their ways. This holds in every workflow, at each checkpoint
+  the run may end on. It asks nothing, and what is recommended does not change. The count a step wrote in its own first
+  line stays the step's: the steps are now asked to leave it out, which rests on them.
+- **For drivers: interface 4.6.** An open point in the checkpoint's `risks.open` may carry `left_open: true`: a choice the
+  person went past, named in `choice` and never with `ways`. Nothing waits on it. Added only.
+- **A choice that could not be asked is shown at the checkpoint.** A step that marked a choice in its document with one
+  option, or none, got a warning, and you saw nothing. The checkpoint that closes the step now says "Not asked: How long
+  is a held book kept? Only one option was given: 7 days." You can object by asking for a change. It is never a button and
+  never recorded as an answer, and the line is gone once the document is corrected or the choice is settled or asked. When
+  the step also listed the question as a risk, only the risk is shown. A crowded question gives the count alone, or in
+  a full one leaves it to More details, before a risk goes. A line corrected after its step ended is asked only when the
+  session also sends the choice to the run, which rests on it. A program that answers checkpoints gets it as a plain open
+  point, with no `left_open`, `choice` or `ways`.
 
 ### Breaking changes
 

@@ -172,6 +172,98 @@ test('resume-check: every key the writer takes resumes, a step\'s own id or not'
   assert.equal(resumeCheck(run).code, 0);
 });
 
+/** A state as 3.0 wrote it, a summary under a step id the writer took though no workflow declares it. */
+const STATE_3_0 = definition => `orchestrator:
+  completed_phases: [draft]
+  failed_phases: []
+  task_ids: {}
+  started_phase: draft
+  created: "2026-01-05T09:00:00Z"
+  options: {html_output: true, mockup_format: html, delegation: {mode: nested, depth: 3, source: "claude default"}}
+  task_path: .maister/tasks/development/2026-01-05-sample
+  updated: "2026-01-05T09:10:00Z"
+
+task:
+  title: "Sample run"
+  status: in_progress
+
+workflow:
+  source: ${JSON.stringify(definition)}
+  overlays: []
+  profile: null
+  graph_hash: "sha256:64eee7857f96bd6d624dc355762265c9bf351cbeccd0f8a5208dbc60f6e9f690"
+  grammar_version: 1
+  name: review-loop
+  nodes:
+    draft: {kind: direct, status: completed, completed: "2026-01-05T09:10:00Z", needs: []}
+    figures: {kind: direct, status: pending, needs: [draft]}
+    review: {kind: direct, status: pending, needs: [figures]}
+    review-approval: {kind: gate, status: pending, needs: [review], reruns: {send-back: draft}}
+    side-note: {kind: direct, status: pending, needs: [draft]}
+    publish: {kind: direct, status: pending, needs: [review-approval, side-note]}
+    final-approval: {kind: gate, status: pending, needs: [publish], reruns: {redo-draft: draft}}
+
+node_summaries:
+  draft:
+    summary: Drafted.
+    status: completed
+  Spec_Review:
+    summary: Reviewed.
+`;
+
+test('resume-check: a state 3.0 wrote, with a step id holding a capital and an underscore, resumes', t => {
+  const run = scratch(t);
+  fs.writeFileSync(run.state, STATE_3_0(REVISE));
+  const result = resumeCheck(run);
+  assert.deepEqual([result.code, result.json.workflow.name, result.json.step], [0, 'review-loop', 'figures'], result.stdout);
+  write(run, { nodes: { figures: { status: 'skipped' }, review: { status: 'running' } } });
+  assert.equal(resumeCheck(run).code, 0, 'and still does once the run went on');
+});
+
+test('resume-check: a run of a project\'s own workflow resumes under its own step names, overlaid or not', t => {
+  for (const overlaid of [false, true]) {
+    const run = scratch(t, { type: 'audits', name: '2026-01-05-release-audit' });
+    const home = path.join(run.root, '.maister/workflows');
+    fs.cpSync(path.join(FIXTURES, 'custom-workflow'), home, { recursive: true });
+    const definition = path.join(home, 'release-audit.yml');
+    const graph = freeze(run, { definition, overlays: overlaid ? [path.join(home, 'hardening.overlay.yml')] : [], inputs: { release: 'v2.4.0' } });
+    write(run, { nodes: { intake: { status: 'completed' } }, node_summaries: { intake: { summary: 'Listed.' } } });
+    const result = resumeCheck(run);
+    assert.deepEqual([result.code, result.json.workflow.name, result.json.step], [0, 'release-audit', 'dependency-scan'], result.stdout);
+    assert.ok(graph.nodes.some(node => node.id === 'license-scan'), 'a step no built-in has');
+  }
+});
+
+test('resume-check: a run of an ejected and of an overlaid built-in resumes, with a step of the project\'s own in it', t => {
+  const builtin = path.join(ENGINE_DIR, 'workflows');
+  const own = 'project-own-check-2';
+  const cases = {
+    ejected: home => {
+      for (const name of ['performance.yml', 'performance.md']) fs.copyFileSync(path.join(builtin, name), path.join(home, name));
+      const file = path.join(home, 'performance.yml');
+      fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('bottleneck-analysis', own));
+      fs.writeFileSync(path.join(home, 'performance.md'), fs.readFileSync(path.join(home, 'performance.md'), 'utf8').replaceAll('bottleneck-analysis', own));
+      return { definition: file };
+    },
+    overlaid: home => {
+      const file = path.join(home, 'performance.overlay.yml');
+      fs.writeFileSync(file, `extends: performance.yml\nadd:\n  ${own}:\n    uses: skill:implementation-verifier\n    needs: [verification]\n`);
+      return { definition: path.join(builtin, 'performance.yml'), overlays: [file] };
+    },
+  };
+  for (const [name, make] of Object.entries(cases)) {
+    const run = scratch(t, { type: 'performance', name: `2026-01-05-${name}` });
+    const home = path.join(run.root, '.maister/workflows');
+    fs.mkdirSync(home, { recursive: true });
+    const options = make(home);
+    const graph = freeze(run, { ...options, inputs: { task_description: 'Make the list load faster' } });
+    assert.ok(graph.nodes.some(node => node.id === own), name);
+    write(run, { nodes: { [graph.nodes[0].id]: { status: 'completed' } }, node_summaries: { [graph.nodes[0].id]: { summary: 'Done.' } } });
+    const result = resumeCheck(run);
+    assert.deepEqual([result.code, result.json.workflow.name, result.json.step], [0, 'performance', graph.nodes[1].id], `${name}: ${result.stdout}`);
+  }
+});
+
 test('resume-check: an unrecorded answer that is no option id leaves the run resumable, and next asks for the id instead of repeating it', async t => {
   for (const answer of ['Continue to the audit', "x'; id; '"]) {
     await t.test(answer, t => {

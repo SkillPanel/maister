@@ -114,7 +114,7 @@ import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolic
 import { frozenSubagents } from './subagents.mjs';
 import { alwaysAskOf, autoContinued, continuedByDefault, frozenWorkflowConfig } from './workflow-config.mjs';
 import { projectProfile } from './project-profile.mjs';
-import { baseAtFreeze } from './git-tree.mjs';
+import { baseAtFreeze, baseLater } from './git-tree.mjs';
 import { CONTEXT_SHAPES } from './context-shapes.mjs';
 import { CHOICES_OPTION, GATE_MARK, MARK_PIN, OUTCOME_TITLE_MAX, REQUIREMENT_CHECK, REQUIREMENT_RESULT, REQUIREMENT_RESULTS, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUITE_SEARCH, SUMMARY_CHECK_KEYS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_VERIFICATION_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
 import { directionsOf } from './directions.mjs';
@@ -667,8 +667,9 @@ function textNow(state) {
 /**
  * What a write asks git, asked before it takes the lock: the name of the person
  * at this terminal, kept for the process, when the patch records an answer with
- * no name, and the freeze's base commit, returned as `baseAtFreeze` gives it.
- * Undefined on any other write.
+ * no name, and the base commit: the freeze's, returned as `baseAtFreeze` gives
+ * it, or on a later write of a run whose freeze could not read git, the one
+ * `baseLater` finds, null while there is none. Undefined on any other write.
  */
 function aheadOfLock(state, patch) {
   if (!isPlainObject(patch)) return undefined;
@@ -680,7 +681,21 @@ function aheadOfLock(state, patch) {
     return (by === undefined || by === null || by === 'operator') && isPlaceholderName(item?.answered_by);
   };
   if (summaries.some(each => isPlainObject(each) && (each.answer !== undefined || (Array.isArray(each.decisions) && each.decisions.some(unnamed))))) operatorName(runDir);
-  return patch.workflow && !/^workflow:/m.test(textNow(state) ?? '') ? baseAtFreeze(projectRootOf(runDir)) : undefined;
+  const text = textNow(state) ?? '';
+  if (!/^workflow:/m.test(text)) return patch.workflow ? baseAtFreeze(projectRootOf(runDir)) : undefined;
+  const unread = baseUnread(text);
+  return unread === null ? undefined : baseLater(projectRootOf(runDir), unread.at);
+}
+
+/** The run's `task.base_unread`, while its state text holds one and no base commit; null otherwise. */
+function baseUnread(text) {
+  if (!/^ {2}base_unread:/m.test(text)) return null;
+  try {
+    const { task } = parseState(text);
+    return isPlainObject(task?.base_unread) && !isPlainObject(task.base_commit) ? task.base_unread : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -2196,11 +2211,17 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
     task = rest;
     notes.push('ignored the supplied task.base_commit; the freeze records it from the repository, so no patch sets it');
   }
+  if (isPlainObject(task) && Object.hasOwn(task, 'base_unread')) {
+    const { base_unread: _supplied, ...rest } = task;
+    task = rest;
+    notes.push('ignored the supplied task.base_unread; the freeze records it when git cannot be read, so no patch sets it');
+  }
   if (task) {
     applyScalars(doc, 'task', task, changed);
     intended.add('task');
   }
-  if (freezing && runDir !== null && seedBaseCommit(doc, runDir, changed, writeWarnings, out.base)) intended.add('task');
+  if (freezing && runDir !== null && seedBaseCommit(doc, runDir, changed, writeWarnings, out.base, now)) intended.add('task');
+  if (!freezing && out.base && fillBaseCommit(doc, out.base, now, changed, notes)) intended.add('task');
   if (moveBase !== null) {
     applyMoveBase(doc, moveBase, now, changed);
     intended.add('task');
@@ -4454,16 +4475,24 @@ function seedPolicyHash(doc, workflow, loaded, changed, writeWarnings) {
  * it). A project outside git records none and says nothing; a repository with
  * no commit yet records none and warns, and so does a status that could not
  * be read, with the base kept. A run frozen before the key existed stays
- * without one, and `review-brief` then needs `--base`. Whether it wrote.
+ * without one. A git that could not be read or started leaves
+ * `task.base_unread`, `{at, why}`, and a later write fills the base in
+ * (`fillBaseCommit`). A commit a driver hands over would be a third source
+ * here, beside the freeze's own read and that fill. Whether it wrote.
  *
  * The one later change is `move-base`'s (`applyMoveBase`), which adds the key
  * `previous`; a run that never moves keeps exactly the two keys written here.
  */
-function seedBaseCommit(doc, runDir, changed, writeWarnings, read) {
+function seedBaseCommit(doc, runDir, changed, writeWarnings, read, now) {
   // Read before the write took the run's lock (`aheadOfLock`).
   const base = read === undefined ? baseAtFreeze(projectRootOf(runDir)) : read;
   if (base === null) return false;
   if (base.warning) writeWarnings.push(base.warning);
+  if (base.unread) {
+    doc.set(['task', 'base_unread'], [`  base_unread: ${flow({ at: now, why: base.unread }, 'task.base_unread')}`]);
+    changed.push('task.base_unread');
+    return true;
+  }
   if (!base.sha) return false;
   // A path no state line can carry — a newline in a file name — is left out
   // rather than refusing the freeze over a file the run may never touch.
@@ -4480,6 +4509,21 @@ function seedBaseCommit(doc, runDir, changed, writeWarnings, read) {
   }
   doc.set(['task', 'base_commit'], [`  base_commit: ${flow({ sha: base.sha, dirty }, 'task.base_commit')}`]);
   changed.push('task.base_commit');
+  return true;
+}
+
+/**
+ * The base a freeze could not read, filled in by the first write that finds it
+ * for certain (`baseLater`): `{sha, dirty: [], filled: {at, from}}` in place of
+ * `task.base_unread`. A base recorded meanwhile stays. Whether it wrote.
+ */
+function fillBaseCommit(doc, base, now, changed, notes) {
+  const task = typedOf(doc).task;
+  if (!isPlainObject(task?.base_unread) || isPlainObject(task.base_commit)) return false;
+  doc.set(['task', 'base_unread'], []);
+  doc.set(['task', 'base_commit'], [`  base_commit: ${flow({ sha: base.sha, dirty: base.dirty, filled: { at: now, from: base.from } }, 'task.base_commit')}`]);
+  changed.push('task.base_commit');
+  notes.push(`filled in the commit this run started from, which git could not read at the start; taken from ${base.from}`);
   return true;
 }
 
@@ -4508,7 +4552,8 @@ function checkMoveBase(moveBase) {
  * - `dirty`: the paths dirty now that the record already marked dirty, so the
  *   run's own edits never count as dirty before the run.
  * - `previous`: the earlier entries, then the replaced base as `{sha, dirty,
- *   at, reason}` — oldest first, `at` this write's own stamp.
+ *   at, reason}` — oldest first, `at` this write's own stamp — with `filled`
+ *   when that base was filled in after the freeze.
  *
  * A document with no recorded base is refused: there is nothing to move.
  */
@@ -4532,7 +4577,7 @@ function applyMoveBase(doc, moveBase, now, changed) {
   const dirty = [...new Set(moveBase.dirty)].filter(file => kept.has(file)).sort();
   const previous = [
     ...(Array.isArray(record.previous) ? record.previous : []),
-    { sha: record.sha, dirty: was, at: now, reason: moveBase.reason },
+    { sha: record.sha, dirty: was, at: now, reason: moveBase.reason, ...(isPlainObject(record.filled) ? { filled: record.filled } : {}) },
   ];
   doc.set(['task', 'base_commit'], [`  base_commit: ${flow({ sha: moveBase.sha, dirty, previous }, 'task.base_commit')}`]);
   changed.push('task.base_commit');

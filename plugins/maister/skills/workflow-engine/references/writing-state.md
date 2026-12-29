@@ -263,11 +263,16 @@ way from the freeze on.
 the paths already modified, staged or untracked then, the project's `.maister/` left out.
 `review-brief` measures every verification cycle from it. A project outside git records none and
 says nothing; a repository with no commit yet records none and prints
-`warning: base-commit-unrecorded`, and so does a freeze that could not start git, the warning
-naming why (git missing, or refused by the system or a sandbox) rather than taking the project for
-one outside git; and a status it cannot read keeps the base with no dirty paths
+`warning: base-commit-unrecorded`, and so does a freeze that could not start git, or whose git
+could not read the repository a `.git` stands for (a sandbox that hides it), the warning naming why.
+That freeze records `task.base_unread: {at, why}`, `why` being `not-started` or `unreadable`, and
+the first later write or `review-brief` that finds the start commit for certain in the checkout's own
+log puts it in as `{sha, dirty: [], filled: {at, from}}`, with a `note:`; `filled` says when and from
+what, and which files were already changed at the start stays unknown. A merge, a pull, a rebase, a
+reset or another branch since leaves it unfilled, since a wrong base is worse than none. A run without
+`base_unread` is never filled in. And a status it cannot read keeps the base with no dirty paths
 and prints `warning: base-dirty-unread`. A value a patch sends is ignored with a `note:` line, a
-sub-run's freeze records its own, and no `write-state` changes it. The one exception is `move-base`, which moves the base to the merged tip after a merge and keeps each replaced base: `{sha, dirty, previous: [{sha, dirty, at, reason}, …]}`, oldest first, `dirty` being the paths still dirty that were already dirty before. A run that never moves keeps the two-key `{sha, dirty}`.
+sub-run's freeze records its own, and no `write-state` changes it. The one exception is `move-base`, which moves the base to the merged tip after a merge and keeps each replaced base: `{sha, dirty, previous: [{sha, dirty, at, reason}, …]}`, oldest first, each with its `filled`, `dirty` being the paths still dirty that were already dirty before. A run that never moves keeps the two-key `{sha, dirty}`.
 
 **It records `orchestrator.options.delegation`** — whether the run's subagents can dispatch
 subagents of their own: `{mode, depth, source}`, from the host the freeze's `--host` names
@@ -771,7 +776,7 @@ the writer's is ever sent: the writer drops it with a `note:` line (the opening 
 - `orchestrator.parent` — a child run's link to its parent, sent by its freeze (`references/sub-runs.md` § *Walk one*).
 - `task.title`, `task.description`, `task.key` — the freeze patch (engine Step 4). These and every value under `orchestrator.options.inputs` are a person's words: send them exactly as the person wrote them. The writer stores them as given, with quotes, apostrophes, backslashes, brackets and line breaks, and never refuses one, so never reword them.
 - `task.status` — the writer's at the freeze, then the closing patch's (the opening section).
-- `task.base_commit` — the writer's, recorded at the freeze and moved only by `move-base`.
+- `task.base_commit` — the writer's, recorded at the freeze, or filled in later where `task.base_unread` says git could not be read then, and moved only by `move-base`.
 
 ## The verification block
 

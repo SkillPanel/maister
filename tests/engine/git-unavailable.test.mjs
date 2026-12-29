@@ -65,8 +65,9 @@ for (const [code, pathOf, cause] of CASES) {
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stderr, /warning: base-commit-unrecorded: git could not be started/);
     assert.match(result.stderr, cause);
-    assert.match(result.stderr, /so the run records no base; review-brief will need --base once git runs/);
+    assert.match(result.stderr, /so the run does not know yet which commit its changes start from\. The work can go on\./);
     assert.equal(readState(run).task.base_commit, undefined);
+    assert.equal(readState(run).task.base_unread.why, 'not-started');
   });
 
   test(`git unavailable (${code}): review-brief refuses with review-brief-git-unavailable, naming the cause`, t => {

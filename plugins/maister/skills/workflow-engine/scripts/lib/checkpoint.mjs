@@ -557,6 +557,52 @@ function laterLine(checkpoint) {
   return count ? `${count} ${LATER_HEADING.toLowerCase()}, under More details.` : '';
 }
 
+/** The most items a glance lists of what it only tells: the choices gone past, and those that could not be asked. */
+const TOLD_CAP = 3;
+
+/**
+ * What the checkpoint tells the person beside what it asks, each `{kind,
+ * heading, counted, items, full}` when there is any: the product choices they
+ * went past, still open at the run's last approval (`passed`), and those a
+ * closed step's document marks that could not be asked (`unasked`), both set on
+ * the copy a picker draws from. The last gives way first. `heading`, when there is one, stands over the glance's `items`, `counted`
+ * in their place once the room runs short, and `full` is the block under
+ * More details. Nothing here is asked, counted as a risk or recommended on.
+ */
+function toldOf(checkpoint) {
+  const { passed = [], unasked = [] } = checkpoint;
+  const n = passed.length;
+  const sentence = ({ question, why }) => `${question} ${capitalized(why)}.`;
+  return [...(n === 0 ? [] : [{
+    kind: 'passed',
+    heading: `${PASSED_HEADING} (${n}):`,
+    counted: `${n} ${n === 1 ? 'choice you went past is' : 'choices you went past are'} still open, under More details.`,
+    items: passed.map(({ question }) => `- ${question}`),
+    full: ['**Still open: you went on without choosing**', ...passed.map(({ question, ways, at }) => `- ${riskText({ risk: question, ways }).replace(/^Your choice: /, '')} (left open at "${at}")`)].join('\n'),
+  }]), ...(unasked.length === 0 ? [] : [{
+    kind: 'unasked',
+    counted: `${unasked.length} ${unasked.length === 1 ? 'choice' : 'choices'} could not be asked, under More details.`,
+    items: unasked.map(each => `${UNASKED}${sentence(each)}`),
+    full: ['**Not asked**', ...unasked.map(each => `- ${sentence(each)}`)].join('\n'),
+  }])];
+}
+
+/** What opens the line of a choice that could not be asked, and what tells the line that only counts them. */
+const UNASKED = 'Not asked: ';
+const UNASKED_COUNT = /^\d+ choices? could not be asked, /;
+
+/** The words over the choices gone past, and what tells the line that only counts them. */
+const PASSED_HEADING = 'Still open, because you went on without choosing';
+const PASSED_COUNT = /^\d+ choices? you went past (?:is|are) still open, /;
+
+/** One `toldOf` entry as a glance draws it with `shown` items: its count alone at 0, nothing below. */
+function toldLines({ heading, counted, items }, shown) {
+  if (shown < 0) return [];
+  if (shown === 0) return [counted];
+  const rest = items.length - shown;
+  return [...(heading ? [heading] : []), ...items.slice(0, shown), ...(rest > 0 ? [`(+${rest} more under More details)`] : [])];
+}
+
 /**
  * The checkpoint at a glance, as lines: *Done*, *Found* — what the closed step
  * found, its summary (`foundOf`) — *Next*, one line for each of `ways` when
@@ -595,6 +641,8 @@ function laterLine(checkpoint) {
  * The lines approved at an earlier checkpoint while not done (`earlierLines`) stand below the risks and give way
  * whole before the person's own words, a risk or an undone line does; More details holds them.
  *
+ * What the checkpoint only tells (`toldOf`), below the open points, gives way right after the fixes, down to its count, and in a full question the count goes too before a risk does.
+ *
  * A line's reply that does not stand (`alsoWords`) is the first thing to go: to a pointer, then altogether.
  *
  * The owed-suite line, the counts of what was gone past and of what a later step handles and the count of
@@ -627,6 +675,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   const { listed } = askedParts(checkpoint);
   const { news } = newsOf(checkpoint);
   const earlier = earlierOf(checkpoint);
+  const told = toldOf(checkpoint);
   const picks = (checkpoint.picks ?? []).length;
   // What was not done comes first, then what a done line says is different now; a done line that says nothing is only counted.
   // Another step's reply beside a done line lists the line, ahead of the other done ones, for as long as that reply is said.
@@ -636,7 +685,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     return [...undoneOnes, ...besides, ...doneOnes.filter(item => item.reason && !besides.includes(item))];
   };
   const undone = Math.min(listed.filter(item => item.result !== 'done').length, ASKED_CAP);
-  const view = { replied: Math.min(repliedAt(ALSO.words).length, ASKED_CAP), reasons: true, news: Math.min(news.length, ASKED_CAP), earlier: Math.min(earlier.length, ASKED_CAP), also: ALSO.words, held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), picks, words: Infinity, done: Infinity, found: Infinity };
+  const view = { replied: Math.min(repliedAt(ALSO.words).length, ASKED_CAP), reasons: true, news: Math.min(news.length, ASKED_CAP), earlier: Math.min(earlier.length, ASKED_CAP), also: ALSO.words, held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), told: told.map(each => Math.min(each.items.length, TOLD_CAP)), picks, words: Infinity, done: Infinity, found: Infinity };
   const draw = () => {
     const out = [];
     const replied = repliedAt(view.also);
@@ -674,6 +723,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     }
     if (past) out.push(past);
     out.push(...waiting);
+    told.forEach((each, index) => out.push(...toldLines(each, view.told[index])));
     if (handled) out.push(handled);
     if (earlier.length && view.earlier >= 0) out.push(...earlierLines(earlier, view.earlier, view.also));
     if (view.fixes > 0) {
@@ -699,7 +749,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   // The owed-suite line and the counts of what was gone past and of what a later step handles are added
   // to what the glance holds, never traded for an item of it: the limits grow
   // by the room they take, a line each, short of what the question may hold.
-  const added = [owed, past, handled, changes, news.length ? UPDATED_HEADING : ''].filter(Boolean);
+  const added = [owed, past, handled, ...told.map(each => each.counted), changes, news.length ? UPDATED_HEADING : ''].filter(Boolean);
   const most = lines + added.length;
   const room = Math.min(budget + added.reduce((sum, line) => sum + line.length + 1, 0), Math.max(budget, cap));
   const fits = () => out.length <= most && size() <= room;
@@ -718,6 +768,12 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     view.fixes--;
     out = draw();
   }
+  for (let index = told.length - 1; index >= 0; index -= 1) {
+    while (!fits() && view.told[index] > 0) {
+      view.told[index]--;
+      out = draw();
+    }
+  }
   while (!fits() && view.replied > undone) {
     view.replied--;
     out = draw();
@@ -729,6 +785,11 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   // Below this checkpoint's own risks and undone lines: down to a count, then gone, before any of those gives way.
   while (!fits() && earlier.length && view.earlier > -1) {
     view.earlier--;
+    out = draw();
+  }
+  // Their counts cost nothing until the question itself is full: then they go before a risk or the person's words do.
+  for (let index = told.length - 1; index >= 0 && size() > cap; index -= 1) {
+    view.told[index] = -1;
     out = draw();
   }
   for (const max of CHOSEN_WORDS) {
@@ -774,6 +835,15 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
       if (level === cut || fits()) break;
     }
   }
+  // A count that went for nothing, or left room to spare, comes back.
+  told.forEach((_, index) => {
+    if (view.told[index] >= 0) return;
+    view.told[index] = 0;
+    out = draw();
+    if (fits()) return;
+    view.told[index] = -1;
+    out = draw();
+  });
   // The choices waiting for approval give way last, and never to none: the
   // user continuing approves them, so at least one stays named.
   while (!fits() && view.held > 1) {
@@ -1060,6 +1130,9 @@ const DETAILS_GIVE_WAY = ['no_tests', 'settled', 'followup', 'tradeoff', 'later'
 /** The kept blocks whose items give way from their end, in this order, when the room is still short. */
 const DETAILS_TRIMMED = ['earlier', 'open', 'asked', 'updated', 'stories', 'held', 'picked'];
 
+/** The blocks of what a checkpoint only tells (`toldOf`): they give way before any that are trimmed. */
+const DETAILS_TOLD = ['passed', 'unasked'];
+
 /**
  * The line a details question closes on, above its ask, when the write-up did
  * not fit: the file to open, then what it holds that the question left out.
@@ -1090,6 +1163,8 @@ function shownAtFirst(question) {
     ['held', line => line.startsWith(HELD_HEADING)],
     ['stories', line => line.startsWith(STORIES_HEADING)],
     ['open', line => line.startsWith('Open risks')],
+    ['passed', line => line.startsWith(PASSED_HEADING) || PASSED_COUNT.test(line)],
+    ['unasked', line => UNASKED_COUNT.test(line)],
     ['later', line => line.endsWith(`${LATER_HEADING.toLowerCase()}, under More details.`)],
     ['fixed', line => line.startsWith(FIXED_HEADING)],
     ['decided', line => line.startsWith('Decided by ') || line.startsWith('Taken by default')],
@@ -1102,6 +1177,17 @@ function shownAtFirst(question) {
     if (line.startsWith('- ') && current) {
       current.lines.push(line);
       current.items += 1;
+      continue;
+    }
+    if (line.startsWith(UNASKED)) {
+      current = shown.get('unasked') ?? { lines: [], items: 0 };
+      current.lines.push(line);
+      current.items += 1;
+      shown.set('unasked', current);
+      continue;
+    }
+    if (current !== null && DETAILS_TOLD.some(kind => current === shown.get(kind)) && /^\(\+\d+ more /.test(line)) {
+      current.lines.push(line);
       continue;
     }
     // Each answer is a line of its own, with no heading; a count of the rest may follow.
@@ -1178,15 +1264,25 @@ export function detailsPicker(checkpoint, picker, briefPath) {
   // A question with more than one closing line names them (`closing`, `choicePicker`).
   const closing = (picker.closing ?? picker.question.split('\n').at(-1)).replace(DETAILS_TYPED, '').replace(/ {2,}/g, ' ').trim();
   const options = picker.options.filter(option => !option.details);
-  const named = () => [...blocks.filter(block => block.gone || block.cut || block.asFirst).map(block => {
+  // Set as the very last resort: the line naming the file is said in its shortest form, the file as *Review* spells one.
+  let briefly = false;
+  let told = [];
+  // Set once the names of what gave way no longer fit: only what the checkpoint tells is named, and the items cut from the rest.
+  let namesTold = false;
+  const named = () => (namesTold ? [
+    ...blocks.filter(block => block.gone && DETAILS_TOLD.includes(block.kind)).map(block => block.name),
+    ...blocks.filter(block => block.cut && DETAILS_TRIMMED.includes(block.kind)).map(block => `${block.name} (${block.cut} more)`),
+    'and everything else the steps recorded',
+  ] : [...blocks.filter(block => block.gone || block.cut || block.asFirst).map(block => {
     if (block.gone) return block.name;
     if (block.asFirst) return `${block.name} in full`;
     return block.kind === 'done' ? 'the rest of Done' : `${block.name} (${block.cut} more)`;
-  }), ...(alsoInFile ? ['what else later steps said of a change'] : [])];
+  }), ...(alsoInFile ? ['what else later steps said of a change'] : [])]);
   const textOf = () => {
     const lines = blocks.filter(block => !block.gone).flatMap(block => block.lines);
     const gave = named();
-    if (gave.length) lines.push(restLine('brief', briefPath, gave));
+    if (briefly) lines.push(`The rest is in ${briefPath.split('/').slice(-2).join('/')}: ${told.map(block => block.name).join(', ')} and more.`);
+    else if (gave.length) lines.push(restLine('brief', briefPath, gave));
     return [...lines, closing].join('\n');
   };
   const over = () => textOf().length > QUESTION_MAX;
@@ -1215,6 +1311,16 @@ export function detailsPicker(checkpoint, picker, briefPath) {
   for (const block of DETAILS_GIVE_WAY.flatMap(kind => blocks.filter(each => each.kind === kind && !each.shown))) {
     if (!over()) break;
     block.gone = true;
+  }
+  // What the checkpoint only tells gives way before a risk, an answer or a line of a change, also where the first
+  // asking listed it: its last items first, then all but its count.
+  told = blocks.filter(block => DETAILS_TOLD.includes(block.kind));
+  for (const block of [...told].reverse()) {
+    while (over() && block.lines.length > 2) {
+      block.lines.pop();
+      block.cut += 1;
+    }
+    if (over()) Object.assign(block, { lines: [pointedAtFile(toldOf(checkpoint).find(each => each.kind === block.kind).counted)], cut: 0, asFirst: true });
   }
   // What the first asking said in full makes room for the answers and the risks: the choices counted beside the answers listed, then *Found*.
   const picked = blocks.find(block => block.kind === 'picked');
@@ -1275,6 +1381,13 @@ export function detailsPicker(checkpoint, picker, briefPath) {
   // — only where that saves room, as naming it in that line costs some.
   // Risks the first asking only counted are news here, so they go last.
   const lastly = blocks.some(block => block.kind === 'open' && block.shown?.items === 0) ? ['open'] : [];
+  // Risks as long as the question leave no room for the count either: the line naming the file says it is there.
+  if (over() && told.length) {
+    for (const block of told) block.gone = true;
+    if (over()) namesTold = true;
+    const found = blocks.find(block => keyOf(block) === 'found');
+    if (over() && found) found.gone = true;
+  }
   for (const block of [...DETAILS_GIVE_WAY, ...DETAILS_TRIMMED.filter(kind => !lastly.includes(kind)), 'files', ...lastly].flatMap(kind => blocks.filter(each => each.kind === kind && each.shown && !each.asFirst))) {
     if (!over()) break;
     const before = { lines: block.lines, cut: block.cut, size: textOf().length };
@@ -1295,6 +1408,11 @@ export function detailsPicker(checkpoint, picker, briefPath) {
     done.cut = 1;
     done.lines = [`Done: ${sentencesWithin(text, Math.max(0, text.length - (textOf().length - QUESTION_MAX))).replace(SENTENCE_CUT, '').trimEnd()}`];
     if (over()) Object.assign(done, before);
+  }
+  // What the checkpoint only tells never costs the question its limit.
+  if (over() && told.length) {
+    briefly = true;
+    for (const block of blocks.filter(each => each.kind === 'files')) if (over()) block.gone = true;
   }
   if (!over()) giveBack();
   // Said to be in the file only where that costs nothing else its place.
@@ -1441,6 +1559,7 @@ export function detailBlocks(checkpoint, also = ALSO.words) {
   const all = openRisks(checkpoint);
   const open = [...all.filter(risk => !risk.went_past), ...all.filter(risk => risk.went_past)];
   if (open.length) push('open', ['**Open**', ...open.map(risk => riskLine(risk, capitalized(risk.risk)))].join('\n'));
+  for (const { kind, full } of toldOf(checkpoint)) push(kind, full);
   const earlier = earlierOf(checkpoint);
   if (earlier.length) push('earlier', [`**${EARLIER_HEADING}**`, ...earlier.map(item => `- ${lineText(item.text)} — ${earlierResult(item, also)}`)].join('\n'));
   // Nothing to answer here: each names the step of this run that settles it.
@@ -2490,22 +2609,24 @@ export function choicePicker(checkpoint, profile, { choices, codex = false, advi
     ...(advice ? [`The run suggests "${advice.label}"${advised.reason ? `: ${unmarked(advised.reason)}` : ''}`] : withheld ? [`The run recommends nothing here: ${unmarked(withheld.reason)}`] : []),
   ];
   let waiting = others.length ? [`${choices.length} choices are open and this is the first. Then: ${others.map(each => `"${unmarked(questionShown(each.question))}"`).join('; ')}`] : [];
+  // Going on from this question can end the run's last approval, so it says how many choices were gone past already.
+  const told = toldOf(shown).map(each => each.counted);
   const size = lines => lines.reduce((sum, line) => sum + line.length + 1, 0);
-  const roomLeft = () => QUESTION_MAX - closing.length - size([...chosen, ...suggested, ...waiting]);
+  const roomLeft = () => QUESTION_MAX - closing.length - size([...chosen, ...suggested, ...waiting, ...told]);
   const explainedRoom = explanation === null ? 0 : 'About this choice: '.length + 1 + unmarked(explanation.replace(/\s+/g, ' ').trim()).length;
   // The replies that got worse, as many as a question lists, and the room they take.
   let worse = rich ? Math.min(newsOf(shown).worse, ASKED_CAP) : 0;
-  const told = () => (worse ? size(updatedLines(shown, worse, { sayWorse: true })) : 0);
-  if (short !== null && roomLeft() < OPENING_ROOM + told() + explainedRoom) closing = closingWith(short);
-  if (worse && waiting.length && roomLeft() < OPENING_ROOM + told()) waiting = [`${choices.length} choices are open and this is the first; the others are under More details.`];
-  if (worse && chosen.length && roomLeft() < OPENING_ROOM + told()) chosen = [`You answered ${chosen.length} ${chosen.length === 1 ? 'choice' : 'choices'} here already.`];
+  const worseSize = () => (worse ? size(updatedLines(shown, worse, { sayWorse: true })) : 0);
+  if (short !== null && roomLeft() < OPENING_ROOM + worseSize() + explainedRoom) closing = closingWith(short);
+  if (worse && waiting.length && roomLeft() < OPENING_ROOM + worseSize()) waiting = [`${choices.length} choices are open and this is the first; the others are under More details.`];
+  if (worse && chosen.length && roomLeft() < OPENING_ROOM + worseSize()) chosen = [`You answered ${chosen.length} ${chosen.length === 1 ? 'choice' : 'choices'} here already.`];
   let room = rich ? roomLeft() : Infinity;
   const about = [];
   let shortened = null;
   if (explanation !== null) {
     const label = 'About this choice: ';
     const whole = unmarked(explanation.replace(/\s+/g, ' ').trim());
-    const spare = () => room - label.length - 1 - OPENING_ROOM - told();
+    const spare = () => room - label.length - 1 - OPENING_ROOM - worseSize();
     while (worse > 1 && spare() < sentenceEnds(whole)[0]) worse -= 1;
     const fitted = wholeSentences(whole, Math.max(0, spare()));
     if (fitted !== whole) {
@@ -2522,7 +2643,7 @@ export function choicePicker(checkpoint, profile, { choices, codex = false, advi
     if (undoneIn(shown, tighter.question.split('\n')) > undoneIn(shown, opening)) return tighter;
   }
   return {
-    question: [...opening, ...chosen, ...suggested, ...about, ...waiting, closing].join('\n'),
+    question: [...opening, ...chosen, ...suggested, ...about, ...waiting, ...told, closing].join('\n'),
     options: rows.slice(0, places),
     details: 'typed',
     closing,
