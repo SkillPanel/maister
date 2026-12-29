@@ -417,6 +417,16 @@ test('resume-check find: a folder with no state is not a run', t => {
   assert.ok(!Object.hasOwn(report, 'unreadable'));
 });
 
+test('resume-check find: a run waiting at a gate no engine named is unreadable, not waiting, and the name is not repeated', t => {
+  const run = suspended(scratch(t));
+  fs.writeFileSync(run.state, fs.readFileSync(run.state, 'utf8').replaceAll(GATE, `${GATE}$(id)`));
+  const report = find(run.root);
+  assert.deepEqual(report.waiting, []);
+  assert.deepEqual(report.unreadable.map(each => each.task_path), [real(run, run.dir)]);
+  assert.match(report.unreadable[0].message, /cannot be read: a step id under workflow\.nodes is not one the engine writes/);
+  assert.ok(!JSON.stringify(report).includes('$(id)'));
+});
+
 test('resume-check find: a state it cannot read is named, not taken as not waiting', t => {
   const run = scratch(t);
   fs.mkdirSync(run.dir, { recursive: true });
