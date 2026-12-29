@@ -89,9 +89,7 @@ cp "$ROOT/platforms/agy/hooks.json" "$OUT/hooks.json"
 #    with wording that only fits a command reading as a skill's. A command
 #    named like a skill stops the build. `/maister:<name>` stays as written: it
 #    is the form a person types.
-find "$OUT/skills" "$OUT/commands" -name "*.md" | while read f; do
-  sedi 's/^name: maister:/name: /' "$f"
-done
+sedi_md "$OUT/skills" "$OUT/commands" -- 's/^name: maister:/name: /'
 for f in "$OUT"/commands/*.md; do
   name="$(basename "$f" .md)"
   if [ -e "$OUT/skills/$name" ]; then
@@ -508,9 +506,7 @@ if ! grep -rqF --include='*.md' '${CLAUDE_PLUGIN_ROOT}' "$OUT/skills"; then
   echo "build: no skill names \${CLAUDE_PLUGIN_ROOT}; the plugin-root rewrite has nothing to rewrite" >&2
   exit 1
 fi
-find "$OUT/skills" "$OUT/agents" -name "*.md" | while read f; do
-  sedi 's/\${CLAUDE_PLUGIN_ROOT}/<plugin root>/g' "$f"
-done
+sedi_md "$OUT/skills" "$OUT/agents" -- 's/\${CLAUDE_PLUGIN_ROOT}/<plugin root>/g'
 if grep -rln --include='*.md' 'CLAUDE_PLUGIN_ROOT' "$OUT/skills" "$OUT/agents" >&2; then
   echo "build: the plugin-root variable survives in another spelling in the files above" >&2
   exit 1
@@ -539,12 +535,8 @@ JS
 #     Then the passages marked for one host: Claude Code's are dropped, this
 #     CLI's uncommented and every other host's dropped (render_host_passages).
 #     Then nothing of another host's dispatch or web tools may be left.
-find "$OUT/skills" -name "*.md" | while read f; do
-  render_plain_picker "$f"
-done
-find "$OUT/skills" "$OUT/agents" -name "*.md" | while read f; do
-  render_host_passages agy "$f"
-done
+render_plain_picker "$OUT/skills"
+render_host_passages agy "$OUT/skills" "$OUT/agents"
 node - "$OUT" <<'JS'
 const fs = require('fs');
 const path = require('path');

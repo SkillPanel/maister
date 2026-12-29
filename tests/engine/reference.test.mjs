@@ -439,7 +439,7 @@ test('a file under the cap on the source tree and past it on the Copilot build f
   // longer each time: a file just under the cap at the source grows past it in the build.
   // The synthetic build below applies the same two substitutions as that step.
   const build = fs.readFileSync(path.join(ROOT, 'platforms/copilot-cli/build.sh'), 'utf8');
-  assert.ok(build.includes(String.raw`sedi -e 's#\.claude/CLAUDE\.md#AGENTS.md#g' -e 's/CLAUDE\.md/.github\/copilot-instructions.md/g'`), 'build step 5 is the rewrite copied here');
+  assert.ok(build.includes(String.raw`sedi_md "$OUT/skills" -- -e 's#\.claude/CLAUDE\.md#AGENTS.md#g' -e 's/CLAUDE\.md/.github\/copilot-instructions.md/g'`), 'build step 5 is the rewrite copied here');
   const mention = 'Read the project\'s CLAUDE.md block first.\n';
   const body = `# Big\n\n## Part\n\n${mention.repeat(10)}`;
   const big = body + 'x'.repeat(PRINT_MAX - 100 - body.length) + '\n';
