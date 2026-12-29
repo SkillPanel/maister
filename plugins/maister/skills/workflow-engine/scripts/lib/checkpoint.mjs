@@ -544,7 +544,7 @@ function choicesAfterStop(checkpoint) {
  */
 function pastLine(checkpoint) {
   const count = listedRisks(checkpoint).filter(risk => risk.went_past).length;
-  return count ? `${count} open ${count === 1 ? 'point' : 'points'} you already went past, under More details.` : '';
+  return count ? `${count} ${count === 1 ? 'risk' : 'risks'} you already saw at an earlier checkpoint, under More details.` : '';
 }
 
 /**
@@ -576,10 +576,10 @@ function toldOf(checkpoint) {
   const sentence = ({ question, why }) => `${question} ${capitalized(why)}.`;
   return [...(n === 0 ? [] : [{
     kind: 'passed',
-    heading: `${PASSED_HEADING} (${n}):`,
+    heading: `${n} ${n === 1 ? 'choice' : 'choices'} ${PASSED_WORDS}`,
     counted: `${n} ${n === 1 ? 'choice you went past is' : 'choices you went past are'} still open, under More details.`,
     items: passed.map(({ question }) => `- ${question}`),
-    full: ['**Still open: you went on without choosing**', ...passed.map(({ question, ways, at }) => `- ${riskText({ risk: question, ways }).replace(/^Your choice: /, '')} (left open at "${at}")`)].join('\n'),
+    full: ['**Choices still open: you went on without choosing**', ...passed.map(({ question, ways, at }) => `- ${riskText({ risk: question, ways }).replace(/^Your choice: /, '')} (left open at "${at}")`)].join('\n'),
   }]), ...(unasked.length === 0 ? [] : [{
     kind: 'unasked',
     counted: `${unasked.length} ${unasked.length === 1 ? 'choice' : 'choices'} could not be asked, under More details.`,
@@ -601,8 +601,9 @@ const UNREAD_LINE = `${UNREAD} when this run started: the check of the finished 
 const UNASKED = 'Not asked: ';
 const UNASKED_COUNT = /^\d+ choices? could not be asked, /;
 
-/** The words over the choices gone past, and what tells the line that only counts them. */
-const PASSED_HEADING = 'Still open, because you went on without choosing';
+/** The words over the choices gone past, after how many they are, and what tells that line and the one that only counts them. */
+const PASSED_WORDS = 'still open, because you went on without choosing:';
+const PASSED_HEADING = new RegExp(`^\\d+ choices? ${PASSED_WORDS}$`);
 const PASSED_COUNT = /^\d+ choices? you went past (?:is|are) still open, /;
 
 /** One `toldOf` entry as a glance draws it with `shown` items: its count alone at 0, nothing below. */
@@ -1180,7 +1181,7 @@ function shownAtFirst(question) {
     ['held', line => line.startsWith(HELD_HEADING)],
     ['stories', line => line.startsWith(STORIES_HEADING)],
     ['open', line => line.startsWith('Open risks')],
-    ['passed', line => line.startsWith(PASSED_HEADING) || PASSED_COUNT.test(line)],
+    ['passed', line => PASSED_HEADING.test(line) || PASSED_COUNT.test(line)],
     ['unasked', line => UNASKED_COUNT.test(line)],
     ['unread', line => line.startsWith(UNREAD)],
     ['later', line => line.endsWith(`${LATER_HEADING.toLowerCase()}, under More details.`)],
@@ -1580,7 +1581,7 @@ export function detailBlocks(checkpoint, also = ALSO.words) {
   const risks = checkpoint.risks ?? {};
   // An open item that names the option settling it says so by the option's label.
   const settledBy = risk => (checkpoint.options ?? []).find(option => option.id === risk.option)?.label ?? null;
-  const riskLine = (risk, text = risk.risk) => `- ${risk.ways ? riskText(risk) : text}${risk.change ? ` → ${risk.change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}${risk.went_past ? ' (you already went past this one)' : ''}`;
+  const riskLine = (risk, text = risk.risk) => `- ${risk.ways ? riskText(risk) : text}${risk.change ? ` → ${risk.change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}${risk.went_past ? ' (you already saw this one at an earlier checkpoint)' : ''}`;
   // What is new comes first, then what the person already went past.
   const all = openRisks(checkpoint);
   const open = [...all.filter(risk => !risk.went_past), ...all.filter(risk => risk.went_past)];

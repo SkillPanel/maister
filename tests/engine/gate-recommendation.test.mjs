@@ -262,7 +262,7 @@ test('a choice left open changes no later recommendation, suggestion or option; 
   const left = later([CHOICE, 'open: thin corpus']);
   const [{ risk, choice }] = left.checkpoint.risks.open.splice(-1);
   assert.equal(choice, NAME);
-  left.question = left.question.replace(`Still open, because you went on without choosing (1):\n- ${risk}\n`, '');
+  left.question = left.question.replace(`1 choice still open, because you went on without choosing:\n- ${risk}\n`, '');
   assert.deepEqual(left, later(['open: thin corpus']));
 });
 

@@ -1040,6 +1040,10 @@ in flight.
   as research or a product design. A checkpoint that went on by itself does not count as asked, and one asked again
   after your change may say it again. A crowded question shortens the line, or in a full one leaves it to More details,
   before a risk goes. A program that answers checkpoints gets it as a plain open point.
+- **A risk you saw and a choice you did not make are counted in their own words.** "1 open point you already went past"
+  could stand right above "Still open, because you went on without choosing (3):", as if both counted the same. They now
+  read "1 risk you already saw at an earlier checkpoint, under More details." and "3 choices still open, because you
+  went on without choosing:". More details uses the same words.
 
 ### Breaking changes
 
