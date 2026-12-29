@@ -54,6 +54,10 @@ answer changes work that is finished, the checkpoint recommends its revise, with
 as the note. A document that still calls the choice open after you answer it is named, and corrected
 before the approval is asked.
 
+In a project's own workflow, a step may run another workflow as a sub-run. The sub-run's steps that can
+ask are told which choices are still open, and a choice you answer there under its own id is settled in
+the run that started it too: its next checkpoint does not ask it, and says it was answered in the sub-run.
+
 **Resuming.** Pass the run's task directory to its command, for example
 `/maister:development .maister/tasks/development/2026-03-24-user-auth`, or to `/maister:work`. The
 run carries on from where it stopped. There is no way to start a run part way through:
