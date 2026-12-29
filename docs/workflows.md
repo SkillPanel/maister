@@ -45,12 +45,14 @@ what became of it. Pick a way and the document says it, and the checkpoint
 then asks for approval as usual. **Ask me first** explains what each way changes and for whom, then
 asks again; nothing is recorded. **Go on without choosing** keeps the choice as left open: later
 checkpoints do not ask it again, the dashboard and the next steps still show it, and a later step
-that needs it asks you. The last approval of the run names each one still open. In a terminal, several
-open choices are asked one at a time; under a driver
-they come together in one request, and your answers come back in one. While a choice is open the
-checkpoint recommends nothing, and its reason is still shown. When your answer changes work that is
-finished, the checkpoint recommends its revise, with your answer ready as the note. A document that
-still calls the choice open after you answer it is named, and corrected before the approval is asked.
+that needs it asks you. The last approval of the run names each one still open. A choice a step
+wrote with too few options cannot be asked: the checkpoint says "Not asked:" with the question and
+the reason, and you can object by asking for a change. In a terminal, several open choices are asked
+one at a time; under a driver they come together in one request, and your answers come back in one.
+While a choice is open the checkpoint recommends nothing, and its reason is still shown. When your
+answer changes work that is finished, the checkpoint recommends its revise, with your answer ready
+as the note. A document that still calls the choice open after you answer it is named, and corrected
+before the approval is asked.
 
 **Resuming.** Pass the run's task directory to its command, for example
 `/maister:development .maister/tasks/development/2026-03-24-user-auth`, or to `/maister:work`. The

@@ -125,8 +125,6 @@ is copied as written; its tag is the step's to decide, by § *What a risk is*:
 - nobody in this run — work for after it, a check before a release: `followup`;
 - nobody at all — a consequence the artifact already accepted: `tradeoff`.
 
-A line that points at a later step the brief's `later steps:` line does not name stays `open`.
-
 **Only a decision is lifted as one.** A Key Decisions line goes into `decisions` when it is one
 by § *Who settled a decision*, the part after its dash as the item's `rationale`. A
 recommendation or a conclusion written there goes in `summary` instead, and a choice nobody has
@@ -140,7 +138,7 @@ settle, is marked** as one list item under *Open Questions / Risks*:
 Every way says after a dash what it changes (`choice-way-bare` warns of one that does not). There are
 two at least, none "Ask me first", "Go on without choosing", "More details", "None of
 the above" or "Unanswered", none marked recommended. An item that breaks this stays an
-open risk, with a note. A choice a later step settles is a `later` risk, never such a line.
+open risk, with a note; left in the document alone, the checkpoint says it was not asked and why. A choice a later step settles is a `later` risk, never such a line.
 
 **The line ends with the leaning**: the way you lean to, in its full words as written before its dash,
 and why, or `No leaning: <what is missing to lean to one>`, one sentence of at most 120 characters. It

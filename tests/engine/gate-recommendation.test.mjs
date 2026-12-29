@@ -249,7 +249,7 @@ test('the closing checkpoint recommends nothing while a choice is open, then the
   assert.equal(asked.options.find(option => option.recommended).suggestions[0].label, `Follow your choice: ${QUESTION}`);
 });
 
-test('a choice left open changes no later recommendation, suggestion or question', t => {
+test('a choice left open changes no later recommendation, suggestion or option; the last approval only names it', t => {
   const later = risks => {
     const run = atReview(t, { draft: { risks } });
     lands(run, { nodes: { [GATE]: { status: 'completed' } }, node_summaries: { [GATE]: { decisions: [{ option: 'publish-draft' }] } } });
@@ -259,7 +259,11 @@ test('a choice left open changes no later recommendation, suggestion or question
     const { question, options } = brief(run, ['--json', '--picker=rich'], at);
     return { checkpoint, question, options };
   };
-  assert.deepEqual(later([CHOICE, 'open: thin corpus']), later(['open: thin corpus']));
+  const left = later([CHOICE, 'open: thin corpus']);
+  const [{ risk, choice }] = left.checkpoint.risks.open.splice(-1);
+  assert.equal(choice, NAME);
+  left.question = left.question.replace(`Still open, because you went on without choosing (1):\n- ${risk}\n`, '');
+  assert.deepEqual(left, later(['open: thin corpus']));
 });
 
 test('a reason written before the open choices were answered is no longer shown: the option stays, and the step is asked to judge it again', t => {

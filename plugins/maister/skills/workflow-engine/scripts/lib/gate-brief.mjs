@@ -138,7 +138,8 @@
  * unanswered (`choicesAt`), no continue and no revise is recommended, only a
  * stop a risk asks for; a pick that contradicts finished work then recommends
  * the revise it names (`leaningOf`). A choice left open is in no form but the
- * run's last approval (`lastApproval`), which names each (`passedChoices`). Both
+ * run's last approval (`lastApproval`), which names each (`passedChoices`). A
+ * marked line that could not be asked is told, never asked (`choicesNotAsked`). Both
  * pickers ask the first such choice in place of the gate (`choicePicker`),
  * except beside a recommended stop; `--choices` says otherwise (`askedOf`).
  *
@@ -164,7 +165,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, areasNeedOf, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, markingContinueOf, nodeKindIn, resolve, reviseStretch, skipGuardAsks, turnOptionsOf } from './graph.mjs';
 import { displayOf, gateKindOf, headerOf, humanize, labelOf, openingOf, partAskOf, plainAskOf, revisedAskOf, subjectRefOf, titleOf } from './display.mjs';
-import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, isSuiteSearch, companionsOfRun, definitionPathOf, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
+import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, isSuiteSearch, companionsOfRun, definitionPathOf, documentsOfRun, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
 import { NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, openChoiceHeader, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker, storiesOf } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
@@ -187,7 +188,7 @@ import { checkCites, checkEvidence, checkSketches, citesKey, evidenceKey, sketch
 import { subjectByRef, subjectKey, subjectOf } from './gate-subject.mjs';
 import { choicesHeld, chosenAt, specificationFacts, storyShown, summaryShown } from './summary-shown.mjs';
 import { askedAt, askedInSet, askedKeys, earlierAt } from './change-replies.mjs';
-import { answersAt, choicesAt, holdsUnrecordedPicks, runChoices } from './open-choices.mjs';
+import { answersAt, choicesAt, choicesNotAsked, holdsUnrecordedPicks, runChoices } from './open-choices.mjs';
 import { lastReading } from './left-points.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { briefOfRun } from './brief.mjs';
@@ -603,8 +604,9 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   // Nor does it carry the choices still open at the run's last approval: a driver's copy lists them as notes (`toldOpen`).
   const past = wentPast({ doc, runDir, recorded, byId, node, titles, display: current.display });
   const passed = lastApproval({ graph: current.drift ? null : graph, recorded, gate: node, options, inputs: inputsOf(doc), defaults: current.defaults, passing: autoContinued(workflowConfigOf(doc)) }) ? passedChoices(doc, titles) : [];
-  const withPassed = checkpoint => (passed.length ? { ...checkpoint, passed } : checkpoint);
-  const drawnFrom = checkpoint => withPassed(withPast(checkpoint, past, closing));
+  // And the choices these steps' documents mark that could not be asked.
+  const told = { passed, unasked: choicesNotAsked(doc, node, documentsOfRun(doc, runDir), byId) };
+  const drawnFrom = checkpoint => withTold(told, withPast(checkpoint, past, closing));
   // Every form carries the panel an editor extension draws above the question,
   // whichever form was asked for: a gate may be asked from any of them. The
   // panel is display only, so one that cannot be built costs the brief nothing.
@@ -631,7 +633,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   }
 
   const checkpoint = checkpointOf();
-  if (form === 'checkpoint') return { ok: true, checkpoint: toldOpen(checkpoint, passed), panel, errors: [], warnings };
+  if (form === 'checkpoint') return { ok: true, checkpoint: toldOpen(checkpoint, told), panel, errors: [], warnings };
   if (form === 'request') {
     // A re-ask names the revise the operator chose without the note it needs,
     // so it must be one this checkpoint still offers.
@@ -643,7 +645,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         `--reask=${reask} is not a revise option this gate offers (${revises.length ? revises.join(', ') : 'it offers none'}); `
         + 'correct the --reask argument to the revise the operator chose — no state write fixes this', warnings);
     }
-    const request = requestOf(toldOpen(checkpoint, passed), onelineText().trimEnd(), asked, saidToDriver({ choices, explanations }));
+    const request = requestOf(toldOpen(checkpoint, told), onelineText().trimEnd(), asked, saidToDriver({ choices, explanations }));
     const policy = policyOf();
     for (const message of policy.warnings) warnings.push({ code: 'policy-refused', message });
     if (policy.ceiling !== null) request.ceiling = policy.ceiling;
@@ -668,7 +670,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
     ok: true,
     picker: asked,
     more_details: moreDetails(read),
-    checkpoint: withPassed(checkpoint),
+    checkpoint: withTold(told, checkpoint),
     panel: panelOver(panel, asked, choices),
     errors: [],
     warnings,
@@ -1088,8 +1090,9 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
   };
 
   // Asked at the run's close it is the last approval; raised before a checkpoint, it is not.
-  const passed = before === null ? passedChoices(doc, titles) : [];
-  const read = passed.length ? { ...checkpoint, passed } : checkpoint;
+  // What could not be asked is told by the checkpoint that closes the step; at the run's close there is none after this.
+  const told = before === null ? { passed: passedChoices(doc, titles), unasked: choicesNotAsked(doc, HELD_APPROVAL, documentsOfRun(doc, runDir)) } : { passed: [], unasked: [] };
+  const read = withTold(told, checkpoint);
 
   let panel = null;
   try {
@@ -1103,7 +1106,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
     const tail = [`${readableNext(walked, titles, gateId)}${derived.spent ? CEILING_REACHED : ''}`, ...(review ? [review] : [])];
     return { ok: true, text: fit(closing, READABLE, tail, placeOf(doc, runDir), held), panel, errors: [], warnings };
   }
-  if (form === 'checkpoint') return { ok: true, checkpoint: toldOpen(checkpoint, passed), panel, errors: [], warnings };
+  if (form === 'checkpoint') return { ok: true, checkpoint: toldOpen(checkpoint, told), panel, errors: [], warnings };
   if (form === 'request') {
     const asked = reask === null || reask === undefined ? null
       : checkpoint.options.find(option => option.id === reask && option.effect === 'revise') ?? null;
@@ -1114,7 +1117,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
         + 'correct the --reask argument to the revise the operator chose — no state write fixes this', warnings);
     }
     const oneline = fit(closing, DRIVEN, [], placeOf(doc, runDir), held);
-    const request = requestOf(toldOpen(checkpoint, passed), oneline.trimEnd(), asked, saidToDriver({ choices, explanations }));
+    const request = requestOf(toldOpen(checkpoint, told), oneline.trimEnd(), asked, saidToDriver({ choices, explanations }));
     const { policy, hash, warnings: refused } = loadPolicy();
     for (const message of refused) warnings.push({ code: 'policy-refused', message });
     const ceiling = effectiveCeiling({ orchestrator: doc.orchestrator, policy, policyHash: hash });
@@ -4155,10 +4158,22 @@ function passedChoices(doc, titles) {
     .map(({ choice, question, ways, at, node }) => ({ question: questionShown(question), ways, at: titleOf(titles, at), node, choice }));
 }
 
-/** `checkpoint` as a driver reads it: each choice of `passed` a note among its open points (`LEFT_OPEN_NOTE`), after what is recommended and counted was read. */
-function toldOpen(checkpoint, passed) {
-  if (!passed.length) return checkpoint;
-  const notes = passed.map(({ question, at, node, choice }) => ({ risk: question, change: `you went on without choosing at "${at}"`, node, choice, left_open: true }));
+/** `checkpoint` as a person's picker is drawn from it: with the choices gone past and those that could not be asked, where there are any. */
+function withTold({ passed, unasked }, checkpoint) {
+  return { ...checkpoint, ...(passed.length ? { passed } : {}), ...(unasked.length ? { unasked } : {}) };
+}
+
+/**
+ * `checkpoint` as a driver reads it: each choice of `passed` a note among its
+ * open points (`LEFT_OPEN_NOTE`), and each of `unasked` a plain one, which a
+ * person should still look at. Added after what is recommended and counted was read.
+ */
+function toldOpen(checkpoint, { passed, unasked }) {
+  if (!passed.length && !unasked.length) return checkpoint;
+  const notes = [
+    ...passed.map(({ question, at, node, choice }) => ({ risk: question, change: `you went on without choosing at "${at}"`, node, choice, left_open: true })),
+    ...unasked.map(({ question, why, node }) => ({ risk: question, change: `it was not asked: ${why}`, node })),
+  ];
   return { ...checkpoint, risks: { ...checkpoint.risks, open: [...checkpoint.risks.open, ...notes] } };
 }
 

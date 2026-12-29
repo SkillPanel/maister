@@ -177,7 +177,7 @@ test('a crowded question gives them up down to their count before an open risk, 
     const whole = asked(each.run, gate, '--details');
     assert.ok(whole.length <= 1800, String(whole.length));
     for (const { risk } of each.risks) assert.ok(whole.includes(risk), risk.slice(0, 7));
-    assert.match(whole, /^The rest of the brief is in .*Still open/m);
+    assert.match(whole, /^The rest (?:of the brief )?is in .*Still open/m);
     assert.doesNotMatch(whole, /under More details/);
     assert.ok(namesAll(fs.readFileSync(path.join(each.run.dir, 'briefs', `${gate}.md`), 'utf8')));
   }

@@ -1024,6 +1024,14 @@ in flight.
   line stays the step's: the steps are now asked to leave it out, which rests on them.
 - **For drivers: interface 4.6.** An open point in the checkpoint's `risks.open` may carry `left_open: true`: a choice the
   person went past, named in `choice` and never with `ways`. Nothing waits on it. Added only.
+- **A choice that could not be asked is shown at the checkpoint.** A step that marked a choice in its document with one
+  option, or none, got a warning, and you saw nothing. The checkpoint that closes the step now says "Not asked: How long
+  is a held book kept? Only one option was given: 7 days." You can object by asking for a change. It is never a button and
+  never recorded as an answer, and the line is gone once the document is corrected or the choice is settled or asked. When
+  the step also listed the question as a risk, only the risk is shown. A crowded question gives the count alone, or in
+  a full one leaves it to More details, before a risk goes. A line corrected after its step ended is asked only when the
+  session also sends the choice to the run, which rests on it. A program that answers checkpoints gets it as a plain open
+  point, with no `left_open`, `choice` or `ways`.
 
 ### Breaking changes
 

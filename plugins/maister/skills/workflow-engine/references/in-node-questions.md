@@ -1036,6 +1036,12 @@ records the answer.
 choice still left open, with a count from the record, and the rest under More details. It asks none
 of them and recommends as before. The request carries each as a note with `left_open`.
 
+**A marked line that cannot be asked is told.** One with too few ways, or with a way the question
+itself offers, is read from the documents of the steps a checkpoint closes, and the checkpoint says
+"Not asked:" with the reason. A risk with the same question stands for it, whatever its tag, and the
+line goes once the document is corrected or the choice settled. The person objects through the change
+option; nothing is recorded, and the request carries it as a plain open point.
+
 **A step that asks a choice still unanswered** — one its own documents mark, or one an earlier step
 marked — asks it the same way: under the choice's name, which `prior-context` prints beside it as
 `choice: <name>`, and in the marked line's own words. As it records the answer, it rewrites the marked
