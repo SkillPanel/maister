@@ -197,3 +197,19 @@ test('a last approval that first asks another choice says how many were gone pas
   assert.ok(question.includes('Is a second renewal possible?') && question.includes('\n3 choices you went past are still open, under More details.\n'), question);
   assert.ok(namesNone(question));
 });
+
+test('a long summary gives up its later sentences for the count, in the question and under More details', t => {
+  const sentences = count => Array.from({ length: count }, (_, n) => `Sentence ${n + 1} of the summary says what the brief settles for the reader and the desk.`).join(' ');
+  const risks = [1, 2, 3].map(n => ({ risk: `Risk ${n}: ${'the desk may read an old due date '.repeat(5)}`.trim(), tag: 'open' }));
+  for (const count of [16, 19, 22, 30]) {
+    const run = design(t, { summaries: { brief: { headline: 'The brief is ready.', summary: sentences(count), risks } } });
+    const question = asked(run, run.to('brief-approval'));
+    assert.ok(question.length <= 1800, String(question.length));
+    assert.ok(question.split('\n').includes('3 choices you went past are still open, under More details.'), question);
+    assert.match(question, /^Found: Sentence 1 of the summary /m);
+    const whole = asked(run, 'brief-approval', '--details');
+    assert.ok(whole.length <= 1800, String(whole.length));
+    assert.match(whole, /^3 choices you went past are still open, in the file below\.$|^Still open: you went on without choosing/m);
+    assert.ok(whole.includes(risks[0].risk), whole);
+  }
+});

@@ -162,3 +162,11 @@ test('only the checkpoint that closes the step says it', t => {
   lands(run, { nodes: { [GATE]: { status: 'completed' }, planning: { status: 'completed' } }, node_summaries: { [GATE]: { decisions: [{ option: 'continue-to-planning' }] }, planning: { summary: 'Planned.' } } });
   assert.doesNotMatch(call(['gate-brief', `--state=${run.state}`, '--node=planning-approval', '--ask', '--picker=rich']), /Not asked|could not be asked/);
 });
+
+test('a long summary gives up its later sentences for the count of what could not be asked', t => {
+  const summary = Array.from({ length: 22 }, (_, n) => `Sentence ${n + 1} of the summary says what the specification settles for the desk.`).join(' ');
+  const { question } = asked(specified(t, [ONE], { headline: 'The specification is ready.', summary }));
+  assert.ok(question.length <= 1800, String(question.length));
+  assert.ok(question.split('\n').includes('1 choice could not be asked, under More details.'), question);
+  assert.match(question, /^Found: Sentence 1 of the summary /m);
+});

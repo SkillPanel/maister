@@ -641,7 +641,7 @@ function toldLines({ heading, counted, items }, shown) {
  * The lines approved at an earlier checkpoint while not done (`earlierLines`) stand below the risks and give way
  * whole before the person's own words, a risk or an undone line does; More details holds them.
  *
- * What the checkpoint only tells (`toldOf`), below the open points, gives way right after the fixes, down to its count, and in a full question the count goes too before a risk does.
+ * What the checkpoint only tells (`toldOf`), below the open points, gives way right after the fixes, down to its count, and in a full question the count goes too before a risk does. It comes back wherever *Found* can make the room.
  *
  * A line's reply that does not stand (`alsoWords`) is the first thing to go: to a pointer, then altogether.
  *
@@ -835,15 +835,6 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
       if (level === cut || fits()) break;
     }
   }
-  // A count that went for nothing, or left room to spare, comes back.
-  told.forEach((_, index) => {
-    if (view.told[index] >= 0) return;
-    view.told[index] = 0;
-    out = draw();
-    if (fits()) return;
-    view.told[index] = -1;
-    out = draw();
-  });
   // The choices waiting for approval give way last, and never to none: the
   // user continuing approves them, so at least one stays named.
   while (!fits() && view.held > 1) {
@@ -872,6 +863,22 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     view.done = Math.max(floor(checkpoint.headline), checkpoint.headline.length - (size() - cap));
     out = draw();
   }
+  // A count that went for nothing, or left room to spare, comes back last, once *Found* is as short as it gets:
+  // for it *Found* gives up what more it must, still never its first sentence.
+  told.forEach((_, index) => {
+    if (view.told[index] >= 0) return;
+    const before = view.found;
+    view.told[index] = 0;
+    out = draw();
+    if (!fits() && found) {
+      view.found = Math.max(floor(found), sentencesWithin(found, before).length - (size() - cap));
+      out = draw();
+    }
+    if (fits()) return;
+    view.told[index] = -1;
+    view.found = before;
+    out = draw();
+  });
   return out;
 }
 
@@ -1434,7 +1441,7 @@ export function detailsPicker(checkpoint, picker, briefPath) {
   /**
    * The room the cuts left over, given back: first to the open risks, for whose
    * first one *Next* loses the steps it skips and then the files go, since the
-   * first asking named both; then to the person's own words; then to *Found*.
+   * first asking named both; then to the counts of what the checkpoint only tells; then to the person's own words; then to *Found*.
    */
   function giveBack() {
     const risks = blocks.find(block => block.kind === 'open');
@@ -1459,6 +1466,14 @@ export function detailsPicker(checkpoint, picker, briefPath) {
         ...(short && files ? [[[risks, next, files], () => { bare(); shorten(); files.gone = true; }]] : []),
       ];
       tries.some(([each, change]) => fitsWith(each, change));
+    }
+    // The count of what the checkpoint only tells stands before *Found*, which the first asking said: as that drew it, or gone.
+    const write = blocks.find(block => keyOf(block) === 'found' && block.shown && !block.gone);
+    for (const block of told.filter(each => each.gone)) {
+      const back = () => { block.gone = false; };
+      if (fitsWith([block], back) || !write) continue;
+      if (fitsWith([block, write], () => { back(); Object.assign(write, { lines: write.shown.lines.map(pointedAtFile), cut: 0, asFirst: true }); })) continue;
+      fitsWith([block, write], () => { back(); write.gone = true; });
     }
     if (!picked) return;
     const all = checkpoint.picks.length;
