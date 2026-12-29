@@ -564,13 +564,14 @@ const TOLD_CAP = 3;
  * What the checkpoint tells the person beside what it asks, each `{kind,
  * heading, counted, items, full}` when there is any: the product choices they
  * went past, still open at the run's last approval (`passed`), and those a
- * closed step's document marks that could not be asked (`unasked`), both set on
+ * closed step's document marks that could not be asked (`unasked`), and that
+ * git could not be read when the run started (`base_unread`), all set on
  * the copy a picker draws from. The last gives way first. `heading`, when there is one, stands over the glance's `items`, `counted`
  * in their place once the room runs short, and `full` is the block under
  * More details. Nothing here is asked, counted as a risk or recommended on.
  */
 function toldOf(checkpoint) {
-  const { passed = [], unasked = [] } = checkpoint;
+  const { passed = [], unasked = [], base_unread: unread = false } = checkpoint;
   const n = passed.length;
   const sentence = ({ question, why }) => `${question} ${capitalized(why)}.`;
   return [...(n === 0 ? [] : [{
@@ -584,8 +585,17 @@ function toldOf(checkpoint) {
     counted: `${unasked.length} ${unasked.length === 1 ? 'choice' : 'choices'} could not be asked, under More details.`,
     items: unasked.map(each => `${UNASKED}${sentence(each)}`),
     full: ['**Not asked**', ...unasked.map(each => `- ${sentence(each)}`)].join('\n'),
+  }]), ...(unread !== true ? [] : [{
+    kind: 'unread',
+    counted: `${UNREAD} at the start, under More details.`,
+    items: [UNREAD_LINE],
+    full: `**Git at the start**\n- ${UNREAD_LINE}`,
   }])];
 }
+
+/** What opens the line on a git that could not be read when the run started, whole or as its count, and that line. */
+const UNREAD = 'Git could not be read';
+const UNREAD_LINE = `${UNREAD} when this run started: the check of the finished work may not know where the changes begin, and may then ask you what to compare with.`;
 
 /** What opens the line of a choice that could not be asked, and what tells the line that only counts them. */
 const UNASKED = 'Not asked: ';
@@ -1138,7 +1148,7 @@ const DETAILS_GIVE_WAY = ['no_tests', 'settled', 'followup', 'tradeoff', 'later'
 const DETAILS_TRIMMED = ['earlier', 'open', 'asked', 'updated', 'stories', 'held', 'picked'];
 
 /** The blocks of what a checkpoint only tells (`toldOf`): they give way before any that are trimmed. */
-const DETAILS_TOLD = ['passed', 'unasked'];
+const DETAILS_TOLD = ['passed', 'unasked', 'unread'];
 
 /**
  * The line a details question closes on, above its ask, when the write-up did
@@ -1172,6 +1182,7 @@ function shownAtFirst(question) {
     ['open', line => line.startsWith('Open risks')],
     ['passed', line => line.startsWith(PASSED_HEADING) || PASSED_COUNT.test(line)],
     ['unasked', line => UNASKED_COUNT.test(line)],
+    ['unread', line => line.startsWith(UNREAD)],
     ['later', line => line.endsWith(`${LATER_HEADING.toLowerCase()}, under More details.`)],
     ['fixed', line => line.startsWith(FIXED_HEADING)],
     ['decided', line => line.startsWith('Decided by ') || line.startsWith('Taken by default')],

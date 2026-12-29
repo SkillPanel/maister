@@ -1032,6 +1032,14 @@ in flight.
   a full one leaves it to More details, before a risk goes. A line corrected after its step ended is asked only when the
   session also sends the choice to the run, which rests on it. A program that answers checkpoints gets it as a plain open
   point, with no `left_open`, `choice` or `ways`.
+- **The first checkpoint says when git could not be read at the start.** The warning went to the session alone, which
+  mostly did not pass it on, so a question about what to compare with came out of nowhere. The first checkpoint you are
+  asked now says "Git could not be read when this run started: the check of the finished work may not know where the
+  changes begin, and may then ask you what to compare with." It asks nothing, and what is recommended does not change.
+  Nothing is said once the run has filled the start commit in, or in a workflow that does not check finished work, such
+  as research or a product design. A checkpoint that went on by itself does not count as asked, and one asked again
+  after your change may say it again. A crowded question shortens the line, or in a full one leaves it to More details,
+  before a risk goes. A program that answers checkpoints gets it as a plain open point.
 
 ### Breaking changes
 
