@@ -1005,6 +1005,16 @@ in flight.
   planning step is now asked to say what the plan builds, moves or makes faster, such as "Readers can renew a loan once,
   at the desk or on their page", and to keep the number of groups, steps and waves for the summary below it. That rests
   on the step.
+- **A run whose git can't be read says so at the start, and mostly settles its start commit by itself.** Where a sandbox
+  kept git from reading the repository, the run said nothing, and the check of the finished work then asked you to choose
+  between commit ids, two of which could name the same commit. The run now prints a warning at the start and tries again at
+  each step. It fills the commit in only when the repository's own log of this checkout proves it; a merge, a rebase, a
+  reset or a switch to another commit since the start leaves it open. A commit already recorded is never replaced, and the
+  run's record says that it was filled in later and from what. When it stays open, the check compares with what is left:
+  with one comparison it is used and nobody is asked, with two or three you are asked once, by what each takes in and its
+  count of files, without ids. When only the work that is not committed yet could be compared, the check says that anything
+  the run already committed was not checked. Passing the warning on to you, and repeating in the report what was
+  compared, rests on the session. A project with no git stays as it was, and so does a run started before this.
 
 ### Breaking changes
 
