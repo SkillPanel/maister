@@ -1,0 +1,23 @@
+# The child `answers-parent` starts: one step that asks a question set, one
+# that asks nothing, and a checkpoint.
+name: answers-child
+version: 1
+description: "Looks into a topic, asks what it needs, and settles what it found."
+nodes:
+  ask:
+    uses: direct:ask
+    needs: []
+  quiet:
+    uses: direct:quiet
+    needs: [ask]
+  settle:
+    type: gate
+    needs: [quiet]
+    ask: "The look is done. Settle it?"
+    options:
+      settle-it: continue
+      stop-here: stop
+display:
+  titles:
+    ask: Ask
+    quiet: Quiet

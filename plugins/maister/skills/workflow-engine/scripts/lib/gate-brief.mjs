@@ -189,6 +189,7 @@ import { subjectByRef, subjectKey, subjectOf } from './gate-subject.mjs';
 import { choicesHeld, chosenAt, specificationFacts, storyShown, summaryShown } from './summary-shown.mjs';
 import { askedAt, askedInSet, askedKeys, earlierAt } from './change-replies.mjs';
 import { answersAt, choicesAt, choicesNotAsked, holdsUnrecordedPicks, runChoices } from './open-choices.mjs';
+import { openInParent } from './subrun-answers.mjs';
 import { lastReading } from './left-points.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { briefOfRun } from './brief.mjs';
@@ -793,7 +794,7 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
   }
   // The change the request offers, read from the words on the prose's With
   // question sets lines and nothing else; never on the last round.
-  const rework = round < ROUNDS_MAX ? reworkOffer(set.questions.map(question => question.id), node, definitionPathOf(doc, runDir)) : null;
+  const rework = round < ROUNDS_MAX ? changeOffer(set.questions.map(question => question.id), node, doc, runDir) : null;
   // Options of one question that open alike are asked as written, with a
   // warning: wording is guidance, never a refusal.
   const warnings = sharedOpenings(set.questions).map(message => ({ code: 'option-openings-shared', message }));
@@ -894,6 +895,19 @@ export function answeredIds(decisions, attempt) {
     if ((attemptNumber(item) ?? 1) === attempt) ids.add(item.question_id);
   }
   return ids;
+}
+
+/**
+ * The change a request asking `ids` offers (`reworkOffer`). A choice still open
+ * in the run that started this one is asked under its own name, which no step
+ * declares, so it never takes the change from the step's own questions.
+ */
+function changeOffer(ids, node, doc, runDir) {
+  const definition = definitionPathOf(doc, runDir);
+  const whole = reworkOffer(ids, node, definition);
+  if (whole !== null) return whole;
+  const parents = new Set(openInParent(doc, runDir, { answered: true }).map(each => each.choice));
+  return parents.size === 0 ? null : reworkOffer(ids.filter(id => !parents.has(id)), node, definition);
 }
 
 /**
@@ -2842,7 +2856,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     ...(held.length ? { held } : {}),
     decisions,
     risks,
-    ...(picks.length ? { picks: picks.map(({ choice, question, answer, redo }) => compact({ choice, question: questionShown(question), answer, redo })) } : {}),
+    ...(picks.length ? { picks: picks.map(({ choice, question, answer, redo, subrun }) => compact({ choice, question: questionShown(question), answer, redo, answered_in: subrun === undefined ? undefined : titleOf(titles, subrun) })) } : {}),
     // What the person asked to change since the last checkpoint, with the steps' replies.
     ...askedKeys(askedAt(doc, node)),
     // What became of the lines approved at an earlier checkpoint while not done, said at this one alone.

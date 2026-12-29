@@ -103,6 +103,7 @@ import { MEND_LINE, documentFaults, readDocument, warningLine } from './document
 import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
+import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements, wordsLine } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
@@ -116,7 +117,7 @@ import { alwaysAskOf, autoContinued, continuedByDefault, frozenWorkflowConfig } 
 import { projectProfile } from './project-profile.mjs';
 import { baseAtFreeze, baseLater } from './git-tree.mjs';
 import { CONTEXT_SHAPES } from './context-shapes.mjs';
-import { CHOICES_OPTION, GATE_MARK, MARK_PIN, OUTCOME_TITLE_MAX, REQUIREMENT_CHECK, REQUIREMENT_RESULT, REQUIREMENT_RESULTS, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUITE_SEARCH, SUMMARY_CHECK_KEYS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_VERIFICATION_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
+import { CHOICES_OPTION, GATE_MARK, MARK_PIN, OUTCOME_TITLE_MAX, REQUIREMENT_CHECK, REQUIREMENT_RESULT, REQUIREMENT_RESULTS, STANDARD_NOTES, SUITE_RULE, SUITE_RUNS, SUITE_SEARCH, SUMMARY_CHECK_KEYS, SUMMARY_STANDARDS_WRITER_KEYS, SUMMARY_SUBRUN_KEYS, SUMMARY_VERIFICATION_WRITER_KEYS, SUMMARY_WRITER_KEYS, keysOf } from './interface-shapes.mjs';
 import { directionsOf } from './directions.mjs';
 import { groupKey, groupSlug, groupValue } from './group-id.mjs';
 import { readApplied } from './standards-applied.mjs';
@@ -2292,6 +2293,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (patch.nodes && runDir !== null) assertDelegates(doc, out.before, runDir, graphOf);
   if (patch.nodes && runDir !== null) assertDeliveryScope(doc, out.before, runDir, graphOf, notes);
   if (patch.nodes && runDir !== null) liftChoices(doc, out.before, runDir, changed, notes, writeWarnings, out.leanings);
+  if (patch.nodes && runDir !== null && takeSubrunAnswers(doc, patch.nodes, out.before, runDir, changed, notes)) intended.add('node_summaries');
   if ((patch.node_summaries || patch.context) && runDir !== null) nameMarkedChoices(doc, patch, out.before, runDir, notes);
   // The document as it now stands, parsed once for the passes below and again
   // only after a pass that changed it.
@@ -5308,6 +5310,12 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         delete entry[own];
         classing.notes.push(`ignored the supplied node_summaries.${key}.${own}; the writer records it from the question set it classed, so no patch sets it`);
       }
+      for (const own of keysOf(SUMMARY_SUBRUN_KEYS)) {
+        if (!Object.hasOwn(entry, own)) continue;
+        delete entry[own];
+        classing.notes.push(`ignored the supplied node_summaries.${key}.${own}; only a sub-run's hand-over records it, so no patch sets it`);
+      }
+      if (Array.isArray(entry.decisions)) entry.decisions = withoutHandOver(entry.decisions, key, { held: heldOf(key)?.decisions, risks: entry.risks, typedNow, runDir, notes: classing.notes });
       // On the raw patch, before the answer fold: what the fold produces is never touched.
       if (!isGate && Array.isArray(entry.decisions) && classes()) {
         entry.decisions = sentDecisions(entry.decisions, heldOf(key), key, classing.notes);
@@ -5341,7 +5349,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     // A value that is no list would drop the answers a checkpoint holds, its own and those to open choices.
     if (Object.hasOwn(entry, 'decisions') && !Array.isArray(entry.decisions)) {
       recorded ??= recordedNodes(doc);
-      if (heldChoiceItems(heldOf(key)?.decisions).length
+      if (heldChoiceItems(heldOf(key)?.decisions).length || heldOf(key)?.decisions?.some?.(isHandedOver)
         || (isGateSummary(recorded, key) && standingAnswer(typedNow(), key, heldOf(key)?.decisions, classing) !== null)) entry.decisions = [];
     }
     // An answer to an open choice is held to the choices its open checkpoint
@@ -10197,6 +10205,91 @@ function heldChoiceItems(decisions) {
  */
 function keptChoiceItems(prior, given) {
   return heldChoiceItems(prior).filter(item => !given.some(sent => sent.choice === item.choice && isLeftOpen(sent) === isLeftOpen(item)));
+}
+
+/** Whether a decision is an answer a sub-run handed over (`takeSubrunAnswers`). */
+function isHandedOver(item) {
+  return isPlainObject(item) && isPlainObject(item.answered_in);
+}
+
+/** Whether the node entry `node` runs a sub-run of this run: a `workflow:` step that does not hand its work to another repository. */
+function runsSubrun(node) {
+  return isPlainObject(node) && node.kind === 'workflow' && !dirOf(node);
+}
+
+/**
+ * The `decisions` a patch sends for the step `key` without what only the
+ * hand-over of a sub-run records: its `answered_in`, and on the step that runs
+ * the sub-run, which asks nobody itself, any answer to a choice this run holds
+ * or was told of. One the step already holds stays as `held`, in silence: what a
+ * write leaves out of a person's answers is kept (`earlierAnswers`).
+ */
+function withoutHandOver(decisions, key, { held, risks, typedNow, runDir, notes }) {
+  const own = Array.isArray(held) ? held : [];
+  const step = typedNow().workflow?.nodes?.[key];
+  let known = null;
+  const choiceOf = item => {
+    const read = decisionOf(item);
+    if (read?.by !== 'operator' || isChangeRecord(item) || isSentPick(item)) return undefined;
+    known ??= new Map([
+      ...[...openInParent(typedNow(), runDir), ...runChoices(typedNow())].flatMap(each => [...each.names, each.choice].map(name => [name, each.question])),
+      ...(Array.isArray(risks) ? risks : []).filter(risk => riskOf(risk)?.ways).flatMap(risk => choiceNamesOf(risk).map(name => [name, riskOf(risk).risk])),
+    ]);
+    const words = oneLine(read.question);
+    return [read.question_id, read.choice, words === '' ? undefined : choiceName(words)].map(name => known.get(name)).find(Boolean);
+  };
+  return decisions.flatMap((item, index) => {
+    const at = `node_summaries.${key}.decisions[${index}]`;
+    if (own.some(each => sameValue(each, item))) return isHandedOver(item) ? [] : [item];
+    const question = runDir !== null && runsSubrun(step) ? choiceOf(item) : undefined;
+    if (question !== undefined) {
+      notes.push(`dropped ${at}: ${key} runs a sub-run and asks nobody itself, so only the sub-run's hand-over records an answer to "${question}" there`);
+      return [];
+    }
+    if (!isPlainObject(item) || !Object.hasOwn(item, 'answered_in')) return [item];
+    notes.push(`dropped the answered_in of ${at}: only a sub-run's hand-over records it`);
+    const { answered_in: _answeredIn, ...rest } = item;
+    return [rest];
+  });
+}
+
+/**
+ * The answers a person gave in a sub-run to choices open here, recorded on the
+ * step that ran it, on the write that adopts it: the one that completes the
+ * step, whoever sends it, when the child completed and names this step as its
+ * parent. A step already completed is never read again. A choice the child asked
+ * in the same words under another id stays as it was, is counted in the step's
+ * `unmatched_answers` and gets one note. Whether it wrote.
+ */
+function takeSubrunAnswers(doc, sent, before, runDir, changed, notes) {
+  let wrote = false;
+  for (const id of Object.keys(sent)) {
+    const typed = typedOf(doc);
+    const node = typed.workflow?.nodes?.[id];
+    if (!runsSubrun(node) || node.status !== 'completed' || before[id] === 'completed') continue;
+    const child = childRun(node.values?.task_path, runDir);
+    if (child === null || child.state.task?.status !== 'completed' || !startedBy(child.state, runDir, id)) continue;
+    let handed;
+    try {
+      handed = handedAnswers(typed, runDir, { state: child.state, run: path.basename(child.dir) });
+    } catch {
+      continue;
+    }
+    const { answers, unmatched } = handed;
+    if (answers.length + unmatched.length === 0) continue;
+    const summary = isPlainObject(typed.node_summaries?.[id]) ? typed.node_summaries[id] : { status: 'completed' };
+    doc.set(['node_summaries', id], block(id, {
+      ...summary,
+      ...(answers.length ? { decisions: [...(Array.isArray(summary.decisions) ? summary.decisions : []), ...answers] } : {}),
+      ...(unmatched.length ? { unmatched_answers: unmatched.map(({ question: _question, ...each }) => each) } : {}),
+    }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+    wrote = true;
+    for (const { choice, question, question_id: name } of unmatched) {
+      notes.push(`the sub-run asked "${question}" in the same words ${name === undefined ? 'without an id' : `under another id (${name})`}, so its answer does not settle ${choice}, which stays as it was in this run`);
+    }
+  }
+  return wrote;
 }
 
 /** What of who answered a sent pick may carry beside the way. */

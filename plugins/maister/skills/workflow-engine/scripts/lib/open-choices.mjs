@@ -107,7 +107,7 @@ const CHOICE_NAME = /^choice-(?:[a-z0-9-]+-)?[0-9a-f]{8}$/;
  * `{choice, question, answer}`: each open choice, and each answer the document
  * added a detail to, whatever question it answers, since the person may not
  * have seen that detail. A choice answered at another checkpoint was listed
- * there.
+ * there. One a sub-run handed over names the step that ran it in `subrun`.
  *
  * A step that corrected its document before it recorded the answer holds the
  * choice no longer, so an answer under a choice's name counts by that name.
@@ -122,7 +122,8 @@ export function answersAt(doc, gate, byId = new Map()) {
   const closed = new Set(closedSteps(doc, gate, byId));
   const choices = runChoices(doc);
   const known = new Set(choices.flatMap(each => each.names));
-  const given = new Map(choices.filter(each => each.state === 'answered' && each.at !== gate && closed.has(each.at)).map(({ choice, question, answer }) => [choice, { choice, question, answer }]));
+  const given = new Map(choices.filter(each => each.state === 'answered' && each.at !== gate && closed.has(each.at))
+    .map(({ choice, question, answer, at, item }) => [choice, { choice, question, answer, ...(item.answered_in === undefined ? {} : { subrun: at }) }]));
   for (const { id, entry } of summariesOf(doc)) {
     if (!closed.has(id)) continue;
     for (const item of list(entry.decisions)) {
@@ -236,10 +237,11 @@ function ownWordsOf({ answer, ways = [] }) {
 /**
  * The line a write prints for an answer in the person's own words, or null: the
  * engine cannot tell what else such words ask for, so whoever writes the
- * document reads them whole and does the rest or says that it does not.
+ * document reads them whole and does the rest or says that it does not. None for
+ * an answer handed over by a sub-run, whose own session was told.
  */
 export function wordsLine(choice) {
-  const words = ownWordsOf(choice);
+  const words = choice.item?.answered_in === undefined ? ownWordsOf(choice) : null;
   return words === null ? null : `words: the person said "${words}". If these words ask for anything beyond the choice, do it, or tell the person in one plain sentence what you are not doing; `
     + 'such a request is no part of what was chosen, so leave it out of Key Decisions';
 }

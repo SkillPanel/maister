@@ -209,6 +209,7 @@ import { jsonString } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { shellPath, slashPath } from '../../../../lib/shell-path.mjs';
 import { lastReading, leftByParent, leftFor } from './left-points.mjs';
+import { openInParent } from './subrun-answers.mjs';
 import { DEFAULT_PLAN, PLAN_OPTION, planPathOf, plannedPath } from './plan-path.mjs';
 import { buildSteps, roleOf } from './step-role.mjs';
 import { rowSuffix } from './reference.mjs';
@@ -1676,11 +1677,29 @@ function askLines(origin, resolved, context, node) {
   if (!ids.length) return [];
   const clarifications = declaredClarificationIds(origin, sectionNameOf(resolved));
   const families = [...familyLines(context, ids, node), ...readerLines(context, ids, clarifications, node)];
-  if (questionSets(doc)) return [`asks (question sets): ${ids.join(', ')}${asksTail('When a question suspends')}`, ...families, ...technicalLine(node, context)];
+  if (questionSets(doc)) return [`asks (question sets): ${ids.join(', ')}${asksTail('When a question suspends')}`, ...families, ...technicalLine(node, context), ...parentChoiceLines(context)];
   if (!canAsk(doc)) return [`asks (nobody can be asked): ${ids.join(', ')} — the Without line of each applies${asksTail('When nobody can be asked')}`, ...families];
   const lines = [`asks (in session): ${ids.join(', ')}${asksTail('In-node questions')}`, ...families];
   if (shippedHost() !== 'claude') lines.push(askWithLine(state, runDir, node, shippedHost()));
-  return lines;
+  return [...lines, ...parentChoiceLines(context)];
+}
+
+/** The most choices of the parent run a brief shows with their ways; the rest go by question and id, which is all an answer needs to count. */
+const PARENT_WAYS_MAX = 6;
+
+/**
+ * The product choices still open in the run that started this one, for a step
+ * that can ask: each with the id under which an answer settles it there too.
+ */
+function parentChoiceLines({ doc, runDir }) {
+  const open = openInParent(doc, runDir);
+  if (open.length === 0) return [];
+  return [
+    ...open.map(({ choice, question, ways, state }, index) => `open in the parent run: "${question}"`
+      + `${index < PARENT_WAYS_MAX ? ` — ways: ${ways.map(each => each.way).join('; ')}` : ''}`
+      + `${state === 'left-open' ? ' — the person went past it, so ask it only if this step needs the answer' : ''} — id: ${choice}`),
+    "to ask one of these: give the question that id, unchanged, and the person's answer settles it in the parent run too; under any other id the parent asks it again. Nothing here has to be asked",
+  ];
 }
 
 /**

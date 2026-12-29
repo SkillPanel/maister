@@ -181,6 +181,15 @@ who wants work to proceed beside a sub-run needs two runs, not two branches.
 
 **What a child hands over.** A point an earlier step of the parent left for this step is listed in the child's briefs as `left for this run:`; when the child completes, what it last said of the point is added to the parent step's `risks` under the parent's name, and one it never spoke to stays open there (`point-unsaid`). When a parent adopts a `completed` child, the hand-off adds the child's unanswered and left-open product choices to the parent step's `risks`, with their names and ways kept and `left_open` kept. A left-open one is not asked again; one the child could not ask is asked at the parent's next checkpoint. A child that failed or stopped hands over none.
 
+**An answer given in the child settles the parent's choice.** The brief of a child's step that can ask
+lists each product choice still open in the parent, `open in the parent run:`, with its id. A question
+that asks one takes that id, unchanged. When the parent adopts the `completed` child, the state writer
+records each of those a person answered there, on the parent's step, with `answered_in` naming the
+child's run and the step or checkpoint that took it. Send no such record yourself: a patch's is dropped
+with a note. A choice the parent holds an answer for is left alone, and one the person went past is
+settled. The same words under another id settle nothing: the choice stays as it was, the step's
+`unmatched_answers` counts it, and the write prints one note.
+
 **The stopped row's W4 write carries a summary, and that summary says `skipped`.** A stopped
 node used to be an unexecuted one, which writes no summary, so the mirror had no entry to make.
 A sub-run parent falsifies that: this node ran, waited and adopted a stop, so its adopting write
