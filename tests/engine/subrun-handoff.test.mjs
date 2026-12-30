@@ -576,7 +576,7 @@ test('a failed or a stopped child hands over no choice', t => {
 const LEFT = { risk: 'Members already in the queue would lose their place.', tag: 'later', step: 'first', change: 'the first probe settles what they keep' };
 
 /** A parent whose intake left `LEFT` for the first sub-run, its child started and closed with `risks` on the probe. */
-function childLeftAPoint(t, risks, status = 'completed') {
+function childLeftAPoint(t, risks, status = 'completed', answer = undefined) {
   const run = parent(t);
   write(run, { node_summaries: { intake: { risks: [LEFT] } } });
   const point = readState(run).node_summaries.intake.risks[0].point;
@@ -585,7 +585,7 @@ function childLeftAPoint(t, risks, status = 'completed') {
   const child = childOf(run, 'first');
   const brief = verb(['node-brief', `--state=${child.state}`, '--node=probe']).stdout;
   write(child, { nodes: { probe: { status: 'running' } }, node_summaries: { probe: { risks: risks(point) } } });
-  finish(child, { status });
+  finish(child, { status, ...(answer === undefined ? {} : { answer }) });
   const adopted = handoff(run, 'first');
   assert.equal(adopted.code, 0, adopted.stdout + adopted.stderr);
   return { run, child, point, brief, adopted, risks: readState(run).node_summaries.first.risks };
@@ -604,9 +604,51 @@ test('a sub-run is told of a point left for it, and what it says comes back unde
 test('a point the sub-run never spoke to does not come back, and the adoption says so; a failed one hands over nothing', t => {
   const silent = childLeftAPoint(t, () => []);
   assert.equal(silent.risks, undefined);
-  assert.match(silent.adopted.stdout + silent.adopted.stderr, /point-unsaid:first/);
+  assert.match(silent.adopted.stdout + silent.adopted.stderr, /point-unsaid:first .* Nothing records what became of it\. Send each in node_summaries\.first\.risks under its point name: as resolved, its change what settled it, or as open where it still stands/);
   const failed = childLeftAPoint(t, () => [{ risk: LEFT.risk, tag: 'resolved', change: 'kept' }], 'failed');
   assert.equal(failed.risks, undefined);
+});
+
+test('an open point comes back from the sub-run with what it holds up, and its question opens with it', t => {
+  const held = { holds: 'now', why: 'customer', settled_by: 'person' };
+  const { run, child, point, adopted, risks } = childLeftAPoint(t, name => [{ risk: LEFT.risk, tag: 'open', point: name, ...held, cause: 'the list is rebuilt' }], 'completed', 'leave-open');
+  const own = readState(child).node_summaries.probe.risks[0].cause;
+  assert.match(own, /^cause-the-list-is-rebuilt-[0-9a-f]{8}$/);
+  const [{ cause, ...back }] = risks;
+  assert.deepEqual(back, { risk: LEFT.risk, tag: 'open', point, ...held });
+  assert.match(cause, /^cause-the-list-is-rebuilt-[0-9a-f]{8}$/, 'no place shows which run it came from');
+  assert.notEqual(cause, own, 'the same words of two runs are two causes');
+  assert.doesNotMatch(adopted.stdout + adopted.stderr, /dropped/);
+  write(run, { node_summaries: { remedy: { summary: 'Nothing to remedy.' } } });
+  const asked = verb(['gate-brief', `--state=${run.state}`, '--node=confirm', '--json', '--picker=rich']);
+  assert.equal(asked.code, 0, asked.stdout + asked.stderr);
+  assert.ok(JSON.parse(asked.stdout).question.includes(`- Settle first: ${LEFT.risk}`), asked.stdout);
+  // Sent again as it stands, it keeps all of it.
+  const again = write(run, { node_summaries: { first: { risks } } });
+  assert.doesNotMatch(again.stdout + again.stderr, /dropped/);
+  assert.deepEqual(readState(run).node_summaries.first.risks, risks);
+});
+
+test('an issue of the sub-run\'s own check keeps what it holds up, and never its number', t => {
+  const run = parent(t);
+  write(run, { node_summaries: { intake: { risks: [LEFT] } } });
+  const { point } = readState(run).node_summaries.intake.risks[0];
+  handoff(run, 'first');
+  const child = childOf(run, 'first');
+  write(child, { verification_context: { issues_found: [{ id: 3, severity: 'critical', source: 'code_risk', description: LEFT.risk, fixable: true, risky: false, fixed: false }] } });
+  write(child, { nodes: { probe: { status: 'running' } }, node_summaries: { probe: { risks: [{ risk: LEFT.risk, tag: 'open', point: 'finding-3', holds: 'now' }] } } });
+  assert.equal(readState(child).node_summaries.probe.risks[0].point, 'finding-3');
+  finish(child, { status: 'completed' });
+  const adopted = handoff(run, 'first');
+  assert.equal(adopted.code, 0, adopted.stdout + adopted.stderr);
+  assert.doesNotMatch(adopted.stdout + adopted.stderr, /dropped/);
+  const { risks } = readState(run).node_summaries.first;
+  assert.deepEqual(risks, [{ risk: LEFT.risk, tag: 'open', point, holds: 'now' }]);
+  write(run, { node_summaries: { first: { risks } } });
+  assert.deepEqual(readState(run).node_summaries.first.risks, risks, 'sent again as it stands');
+  // A session's own mark on that step still needs its reason.
+  const sent = write(run, { node_summaries: { first: { risks: [{ risk: LEFT.risk, tag: 'open', point, holds: 'next' }] } } });
+  assert.match(sent.stdout + sent.stderr, /it names no finding of the check, so it needs a why/);
 });
 
 test('a finding\'s number means nothing across two runs: the parent\'s is not the sub-run\'s, and only the words tell', t => {

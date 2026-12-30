@@ -721,7 +721,7 @@ function baseUnread(text) {
  * draws the projections, from another text of the state when it is given one,
  * and returns the result.
  */
-function writeHeld({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, requirementResults = null, secondCheck = undefined, shipped = SHIPPED_HOST, basedOn = null, base = undefined }) {
+function writeHeld({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, requirementResults = null, secondCheck = undefined, shipped = SHIPPED_HOST, basedOn = null, base = undefined, adopts = null }) {
   const warnings = [];
   // What `apply` reports back about the record it built. `changed`: the dotted
   // paths it wrote. `ignored`: the clock fields the patch carried and the
@@ -764,9 +764,10 @@ function writeHeld({ state, patch, regress = null, host = null, moveBase = null,
     // `picks`: the answers to open choices this write newly records (`sentPicks`), and `explain`
     // the choices a driver's answer asks about first, `{gate, choices}` (`explainFirst`);
     // `reworked`: the steps whose question set this write records a change to;
-    // `answered`: the open choices answered before it (`answeredChoices`).
+    // `answered`: the open choices answered before it (`answeredChoices`);
+    // `adopts`: the step whose finished sub-run this write takes over, given only by the hand-off.
     const answeredBefore = answeredChoices(doc.text());
-    const out = { answered: answeredBefore, changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [], leftOut: [], reworked: [], base };
+    const out = { answered: answeredBefore, changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [], leftOut: [], reworked: [], base, adopts };
     for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped, requirementResults, secondCheck)) allowed.add(key);
     const text = doc.text();
     selfCheck(text, state, allowed);
@@ -5466,7 +5467,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     // After the turn above, so an item kept as open is named as one.
     if (Array.isArray(entry.risks) && entry.risks.length) {
       const findings = ownFindings(typedNow(), classing?.check, key);
-      entry.risks = sentWeights(sentPoints(entry.risks, key, typedNow, findings, classing?.notes, writeWarnings, runDir), key, typedNow, findings, classing?.notes);
+      entry.risks = sentWeights(sentPoints(entry.risks, key, typedNow, findings, classing?.notes, writeWarnings, runDir), key, typedNow, findings, classing?.notes, classing?.out?.adopts === key);
     }
     if (graphOf !== null && Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && typeof risk.option === 'string')) {
       entry.risks = entry.risks.map((risk, index) => offeredOption(risk, index, key, graphOf(), classing?.notes));
@@ -5935,9 +5936,13 @@ function ownFindings(doc, sent, node) {
  * up (`RISK_WEIGHT_KEYS`). A field that breaks a rule is dropped with a note
  * and the rest of the item lands: a label never holds up a finished step. `cause` comes in words and is
  * recorded under the name the engine gives them, so points one fix settles
- * have one name; a name the run has recorded stands as sent.
+ * have one name; a name the run has recorded stands as sent. What a sub-run
+ * recorded passed these rules there, by its own check and its own causes, so it
+ * stands as the hand-off brings it (`adopted`), and when the step sends it again.
  */
-function sentWeights(risks, node, typedNow, findings, notes) {
+function sentWeights(risks, node, typedNow, findings, notes, adopted = false) {
+  const stands = read => adopted || (typedNow().workflow?.nodes?.[node]?.kind === 'workflow' && read.point !== undefined
+    && [typedNow().node_summaries?.[node]?.risks ?? []].flat().map(riskOf).some(held => held?.point === read.point && held.holds === read.holds));
   let causes = null;
   return risks.map((item, index) => {
     if (!isPlainObject(item) || !RISK_WEIGHT_KEYS.some(key => Object.hasOwn(item, key))) return item;
@@ -5961,11 +5966,11 @@ function sentWeights(risks, node, typedNow, findings, notes) {
       else drop([key], `it is none of ${values.join(', ')}`);
     }
     const fault = holdsFault(riskOf(kept), findings);
-    if (fault !== null) drop(['holds'], fault);
+    if (fault !== null && !stands(riskOf(kept))) drop(['holds'], fault);
     if (Object.hasOwn(kept, 'cause')) {
       const words = typeof kept.cause === 'string' ? oneLine(kept.cause) : '';
       causes ??= recordedCauses(typedNow());
-      if (causes.has(words)) kept.cause = words;
+      if (causes.has(words) || (adopted && CAUSE_NAME.test(words))) kept.cause = words;
       else if (CAUSE_NAME.test(words)) drop(['cause'], 'this run has not recorded that cause; send the shared cause in words');
       else if (choiceKey(words) === '') drop(['cause'], 'it holds no words');
       else kept.cause = causeName(words);
