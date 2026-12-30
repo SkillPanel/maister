@@ -1136,6 +1136,8 @@ in flight.
 - **Git is found again in a session's sandbox.** When the sandbox blocked one folder of your `PATH`, such as a version
   manager's, git counted as unavailable although it could run: the run recorded no start commit, and the check had no
   list of the changed files. The next folders of the `PATH` are now tried too.
+- **"Fixed by the run" says what was wrong.** A line could start with a bare number, such as "1 → Restored the order",
+  when the session recorded only the number of the issue. The line now has the issue's words.
 - **The headline of an explainer page no longer prints over itself** when it runs to a second line.
 - **A document a step had no reason to write is no longer listed as missing** when the run closes, such as the mockup
   coverage of a change without mockups: the step is now asked to note why it left it out.

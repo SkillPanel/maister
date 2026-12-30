@@ -2334,6 +2334,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (patch.nodes && runDir !== null) assertDelegates(doc, out.before, runDir, graphOf);
   if (patch.nodes && runDir !== null) assertDeliveryScope(doc, out.before, runDir, graphOf, notes);
   if (patch.nodes && runDir !== null) liftChoices(doc, out.before, runDir, changed, notes, writeWarnings, out.leanings);
+  if (patch.node_summaries) nameFixes(doc, patch, notes);
   if ((patch.nodes || patch.node_summaries) && runDir !== null) takeOpenPoints(doc, patch, out.before, runDir, changed, notes, answeredAt);
   if (patch.nodes && runDir !== null && takeSubrunAnswers(doc, patch.nodes, out.before, runDir, changed, notes)) intended.add('node_summaries');
   if ((patch.node_summaries || patch.context) && runDir !== null) nameMarkedChoices(doc, patch, out.before, runDir, notes);
@@ -6320,6 +6321,27 @@ function checkedPoints(typed, patch, id, runDir) {
   const check = checkOf(typed, patch, id);
   const points = openPointsOf({ runDir, node: id, attempt: attemptOf(typed.workflow?.nodes?.[id]), cycle: check.cycle });
   return namedPoints(points, check);
+}
+
+/** A fix's `finding` that gives an issue by its number alone. */
+const FINDING_NUMBER = /^(?:#|finding[- ]|issue )?([1-9]\d*)$/i;
+
+/** Give each fix the check's step names by an issue's number alone that issue's words: a person reads what was wrong, never a number. */
+function nameFixes(doc, patch, notes) {
+  const typed = typedOf(doc);
+  const { node: id, findings } = checkOf(typed, patch);
+  if (id === null || !Array.isArray(patch.node_summaries?.[id]?.fixes_applied)) return;
+  let named = 0;
+  const fixes = typed.node_summaries[id].fixes_applied.map(fix => {
+    const number = isPlainObject(fix) ? FINDING_NUMBER.exec(oneLine(fix.finding))?.[1] : undefined;
+    const words = oneLine(findings.get(Number(number))?.description);
+    if (words === '') return fix;
+    named += 1;
+    return { ...fix, finding: words };
+  });
+  if (named === 0) return;
+  doc.set(['node_summaries', id], block(id, { ...structuredClone(typed.node_summaries[id]), fixes_applied: fixes }, 2));
+  notes.push(`${named} of ${id}'s fixes named an issue by its number and now ${named === 1 ? 'says' : 'say'} what was wrong, in the issue's words`);
 }
 
 /**

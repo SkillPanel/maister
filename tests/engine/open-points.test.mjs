@@ -570,3 +570,11 @@ test('a check without its verdict still says what git could not list', t => {
   run.end();
   assert.deepEqual(readState(run).node_summaries.review.check_notes.map(each => each.kind), ['unlisted', 'no_verdict']);
 });
+
+test('a fix that gives only the number of its issue is recorded with the words of that issue', t => {
+  const run = reviewing(t, [issue(1, { fixed: true }), issue(4, { fixed: true })]);
+  ok(run.verdict([]));
+  run.end({ fixes_applied: [{ finding: 1, change: 'Checked the key' }, { finding: 'finding-4', change: 'Checked it twice' }, { finding: 9, change: 'No such issue' }, { finding: 'The key was not checked', change: 'Checked' }] });
+  assert.deepEqual(readState(run).node_summaries.review.fixes_applied.map(fix => fix.finding), ['Finding number 1', 'Finding number 4', 9, 'The key was not checked']);
+  assert.match(JSON.parse(run.gate('--json')).question, /Finding number 1 → Checked the key/);
+});
