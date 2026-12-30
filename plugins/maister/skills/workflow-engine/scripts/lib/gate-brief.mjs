@@ -194,7 +194,7 @@ import { askedAt, askedInSet, askedKeys, earlierAt } from './change-replies.mjs'
 import { answersAt, choicesAt, choicesNotAsked, holdsUnrecordedPicks, isLeftOpen, runChoices } from './open-choices.mjs';
 import { openInParent } from './subrun-answers.mjs';
 import { lastReading } from './left-points.mjs';
-import { isToSettle, raisedAfter, stepOrder } from './point-readings.mjs';
+import { isToSettle, pointsOfRun, saidAfter, stepOrder, splitWords } from './point-readings.mjs';
 import { countsText, pressingOpen, secondCheckShown, withFirstPoints } from './second-check-shown.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { briefOfRun } from './brief.mjs';
@@ -2652,6 +2652,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     seen.add(key);
     return true;
   };
+  const ownText = ofItsOwn(doc);
   let asRecommended = true;
   const choose = (decision, node) => {
     // Who answered, by kind: the provenance an answer carries, `unknown` without one.
@@ -2728,7 +2729,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
         else risks.open.push(read);
         continue;
       }
-      if (!risk || !once('risk', risk.risk)) continue;
+      if (!risk || !once('risk', ownText(item, risk.risk))) continue;
       risks[risk.tag].push(compact({
         risk: risk.risk,
         change: risk.change ?? undefined,
@@ -3305,7 +3306,7 @@ function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = f
   const asked = new Set(closing.filter(entry => !entry.skipped).map(entry => areasProducer(byId?.get(entry.id))).filter(Boolean));
   const answered = entry => (asked.has(entry.id)
     ? { ...entry, risks: entry.risks.filter(item => riskOf(item)?.tag !== 'open' || isGuarded(item)) } : entry);
-  const entries = latestReading([...closing, ...sorted(stretch).map(id => summaryOf(sources, id)).filter(Boolean).map(due).map(answered)], recorded);
+  const entries = latestReading([...closing, ...sorted(stretch).map(id => summaryOf(sources, id)).filter(Boolean).map(due).map(answered)], recorded, doc);
   if (entries.length === 1) return closingOf(lead);
   return {
     id: lead.id,
@@ -3313,7 +3314,7 @@ function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = f
     sections: entries.map(entry => ({ title: titleOf(titles, entry.id), text: entry.summary })),
     fixes: distinct(entries.flatMap(entry => entry.fixes), fixKey),
     decisions: distinct(entries.flatMap(entry => entry.decisions)),
-    risks: distinct(entries.flatMap(entry => entry.risks)),
+    risks: distinct(entries.flatMap(entry => entry.risks), ofItsOwn(doc)),
     stories: distinct(entries.flatMap(entry => entry.stories ?? [])),
   };
 }
@@ -3337,8 +3338,16 @@ function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = f
  * step is no longer ahead reads `open` here (`laterWhileAhead`) and gives way
  * to any later reading.
  */
-function latestReading(entries, recorded) {
+function latestReading(entries, recorded, doc) {
   const reread = rereadBy(entries, recorded);
+  // A step ahead of the checkpoint that these entries leave out may have settled one since; what a later step did is none of its reading.
+  const ids = entries.map(entry => entry.id);
+  const order = Object.keys(recorded);
+  const last = Math.max(...ids.map(id => order.indexOf(id)));
+  const elsewhere = pointsOfRun(doc).filter(({ at, read }) => !ids.includes(at) && order.indexOf(at) < last && !isToSettle(read)).flatMap(({ readings }) => readings);
+  entries.forEach((entry, index) => entry.risks.forEach((item, position) => {
+    if (elsewhere.some(each => each.at === entry.id && each.item === item && isToSettle(each.read))) reread[index].add(position);
+  }));
   return entries.map((entry, index) => (reread[index].size
     ? { ...entry, risks: entry.risks.filter((_item, position) => !reread[index].has(position)) } : entry));
 }
@@ -3353,19 +3362,22 @@ function rereadBy(entries, recorded) {
     if (!risk) return null;
     // A choice is settled by its recorded answer, never by a plain item in its words.
     const waits = Boolean(item?.[WAS_LATER]) || risk.tag === 'open' || risk.tag === 'later';
-    return { key: waits || !risk.ways ? itemKey(risk.risk) : '', waits, unsaid: Boolean(item?.[UNSAID]), choice: Boolean(risk.ways), tag: item?.[WAS_LATER] ? WAS_LATER : risk.tag, point: risk.point ?? null, whole: pointKey(risk), pending: isToSettle(risk), after: raisedAfter(item) };
+    return { key: waits || !risk.ways ? itemKey(risk.risk) : '', waits, unsaid: Boolean(item?.[UNSAID]), choice: Boolean(risk.ways), tag: item?.[WAS_LATER] ? WAS_LATER : risk.tag, point: risk.point ?? null, whole: pointKey(risk), pending: isToSettle(risk), after: saidAfter(item) };
   }));
   const at = index => order.indexOf(entries[index].id);
   const order = Object.keys(recorded);
   const said = stepOrder(recorded);
   const newer = (other, index) => said(entries[other].id, entries[index].id) > 0;
-  // One raised as open after a step settled it is newer than that step's word, whenever the step finished.
-  const same = (own, each) => (own.point !== null && own.point === each.point) || (own.key !== '' && own.key === each.key);
-  const raised = (one, other, step) => one.pending && !other.pending && one.after.includes(step) && same(one, other);
+  const split = splitWords(entries.map(entry => entry.risks));
+  // Words one step holds under two names tell neither point.
+  const alike = (own, each) => own.key !== '' && own.key === each.key && ((own.point !== null && own.point === each.point) || !split.has(own.key));
+  const same = (own, each) => (own.point !== null && own.point === each.point) || alike(own, each);
+  // What was said after a step's word is newer than it, whenever that step finished.
+  const later = (one, other, step) => one.pending !== other.pending && one.after.includes(step) && same(one, other);
   const named = (own, each) => own.point !== null && each.point === own.point && (each.tag !== own.tag || each.whole !== own.whole);
   const keeps = (own, each) => each.unsaid && own.tag === 'open' && own.key !== '' && own.key === each.key;
   const again = (own, index) => read.some((risks, other) => other !== index && risks.some(each => each !== null && !keeps(own, each)
-    && !raised(own, each, entries[other].id) && (raised(each, own, entries[index].id) || (newer(other, index) && named(own, each)) || (at(other) > at(index) && own.waits && own.key !== '' && each.key === own.key && (each.waits || !own.choice) && each.tag !== own.tag))));
+    && !later(own, each, entries[other].id) && (later(each, own, entries[index].id) || (newer(other, index) && named(own, each)) || (at(other) > at(index) && own.waits && alike(own, each) && (each.waits || !own.choice) && each.tag !== own.tag))));
   return read.map((risks, index) => new Set(risks.flatMap((own, position) => (own !== null && again(own, index) ? [position] : []))));
 }
 
@@ -3383,6 +3395,13 @@ function distinct(items, textOf = item => itemText(item, true)) {
     seen.add(key);
     return true;
   });
+}
+
+/** An item's `text`, with its name after words one step of the run holds under two: those are two points. */
+function ofItsOwn(doc) {
+  const split = splitWords(Object.values(doc.node_summaries ?? {}).map(summary => summary?.risks));
+  const isShared = item => (isPlainObject(item) || typeof item === 'string') && split.has(itemKey(riskOf(item)?.risk ?? ''));
+  return (item, text = itemText(item, true)) => (isShared(item) ? `${text} ${riskOf(item).point ?? ''}` : text);
 }
 
 /** Marks a `later` item whose step has ended, so that a later step's reading of the matter stands for it; never printed. */

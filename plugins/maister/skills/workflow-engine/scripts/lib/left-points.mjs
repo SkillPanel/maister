@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { causeFrom, riskOf } from './items.mjs';
-import { isWaiting, raisedAfter, sameMatter } from './point-readings.mjs';
+import { isWaiting, saidAfter, sameMatter, splitWords } from './point-readings.mjs';
 import { frozenIds } from './question-triage.mjs';
 import { namesFinding, weightOf } from './risk-weight.mjs';
 import { markedAtClose, marksOfPoint } from './settled-points.mjs';
@@ -31,11 +31,14 @@ function pointsOf(doc, node) {
   return (Array.isArray(risks) ? risks : []).map(item => ({ node, item, risk: riskOf(item) })).filter(({ risk }) => risk !== null && !risk.ways);
 }
 
-/** The newest reading of `risk` by a step after `by`, or by any step when `by` is null, in the frozen order; null when there is none. `but` leaves a step out, and `item`, the point as recorded, the settlements it was raised after. */
+const splitIn = doc => splitWords(Object.values(isPlainObject(doc?.node_summaries) ? doc.node_summaries : {}).map(entry => entry?.risks));
+
+/** The newest reading of `risk` by a step after `by`, or by any step when `by` is null, in the frozen order; null when there is none. `but` leaves a step out, and `item`, the point as recorded, the steps it was said after. */
 export function lastReading(doc, risk, { by = null, but = null, item = null } = {}) {
   const ids = frozenIds(nodesOf(doc));
+  const split = splitIn(doc);
   return ids.slice(by === null ? 0 : ids.indexOf(by) + 1).filter(id => id !== but)
-    .flatMap(id => pointsOf(doc, id)).findLast(each => sameMatter(risk, each.risk) && !raisedAfter(item).includes(each.node)) ?? null;
+    .flatMap(id => pointsOf(doc, id)).findLast(each => sameMatter(risk, each.risk, split) && !saidAfter(item).includes(each.node)) ?? null;
 }
 
 /**
@@ -45,10 +48,11 @@ export function lastReading(doc, risk, { by = null, but = null, item = null } = 
  */
 export function leftFor(doc, node, { own = false } = {}) {
   const left = [];
+  const split = splitIn(doc);
   for (const id of frozenIds(nodesOf(doc))) {
     if (id === node) continue;
     for (const { item, risk } of pointsOf(doc, id)) {
-      if (risk.tag !== 'later' || risk.step !== node || left.some(each => sameMatter(each, risk))) continue;
+      if (risk.tag !== 'later' || risk.step !== node || left.some(each => sameMatter(each, risk, split))) continue;
       if (lastReading(doc, risk, { by: id, but: own ? null : node, item }) === null) left.push(risk);
     }
   }
@@ -111,7 +115,8 @@ export function readBySubrun(childDoc, left, run) {
  * a name of the child's, such as a finding's number, stays with the child.
  */
 export function openInSubrun(childDoc, left, run) {
-  return markedAtClose(childDoc).filter(read => !left.some(point => sameMatter(withoutNumber(point), read))).map(read => {
+  const split = splitWords([left]);
+  return markedAtClose(childDoc).filter(read => !left.some(point => sameMatter(withoutNumber(point), read, split))).map(read => {
     const held = weightOf(read);
     return { risk: read.risk, tag: 'open', ...(read.change === null ? {} : { change: read.change }), ...held, ...marksOfPoint(read),
       ...(held.cause === undefined ? {} : { cause: causeFrom(run, held.cause) }) };
