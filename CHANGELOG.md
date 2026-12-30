@@ -1181,6 +1181,9 @@ in flight.
   build had run it, although files changed afterwards. The run now records which files that pass ran on. If a file git
   tracks or would add has changed since, or the project has no git, the check is told to run the suite again, and a skip
   reported all the same counts as not run. With nothing changed the suite still runs once.
+- **A second check says how many open points of earlier steps it did not check.** It could say "It left no open points."
+  of a run whose earlier steps had left some, and gave their number only under More details. The number now stands at
+  the question, on the dashboard and in the lines handed to the session for its closing message.
 
 ### Breaking changes
 

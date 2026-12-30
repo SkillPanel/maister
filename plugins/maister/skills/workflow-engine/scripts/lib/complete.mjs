@@ -184,6 +184,7 @@ import { REQUEST_SUFFIX } from './gate-index.mjs';
 import { currentAnswer } from './items.mjs';
 import { isChoicesAnswer } from './open-choices.mjs';
 import { HELD_APPROVAL, isOpenHeld, outstandingHeld } from './question-triage.mjs';
+import { earlierText, linkOf, recordOf } from './second-check-shown.mjs';
 import { buildSteps } from './step-role.mjs';
 import { companionsOfRun, htmlOutput, missingCompanions, projectRootOf, sanctionedAbsences } from './state.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
@@ -277,7 +278,7 @@ export function runComplete({ state, outbox, dispatch_id: dispatchId, attributio
       if (result.wrap_up === 'run') result.earlier = earlier.map(earlierSentence);
     }
     // A run stopped at a checkpoint ends with what it left open and what was accepted too.
-    if (result.wrap_up === 'run') result.risks = [...openLines(doc, reportOf(runDir)), ...acceptedLines(doc)];
+    if (result.wrap_up === 'run') result.risks = [...openLines(doc, reportOf(runDir)), ...uncheckedLines(doc), ...acceptedLines(doc)];
     if (status === 'stopped') result.notice = `run stopped: ${stopOf(nodes, doc, runDir)}`;
     return result;
   } catch (err) {
@@ -286,6 +287,12 @@ export function runComplete({ state, outbox, dispatch_id: dispatchId, attributio
     }
     throw err;
   }
+}
+
+/** The open points of earlier steps a second check did not look at, as one line for the wrap-up; none for any other run. */
+function uncheckedLines(doc) {
+  const text = linkOf(doc) === null ? '' : earlierText(recordOf(doc));
+  return text ? [`say under Needs you, in these words: ${text}`] : [];
 }
 
 /** The report of the run's check from the project root, or null where it wrote none. */

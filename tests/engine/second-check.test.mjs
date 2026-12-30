@@ -349,6 +349,38 @@ test('uncommitted files git could not tell are never called none', () => {
   assert.match(lines[0], /and it can't be told whether files are uncommitted\.$/);
 });
 
+test('the line on the open points says how many points of earlier steps were not checked', () => {
+  const said = (earlier, points = [], choices = 0) => secondCheckLines({ commit: 'a'.repeat(40), uncommitted: [], uncommitted_count: 0, compared: 'same', points, ...(earlier === undefined ? {} : { not_checked: { earlier, choices } }) }, { title: 'Export', workflow: 'development' }).at(-1);
+  const points = [{ id: 'first-1', risk: 'A', found: 'gone' }];
+  assert.equal(said(5), 'It left no open points from the build on. 5 open points of earlier steps were not checked.');
+  assert.equal(said(1), 'It left no open points from the build on. 1 open point of earlier steps was not checked.');
+  assert.equal(said(5, points), 'Its open points: 1 gone, 0 still there, 0 could not be told. 5 open points of earlier steps were not checked.');
+  for (const none of [0, undefined]) {
+    assert.equal(said(none, [], 2), 'It left no open points.');
+    assert.equal(said(none, points), 'Its open points: 1 gone, 0 still there, 0 could not be told.');
+  }
+  const notes = not_checked => secondCheckDetails({ compared: 'same', points: [], not_checked }).notes;
+  assert.deepEqual(notes({ earlier: 5, choices: 0 }), [], 'the question says it already');
+  assert.deepEqual(notes({ earlier: 5, choices: 2 }), ['2 open choices were not checked.']);
+  assert.deepEqual(notes({ earlier: 0, choices: 1 }), ['1 open choice was not checked.']);
+});
+
+test('the points of earlier steps that were not checked are said at the question and once at the close', t => {
+  for (const [early, words] of [
+    [[{ risk: 'The wording is loose', tag: 'open' }, { risk: 'The limit is a guess', tag: 'open' }], '2 open points of earlier steps were not checked.'],
+    [[], null],
+  ]) {
+    const run = started(firstRun(t, { issues: [], risks: [], early }));
+    brief(run);
+    check(run, []);
+    assert.equal(close(run).code, 0);
+    const { question } = JSON.parse(gate(run, '--json', '--picker=plain'));
+    assert.ok(question.length <= 1800);
+    assert.ok(question.includes(words === null ? 'It left no open points.' : `It left no open points from the build on. ${words}`), question);
+    assert.deepEqual(saidOpen(ended(run)), words === null ? [] : [words]);
+  }
+});
+
 test('the brief names the first run\'s documents, and the points with the names they had', t => {
   const first = firstRun(t, { early: [{ risk: 'A question about the specification', tag: 'open' }] });
   const { documents, plan, second_check: second } = brief(started(first));
