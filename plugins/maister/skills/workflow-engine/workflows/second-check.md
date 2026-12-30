@@ -21,7 +21,7 @@ merge. Never word a point's answer yourself.
 **Summary.** A `headline` saying in plain words what the check found; the verdict and
 what was run in `summary`. **The `risks` hold only what is new**: each open critical
 or warning finding is an `open` risk with its fix as `change`, its name,
-`finding-<number>`, as `point`, and what the report says it holds up; each
+`finding-<number>`, as `point`; each
 `carried_risks` entry of `verification/findings.json` is an `open` risk too.
 The first run's points are drawn from the engine's record, so never repeat
 one. The engine lists a critical one first and then recommends no answer.

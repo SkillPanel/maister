@@ -7,7 +7,8 @@
  *
  * and names what it speaks of by one of three keys: `finding`, an open issue's
  * number; `first`, an open point of the run a second check checks; or `risk`,
- * the words of a point that is neither. `holds: null` says it can't be told.
+ * the words of a point that is neither. `holds: null` says it can't be told,
+ * and `accepted: true` that a person accepted the issue's risk in this step.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,7 +20,7 @@ import { isPlainObject } from './state-read.mjs';
 const RESULT = 'verification/runner-result.json';
 
 const SUBJECTS = ['finding', 'first', 'risk'];
-const KEYS = [...SUBJECTS, 'change', 'holds', 'why', 'settled_by', 'cause'];
+const KEYS = [...SUBJECTS, 'change', 'holds', 'why', 'settled_by', 'cause', 'accepted'];
 /** The longest words of a point: it is one line of a question. */
 const WORDS_MAX = 300;
 
@@ -44,6 +45,7 @@ export function shapeFault(points) {
     if (subjects.length !== 1) return { at: at(), why: 'an entry names one of finding (the number of an open issue), first (a point of the first run) or risk (the words of any other point)' };
     const [subject] = subjects;
     if (subject === 'finding' ? !Number.isInteger(point.finding) : !isWords(point[subject])) return { at: at(subject), why: subject === 'finding' ? 'it is an issue\'s number' : `it is one line of at most ${WORDS_MAX} characters` };
+    if (point.accepted !== undefined && (point.accepted !== true || subject !== 'finding' || Object.keys(point).length !== 2)) return { at: at('accepted'), why: 'it is true, on an entry holding only finding beside it' };
     for (const key of ['change', 'cause']) if (point[key] !== undefined && !isWords(point[key])) return { at: at(key), why: `it is one line of at most ${WORDS_MAX} characters` };
     for (const [key, values] of Object.entries(RISK_WEIGHT_VALUES)) {
       if (point[key] === undefined || (key === 'holds' && point[key] === null) || values.includes(point[key])) continue;
@@ -69,10 +71,12 @@ export function pointsFault(points, { findings, summary }) {
   const fault = points === undefined ? null : shapeFault(points);
   if (fault !== null) return fault;
   const first = firstPoints(summary);
+  const accepting = (Array.isArray(summary?.decisions) ? summary.decisions : []).some(isAccepting);
   for (const [index, point] of (points ?? []).entries()) {
     if (point.finding !== undefined && !open.includes(point.finding)) {
       return { at: `open_points[${index}].finding`, why: findings.has(point.finding) ? `issue ${point.finding} is fixed` : `the check recorded no issue ${point.finding}` };
     }
+    if (point.accepted === true && !accepting) return { at: `open_points[${index}].accepted`, why: 'the step records no answer that accepts a risk, and only a person\'s answer does' };
     if (point.first !== undefined && !first.has(point.first)) return { at: `open_points[${index}].first`, why: `the first run has no open point ${point.first}, or it is gone` };
   }
   const missing = open.filter(number => !(points ?? []).some(point => point.finding === number));
@@ -98,13 +102,13 @@ export function openPointsOf({ runDir, node, attempt, cycle }) {
 /**
  * `points` as the step's risks take them: `{name, risk, change?, mark,
  * finding?, first?}`, `name` the point's lasting name and `mark` the fields
- * said. One whose issue was fixed or whose first point is gone since is left out.
+ * said, and `accepted` where a person accepted it. One whose issue was fixed or whose first point is gone since is left out.
  */
 export function namedPoints(points, { findings, summary }) {
   const first = firstPoints(summary);
-  return points.flatMap(({ finding, first: id, risk, change, ...said }) => {
+  return points.flatMap(({ finding, first: id, risk, change, accepted, ...said }) => {
     const mark = Object.fromEntries(Object.entries(said).filter(([, value]) => value !== null && value !== undefined));
-    const rest = { ...(change === undefined ? {} : { change }), mark };
+    const rest = { ...(change === undefined ? {} : { change }), ...(accepted === true ? { accepted } : {}), mark };
     if (finding !== undefined) {
       const issue = findings.get(finding);
       return issue === undefined || issue.fixed === true ? [] : [{ name: `finding-${finding}`, risk: oneLine(issue.description) || `Issue ${finding}`, ...rest, finding }];
@@ -114,8 +118,11 @@ export function namedPoints(points, { findings, summary }) {
   });
 }
 
-/** Whether `item` is an answer that accepts the risk of finding `number` of a step. */
-export function accepts(item, number) {
-  if (!isPlainObject(item) || typeof item.question_id !== 'string' || !new RegExp(`-findings-(?:finding-)?0*${number}$`).test(item.question_id)) return false;
+/** Whether `item` is an answer that accepts the risk of what a findings question asked. */
+function isAccepting(item) {
+  if (!isPlainObject(item) || typeof item.question_id !== 'string' || !item.question_id.includes('-findings-') || item.by === 'default') return false;
   return (Array.isArray(item.chosen) && item.chosen.includes('accept-risk')) || /^accept\b/i.test(String(item.answer ?? item.decision ?? ''));
 }
+
+/** Whether `item` is such an answer to a question named by the number of finding `number`. */
+export const accepts = (item, number) => isAccepting(item) && new RegExp(`-findings-(?:finding-)?0*${number}$`).test(item.question_id);

@@ -129,9 +129,9 @@ What a gate asks is built by the engine, never written by hand. The engine reads
   - **What a verification loop hands its gate**: an issue still needing a decision is an `open`
     risk with the fix as its `change`, and where the gate offers a way back into the fixes, that
     option as its `option` and the fix to ask for as its `note`. Each, and each item below that is an
-    issue, names it as `point: finding-<number>`: by that name the engine puts on it what the check said it
-    holds up (`open_points` of its verdict), and adds a point of the check no risk names. An item left for later a `followup` risk; an accepted one a
-    `tradeoff` risk; a spent budget with a critical issue still open a `stop` risk, which makes
+    issue, names it as `point: finding-<number>`: by it the engine puts on what the check said it
+    holds up, and adds a point no risk names. An item left for later is a `followup` risk; an accepted one a
+    `tradeoff`; a spent budget with a critical issue still open a `stop` risk, which makes
     Stop the gate's recommended answer. Each done-when line of the task — its acceptance criteria
     or "done when" lines — that the verification could not confirm with evidence (a passing test,
     a review's finding that it is built) is an `open` risk naming the line ("Not confirmed: <the

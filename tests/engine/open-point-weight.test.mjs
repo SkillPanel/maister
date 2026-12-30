@@ -404,5 +404,5 @@ test('the summary contract and the gate rules name the fields the writer takes',
   const read = file => flat(fs.readFileSync(path.join(PLUGIN, 'skills/workflow-engine/references', file), 'utf8'));
   const summaries = read('node-summaries.md');
   for (const key of ['holds', 'why', 'settled_by', 'cause', 'point: finding-<number>']) assert.ok(summaries.includes(`\`${key}\``), key);
-  assert.ok(read('gates.md').includes('by that name the engine puts on it what the check said it'));
+  assert.ok(read('gates.md').includes('by it the engine puts on what the check said it'));
 });

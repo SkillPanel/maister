@@ -78,6 +78,8 @@ test('each fault of an entry is refused at its place, with what it should be', t
     [{ finding: '1', holds: 'now' }, /open_points\[0\]\.finding: it is an issue's number/],
     [{ finding: 1, risk: 'both', holds: 'now' }, /open_points\[0\]: an entry names one of/],
     [{ holds: 'now' }, /open_points\[0\]: an entry names one of/],
+    [{ finding: 1, accepted: true, holds: 'now' }, /open_points\[0\]\.accepted: it is true, on an entry holding only finding/],
+    [{ finding: 1, accepted: true }, /open_points\[0\]\.accepted: the step records no answer that accepts a risk/],
     [{ finding: 1, weight: 3 }, /open_points\[0\]\.weight: an entry holds only/],
   ]) assert.match(result(run, [entry]).stderr, why, JSON.stringify(entry));
   for (const [entry, why] of [
@@ -97,7 +99,7 @@ test('a session that copies nothing loses nothing: each point is listed with wha
   const [stuck, key, tried] = risksOf(run);
   assert.equal(stuck.cause, tried.cause, 'one cause, word for word');
   assert.match(key.cause, /^cause-the-exit-code-is-not-read-[0-9a-f]{8}$/);
-  assert.equal((run.said.match(/added to draft's open items/g) ?? []).length, 1);
+  assert.equal((run.said.match(/added to draft's items/g) ?? []).length, 1);
   assert.match(run.said, /\(finding-1\).*\(finding-4\).*\(point-the-real-package[^)]*\)/);
   assert.match(run.said, /note: 3 of the 3 open points of draft say what they hold up/);
 });
@@ -154,6 +156,44 @@ test('a point fixed, left for later, taken or accepted since is not brought back
   ok(result(run, POINTS));
   close(run, undefined, {}, { verification_context: { node: 'draft', cycle: 1, issues_found: [issue(1, { fixed: true }), issue(4)] } });
   assert.deepEqual(open(run).map(([point]) => point).filter(point => point.startsWith('finding-')), ['finding-4']);
+});
+
+test('one answer that accepts two issues lists both as trade-offs, and an acceptance nobody gave is refused', t => {
+  const run = checking(t);
+  const decision = by => ({ node_summaries: { draft: { decisions: [{ decision: 'Accept the risk and list it', chosen: ['accept-risk'], by, question_id: 'draft-findings-key-check', question: 'Keys are not checked?', answer: 'Accept the risk and list it' }] } } });
+  const both = [{ finding: 1, accepted: true }, { finding: 4, accepted: true }];
+  ok(write(run, decision('default')));
+  assert.equal(result(run, both).code, 1);
+  ok(write(run, decision('operator')));
+  ok(result(run, both));
+  close(run, [{ risk: 'Keys are not checked: accepted', tag: 'tradeoff', point: 'finding-1' }]);
+  assert.deepEqual(risksOf(run).map(risk => [risk.tag, risk.point]), [['tradeoff', 'finding-1'], ['tradeoff', 'finding-4']]);
+});
+
+test('a step run again with no risks sent drops what was fixed and takes this check\'s word for the rest', t => {
+  const run = closed(t);
+  ok(write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.' } } }));
+  ok(verb(['gate-revise', `--state=${run.state}`, '--node=review-approval', '--option=send-back'], { note: 'Again' }));
+  ok(write(run, { nodes: { draft: { status: 'running' } } }));
+  ok(write(run, { verification_context: { node: 'draft', cycle: 2, issues_found: [issue(1, { fixed: true }), issue(4)] } }));
+  ok(result(run, [{ finding: 4, holds: null }]));
+  close(run);
+  assert.deepEqual(open(run).slice(0, 1), [['finding-4', null]]);
+  assert.equal(risksOf(run).some(risk => risk.point === 'finding-1'), false);
+  assert.equal(risksOf(run).length, 2, 'a point that is no issue stays until a step says otherwise');
+});
+
+test('a point an earlier step left for the check takes what the check says of it', t => {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  close(run, [{ risk: NEVER_TRIED, tag: 'later', step: 'review' }]);
+  ok(write(run, { nodes: { review: { status: 'running' } } }));
+  ok(write(run, { verification_context: { node: 'review', cycle: 1, issues_found: [] } }));
+  ok(verb(['runner-result', `--state=${run.state}`, '--node=review'], { ...VERDICT, open_points: [POINTS[2]] }));
+  const said = saidBy(ok(write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.' } } })));
+  const { risks } = readState(run).node_summaries.review;
+  assert.deepEqual(risks.map(risk => [risk.risk, risk.tag, risk.holds]), [[NEVER_TRIED, 'open', 'next']]);
+  assert.doesNotMatch(said, /without a word/);
 });
 
 test('a risk sent as text keeps its words, and so does a value that is no list', t => {

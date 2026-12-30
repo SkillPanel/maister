@@ -342,7 +342,8 @@ message is exactly what it printed**, nothing else.
   {critical, warning, info, fixed}, open_points}`, with `html_path: null`. You write and dispatch no page:
   the engine draws the report's page from its markdown at the step's state writes.
   **`open_points` says what each open point holds up**, one entry for every open issue, by its number,
-  and one for every other open point of the report, by its words:
+  and one for every other open point of the report, by its words: a carried risk by its `title`, word for
+  word, and a done-when line you could not confirm as "Not confirmed: <the line>":
   `{finding: 4, holds: next, why: customer, settled_by: ai, cause: "the exit code is not read"}`,
   `{risk: "A real send was never tried", holds: next, why: not-seen, settled_by: person}`. In a second
   check a point of the first run that is still open and no issue of yours goes by its id,
@@ -352,7 +353,8 @@ message is exactly what it printed**, nothing else.
   "before the next release": that is `next`. The why is one of `not-seen` (nobody has seen it
   working), `customer`, `data`, `access`, `money`, `no-cause`, and a point that is no issue says
   one. `settled_by` is `ai` or `person`. Points that one fix settles get the same cause, word for
-  word. What you cannot tell is `holds: null`, never left out: the engine refuses a verdict that
+  word. An issue whose risk a person accepted in this step is `{finding: 4, accepted: true}`, one entry
+  for each issue their answer covers. What you cannot tell is `holds: null`, never left out: the engine refuses a verdict that
   says nothing of an open issue, and names it. It puts the rest on the step's risks itself, so the
   report repeats none of it.
 - **`needs_decision`** — `{result: needs_decision, report_path, findings_path, counts, decision:

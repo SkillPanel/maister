@@ -6324,8 +6324,8 @@ function checkedPoints(typed, patch, id, runDir) {
  * its name in `point`, or by exactly its words, never by likeness.
  *
  * A point no risk of the step names is added as an open one, in the check's
- * words and with a note: a line too many is mended, a lost point is not. Not
- * added is one fixed or accepted since, and one a step settled under its name.
+ * words and with a note: a line too many is mended, a lost point is not. One a
+ * person accepted is added as a trade-off. Not added is one fixed or accepted since, and one a step settled under its name.
  * The write that closes the step says how many of its open points say what they
  * hold up, none included.
  */
@@ -6337,12 +6337,23 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes) {
   const summaryPatch = patch.node_summaries?.[id];
   if (!closing && !(isPlainObject(summaryPatch) && (Object.hasOwn(summaryPatch, 'risks') || !Object.hasOwn(summary, 'risks')))) return;
   const sent = Array.isArray(summary.risks) ? summary.risks : oneLine(summary.risks) === '' ? [] : [summary.risks];
-  const risks = [...sent];
+  const points = checkedPoints(typed, patch, id, runDir);
+  // Risks this write did not send, on a step run again, are the last attempt's:
+  // of what this check speaks of, its word replaces theirs, and what it fixed is over.
+  const old = points.length > 0 && !(isPlainObject(summaryPatch) && Object.hasOwn(summaryPatch, 'risks')) && attemptOf(typed.workflow.nodes[id]) > 1;
+  const spoken = new Set(points.map(point => point.name));
+  const risks = !old ? [...sent] : sent.filter(item => {
+    const read = riskOf(item);
+    return !(read?.tag === 'open' && namesFinding(read.point) && findingOf(read.point, findings)?.fixed === true);
+  }).map(item => {
+    if (!isPlainObject(item) || !spoken.has(riskOf(item)?.point) || markedChoice(item) !== null) return item;
+    return Object.fromEntries(Object.entries(item).filter(([key]) => !RISK_WEIGHT_KEYS.includes(key)));
+  });
   const decisions = Array.isArray(summary.decisions) ? summary.decisions : [];
   const settled = new Set(Object.values(typed.node_summaries).flatMap(entry => (Array.isArray(entry?.risks) ? entry.risks : []))
-    .map(riskOf).filter(risk => risk?.point && risk.tag !== 'open').map(risk => risk.point));
+    .map(riskOf).filter(risk => risk?.point && risk.tag !== 'open' && !(risk.tag === 'later' && risk.step === id)).map(risk => risk.point));
   const added = [];
-  for (const { name, risk, change, mark, finding } of checkedPoints(typed, patch, id, runDir)) {
+  for (const { name, risk, change, mark, finding, accepted } of points) {
     const own = risks.map((item, index) => ({ index, read: riskOf(item) })).filter(({ read }) => read !== null && !read.ways
       && (read.point === name || (!(namesFinding(read.point) && read.point !== name) && itemKey(read.risk) === itemKey(risk))));
     for (const { index, read } of own) {
@@ -6351,12 +6362,12 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes) {
       risks[index] = { ...item, ...(finding === undefined && item.point ? {} : { point: name }), ...mark };
     }
     if (own.length || settled.has(name) || (finding !== undefined && decisions.some(item => accepts(item, finding)))) continue;
-    risks.push({ risk, tag: 'open', ...(change === undefined ? {} : { change }), point: name, ...mark });
+    risks.push({ risk, tag: accepted ? 'tradeoff' : 'open', ...(change === undefined ? {} : { change }), point: name, ...mark });
     added.push(`"${risk}" (${name})`);
   }
   const weighted = sentWeights(risks, id, () => typed, findings, notes);
   if (added.length) {
-    notes.push(`added to ${id}'s open items ${added.length === 1 ? 'the point' : 'the points'} ${added.join(', ')}, which the check named and none of the step's risks does. `
+    notes.push(`added to ${id}'s items ${added.length === 1 ? 'the point' : 'the points'} ${added.join(', ')}, which the check named and none of the step's risks does. `
       + `Where one of the step's own items is the same point, send node_summaries.${id}.risks again with that item under the name in brackets as its point, or the person is shown it twice`);
   }
   if (closing) {

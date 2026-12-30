@@ -153,7 +153,13 @@ export function withFirstPoints(closing, doc) {
   const open = inOrder([...first, ...fresh]);
   const risks = [...open, ...holder.risks.filter(item => !isOpen(item))];
   const entries = closing.entries.map(entry => (entry === holder ? { ...entry, risks } : entry));
-  return { ...closing, entries, risks: [...risks, ...closing.risks.filter(item => !holder.risks.includes(item))] };
+  // The pooled list holds the step's risks as copies, so they are told by tag and words.
+  const keyOf = item => {
+    const read = riskOf(item);
+    return read === null ? null : `${read.tag} ${itemKey(read.risk)}`;
+  };
+  const held = new Set(holder.risks.map(keyOf));
+  return { ...closing, entries, risks: [...risks, ...closing.risks.filter(item => !held.has(keyOf(item)))] };
 }
 
 /** Why a second check recommends no way on, `{reason}`, or null: a point or finding that comes before every other is still open, or nobody can say which files were read. */

@@ -608,7 +608,24 @@ test('what this check says of an old point is read on that point, by its new num
   assert.deepEqual([by['first-1'].holds, by['first-1'].settled_by], ['next', 'person']);
   assert.deepEqual([by['first-2'].holds, by['first-2'].why], ['next', 'data']);
   assert.deepEqual(risks.open.map(risk => risk.risk).filter(risk => risk.startsWith('New: ')), ['New: The date is in the wrong zone']);
-  assert.match(gate(run), /Settle before the next step: Still there: /);
+  const text = gate(run);
+  assert.match(text, /Settle before the next step: Still there: /);
+  // The printed list names each point once, though a marked risk is a copy by then.
+  assert.equal(text.split(RISKS[0].risk).length - 1, 1, text);
+  assert.match(text, /Risks \(\+1 more in the dashboard\)/);
+  assert.doesNotMatch(text, /The package is still missing/);
+
+  // The next second check keeps the mark on the old point, and lists it once.
+  assert.equal(write(run, { node_summaries: { verification: { risks: [{ risk: 'An aborted export writes a blank file', tag: 'open', point: 'first-2' }] } } }).code, 0);
+  assert.equal(write(run, {
+    nodes: { 'verification-approval': { status: 'completed' } },
+    node_summaries: { 'verification-approval': { decisions: [{ option: 'close-check', actor: { label: 'operator' } }] } },
+    task: { status: 'completed' },
+  }).code, 0);
+  const { points } = brief(started({ root: run.root }, { name: '2026-01-06-more' })).second_check;
+  assert.equal(points.filter(point => /empty file|blank file/.test(point.risk)).length, 1);
+  const old = points.find(point => point.risk === RISKS[0].risk);
+  assert.deepEqual([old.holds, old.why], ['next', 'data']);
 });
 
 test('a driver gets the same link, answers and request', t => {

@@ -295,11 +295,24 @@ function pointsOf({ root, run, runDir, definitionOf }) {
   if (later !== undefined) {
     const record = recordOf(later.doc);
     const answered = listOf(record.points).filter(isPlainObject);
-    const named = new Set(answered.map(each => each.finding).filter(Number.isInteger).map(id => `finding-${id}`));
+    const left = leftOpen(later.doc, later.dir, definitionOf).points;
+    const named = new Set(answered.flatMap(each => [each.id, ...(Number.isInteger(each.finding) ? [`finding-${each.finding}`] : [])]));
+    // What that check said an old point holds up is its latest word: it stands on the point itself.
+    const saidOf = each => (each.found === 'gone' ? {} : Object.assign({}, ...left
+      .filter(point => point.point === each.id || (Number.isInteger(each.finding) && point.point === `finding-${each.finding}`) || itemKey(point.risk) === itemKey(each.risk))
+      .map(point => Object.fromEntries(RISK_WEIGHT_KEYS.filter(key => point[key] !== undefined).map(key => [key, point[key]])))));
+    for (const point of own.points) {
+      const answer = answered.find(each => each.run === undefined
+        && ((point.point !== undefined && [each.point, ...listOf(each.also)].includes(point.point)) || itemKey(each.risk) === itemKey(point.risk)));
+      if (answer !== undefined) Object.assign(point, saidOf(answer));
+    }
     const first = new Set(answered.map(each => itemKey(each.risk)));
     added.push(...answered.filter(each => each.run !== undefined && each.found !== 'gone')
-      .map(({ id: _id, found: _found, evidence: _evidence, finding: _finding, reason: _reason, ...point }) => point));
-    added.push(...leftOpen(later.doc, later.dir, definitionOf).points
+      .map(each => {
+        const { id: _id, found: _found, evidence: _evidence, finding: _finding, reason: _reason, ...point } = each;
+        return { ...point, ...saidOf(each) };
+      }));
+    added.push(...left
       .filter(point => !named.has(point.point) && !first.has(itemKey(point.risk))).map(point => ({ ...point, run: later.run })));
   }
   return {
