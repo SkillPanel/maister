@@ -2333,7 +2333,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (patch.nodes && runDir !== null) assertDelegates(doc, out.before, runDir, graphOf);
   if (patch.nodes && runDir !== null) assertDeliveryScope(doc, out.before, runDir, graphOf, notes);
   if (patch.nodes && runDir !== null) liftChoices(doc, out.before, runDir, changed, notes, writeWarnings, out.leanings);
-  if ((patch.nodes || patch.node_summaries) && runDir !== null) takeOpenPoints(doc, patch, out.before, runDir, changed, notes);
+  if ((patch.nodes || patch.node_summaries) && runDir !== null) takeOpenPoints(doc, patch, out.before, runDir, changed, notes, answeredAt);
   if (patch.nodes && runDir !== null && takeSubrunAnswers(doc, patch.nodes, out.before, runDir, changed, notes)) intended.add('node_summaries');
   if ((patch.node_summaries || patch.context) && runDir !== null) nameMarkedChoices(doc, patch, out.before, runDir, notes);
   // The document as it now stands, parsed once for the passes below and again
@@ -6330,7 +6330,7 @@ function checkedPoints(typed, patch, id, runDir) {
  * The write that closes the step says how many of its open points say what they
  * hold up, none included.
  */
-function takeOpenPoints(doc, patch, before, runDir, changed, notes) {
+function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
   const typed = typedOf(doc);
   const { node: id, findings, summary } = checkOf(typed, patch);
   if (id === null || !isPlainObject(summary) || typed.workflow?.nodes?.[id]?.status !== 'completed') return;
@@ -6351,17 +6351,23 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes) {
     return Object.fromEntries(Object.entries(item).filter(([key]) => !RISK_WEIGHT_KEYS.includes(key)));
   });
   const decisions = Array.isArray(summary.decisions) ? summary.decisions : [];
-  const settled = new Set(Object.values(typed.node_summaries).flatMap(entry => (Array.isArray(entry?.risks) ? entry.risks : []))
+  // Nothing recorded before the check ended settles what it leaves open.
+  const settled = new Set((closing ? [] : Object.values(typed.node_summaries)).flatMap(entry => (Array.isArray(entry?.risks) ? entry.risks : []))
     .map(riskOf).filter(risk => risk?.point && risk.tag !== 'open' && !(risk.tag === 'later' && risk.step === id)).map(risk => risk.point));
   const added = [];
   for (const { name, risk, change, mark, finding, accepted } of points) {
     const own = risks.map((item, index) => ({ index, read: riskOf(item) })).filter(({ read }) => read !== null && !read.ways
       && (read.point === name || (!(namesFinding(read.point) && read.point !== name) && itemKey(read.risk) === itemKey(risk))));
     for (const { index, read } of own) {
-      const reopened = read.tag === 'tradeoff' && !accepted && finding !== undefined && findings.get(finding)?.severity === 'critical' && !decisions.some(item => accepts(item, findings.get(finding)));
-      if (reopened) notes.push(`"${risk}" (${name}) is open again on ${id}: it is critical, the check leaves it open, and no recorded answer of a person accepts it by name`);
+      // The check leaves it open and says what it holds up: only a person's answer takes it off the list. One
+      // that can wait for a later step of this run stays with that step.
+      const issue = finding === undefined ? null : findings.get(finding);
+      const critical = issue?.severity === 'critical';
+      const reopened = read.tag !== 'open' && read.tag !== 'stop' && !accepted && (critical || mark.holds !== undefined)
+        && (read.tag !== 'later' || critical || mark.holds === 'now') && !(issue && decisions.some(item => accepts(item, issue)));
+      if (reopened) notes.push(`"${risk}" (${name}) is open on ${id}, not ${read.tag}: the check leaves it open${critical ? ' and it is critical' : ' and says what it holds up'}, and no recorded answer of a person accepts it by name`);
       if ((read.tag !== 'open' && !reopened) || markedChoice(risks[index]) !== null) continue;
-      const item = isPlainObject(risks[index]) ? risks[index] : { risk: read.risk, tag: read.tag, ...(read.change === null ? {} : { change: read.change }) };
+      const item = isPlainObject(risks[index]) ? Object.fromEntries(Object.entries(risks[index]).filter(([key]) => !(reopened && key === 'step'))) : { risk: read.risk, tag: read.tag, ...(read.change === null ? {} : { change: read.change }) };
       risks[index] = { ...item, ...(reopened ? { tag: 'open' } : {}), ...(finding === undefined && item.point ? {} : { point: name }), ...mark };
     }
     if (own.length || settled.has(name) || (finding !== undefined && decisions.some(item => accepts(item, findings.get(finding))))) continue;
@@ -6377,6 +6383,15 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes) {
     const open = weighted.map(item => ({ read: riskOf(item), marked: markedChoice(item) })).filter(({ read, marked }) => read !== null && read.tag === 'open' && !read.ways && marked === null);
     const said = open.filter(({ read }) => read.holds !== undefined).length;
     if (open.length) notes.push(`${said === 0 ? 'none' : said} of the ${open.length} open ${open.length === 1 ? 'point' : 'points'} of ${id} ${said === 1 ? 'says' : 'say'} what ${said === 1 ? 'it holds' : 'they hold'} up`);
+  }
+  // A marked point of the attempt before that neither this check nor the risks sent speak of is gone by silence.
+  const heard = new Set([...spoken, ...weighted.map(item => riskOf(item)?.point).filter(Boolean), ...weighted.map(item => itemKey(riskOf(item)?.risk ?? ''))]);
+  const had = isPlainObject(held) && isPlainObject(held[id]) && Array.isArray(held[id].risks) ? held[id].risks : [];
+  const silent = closing ? had.map(riskOf).filter(read => read?.tag === 'open' && read.holds !== undefined && !read.ways
+    && !heard.has(read.point) && !heard.has(itemKey(read.risk)) && findingOf(read.point, findings)?.fixed !== true) : [];
+  if (silent.length) {
+    notes.push(`${id} no longer lists ${silent.map(read => `"${read.risk}" (${read.point ?? 'no name'})`).join(', ')}, open with what ${silent.length === 1 ? 'it holds' : 'they hold'} up when it ran before, and nothing says what became of ${silent.length === 1 ? 'it' : 'them'}. `
+      + `Where one still stands, send node_summaries.${id}.risks again with it`);
   }
   // What the check left behind is read once, as the step closes or gets its first summary: a step closed before is not judged anew.
   const fresh = closing || !Object.hasOwn(summary, 'risks');

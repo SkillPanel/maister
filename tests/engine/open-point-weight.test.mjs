@@ -211,7 +211,8 @@ test('the count beside the heading says how many of the points left over are to 
     [[...many(4, 'now'), PLAIN, HOOK], 'Open risks (+3 more, 1 to settle first, under More details):'],
     [many(5, 'now'), 'Open risks (+2 more, 2 to settle first, under More details):'],
     [[...many(3, 'now'), PLAIN], 'Open risks (+1 more under More details):'],
-    [[...many(4, 'next')], 'Open risks (+1 more under More details):'],
+    [[...many(4, 'next')], 'Open risks (+1 more, 1 before the next step, under More details):'],
+    [[...many(4, 'now'), ...many(6, 'next').slice(4)], 'Open risks (+3 more, 1 to settle first, 2 before the next step, under More details):'],
   ]) {
     const run = atFirst(t, risks);
     for (const profile of ['rich', 'plain']) assert.equal(told(asked(run, 'review-approval', profile))[0], heading, profile);
@@ -223,7 +224,7 @@ test('a question with room for no risk still says how many are to be settled fir
   for (const [risks, line] of [
     [[...many(1, 'now', wide), PLAIN, HOOK, LABEL], 'Open risks: 4, 1 to settle first, under More details.'],
     [[...many(2, 'now', wide), PLAIN], 'Open risks: 3, 2 to settle first, under More details.'],
-    [[...many(2, 'next', wide), PLAIN], 'Open risks: 3, under More details.'],
+    [[...many(2, 'next', wide), PLAIN], 'Open risks: 3, 2 before the next step, under More details.'],
   ]) {
     const run = atFirst(t, risks);
     assert.deepEqual(told(asked(run)), [line]);
@@ -233,7 +234,7 @@ test('a question with room for no risk still says how many are to be settled fir
 });
 
 test('the short count stands only where the words do not fit, and never for a risk', t => {
-  const bare = question => question.replace(/, \d to settle first,/, '').replace(/^(Open risks: \d), under/m, '$1 under');
+  const bare = question => question.replace(/, \d (to settle first|before the next step),/, '').replace(/^(Open risks: \d), under/m, '$1 under');
   const forms = [];
   for (let size = 1600; size <= 1650; size += 1) {
     const risk = `${'in the nightly export '.repeat(90)}`.slice(0, size - 1).replace(/ $/, 'x').concat('x');
@@ -322,6 +323,37 @@ test('a point already seen without a mark is listed again once it gets one, and 
     const weaker = atLast(atFirst(t, [{ ...bare, holds: 'now' }]), [later]);
     assert.match(asked(weaker, 'final-approval'), /1 risk you already saw/);
   }
+});
+
+test('a point whose words an earlier question had no room for is not past', t => {
+  const wide = n => ` ${'in the nightly export '.repeat(n)}`.trimEnd();
+  const none = atLast(atFirst(t, many(3, 'next', wide(90))));
+  assert.doesNotMatch(asked(none, 'final-approval'), /you already saw/);
+  // Two of four listed there: those two are past, and the others are listed now.
+  const run = atFirst(t, many(4, 'next', wide(28)));
+  const shown = told(asked(run)).filter(line => line.startsWith('- '));
+  assert.ok(shown.length > 0 && shown.length < 3, asked(run));
+  const later = asked(atLast(run), 'final-approval');
+  assert.match(later, new RegExp(`${shown.length} risks? you already saw`));
+  for (const line of shown) assert.equal(later.includes(line), false);
+});
+
+test('an open choice asked in place of the checkpoint counts the marked points, and going past it is no reading of them', t => {
+  const choice = { risk: 'Which plan should see it?', tag: 'open', ways: ['Free — everyone sees it', 'Paid — only payers do'] };
+  const run = atFirst(t, [UNSEEN, { ...LOSES }, PLAIN, choice]);
+  for (const profile of ['rich', 'plain']) assert.match(asked(run, 'review-approval', profile), /^Open risks: 3, 1 to settle first, 1 before the next step, under More details\.$/m, profile);
+  const later = asked(atLast(run), 'final-approval');
+  assert.doesNotMatch(later, /you already saw/);
+  assert.deepEqual(told(later).slice(0, 3), ['Open risks:', '- Settle first: The export loses rows', '- Settle before the next step: Nobody has opened the page on a phone']);
+  assert.doesNotMatch(asked(atFirst(t, [PLAIN, choice])), /Open risks/, 'unmarked points leave that question as it was');
+});
+
+test('the text brief and a driver\'s line count the points before the next step they leave out', t => {
+  const run = atFirst(t, [{ risk: 'A slower start', tag: 'tradeoff' }, { risk: 'No undo', tag: 'tradeoff' }, { risk: 'One size', tag: 'tradeoff' }, UNSEEN]);
+  assert.match(out(run, 'review-approval'), /- Settle before the next step: Nobody has opened/);
+  const line = json(atFirst(t, many(10, 'next', ` ${'in the nightly export '.repeat(18)}`.trimEnd())), '--request').context.summary;
+  const left = 10 - (line.match(/open \(before the next step\): /g) ?? []).length;
+  assert.ok(left > 0 && line.includes(`; ${left} more before the next step`), line);
 });
 
 test('a point joined to another was not read at that checkpoint', t => {

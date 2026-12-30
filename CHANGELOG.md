@@ -1085,6 +1085,10 @@ in flight.
   point the step left out is listed too, in the check's words, and the session is told, so that it can name the point on
   its own item where both say the same. When the step closes, a note says how many of its open points say what they
   hold up.
+- **A point the check marked can't slip out of the question.** It stays open whatever the closing step calls it, unless you
+  accepted it or a later step of the run settles it. A point counts as one you already saw only if an earlier question
+  listed it in full, with this mark or a stronger one. Where points don't fit, the count says how many are to be settled
+  first and how many before the next step, also while a choice of yours is asked first.
 - **Only you accept a risk, and an unfinished check says so.** A critical issue counts as accepted only when the question
   you answered named it; otherwise it stays open. Where one answer was taken to cover other issues too, the next question
   names them and that answer, so you can object. When a check that left issues open ended without its verdict, the next

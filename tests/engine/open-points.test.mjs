@@ -145,8 +145,57 @@ test('a check that ended with no verdict adds nothing, and says that none of its
   assert.doesNotMatch(quiet.said, /open points? of draft/);
 });
 
+test('a point the check leaves open with a mark stays open whatever the session calls it, with a note', t => {
+  const issues = [issue(1), issue(4, { severity: 'critical' })];
+  for (const tag of ['followup', 'resolved', 'tradeoff', 'later']) {
+    const step = tag === 'later' ? { step: 'publish' } : {};
+    const run = reviewing(t, issues);
+    ok(run.verdict([{ finding: 1, holds: 'now' }, { finding: 4, holds: 'next' }]));
+    const said = run.end({ risks: [{ risk: 'One', tag, point: 'finding-1', ...step }, { risk: 'Four', tag, point: 'finding-4', ...step }] });
+    assert.deepEqual(run.risks(), [['finding-1', 'open'], ['finding-4', 'open']], tag);
+    assert.match(said, new RegExp(`\\(finding-1\\) is open on review, not ${tag}: the check leaves it open and says what it holds up`));
+    assert.match(run.gate(), /Settle first: One/);
+  }
+  // One that can wait for a later step of the run stays that step's.
+  const later = reviewing(t, [issue(1)]);
+  ok(later.verdict([{ finding: 1, holds: 'next' }]));
+  later.end({ risks: [{ risk: 'One', tag: 'later', step: 'publish', point: 'finding-1' }] });
+  assert.deepEqual(later.risks(), [['finding-1', 'later']]);
+});
+
+test('what a step said before the check ended does not settle what the check leaves open', t => {
+  const run = reviewing(t, [issue(4)]);
+  ok(write(run, { node_summaries: { draft: { risks: [{ risk: 'Four was put right', tag: 'resolved', point: 'finding-4' }] } } }));
+  ok(run.verdict([{ finding: 4, holds: 'now' }]));
+  run.end({ risks: [] });
+  assert.deepEqual(run.risks(), [['finding-4', 'open']]);
+});
+
+test('a host\'s answer accepts nothing', t => {
+  const run = reviewing(t, [issue(4)]);
+  const patch = accepting('Finding number 4 — how should it be settled?');
+  Object.assign(patch.node_summaries.review.decisions[0], { actor: { kind: 'host', id: 'copilot' }, answered_by: 'copilot' });
+  ok(write(run, patch));
+  assert.equal(run.verdict([{ finding: 4, accepted: ASKED }]).code, 1);
+  ok(run.verdict([{ finding: 4, holds: 'now' }]));
+  run.end({});
+  assert.deepEqual(run.risks(), [['finding-4', 'open']]);
+});
+
+test('a marked point that is gone by silence when the step runs again is named', t => {
+  const run = reviewing(t, []);
+  ok(run.verdict([POINTS[2]]));
+  run.end({});
+  ok(verb(['gate-revise', `--state=${run.state}`, '--node=review-approval', '--option=send-back'], { note: 'Again' }));
+  close(run);
+  ok(write(run, { nodes: { review: { status: 'running' } } }));
+  ok(write(run, { verification_context: { node: 'review', cycle: 2, issues_found: [] } }));
+  ok(run.verdict([]));
+  assert.match(run.end({ risks: [] }), /review no longer lists "The real package and a real send were never tried" \(point-[^)]*\), open with what it holds up when it ran before/);
+});
+
 test('a point fixed, left for later, taken or accepted since is not brought back', t => {
-  const settled = closed(t, { risks: [
+  const settled = closed(t, { points: [{ finding: 1, holds: null }, { finding: 4, holds: null }, POINTS[2]], risks: [
     { risk: 'Wrong keys wait', tag: 'followup', point: 'finding-4' }, { risk: 'Finding number 1', tag: 'tradeoff' },
   ] });
   assert.deepEqual(open(settled).map(([, holds]) => holds), ['next'], 'only the point that is no issue');
@@ -212,7 +261,7 @@ test('a critical issue is accepted only by an answer to a question that names it
   const said = run.end({ risks: [{ risk: 'Accepted too', tag: 'tradeoff', point: 'finding-4' }] });
   // Issue 1 is on the list as the person's own answer, so no trade-off is added for it.
   assert.deepEqual(run.risks(), [['finding-4', 'open']]);
-  assert.match(said, /\(finding-4\) is open again on review: it is critical/);
+  assert.match(said, /\(finding-4\) is open on review, not tradeoff: the check leaves it open and it is critical/);
   everyForm(run, 'Also listed as accepted', false);
 
   const named = reviewing(t, issues);

@@ -170,7 +170,7 @@ import { NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choiceP
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, BY_WORKFLOW, RISK_HOLDS, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, itemKey, pointKey, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
-import { firstAmong, heldWords, inOrder, namesFinding, pointLines, weighed, weightOpening } from './risk-weight.mjs';
+import { firstAmong, heldWords, markedAmong, marksOf, inOrder, namesFinding, pointLines, weighed, weightOpening } from './risk-weight.mjs';
 import { autoContinued, configContinueLine, defaultContinueLine } from './workflow-config.mjs';
 import { CHECKBOX } from './dashboard.mjs';
 import { questionSets } from './driver.mjs';
@@ -189,7 +189,7 @@ import { checkCites, checkEvidence, checkSketches, citesKey, evidenceKey, sketch
 import { subjectByRef, subjectKey, subjectOf } from './gate-subject.mjs';
 import { choicesHeld, chosenAt, specificationFacts, storyShown, summaryShown } from './summary-shown.mjs';
 import { askedAt, askedInSet, askedKeys, earlierAt } from './change-replies.mjs';
-import { answersAt, choicesAt, choicesNotAsked, holdsUnrecordedPicks, runChoices } from './open-choices.mjs';
+import { answersAt, choicesAt, choicesNotAsked, holdsUnrecordedPicks, isLeftOpen, runChoices } from './open-choices.mjs';
 import { openInParent } from './subrun-answers.mjs';
 import { lastReading } from './left-points.mjs';
 import { countsText, pressingOpen, secondCheckShown, withFirstPoints } from './second-check-shown.mjs';
@@ -305,7 +305,7 @@ const SUMMARY_FLOOR = 400;
  * words "Ask me first" asked for; `explanations`, a driven request's, maps a
  * choice's name to them.
  */
-export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask = null, questions = undefined, doc: given = null, briefAnswered = false, choices: asking = null, explanation = null, explanations = null }) {
+export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask = null, questions = undefined, doc: given = null, briefAnswered = false, choices: asking = null, explanation = null, explanations = null, seen = null }) {
   let doc = given;
   if (doc === null) {
     try {
@@ -608,7 +608,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   // What a person reads in session is drawn from a copy that marks the open
   // points they already went past; the checkpoint itself carries no mark.
   // Nor does it carry the choices still open at the run's last approval: a driver's copy lists them as notes (`toldOpen`).
-  const past = wentPast({ doc, runDir, recorded, byId, node, titles, display: current.display });
+  const past = seen ?? wentPast({ doc, runDir, recorded, byId, node, titles, display: current.display });
   const passed = lastApproval({ graph: current.drift ? null : graph, recorded, gate: node, options, inputs: inputsOf(doc), defaults: current.defaults, passing: autoContinued(workflowConfigOf(doc)) }) ? passedChoices(doc, titles) : [];
   // And the choices these steps' documents mark that could not be asked.
   // And, at the first checkpoint a person is asked, that git could not be read when the run started.
@@ -3389,8 +3389,8 @@ function laterWhileAhead(item, by, { doc, recorded, titles }) {
  *
  * Only what the person is sure to have read counts. The earlier checkpoint is
  * one their own answer continued: not the project's config, a host or someone
- * answering for them. Its question listed the point itself, among the first
- * `RISK_CAP` it had to list, and as open: one it showed as a later step's to
+ * answering for them. Its question listed the point itself, with its words
+ * (`drawnRisks`; a mere count is no reading), and as open: one it showed as a later step's to
  * settle is new once nothing settled it. Of a joined line only the point it
  * names was listed. Checkpoints are read in the frozen
  * order, since each left out what the ones before it had listed.
@@ -3401,7 +3401,8 @@ function wentPast({ doc, runDir, recorded, byId, node, titles, display }) {
   const order = frozenIds(recorded);
   for (const gate of order.slice(0, Math.max(0, order.indexOf(node)))) {
     if (!isGate(recorded, byId, gate) || entryOf(recorded, gate).status !== 'completed') continue;
-    const answer = currentAnswer(sources.flatMap(source => source(gate))[0]?.decisions);
+    const { decisions } = sources.flatMap(source => source(gate))[0] ?? {};
+    const answer = currentAnswer(decisions);
     if (answer?.by !== 'operator' || answer.actor?.kind !== 'person' || !continuesOf(byId.get(gate)?.options).some(([id]) => id === answer.option)) continue;
     const { direct, stretch } = closingCandidates(recorded, byId, gate);
     const ids = [...direct, ...stretch];
@@ -3413,7 +3414,10 @@ function wentPast({ doc, runDir, recorded, byId, node, titles, display }) {
       .map(riskOf).filter(risk => risk !== null && !risk.ways);
     const stops = read.filter(risk => risk.tag === 'stop').length;
     const open = read.filter(risk => risk.tag === 'open' && !handled.has(itemKey(risk.risk)) && !handled.has(risk.point) && !isPast(past, risk));
-    const listed = pointLines(open).map(line => line.point).slice(0, Math.max(0, RISK_CAP - stops));
+    const lines = pointLines(open).slice(0, Math.max(0, RISK_CAP - stops));
+    if (lines.length === 0) continue;
+    const drawn = drawnRisks({ doc, runDir, gate, past, decisions });
+    const listed = lines.filter(line => drawn === null || drawn.has(itemKey(line.text))).map(line => line.point);
     for (const risk of listed) {
       // Two points may name one finding: its number stands for them only when both were read.
       const alone = !namesFinding(risk.point) || open.every(each => each.point !== risk.point || listed.includes(each));
@@ -3425,6 +3429,22 @@ function wentPast({ doc, runDir, recorded, byId, node, titles, display }) {
     }
   }
   return past;
+}
+
+/**
+ * The lines the question of the checkpoint `gate` listed its open points in,
+ * as a set of `itemKey`s, or null when it cannot be drawn again. It is drawn in
+ * the profile that has the least room. One left by going past an open choice
+ * was answered on the choice's own question, which lists none.
+ */
+function drawnRisks({ doc, runDir, gate, past, decisions }) {
+  if (Array.isArray(decisions) && decisions.some(isLeftOpen)) return new Set();
+  try {
+    const { ok, picker } = gateBrief({ state: path.join(runDir, 'orchestrator-state.yml'), doc, node: gate, form: 'json', picker: 'rich', choices: 'past', briefAnswered: true, seen: past });
+    return ok ? new Set(picker.question.split('\n').filter(line => line.startsWith('- ')).map(line => itemKey(line.slice(2)))) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** What `past` holds beside the name or `pointKey` of a point that was listed with what it holds up. */
@@ -4606,8 +4626,8 @@ const DRIVEN = {
   cap: Infinity,
   stopFirst: false,
   cut: toWholeSentence,
-  // What was dropped leaves no pointer, save a risk to settle first.
-  pointer: (_count, _where, first = 0) => (first > 0 ? `${first} more to settle first` : null),
+  // What was dropped leaves no pointer, save the risks that say what they hold up.
+  pointer: (_count, _where, marks = marksOf([])) => (marks.now > 0 ? `${marks.now} more to settle first${markedAmong({ now: 0, next: marks.next })}` : marks.next > 0 ? `${marks.next} more before the next step` : null),
   render: renderOneline,
 };
 const READABLE = {
@@ -4630,7 +4650,7 @@ const READABLE = {
   cap: LIST_CAP,
   stopFirst: true,
   cut: toSentence,
-  pointer: (count, where, first = 0) => `(+${count} more${firstAmong(first)} in ${where})`,
+  pointer: (count, where, marks = marksOf([])) => `(+${count} more${firstAmong(marks)} in ${where})`,
   render: renderPlain,
 };
 
@@ -4666,12 +4686,12 @@ function fit(closing, form, tail, where, held = []) {
   const rendered = raw => raw.map(form.risk).filter(text => text !== '');
   let risks = rendered(closing.risks);
   // A risk that decides the recommendation has to stay in view: it moves first,
-  // read off the item itself rather than its rendered text, and one to settle first right after it.
-  const isFirst = item => riskOf(item)?.holds === 'now';
+  // read off the item itself rather than its rendered text, and one that says what it holds up right after it.
+  const rank = item => RISK_HOLDS.indexOf(riskOf(item)?.holds) >>> 0;
   let shownRisks = closing.risks;
   const stopFirst = () => {
     const rest = closing.risks.filter(risk => !isStopRisk(risk));
-    shownRisks = [...closing.risks.filter(isStopRisk), ...rest.filter(isFirst), ...rest.filter(risk => !isFirst(risk))];
+    shownRisks = [...closing.risks.filter(isStopRisk), ...rest.sort((a, b) => rank(a) - rank(b))];
     risks = rendered(shownRisks);
   };
   if (form.stopFirst) stopFirst();
@@ -4686,10 +4706,10 @@ function fit(closing, form, tail, where, held = []) {
     pointers: true,
     first: false,
   };
-  const list = (values, count, always = false, first = 0) => {
+  const list = (values, count, always = false, marks = undefined) => {
     const kept = values.slice(0, count).map(text => form.cut(text, view.item, where));
     const rest = values.length - count;
-    return { kept, rest: rest > 0 && (view.pointers || always) ? form.pointer(rest, where, first) : null };
+    return { kept, rest: rest > 0 && (view.pointers || always) ? form.pointer(rest, where, marks) : null };
   };
   const draw = () => form.render({
     summary: drawSummary(sections, view.summary, form.cut, where),
@@ -4697,10 +4717,10 @@ function fit(closing, form, tail, where, held = []) {
     stories: list(stories, view.stories, true),
     fixes: list(fixes, view.fixes),
     decisions: list(decisions, view.decisions),
-    risks: list(risks, view.risks, false, view.first ? shownRisks.filter(item => form.risk(item) !== '').slice(view.risks).filter(isFirst).length : 0),
+    risks: list(risks, view.risks, false, view.first ? marksOf(shownRisks.filter(item => form.risk(item) !== '').slice(view.risks).map(riskOf)) : undefined),
     tail,
   });
-  // How many of the risks left out are to be settled first is said last, where there is room: it costs no item its place.
+  // How many of the risks left out say what they hold up is said last, where there is room: it costs no item its place.
   const said = text => {
     view.first = true;
     const longer = draw();

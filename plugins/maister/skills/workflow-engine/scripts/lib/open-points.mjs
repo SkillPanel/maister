@@ -136,7 +136,7 @@ export function namedPoints(points, { findings, summary }) {
 
 /** Whether `item` is a person's answer that accepts the risk of what a findings question asked. */
 function isAccepting(item) {
-  if (!isPlainObject(item) || typeof item.question_id !== 'string' || !item.question_id.includes('-findings-') || (item.by ?? 'operator') !== 'operator') return false;
+  if (!isPlainObject(item) || typeof item.question_id !== 'string' || !item.question_id.includes('-findings-') || (item.by ?? 'operator') !== 'operator' || (item.actor?.kind ?? 'person') !== 'person') return false;
   return (Array.isArray(item.chosen) && item.chosen.includes('accept-risk')) || /^accept\b/i.test(String(item.answer ?? item.decision ?? ''));
 }
 

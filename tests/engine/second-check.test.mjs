@@ -589,6 +589,14 @@ test('a whole second check leaves the first run\'s folder as it was, and another
   assert.deepEqual([points[3].run, points[3].point], ['.maister/tasks/second-check/2026-01-05-again', 'finding-1']);
 });
 
+test('a point raised before the build is checked again once a later step said what it holds up', t => {
+  const early = [{ risk: 'No real send was tried', tag: 'open' }, { risk: 'The wording is loose', tag: 'open' }];
+  const risks = [{ risk: 'No real send was tried', tag: 'open', holds: 'next', why: 'not-seen' }];
+  const checked = brief(started(firstRun(t, { issues: [], early, risks }))).second_check;
+  assert.deepEqual(checked.points.map(point => [point.risk, point.holds]), [['No real send was tried', 'next']]);
+  assert.equal(checked.not_checked?.earlier ?? 1, 1, 'the unmarked one is only counted');
+});
+
 test('what this check says of an old point is read on that point, by its new number, its id or its words', t => {
   const run = started(firstRun(t));
   write(run, { nodes: { verification: { status: 'running' } } });

@@ -48,7 +48,7 @@ import { CODEX_ASK, OPENCODE_ASK, REQUEST_SUGGESTION, keysOf } from './interface
 import { secondCheckDetails } from './second-check-shown.mjs';
 import { answerPatch, classWords, creditOf, hostLabel, leaningSentence, questionShown, riskText, withDetail } from './items.mjs';
 import { choiceHeader, outcomeOf, wordsHeader } from './display.mjs';
-import { SAME_FIX, firstAmong, fixGroups, pointLines, weightOpening } from './risk-weight.mjs';
+import { SAME_FIX, firstAmong, fixGroups, markedAmong, marksOf, pointLines, weightOpening } from './risk-weight.mjs';
 
 /**
  * Most characters of a question on the picker with descriptions. Claude Code
@@ -707,7 +707,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   };
   const undone = Math.min(listed.filter(item => item.result !== 'done').length, ASKED_CAP);
   const view = { replied: Math.min(repliedAt(ALSO.words).length, ASKED_CAP), reasons: true, news: Math.min(news.length, ASKED_CAP), earlier: Math.min(earlier.length, ASKED_CAP), also: ALSO.words, held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), told: told.map(each => Math.min(each.items.length, TOLD_CAP)), picks, words: Infinity, done: Infinity, found: Infinity, first: false };
-  const toSettle = () => risks.slice(view.risks).reduce((sum, line) => sum + line.first, 0);
+  const toSettle = () => marksOf(risks.slice(view.risks).flatMap(line => line.all));
   const unlisted = () => (view.first ? firstAmong(toSettle()) : '');
   const draw = () => {
     const out = [];
@@ -903,7 +903,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     view.found = before;
     out = draw();
   });
-  if (toSettle() > 0) {
+  if (markedAmong(toSettle()) !== '') {
     const [before, without] = [view.found, out];
     view.first = true;
     out = draw();
@@ -1333,8 +1333,7 @@ function drawDetails(checkpoint, picker, briefPath) {
   // Whether the count of the risks cut says how many of them are to be settled first.
   let sayFirst = false;
   const cutOf = block => {
-    const first = sayFirst && block.firsts ? block.firsts.slice(block.lines.length - 1).filter(Boolean).length : 0;
-    return `${block.name} (${block.cut} more${first > 0 ? `, ${first} to settle first` : ''})`;
+    return `${block.name} (${block.cut} more${sayFirst && block.marked ? markedAmong(marksOf(block.marked.slice(block.lines.length - 1))) : ''})`;
   };
   const named = () => (namesTold ? [
     ...blocks.filter(block => block.gone && DETAILS_TOLD.includes(block.kind)).map(block => block.name),
@@ -1535,7 +1534,7 @@ function drawDetails(checkpoint, picker, briefPath) {
       tries.some(([each, change]) => fitsWith(each, change));
     }
     if (risks && risks.lines[0] === alone(risks.full.length - 2)) {
-      fitsWith([risks], () => { risks.lines = [alone(risks.full.length - 2, firstAmong(risks.firsts.slice(1).filter(Boolean).length)), ...risks.lines.slice(1)]; });
+      fitsWith([risks], () => { risks.lines = [alone(risks.full.length - 2, firstAmong(marksOf(risks.marked.slice(1)))), ...risks.lines.slice(1)]; });
     }
     // The count of what the checkpoint only tells stands before *Found*, which the first asking said: as that drew it, or gone.
     const write = blocks.find(block => keyOf(block) === 'found' && block.shown && !block.gone);
@@ -1656,8 +1655,8 @@ export function detailBlocks(checkpoint, also = ALSO.words) {
     ...same.map(risk => riskLine(risk, `${SAME_FIX}${capitalized(risk.risk)}`, risk.change === lead.change ? null : risk.change)),
   ]);
   if (open.length) push('open', ['**Open**', ...open].join('\n'));
-  // Which of those lines are points not seen yet that are to be settled first.
-  if (open.length) blocks.at(-1).firsts = groups.flat().map(risk => risk.holds === 'now' && !risk.went_past);
+  // What each of those points holds up, of those not seen yet.
+  if (open.length) blocks.at(-1).marked = groups.flat().map(risk => (risk.went_past ? {} : { holds: risk.holds }));
   // Where each group starts among those lines, when one holds several points.
   if (open.length > groups.length) blocks.at(-1).heads = groups.map((_, index) => 1 + groups.slice(0, index).flat().length);
   for (const { kind, full } of toldOf(checkpoint)) push(kind, full);
@@ -2711,7 +2710,10 @@ export function choicePicker(checkpoint, profile, { choices, codex = false, advi
   ];
   let waiting = others.length ? [`${choices.length} choices are open and this is the first. Then: ${others.map(each => `"${unmarked(questionShown(each.question))}"`).join('; ')}`] : [];
   // Going on from this question can end the run's last approval, so it says how many choices were gone past already.
-  const told = toldOf(shown).map(each => each.counted);
+  // Going on from here answers the checkpoint, so it says too how many marked points are open: they have no line of their own.
+  const points = openRisks(shown).filter(risk => !risk.ways && !risk.went_past);
+  const marks = firstAmong(marksOf(points));
+  const told = [...(marks === '' ? [] : [`Open risks: ${points.length}${marks} under More details.`]), ...toldOf(shown).map(each => each.counted)];
   const size = lines => lines.reduce((sum, line) => sum + line.length + 1, 0);
   const roomLeft = () => QUESTION_MAX - closing.length - size([...chosen, ...suggested, ...waiting, ...told]);
   const explainedRoom = explanation === null ? 0 : 'About this choice: '.length + 1 + unmarked(explanation.replace(/\s+/g, ' ').trim()).length;

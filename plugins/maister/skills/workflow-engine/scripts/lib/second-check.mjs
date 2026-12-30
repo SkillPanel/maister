@@ -237,7 +237,8 @@ function leftOpen(doc, dir, definitionOf) {
       const key = itemKey(read.risk);
       // What it holds up stands when the later reading says nothing of it.
       const held = Object.fromEntries(RISK_WEIGHT_KEYS.map(each => [each, read[each] ?? latest.get(key)?.held[each]]).filter(([, value]) => value !== undefined));
-      latest.set(key, { read, held, at: latest.get(key)?.at ?? index });
+      // One a later step says what it holds up is that step's to answer for, however early it was first raised.
+      latest.set(key, { read, held, at: read.holds === undefined ? latest.get(key)?.at ?? index : index });
     }
   });
   const open = [...latest.values()].filter(({ read }) => read.tag === 'open' || read.tag === 'stop');

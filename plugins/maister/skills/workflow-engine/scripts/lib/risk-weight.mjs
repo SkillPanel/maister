@@ -112,18 +112,22 @@ export const SAME_FIX = 'Same fix: ';
 /** What a point holds up as a driver's one line names it beside its tag, or ''. */
 export const heldWords = point => ({ now: ' (settle first)', next: ' (before the next step)' }[point.holds] ?? '');
 
-/** What a count of points not listed says of the `count` among them to be settled first, or ''. */
-export const firstAmong = count => (count > 0 ? `, ${count} to settle first,` : '');
+/** How many of `points` are to be settled first, and how many before the next step. */
+export const marksOf = points => Object.fromEntries(RISK_HOLDS.map(holds => [holds, points.filter(point => point?.holds === holds).length]));
+
+/** What a count of points not listed says of the marked ones among them (`marksOf`), or ''. */
+export const markedAmong = ({ now, next }) => [...(now > 0 ? [`${now} to settle first`] : []), ...(next > 0 ? [`${next} before the next step`] : [])].map(words => `, ${words}`).join('');
+export const firstAmong = marks => (markedAmong(marks) === '' ? '' : `${markedAmong(marks)},`);
 
 /**
  * The lines a question lists `points` in, one for each fix: `{point, text,
- * points, first}`, the point it names, its words, how many points it stands
- * for and how many of those are to be settled first.
+ * points, all}`, the point it names, its words, how many points it stands for
+ * and those points.
  */
 export function pointLines(points) {
   return fixGroups(points).map(group => {
     const more = group.length - 1;
     const joined = more === 0 ? '' : ` (${more} more ${more === 1 ? 'point has' : 'points have'} the same fix)`;
-    return { point: group[0], text: `${weightOpening(group[0])}${group[0].risk}${joined}`, points: group.length, first: group.filter(point => point.holds === 'now').length };
+    return { point: group[0], text: `${weightOpening(group[0])}${group[0].risk}${joined}`, points: group.length, all: group };
   });
 }
