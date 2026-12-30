@@ -28,12 +28,78 @@ test('the left-out line is kept apart and is never the first sentence', () => {
 });
 
 test('open items: a marked choice, a malformed one and the rest are told apart', () => {
-  const read = readDocument(`## TL;DR\nYou get it.\n\n## Open Questions / Risks\n- ${CHOICE}\n- Your choice: Keep it? → Yes\n- open: Your choice: Which? → A | B\n- A plain risk. → fix it\n\n## Next\n- Your choice: Ignored? → A | B\n`);
+  const read = readDocument(`## TL;DR\nYou get it.\n\n## Open Questions / Risks\n- ${CHOICE}\n- Your choice: Keep it? → Yes\n- open: Your choice: Which? → A | B\n- A plain risk. → fix it\n\n## Next\n- Your choice: Elsewhere? → A | B\n`);
   assert.deepEqual(read.choices.map(each => [each.question, each.tag, each.ways.length]),
-    [['Can a lent book join the queue?', 'open', 2], ['Which?', 'open', 2]]);
+    [['Can a lent book join the queue?', 'open', 2], ['Which?', 'open', 2], ['Elsewhere?', 'open', 2]]);
   assert.match(read.choices[0].choice, /^choice-can-a-lent-book-join-the-/);
   assert.deepEqual(read.malformed.map(each => each.reason), ['names fewer than two ways']);
   assert.deepEqual(read.items.map(each => each.first), ['A plain risk.']);
+});
+
+const OPEN = '## Open Questions / Risks';
+const questions = text => readDocument(text).choices.map(each => each.question);
+const bothEnds = text => [text, text.replace(/\n/g, '\r\n')];
+
+test('a marked choice is read wherever it stands: any heading or none, a paragraph, a line inside an item, a nested item', () => {
+  const question = 'Can a lent book join the queue?';
+  for (const [where, text] of [
+    ['under its own heading', `# Notes\n\n## Choices still open\n\n${CHOICE}\n`],
+    ['with no heading', `${CHOICE}\n\n## TL;DR\nx\n`],
+    ['under a third-level heading', `## Plan\n\n### Step 1\n- ${CHOICE}\n`],
+    ['numbered', `## How it works\n1. It waits.\n2. ${CHOICE}\n`],
+    ['a paragraph in the right section', `${OPEN}\n\n${CHOICE}\n`],
+    ['on a line inside an item', `${OPEN}\n- Nobody measured the waits → affects the queue.\n  ${CHOICE}\n`],
+    ['after a hard break', `${OPEN}\n- Nobody measured the waits.  \n  ${CHOICE}\n`],
+    ['in an item\'s second paragraph', `${OPEN}\n- Nobody measured the waits.\n\n  ${CHOICE}\n`],
+    ['in a nested item', `${OPEN}\n- Nobody measured the waits.\n  - ${CHOICE}\n`],
+    ['wrapped over two lines', `## Next\n${CHOICE.replace(' → ', ' →\n')}\n`],
+  ]) for (const each of bothEnds(text)) {
+    const { choices, malformed } = readDocument(each);
+    assert.deepEqual(choices.map(one => [one.question, one.ways.map(way => way.way)]), [[question, ['Yes', 'No']]], where);
+    assert.deepEqual(malformed, [], where);
+  }
+  assert.deepEqual(questions(`## Next\n${CHOICE}\nYour choice: Which? → A | B\n`), [question, 'Which?'], 'two lines of one paragraph are two choices');
+});
+
+test('what stands before a marked line in an open item stays an ordinary item', () => {
+  const read = readDocument(`${OPEN}\n- Nobody measured the waits.\n  ${CHOICE}\n- A plain risk.\n`);
+  assert.deepEqual(read.items.map(each => each.text), ['Nobody measured the waits.', 'A plain risk.']);
+});
+
+test('nothing becomes a choice by accident: code, a quotation, a table, a comment, a template and words in a sentence', () => {
+  for (const heading of ['## Next', OPEN]) for (const [what, body] of [
+    ['a fenced block', `\`\`\`\n${CHOICE}\n\`\`\``],
+    ['a fenced block in an item', `- So:\n  \`\`\`\n  ${CHOICE}\n  \`\`\``],
+    ['an indented block', `Text.\n\n    ${CHOICE}`],
+    ['inline code', `- \`${CHOICE}\``],
+    ['a quotation', `> ${CHOICE}`],
+    ['a quotation with a list', `> - ${CHOICE}`],
+    ['a table', `| Line | Read |\n|---|---|\n| Your choice: Keep it? → Yes / No | no |`],
+    ['a comment', `<!-- ${CHOICE} -->`],
+    ['a comment over lines', `<!--\n${CHOICE}\n-->`],
+    ['a template', 'Your choice: <question>? → <way> — <what it changes> | <way B> — <what it changes>'],
+    ['a template in brackets', '- Your choice: [question]? → [way] | [way B]'],
+    ['words in a sentence', `The page says ${CHOICE}`],
+  ]) for (const each of bothEnds(`${heading}\n\n${body}\n`)) {
+    const { choices, malformed } = readDocument(each);
+    assert.deepEqual([choices, malformed], [[], []], `${what} under ${heading}`);
+  }
+});
+
+test('under another heading a marked line that is no choice is told of only when it asks a question', () => {
+  const read = readDocument('## What you are approving\n- **Your choice:** nothing is left to choose.\n- Your choice: nothing is left to choose; the plan follows your answers.\n\nYour choice: Keep it? → Yes\n');
+  assert.deepEqual(read.choices, []);
+  assert.deepEqual(read.malformed.map(each => [each.text, each.reason]), [['Your choice: Keep it? → Yes', 'names fewer than two ways']]);
+  assert.deepEqual(readDocument(`${OPEN}\n- Your choice: nothing is left to choose.\n`).malformed.map(each => each.reason), ['names no ways'], 'in its own section as before');
+});
+
+test('one question marked twice in a document is one choice, as the open items word it', () => {
+  const other = 'Your choice: Can a lent book join the queue? → Always | Never';
+  for (const text of [`## Next\n${other}\n\n${OPEN}\n- ${CHOICE}\n`, `${OPEN}\n- ${CHOICE}\n\n## Next\n${other}\n`]) {
+    assert.deepEqual(readDocument(text).choices.map(each => each.ways.map(way => way.way)), [['Yes', 'No']]);
+  }
+  assert.deepEqual(readDocument(`${OPEN}\n- ${CHOICE}\n\n## Next\nYour choice: Can a lent book join the queue?\n`).malformed, [], 'nor is it told of again');
+  assert.deepEqual(readDocument(`${OPEN}\n- resolved: ${CHOICE}\n\n## Next\n${other}\n`).choices.map(each => each.tag), ['resolved']);
 });
 
 // ---------------------------------------------------------------------------

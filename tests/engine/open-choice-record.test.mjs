@@ -7,6 +7,7 @@ import { ENGINE, FIXTURES, OPERATOR, freeze, freezePatch, readState, run as runS
 import { shellPath } from '../../plugins/maister/lib/shell-path.mjs';
 import { creditOf, currentAnswer, revisionAttempt, withDetail } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
 import { choicesAt, owedCorrections, picksAt, runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
+import { documentFaults } from '../../plugins/maister/skills/workflow-engine/scripts/lib/document-opening.mjs';
 import { documentsOfRun } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 
 // The answer a person gives to an open product choice is recorded on the
@@ -360,6 +361,81 @@ test('a marked question sent with no ways gives way to the document\'s choice, a
   assert.deepEqual(risksOf(run), [STORED]);
 });
 
+test('a choice marked under another heading is lifted, asked, answered and corrected like any other, and once in two places', t => {
+  for (const eol of ['\n', '\r\n']) {
+    const text = `# Draft\n\n## TL;DR\nYou get a queue.\n\n## Choices still open\n\n${FORM}\n\n## What you approve\n- **Your choice:** nothing is left to choose.\n`.replace(/\n/g, eol);
+    const run = frozen(t, text);
+    assert.ok(notesOf(drafted(run)).some(line => line.includes(`added to draft's open items the choice "${QUESTION}", marked in outputs/draft.md`)));
+    assert.deepEqual(risksOf(run), [STORED]);
+    lands(run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
+    reviewed(run);
+    assert.deepEqual(choicesAt(readState(run), GATE).map(each => each.choice), [NAME]);
+    assert.ok(lands(run, pick({ way: 'way-1' })).stdout.includes(CORRECT), 'the document owes the answer');
+    draftDocument(run, MENDED);
+    const doc = readState(run);
+    assert.deepEqual(owedCorrections(doc, documentsOfRun(doc, run.dir)), []);
+  }
+  const twice = frozen(t, `${MARKED}\n## Choices still open\n\n${FORM}\n`);
+  drafted(twice, { risks: [FORM] });
+  assert.deepEqual(risksOf(twice).map(item => (typeof item === 'string' ? item : item.choice)).length, 1, 'in the state and in two places of the document');
+});
+
+test('a marked line kept as history once it is answered is not asked again, not open and owes nothing, also in a later step\'s document', t => {
+  for (const heading of ['## Key Decisions', '## Questions asked', '## Background\n\n### Questions the person answered']) {
+    const kept = `# Draft\n\n## TL;DR\nYou get a queue.\n\n${heading}\n- ${FORM}\n`;
+    const run = atCheckpoint(t, { text: kept });
+    assert.deepEqual(choicesAt(readState(run), GATE).map(each => each.choice), [NAME], 'nobody has answered it, so it is asked');
+    lands(run, pick({ way: 'way-1' }));
+    assert.deepEqual(risksOf(run), [ANSWERED], heading);
+    const doc = readState(run);
+    assert.deepEqual([choicesAt(doc, GATE), owedCorrections(doc, documentsOfRun(doc, run.dir))], [[], []], heading);
+    assert.deepEqual(documentFaults(kept, 'document', { choices: runChoices(doc) }), [], 'and the check has no word on it');
+  }
+  const home = fs.mkdtempSync(path.join(scratch(t).root, 'later-'));
+  const file = path.join(home, 'later.yml');
+  fs.writeFileSync(file, 'name: later\nversion: 1\ndescription: "Two documents."\nnodes:\n  first:\n    uses: direct:first\n    needs: []\n    outputs:\n      artifacts: {doc: outputs/first.md}\n  second:\n    uses: direct:second\n    needs: [first]\n    outputs:\n      artifacts: {doc: outputs/second.md}\n  approval:\n    type: gate\n    needs: [second]\n    ask: "Ready. Approve it?"\n    options:\n      approve: continue\n      stop-here: stop\ndocument_kinds:\n  first: {doc: document}\n  second: {doc: document}\n');
+  fs.writeFileSync(path.join(home, 'later.md'), '# Later\n\n## `first`\n\nWrite.\n\n## `second`\n\nWrite.\n');
+  const run = scratch(t);
+  freeze(run, { definition: file });
+  fs.mkdirSync(path.join(run.dir, 'outputs'), { recursive: true });
+  const text = `# Notes\n\n## TL;DR\nYou get a queue.\n\n## Questions asked\n\n${FORM}\n`;
+  for (const name of ['first', 'second']) fs.writeFileSync(path.join(run.dir, `outputs/${name}.md`), text);
+  lands(run, { nodes: { first: { status: 'completed' } }, node_summaries: { first: { summary: 'Written.', decisions: [{ decision: 'Yes', by: 'operator', question_id: 'first-queue', question: QUESTION, answer: 'Yes' }] } } });
+  lands(run, { nodes: { second: { status: 'completed' } }, node_summaries: { second: { summary: 'Written.' } } });
+  const doc = readState(run);
+  assert.deepEqual(choicesAt(doc, 'approval'), []);
+  assert.deepEqual(runChoices(doc).filter(each => each.state !== 'answered'), []);
+  assert.deepEqual(owedCorrections(doc, documentsOfRun(doc, run.dir)), []);
+});
+
+test('a line in a file the step does not declare, such as a copy carried from another run, is no choice of this run', t => {
+  const run = frozen(t, '# Draft\n\n## TL;DR\nYou get a queue.\n');
+  fs.mkdirSync(path.join(run.dir, 'context/research-context'), { recursive: true });
+  fs.writeFileSync(path.join(run.dir, 'context/research-context/report.md'), MARKED);
+  drafted(run);
+  assert.equal(risksOf(run), undefined);
+});
+
+test('a choice answered inside the step is not opened by its line under another heading', t => {
+  const run = frozen(t, `# Draft\n\n## Choices\n\n${FORM}\n`);
+  drafted(run, { decisions: [{ decision: 'Yes', by: 'operator', question_id: NAME, question: QUESTION, answer: 'Yes' }] });
+  assert.deepEqual(choicesAt(readState(run), GATE), []);
+});
+
+test('a lifted choice beside plain open points asks the session to take out the one that says the same', t => {
+  const run = frozen(t);
+  const points = ['Not settled whether a lent book can wait.', 'The list is long.', 'The desk is small.', 'The shelf is full.'];
+  const line = shown => `note: draft's open items also hold ${shown}. Where one of these asks the same as a choice added here, send node_summaries.draft.risks again without it, or the person is shown it twice`;
+  const printed = drafted(run, { risks: [...points.map(risk => ({ risk, tag: 'open' })), { risk: 'It costs a slip.', tag: 'tradeoff' }] });
+  assert.ok(notesOf(printed).includes(line(`"${points[0]}", "${points[1]}", "${points[2]}" and 1 more`)), printed.stdout + printed.stderr);
+  const sole = drafted(frozen(t), { risks: [{ risk: points[0], tag: 'open' }] });
+  assert.ok(notesOf(sole).includes(line(`"${points[0]}"`)));
+  for (const quiet of [drafted(frozen(t)), drafted(frozen(t), { risks: [{ risk: 'It costs a slip.', tag: 'tradeoff' }] }), drafted(frozen(t), { risks: [FORM, { risk: points[0], tag: 'open' }] }),
+    drafted(frozen(t), { risks: [{ risk: 'The desk would lose slips.', tag: 'stop' }, { risk: 'Who prints the slips?', tag: 'open' }, SECOND_FORM], decisions: [{ decision: 'The desk', by: 'operator', question_id: 'draft-slips', question: 'Who prints the slips?', answer: 'The desk' }] })]) {
+    assert.ok(!notesOf(quiet).some(each => each.includes('also hold')), quiet.stdout + quiet.stderr);
+  }
+});
+
 test('a change that names one way, and a question with no mark, stay ordinary points', t => {
   const run = frozen(t, '# Draft\n');
   drafted(run, { risks: [{ risk: 'Your choice: Who pays?', tag: 'open', change: 'the owner' }, { risk: 'Who may lend?', tag: 'open', change: 'Owners | Anyone' }] });
@@ -403,7 +479,7 @@ test('an answer inside a later step under the choice\'s name closes it, and one 
 // the correction an answer owes, and what a write, a brief and a resume say of it
 // ---------------------------------------------------------------------------
 
-const CORRECT = 'correct: outputs/draft.md — say the answer where the choice stood: take the "Your choice:" line out of Open Questions / Risks, '
+const CORRECT = 'correct: outputs/draft.md — say the answer where the choice stood: take the "Your choice:" line out, '
   + `add "${QUESTION} Yes — chosen by a person" to Key Decisions, and change every other line the answer changes. Never "you" for who chose, and no more than they said`;
 const CHECK = 'check: when the answer contradicts screens already drawn or work already built, record it through write-state: '
   + `{"node_summaries": {"${GATE}": {"decisions": [{"choice": "${NAME}", "redo": {"option": "<revise id>", "because": "<what no longer matches, one line>"}}]}}}`;

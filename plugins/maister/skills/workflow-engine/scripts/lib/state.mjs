@@ -6171,6 +6171,7 @@ function liftChoices(doc, before, runDir, changed, notes, writeWarnings = [], le
         }
       }
       if (!added) continue;
+      if (leftOpen.length) notePlainPoints(id, risks, settle, notes);
       const unnamed = answered.some(item => !markedNames.has(item.question_id) && !markedKeys.has(askedKey(decisionOf(item)?.question)));
       if (leftOpen.length && unnamed) {
         const warning = unnamedAnswerWarning(id, leftOpen);
@@ -6182,6 +6183,21 @@ function liftChoices(doc, before, runDir, changed, notes, writeWarnings = [], le
   } catch {
     // A document or definition that cannot be read adds nothing.
   }
+}
+
+/**
+ * One note, after a choice was added to the step `id`, for the plain open
+ * points it holds beside it: the step may have recorded the same point in its
+ * own words, which nothing here can tell. Named are only points nobody has
+ * answered, at most three, never a choice, a marked line or a reason to stop.
+ */
+function notePlainPoints(id, risks, settle, notes) {
+  const points = risks.map(item => ({ read: riskOf(item), marked: markedChoice(item) }))
+    .filter(({ read, marked }) => read !== null && marked === null && read.tag === 'open' && settle(choiceName(read.risk), [read.risk]) === null)
+    .map(({ read }) => `"${read.risk}"`);
+  if (points.length === 0) return;
+  notes.push(`${id}'s open items also hold ${points.slice(0, 3).join(', ')}${points.length > 3 ? ` and ${points.length - 3} more` : ''}. `
+    + `Where one of these asks the same as a choice added here, send node_summaries.${id}.risks again without it, or the person is shown it twice`);
 }
 
 /**

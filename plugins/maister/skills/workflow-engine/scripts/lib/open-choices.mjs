@@ -505,7 +505,8 @@ export function choicesNotAsked(doc, gate, documentsOf, byId = new Map()) {
  * The answered choices a finished step's document still calls open, each with
  * `documents`, `[{node, path}]`: the corrections the run owes. Read from the
  * documents alone, so a correction made is owed no longer and one a session
- * dropped is found again. `steps` narrows it to those steps' documents.
+ * dropped is found again. A line kept under a heading of what was asked or decided
+ * (`kept`) calls nothing open. `steps` narrows it to those steps' documents.
  */
 export function owedCorrections(doc, documentsOf, steps = null) {
   const answered = runChoices(doc).filter(each => each.state === 'answered');
@@ -513,7 +514,7 @@ export function owedCorrections(doc, documentsOf, steps = null) {
   const nodes = nodesOf(doc);
   const ids = frozenIds(nodes).filter(id => nodes[id]?.status === 'completed' && (steps === null || steps.includes(id)));
   const marking = ids.flatMap(node => documentsOf(node).filter(each => each.kind === 'document').map(each => ({
-    node, path: each.path, marked: readDocument(each.text).choices.filter(choice => choice.tag !== 'resolved'),
+    node, path: each.path, marked: readDocument(each.text).choices.filter(choice => choice.tag !== 'resolved' && !choice.kept),
   })));
   return answered.map(choice => ({
     ...choice,
@@ -541,7 +542,7 @@ export function correctLine({ question, answer, ways }, paths) {
   const { words, close } = creditedWords(answer);
   const own = ownWordsOf({ answer, ways });
   const [said, which] = own === null ? [unmarked(words), ''] : ['<their choice>', `, where <their choice> is only the part of "${words}" that answers the question, in their words`];
-  return `correct: ${paths.join(', ')} — say the answer where the choice stood: take the "Your choice:" line out of Open Questions / Risks, `
+  return `correct: ${paths.join(', ')} — say the answer where the choice stood: take the "Your choice:" line out, `
     + `add "${questionShown(question)} ${said} ${close}" to Key Decisions${which}, and change every other line the answer changes. Never "you" for who chose, and no more than they said`;
 }
 
