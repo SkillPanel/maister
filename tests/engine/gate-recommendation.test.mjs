@@ -263,7 +263,12 @@ test('a choice left open changes no later recommendation, suggestion or option; 
   const [{ risk, choice }] = left.checkpoint.risks.open.splice(-1);
   assert.equal(choice, NAME);
   left.question = left.question.replace(`1 choice still open, because you went on without choosing:\n- ${risk}\n`, '');
-  assert.deepEqual(left, later(['open: thin corpus']));
+  // The choice was asked in place of the first checkpoint, so its open point was never listed and is listed now.
+  const plain = later(['open: thin corpus']);
+  const [listed, seen] = ['Open risks:\n- Thin corpus\n', '1 risk you already saw at an earlier checkpoint, under More details.\n'];
+  assert.ok(left.question.includes(listed) && plain.question.includes(seen));
+  left.question = left.question.replace(listed, seen);
+  assert.deepEqual(left, plain);
 });
 
 test('a reason written before the open choices were answered is no longer shown: the option stays, and the step is asked to judge it again', t => {
