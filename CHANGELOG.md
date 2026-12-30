@@ -1007,9 +1007,9 @@ in flight.
   own name. A label the step gave the folder is shown as given, also when the folder's files are too many to list one by
   one, where it was lost before. A program that answers checkpoints reads the same text as the file's `label`.
 - **A plan's headline says what the plan does.** The checkpoint after planning could open with "Done: Three parts." The
-  planning step is now asked to say what the plan builds, moves or makes faster, such as "Readers can renew a loan once,
-  at the desk or on their page", and to keep the number of groups, steps and waves for the summary below it. That rests
-  on the step.
+  planning step is now asked to say what the plan will build, move or make faster, such as "The plan lets readers renew a
+  loan once, at the desk or on their page", so that nothing reads as built already, and to keep the number of groups,
+  steps and waves for the summary below it. That rests on the step.
 - **A run whose git can't be read at the start mostly settles its start commit by itself.** Where a sandbox
   kept git from reading the repository, the run said nothing, and the check of the finished work then asked you to choose
   between commit ids, two of which could name the same commit. The run now warns the session at the start and tries again at
@@ -1148,73 +1148,61 @@ in flight.
   rounds at most, and to say why each remaining point is left: tried twice, needs your permission, is a choice, or can
   only be seen later. The question counts the points settled with a proof, and More details shows the proof in the step's
   words. This rests on the session following the instruction, and the engine does not check that a proof is true. A step
-  may also mark what a point could do to somebody. The mark is recorded and shown to a driver, and it does not hold the
-  point on the list: when a later step says something else of it, or a step that runs again leaves it out, it can be gone
-  from the question as before. The session is then told; you are not. A marked point still open in a sub-run comes back
-  to the run that started it.
+  may also mark what a point could do to somebody. The mark is recorded, and it does not hold the point on the list: when
+  a later step says something else of it, or a step that runs again leaves it out, it can be gone from the question as
+  before, and only the session is told. A marked point still open in a sub-run comes back to the run that started it.
 - **A point you already answered is counted as answered only when the engine finds your answer in the run**: at the step
   named, given by you, still your latest, one of the options offered, and to a question that names the point. Otherwise
-  the point is recorded as open. A point left as your choice is never settled by the run itself, unless the step says
-  why it was no choice.
-- **What you type can settle a choice, never a point that could harm somebody.** When a point is left as your choice and
-  the step says that it could harm nobody, your own words settle it once the step has acted on them and says so; it is
-  then counted as already answered, with your words under More details. The step is told not to do that for a question
-  back, which the engine cannot tell apart. For a point with a harm the step is told to ask again with options.
+  the point is recorded as open. Words you type settle only a point left as your choice that the step says could harm
+  nobody, once the step has acted on them. The step is told not to take a question back for an answer, which the engine
+  cannot tell apart. Without your answer such a choice stays open, unless the step says why it was none.
 - **The browser checks may fix a small fault themselves.** They are told to do so only in a file the run changed, and
   never for a fault about access, data, money or a promise. The project's tests for that file and the affected scenarios
   run again; when the tests cannot run, the point stays open. The question then counts the fixes no reviewer has read
   and, where the engine could compare the code with what the last review read, the files that differ.
-- **For drivers: interface 4.9.** A `check_notes` entry of a step's summary may be of the kind `unlisted`, which a checkpoint
-  carries as one more line. Added only.
-- **A second check that ends with points still open names them in its closing message.** It could say only "The checkpoint
-  is closed.", or tell an old point the wrong way round. The run now hands the session each open point in the words of
-  the checkpoint, what to settle first ahead, and what the check found of an old one; past five it counts the rest and
-  names the report. That the message shows them rests on the session following the instruction.
-- **A risk you accepted is said once, as accepted.** The dashboard could still list it as open under the step that found
-  it, or twice, and the closing message could leave it out. A risk now records the question you accepted it under. The
-  close hands it over as "accepted and left as it is", and the dashboard labels it "accepted" and counts it apart from
-  the open ones. An earlier open point is closed with it only when the step names that point; a step that left the name
-  out is told so, and until it is named the point is listed as open. One answer accepts one risk, and a point marked as
-  able to harm somebody only when the question named it. When you send the step back, or another step raises the risk in
-  new words, the acceptance is over: the risk is open again, and the session is told to ask you where it is still to be left.
-  Runs finished before this version stay as they are.
+- **A second check says what is still open, also at its close.** Its closing message could be only "The checkpoint is
+  closed.", or tell an old point the wrong way round. The session is now handed each open point in the words of the
+  checkpoint, what to settle first ahead; past five it counts the rest and names the report. That the message shows them
+  rests on the session. The check could also say "It left no open points." of a run whose earlier steps had left some.
+  How many of those it did not check now stands at the question, on the dashboard and in the closing lines. A point that
+  a later step settled in other words is still in that number.
+- **A risk you accepted is said once, as accepted.** The dashboard could still list it as open, or twice, and the closing
+  message could leave it out. A risk now records the question you accepted it under, and the close hands it over as
+  "accepted and left as it is". An earlier open point is closed with it only when the step names that point. One answer
+  accepts one risk, and a point marked as able to harm somebody only when the question named it. When you send the step
+  back, or another step raises the risk in new words, the acceptance is over: the risk is open again, and the session is
+  told to ask you where it is still to be left. Runs finished before this version stay as they are.
 - **What you type accepts a risk only when it says nothing else**, such as "accept", "accept it" or "accept the risk".
   "Accept the fix" or "accept, but only after the release" leaves the risk open, and the step is told to ask again with
-  the option. An answer that a driver's coordinator gave for you never accepts a risk, nor does one whose record does
-  not say that a person gave it. In a run that moved from a driver to the terminal, who answered is read from the driver's own
-  file; where several files could hold the answer, one cannot be read, or it names somebody else than the session does,
-  nobody is credited, and the session is told how to ask again. An answer you give later to the same question, in a new
-  round or with a later time, is yours and no longer taken for the coordinator's.
-- **An answer you give in a checkpoint's note counts as yours.** In the terminal its record could leave out that a person
-  gave it, so a risk you accepted there stayed open. An answer from a note is now recorded as given the way the note was.
+  the option. An acceptance typed in a checkpoint's note now counts as yours, where its record could leave out who gave it.
+- **Under a driver, only a person's answer accepts a risk.** One a coordinator gave for you does not, nor does one whose
+  record does not say that a person gave it. In a run that moved to the terminal, who answered is read from the driver's
+  own file; where that is not certain nobody is credited, and the session is told how to ask again. An answer you give
+  later to the same question, in a new round or with a later time, is yours.
 - **For drivers: interface 4.10.** A risk of a step's summary and a point of a checkpoint may carry `harm`, `left`,
   `proof`, `answered` and `no_choice`, and a settled point may carry `settled_by`. A checkpoint may carry
   `unreviewed_fixes`, with `count` and, where known, `files`. `harm` and `left` are words a reader may not know yet:
   later versions may add values. A `tradeoff` risk of a step's summary may carry `accepted`, the id of the question of
   that step whose answer accepted it. Added only; a run that uses none of this sends what it sent before.
 - **The build's test pass is reused only for the files it ran on.** The check could leave the test suite out because the
-  build had run it, although files changed afterwards. The run now records which files that pass ran on. If a file git
-  tracks or would add has changed since, or the project has no git, the check is told to run the suite again, and a skip
-  reported all the same counts as not run. With nothing changed the suite still runs once.
-- **A second check says how many open points of earlier steps it did not check.** It could say "It left no open points."
-  of a run whose earlier steps had left some, and gave their number only under More details. The number now stands at
-  the question, on the dashboard and in the lines handed to the session for its closing message.
-- **The dashboard counts trade-offs, follow-ups and items for a later step apart from open risks.** All were counted as
-  open, so a finished run could read "13 open". Each kind is now counted by its own name, as in "5 open · 5 trade-offs
-  · 3 follow-ups · 4 resolved". The count is of the lines on the card: a point two steps wrote down counts twice.
+  build had run it, although files changed afterwards. When a file git tracks or would add has changed since, or the
+  project has no git, the check is now told to run the suite again, and a skip reported all the same counts as not run.
+  With nothing changed the suite still runs once.
+- **The dashboard counts what is open apart from what is only noted.** Trade-offs, follow-ups, items for a later step and
+  accepted risks were all counted as open, so a finished run could read "13 open". Each kind now has its own count, as in
+  "5 open · 5 trade-offs · 3 follow-ups · 4 resolved". The lines on the card are counted, so a point two steps wrote down
+  counts twice.
 - **A blocked command is named by the part that was refused.** The message showed the start of the whole command line,
-  which could leave out what was blocked. It now shows the refused command alone. What is blocked has not changed.
+  which could leave out what was blocked. What is blocked has not changed.
 - **Summaries are told not to claim too much.** A specification's summary is told not to say that nothing is open beside
-  an open risk, a plan's to say what the plan will build and not that it is built, and the closing one to say "no open
-  issues" only of the check's findings. These are instructions to the session, not something the engine checks.
+  an open risk, and the closing one to say "no open issues" only of the check's findings. This rests on the session.
 - **Setup ends by suggesting a new session for the next piece of work**, which costs less than going on in the same one.
-- **Reviews no longer lose a finding or list one twice.** Two reviewers' findings are joined only when
-  place and words both say it is one fault, and each one's words stay in the entry. When that is not
-  sure, both are listed. A new finding no longer takes the number of a different one that is still
-  open. A fault whose risk you accepted can come back under a new number when the next review words
-  it differently: you are asked again, and where the kind and the place are the same, its entry says
-  what you accepted there. The three review commands now hand the reviewer the format of its findings
-  file.
+- **Reviews no longer lose a finding or list one twice.** Two reviewers' findings are joined only when place and words
+  both say it is one fault, and each one's words stay in the entry; when that is not sure, both are listed. A new finding
+  no longer takes the number of a different one that is still open. A fault whose risk you accepted can come back under a
+  new number when the next review words it differently: you are asked again, and where the kind and the place are the
+  same, its entry says what you accepted there. The three review commands now hand the reviewer the format of its
+  findings file.
 
 ### Breaking changes
 
