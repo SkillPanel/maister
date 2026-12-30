@@ -600,7 +600,7 @@ test('what this check says of an old point is read on that point, by its new num
   put(run.dir, 'verification/implementation-verification.md', '# Report\n');
   const verdict = points => verb(['runner-result', `--state=${run.state}`, '--node=verification'], { result: 'verdict', verdict: 'passed_with_issues', report_path: 'verification/implementation-verification.md', open_points: points });
   assert.match(verdict([{ finding: 1, holds: 'next' }, { finding: 2, holds: null }, { first: 'first-9', holds: null }]).stderr, /the first run has no open point first-9/);
-  const landed = verdict([{ finding: 1, holds: 'next', settled_by: 'person' }, { finding: 2, holds: null }, { first: 'first-2', holds: 'next', why: 'data', settled_by: 'ai' }]);
+  const landed = verdict([{ finding: 2, holds: 'next', settled_by: 'person' }, { finding: 1, holds: null }, { first: 'first-2', holds: 'next', why: 'data', settled_by: 'ai' }]);
   assert.equal(landed.code, 0, landed.stderr);
   assert.equal(close(run).code, 0);
   const { risks } = JSON.parse(gate(run, '--checkpoint'));
