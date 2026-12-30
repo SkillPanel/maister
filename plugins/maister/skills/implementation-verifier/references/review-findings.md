@@ -127,7 +127,7 @@ profile by two sides, so no item is ever graded in opposite directions:
 ## The findings file
 
 Beside your markdown report, always write `verification/<stem>-findings.json`, even when you
-found nothing, with `cycle` and `mode` copied from the brief:
+found nothing, with `cycle` and `mode` copied from the brief, or `1` and `full` when there is none:
 
 | Reviewer | Stem |
 |---|---|

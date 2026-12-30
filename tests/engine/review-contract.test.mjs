@@ -127,3 +127,18 @@ test('review contract: the test-suite runner runs the project\'s other checks an
   assert.match(runner, /Add the `checks` list/);
   assert.match(CONTRACT, /\*\*`checks`\*\*: the project's other checks/);
 });
+
+// A Windows checkout may hold these Markdown files with CRLF.
+const lf = text => text.replace(/\r\n/g, '\n');
+const flat = text => lf(text).replace(/\s+/g, ' ');
+
+test('review contract: a review run by its own command is handed the format of its findings file, and its agent follows it', () => {
+  for (const [command, agent] of [['reviews-spec', 'spec-conformance-review'], ['reviews-code-risk', 'code-risk-review'], ['reviews-simplicity', 'simplicity-review']]) {
+    const [, prompt] = /\n  prompt: \|\n([\s\S]*?)\n```/.exec(lf(fs.readFileSync(path.join(PLUGIN, 'commands', `${command}.md`), 'utf8')));
+    const [, file] = /^ {4}contract: \[the absolute path of \$\{CLAUDE_PLUGIN_ROOT\}\/(\S+\.md), /m.exec(prompt) ?? [];
+    assert.ok(file !== undefined && fs.existsSync(path.join(PLUGIN, file)), `${command} names the contract: ${file}`);
+    const [, alone] = flat(agentText(agent)).split(/Without a brief\*{0,2} \(run by /);
+    assert.match(alone, /^.{0,700}Write the findings file as the contract at the prompt's `contract` path says, with `cycle` 1 and `mode` `full`\./, agent);
+  }
+  assert.ok(flat(CONTRACT).includes('with `cycle` and `mode` copied from the brief, or `1` and `full` when there is none:'));
+});
