@@ -1039,11 +1039,13 @@ in flight.
   that was your last word on it. The next checkpoint asks only what is still open, and More details, the dashboard and
   later steps say it was answered in the sub-run. Anything else settles nothing: a question in other words, options
   that bring something else, an answer in your own words, or "I don't know yet". The choice is then asked again, and
-  the write names what you said and counts it. That a sub-run asks in the same words rests on its session. Asking such
-  a choice beside the step's own questions never takes away the option to ask for a change to the set. An answer the
-  starting run already holds is never replaced, and a sub-run that failed or stopped hands over nothing. A run that
-  took over its sub-run before this stays as it was. No built-in workflow has a step that runs a sub-run, so in a
-  terminal you meet this in a project's own workflow.
+  the write names what you said and counts it. Your answer must be exactly one of the options the starting run holds;
+  the other options, and what each brings, are compared only where the sub-run wrote the choice down itself. That a
+  sub-run asks in the same words rests on its session, and only a choice listed under a document's open questions is
+  known to the run. Asking such a choice beside the step's own questions never takes away the option to ask for a
+  change to the set. An answer the starting run already holds is never replaced, and a sub-run that failed or stopped
+  hands over nothing. A run that took over its sub-run before this stays as it was. No built-in workflow has a step
+  that runs a sub-run, so in a terminal you meet this in a project's own workflow.
 - **For drivers: interface 4.7.** An answer recorded in the run's state may carry `answered_in`, `{run, node}`: the sub-run
   it was given in. A checkpoint's `picks` item may carry `answered_in`, the title of the step that ran the sub-run. That
   step's summary may carry `unmatched_answers`. A request's `choices` keeps its shape and lists only what is open. Added only.
