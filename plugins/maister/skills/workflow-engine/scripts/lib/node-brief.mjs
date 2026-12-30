@@ -1616,7 +1616,7 @@ function writeLines(node, resolved, entry, brief, context, sources) {
       line += ` — ${OWED} ${pageOf(declared, owed.get(key), where)}`;
       pages.push(where.base === undefined ? placed(declared, where) : path.resolve(context.root, placed(declared, where)));
     }
-    if (Object.hasOwn(absent, key)) line += ` — may be absent: ${absent[key]}`;
+    if (Object.hasOwn(absent, key)) line += ` — may be absent: ${absent[key]} Not written, its reason goes on the summary: absent: {${key}: <why>}`;
     return line;
   });
   return { lines, pages };

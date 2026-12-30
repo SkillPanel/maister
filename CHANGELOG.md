@@ -1127,6 +1127,9 @@ in flight.
 - **A check says when git could not list the changed files.** The next question then has one line with git's reason: the
   check may have missed some files. When that checkpoint passes by itself, the line is printed there and the next
   question you are asked says it once more. The recommendation, and what makes a checkpoint ask, stay as they were.
+- **The headline of an explainer page no longer prints over itself** when it runs to a second line.
+- **A document a step had no reason to write is no longer listed as missing** when the run closes, such as the mockup
+  coverage of a change without mockups: the step is now asked to note why it left it out.
 - **Runs work inside a sandbox that hides how long the computer has been up**, as Codex's default one on macOS does.
   Every command that writes a run's state failed there with "A system error occurred: uv_uptime returned EPERM", unless you
   let it run outside the sandbox.

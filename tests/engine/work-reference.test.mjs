@@ -17,7 +17,7 @@ const PRODUCT_DESIGN = path.join(ENGINE_DIR, 'workflows/product-design.yml');
 const DEV_RUN = '.maister/tasks/development/2026-01-05-sample';
 const RESEARCH_RUN = '.maister/tasks/research/2026-01-05-pack';
 const DESIGN_RUN = '.maister/tasks/product-design/2026-01-05-pack';
-const ABSENT = 'may be absent: No context pack was named, or it could not be read.';
+const ABSENT = 'may be absent: No context pack was named, or it could not be read. Not written, its reason goes on the summary: absent: {work_context: <why>}';
 
 function header(state, node) {
   const result = verb(['node-brief', `--state=${state}`, `--node=${node}`]);

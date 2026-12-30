@@ -133,7 +133,7 @@ When `answers` is given, close the page with one `<aside class="answers" id="ans
 
 ### Style
 
-The page's own `<style>` follows the first marked place, with its rules under `.fam` and every colour and shadow from the family's tokens by name, as the guide's *The family's tokens* says; the family's dark side sets the same tokens, so write no `prefers-color-scheme` rule. No external fonts, CSS or JS, and no `<link>`. Images only by relative path. Keep the page readable on a phone: blocks stack, tables scroll inside their own box.
+The page's own `<style>` follows the first marked place, with its rules under `.fam` and every colour and shadow from the family's tokens by name, as the guide's *The family's tokens* says; the family's dark side sets the same tokens, so write no `prefers-color-scheme` rule. A rule that sets a font size sets its line height too: the page's own is 18 px, and larger text prints over its neighbours at it. No external fonts, CSS or JS, and no `<link>`. Images only by relative path. Keep the page readable on a phone: blocks stack, tables scroll inside their own box.
 
 ## Evidence links
 

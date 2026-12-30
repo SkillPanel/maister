@@ -210,7 +210,7 @@ test('node-brief: the exact brief of a step with brief: data, a renamed section 
     `- sources: {"list":["plain",false],"notes":"${relative}/analysis/scope.md"}`,
     'missing: focus from scope — re-drive scope or record the value; never substitute one',
     'writes:',
-    `- extras: ${relative}/drafts/extras.md — may be absent: Written only when the draft raises open questions.`,
+    `- extras: ${relative}/drafts/extras.md — may be absent: Written only when the draft raises open questions. Not written, its reason goes on the summary: absent: {extras: <why>}`,
     `- notes: ${relative}/drafts/notes.md — page drawn by the engine: notes.html beside it`,
     `asks (in session): tone${ASKS_TAIL}`,
     'feeds: approval — continues: continue-to-audit, continue-to-wrap-up; revise: revise-draft → draft',
@@ -533,7 +533,7 @@ test('node-brief: a brief: block that only a profile carries reaches the brief w
   const result = nodeBrief(lean.state, 'draft');
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stdout, /^budget: 5 attempts — a prose rule; nothing enforces it$/m);
-  assert.match(result.stdout, / — may be absent: Written only when the draft raises open questions\.$/m, 'the base\'s other brief: keys stay');
+  assert.match(result.stdout, / — may be absent: Written only when the draft raises open questions\. Not written, its reason goes on the summary: absent: \{extras: <why>\}$/m, 'the base\'s other brief: keys stay');
 });
 
 test('node-brief: a CRLF guide gives the same brief as its LF copy, see: line included, with no CR in it', t => {

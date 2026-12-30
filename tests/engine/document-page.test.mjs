@@ -500,6 +500,10 @@ test('a web address is a link with the script whether or not the data arrives', 
   assert.equal(web.getAttribute('href'), 'https://example.org/notes');
 });
 
+test('a heading that names no line height of its own never prints over itself', () => {
+  assert.match(asset('family.css'), /\.fam h1, \.fam h2, [^{]*\{[^}]*line-height:max\(18px, 1\.25em\);/);
+});
+
 test('under 900 px the page\'s name drops out of the bar and the menu opens as a full-width sheet with rows 44 px tall', () => {
   const css = asset('family.css');
   const bar = css.slice(css.indexOf('/* family:bar */'), css.indexOf('/* /family:bar */'));
