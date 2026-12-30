@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { freeze, gitScratch, readState, scratch, verb, write } from '../helpers.mjs';
+import { FIXTURES, freeze, gitScratch, readState, scratch, verb, write } from '../helpers.mjs';
 
 // `findings-merge` folds one cycle's reviewer findings into the run's one
 // numbered list: duplicates across reviewers become one finding, ids stay put
@@ -61,16 +61,19 @@ function full(reviewer, cycle, findings, extra = {}) {
   return { reviewer, cycle, mode: 'full', findings, ...extra };
 }
 
+/** What a reviewer writes of uploads that never back off, beside the title. */
+const NO_DELAY = { evidence: 'the upload loop retries on 503 with no delay', suggestion: 'add a capped backoff' };
+
 /** Cycle 1: two reviewers on one defect eight lines apart, a third finding apart from it, one more by itself. */
 function cycleOne(run, { real = false } = {}) {
   if (real) realBrief(run);
   else put(run, 'review-brief-1.json', { cycle: 1, mode: 'full', fix: null, recheck: null });
   put(run, 'code-risk-findings.json', full('code-risk', 1, [
-    finding('cr-1', 'warning', 'correctness', at('src/upload.mjs', 40, 42), 'Upload retries never back off'),
+    finding('cr-1', 'warning', 'correctness', at('src/upload.mjs', 40, 42), 'Upload retries never back off', NO_DELAY),
     finding('cr-2', 'info', 'correctness', at('src/upload.mjs', 45), 'Retry count is a magic number'),
   ]));
   put(run, 'spec-findings.json', full('spec', 1, [
-    finding('pr-1', 'critical', 'resilience', at('src/upload.mjs', 48), 'No backoff on 503', { fixable: false }),
+    finding('pr-1', 'critical', 'resilience', at('src/upload.mjs', 48), 'No backoff on 503', { ...NO_DELAY, fixable: false }),
     finding('pr-2', 'warning', 'resilience', at('src/upload.mjs', 60), 'No timeout on the request'),
   ]));
   put(run, 'simplicity-findings.json', full('simplicity', 1, [
@@ -89,13 +92,136 @@ test('findings-merge: one defect two reviewers found within ten lines is one fin
   assert.equal(backoff.severity, 'critical');
   assert.equal(backoff.severity_disagreement, true);
   assert.equal(backoff.fixable, false, 'fixable only when every reviewer says so');
-  assert.deepEqual(backoff.evidence, ['spec: No backoff on 503 (evidence)', 'code-risk: Upload retries never back off (evidence)']);
+  assert.deepEqual(backoff.evidence, [
+    'spec: the upload loop retries on 503 with no delay',
+    'code-risk: "Upload retries never back off" (warning). the upload loop retries on 503 with no delay',
+  ]);
   assert.ok(findings.some(each => each.title === 'No timeout on the request'), 'twelve lines away is another finding');
   assert.ok(findings.some(each => each.title === 'Retry helper is more general than needed'), 'another category family is another finding');
   assert.ok(findings.some(each => each.title === 'Retry count is a magic number'), 'one reviewer\'s own two findings never fold');
   assert.equal(findings.length, 4);
   assert.deepEqual(findings.map(each => each.id), [1, 2, 3, 4], 'numbered in rank order: critical, warning, info, then by line');
   assert.deepEqual(report.counts, { critical: 1, warning: 1, info: 2, fixed: 0, not_reported: 0, out_of_scope: 0 });
+});
+
+/** One cycle's merge of `files`, `{stem: findings}`, by task folder; the merged document. */
+function mergeOf(run, files, cycle = 1) {
+  put(run, `review-brief-${cycle}.json`, { cycle, mode: 'full', fix: null, recheck: null });
+  for (const [stem, list] of Object.entries(files)) put(run, `${stem}-findings.json`, full(stem, cycle, list));
+  const { code, stderr } = merge(run);
+  assert.equal(code, 0, stderr);
+  return merged(run);
+}
+
+/** The findings three reviewers wrote on one change, recorded in two rounds. */
+const round = number => JSON.parse(fs.readFileSync(path.join(FIXTURES, 'review-doubles', `round-${number}.json`), 'utf8'));
+const labels = finding => finding.sources.map(source => source.id).sort().join(' ');
+
+test('findings-merge: one fault two reviewers filed under another kind or at another place is one finding, with both titles and fixes in it', t => {
+  for (const [number, count, report, limit] of [[1, 13, 'SPEC-7 risk-4', 'SPEC-8 risk-7'], [2, 12, 'code-risk-5 spec-8', 'code-risk-8 spec-9']]) {
+    const recorded = round(number);
+    const { findings } = mergeOf(project(t), recorded);
+    assert.equal(findings.length, count, `round ${number}`);
+    const [broken] = findings.filter(each => labels(each) === report);
+    assert.equal(broken.severity, 'critical', 'the stricter grade holds');
+    assert.equal(broken.location.path, 'src/report.mjs');
+    assert.match(broken.evidence[1], /^spec: ".+" \(warning, at src\/cards\.mjs:\d+\)\. .+ Suggested fix: .+/);
+    assert.equal(findings.filter(each => labels(each) === limit).length, 1);
+    for (const each of [...recorded['code-risk'], ...recorded.spec, ...recorded.simplicity]) {
+      if (each.outside_change && each.severity !== 'critical') continue;
+      const [home] = findings.filter(found => found.sources.some(source => source.id === each.id));
+      const text = JSON.stringify([home.title, home.suggestion, home.evidence]);
+      for (const words of [each.title, each.evidence, each.suggestion]) assert.ok(text.includes(JSON.stringify(words).slice(1, -1)), `${each.id}: ${words}`);
+    }
+  }
+});
+
+test('findings-merge: two different faults stay two, on one line, in one function, or of one kind at two places', t => {
+  const { 'code-risk': risk, spec } = round(2);
+  const only = (list, id, extra = {}) => ({ ...list.find(each => each.id === id), ...extra });
+  const line = at('src/cards.mjs', 80);
+  const cases = {
+    'one line': { 'code-risk': [only(risk, 'code-risk-2', { location: line })], spec: [only(spec, 'spec-1', { location: line })] },
+    'one function': { 'code-risk': [only(risk, 'code-risk-4')], spec: [only(spec, 'spec-3')] },
+    'one kind, two places': {
+      'code-risk': [finding('r1', 'warning', 'correctness', at('src/a.mjs', 10), 'The save runs without the card lock', { evidence: 'save writes the card without withLock' })],
+      spec: [finding('s1', 'warning', 'correctness', at('src/b.mjs', 90), 'The save runs without the card lock', { evidence: 'save writes the card without withLock' })],
+    },
+    'a general title': {
+      'code-risk': [finding('r1', 'warning', 'correctness', at('src/a.mjs', 10), 'Missing test', { evidence: 'nobody covers an expired card being refunded', suggestion: 'refund one' })],
+      spec: [finding('s1', 'warning', 'correctness', at('src/a.mjs', 10), 'Missing test', { evidence: 'the partner notice failing over the network goes unproven', suggestion: 'stub fetch' })],
+    },
+    'a general title and no line': {
+      'code-risk': [finding('r1', 'warning', 'docs', null, 'Missing test', { evidence: 'nobody covers an expired card being refunded', suggestion: 'refund one' })],
+      spec: [finding('s1', 'warning', 'docs', null, 'Missing test', { evidence: 'the partner notice failing over the network goes unproven', suggestion: 'stub fetch' })],
+    },
+  };
+  for (const [name, files] of Object.entries(cases)) assert.equal(mergeOf(project(t), files).findings.length, 2, name);
+});
+
+test('findings-merge: a fault at another place is joined only when it can be one finding alone', t => {
+  const lock = (id, where, evidence) => finding(id, 'warning', 'correctness', where, 'The save runs without the card lock', { evidence, suggestion: 'take the lock' });
+  const a = lock('r1', at('src/a.mjs', 10), 'save writes the card without withLock, as src/c.mjs:50 shows');
+  const b = lock('r2', at('src/b.mjs', 90), 'save writes the card without withLock, as src/c.mjs:50 shows');
+  const c = lock('s1', at('src/c.mjs', 50), 'save writes the card without withLock');
+  assert.equal(mergeOf(project(t), { 'code-risk': [a], spec: [c] }).findings.length, 1, 'one it can be');
+  assert.equal(mergeOf(project(t), { 'code-risk': [a, b], spec: [c] }).findings.length, 3, 'two it can be');
+  assert.equal(mergeOf(project(t), { spec: [a, b], 'code-risk': [c] }).findings.length, 3, 'two it can be, the other way round');
+  const windows = lock('r1', at('src/a.mjs', 10), 'save writes the card without withLock,\r\nas src\\c.mjs:50 shows\r\n');
+  assert.equal(mergeOf(project(t), { 'code-risk': [windows], spec: [c] }).findings.length, 1, 'backslashes and CRLF in what a reviewer wrote');
+});
+
+test('findings-merge: a joined finding is fixable only when both say so, and stays an open risk when either filed it as one', t => {
+  const words = { evidence: 'the settings the service reads are listed nowhere', suggestion: 'list them in the readme' };
+  const document = mergeOf(project(t), {
+    'code-risk': [finding('r1', 'info', 'resilience', at('README.md', 7), 'The new settings are not documented', words)],
+    spec: [finding('s1', 'info', 'docs', at('README.md', 5), 'The new settings are not documented', { ...words, fixable: false, risky: true })],
+  });
+  const [only, ...rest] = document.findings;
+  assert.deepEqual(rest, []);
+  assert.deepEqual([only.category, only.fixable, only.risky, Object.hasOwn(only, 'severity_disagreement')], ['resilience', false, true, false]);
+  assert.deepEqual(document.carried_risks.map(each => each.id), [1]);
+});
+
+test('findings-merge: a new fault beside an open one of the cycle before takes the next number, and the old one stays', t => {
+  const run = project(t);
+  const { 'code-risk': risk } = round(2);
+  const [amounts, array] = ['code-risk-1', 'code-risk-2'].map(id => risk.find(each => each.id === id));
+  mergeOf(run, { 'code-risk': [amounts] });
+  const { findings } = mergeOf(run, { 'code-risk': [array] }, 2);
+  assert.deepEqual(findings.map(each => [each.id, each.title, each.not_reported]), [[1, amounts.title, true], [2, array.title, undefined]]);
+  const third = mergeOf(run, { 'code-risk': [{ ...amounts, evidence: `${amounts.evidence} Still so.` }] }, 3).findings;
+  assert.deepEqual(third.map(each => [each.id, each.title, each.not_reported]), [[1, amounts.title, undefined], [2, array.title, true]], 'reported again, it has its number back');
+});
+
+test('findings-merge: a new failure beside a fixed one is open, never listed as resolved', t => {
+  const run = project(t);
+  const where = at('test/records.test.mjs', 258);
+  mergeOf(run, { 'test-suite': [finding('ts-1', 'critical', 'tests', where, 'lint fails: an unsafe assignment', { evidence: 'npm run lint: no-unsafe-assignment', suggestion: 'type the matcher' })] });
+  put(run, 'review-brief-2.json', { cycle: 2, mode: 'recheck', fix: null, recheck: { kind: 'reviews', issues: [{ id: 1 }], by_reviewer: { 'code-risk': [1] } } });
+  put(run, 'code-risk-findings.json', { reviewer: 'code-risk', cycle: 2, mode: 'recheck', results: [{ id: 1, status: 'resolved', evidence: 'typed' }], new: [] });
+  put(run, 'test-suite-findings.json', full('test-suite', 2, [finding('ts-1', 'critical', 'tests', where, 'format check fails: a call wants three lines', { evidence: 'npm run format:check names the file', suggestion: 'run the formatter' })]));
+  assert.equal(merge(run).code, 0);
+  assert.deepEqual(merged(run).findings.map(each => [each.id, each.status, each.title]), [
+    [2, 'open', 'format check fails: a call wants three lines'], [1, 'resolved', 'lint fails: an unsafe assignment']]);
+});
+
+test('findings-merge: a fault whose risk a person accepted and which comes back in other words says so in its evidence', t => {
+  const accepted = { decision: 'Accept the risk', by: 'operator', actor: { kind: 'person', name: 'Ola' }, question_id: 'review-findings-1', question: 'Refund takes no lock — how should it be settled?', answer: 'Accept the risk', chosen: ['accept-risk'], at: '2026-01-05T10:00:00Z' };
+  const before = finding('r1', 'warning', 'correctness', at('src/cards.mjs', 117), 'Refund takes no lock', { evidence: 'reads and commits outside withLock', suggestion: 'wrap it' });
+  const after = finding('r1', 'warning', 'resilience', at('src/cards.mjs', 119), 'Two parallel repayments both succeed', { evidence: 'a probe paid one purchase twice', suggestion: 'serialise them' });
+  const noted = 'merge: a person accepted the risk of issue 1 here before: "Refund takes no lock". The words differ too much to tell whether this is the same fault.';
+  for (const [decision, said] of [[accepted, [noted]], [{ ...accepted, answer: 'Fix it', decision: 'Fix it', chosen: ['option-1'] }, []]]) {
+    const run = project(t);
+    mergeOf(run, { 'code-risk': [before] });
+    const result = write(run, { node_summaries: { [Object.keys(readState(run).workflow.nodes)[0]]: { decisions: [decision] } } });
+    assert.equal(result.code, 0, result.stderr);
+    const { findings } = mergeOf(run, { 'code-risk': [after] }, 2);
+    const back = findings.find(each => each.title === after.title);
+    assert.equal(back.id, 2);
+    assert.deepEqual(back.evidence, ['code-risk: a probe paid one purchase twice', ...said]);
+    assert.deepEqual(mergeOf(run, { 'code-risk': [after] }, 2).findings, findings, 'merging again says it once');
+  }
 });
 
 test('findings-merge: the issues_found projection has the state contract\'s shape and sources', t => {
@@ -163,7 +289,7 @@ test('findings-merge: ids stay stable across cycles, and a new finding takes the
   cycleOne(run);
   put(run, 'review-brief-2.json', { cycle: 2, mode: 'full', fix: null, recheck: null });
   put(run, 'spec-findings.json', full('spec', 2, [
-    finding('pr-1', 'critical', 'resilience', at('src/upload.mjs', 51), 'Still no backoff on 503'),
+    finding('pr-1', 'critical', 'resilience', at('src/upload.mjs', 51), 'Still no backoff on 503', NO_DELAY),
     finding('pr-2', 'warning', 'resilience', at('src/upload.mjs', 63), 'No timeout on the request'),
     finding('pr-3', 'warning', 'security', at('src/auth.mjs', 5), 'Token logged in clear'),
   ]));

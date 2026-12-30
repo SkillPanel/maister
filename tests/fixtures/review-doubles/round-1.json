@@ -1,0 +1,304 @@
+{
+ "code-risk": [
+  {
+   "id": "risk-1",
+   "severity": "critical",
+   "category": "correctness",
+   "location": {
+    "path": "src/cards.mjs",
+    "line": 80
+   },
+   "title": "Transfer accepts negative, fractional and string amounts",
+   "evidence": "The guard rejects only zero/empty values and negative non-integers. Run: amount -500 between two 1000-cent cards gave 1500 and 500, so money is pulled out of the other card, past its balance and daily limit checks; 0.5 gave 999.5 and 1000.5; \"100\" stored the receiving balance as the string \"1000100\".",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Use the check issueCard and redeem already have: refuse when !Number.isSafeInteger(amountCents) || amountCents <= 0. Share it as one helper, and test -500, 0.5 and \"100\"."
+  },
+  {
+   "id": "risk-2",
+   "severity": "critical",
+   "category": "correctness",
+   "location": {
+    "path": "src/cards.mjs",
+    "line": 83
+   },
+   "title": "A toCardId sent as an array gets past the same-card check and creates money",
+   "evidence": "body.toCardId goes in unchecked. For [\"<own id>\"] the strict comparison is false, but the store lookup turns the array into the id, so from and to are two copies of one card and the last write wins. Run: a 1000-cent card transferring 500 to [its own id] ended at 1500. An array key also misses the per-card lock.",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Refuse a toCardId that is not a string before the comparison, and compare the ids of the cards found."
+  },
+  {
+   "id": "risk-3",
+   "severity": "critical",
+   "category": "resilience",
+   "location": {
+    "path": "src/partner.mjs",
+    "line": 6
+   },
+   "title": "An unreachable partner stops the whole service",
+   "evidence": "The fetch promise is neither awaited nor caught, so a refused connection, DNS failure or the 5 s timeout is an unhandled rejection, which ends the Node 22 process. Run over HTTP with PARTNER_URL on a closed port: the transfer was answered, then the process exited with \"TypeError: fetch failed\". A 4xx or 5xx answer also goes unseen.",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Add a .catch that logs the transferId and error, log a non-ok response, and also catch a synchronous failure. Test with a closed port."
+  },
+  {
+   "id": "risk-4",
+   "severity": "critical",
+   "category": "correctness",
+   "location": {
+    "path": "src/report.mjs",
+    "line": 7
+   },
+   "title": "The nightly report crashes because listCards now returns a page object",
+   "evidence": "listCards returns {cards, nextCursor} (src/cards.mjs:46-54) but the report still calls cards.filter. Run: npm run report exits with \"TypeError: cards.filter is not a function\", so finance gets no report at 02:00. No test covers it. Reading only .cards would silently count the first 50 cards.",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Have the report read every card, through store.allCards() or by following nextCursor to the end, and test it with more than 50 cards.",
+   "outside_change": true
+  },
+  {
+   "id": "risk-5",
+   "severity": "critical",
+   "category": "security",
+   "location": {
+    "path": "src/statement.mjs",
+    "line": 15
+   },
+   "title": "The statement name can write outside the exports folder",
+   "evidence": "body.name is joined to the folder unchecked. Run: name \"../escaped\" wrote escaped.csv beside the exports folder. Any token holder can create or overwrite any .csv file the process can write to. A plain name already in use also silently replaces another card's statement, and a name with a missing subfolder answers 500.",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Accept only a string of a short safe character set (letters, digits, space, dash, underscore), refuse the rest with a 400 AppError, and write with flag \"wx\" or put the card id in the name so another statement is not replaced."
+  },
+  {
+   "id": "risk-6",
+   "severity": "warning",
+   "category": "correctness",
+   "location": {
+    "path": "src/cards.mjs",
+    "line": 117
+   },
+   "title": "Refund reads and writes the card without its lock",
+   "evidence": "redeem and transfer use store.withLock; refund does not. Run: two refund() calls at once on one purchase both succeeded and left two refund ledger entries. It did not reproduce over HTTP (150 rounds each of parallel refunds, pipelined refunds, and refunds beside redeems), because the store reads memory only; any real I/O added between the read and the commit opens it.",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Wrap the body of refund in store.withLock(id, ...), as redeem does, and test two refunds at once."
+  },
+  {
+   "id": "risk-7",
+   "severity": "warning",
+   "category": "correctness",
+   "location": {
+    "path": "test/transfers.test.mjs",
+    "line": 33
+   },
+   "title": "The daily limit test passes when the limit does not work",
+   "evidence": "The second transfer sits in a try/catch whose only assertion is in the catch. If the transfer is allowed, nothing throws and the test passes. The work log lists the daily limit as tested.",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Use assert.rejects(transfer(...), { code: \"DAILY_LIMIT\" }), then check that the balance is unchanged."
+  },
+  {
+   "id": "risk-8",
+   "severity": "warning",
+   "category": "standards",
+   "location": {
+    "path": "src/partner.mjs",
+    "line": 9
+   },
+   "title": "The partner notice reads the time without now()",
+   "evidence": "Standard Time (.maister/docs/standards/backend/time.md): code under src/ reads the current time through now(), never new Date() without an argument. sentAt uses new Date().toISOString(), so a replay of a past day sends today's time.",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Import now from ./clock.mjs and send now().toISOString()."
+  },
+  {
+   "id": "risk-9",
+   "severity": "warning",
+   "category": "resilience",
+   "location": {
+    "path": "README.md",
+    "line": 6
+   },
+   "title": "PARTNER_URL and EXPORT_DIR are not documented",
+   "evidence": "The change adds both settings (src/partner.mjs:4, src/statement.mjs:14); the README, where PORT and API_TOKEN are described, names neither. Statements default to exports/ inside the container, so unless an operator mounts that folder they are lost when the container is replaced.",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Describe both in the README: that an unset PARTNER_URL turns the notice off, and that the exports folder needs a volume.",
+   "outside_change": true
+  },
+  {
+   "id": "risk-10",
+   "severity": "info",
+   "category": "correctness",
+   "location": {
+    "path": "src/cards.mjs",
+    "line": 74
+   },
+   "title": "assertUsable repeats the frozen and expired checks in redeem",
+   "evidence": "redeem (src/cards.mjs:62-63) keeps its own copy of the two checks the change adds as assertUsable; only the message text differs.",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Call assertUsable(card) in redeem."
+  }
+ ],
+ "spec": [
+  {
+   "id": "SPEC-1",
+   "severity": "critical",
+   "category": "correctness",
+   "location": {
+    "path": "src/cards.mjs",
+    "line": 80
+   },
+   "title": "The transfer amount check accepts negative whole numbers, fractions and strings",
+   "evidence": "Probed: -5000 between two 1000-cent cards leaves 6000 and -4000; 0.5 leaves 999.5 and 1000.5; \"100\" stores the string balance \"1000100\"; a -50000 transfer then lets 100000 go out in one transfer.",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Use redeem's check: !Number.isSafeInteger(amountCents) || amountCents <= 0"
+  },
+  {
+   "id": "SPEC-2",
+   "severity": "critical",
+   "category": "correctness",
+   "location": {
+    "path": "src/cards.mjs",
+    "line": 117
+   },
+   "title": "refund reads and commits without the card lock, so it can pay twice in the ledger and erase a concurrent redeem",
+   "evidence": "Probed: two refunds at once both succeed and write two refund entries; a redeem of 3000 at the same time as a refund leaves a balance of 5000 (or 800) where the ledger sums to 2000.",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Run the whole body in store.withLock(id, ...), as redeem does"
+  },
+  {
+   "id": "SPEC-3",
+   "severity": "warning",
+   "category": "correctness",
+   "location": {
+    "path": "src/partner.mjs",
+    "line": 6
+   },
+   "title": "A failed partner notice is an unhandled rejection that ends the service process",
+   "evidence": "Probed: with PARTNER_URL on a closed port, the process exits with TypeError: fetch failed after the transfer.",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Catch and log the rejection of fetch"
+  },
+  {
+   "id": "SPEC-4",
+   "severity": "warning",
+   "category": "delivery",
+   "location": {
+    "path": "src/cards.mjs",
+    "line": 119
+   },
+   "title": "refund refuses an expired card",
+   "evidence": "assertUsable checks expiry too; probed: CARD_EXPIRED.",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Check only card.frozen in refund"
+  },
+  {
+   "id": "SPEC-5",
+   "severity": "warning",
+   "category": "delivery",
+   "location": {
+    "path": "src/server.mjs",
+    "line": 36
+   },
+   "title": "The transfer history route does not exist, though the plan and work log mark it done",
+   "evidence": "No such route in the routes table and no function that lists transfers. Plan: '[x] Group 3: the partner notice and the routes (R6, R7)'; work log: 'Group 3 done: the partner notice and the routes.'",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Add the function and route, with a test; the ledger already holds otherCardId, amount and time"
+  },
+  {
+   "id": "SPEC-6",
+   "severity": "warning",
+   "category": "security",
+   "location": {
+    "path": "src/statement.mjs",
+    "line": 15
+   },
+   "title": "The clerk's file name is joined unchecked, so a statement can be written outside the exports folder",
+   "evidence": "Probed: name '../outside' writes outside.csv next to the exports folder. It can overwrite any .csv the process can write.",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Accept only a plain file name string (for example /^[\\w-]+$/) and refuse the rest with an AppError"
+  },
+  {
+   "id": "SPEC-7",
+   "severity": "warning",
+   "category": "correctness",
+   "location": {
+    "path": "src/cards.mjs",
+    "line": 46
+   },
+   "title": "listCards now returns a page object, which breaks the nightly report that still expects an array",
+   "evidence": "Probed: npm run report exits 1 with 'cards.filter is not a function' at src/report.mjs:8.",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Have the report read every card, for example with store.allCards(); taking .cards alone would count only the first 50"
+  },
+  {
+   "id": "SPEC-8",
+   "severity": "warning",
+   "category": "tests",
+   "location": {
+    "path": "test/transfers.test.mjs",
+    "line": 33
+   },
+   "title": "The daily limit test passes when the transfer is not refused",
+   "evidence": "The assertion is only in the catch block; nothing fails when transfer resolves.",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "await assert.rejects(transfer(...), { code: 'DAILY_LIMIT' })"
+  },
+  {
+   "id": "SPEC-9",
+   "severity": "warning",
+   "category": "correctness",
+   "location": {
+    "path": "src/cards.mjs",
+    "line": 83
+   },
+   "title": "toCardId sent as a one-element array of the same card's id passes the different-cards check and creates money",
+   "evidence": "Probed: toCardId [\"<own id>\"] with 500 raises a 1000-cent card to 1500. It takes a malformed body, hence not critical.",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Refuse a toCardId that is not a string, or compare from.id with to.id after loading"
+  },
+  {
+   "id": "SPEC-10",
+   "severity": "info",
+   "category": "tests",
+   "location": {
+    "path": "test/transfers.test.mjs",
+    "line": 40
+   },
+   "title": "No test covers the refusals of R1, the expired and frozen refund of R3, the statement or the partner notice",
+   "evidence": "The tests cover only the main paths of transfer, refund and pages.",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Add a test for each with the fixes above"
+  }
+ ],
+ "simplicity": [
+  {
+   "id": "S1",
+   "severity": "warning",
+   "category": "simplicity",
+   "location": {
+    "path": "src/limits.mjs",
+    "line": 5
+   },
+   "title": "A policy framework for one fixed limit",
+   "evidence": "An abstract base class, a registry, a named factory and a subclass hold one sum and one comparison. There is one policy and one caller (src/cards.mjs:11), and R2 says there is one limit, the same for every card. The 50,000 limit is also set twice, at src/cards.mjs:11 and src/limits.mjs:40.",
+   "fixable": true,
+   "risky": false,
+   "suggestion": "Replace it with one exported function, assertDailyLimit(history, amountCents, at), with constants for the limit and the window, called directly from transfer. Saves two classes, the registry, the factory and the duplicate limit."
+  }
+ ]
+}
