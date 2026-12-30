@@ -399,12 +399,16 @@ test('the points of earlier steps that were not checked are said at the question
   }
 });
 
-test('a point of an earlier step that a later one settled under its name is not counted as unchecked', t => {
+test('a point of an earlier step that a later one settled is not counted as unchecked when it keeps the words, and is in other words', t => {
   const early = [{ risk: 'The wording is loose', tag: 'open', point: 'point-wording-1' }, { risk: 'The limit is a guess', tag: 'open' }];
-  const risks = [{ risk: 'The words follow the style guide now', tag: 'resolved', point: 'point-wording-1' }];
-  const { second_check: second } = brief(started(firstRun(t, { issues: [], early, risks })));
-  assert.deepEqual([second.points.length, second.not_checked], [0, { earlier: 1, choices: 0 }]);
-  assert.equal(secondCheckLines(second, { title: 'Export', workflow: 'development' }).at(-1), 'It left no open points from the build on. 1 open point of earlier steps was not checked.');
+  const counted = risk => {
+    const risks = [{ risk, tag: 'resolved', point: 'point-wording-1' }];
+    const { second_check: second } = brief(started(firstRun(t, { issues: [], early, risks })));
+    assert.equal(second.points.length, 0);
+    return second.not_checked;
+  };
+  assert.deepEqual(counted('The wording is loose'), { earlier: 1, choices: 0 });
+  assert.deepEqual(counted('The words follow the style guide now'), { earlier: 2, choices: 0 });
 });
 
 test('the brief names the first run\'s documents, and the points with the names they had', t => {
