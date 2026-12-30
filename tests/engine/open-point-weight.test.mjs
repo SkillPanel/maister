@@ -393,8 +393,8 @@ test('the check is told what each value means, what each severity may say, where
   const source = fs.readFileSync(path.join(PLUGIN, 'agents/verification-runner.md'), 'utf8').replace(/\r\n?/g, '\n');
   // A Windows checkout may give the file CRLF line ends.
   for (const text of [source, source.replace(/\n/g, '\r\n')].map(flat)) {
-    for (const rule of ['A critical issue is `now` or `next`; a `warning` and an `info` issue are judged by what they hold up.', 'Look for a deadline in the finding, such as "before it ships" or "before the next release": that is `next`.', 'a point that is no issue says one', 'Leave out what you cannot tell.',
-      '`Holds: next — customer. Settled by: ai. Cause: the package cannot be installed here.`', 'takes each open `info` issue that is fixable, not risky and in what the change itself wrote.',
+    for (const rule of ['A critical issue is `now` or `next`; a `warning` and an `info` issue are judged by what they hold up.', 'Look for a deadline in the finding, such as "before it ships" or "before the next release": that is `next`.', 'a point that is no issue says one', 'What you cannot tell is `holds: null`, never left out',
+      '`{finding: 4, holds: next, why: customer, settled_by: ai, cause: "the exit code is not read"}`', 'takes each open `info` issue that is fixable, not risky and in what the change itself wrote.',
       'An `info` issue never starts a round, a re-check or a question', 'Any other `info` issue is listed in the report and never fixed, unless a person chooses its fix.']) assert.ok(text.includes(rule), rule);
     for (const why of ['not-seen', 'customer', 'data', 'access', 'money', 'no-cause']) assert.ok(text.includes(`\`${why}\``), why);
   }
@@ -404,5 +404,5 @@ test('the summary contract and the gate rules name the fields the writer takes',
   const read = file => flat(fs.readFileSync(path.join(PLUGIN, 'skills/workflow-engine/references', file), 'utf8'));
   const summaries = read('node-summaries.md');
   for (const key of ['holds', 'why', 'settled_by', 'cause', 'point: finding-<number>']) assert.ok(summaries.includes(`\`${key}\``), key);
-  assert.ok(read('gates.md').includes('by that name the engine puts on it what the report\'s `Holds:` line'));
+  assert.ok(read('gates.md').includes('by that name the engine puts on it what the check said it'));
 });

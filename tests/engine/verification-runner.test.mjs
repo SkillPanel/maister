@@ -83,13 +83,15 @@ const UNAVAILABLE = { result: 'unavailable', reason: 'No agent tool in this sess
 // runner-result
 // ---------------------------------------------------------------------------
 
-test('the closing step lists the points the report marks, by the number of a finding still open, and leaves the key out with none', t => {
+test('the closing step lists the open points of the verdict by name, and leaves the key out with none', t => {
   const run = verifying(t);
-  write(run, { verification_context: { cycle: 1, snapshot: 'tree-1', node: NODE, last_status: 'passed', issues_found: [1, 2].map(id => ({ id, severity: 'info', source: 'code_risk', description: `Finding ${id}`, fixable: true, risky: false, fixed: id === 2 })) } });
   assert.equal(record(run, VERDICT).code, 0);
-  assert.equal(Object.hasOwn(stepOf(run), 'marked_points'), false);
-  fs.writeFileSync(path.join(run.verification, 'implementation-verification.md'), '# R\n\n- Issue 1, a run may not end\n  Holds: next \u2014 customer.\n- Issue 2, a fixed one\n  Holds: next \u2014 customer.\n- No real send was seen\n  Holds: next \u2014 not-seen.\n');
-  assert.deepEqual(stepOf(run).marked_points, [{ point: 'finding-1', risk: 'A run may not end' }, { risk: 'No real send was seen' }]);
+  assert.equal(Object.hasOwn(stepOf(run), 'open_points'), false);
+  write(run, { verification_context: { cycle: 1, snapshot: 'tree-1', node: NODE, last_status: 'passed', issues_found: [{ id: 1, severity: 'info', source: 'code_risk', description: 'A run may not end', fixable: true, risky: false, fixed: false }] } });
+  assert.equal(record(run, { ...VERDICT, open_points: [{ finding: 1, holds: null }, { risk: 'No real send was seen', holds: 'next', why: 'not-seen' }] }).code, 0);
+  const { open_points: [issue, other] } = stepOf(run);
+  assert.deepEqual(issue, { point: 'finding-1', risk: 'A run may not end' });
+  assert.match(other.point, /^point-no-real-send-was-seen-[0-9a-f]{8}$/);
 });
 
 for (const [label, result] of [['a verdict', VERDICT], ['a decision', needs(2)], ['unavailable', UNAVAILABLE]]) {
@@ -114,6 +116,7 @@ test('runner-result before any cycle stamps a null cycle', t => {
 
 const INVALID = [
   ['an unknown key', { ...VERDICT, extra: 1 }, 'extra'],
+  ['open points on another result', { ...needs(2), open_points: [] }, 'open_points'],
   ['an unknown result', { ...VERDICT, result: 'done' }, 'result'],
   ['a verdict outside the three', { ...VERDICT, verdict: 'ok' }, 'verdict'],
   ['a verdict with no report', (({ report_path: _r, ...rest }) => rest)(VERDICT), 'report_path'],

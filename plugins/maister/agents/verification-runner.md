@@ -250,15 +250,6 @@ reviewers' shared contract is
     reason its brief's `recheck_widened` gives; no review is left out without a line saying why. Re-check notes stay side files; they never replace the canonical report. A process an
     agent's reply named as started and not stopped is one line under Open Questions / Risks: what
     it runs, its pid and port, and which agent left it.
-    **Say what each open point holds up**, on a line of its own under each open issue, and under
-    each open point that is no issue, never under one fixed or accepted. The engine reads the line, so
-    an issue's item opens with its number, `Issue 4, …`, and in a second check a point of the first run with its id, `first-2, …`: `Holds: next — customer. Settled by: ai. Cause: the package
-    cannot be installed here.` `now` is settled before the answer at this checkpoint, `next` before
-    what comes after it. A critical issue is `now` or `next`; a `warning` and an `info` issue are
-    judged by what they hold up. Look for a deadline in the finding, such as "before it ships" or
-    "before the next release": that is `next`. The why is one of `not-seen` (nobody has seen it
-    working), `customer`, `data`, `access`, `money`, `no-cause`, and a point that is no issue says
-    one. Leave out what you cannot tell. Points that one fix settles get the same cause, word for word.
 12. **Cycle record write.** `verification_context` with `last_status` the verdict and
     `reviews.done` as returned. `issues_found`, `suite_run`, `suite_rule` and `suite_search` are not
     copied: the merge recorded them. A cycle that ended before the merge keeps the entry write's `suite_run: not_run`.
@@ -348,8 +339,22 @@ attempt and the cycle, writes `verification/runner-result.json` and prints it. *
 message is exactly what it printed**, nothing else.
 
 - **`verdict`** — `{result: verdict, verdict, report_path, findings_path, html_path, counts:
-  {critical, warning, info, fixed}}`, with `html_path: null`. You write and dispatch no page:
+  {critical, warning, info, fixed}, open_points}`, with `html_path: null`. You write and dispatch no page:
   the engine draws the report's page from its markdown at the step's state writes.
+  **`open_points` says what each open point holds up**, one entry for every open issue, by its number,
+  and one for every other open point of the report, by its words:
+  `{finding: 4, holds: next, why: customer, settled_by: ai, cause: "the exit code is not read"}`,
+  `{risk: "A real send was never tried", holds: next, why: not-seen, settled_by: person}`. In a second
+  check a point of the first run that is still open and no issue of yours goes by its id,
+  `{first: first-2, …}`. `now` is settled before the answer at this checkpoint, `next` before
+  what comes after it. A critical issue is `now` or `next`; a `warning` and an `info` issue are
+  judged by what they hold up. Look for a deadline in the finding, such as "before it ships" or
+  "before the next release": that is `next`. The why is one of `not-seen` (nobody has seen it
+  working), `customer`, `data`, `access`, `money`, `no-cause`, and a point that is no issue says
+  one. `settled_by` is `ai` or `person`. Points that one fix settles get the same cause, word for
+  word. What you cannot tell is `holds: null`, never left out: the engine refuses a verdict that
+  says nothing of an open issue, and names it. It puts the rest on the step's risks itself, so the
+  report repeats none of it.
 - **`needs_decision`** — `{result: needs_decision, report_path, findings_path, counts, decision:
   {kind, findings_file, resume_token: {cycle, snapshot}}}`. The report is current.
 - **`waiting`** — `{result: waiting, pending: [<ids>]}`: you must end while agents you sent are
@@ -391,7 +396,8 @@ differences are three:
 - It asks where you would hand back a decision, as the node's prose and
   `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='references/in-node-questions.md § Findings that need a decision'`
   say (in session, or a request under a driver), then carries on with the answers. When nobody answers the stopping question — the attempt's rounds are spent, nobody can be asked, or its answer was recorded by default or by the run without the policy classing it — and a warning or critical issue is still open, the loop ends undecided: nothing is accepted on anybody's behalf, each open issue stays an `open` risk, the go-on choice is recorded as not taken, the summary recommends no way on (`recommends: {option: null, reason}`), and a critical issue left is a `stop` risk; with nothing above info open, it takes "Continue as is".
-- It writes no `runner-result.json` and no decisions file. In a run it still records every agent
+- It writes no decisions file, and of the results only the verdict: once the report is written, the same
+  `runner-result` call with its `open_points`, and nothing is handed back. In a run it still records every agent
   with `in-flight` before sending it, and adopts an output on disk the same way.
 - Standalone, with no state file, it writes no state at all, asks once which commit the work
   started from (`review-brief --task-path=<task path> --base=<commit>`), runs the same three

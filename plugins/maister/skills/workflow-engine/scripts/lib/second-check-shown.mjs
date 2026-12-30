@@ -115,9 +115,19 @@ const issuesOf = doc => new Map(listOf(doc.verification_context?.issues_found).f
 export function withFirstPoints(closing, doc) {
   const record = linkOf(doc) === null ? null : recordOf(doc);
   if (record === null || !closing) return closing;
+  const holder = closing.entries.find(entry => isPlainObject(doc.node_summaries?.[entry.id]?.second_check));
+  if (holder === undefined) return closing;
   const issues = issuesOf(doc);
   const left = listOf(record.points).filter(point => point.found !== 'gone');
-  const named = new Set(left.map(point => `finding-${point.finding}`));
+  const isOpen = item => riskOf(item)?.tag === 'open' && markedChoice(item) === null;
+  const mine = holder.risks.filter(isOpen).map(riskOf);
+  // What this check says a point holds up, on the risk that is dropped below as that point: its latest word stands.
+  const sayOf = point => {
+    const title = issues.get(`finding-${point.finding}`)?.description;
+    const same = mine.filter(risk => risk.point === point.id || risk.point === `finding-${point.finding}` || [point.risk, title].filter(Boolean).some(words => itemKey(words) === itemKey(risk.risk)));
+    return Object.assign({}, ...same.map(risk => Object.fromEntries(RISK_WEIGHT_KEYS.filter(key => risk[key] !== undefined).map(key => [key, risk[key]]))));
+  };
+  const named = new Set(left.flatMap(point => [point.id, `finding-${point.finding}`]));
   const words = new Set(left.flatMap(point => [point.risk, issues.get(`finding-${point.finding}`)?.description]).filter(Boolean).map(itemKey));
   const first = ['still_there', 'could_not_tell'].flatMap(found => left.filter(point => point.found === found)).map(point => ({
     risk: `${OPENINGS[point.found]}${point.risk}`,
@@ -126,12 +136,10 @@ export function withFirstPoints(closing, doc) {
     ...Object.fromEntries(RISK_WEIGHT_KEYS.filter(key => point[key] !== undefined).map(key => [key, point[key]])),
     // A cause is a word of the run that recorded it: the same word of two runs is two causes.
     ...(point.cause ? { cause: `${point.run ?? linkOf(doc).run}: ${point.cause}` } : {}),
+    ...sayOf(point),
     ...(isPressing(point) || issues.get(`finding-${point.finding}`)?.severity === 'critical' ? { holds: 'now' } : {}),
     drawn: { first: point.id, found: point.found, ...(evidenceText(point) ? { shows: evidenceText(point) } : {}) },
   }));
-  const holder = closing.entries.find(entry => isPlainObject(doc.node_summaries?.[entry.id]?.second_check));
-  if (holder === undefined) return closing;
-  const isOpen = item => riskOf(item)?.tag === 'open' && markedChoice(item) === null;
   const fresh = holder.risks.filter(isOpen).flatMap(item => {
     const read = riskOf(item);
     if (named.has(read.point) || words.has(itemKey(read.risk))) return [];

@@ -212,7 +212,7 @@ import { isPlainObject, parse } from './state-read.mjs';
 import { COPILOT_REASON, attemptOf, frozenOnCopilot } from './state.mjs';
 import { questionSets, canAsk } from './driver.mjs';
 import { VERIFICATION, readJson, writeJson } from './review-brief.mjs';
-import { markedPoints, reportMarks } from './report-marks.mjs';
+import { namedPoints, openPointsOf, pointsFault, shapeFault } from './open-points.mjs';
 import { findingsIn } from './risk-weight.mjs';
 import { ACCEPT_OPTION } from './finding-brief.mjs';
 import { ROUNDS_MAX, checkSet, roundsAsked } from './question-set.mjs';
@@ -240,7 +240,7 @@ export const RESULTS = ['verdict', 'needs_decision', 'waiting', 'unavailable'];
 export const VERDICTS = ['passed', 'passed_with_issues', 'failed'];
 export const DECISION_KINDS = ['findings', 'budget', 'no_progress'];
 const COUNT_KEYS = ['critical', 'warning', 'info', 'fixed'];
-const RESULT_KEYS = ['result', 'verdict', 'report_path', 'findings_path', 'html_path', 'counts', 'decision', 'pending', 'reason'];
+const RESULT_KEYS = ['result', 'verdict', 'report_path', 'findings_path', 'html_path', 'counts', 'open_points', 'decision', 'pending', 'reason'];
 const DECISION_KEYS = ['kind', 'findings_file', 'resume_token'];
 const TOKEN_KEYS = ['cycle', 'snapshot'];
 
@@ -301,6 +301,14 @@ export function runnerResult({ state, node, document, runner = VERIFICATION }) {
       `the result in the patch file breaks the ${runner} runner's result shape at ${fault}. Nothing was written. `
       + 'Correct that field and send the whole result again');
   }
+  // Asked for here, where the check can still say it, and never of a result read back.
+  const points = implementation || document.result !== 'verdict' ? null
+    : pointsFault(document.open_points, { findings: findingsIn(run.doc), summary: run.doc.node_summaries?.[node] });
+  if (points !== null) {
+    return refuse('runner-result-invalid',
+      `the result in the patch file breaks the ${runner} runner's result shape at ${points.at}: ${points.why}. Nothing was written. `
+      + 'Correct that and send the whole result again');
+  }
   const dir = path.join(run.runDir, runner);
   const agents = attemptAgents(dir, node, run.attempt);
   if (document.result === 'waiting') {
@@ -356,8 +364,12 @@ export function resultFault(doc, runDir) {
     if (!VERDICTS.includes(doc.verdict)) return 'verdict';
     if (typeof doc.report_path !== 'string') return 'report_path';
     if (Object.hasOwn(doc, 'decision')) return 'decision';
+    const points = Object.hasOwn(doc, 'open_points') ? shapeFault(doc.open_points) : null;
+    if (points !== null) return `${points.at}: ${points.why}`;
   } else if (Object.hasOwn(doc, 'verdict')) {
     return 'verdict';
+  } else if (Object.hasOwn(doc, 'open_points')) {
+    return 'open_points';
   }
   if (doc.result === 'needs_decision') {
     const decision = doc.decision;
@@ -497,10 +509,10 @@ function verificationStep({ run, node, answered, warnings, ok }) {
   if (result.result === 'verdict') {
     const { verdict, report_path, findings_path = null, html_path = null, counts = null } = result;
     const undecided = latestStop(dir, node, attempt) === 'undecided' ? { undecided: true } : {};
-    // The points the report marks, for the step's risks to name: the writer puts the marks on them.
-    const marked = markedPoints(reportMarks(runDir).marks, findingsIn(doc)).filter(point => point.risk !== '')
-      .map(({ name, risk, finding }) => ({ ...(finding === undefined ? {} : { point: name }), risk }));
-    return ok({ next: 'close', verdict, report_path, findings_path, html_path, counts, ...undecided, ...(marked.length ? { marked_points: marked } : {}) });
+    // The points the check named, for the step's risks to name: the writer puts on them what each holds up.
+    const named = namedPoints(openPointsOf({ runDir, node, attempt, cycle: recorded }), { findings: findingsIn(doc), summary: doc.node_summaries?.[node] })
+      .filter(point => point.first === undefined).map(({ name, risk }) => ({ point: name, risk }));
+    return ok({ next: 'close', verdict, report_path, findings_path, html_path, counts, ...undecided, ...(named.length ? { open_points: named } : {}) });
   }
 
   const cycle = result.decision.resume_token.cycle;

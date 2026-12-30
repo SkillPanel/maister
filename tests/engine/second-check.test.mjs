@@ -589,6 +589,28 @@ test('a whole second check leaves the first run\'s folder as it was, and another
   assert.deepEqual([points[3].run, points[3].point], ['.maister/tasks/second-check/2026-01-05-again', 'finding-1']);
 });
 
+test('what this check says of an old point is read on that point, by its new number, its id or its words', t => {
+  const run = started(firstRun(t));
+  write(run, { nodes: { verification: { status: 'running' } } });
+  brief(run);
+  check(run, [
+    { id: 'first-1', found: 'still_there', evidence: ran('it does not load'), finding: 'cr-1' },
+    { id: 'first-2', found: 'still_there', evidence: ran('an empty file') },
+  ], { findings: [finding('cr-1', 'The package is still missing'), finding('cr-2', 'The date is in the wrong zone')] });
+  put(run.dir, 'verification/implementation-verification.md', '# Report\n');
+  const verdict = points => verb(['runner-result', `--state=${run.state}`, '--node=verification'], { result: 'verdict', verdict: 'passed_with_issues', report_path: 'verification/implementation-verification.md', open_points: points });
+  assert.match(verdict([{ finding: 1, holds: 'next' }, { finding: 2, holds: null }, { first: 'first-9', holds: null }]).stderr, /the first run has no open point first-9/);
+  const landed = verdict([{ finding: 1, holds: 'next', settled_by: 'person' }, { finding: 2, holds: null }, { first: 'first-2', holds: 'next', why: 'data', settled_by: 'ai' }]);
+  assert.equal(landed.code, 0, landed.stderr);
+  assert.equal(close(run).code, 0);
+  const { risks } = JSON.parse(gate(run, '--checkpoint'));
+  const by = Object.fromEntries(risks.open.filter(risk => risk.first).map(risk => [risk.first, risk]));
+  assert.deepEqual([by['first-1'].holds, by['first-1'].settled_by], ['next', 'person']);
+  assert.deepEqual([by['first-2'].holds, by['first-2'].why], ['next', 'data']);
+  assert.deepEqual(risks.open.map(risk => risk.risk).filter(risk => risk.startsWith('New: ')), ['New: The date is in the wrong zone']);
+  assert.match(gate(run), /Settle before the next step: Still there: /);
+});
+
 test('a driver gets the same link, answers and request', t => {
   const first = firstRun(t);
   const run = started(first, { orchestrator: { driver: { kind: 'dispatch' } } });

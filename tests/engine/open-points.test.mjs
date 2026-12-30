@@ -1,0 +1,196 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { FIXTURES, freeze, readState, scratch, verb, write } from '../helpers.mjs';
+
+// The check says with its verdict what each open point holds up. The engine
+// checks that while the check can still put it right, puts it on the step's
+// risks itself, and lists a point no risk names: a session that copies nothing
+// loses nothing.
+
+const REVISE = path.join(FIXTURES, 'definitions/revise.yml');
+const issue = (id, extra = {}) => ({ id, severity: 'info', source: 'code_risk', description: `Finding number ${id}`, fixable: true, risky: false, fixed: false, ...extra });
+const ISSUES = [issue(1), issue(2, { fixed: true }), issue(4)];
+const NEVER_TRIED = 'The real package and a real send were never tried';
+const PACKAGE = 'the package cannot be installed here';
+const POINTS = [
+  { finding: 1, holds: 'next', why: 'not-seen', settled_by: 'person', cause: PACKAGE },
+  { finding: 4, holds: 'now', why: 'customer', settled_by: 'ai', cause: 'the exit code is not read' },
+  { risk: NEVER_TRIED, holds: 'next', why: 'not-seen', settled_by: 'person', cause: PACKAGE },
+];
+const VERDICT = { result: 'verdict', verdict: 'passed_with_issues', report_path: 'verification/implementation-verification.md' };
+
+function ok(result) {
+  assert.equal(result.code, 0, result.stderr);
+  return result;
+}
+const saidBy = ({ stdout, stderr }) => stdout + stderr;
+const result = (run, points) => verb(['runner-result', `--state=${run.state}`, '--node=draft'], { ...VERDICT, ...(points === undefined ? {} : { open_points: points }) });
+
+/** A run whose first step ran the check and recorded `issues`. */
+function checking(t, issues = ISSUES) {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  ok(write(run, { nodes: { draft: { status: 'running' } } }));
+  ok(write(run, { verification_context: { node: 'draft', cycle: 1, issues_found: issues } }));
+  return run;
+}
+const close = (run, risks, summary = {}, patch = {}) => ok(write(run, {
+  nodes: { draft: { status: 'completed', values: { needs_figures: false } } },
+  node_summaries: { draft: { summary: 'Checked.', ...(risks === undefined ? {} : { risks }), ...summary } }, ...patch,
+}));
+function closed(t, { points = POINTS, risks, issues, summary } = {}) {
+  const run = checking(t, issues);
+  if (points !== null) ok(result(run, points));
+  return Object.assign(run, { said: saidBy(close(run, risks, summary)) });
+}
+const risksOf = run => readState(run).node_summaries.draft.risks ?? [];
+const open = run => risksOf(run).filter(risk => risk.tag === 'open').map(risk => [risk.point, risk.holds ?? null]);
+const named = (run, words) => risksOf(run).find(risk => risk.risk === words);
+
+test('a verdict that says nothing of an open issue is refused by its number, and null says it can\'t be told', t => {
+  const run = checking(t);
+  for (const [points, why] of [
+    [undefined, /at open_points: it says nothing of the open issues 1, 4: give each an entry/],
+    [[{ finding: 1, holds: 'next' }], /says nothing of the open issue 4/],
+  ]) {
+    const refused = result(run, points);
+    assert.equal(refused.code, 1);
+    assert.match(refused.stderr, /^runner-result-invalid: /);
+    assert.match(refused.stderr, why);
+    assert.equal(fs.existsSync(path.join(run.dir, 'verification/runner-result.json')), false);
+  }
+  ok(result(run, [{ finding: 1, holds: null }, { finding: 4 }]));
+  const clean = checking(t, [issue(2, { fixed: true })]);
+  ok(result(clean, undefined));
+});
+
+test('each fault of an entry is refused at its place, with what it should be', t => {
+  const run = checking(t, [issue(1), issue(2, { fixed: true })]);
+  const first = { finding: 1, holds: 'next' };
+  for (const [entry, why] of [
+    [{ finding: 1, holds: 'soon' }, /at open_points\[0\]\.holds: it is one of now, next, or null/],
+    [{ finding: 1, holds: 'now', why: 'untested' }, /open_points\[0\]\.why: it is one of not-seen, customer/],
+    [{ finding: 1, settled_by: 'team' }, /open_points\[0\]\.settled_by: it is one of ai, person/],
+    [{ finding: 1, cause: 'two\nlines' }, /open_points\[0\]\.cause: it is one line/],
+    [{ finding: '1', holds: 'now' }, /open_points\[0\]\.finding: it is an issue's number/],
+    [{ finding: 1, risk: 'both', holds: 'now' }, /open_points\[0\]: an entry names one of/],
+    [{ holds: 'now' }, /open_points\[0\]: an entry names one of/],
+    [{ finding: 1, weight: 3 }, /open_points\[0\]\.weight: an entry holds only/],
+  ]) assert.match(result(run, [entry]).stderr, why, JSON.stringify(entry));
+  for (const [entry, why] of [
+    [{ finding: 2, holds: 'now' }, /open_points\[1\]\.finding: issue 2 is fixed/],
+    [{ finding: 9, holds: 'now' }, /open_points\[1\]\.finding: the check recorded no issue 9/],
+    [{ finding: 1, holds: 'now' }, /open_points\[1\]\.finding: an earlier entry already speaks of it/],
+    [{ risk: 'Nobody saw it', holds: 'next' }, /open_points\[1\]\.why: a point that is no issue says why/],
+    [{ first: 'first-2', holds: null }, /open_points\[1\]\.first: the first run has no open point first-2/],
+  ]) assert.match(result(run, [first, entry]).stderr, why, JSON.stringify(entry));
+});
+
+test('a session that copies nothing loses nothing: each point is listed with what it holds up, in the check\'s words, and one note names them', t => {
+  const run = closed(t);
+  assert.deepEqual(risksOf(run).map(({ risk, tag, holds, why, settled_by: by }) => [risk, tag, holds, why, by]), [
+    ['Finding number 1', 'open', 'next', 'not-seen', 'person'], ['Finding number 4', 'open', 'now', 'customer', 'ai'], [NEVER_TRIED, 'open', 'next', 'not-seen', 'person'],
+  ]);
+  const [stuck, key, tried] = risksOf(run);
+  assert.equal(stuck.cause, tried.cause, 'one cause, word for word');
+  assert.match(key.cause, /^cause-the-exit-code-is-not-read-[0-9a-f]{8}$/);
+  assert.equal((run.said.match(/added to draft's open items/g) ?? []).length, 1);
+  assert.match(run.said, /\(finding-1\).*\(finding-4\).*\(point-the-real-package[^)]*\)/);
+  assert.match(run.said, /note: 3 of the 3 open points of draft say what they hold up/);
+});
+
+test('a risk that names the point takes what the check said and keeps its own words and fix, also by the name of a point that is no issue', t => {
+  const run = checking(t);
+  ok(result(run, POINTS));
+  // The name `runner-step` prints for the step, sent before any write recorded it.
+  const name = named(closed(t), NEVER_TRIED).point;
+  const said = saidBy(close(run, [
+    { risk: 'Every text may read as refused', tag: 'open', point: 'finding-4', change: 'read the exit code', holds: 'next', why: 'money' },
+    { risk: 'The run hangs', tag: 'open', point: 'finding-1' }, { risk: 'No real send yet', tag: 'open', point: name },
+  ]));
+  assert.deepEqual(open(run), [['finding-4', 'now'], ['finding-1', 'next'], [name, 'next']]);
+  const [key] = risksOf(run);
+  assert.deepEqual([key.risk, key.change, key.why], ['Every text may read as refused', 'read the exit code', 'customer']);
+  assert.doesNotMatch(said, /added to|has not recorded/);
+});
+
+test('naming the point later makes two one, and a write that sends no risks changes none', t => {
+  const run = closed(t, { risks: [{ risk: 'This finding: a wrong key reads as refused', tag: 'open' }] });
+  assert.equal(open(run).length, 4);
+  assert.match(run.said, /note: 3 of the 4 open points of draft/);
+  ok(write(run, { node_summaries: { draft: { risks: [{ risk: 'This finding: a wrong key reads as refused', tag: 'open', point: 'finding-4' }] } } }));
+  assert.deepEqual(open(run).map(([, holds]) => holds), ['now', 'next', 'next']);
+  ok(write(run, { node_summaries: { draft: { headline: 'Checked.' } } }));
+  assert.equal(risksOf(run).length, 3);
+});
+
+test('what the check could not tell leaves the session\'s own, and is counted', t => {
+  const run = closed(t, { points: [{ finding: 1, holds: null }, { finding: 4, holds: null }], risks: [{ risk: 'Mine', tag: 'open', point: 'finding-4', holds: 'now' }] });
+  assert.deepEqual(open(run), [['finding-4', 'now'], ['finding-1', null]]);
+  assert.match(run.said, /note: 1 of the 2 open points of draft says what it holds up/);
+});
+
+test('a check that ended with no verdict adds nothing, and says that none of its points says what it holds up', t => {
+  const risks = [{ risk: 'One', tag: 'open', point: 'finding-1' }, { risk: 'Two', tag: 'open' }, { risk: 'Later', tag: 'followup' }];
+  const run = closed(t, { points: null, risks });
+  assert.deepEqual(risksOf(run).map(risk => [risk.risk, risk.holds]), [['One', undefined], ['Two', undefined], ['Later', undefined]]);
+  assert.match(run.said, /note: none of the 2 open points of draft say what they hold up/);
+  const quiet = closed(t, { points: null, risks: [] });
+  assert.doesNotMatch(quiet.said, /open points? of draft/);
+});
+
+test('a point fixed, left for later, taken or accepted since is not brought back', t => {
+  const settled = closed(t, { risks: [
+    { risk: 'Wrong keys wait', tag: 'followup', point: 'finding-4' }, { risk: 'Finding number 1', tag: 'tradeoff' },
+  ] });
+  assert.deepEqual(open(settled).map(([, holds]) => holds), ['next'], 'only the point that is no issue');
+  const accepted = closed(t, { summary: { decisions: [{ decision: 'Accept the risk', by: 'operator', question_id: 'draft-findings-4', question: 'Finding number 4?', answer: 'Accept the risk' }] } });
+  assert.equal(open(accepted).some(([point]) => point === 'finding-4'), false);
+  // Fixed in the very write that closes the step.
+  const run = checking(t);
+  ok(result(run, POINTS));
+  close(run, undefined, {}, { verification_context: { node: 'draft', cycle: 1, issues_found: [issue(1, { fixed: true }), issue(4)] } });
+  assert.deepEqual(open(run).map(([point]) => point).filter(point => point.startsWith('finding-')), ['finding-4']);
+});
+
+test('a risk sent as text keeps its words, and so does a value that is no list', t => {
+  const points = [{ finding: 1 }, { finding: 4 }, { risk: 'Nobody opened the page', holds: 'next', why: 'customer' }];
+  for (const sent of ['Nobody opened the page', 'open: Nobody opened the page']) {
+    const run = closed(t, { points, risks: [sent] });
+    assert.equal(risksOf(run).length, 3);
+    assert.deepEqual([named(run, 'Nobody opened the page').tag, named(run, 'Nobody opened the page').holds], ['open', 'next']);
+  }
+  assert.ok(JSON.stringify(risksOf(closed(t, { points, risks: 'Nobody looked' }))).includes('Nobody looked'));
+});
+
+test('a verdict of an earlier attempt or an earlier cycle is not used', t => {
+  const run = closed(t, { risks: [] });
+  ok(write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.' } } }));
+  ok(verb(['gate-revise', `--state=${run.state}`, '--node=review-approval', '--option=send-back'], { note: 'Again' }));
+  assert.doesNotMatch(saidBy(close(run, [])), /added to/);
+  const later = checking(t);
+  ok(result(later, POINTS));
+  ok(write(later, { verification_context: { node: 'draft', cycle: 2, issues_found: ISSUES } }));
+  assert.doesNotMatch(saidBy(close(later, [])), /added to/);
+});
+
+test('a step that completes before its summary gets the points with it', t => {
+  const run = checking(t);
+  ok(result(run, POINTS));
+  ok(write(run, { nodes: { draft: { status: 'completed', values: { needs_figures: false } } } }));
+  ok(write(run, { node_summaries: { draft: { summary: 'Checked.' } } }));
+  assert.equal(open(run).length, 3);
+});
+
+test('a verdict file that does not read, and a step that ran no check, change nothing', t => {
+  const run = checking(t);
+  fs.mkdirSync(path.join(run.dir, 'verification'), { recursive: true });
+  for (const text of ['{', JSON.stringify({ node: 'draft', attempt: 1, cycle: 1, ...VERDICT, open_points: [{ finding: 1, holds: 'soon' }] })]) fs.writeFileSync(path.join(run.dir, 'verification/runner-result.json'), text);
+  close(run, [{ risk: 'One', tag: 'open' }]);
+  assert.equal(risksOf(run).length, 1);
+  ok(write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.', risks: [{ risk: 'Other', tag: 'open' }] } } }));
+  assert.equal(readState(run).node_summaries.review.risks.length, 1);
+});

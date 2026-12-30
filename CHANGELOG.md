@@ -1080,7 +1080,11 @@ in flight.
   settled first, the count says so, "Open risks: 4, 1 to settle first, under More details.", unless the question has no
   room left for the words. What a point holds up, and which points share a fix, rests on the check's judgement. What is
   recommended and what is asked stay the same, and a run whose steps say nothing of this reads as before. A step of your
-  own workflow may say it too, by the same rules.
+  own workflow may say it too, by the same rules. The check hands it to the engine with its
+  verdict, which is refused while it says nothing of an open issue, so it doesn't rest on the session copying it. A
+  point the step left out is listed too, in the check's words, and the session is told, so that it can name the point on
+  its own item where both say the same. When the step closes, a note says how many of its open points say what they
+  hold up.
 - **A fix round also takes remarks that are safe to fix.** When the check fixes something anyway, its instructions
   now have it fix in the same round what it only noted, where that is safe to fix and in what the change itself
   wrote. Such remarks never start a round, a new check or a question. This rests on the check following them.
