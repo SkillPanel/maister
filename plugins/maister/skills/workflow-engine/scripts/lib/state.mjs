@@ -104,7 +104,7 @@ import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { findingOf, findingsIn, holdsFault, namesFinding } from './risk-weight.mjs';
-import { accepts, checkNotes, namedPoints, openPointsOf } from './open-points.mjs';
+import { acceptance, checkNotes, namedPoints, openPointsOf } from './open-points.mjs';
 import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements, wordsLine } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
@@ -6350,27 +6350,31 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
     if (!isPlainObject(item) || !spoken.has(riskOf(item)?.point) || markedChoice(item) !== null) return item;
     return Object.fromEntries(Object.entries(item).filter(([key]) => !RISK_WEIGHT_KEYS.includes(key)));
   });
-  const decisions = Array.isArray(summary.decisions) ? summary.decisions : [];
   // Nothing recorded before the check ended settles what it leaves open.
   const settled = new Set((closing ? [] : Object.values(typed.node_summaries)).flatMap(entry => (Array.isArray(entry?.risks) ? entry.risks : []))
     .map(riskOf).filter(risk => risk?.point && risk.tag !== 'open' && !(risk.tag === 'later' && risk.step === id)).map(risk => risk.point));
   const added = [];
-  for (const { name, risk, change, mark, finding, accepted } of points) {
+  for (const { name, risk, change, mark, finding, accepted: cited } of points) {
+    const issue = finding === undefined ? null : findings.get(finding);
+    // An answer given after the check ended can have taken the acceptance it cites back.
+    const { again } = cited === undefined ? {} : acceptance(issue, { summary, findings, cited });
+    const accepted = cited !== undefined && again === undefined;
+    const taken = issue !== null && acceptance(issue, { summary, findings }).stands;
     const own = risks.map((item, index) => ({ index, read: riskOf(item) })).filter(({ read }) => read !== null && !read.ways
       && (read.point === name || (!(namesFinding(read.point) && read.point !== name) && itemKey(read.risk) === itemKey(risk))));
     for (const { index, read } of own) {
       // The check leaves it open and says what it holds up: only a person's answer takes it off the list. One
       // that can wait for a later step of this run stays with that step.
-      const issue = finding === undefined ? null : findings.get(finding);
       const critical = issue?.severity === 'critical';
-      const reopened = read.tag !== 'open' && read.tag !== 'stop' && !accepted && (critical || mark.holds !== undefined)
-        && (read.tag !== 'later' || critical || mark.holds === 'now') && !(issue && decisions.some(item => accepts(item, issue)));
-      if (reopened) notes.push(`"${risk}" (${name}) is open on ${id}, not ${read.tag}: the check leaves it open${critical ? ' and it is critical' : ' and says what it holds up'}, and no recorded answer of a person accepts it by name`);
+      const reopened = read.tag !== 'open' && read.tag !== 'stop' && !accepted && !taken && (critical || again !== undefined || mark.holds !== undefined)
+        && (read.tag !== 'later' || critical || mark.holds === 'now');
+      if (reopened) notes.push(`"${risk}" (${name}) is open on ${id}, not ${read.tag}: ${again !== undefined ? `the answer that accepted it was followed by another, under ${again}`
+        : `the check leaves it open${critical ? ' and it is critical' : ' and says what it holds up'}, and no recorded answer of a person accepts it by name`}`);
       if ((read.tag !== 'open' && !reopened) || markedChoice(risks[index]) !== null) continue;
       const item = isPlainObject(risks[index]) ? Object.fromEntries(Object.entries(risks[index]).filter(([key]) => !(reopened && key === 'step'))) : { risk: read.risk, tag: read.tag, ...(read.change === null ? {} : { change: read.change }) };
       risks[index] = { ...item, ...(reopened ? { tag: 'open' } : {}), ...(finding === undefined && item.point ? {} : { point: name }), ...mark };
     }
-    if (own.length || settled.has(name) || (finding !== undefined && decisions.some(item => accepts(item, findings.get(finding))))) continue;
+    if (own.length || settled.has(name) || taken) continue;
     risks.push({ risk, tag: accepted ? 'tradeoff' : 'open', ...(change === undefined ? {} : { change }), point: name, ...mark });
     added.push(`"${risk}" (${name})`);
   }

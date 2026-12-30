@@ -491,7 +491,7 @@ export function isEarlierAnswer(item, list) {
 }
 
 /** A decision's own `round` as a positive whole number — the reader hands it back as text — or null. */
-function roundNumber(item) {
+export function roundNumber(item) {
   if (!isMap(item) || !Object.hasOwn(item, 'round')) return null;
   const value = Number(item.round);
   return Number.isInteger(value) && value > 0 ? value : null;
