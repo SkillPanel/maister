@@ -8,6 +8,11 @@ in flight.
 
 ### What's new
 
+- **Questions on Codex 0.180 keep the explanation under each option.** That version lists only a newer question tool,
+  which shows an option's name and nothing more, and keeps the full picker among the tools a session has to search for.
+  Sessions often took the listed one. They are now told to look for the full picker first, which rests on the session
+  following the instruction. `$maister:init` now says that the picker works from the next session on, and Codex no longer
+  refuses the first start of an `Explore` helper for the capital letter in its name.
 - **Two commands on one run no longer lose each other's entries.** When two sessions worked on one run, or a command
   ran beside a step, two writes close together kept only the later one's entries, without a word, or one was refused. A
   write now waits until the other is done, and both are in the run; you send nothing for it. After 15 seconds a write gives

@@ -128,10 +128,11 @@ function askSet(run, set) {
 // ---------------------------------------------------------------------------
 
 test('gate builder: one question `decision`, a short header, three options at most, the recommended first and marked, no Other; options past three named in the question', async t => {
-  const { QUESTION_LINE } = await engineLib('ask-record.mjs');
+  const { CODEX_TOOL_LINE, QUESTION_LINE } = await engineLib('ask-record.mjs');
   const run = atSpecGate(t);
   const { lines, call, json } = printed(gateAsk(run));
-  assert.equal(lines[0], QUESTION_LINE.codex);
+  assert.deepEqual(lines.slice(0, 2), [QUESTION_LINE.codex, CODEX_TOOL_LINE]);
+  assert.match(CODEX_TOOL_LINE, /^request_user_input not listed\? Search the deferred tools for message_user__request_user_input and ask with it\. Only when neither is there, request_user_input_async:/);
   withinLimits(call);
   const [question] = call.questions;
   assert.equal(question.id, 'decision');
@@ -330,14 +331,14 @@ function atConvergence(t, { definition, inputs, producer, node, declared, markdo
 }
 
 test('area builder: with "Investigate first", two alternatives the recommended first, then "Investigate first", the third named in the text; its typed check printed after the call', async t => {
-  const { QUESTION_LINE, TYPED_LINE } = await engineLib('ask-record.mjs');
+  const { CODEX_TOOL_LINE, QUESTION_LINE, TYPED_LINE } = await engineLib('ask-record.mjs');
   const run = atConvergence(t, {
     definition: PRODUCT_DESIGN, inputs: { task_description: 'Share a calendar with guests.' },
     producer: 'alternatives', node: 'convergence', declared: 'analysis/decision-areas.json', markdown: 'analysis/alternatives.md',
   });
   const area = id => codex(['area-brief', `--state=${run.state}`, `--node=${run.node}`, `--area=${id}`, '--ask']);
   const { lines, call, after } = printed(area('sharing-screen'));
-  assert.deepEqual(lines, [QUESTION_LINE.codex]);
+  assert.deepEqual(lines, [QUESTION_LINE.codex, CODEX_TOOL_LINE]);
   withinLimits(call);
   const [question] = call.questions;
   assert.deepEqual(question.options.map(option => option.label), ['Inline toggle (Recommended)', 'Share dialog', 'Investigate first']);
@@ -457,6 +458,7 @@ test('H6: a run frozen under the source tree and resumed under the Codex tree pr
   assert.equal(brief.code, 0, brief.stderr);
   const text = lf(brief.stdout);
   assert.ok(text.split('\n').includes(QUESTION_LINE.codex), 'the Codex question line');
+  assert.match(text, /^request_user_input not listed\? /m, 'and where to find the tool');
   const block = JSON.parse(text.slice(text.lastIndexOf('\n{\n') + 1));
   withinLimits(block);
   assert.equal(block.questions[0].id, 'decision');

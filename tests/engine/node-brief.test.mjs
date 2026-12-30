@@ -1443,7 +1443,7 @@ const CODEX_SESSION = '01a23d80-f6dd-7730-8bc3-ab9262eb28e3';
 const UNDEFINED = "is no built-in agent type and has no definition file under the project's, the person's or a plugin's agents";
 const STOP = name => `stop: ${name} has no definition file to point a subagent at — do not dispatch it and do not do its work here; stop this step and report the missing agent`;
 const CODEX_ROW = '`agent:` step on Codex';
-const CODEX_OPENING = '`spawn_agent` with no agent type: `task_name` the agent\'s name with each dash turned to an underscore, `fork_turns` `none`, '
+const CODEX_OPENING = '`spawn_agent` with no agent type: `task_name` the agent\'s name in lower case with each dash turned to an underscore, `fork_turns` `none`, '
   + 'and the `model` and `reasoning_effort` the line prints for the agent, a field it prints as `omit` left off the call. '
   + 'The `message` opens `Read the agent definition at <the definition path the line prints> and act as that agent.` and then carries the prompt; '
   + 'where the line prints no definition, the agent is a built-in type and the message is the prompt alone.';
@@ -1656,7 +1656,7 @@ test('node-brief (codex tree): the freeze with no --host records Codex, and the 
   assert.equal(readState(sample).orchestrator.options.delegation.source, 'codex default');
   for (const [node, agent, line] of [
     ['found', 'spec-auditor', model => `runs: agent:spec-auditor — spawn_agent with no agent type, definition ${path.join('<root>', 'agents', 'spec-auditor.md')}, ${model}`],
-    ['builtin', 'general-purpose', model => `runs: agent:general-purpose — spawn_agent with no agent type and no definition: the prompt alone, ${model}`],
+    ['builtin', 'general-purpose', model => `runs: agent:general-purpose — spawn_agent with no agent type and no definition: task_name general_purpose, the prompt alone, ${model}`],
     ['missing', 'ghost-agent', model => `runs: agent:ghost-agent — spawn_agent with no agent type, definition not found, ${model}`],
   ]) {
     const result = brief(node);
@@ -1681,7 +1681,7 @@ test('node-brief (codex tree): a direct step with delegates dispatches each thro
   const model = agent => modelFor(sample, 'delegating', agent, shell, 'codex');
   assert.deepEqual([definitionOf(lines[at + 1], codexRoot()), ...lines.slice(at + 2, at + 5)], [
     `- spec-auditor: definition ${path.join('<root>', 'agents', 'spec-auditor.md')}, ${model('spec-auditor')}`,
-    `- Explore: no definition: the prompt alone, ${model('Explore')}`,
+    `- Explore: no definition: task_name explore, the prompt alone, ${model('Explore')}`,
     `- ghost-agent: definition not found, ${model('ghost-agent')}`,
     STOP('ghost-agent'),
   ]);

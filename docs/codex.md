@@ -182,9 +182,9 @@ to the project's `.codex/config.toml`:
 default_mode_request_user_input = true
 ```
 
-Codex reads a project's `.codex/config.toml` only once it trusts the project, so the project's line
-takes effect after you trust the project in Codex. To turn the picker on in every project, add the
-same line under `[features]` in your own `~/.codex/config.toml`.
+Codex reads a project's `.codex/config.toml` only once it trusts the project, and a session that is
+already running does not pick the line up: the picker works from the next session on. To turn the
+picker on in every project, add the same line under `[features]` in your own `~/.codex/config.toml`.
 
 ### Typed answers
 
@@ -299,8 +299,9 @@ run records your answers on the session's word with no record of who answered. T
 `/hooks` screen, or start a new session and trust them when Codex asks, as in
 [Trusting the hooks](#trusting-the-hooks).
 
-**Every question is printed as text.** The picker is off. Turn it on as in
-[The question picker](#the-question-picker), or answer each question as your next message.
+**Every question is printed as text.** The picker is off, or was turned on in this session: start a
+new one. Turn it on as in [The question picker](#the-question-picker), or answer each question as
+your next message.
 
 **A command was blocked by a PreToolUse hook.** The destructive-command guard stopped a subagent's
 destructive command. That is intended.

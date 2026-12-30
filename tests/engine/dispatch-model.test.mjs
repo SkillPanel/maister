@@ -824,7 +824,7 @@ test('the subagents block init writes resolves, on codex, to the values of no bl
 
 const LUNA = 'project-analyzer: model gpt-6-luna, effort high — source: shipped agents.project-analyzer, tier light\n';
 /** The note every answer for codex closes on: how each agent above is called there. */
-const CODEX_CALL = 'note: on Codex each agent above is one spawn_agent call with no agent type: task_name the agent\'s name with dashes as underscores, '
+const CODEX_CALL = 'note: on Codex each agent above is one spawn_agent call with no agent type: task_name the agent\'s name in lower case with dashes as underscores, '
   + 'fork_turns none, the model and reasoning_effort printed (a field printed omit left off), and a message that opens '
   + '"Read the agent definition at <its definition> and act as that agent." before the prompt';
 /** A whole answer for codex, the plugin root masked: `line`, then the call form and the agent's definition. */
@@ -891,7 +891,7 @@ test('codex: the notes say how each agent is called, once, and where each defini
       CODEX_CALL,
       `note: spec-auditor definition: ${definition('spec-auditor')}`,
       `note: maister:question-reader definition: ${definition('question-reader')}`,
-      'note: Explore is a built-in agent type with no definition: its message is the prompt alone',
+      'note: Explore is a built-in agent type with no definition: task_name explore, its message the prompt alone',
       'note: ghost-agent has no definition file: do not dispatch it; stop and report the missing agent',
     ], `state: ${state}`);
     for (const agent of ['spec-auditor', 'question-reader']) {

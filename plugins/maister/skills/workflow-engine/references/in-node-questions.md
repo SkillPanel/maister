@@ -304,7 +304,8 @@ backticks. A header is a short noun phrase in sentence case, with nothing after 
 "Spec". A decision area is asked from `area-brief --ask` (*Decision areas from the brainstorm*).
 -->
 <!-- codex
-The question tool is `request_user_input`, and the engine builds the call: never compose one by
+The question tool is `request_user_input` — not listed, it is among the deferred tools, as
+`message_user__request_user_input` — and the engine builds the call: never compose one by
 hand. Write each page as a question set — `{ask?, headline?, questions: [...]}`, each question
 with the fields *When a question suspends* lists, every option with its `id`, its `label` and its
 `description` — to `<run>/.state-patch.json`, at most three questions a page and a multi-select
