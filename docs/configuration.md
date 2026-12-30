@@ -104,7 +104,7 @@ them runs.
 | research | `planning/`: research brief, plan, sources. `analysis/`: `findings/`, `synthesis.md`, `work-context/` when you pass a context pack. `outputs/`: `research-report.md`, `research-explainer.html` (with `html_output` on), and with brainstorming or a design `solution-exploration.md`, `high-level-design.md`, `decision-log.md`. |
 | product-design | `context/research-context/` when you name a research task. `analysis/`: `scope.md`, `explore/`, problem statement, personas, alternatives, design decisions, the feature specification when you ask for one, `work-context/` when you pass a context pack, and `mockups/` with every version under `mockups/versions/`. `outputs/`: `product-brief.md`, `delivery-scope.yml` and `product-explainer.html` (with `html_output` on). |
 | mockup-studio | The run's state and `turn-result.json`; the mockups under `analysis/mockups/versions/vNNN/`, or under the folder you name. See [Mockups](mockups.md). |
-| second-check | `verification/`: `implementation-verification.md` and the review reports. The folder of the run it checks is only read. |
+| second-check | `verification/`: `implementation-verification.md` and the review reports. The engine only reads the folder of the run it checks. |
 
 With `html_output` on, Maister draws an `.html` page beside the main documents' `.md`, for reading,
 after every change to the run: the specification, the plan and the verification report in development, performance and

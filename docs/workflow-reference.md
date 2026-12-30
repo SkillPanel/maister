@@ -578,7 +578,7 @@ What a parent run, or a workflow that starts this one, can read once it ends.
 
 ## second-check
 
-Checks a finished run's change again, once its cause was dealt with outside it: says for each point the run left open whether it is gone, still there or could not be told, and what is new. Changes nothing in the project.
+Checks a finished run's change again, once its cause was dealt with outside it: says for each point the run left open whether it is gone, still there or could not be told, and what is new. Fixes nothing.
 
 Started with `/maister:second-check`. Definition: `plugins/maister/skills/workflow-engine/workflows/second-check.yml`.
 

@@ -1703,6 +1703,13 @@
               "required": false,
               "type": "integer"
             },
+            "not_read_files": {
+              "items": {
+                "type": "string"
+              },
+              "required": false,
+              "type": "array"
+            },
             "points": {
               "items": {
                 "keys": {
@@ -6820,6 +6827,13 @@
             "not_read": {
               "required": false,
               "type": "integer"
+            },
+            "not_read_files": {
+              "items": {
+                "type": "string"
+              },
+              "required": false,
+              "type": "array"
             },
             "points": {
               "items": {

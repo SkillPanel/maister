@@ -224,9 +224,52 @@ test('on the main branch only the first check\'s files and those its points name
   assert.match(gate(run), /3 other changed files were not read; whose work that is can't be told\./);
 });
 
+test('every uncommitted file is read, whether or not the first check covered it', t => {
+  for (const recordedCheck of [true, false]) {
+    const first = firstRun(t, { brief: recordedCheck });
+    git(first.root, ['commit', '-qam', 'the change']);
+    put(first.root, 'src/new.mjs', 'the fix, by hand\n');
+    // Put back to what it was at the start commit: no difference to list, and still a fix nobody has read.
+    put(first.root, 'src/export.mjs', git(first.root, ['show', `${readState(first).task.base_commit.sha}:src/export.mjs`]));
+    const { changed, second_check: second } = brief(started(first));
+    assert.deepEqual(second.uncommitted, ['src/export.mjs', 'src/new.mjs']);
+    assert.deepEqual(changed.map(entry => entry.path), ['src/export.mjs', 'src/new.mjs']);
+    assert.deepEqual([second.read, second.not_read, second.not_read_files], [2, 0, []]);
+  }
+});
+
+test('the files left out are named under More details, on the dashboard and to the reviewers, those changed since the first check first', t => {
+  const first = firstRun(t);
+  // Changed before the first check would have been: committed, and in the tree that check saw.
+  for (let i = 0; i < 25; i++) put(first.root, `lib/old-${String(i).padStart(2, '0')}.mjs`, 'theirs\n');
+  git(first.root, ['add', '-A']);
+  git(first.root, ['commit', '-qm', 'everybody\'s work']);
+  const file = path.join(first.dir, 'verification/review-brief-1.json');
+  const saw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  put(first.dir, 'verification/review-brief-1.json', { ...saw, snapshot: git(first.root, ['rev-parse', 'HEAD^{tree}']).trim(), snapshot_objects: null });
+  put(first.root, 'src/fix.mjs', 'the fix, committed\n');
+  git(first.root, ['add', '-A']);
+  git(first.root, ['commit', '-qm', 'my fix']);
+  const run = started(first);
+  const { second_check: second, changed } = brief(run);
+  assert.deepEqual(changed.map(entry => entry.path), ['src/export.mjs']);
+  assert.equal(second.not_read, 26);
+  assert.equal(second.not_read_files.length, 20);
+  assert.deepEqual(second.not_read_files.slice(0, 2), ['src/fix.mjs', 'lib/old-00.mjs']);
+  check(run, []);
+  close(run);
+  assert.deepEqual(recorded(run).not_read_files, second.not_read_files);
+  const picker = JSON.parse(gate(run, '--json', '--picker=rich'));
+  assert.match(picker.more_details, /\*\*Changed files that were not read\*\*\n- src\/fix\.mjs, lib\/old-00\.mjs, [^\n]*lib\/old-18\.mjs \(\+6 more\)/);
+  assert.doesNotMatch(picker.question, /src\/fix\.mjs/);
+  assert.deepEqual(readDashboard(run).verification.second_check.not_read_files, second.not_read_files);
+});
+
 test('with no record of the first check\'s files the open points and the work log say what is read', t => {
   const first = firstRun(t, { brief: false });
   put(first.root, 'src/other.mjs', 'of somebody else\n');
+  git(first.root, ['add', 'src/other.mjs']);
+  git(first.root, ['commit', '-qm', 'somebody else\'s work', 'src/other.mjs']);
   const run = started(first);
   const { changed, second_check: second } = brief(run);
   assert.deepEqual([second.compared, second.read_from], ['unknown', 'named']);

@@ -1,6 +1,6 @@
 ---
 name: maister:second-check
-description: Checks a finished run's change again and says for each point it left open whether it is gone, still there or could not be told. Changes nothing in the project. Given an unfinished second check, it goes on with that one.
+description: Checks a finished run's change again and says for each point it left open whether it is gone, still there or could not be told. Fixes nothing. Given an unfinished second check, it goes on with that one.
 argument-hint: "<task folder of a finished run>"
 user-invocable: true
 ---

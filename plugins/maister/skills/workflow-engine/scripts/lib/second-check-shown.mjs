@@ -78,9 +78,10 @@ export function evidenceText(point) {
   return [by && shows ? `${by}: ${shows}` : by || shows || '', point.reason ?? ''].filter(Boolean).join('; ');
 }
 
-/** The lines More details adds: the points that are gone, and what the check could not match or left out. */
+/** The lines More details adds: the points that are gone, what the check could not match or left out, and the changed files it was not given. */
 export function secondCheckDetails(record) {
   const gone = listOf(record.points).filter(point => point.answer === 'gone');
+  const unread = listOf(record.not_read_files);
   const nameless = listOf(record.points).filter(point => point.point === undefined).length;
   const { earlier = 0, choices = 0 } = isPlainObject(record.not_checked) ? record.not_checked : {};
   const left = [earlier ? `${plural(earlier, 'point')} from before the change was built` : '', choices ? plural(choices, 'open choice') : ''].filter(Boolean);
@@ -90,6 +91,7 @@ export function secondCheckDetails(record) {
       ...(nameless ? [`${plural(nameless, 'point')} ${nameless === 1 ? 'has' : 'have'} no name in the first run, so it can't be told whether ${nameless === 1 ? 'it' : 'one of them'} is also a numbered finding.`] : []),
       ...(left.length ? [`${left.join(', and ')}, ${earlier + choices === 1 ? 'was' : 'were'} not checked.`] : []),
     ],
+    unread: unread.length ? [`${unread.join(', ')}${record.not_read > unread.length ? ` (+${record.not_read - unread.length} more)` : ''}`] : [],
   };
 }
 

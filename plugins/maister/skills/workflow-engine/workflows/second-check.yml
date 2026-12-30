@@ -2,8 +2,8 @@
 #
 # One step that checks and one checkpoint. A run of this workflow checks a
 # finished run's change again, says of each point that run left open whether it
-# is gone, and changes nothing. It is a run of its own, so the first run's
-# folder is only ever read.
+# is gone, and has no step that changes code. It is a run of its own: the engine
+# only reads the first run's folder.
 #
 # The engine does the rest from the `run` input, in `scripts/lib/second-check.mjs`:
 # it refuses a run with nothing to check, takes over the first run's start
@@ -17,7 +17,7 @@
 # prints a node's derived facts and then its section.
 name: second-check
 version: 1
-description: "Checks a finished run's change again, once its cause was dealt with outside it: says for each point the run left open whether it is gone, still there or could not be told, and what is new. Changes nothing in the project."
+description: "Checks a finished run's change again, once its cause was dealt with outside it: says for each point the run left open whether it is gone, still there or could not be told, and what is new. Fixes nothing."
 inputs:
   # The task folder of the finished run, from the project root.
   run: {type: path, required: true}
@@ -44,7 +44,7 @@ display:
     verification-approval: verification-approval
   option_outcomes:
     verification-approval:
-      close-check: "Ends this check; nothing in the project was changed. To have a point fixed, start /maister:quick-dev and name the point."
+      close-check: "Ends this check. It fixes nothing: to have a point fixed, start /maister:quick-dev and name the point."
   subjects:
     verification-approval: verification.report
 

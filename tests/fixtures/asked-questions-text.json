@@ -8605,11 +8605,11 @@
           "node": "verification-approval",
           "options": [
             {
-              "consequence": "Ends this check; nothing in the project was changed. To have a point fixed, start /maister:quick-dev and name the point.",
+              "consequence": "Ends this check. It fixes nothing: to have a point fixed, start /maister:quick-dev and name the point.",
               "effect": "continue",
               "id": "close-check",
               "label": "Close this check",
-              "outcome": "Ends this check; nothing in the project was changed. To have a point fixed, start /maister:quick-dev and name the point.",
+              "outcome": "Ends this check. It fixes nothing: to have a point fixed, start /maister:quick-dev and name the point.",
               "recommended": true
             },
             {
@@ -8668,7 +8668,7 @@
         },
         "options": [
           {
-            "description": "Ends this check; nothing in the project was changed. To have a point fixed, start /maister:quick-dev and name the point.",
+            "description": "Ends this check. It fixes nothing: to have a point fixed, start /maister:quick-dev and name the point.",
             "effect": "continue",
             "id": "close-check",
             "label": "Close this check",
@@ -8725,11 +8725,11 @@
           "node": "verification-approval",
           "options": [
             {
-              "consequence": "Ends this check; nothing in the project was changed. To have a point fixed, start /maister:quick-dev and name the point.",
+              "consequence": "Ends this check. It fixes nothing: to have a point fixed, start /maister:quick-dev and name the point.",
               "effect": "continue",
               "id": "close-check",
               "label": "Close this check",
-              "outcome": "Ends this check; nothing in the project was changed. To have a point fixed, start /maister:quick-dev and name the point.",
+              "outcome": "Ends this check. It fixes nothing: to have a point fixed, start /maister:quick-dev and name the point.",
               "recommended": true
             },
             {
@@ -8788,7 +8788,7 @@
         },
         "options": [
           {
-            "description": "Ends this check; nothing in the project was changed. To have a point fixed, start /maister:quick-dev and name the point.",
+            "description": "Ends this check. It fixes nothing: to have a point fixed, start /maister:quick-dev and name the point.",
             "effect": "continue",
             "id": "close-check",
             "label": "Close this check",
@@ -8814,7 +8814,7 @@
         "header": "Second check",
         "options": [
           {
-            "description": "Ends this check; nothing in the project was changed. To have a point fixed, start /maister:quick-dev and name the point.",
+            "description": "Ends this check. It fixes nothing: to have a point fixed, start /maister:quick-dev and name the point.",
             "id": "close-check",
             "label": "Close this check (Recommended)"
           },

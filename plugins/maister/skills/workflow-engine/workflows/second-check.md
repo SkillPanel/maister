@@ -4,7 +4,7 @@ The node-by-node companion to `second-check.yml`.
 
 ## `verification`
 
-**Does.** Changes nothing in the project: no fix, no commit, no edit of the
+**Does.** Change nothing in the project: no fix, no commit, no edit of the
 first run's folder. Invoke the verifier with `fixes: off`: it runs one
 verification cycle, through the verification runner when the run records
 `nested` delegation and here otherwise. The review brief it builds names the

@@ -1089,9 +1089,9 @@ in flight.
   files it looked at, says whether the files the first check covered are still the same, and lists each point that run
   left open as gone, still there or could not tell, beside what is new. A point counts as gone only with what was run or
   read to see it, and one without an answer as could not tell; whether it really is gone is the check's judgement. It
-  reads the files the first check covered and those the open points name, and says how many other changed files it left
-  out. The first run's folder stays as it was. That nothing in the project is changed rests on the check's
-  instructions. While a critical point, or one to settle first, is open, it stands first and closing is not recommended.
+  reads the files the first check covered, those the open points name and every file not committed yet. It says how many
+  other changed files it left out, and More details names the first twenty, since your own fix may be among them. The
+  engine only reads the first run's folder. The check fixes nothing, and is told to change nothing in the project. While a critical point, or one to settle first, is open, it stands first and closing is not recommended.
   To have a point fixed, start `/maister:quick-dev` and name it. A run that has not ended, one that checked
   no code change, and a second check while another of the same run is open are refused in one sentence. When git no
   longer has what the first check saw, it says so instead of guessing.

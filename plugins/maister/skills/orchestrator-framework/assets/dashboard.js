@@ -1133,8 +1133,6 @@ function verificationLine(v) {
     '<span class="t-meta">' + esc(parts.join(" · ")) + '</span></div>';
 }
 
-/* What came of each requirement: the ones not met first, with what leaves them open, then the ones
-   recorded open with no reason, which nothing confirmed, and the met ones under a fold. */
 /* What a second check says of the run it checked: its lines, then each open point of that run with its answer. */
 function secondCheckPart(d) {
   const second = d.verification.second_check;
@@ -1148,9 +1146,13 @@ function secondCheckPart(d) {
   return list(second.lines).map(l => '<div class="db-line t-body">' + esc(l) + '</div>').join("") +
     (list(second.points).length ? '<div class="over">Open points of the first run</div>' + second.points.map(p =>
       '<div class="db-line t-body">' + esc((words[p.answer] || "could not tell") + ": " + p.risk) +
-      (why(p) ? '<div class="t-meta">' + esc(why(p)) + '</div>' : "") + '</div>').join("") : "");
+      (why(p) ? '<div class="t-meta">' + esc(why(p)) + '</div>' : "") + '</div>').join("") : "") +
+    (list(second.not_read_files).length ? '<div class="over">Changed files that were not read</div><div class="db-line t-meta">' +
+      esc(second.not_read_files.join(", ") + (second.not_read > second.not_read_files.length ? " (+" + (second.not_read - second.not_read_files.length) + " more)" : "")) + '</div>' : "");
 }
 
+/* What came of each requirement: the ones not met first, with what leaves them open, then the ones
+   recorded open with no reason, which nothing confirmed, and the met ones under a fold. */
 function requirementsPart(d) {
   const all = list(d.verification.requirements);
   if (!all.length) return "";

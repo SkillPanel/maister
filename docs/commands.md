@@ -325,8 +325,8 @@ folder, or under `.maister/reviews/` without a task, and changes no code.
 ### `/maister:second-check <task folder>`
 
 Checks a finished run's change again and says for each point it left open whether it is gone, still
-there or could not be told, and what is new. It ends in one checkpoint and changes nothing in the
-project. It runs as a workflow, so it has a task folder, a dashboard and resume. Takes no flags.
+there or could not be told, and what is new. It ends in one checkpoint and fixes nothing: the
+check is told to change nothing in the project. It runs as a workflow, so it has a task folder, a dashboard and resume. Takes no flags.
 
 **When to use**: a run ended with points open, and you have dealt with them outside it. Give the
 first run's task folder: any run that finished checking a code change. Given an unfinished second

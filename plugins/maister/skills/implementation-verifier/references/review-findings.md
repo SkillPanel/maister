@@ -269,12 +269,16 @@ your prompt names issue ids (also in `recheck.by_reviewer[<your stem>]`), or, un
 The brief's `second_check` says this run checks a finished one again; `documents` and `plan` are
 that run's. The review is a full one, with these differences:
 
-- **What you read.** `changed` lists the files the first check covered and those its open points
-  name, not all that differs from `base`: other work may stand in the rest. Read another file only
-  as far as one of these leads you there.
+- **What you read.** `changed` lists the files the first check covered, those its open points name
+  and every file not committed yet, not all that differs from `base`: other work may stand in the
+  rest. Read another file only as far as one of these leads you there.
+- **What was left out.** `not_read` counts the other changed files and `not_read_files` names the
+  first twenty. You are not asked to read them, but the person's own fix may be in one. When a
+  point may have been put right there, answer `could_not_tell` and say so in `shows`: "the fix may
+  be in `src/new.mjs`, which was not read".
 - **`since_first_check`** marks a file that changed after the first run's last check. A finding
   there may come from other work, so say so.
-- **Nothing is changed**, by any reviewer: no fix, no commit, no write in the first run's folder.
+- **Change nothing**, as any reviewer: no fix, no commit, no write in the first run's folder.
 
 **The code risk review answers every entry of `second_check.points`**, under `first_points` in its
 findings file:

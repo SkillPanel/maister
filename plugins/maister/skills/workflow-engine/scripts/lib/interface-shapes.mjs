@@ -680,6 +680,7 @@ export const SECOND_CHECK_RESULT = {
   read_from: { type: 'string', required: true, values: ['first_check', 'named'] },
   read: { type: 'integer', required: false },
   not_read: { type: 'integer', required: false },
+  not_read_files: paths(false),
   not_checked: { type: 'object', required: true, keys: { earlier: { type: 'integer', required: true }, choices: { type: 'integer', required: true } } },
   points: { type: 'array', required: true, items: { type: 'object', keys: SECOND_CHECK_POINT } },
 };

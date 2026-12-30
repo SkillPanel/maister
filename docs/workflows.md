@@ -471,10 +471,10 @@ then checks that run's change once more and tells you which of its open points a
 /maister:second-check .maister/tasks/development/2026-01-12-profile-page
 ```
 
-It is a short run of its own, with one step and one checkpoint, and it changes nothing: it fixes no
-point and leaves the first run's folder as it was. That nothing in the project is changed rests on
-the instructions the check works by; the first run's points, and that each gets an answer, are kept
-by the engine.
+It is a short run of its own, with one step and one checkpoint, and it fixes nothing. The check is
+told to change nothing in the project or in the first run's folder; that rests on its following the
+instructions. The first run's points, and that each gets an answer, are kept by the engine, which
+only reads that folder.
 
 **What the checkpoint says:**
 
@@ -490,9 +490,11 @@ by the engine.
 **Which points.** The findings the first run's last check left open, and the risks recorded from the
 building step on. Earlier open points and choices you left open are only counted.
 
-**Which files.** Those the first check covered and those the open points name, read as they are now.
-On a main branch other people's work since the run started is left out, and one line says how many
-changed files were not read.
+**Which files.** Those the first check covered, those the open points name and every file you have not
+committed yet, as they are now. The other files committed since the run started are left out, since on
+a main branch they can be anybody's work. One line says how many, and More details names the first
+twenty, those changed since the first check before the others. When your own committed fix is among
+them, the check may answer "could not tell".
 
 A critical point still open stands first, and closing the check is then not recommended. To have a
 point fixed, start `/maister:quick-dev` and name the point. To check once more, run the same command

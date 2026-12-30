@@ -1,6 +1,6 @@
 /**
  * A second check: a run that checks a finished run again, says of each point
- * that run left open whether it is gone, and changes nothing.
+ * that run left open whether it is gone, and has no step that changes code.
  *
  * Why this module exists. After a run ended something outside it changed: a
  * missing package was installed, a fault was fixed by hand. The second check
@@ -28,8 +28,9 @@
  * that evidence is there, never that it is right.
  *
  * What is read. On a main branch the change since the first run's start holds
- * everybody's work since. So the brief lists only the files the first check
- * covered and those its open points name, and counts the rest as left out.
+ * everybody's work since. So the brief lists the files the first check covered,
+ * those its open points name and every file not committed yet, which may be the
+ * fix itself, and names the rest as left out: a fix may be among them too.
  *
  * `node:` builtins and engine libs only, Node >= 20.
  */
@@ -349,14 +350,23 @@ export function measured({ repo, doc, runDir, changed, snapshot, objects, defini
   const { points, not_checked: notChecked } = pointsOf({ root, run: link.run, runDir, definitionOf });
   const last = lastCheck(dir);
   const covered = Array.isArray(last?.changed) ? new Set(last.changed.map(each => each?.path).filter(Boolean)) : null;
-  const since = sinceCheck({ repo, last, covered, snapshot, objects });
+  const moved = sinceCheck({ repo, last, snapshot, objects });
+  const since = moved === null ? null : new Set([...moved].filter(file => covered.has(file)));
   const dirty = dirtyPaths(repo);
   const said = points.map(point => `${point.file ?? ''} ${point.risk} ${point.change ?? ''}`).join('\n');
   const log = covered === null ? readText(path.join(dir, WORK_LOG)) : '';
-  const read = changed === null ? null : changed
-    .filter(entry => covered?.has(entry.path) || names(said, entry.path) || (log !== '' && names(log, entry.path)))
-    .map(entry => (since?.has(entry.path) ? { ...entry, since_first_check: true } : entry));
   const uncommitted = dirty.ok ? dirty.dirty : [];
+  // What a file held when the first run started is not on record, so one that was changed then already is read too.
+  const reads = file => uncommitted.includes(file) || covered?.has(file) || names(said, file) || (log !== '' && names(log, file));
+  const listed = new Set((changed ?? []).map(entry => entry.path));
+  // A file put back to what it was at the start differs in nothing and is still what somebody just did.
+  const back = uncommitted.filter(file => !listed.has(file)).map(file => ({ path: file, status: 'M', added: 0, removed: 0, same_as_base: true }));
+  const read = changed === null ? null : [...changed.filter(entry => reads(entry.path)), ...back]
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    .map(entry => (since?.has(entry.path) ? { ...entry, since_first_check: true } : entry));
+  const left = (changed ?? []).map(entry => entry.path).filter(file => !reads(file));
+  // A fix made after the first check is among those that changed since it, so they are named first.
+  const leftFirst = [...left.filter(file => moved?.has(file)), ...left.filter(file => !moved?.has(file))];
   return {
     changed: read,
     second_check: {
@@ -367,21 +377,21 @@ export function measured({ repo, doc, runDir, changed, snapshot, objects, defini
       compared: since === null ? 'unknown' : since.size ? 'changed' : 'same',
       ...(since?.size ? { changed: [...since].slice(0, FILES_KEPT), changed_count: since.size } : {}),
       read_from: covered === null ? 'named' : 'first_check',
-      ...(read === null ? {} : { read: read.length, not_read: changed.length - read.length }),
+      ...(read === null ? {} : { read: read.length, not_read: left.length, not_read_files: leftFirst.slice(0, FILES_KEPT) }),
       not_checked: notChecked,
       points,
     },
   };
 }
 
-/** The files the last check covered that differ now, or null when that can't be told. */
-function sinceCheck({ repo, last, covered, snapshot, objects }) {
-  if (covered === null || snapshot === null || typeof last.snapshot !== 'string') return null;
+/** The files that differ now from what the last check saw, or null when that can't be told. */
+function sinceCheck({ repo, last, snapshot, objects }) {
+  if (!Array.isArray(last?.changed) || snapshot === null || typeof last.snapshot !== 'string') return null;
   const folder = typeof last.snapshot_objects === 'string' && fs.existsSync(last.snapshot_objects) ? last.snapshot_objects : null;
   const stores = [objects, folder].filter(Boolean);
   if (!hasObject(repo, last.snapshot, stores)) return null;
   const between = changedBetween(repo, last.snapshot, snapshot, stores);
-  return between.ok ? new Set(between.changed.map(entry => entry.path).filter(file => covered.has(file))) : null;
+  return between.ok ? new Set(between.changed.map(entry => entry.path)) : null;
 }
 
 function readText(file) {
