@@ -62,7 +62,8 @@ path that cannot be read is said in your report — and write `verification/simp
 **Without a brief** (run by its own review command), the range is what the prompt names:
 a base commit or branch, else the working tree against its merge base with the default branch.
 Read the spec and plan of the task directory the prompt names, if any, and write the findings
-file whenever there is one.
+file whenever there is one. Write the findings file as the contract at the prompt's `contract` path says, with
+`cycle` 1 and `mode` `full`.
 
 **Review the range; read narrowly.** The change under review is `base` to the working tree,
 never another range. Read the changed files and only what one of your findings depends on, such

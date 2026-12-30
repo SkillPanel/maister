@@ -1204,6 +1204,13 @@ in flight.
   an open risk, a plan's to say what the plan will build and not that it is built, and the closing one to say "no open
   issues" only of the check's findings. These are instructions to the session, not something the engine checks.
 - **Setup ends by suggesting a new session for the next piece of work**, which costs less than going on in the same one.
+- **Reviews no longer lose a finding or list one twice.** Two reviewers' findings are joined only when
+  place and words both say it is one fault, and each one's words stay in the entry. When that is not
+  sure, both are listed. A new finding no longer takes the number of a different one that is still
+  open. A fault whose risk you accepted can come back under a new number when the next review words
+  it differently: you are asked again, and where the kind and the place are the same, its entry says
+  what you accepted there. The three review commands now hand the reviewer the format of its findings
+  file.
 
 ### Breaking changes
 
