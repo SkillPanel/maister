@@ -104,7 +104,7 @@ import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { findingOf, findingsIn, holdsFault } from './risk-weight.mjs';
-import { CHECK_REPORT, accepts, allFixed, openNumbers, reportMarks } from './report-marks.mjs';
+import { CHECK_REPORT, accepts, markedPoints, reportMarks } from './report-marks.mjs';
 import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements, wordsLine } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
@@ -6304,55 +6304,69 @@ function liftChoices(doc, before, runDir, changed, notes, writeWarnings = [], le
 /**
  * What the check's report says its open points hold up (`report-marks.mjs`),
  * put on the risks of the step that ran the check, when this write completes
- * that step or sends its risks anew. The report's word stands over the
- * session's, whole: the session only copies it. A risk is a point's by the
+ * that step, sends its risks anew or brings its first summary. The report's
+ * word stands over the session's, field by field, and what the report leaves
+ * out or says in no value that reads leaves the session's own. A risk is a point's by the
  * finding it names in `point`, or by the point's own name or exact words, never
- * by likeness.
+ * by likeness. A report of an earlier attempt of the step is not read.
  *
  * A marked point no risk of the step names is added as an open one, in the
  * report's words and with a note: a line too many is mended, a lost point is
  * not. Not added is one fixed or accepted since, and one a step settled under
- * its name. A mark that breaks a rule is dropped with a note (`sentWeights`),
- * and the point is listed all the same.
+ * its name. What a mark says in no value that reads is left out with a note, and
+ * the point is listed all the same.
  */
 function takeReportMarks(doc, patch, before, runDir, changed, notes) {
   const typed = typedOf(doc);
-  const context = isPlainObject(typed.verification_context) ? typed.verification_context : {};
+  // The block this very write sends is not stored yet.
+  const sent = isPlainObject(patch.verification_context) ? patch.verification_context : {};
+  const context = { ...(isPlainObject(typed.verification_context) ? typed.verification_context : {}), ...sent };
   const id = typeof context.node === 'string' ? context.node : dashboard.verifierNodeOf(definitionOf(typed, runDir));
+  const node = id === null ? null : typed.workflow?.nodes?.[id];
   const summary = id === null ? null : typed.node_summaries?.[id];
-  if (!isPlainObject(summary) || typed.workflow?.nodes?.[id]?.status !== 'completed') return;
-  if (before[id] === 'completed' && !Object.hasOwn(patch.node_summaries?.[id] ?? {}, 'risks')) return;
-  const marks = reportMarks(runDir);
+  if (!isPlainObject(summary) || node?.status !== 'completed') return;
+  const summaryPatch = patch.node_summaries?.[id];
+  if (before[id] === 'completed' && !(isPlainObject(summaryPatch) && (Object.hasOwn(summaryPatch, 'risks') || !Object.hasOwn(summary, 'risks')))) return;
+  // A report of an earlier attempt says nothing of this one.
+  if (sent.node !== id && Number(context.attempt ?? 1) !== attemptOf(node)) return;
+  const { marks, unread } = reportMarks(runDir);
+  for (const line of unread) notes.push(`${CHECK_REPORT}:${line} holds a Holds: line nothing is taken from: write it on a line of its own under its point, as now or next, outside a table and a quotation`);
   if (marks.length === 0) return;
-  const findings = findingsIn(typed);
-  const risks = Array.isArray(summary.risks) ? [...summary.risks] : [];
+  const findings = findingsIn({ verification_context: context });
+  const risks = Array.isArray(summary.risks) ? [...summary.risks] : oneLine(summary.risks) === '' ? [] : [summary.risks];
   const decisions = Array.isArray(summary.decisions) ? summary.decisions : [];
   const first = (Array.isArray(summary.second_check?.points) ? summary.second_check.points : []).map(point => itemKey(String(point?.risk ?? '')));
   const settled = new Set(Object.values(typed.node_summaries).flatMap(entry => (Array.isArray(entry?.risks) ? entry.risks : []))
     .map(riskOf).filter(risk => risk?.point && risk.tag !== 'open').map(risk => risk.point));
   const added = [];
   let taken = 0;
-  for (const { line, numbers, risk, fields } of marks) {
+  for (const { line, name, risk, fields, finding, unknown } of markedPoints(marks, findings)) {
+    const place = `${CHECK_REPORT}:${line}`;
     if (risk === '') {
-      notes.push(`${CHECK_REPORT}:${line} says what a point holds up and stands under none, so nothing is taken from it`);
+      notes.push(`${place} says what a point holds up and stands under none, so nothing is taken from it`);
       continue;
     }
-    if (allFixed({ numbers }, findings) || (numbers.length === 0 && first.includes(itemKey(risk)))) continue;
-    if (fields.holds === undefined) notes.push(`the point "${risk}" of ${CHECK_REPORT}:${line} holds up nothing that can be read: write Holds: now or next after it`);
-    const known = openNumbers({ numbers }, findings);
-    if (numbers.length > 0 && known.length === 0) notes.push(`${CHECK_REPORT}:${line} names the issue ${numbers.join(', ')}, which the check did not record; the point is read by its words`);
-    const names = known.length ? known.map(number => `finding-${number}`) : [pointName({ risk })];
-    const at = risks.map((item, index) => ({ index, read: riskOf(item) }))
-      .filter(({ read }) => read !== null && !read.ways && (names.includes(read.point) || (known.length === 0 && itemKey(read.risk) === itemKey(risk))));
-    for (const { index, read } of at) {
-      if (read.tag !== 'open') continue;
-      const kept = Object.fromEntries(Object.entries(risks[index]).filter(([key]) => !RISK_WEIGHT_KEYS.includes(key)));
-      risks[index] = { ...kept, ...fields };
+    if (finding === undefined && first.includes(itemKey(risk))) continue;
+    if (unknown) notes.push(`${place} names the issue ${unknown.join(', ')}, which the check did not record${finding === undefined ? '; the point is read by its words' : ''}`);
+    const said = { ...fields };
+    for (const [key, values] of Object.entries(RISK_WEIGHT_VALUES)) {
+      if (said[key] === undefined || values.includes(said[key])) continue;
+      notes.push(`${place} says ${key} ${JSON.stringify(said[key])} of "${clipWords(risk, QUOTED_DECISION)}", which is none of ${values.join(', ')}: left out`);
+      delete said[key];
+    }
+    if (fields.holds === undefined) notes.push(`${place} says nothing that can be read of what "${clipWords(risk, QUOTED_DECISION)}" holds up: write Holds: now or next`);
+    const words = new Set([itemKey(risk), ...(finding === undefined ? [] : [itemKey(String(findings.get(finding).description ?? ''))])]);
+    const own = risks.map((item, index) => ({ index, read: riskOf(item) }))
+      .filter(({ read }) => read !== null && !read.ways && (read.point === name || (!namesAnother(read.point, name) && words.has(itemKey(read.risk)))));
+    for (const { index, read } of own) {
+      if (read.tag !== 'open' || markedChoice(risks[index]) !== null) continue;
+      const item = isPlainObject(risks[index]) ? risks[index] : { risk: read.risk, tag: read.tag, ...(read.change === null ? {} : { change: read.change }) };
+      risks[index] = { ...item, ...(finding === undefined ? {} : { point: name }), ...said };
       taken += 1;
     }
-    if (at.length || names.some(name => settled.has(name)) || (known.length && known.every(number => decisions.some(item => accepts(item, number))))) continue;
-    risks.push({ risk, tag: 'open', point: names[0], ...fields });
-    added.push(`"${risk}" (${names[0]})`);
+    if (own.length || settled.has(name) || (finding !== undefined && decisions.some(item => accepts(item, finding)))) continue;
+    risks.push({ risk, tag: 'open', point: name, ...said });
+    added.push(`"${risk}" (${name})`);
   }
   if (taken === 0 && added.length === 0) return;
   const weighted = sentWeights(risks, id, () => typed, findings, notes);
@@ -6364,6 +6378,9 @@ function takeReportMarks(doc, patch, before, runDir, changed, notes) {
   doc.set(['node_summaries', id], block(id, { ...structuredClone(summary), risks: weighted }, 2));
   if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
 }
+
+/** Whether a risk's `point` names another finding than `name`, so the same words are no sign of one matter. */
+const namesAnother = (point, name) => typeof point === 'string' && point.startsWith('finding-') && point !== name;
 
 /**
  * One note, after a choice was added to the step `id`, for the plain open

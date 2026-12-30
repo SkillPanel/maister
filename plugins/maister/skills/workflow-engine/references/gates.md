@@ -128,8 +128,8 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     `proposed` beside it whenever a step proposed one.
   - **What a verification loop hands its gate**: an issue still needing a decision is an `open`
     risk with the fix as its `change`, and where the gate offers a way back into the fixes, that
-    option as its `option` and the fix to ask for as its `note`. Each names its issue as
-    `point: finding-<number>`: by that name the engine puts on it what the report's `Holds:` line
+    option as its `option` and the fix to ask for as its `note`. Each, and each item below that is an
+    issue, names it as `point: finding-<number>`: by that name the engine puts on it what the report's `Holds:` line
     says, and adds a marked point no risk names. An item left for later a `followup` risk; an accepted one a
     `tradeoff` risk; a spent budget with a critical issue still open a `stop` risk, which makes
     Stop the gate's recommended answer. Each done-when line of the task — its acceptance criteria

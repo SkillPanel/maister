@@ -212,7 +212,7 @@ import { isPlainObject, parse } from './state-read.mjs';
 import { COPILOT_REASON, attemptOf, frozenOnCopilot } from './state.mjs';
 import { questionSets, canAsk } from './driver.mjs';
 import { VERIFICATION, readJson, writeJson } from './review-brief.mjs';
-import { allFixed, openNumbers, reportMarks } from './report-marks.mjs';
+import { markedPoints, reportMarks } from './report-marks.mjs';
 import { findingsIn } from './risk-weight.mjs';
 import { ACCEPT_OPTION } from './finding-brief.mjs';
 import { ROUNDS_MAX, checkSet, roundsAsked } from './question-set.mjs';
@@ -497,12 +497,9 @@ function verificationStep({ run, node, answered, warnings, ok }) {
   if (result.result === 'verdict') {
     const { verdict, report_path, findings_path = null, html_path = null, counts = null } = result;
     const undecided = latestStop(dir, node, attempt) === 'undecided' ? { undecided: true } : {};
-    const findings = findingsIn(doc);
     // The points the report marks, for the step's risks to name: the writer puts the marks on them.
-    const marked = reportMarks(runDir).filter(mark => mark.risk !== '' && !allFixed(mark, findings)).map(mark => {
-      const [number] = openNumbers(mark, findings);
-      return { ...(number === undefined ? {} : { point: `finding-${number}` }), risk: mark.risk };
-    });
+    const marked = markedPoints(reportMarks(runDir).marks, findingsIn(doc)).filter(point => point.risk !== '')
+      .map(({ name, risk, finding }) => ({ ...(finding === undefined ? {} : { point: name }), risk }));
     return ok({ next: 'close', verdict, report_path, findings_path, html_path, counts, ...undecided, ...(marked.length ? { marked_points: marked } : {}) });
   }
 

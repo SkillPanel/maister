@@ -6,13 +6,12 @@
  *     Holds: next — not-seen. Settled by: person. Cause: no package here.
  *
  * A point that opens with the number of an issue is that finding; any other is
- * known by its words. Nothing is guessed from likeness. Lines in a code block, a
- * quotation or a table are no marks.
+ * known by its words. Nothing is guessed from likeness.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { clipWords, firstSentence, itemKey, oneLine, unstyled } from './items.mjs';
+import { clipWords, firstSentence, itemKey, oneLine, pointName, unstyled } from './items.mjs';
 import { isPlainObject } from './state-read.mjs';
 
 /** The report every verification loop writes, relative to the run. */
@@ -21,149 +20,198 @@ export const CHECK_REPORT = 'verification/implementation-verification.md';
 /** The longest text a point takes from the report: past it, its first sentence. */
 const POINT_CHARS = 300;
 
-const MARK = /^(\s*)(?:[-*+]\s+)?[*_]{0,3}Holds:[*_]{0,3}(?:\s+|$)(.*)$/;
-const INLINE_MARK = /^(.*\S)\s+[*_]{0,3}Holds:[*_]{0,3}\s+(.*)$/;
+/** What may stand around the words of a mark: bold, code or a bracket. */
+const DRESS = '[\\s*_`(]*';
+const MARK = new RegExp(`^${DRESS}holds[*_\`]*\\s*:[*_\`]*\\s*(.*)$`, 'i');
+const INLINE_MARK = /^(.*\S)\s+[*_`(]*Holds[*_`]*\s*:[*_`]*\s+(.*)$/;
+const READABLE = /^[*_`(]*(?:now|next)\b/i;
+const FIELD_LINE = /^[\s*_`]*(?:settled by|cause|why)[*_`]*\s*:/i;
 const BULLET = /^(\s*)(?:[-*+]|\d+[.)])\s+/;
-const HEADING = /^#{1,6}\s+/;
+const HEADING = /^(#{1,6})\s+/;
 const FENCE = /^\s*(`{3,}|~{3,})/;
-/** The number or numbers of issues a point opens with, and what parts them from its words. */
-const NUMBERED = /^(?:open\s+)?(?:(?:issue|finding)s?[\s#-]*|#)(\d+(?:\s*(?:,\s*and\s+|,|and|&)\s*#?\d+)*)(?![\w.]*\d)[\s.,:;)–—-]*/i;
+
+/** What may stand before the word that names an issue: a box, a severity, an open bracket. */
+const BEFORE = '^(?:\\[(?!\\s*(?:issue|finding))[^\\]]{0,20}\\]\\s*)*[[(]?\\s*(?:open\\s+)?';
+const AFTER = '(?!\\d|\\.\\d|\\s+of\\s)[\\])\\s.,:;–—-]*';
+/** `Issues 1, 2 and 4`: the plural names several. */
+const SEVERAL = new RegExp(`${BEFORE}(?:issues|findings)\\s*#?(\\d+(?:\\s*(?:,\\s*and\\s+|,|and|&|/|–|-)\\s*#?\\d+)*)${AFTER}`, 'i');
+/** `Issue 4, …`: the singular names one, whatever figure its words open with, or each it repeats the word for. */
+const ONE = new RegExp(`${BEFORE}(?:(?:issue|finding)[\\s#-]*|#)(\\d+(?:\\s*(?:,|and|&)\\s*(?:issue|finding)\\s*#?\\d+)*)${AFTER}`, 'i');
 /** The name a second check gives an open point of the run it checks. */
 const OF_FIRST_RUN = /^\W*first-\d+\b/i;
 
 const indentOf = line => line.length - line.trimStart().length;
 
-/** The lines of `text` outside code blocks, quotations and tables; those inside read as null, which ends a point. */
-function plainLines(text) {
-  let fence = null;
-  return text.split(/\r?\n/).map(line => {
-    const mark = FENCE.exec(line)?.[1] ?? null;
-    if (fence !== null) {
-      if (mark !== null && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = null;
-      return null;
-    }
-    if (mark !== null) {
-      fence = mark;
-      return null;
-    }
-    return /^\s*[>|]/.test(line) ? null : line;
-  });
+const plain = text => unstyled(oneLine(text));
+
+/** What a point opens with: `{numbers, rest}`, the issues it names and its own words; no numbers for any other. */
+function openingOf(words) {
+  const several = SEVERAL.exec(words);
+  const found = several ?? ONE.exec(words);
+  if (found === null) return { numbers: [], rest: words };
+  const numbers = found[1].match(/\d+/g).map(Number);
+  const range = several === null ? null : /^(\d+)\s*[–-]\s*#?(\d+)$/.exec(found[1]);
+  const [from, to] = range === null ? [0, 0] : [Number(range[1]), Number(range[2])];
+  const all = to > from && to - from < 50 ? Array.from({ length: to - from + 1 }, (_, index) => from + index) : numbers;
+  return { numbers: [...new Set(all)], rest: words.slice(found[0].length) };
 }
 
-/** The words the mark on line `at`, indented by `indent`, stands under: the list item around it, else its paragraph, else the heading that numbers an issue. */
-function ownerOf(lines, at, indent) {
-  let paragraph = null;
-  for (let index = at - 1; index >= 0; index -= 1) {
-    const line = lines[index];
-    if (line === null) break;
-    if (line.trim() === '') {
-      if (paragraph === null && index < at - 1) paragraph = index + 1;
-      continue;
-    }
-    if (HEADING.test(line)) {
-      const heading = line.replace(HEADING, '');
-      const under = wordsOf(lines, paragraph ?? index + 1, at);
-      return under === '' || NUMBERED.test(unstyled(heading).trim()) ? heading : under;
-    }
-    const bullet = BULLET.exec(line);
-    // An item around the mark is less indented, or runs on to it with no empty line between; beside a mark that is a sub-item itself stand only its neighbours.
-    if (bullet !== null && !MARK.test(line) && (bullet[1].length < indent || (!(indent > 0 && BULLET.test(lines[at])) && paragraph === null && lines[at - 1].trim() !== '' && bullet[1].length === indent))) {
-      return wordsOf(lines, index, at);
-    }
-  }
-  return paragraph === null ? wordsOf(lines, Math.max(0, lastBreak(lines, at) + 1), at) : wordsOf(lines, paragraph, at);
-}
+/** Whether `words` name what they are about: an issue by number, or a point of the run a second check checks. */
+const names = words => OF_FIRST_RUN.test(words) || openingOf(words).numbers.length > 0;
 
-/** The last line before `at` that ends a paragraph, or -1. */
-function lastBreak(lines, at) {
-  for (let index = at - 1; index >= 0; index -= 1) if (lines[index] === null || lines[index].trim() === '') return index;
-  return -1;
-}
-
-/** The first paragraph from line `from`, up to `to`, the next item or a mark. */
-function wordsOf(lines, from, to) {
-  const words = [];
-  for (let index = from; index < to; index += 1) {
-    const line = lines[index];
-    if (line === null || (line.trim() === '' && words.length) || MARK.test(line) || (words.length && BULLET.test(line))) break;
-    if (line.trim() !== '') words.push(line.replace(BULLET, '').trim());
-  }
-  return words.join(' ');
-}
-
-/** The mark that opens on line `at` with `opening`, with the lines it runs on to. */
-function markText(lines, at, opening) {
-  const words = [opening];
-  for (let index = at + 1; index < lines.length; index += 1) {
-    const line = lines[index];
-    if (line === null || line.trim() === '' || BULLET.test(line) || HEADING.test(line) || MARK.test(line)) break;
-    words.push(line.trim());
-  }
-  return unstyled(oneLine(words.join(' ')));
-}
-
-/** The fields a mark holds, as written: `sentWeights` judges them. */
+/** The fields a mark holds, as written: whoever takes them judges the values. */
 function fieldsOf(mark) {
-  const [head, ...rest] = mark.split(/(?=\b(?:Settled by|Cause):)/);
-  const [holds, ...why] = head.trim().replace(/[.\s]+$/, '').split(/\s*[—–:,]\s*|\s+-\s+|\s+/).filter(Boolean);
-  const named = name => rest.find(each => each.startsWith(name))?.slice(name.length).trim().replace(/[.\s]+$/, '');
-  const [settled, cause] = [named('Settled by:'), named('Cause:')];
+  const [head, ...rest] = mark.split(/(?=\b(?:settled by|cause|why)\s*:)/i);
+  const named = name => rest.find(each => each.toLowerCase().startsWith(name))?.replace(/^[^:]*:/, '').trim().replace(/[.\s)]+$/, '');
+  const [, holds = '', said = ''] = /^\W*([\p{L}-]*)(.*)$/u.exec(head);
+  const why = /^\W*(not[ -]seen|no[ -]cause|\p{L}+)/iu.exec(named('why') ?? said)?.[1].replace(' ', '-');
+  const [settled, cause] = [named('settled by'), named('cause')];
   return {
-    ...(holds ? { holds: holds.toLowerCase() } : {}), ...(why.length ? { why: why.join('-').toLowerCase() } : {}),
+    ...(holds ? { holds: holds.toLowerCase() } : {}), ...(why ? { why: why.toLowerCase() } : {}),
     ...(settled ? { settled_by: settled.toLowerCase() } : {}), ...(cause ? { cause } : {}),
   };
 }
 
 /**
- * The marked points of the report `text`, in its order: `{line, numbers, risk,
- * fields}`, `numbers` the issues the point opens with and `fields` what its mark
- * says; `risk` is empty for a mark that stands under no words. A point marked in two places counts once, as first said. A point of the
- * run a second check checks again is left out: the engine holds that one itself.
+ * The marks of the report `text`: `{marks, unread}`. Each mark is `{line,
+ * numbers, risk, fields}`, in the report's order: `numbers` the issues its point
+ * names, `risk` the point's own words, empty when it has none beside the number
+ * or stands under nothing, and `fields` what the mark says. `unread` are the
+ * lines that hold a mark in a place or form nothing is taken from: a table, a
+ * quotation, or a sentence with no value that reads.
+ *
+ * A mark belongs to the nearest thing around it that names an issue, an item, a
+ * paragraph or a heading, so a detail between the two takes nothing; with none
+ * it belongs to the nearest words. A point marked twice counts once, as first
+ * said. A point of the run a second check checks again is left out: the engine
+ * holds that one itself.
  */
 export function marksIn(text) {
-  const lines = plainLines(text);
   const found = new Map();
+  const unread = [];
+  // What the line read now stands in: headings by level, items by indent, and the block just before it.
+  let [headings, items, block, fence, open] = [[], [], null, null, null];
+  /** Lines go on with the block or the mark `open` names until an empty line, an item or a heading. */
+  const start = (words, indent = 0) => (open = block = { words: [words], indent });
+  const lines = text.split(/\r?\n/);
+  const take = (at, own, said) => {
+    const around = [...items.filter(item => item !== own), ...(own === null ? [] : [own])].reverse();
+    const candidates = [...new Set([...(block === null || around.length ? [] : [block]), ...around, ...[...headings].reverse()])]
+      .map(each => plain(each.words.join(' '))).filter(words => words !== '');
+    const words = candidates.find(names) ?? candidates[0] ?? '';
+    const mark = { at, said: [said], words };
+    marks.push(mark);
+    return mark;
+  };
+  const marks = [];
+  let mark = null;
   lines.forEach((line, at) => {
-    if (line === null) return;
-    const own = MARK.exec(line);
-    const inline = own === null ? INLINE_MARK.exec(line) : null;
-    if (own === null && (inline === null || !/^(?:now|next)\b/i.test(inline[2]))) return;
-    const said = own === null
-      ? (BULLET.test(line) ? inline[1].replace(BULLET, '') : `${ownerOf([...lines.slice(0, at), '', ''], at, indentOf(line))} ${inline[1]}`)
-      : ownerOf(lines, at, own[1].length);
-    const words = unstyled(oneLine(said));
-    if (OF_FIRST_RUN.test(words)) return;
-    const opening = NUMBERED.exec(words);
-    const numbers = opening === null ? [] : opening[1].match(/\d+/g).map(Number);
-    const rest = opening === null ? words : words.slice(opening[0].length);
-    const full = rest === '' ? words : `${rest[0].toUpperCase()}${rest.slice(1)}`;
-    const risk = full.length <= POINT_CHARS ? full : clipWords(firstSentence(full), POINT_CHARS);
-    const key = numbers.length ? `#${numbers.join(',')}` : itemKey(risk);
-    if (!found.has(key)) found.set(key, { line: at + 1, numbers, risk, fields: fieldsOf(markText(lines, at, own === null ? inline[2] : own[2])) });
+    const ticks = FENCE.exec(line)?.[1] ?? null;
+    if (fence !== null || ticks !== null) {
+      if (fence === null) fence = ticks;
+      else if (ticks !== null && ticks[0] === fence[0] && ticks.length >= fence.length && line.trim() === ticks) fence = null;
+      [mark, open] = [null, null];
+      return;
+    }
+    if (/^\s*[>|]/.test(line)) {
+      if (/\bHolds[*_`]*\s*:/.test(line)) unread.push(at + 1);
+      [mark, open] = [null, null];
+      return;
+    }
+    if (line.trim() === '') {
+      [mark, open] = [null, null];
+      return;
+    }
+    const heading = HEADING.exec(line);
+    if (heading !== null) {
+      headings = [...headings.filter(each => each.level < heading[1].length), { level: heading[1].length, words: [line.replace(HEADING, '')] }];
+      [items, block, mark, open] = [[], null, null, null];
+      return;
+    }
+    const bullet = BULLET.exec(line);
+    const body = bullet === null ? line : line.replace(BULLET, '');
+    if (mark !== null && FIELD_LINE.test(body)) {
+      mark.said.push(body.trim());
+      return;
+    }
+    const own = MARK.exec(body);
+    const indent = indentOf(line);
+    if (own !== null) {
+      // An item as deep as the mark holds it only when the mark runs on from it.
+      const inside = open !== null && bullet === null ? items : items.filter(item => item.indent < indent || (bullet !== null && indent === 0));
+      items = inside;
+      mark = take(at, null, own[1]);
+      open = null;
+      return;
+    }
+    if (mark !== null && bullet === null) {
+      mark.said.push(line.trim());
+      return;
+    }
+    mark = null;
+    if (bullet !== null) {
+      items = [...items.filter(item => item.indent < indent), start(body.trim(), indent)];
+    } else if (open !== null) open.words.push(line.trim());
+    else {
+      items = items.filter(item => item.indent < indent);
+      start(line.trim(), indent);
+    }
+    const inline = INLINE_MARK.exec(line);
+    if (inline === null) return;
+    if (!READABLE.test(inline[2])) {
+      unread.push(at + 1);
+      return;
+    }
+    // The words before the mark are the point's, without the mark itself.
+    open.words[open.words.length - 1] = inline[1].replace(BULLET, '').trim();
+    mark = take(at, items.at(-1) === open ? open : null, inline[2]);
+    open = null;
   });
-  return [...found.values()];
-}
-
-/** The marked points of the report of the run in `runDir`; none without one. */
-export function reportMarks(runDir) {
-  let text;
-  try {
-    text = fs.readFileSync(path.join(runDir, CHECK_REPORT), 'utf8');
-  } catch {
-    // No report: a check that ended early, or a run that never had one.
-    return [];
+  for (const { at, said, words } of marks) {
+    if (OF_FIRST_RUN.test(words)) continue;
+    const { numbers, rest } = openingOf(words);
+    const full = rest === '' ? '' : `${rest[0].toUpperCase()}${rest.slice(1)}`;
+    const risk = full.length <= POINT_CHARS ? full : clipWords(firstSentence(full), POINT_CHARS);
+    const key = numbers.length ? `#${numbers.join(',')}` : risk === '' ? `line ${at}` : itemKey(risk);
+    if (!found.has(key)) found.set(key, { line: at + 1, numbers, risk, fields: fieldsOf(plain(said.join(' '))) });
   }
-  return marksIn(text);
+  return { marks: [...found.values()], unread };
 }
 
-/** The numbers of `mark` that are still open among `findings` (by number), or all it names when none is known. */
-export function openNumbers(mark, findings) {
-  return mark.numbers.filter(number => findings.has(number) && findings.get(number).fixed !== true);
+/** The marks of the report of the run in `runDir`, as `marksIn` gives them; none without a report. */
+export function reportMarks(runDir) {
+  try {
+    return marksIn(fs.readFileSync(path.join(runDir, CHECK_REPORT), 'utf8'));
+  } catch (err) {
+    // No report: a check that ended early, or a run that never had one.
+    if (['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'EISDIR'].includes(err?.code)) return { marks: [], unread: [] };
+    throw err;
+  }
 }
 
-/** Whether every issue `mark` names has been fixed since. */
-export function allFixed(mark, findings) {
-  return mark.numbers.length > 0 && mark.numbers.every(number => findings.get(number)?.fixed === true);
+/**
+ * The points `marks` speak of, one for each issue still open among `findings`
+ * (by number) and one for each mark that names none it recorded: `{line, name,
+ * risk, fields, finding?, unknown?}`. `name` is the point's lasting name, `risk`
+ * the report's words, or the issue's own title where the report gives several
+ * issues one line or none, and `unknown` the numbers the check did not record.
+ */
+export function markedPoints(marks, findings) {
+  const points = new Map();
+  const add = point => { if (!points.has(point.name)) points.set(point.name, point); };
+  for (const { line, numbers, risk, fields } of marks) {
+    const known = numbers.filter(number => findings.has(number));
+    const unknown = numbers.filter(number => !findings.has(number));
+    for (const number of known) {
+      const finding = findings.get(number);
+      const title = oneLine(finding.description);
+      if (finding.fixed !== true) add({ line, name: `finding-${number}`, risk: (numbers.length > 1 || risk === '' ? title || risk : risk) || `Issue ${number}`, fields, finding: number, ...(unknown.length ? { unknown } : {}) });
+    }
+    if (known.length) continue;
+    const words = risk || (unknown.length ? `Issue ${unknown.join(', ')}` : '');
+    add({ line, name: words === '' ? `line-${line}` : pointName({ risk: words }), risk: words, fields, ...(unknown.length ? { unknown } : {}) });
+  }
+  return [...points.values()];
 }
 
 /** Whether `item` is an answer that accepts the risk of finding `number` of a step. */
