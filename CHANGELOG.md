@@ -1153,13 +1153,17 @@ in flight.
   also says why it was none. A point you already answered goes away only when the engine finds that answer in the run.
   The gravest harm recorded for a point counts, and such a point still open in a sub-run comes back to the run that started it.
 - **What you type can settle a choice, never a point that could harm somebody.** When a point is left as your choice and
-  no harm is marked on it, your own words settle it once the step has acted on them and says so; it is then counted as
-  already answered, with your words under More details. The step is told not to do that for a question back or a "later",
-  which the engine cannot tell apart. A point with a harm stays open, and the step is told to ask again with options.
+  the step says that it could harm nobody, your own words settle it once the step has acted on them and says so; it is
+  then counted as already answered, with your words under More details. The step is told not to do that for a question
+  back or a "later", which the engine cannot tell apart. A point with a harm stays open, and the step is told to ask again with options.
 - **A point raised again is open again.** After you sent a step back, or a step was written again, a point it raised once
   more could stay hidden behind what a later step had recorded before: settled, or accepted by you. The point is now open
-  in the question, on the dashboard and at the close until it is settled anew. A second check reads the newest word on
-  a point too, also where a later step worded it differently under the same name.
+  in the question, on the dashboard and at the close until it is settled anew. An acceptance you gave before counts no
+  longer, since you never saw the point as it is now; the same proof sent again is taken, with a note to the session. A
+  point an earlier step fixed after you sent it back stays settled when the later step says nothing of it. A second check
+  reads the newest word on a point too, also where a later step worded it differently under the same name.
+- **Two points in the same words are two.** When one step found the same thing in two places, settling or accepting one
+  could take the other off the list. Each is now shown and settled on its own.
 - **The browser checks may fix a small fault themselves.** They are told to do so only in a file the run changed, and
   never for a fault about access, data, money or a promise. The project's tests for that file and the affected scenarios
   run again; when the tests cannot run, the point stays open. The question then counts the fixes no reviewer has read
@@ -1180,14 +1184,17 @@ in flight.
   "Accept the fix" or "accept, but only after the release" leaves the risk open, and the step is told to ask again with
   the option. An answer that a driver's coordinator gave for you never accepts a risk, nor does one whose record does
   not say that a person gave it. In a run that moved from a driver to the terminal, who answered is read from the driver's own
-  file; where several files could hold the answer, or one cannot be read, nobody is credited.
+  file; where several files could hold the answer, one cannot be read, or it names somebody else than the session does,
+  nobody is credited, and the session is told how to ask again. An answer you give later to the same question, in a new
+  round or with a later time, is yours and no longer taken for the coordinator's.
 - **An answer you give in a checkpoint's note counts as yours.** In the terminal its record could leave out that a person
   gave it, so a risk you accepted there stayed open. An answer from a note is now recorded as given the way the note was.
 - **For drivers: interface 4.10.** A risk of a step's summary and a point of a checkpoint may carry `harm`, `left`,
   `proof`, `answered` and `no_choice`, and a settled point may carry `settled_by`. A checkpoint may carry
   `unreviewed_fixes`, with `count` and, where known, `files`. `harm` and `left` are words a reader may not know yet:
   later versions may add values. A `tradeoff` risk of a step's summary may carry `accepted`, the id of the question of
-  that step whose answer accepted it, and an open one `raised_after`, the steps that had settled it before. Added only; a run that uses none of this sends what it sent before.
+  that step whose answer accepted it. A risk may also carry `said_after`, the steps whose word on the point came before
+  this one, and `raised_at`, when the point was last raised; neither is on a checkpoint or a request. Added only; a run that uses none of this sends what it sent before.
 
 ### Breaking changes
 

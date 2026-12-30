@@ -541,7 +541,8 @@ export const MARK_NOTES = {
   proof: 'What shows the point is settled, in the step\'s words. The engine checks that it is there, not that it is true.',
   answered: 'The person\'s recorded answer that settles the point. The engine found it at that step, under that question.',
   no_choice: 'Why a point once left as the person\'s choice was none, in the step\'s words.',
-  raised_after: 'The steps that had settled the point before this step raised it as open again. The engine writes it.',
+  said_after: 'The steps whose word on the point this one was said after, where the order of the steps does not tell: raised again after they settled it, or settled after they raised it. The engine writes it.',
+  raised_at: 'When the point was last raised. An answer given before then settles nothing. The engine writes it.',
   unreviewed_fixes: 'Fixes the browser checks made after the last review: count, as the step lists them, and files, how many files differ from what the review read, absent when that is not known. A count of 0 with files: files changed, and the step lists no fix.',
 };
 
@@ -611,8 +612,8 @@ export const CHECKPOINT_RISKS = {
  * `left_open` (gone past unanswered) are the writer's, dropped from a patch.
  * `accepted`, on a `tradeoff` alone, is the id of the question of that step
  * whose latest answer, a person's, accepts the risk; the writer keeps it only
- * while that answer stands. `raised_after`, the writer's too, names the steps
- * that had settled the point before this one raised it as open again.
+ * while that answer stands. `said_after`, the writer's too, names the steps
+ * whose word on the point came before this one, and `raised_at` is when it was last raised.
  */
 export const SUMMARY_RISK = {
   risk: text,
@@ -628,7 +629,8 @@ export const SUMMARY_RISK = {
   answer: optionalText,
   left_open: optionalFlag,
   accepted: optionalText,
-  raised_after: { type: 'array', required: false, items: text },
+  said_after: { type: 'array', required: false, items: text },
+  raised_at: optionalText,
   ...WEIGHT,
   ...HARM,
   ...LEFT,

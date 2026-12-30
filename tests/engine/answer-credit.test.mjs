@@ -19,6 +19,8 @@ const RISK = { risk: 'An old queue stays', tag: 'open', harm: 'data', change: 'c
 const PERSON = { kind: 'person', id: OPERATOR };
 const HUB = { kind: 'coordinator', id: 'hub' };
 const AT = '2026-01-05T09:05:00Z';
+/** A driver's time after the point was raised, as every answer about it has. */
+const SOON = new Date(Date.now() + 3_600_000).toISOString().replace(/\.\d+Z$/, 'Z');
 
 function ok(result) {
   assert.equal(result.code, 0, result.stderr);
@@ -68,7 +70,7 @@ test('a risk accepted in a checkpoint\'s note counts in the terminal, and not wh
 
 test('an agent\'s note stays the agent\'s, and a person\'s passed on in a driver stays a person\'s', t => {
   for (const [actor, tag] of [[{ kind: 'agent', id: 'helper' }, 'open'], [{ kind: 'person', id: 'dana' }, 'tradeoff']]) {
-    const run = sentBack(t, { note: 'Accept the risk', driver: 'cockpit', who: { answered_by: actor.id, at: AT, via: 'cockpit', actor } });
+    const run = sentBack(t, { note: 'Accept the risk', driver: 'cockpit', who: { answered_by: actor.id, at: SOON, via: 'cockpit', actor } });
     close(run, { ...LEFT, decisions: [accepting(run)] });
     assert.deepEqual(creditOf(decisions(run).find(item => item.question_id === ACCEPTED)), [actor.id, 'cockpit', actor, undefined]);
     assert.equal(riskOf(run)[0], tag);
@@ -183,8 +185,8 @@ test('an answer given inside a step is credited as the driver\'s own file says, 
 
   // A person's, passed on by the driver, is that person's.
   const passed = started();
-  answered(passed, 'draft', { dana: { ...accept, answered_by: 'dana', actor: dana, via: 'cockpit', at: AT } });
-  assert.deepEqual(take(passed, { answered_by: 'dana', at: AT }), [['dana', 'cockpit', dana, undefined], 'tradeoff']);
+  answered(passed, 'draft', { dana: { ...accept, answered_by: 'dana', actor: dana, via: 'cockpit', at: SOON } });
+  assert.deepEqual(take(passed, { answered_by: 'dana', at: SOON }), [['dana', 'cockpit', dana, undefined], 'tradeoff']);
 
   // Two that could be it: nobody is credited.
   const two = started();
@@ -200,12 +202,61 @@ test('an answer given inside a step is credited as the driver\'s own file says, 
   // One that holds no answer yet is no doubt.
   const waiting = started();
   answered(waiting, 'draft', { hub: 'answer: null\n' });
-  assert.deepEqual(take(waiting, { answered_by: 'dana', at: AT }), [['dana', 'terminal', dana, undefined], 'tradeoff']);
+  assert.deepEqual(take(waiting, { answered_by: 'dana', at: SOON }), [['dana', 'terminal', dana, undefined], 'tradeoff']);
 
   // A file about another question, or another time, says nothing of this answer.
   const own = started();
   answered(own, 'draft', { hub: { answers: { other: { option: 'accept-risk' } }, answered_by: 'hub', actor: HUB, at: AT }, later: { ...hub, at: '2026-01-04T09:05:00Z' } });
-  assert.deepEqual(take(own, { answered_by: 'dana', at: AT }), [['dana', 'terminal', dana, undefined], 'tradeoff']);
+  assert.deepEqual(take(own, { answered_by: 'dana', at: SOON }), [['dana', 'terminal', dana, undefined], 'tradeoff']);
+});
+
+test('a person\'s new answer after a coordinator\'s is theirs: in a new round or at a later time, and nobody\'s where that cannot be told', t => {
+  const block = { answers: { [ACCEPTED]: { option: 'accept-risk' } }, answered_by: 'hub', actor: HUB, on_behalf_of: 'marek', at: AT };
+  const asked = { decision: 'Leave it', by: 'operator', question_id: ACCEPTED, question: `${RISK.risk} — how should it be settled?`, answer: 'Accept the risk' };
+  const take = (run, who) => {
+    const said = close(run, { risks: [{ risk: RISK.risk, tag: 'tradeoff', accepted: ACCEPTED }], decisions: [{ ...asked, ...who }] });
+    return { said, credit: creditOf(decisions(run).at(-1)), tag: riskOf(run)[0] };
+  };
+  const moved = () => {
+    const run = scratch(t);
+    freeze(run, { definition: REVISE, orchestrator: { driver: { kind: 'cockpit', cwd: '/work' } } });
+    ok(write(run, { nodes: { draft: { status: 'running' } }, node_summaries: { draft: { summary: 'Drafted.', risks: [RISK] } } }));
+    ok(write(run, { orchestrator: { driver: { kind: 'terminal' } } }));
+    answered(run, 'draft', { hub: block });
+    return run;
+  };
+  const theirs = ['hub', undefined, HUB, 'marek'];
+  for (const gone of [false, true]) {
+    const recorded = () => {
+      const run = moved();
+      ok(write(run, { node_summaries: { draft: { summary: 'Drafted.', decisions: [{ ...asked, answered_by: 'hub', at: AT }] } } }));
+      assert.deepEqual(creditOf(decisions(run)[0]), theirs);
+      if (gone) fs.rmSync(path.join(run.dir, 'gates/draft.answer.hub.yml'));
+      return run;
+    };
+    for (const [who, name] of [[{ round: 2 }, OPERATOR], [{ round: 2, answered_by: 'marek' }, 'marek'], [{ at: SOON }, OPERATOR], [{ at: SOON, answered_by: 'marek' }, 'marek']]) {
+      const { credit, tag } = take(recorded(), who);
+      assert.deepEqual([credit, tag], [[name, 'terminal', { kind: 'person', id: name }, undefined], 'tradeoff'], JSON.stringify([gone, who]));
+    }
+    // Nothing tells these from the coordinator's own answer sent again.
+    for (const who of [{}, { answered_by: 'marek' }, { answered_by: 'dana' }, { answered_by: 'hub', at: SOON, via: 'terminal', actor: { kind: 'person', id: 'hub' } }]) {
+      const { said, credit, tag } = take(recorded(), who);
+      assert.deepEqual([credit, tag], [theirs, 'open'], JSON.stringify([gone, who]));
+      assert.ok(said.includes('Its answer is recorded as given by hub, who is no person. Where a person has answered since, ask again under a new id'), said);
+    }
+  }
+
+  // The file holds it from somebody else than the one named, and the run never recorded it.
+  const { said, credit, tag } = take(moved(), { answered_by: 'dana' });
+  assert.deepEqual([credit, tag], [['dana', undefined, undefined, undefined], 'open']);
+  assert.ok(said.includes(`answer-giver-unknown:draft — the answer under ${ACCEPTED} is credited to nobody: the driver's own file holds an answer to it by hub, and the one sent names dana`), said);
+
+  // A file nobody can read is named.
+  const torn = moved();
+  answered(torn, 'draft', { hub: 'answer: {' });
+  const unread = take(torn, {});
+  assert.equal(unread.tag, 'open');
+  assert.ok(unread.said.includes('gates/draft.answer.hub.yml cannot be read, and it may hold this answer. Mend it or take it away, then send the answer again'), unread.said);
 });
 
 test('a checkpoint two driver files answer alike credits nobody', t => {

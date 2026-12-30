@@ -93,7 +93,7 @@ needs a `why` for its `holds`. What breaks this is dropped with a `note:`.
 in `left` why it is open (`tried`, `permission`, `choice`, `waits`). A `resolved` risk carries `proof`, or
 `answered: {step, question_id, answer}` for a person's option, under a question that names the point: its `point`
 name or its words. One with a harm or left as a `choice` stays open without either; a choice's proof needs `no_choice`, why it was none.
-Typed words settle only a `choice` without harm: send `answered` once you acted on them, never for a question back
+Typed words settle only a `choice` with `harm: none`: send `answered` once acted on, never for a question back
 or a "later". A risk they live with is a `tradeoff` with `accepted`, one per answer, its question naming a marked one.
 
 **A resolved risk keeps its entry**: a later phase that settles it sets its `tag` to

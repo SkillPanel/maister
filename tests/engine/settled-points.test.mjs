@@ -44,7 +44,7 @@ const kept = (run, note, id = 'draft') => {
 
 test('a marked point resolved with proof is settled, with its marks and proof on the record', t => {
   const run = again(closed(t, [{ ...WRONG, settled_by: 'ai' }]), [{ risk: WRONG.risk, tag: 'resolved', proof: PROOF }]);
-  assert.deepEqual(risksOf(run).map(({ point, ...rest }) => rest), [{ risk: WRONG.risk, tag: 'resolved', proof: PROOF, harm: 'fault', settled_by: 'ai' }]);
+  assert.deepEqual(risksOf(run).map(({ point: _point, raised_at: _at, ...rest }) => rest), [{ risk: WRONG.risk, tag: 'resolved', proof: PROOF, harm: 'fault', settled_by: 'ai' }]);
   // Sent once more without its proof, it keeps it.
   again(run, [{ risk: WRONG.risk, tag: 'resolved' }]);
   assert.equal(risksOf(run)[0].proof, PROOF);
@@ -156,7 +156,7 @@ test('a point left as a choice is not settled by the run, unless a new reading s
   assert.equal(risksOf(again(closed(t, [choice]), []))[0].left, 'choice');
   const reason = 'the specification already lists them, in section 3';
   const run = again(closed(t, [choice]), [{ risk: choice.risk, tag: 'resolved', proof, no_choice: reason }]);
-  assert.deepEqual(risksOf(run).map(({ point: _point, ...rest }) => rest), [{ risk: choice.risk, tag: 'resolved', proof, no_choice: reason }]);
+  assert.deepEqual(risksOf(run).map(({ point: _point, raised_at: _at, ...rest }) => rest), [{ risk: choice.risk, tag: 'resolved', proof, no_choice: reason }]);
   // Said first on an open reading, the reason stays with the point.
   const two = again(again(closed(t, [choice]), [{ ...choice, left: 'tried', no_choice: reason }]), [{ risk: choice.risk, tag: 'resolved', proof }]);
   assert.deepEqual(risksOf(two).map(({ tag, no_choice }) => [tag, no_choice]), [['resolved', reason]]);

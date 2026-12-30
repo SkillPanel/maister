@@ -57,7 +57,7 @@ import { titleOf } from './display.mjs';
 import { isTerminalDriver } from './driver.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
 import { leftFor, openInSubrun, readBySubrun, withoutNumber } from './left-points.mjs';
-import { sameMatter } from './point-readings.mjs';
+import { isToSettle, pointsOfRun, sameMatter, splitWords } from './point-readings.mjs';
 import { isGuarded, namesPoint } from './settled-points.mjs';
 import { runChoices } from './open-choices.mjs';
 import { startedBy } from './subrun-answers.mjs';
@@ -180,6 +180,8 @@ function adopt(run, node, doc, budget) {
   }
   const written = write(run, run.state, patch, `W4 adopting ${node}`, { adopts: node });
   if (written.refusal) return written.refusal;
+  if (childStatus === 'completed') run.warnings.push(...settledThere(child.state, doc, left).map(({ risk, at }) => `point-settled-in-subrun:${node} — the sub-run settled "${risk}", which ${at} left open in this run and no step left for ${node}, so it stays open here. `
+    + `Where that settles it, send it in node_summaries.${node}.risks as resolved, with what shows it as its proof`));
   if (childStatus === 'stopped') return done(run, { line: stoppedLine(node, { values: copied }) });
   const after = readParent(run);
   if (after.refusal) return after.refusal;
@@ -205,6 +207,14 @@ function handedChoices(childState) {
   }));
 }
 
+/** The points still open in the parent that the child settled with a proof though they were not among those `left` for it: `{risk, at}`, `at` the parent's step. */
+function settledThere(childState, doc, left) {
+  const open = pointsOfRun(doc).filter(({ read }) => isToSettle(read) && !left.some(each => each.risk === read.risk));
+  const split = splitWords([open.map(({ item }) => item)]);
+  const settled = pointsOfRun(childState).filter(({ read }) => read.tag === 'resolved' && read.proof !== undefined).map(({ read }) => read);
+  return open.filter(({ read }) => settled.some(each => sameMatter(withoutNumber(read), withoutNumber(each), split))).map(({ at, read }) => ({ at, risk: read.risk }));
+}
+
 /**
  * `risks` with what a person accepted in the child, each under the child's
  * question: on the item that already speaks of it, else as one of its own. The
@@ -215,11 +225,12 @@ function handedChoices(childState) {
  */
 function withAccepted(risks, childState, left) {
   const taken = [...risks];
+  const split = splitWords([left]);
   for (const { node, risk } of acceptedRisks(childState)) {
-    const point = left.find(each => isGuarded({ ...each }) && sameMatter(withoutNumber(each), risk));
+    const point = left.find(each => isGuarded({ ...each }) && sameMatter(withoutNumber(each), risk, split));
     const asked = childState.node_summaries[node].decisions?.filter(each => each?.question_id === risk.accepted) ?? [];
     if (point !== undefined && !asked.some(each => namesPoint(each, { ...point, earlier: [risk.risk] }, []))) continue;
-    const at = taken.findIndex(each => each.tag === 'tradeoff' && sameMatter(withoutNumber(each), risk));
+    const at = taken.findIndex(each => each.tag === 'tradeoff' && sameMatter(withoutNumber(each), risk, split));
     if (at === -1) taken.push({ risk: risk.risk, tag: 'tradeoff', ...(risk.change === null ? {} : { change: risk.change }), accepted: risk.accepted });
     else taken[at] = { ...taken[at], accepted: risk.accepted };
   }

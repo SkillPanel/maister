@@ -81,15 +81,17 @@ test('an earlier step written again with the point open opens it, and the note s
     settle(run);
     const note = draft(run, [{ ...X, change: 'broken again' }]);
     assert.ok(note.includes(`"${RISK}" is open again on draft, after review settled it, so what that step recorded no longer stands`), note);
-    assert.deepEqual(risksOf(run, 'draft')[0].raised_after, ['review'], how);
+    assert.deepEqual(risksOf(run, 'draft')[0].said_after, ['review'], how);
     assert.deepEqual(checkpoint(run), OPEN_ONLY, how);
     assert.deepEqual(onPage(run), [['draft', 'open']], how);
-    // The same words sent once more say nothing new; a new proof does.
-    const same = review(run, risksOf(run, 'review').map(({ harm: _harm, ...risk }) => risk));
-    assert.ok(same.includes(`"${RISK}" stays open`), same);
-    assert.deepEqual(checkpoint(run), OPEN_ONLY, how);
-    review(run, [{ risk: RISK, tag: 'resolved', proof: 'invoice.test.mjs passes on the new code' }]);
-    assert.equal(Object.hasOwn(risksOf(run, 'draft')[0], 'raised_after'), false, how);
+    // An acceptance from before says nothing of it; a proof is taken, the same one with a note.
+    const again = review(run, risksOf(run, 'review'));
+    if (how === 'accepted') {
+      assert.ok(again.includes(`the answer under ${ID} was given before the point was last raised`), again);
+      assert.deepEqual(checkpoint(run), OPEN_ONLY, how);
+      review(run, [{ risk: RISK, tag: 'resolved', proof: PROOF }]);
+    } else assert.ok(again.includes(`"${RISK}" is settled again on review in the same words as before`), again);
+    assert.equal(Object.hasOwn(risksOf(run, 'draft')[0], 'said_after'), false, how);
     assert.deepEqual(checkpoint(run), { open: [], tradeoff: [], resolved: [RISK] }, how);
     assert.deepEqual(ended(run), [], how);
   }
@@ -129,10 +131,11 @@ test('an earlier step written again without the point leaves its settlement as i
   assert.deepEqual(checkpoint(run), { open: ['Another'], tradeoff: [], resolved: [RISK] });
 });
 
-test('a session cannot say itself which settlement a point was raised after', t => {
+test('a session cannot say itself what its word came after, or when the point was raised', t => {
   const run = started(t);
-  draft(run, [{ ...X, raised_after: ['review'] }]);
-  assert.equal(Object.hasOwn(risksOf(run, 'draft')[0], 'raised_after'), false);
+  draft(run, [{ ...X, said_after: ['review'], raised_at: '2020-01-01T00:00:00Z' }]);
+  assert.equal(Object.hasOwn(risksOf(run, 'draft')[0], 'said_after'), false);
+  assert.notEqual(risksOf(run, 'draft')[0].raised_at, '2020-01-01T00:00:00Z');
   SETTLEMENTS.resolved(run);
   assert.deepEqual(checkpoint(run).open, []);
 });
@@ -245,8 +248,14 @@ test('the person\'s own words settle a harmless choice once the step sends them 
   const risk = 'Which way to sort';
   const typed = answer => ({ decision: answer, by: 'operator', question_id: 'sort', question: 'Which way to sort?', answer });
   const claim = answer => [{ risk, tag: 'resolved', answered: { step: 'draft', question_id: 'sort', answer } }];
+  // Nobody said that it harms no one: the words settle nothing.
+  const unsaid = started(t);
+  draft(unsaid, [{ risk, tag: 'open', left: 'choice' }], { decisions: [typed('By date please')] });
+  draft(unsaid, claim('By date please'));
+  assert.deepEqual(risksOf(unsaid, 'draft').map(each => each.tag), ['open']);
+
   const run = started(t);
-  draft(run, [{ risk, tag: 'open', left: 'choice' }], { decisions: [typed('By date please')] });
+  draft(run, [{ risk, tag: 'open', left: 'choice', harm: 'none' }], { decisions: [typed('By date please')] });
   assert.deepEqual(risksOf(run, 'draft').map(each => each.tag), ['open'], 'the answer alone settles nothing');
   draft(run, claim('By date please'));
   review(run, []);
@@ -277,6 +286,88 @@ test('a question back or a "later" settles nothing by itself: the point is open 
   }
 });
 
+const SAME = 'Nobody has seen it working';
+const IMPORTER = { risk: SAME, tag: 'open', harm: 'data', change: 'try the importer' };
+const PAYMENT = { risk: SAME, tag: 'open', harm: 'money', change: 'try the payment page' };
+/** The points as the checkpoint and the close list them, by what would settle each. */
+const listed = run => JSON.parse(ok(verb(['gate-brief', `--state=${run.state}`, '--node=review-approval', '--checkpoint']))).risks.open?.map(risk => risk.change) ?? [];
+
+test('what the engine keeps of when a point was raised stays in the run\'s state, off the checkpoint and the driver\'s request', t => {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE, orchestrator: { driver: { kind: 'cockpit', cwd: '/work' } } });
+  draft(run, [X]);
+  SETTLEMENTS.resolved(run);
+  draft(run, [{ ...X, change: 'now their orders go too' }]);
+  const [risk] = risksOf(run, 'draft');
+  assert.deepEqual(risk.said_after, ['review']);
+  assert.ok(risk.raised_at);
+  const brief = ok(verb(['gate-brief', `--state=${run.state}`, '--node=review-approval', '--checkpoint']));
+  const request = ok(verb(['gate-brief', `--state=${run.state}`, '--node=review-approval', '--request']));
+  assert.ok(request.includes(RISK), request);
+  for (const text of [brief, request]) assert.doesNotMatch(text, /raised_at|said_after/);
+});
+
+test('two points of one step in the same words are two, wherever they are shown and settled', t => {
+  const both = () => {
+    const run = started(t);
+    draft(run, [IMPORTER, PAYMENT]);
+    return [run, ...risksOf(run, 'draft').map(risk => risk.point)];
+  };
+  const [none] = both();
+  review(none, []);
+  assert.deepEqual(listed(none), ['try the importer', 'try the payment page']);
+  assert.equal(ended(none).length, 2);
+
+  // The step itself settles one and leaves the other out.
+  const [own, first, second] = both();
+  const note = draft(own, [{ risk: SAME, point: first, tag: 'resolved', proof: 'imported three files' }]);
+  assert.deepEqual(risksOf(own, 'draft').map(risk => [risk.point, risk.tag, risk.harm]), [[first, 'resolved', 'data'], [second, 'open', 'money']]);
+  assert.ok(note.includes('which this write left out: it is marked harm money'), note);
+
+  // A later step settles or accepts one by its name.
+  const under = `review-findings-${first}`;
+  const claims = [
+    [{ risk: SAME, point: first, tag: 'resolved', proof: 'imported three files' }, {}],
+    [{ risk: SAME, point: first, tag: 'tradeoff', accepted: under }, { decisions: [{ ...TAKEN, question_id: under, question: 'Is it fine that nobody tried the importer?' }] }],
+  ];
+  for (const [claim, more] of claims) {
+    const [run] = both();
+    review(run, [claim], more);
+    assert.deepEqual(listed(run), ['try the payment page'], claim.tag);
+    assert.equal(ended(run).filter(line => line === 'say under Needs you').length, 1, claim.tag);
+  }
+
+  // Their words alone settle neither, and neither does a question in them.
+  const [vague] = both();
+  assert.ok(review(vague, [{ risk: SAME, tag: 'resolved', proof: 'it works' }]).includes(`Send it with the point's name: ${first} or ${second}`));
+  assert.deepEqual(listed(vague), ['try the importer', 'try the payment page']);
+  const [asked] = both();
+  review(asked, [{ risk: SAME, point: first, tag: 'tradeoff', accepted: ID }], { decisions: [{ ...TAKEN, question: `${SAME} — how should it be settled?` }] });
+  assert.deepEqual(tags(asked, 'review'), [['open', 'data']]);
+});
+
+test('a point renamed because its change did is still one', t => {
+  const run = started(t);
+  draft(run, [IMPORTER]);
+  review(run, [{ ...IMPORTER, change: 'try the importer with a large file' }]);
+  assert.deepEqual(listed(run), ['try the importer with a large file']);
+});
+
+test('an acceptance counts again under the same question once it is newer than the point as it was raised last', t => {
+  const claim = [{ risk: RISK, tag: 'tradeoff', accepted: ID }];
+  const run = started(t);
+  draft(run, [X]);
+  SETTLEMENTS.accepted(run);
+  draft(run, [{ ...X, change: 'now their orders go too' }]);
+  const note = review(run, claim, { decisions: [TAKEN] });
+  assert.ok(note.includes(`the answer under ${ID} was given before the point was last raised`), note);
+  assert.deepEqual(checkpoint(run), OPEN_ONLY);
+  const soon = new Date(Date.now() + 60_000).toISOString().replace(/\.\d+Z$/, 'Z');
+  review(run, claim, { decisions: [{ ...TAKEN, at: soon }] });
+  assert.deepEqual(checkpoint(run), { open: [], tradeoff: [RISK], resolved: [] });
+  assert.deepEqual(ended(run), ['say under Done']);
+});
+
 test('two points one later reading ties together are one, in its words', () => {
   const nodes = { one: { status: 'completed' }, two: { status: 'completed' }, three: { status: 'completed' } };
   const node_summaries = {
@@ -296,12 +387,12 @@ test('a step that waits to run again speaks for no point another speaks of, and 
   assert.deepEqual(tagsIn('completed'), [['A', 'resolved'], ['B', 'open']]);
 });
 
-test('two issues of the check with one title are two points, though a reading without a number speaks in their words', () => {
+test('two issues of the check with one title are two points, and a reading without a number is neither', () => {
   const nodes = { check: { status: 'completed' }, close: { status: 'completed' } };
   const risk = 'Keys are not checked';
   const node_summaries = {
     check: { risks: [{ risk, tag: 'tradeoff', point: 'finding-1' }, { risk, tag: 'open', point: 'finding-2' }] },
     close: { risks: [{ risk, tag: 'open' }] },
   };
-  assert.deepEqual(pointsOfRun({ workflow: { nodes }, node_summaries }).map(({ readings }) => readings.map(each => [each.at, each.read.point])), [[['check', 'finding-1'], ['close', undefined]], [['check', 'finding-2']]]);
+  assert.deepEqual(pointsOfRun({ workflow: { nodes }, node_summaries }).map(({ readings }) => readings.map(each => [each.at, each.read.point])), [[['check', 'finding-1']], [['check', 'finding-2']], [['close', undefined]]]);
 });

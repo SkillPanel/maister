@@ -15,7 +15,7 @@
 import { markedChoice, riskOf } from './items.mjs';
 import { inOrder, leftWords, weightOpening } from './risk-weight.mjs';
 import { clip, linkOf, recordOf, withFirstPoints } from './second-check-shown.mjs';
-import { isToSettle, pointOf, pointsOfRun, raisedAfter, sameMatter, stepOrder } from './point-readings.mjs';
+import { isToSettle, pointOf, pointsOfRun, saidAfter, stepOrder } from './point-readings.mjs';
 import { markedAtClose } from './settled-points.mjs';
 import { isPlainObject } from './state-read.mjs';
 
@@ -65,21 +65,21 @@ export const acceptedLines = doc => acceptedRisks(doc).map(({ risk }) => `say un
 /**
  * A step's `risks` as a reader of the whole run sees them, by the newest
  * reading of each point (`pointsOfRun`). An open point, or one left for a later
- * step, that was accepted since is left out, and so is what a step settled
- * before the point was raised again or before it was sent back. Any other acceptance that no longer stands reads
+ * step, that was accepted since is left out, and so is what a step said before
+ * another spoke after it, or before it was sent back. Any other acceptance that no longer stands reads
  * as a plain trade-off. The list itself when the run holds neither.
  */
 export function shownRisks(doc) {
   const items = Object.keys(summariesOf(doc)).flatMap(id => risksIn(doc, id));
-  if (!items.some(item => riskOf(item)?.accepted !== undefined || raisedAfter(item).length > 0)) return (_node, risks) => risks;
+  if (!items.some(item => riskOf(item)?.accepted !== undefined || saidAfter(item).length > 0)) return (_node, risks) => risks;
   const points = pointsOfRun(doc);
   return (node, risks) => risks.flatMap(item => {
     const read = pointOf(item);
-    const point = read === null ? undefined : points.find(each => each.readings.some(one => sameMatter(one.read, read)));
+    const point = read === null ? undefined : points.find(each => each.readings.some(one => one.at === node && one.item === item));
     if (point === undefined) return [item];
     if (point.read.accepted !== undefined) return isToSettle(read) && point.at !== node ? [] : [item];
-    const over = isToSettle(point.read) && point.readings.some(each => (isToSettle(each.read) && raisedAfter(each.item).includes(node)) || (each.at === node && each.waiting));
-    if (over && !isToSettle(read)) return [];
+    const other = isToSettle(point.read) !== isToSettle(read);
+    if (other && (saidAfter(point.item).includes(node) || (isToSettle(point.read) && point.readings.some(each => each.at === node && each.waiting)))) return [];
     if (read.accepted === undefined) return [item];
     const { accepted: _over, ...rest } = item;
     return [rest];
