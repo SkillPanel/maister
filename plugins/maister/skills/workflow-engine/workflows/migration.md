@@ -358,10 +358,13 @@ default. A change a driver gives for the whole set that asks to fix such an issu
 applied: the issue stays `hold: data-integrity`, and this node says so in its summary. Under a terminal driver, ask one question naming the table, the check
 that failed and by how much, offering **"Stop and roll back (Recommended)"** —
 the run stops at the next checkpoint and the plan's rollback steps undo the
-migration — then **"Continue anyway: I accept the data risk"**. "Stop and roll
+migration — then **"Continue anyway: I accept the data risk"**, its option id
+`accept-risk`. The question's id is `issue-resolution-findings-<the issue's number>`, so
+the acceptance is recorded for that issue, and it carries
+`triage: {version: 1, class: approve}`. "Stop and roll
 back" writes a `stop` risk as "Stop here" does;
 the run never rolls anything back on its own. "Continue anyway" records the
-issue as a `tradeoff` risk, and the loop goes on. With question sets, the same
+issue as a `tradeoff` risk with that id in `accepted`, and the loop goes on. With question sets, the same
 question goes through a driver, as a follow-up round when an earlier request
 of this attempt already went out. Once the attempt's follow-up rounds are spent,
 and under any other driver, there is nobody to ask:

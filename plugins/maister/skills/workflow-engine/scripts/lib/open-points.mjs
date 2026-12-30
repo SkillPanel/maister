@@ -129,11 +129,14 @@ export function namedPoints(points, { findings, summary }) {
   });
 }
 
-/** Whether the answer `item` was given by a person, or says nothing of who gave it. */
-const byPerson = item => (item.actor?.kind ?? 'person') === 'person';
+/** Whether the record says a person gave the answer `item`: one a coordinator or an agent gave for them, or one that names nobody, is none. */
+const byPerson = item => item.actor?.kind === 'person';
 
-/** Whether the answer `item` took the option that accepts a risk, or its words begin with "accept". */
-const saysAccept = item => (Array.isArray(item.chosen) && item.chosen.includes('accept-risk')) || /^accept\b/i.test(String(item.answer ?? item.decision ?? '').trim());
+/** The words that accept a risk and say nothing else; the last is the option's own label. */
+const ACCEPTS = /^accept(?: it| the risk(?: and list it)?)?\.?$/i;
+
+/** Whether the answer `item` took the option that accepts a risk or, where no option is recorded, is nothing but the acceptance. */
+const saysAccept = item => (Array.isArray(item.chosen) && item.chosen.length > 0 ? item.chosen.includes('accept-risk') : ACCEPTS.test(oneLine(String(item.answer ?? item.decision ?? ''))));
 
 /** Whether `item` is a person's answer that accepts the risk of what a findings question asked. */
 const isAccepting = item => item.question_id.includes('-findings-') && byPerson(item) && saysAccept(item);
@@ -204,8 +207,7 @@ function answerOrder(one, other) {
  * issue stays open for them.
  */
 export function acceptance(finding, { summary, findings, cited }) {
-  const answers = (Array.isArray(summary?.decisions) ? summary.decisions : [])
-    .filter(item => isPlainObject(item) && typeof item.question_id === 'string' && (item.by ?? 'operator') === 'operator' && !answeredByHost(item) && !isChangeRecord(item));
+  const answers = answersOf(summary);
   const critical = finding.severity === 'critical';
   const accepting = answers.filter(item => isAccepting(item) && (cited === undefined || item.question_id === cited));
   if (cited !== undefined && accepting.length === 0) {
@@ -229,6 +231,26 @@ export function acceptance(finding, { summary, findings, cited }) {
   if (accepted !== null) return { stands: true, item: accepted };
   return { stands: false, why: `issue ${finding.id} was answered again later, under ${again}, and not accepted, so it stays open: say what it holds up instead`,
     lost: `the answer that accepted it was followed by another, under ${again}` };
+}
+
+/** The answers of a step's `summary` that may accept a risk or take that back: an operator's, no host's and no change's. */
+const answersOf = summary => (Array.isArray(summary?.decisions) ? summary.decisions : [])
+  .filter(item => isPlainObject(item) && typeof item.question_id === 'string' && (item.by ?? 'operator') === 'operator' && !answeredByHost(item) && !isChangeRecord(item));
+
+/**
+ * The findings questions of a step whose latest answer is a person's and
+ * speaks of accepting, by question id: `{item, accepts}`, `accepts` false for
+ * words of their own that say more than that.
+ */
+export function acceptances(summary) {
+  const latest = new Map();
+  for (const item of answersOf(summary)) {
+    if (!item.question_id.includes('-findings-')) continue;
+    const held = latest.get(item.question_id);
+    if (held === undefined || answerOrder(item, held) >= 0) latest.set(item.question_id, item);
+  }
+  return new Map([...latest].filter(([, item]) => byPerson(item)).map(([id, item]) => [id, { item, accepts: saysAccept(item) }])
+    .filter(([, { item, accepts }]) => accepts || (!tookOption(item) && /^accept/i.test(String(item.answer ?? '').trim()))));
 }
 
 /** The words of at most three issues, and how many more there are. */

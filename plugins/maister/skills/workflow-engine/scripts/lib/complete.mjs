@@ -175,7 +175,7 @@ import { published } from '../../../../lib/outbox-files.mjs';
 import { Refusal } from '../../../../lib/canonical.mjs';
 import { earlierAtClose } from './change-replies.mjs';
 import { earlierSentence, earlierWords } from './checkpoint.mjs';
-import { openLines } from './closing-lines.mjs';
+import { acceptedLines, openLines } from './closing-lines.mjs';
 import { gateCard } from './dashboard.mjs';
 import { isDispatchedRun, isTerminalDriver } from './driver.mjs';
 import { committedText, repoOf } from './git-tree.mjs';
@@ -276,8 +276,8 @@ export function runComplete({ state, outbox, dispatch_id: dispatchId, attributio
       result.asked_earlier = earlier.map(item => ({ ...item, sentence: earlierWords(item) }));
       if (result.wrap_up === 'run') result.earlier = earlier.map(earlierSentence);
     }
-    // A run stopped at a checkpoint ends with what it left open too.
-    if (result.wrap_up === 'run') result.risks = openLines(doc, reportOf(runDir));
+    // A run stopped at a checkpoint ends with what it left open and what was accepted too.
+    if (result.wrap_up === 'run') result.risks = [...openLines(doc, reportOf(runDir)), ...acceptedLines(doc)];
     if (status === 'stopped') result.notice = `run stopped: ${stopOf(nodes, doc, runDir)}`;
     return result;
   } catch (err) {

@@ -1083,6 +1083,8 @@ export function riskOf(item) {
     if (item.left_open === true) held.left_open = true;
   } else {
     if (typeof item.point === 'string' && oneLine(item.point) !== '') held.point = oneLine(item.point);
+    // The question a person accepted this risk under, the state writer's to say.
+    if (tag === 'tradeoff' && typeof item.accepted === 'string' && oneLine(item.accepted) !== '') held.accepted = oneLine(item.accepted);
     for (const key of tag === 'open' && marked === null ? RISK_WEIGHT_KEYS : []) {
       const value = typeof item[key] === 'string' ? oneLine(item[key]) : '';
       if (value !== '' && (RISK_WEIGHT_VALUES[key]?.includes(value) ?? true)) held[key] = value;

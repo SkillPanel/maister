@@ -14,11 +14,11 @@ Every `node_summaries.<node>` entry uses this base shape (a workflow's guide may
 node_summaries:
   <node>:
     headline: null       # one sentence (≤ 220 chars) for the stretch a gate closes; on the node the gate needs; a gate shows it as Done
-    summary: null        # 1-2 sentence prose summary; the top findings go here, never in risks; a gate shows it whole as Found
+    summary: null        # 1-2 sentence summary; top findings go here, never in risks; a gate shows it whole
     decisions: []        # [{decision, by, rationale?, question_id?, chosen?}] — by: run | audit | default | operator; a by: run item always carries its rationale; chosen: the ids of the options an answer chose
-    fixes_applied: []    # [{finding, change, requirement?}] — what the phase fixed without asking; requirement: the id(s) of the specification requirement the fix changed
-    risks: []            # [{risk, tag, change?, step?, option?, note?, point?}] — tag: open | tradeoff | followup | stop | resolved | later (with step); option and note on an open one
-    stories: []          # one-line strings — what the node drafted for the person to confirm; a gate lists each
+    fixes_applied: []    # [{finding, change, requirement?}] — fixed without asking; requirement: the id(s) of the specification requirement it changed
+    risks: []            # [{risk, tag, change?, step?, option?, note?, point?, accepted?}] — tag: open | tradeoff | followup | stop | resolved | later (with step); option, note: on open; accepted: on tradeoff, the id of the question a person accepted it in
+    stories: []          # a line each: what the node drafted for the person to confirm
     change_replies: []   # [{line, result, reason}] — § Replies to a change
     artifacts: []        # [{path, label, html}] — paths relative to task root; html is the page the engine
                          #   draws (references/writing-state.md § A missing page), null when absent
@@ -41,7 +41,7 @@ anew, so a checkpoint shows it once; one whose meaning changed goes without. A d
 
 **The run settles only what the sort settles** (`references/in-node-questions.md`, *A fact is
 what no answer would change*): a `by: run` item is a fact or housekeeping, and its `rationale`
-names what settles it — the file, the standard, the document, the earlier answer, or why the
+names what settles it — a file, a standard, a document, an earlier answer, or why the
 product is the same either way — beside the `question_id` it would have been asked under, on a
 step that asks. Three things are never one:
 

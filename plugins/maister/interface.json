@@ -4393,7 +4393,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "4.9",
+  "interface_version": "4.10",
   "mcp": {
     "servers": [],
     "tools": [
@@ -6510,6 +6510,10 @@
     },
     "summary_risk": {
       "keys": {
+        "accepted": {
+          "required": false,
+          "type": "string"
+        },
         "answer": {
           "required": false,
           "type": "string"

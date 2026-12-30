@@ -1839,7 +1839,7 @@ async function runRunComplete(flags) {
   process.stdout.write(`${result.marker}\n`);
   if (result.wrap_up === 'run') {
     process.stderr.write(`${WRAP_UP}\n`);
-    // What a second check leaves open.
+    // What a second check leaves open, and the risks a person accepted.
     for (const line of result.risks ?? []) process.stderr.write(`${line}\n`);
     // A change approved while unfinished that no checkpoint spoke of again is said here.
     for (const line of result.earlier ?? []) process.stderr.write(`${line}\n`);

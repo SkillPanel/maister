@@ -581,6 +581,9 @@ export const CHECKPOINT_RISKS = {
  * name across the run; `leaning` names its way by its words or its id, may be
  * the text after its mark, and null withdraws it. `answer` (the way taken, or the person's own words) and
  * `left_open` (gone past unanswered) are the writer's, dropped from a patch.
+ * `accepted`, on a `tradeoff` alone, is the id of the question of that step
+ * whose latest answer, a person's, accepts the risk; the writer keeps it only
+ * while that answer stands.
  */
 export const SUMMARY_RISK = {
   risk: text,
@@ -595,6 +598,7 @@ export const SUMMARY_RISK = {
   leaning,
   answer: optionalText,
   left_open: optionalFlag,
+  accepted: optionalText,
   ...WEIGHT,
 };
 

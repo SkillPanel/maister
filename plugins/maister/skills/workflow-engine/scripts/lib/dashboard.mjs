@@ -53,6 +53,7 @@ import { GROUP_HEADING, duplicateGroups, groupAlternation, groupIdsIn, groupKey,
 import { planGroupsOf, plannedWaves } from './planned-waves.mjs';
 import { roleOf } from './step-role.mjs';
 import { choicesHeld, chosenAt, summaryShown } from './summary-shown.mjs';
+import { withAcceptance } from './closing-lines.mjs';
 import { secondCheckShown } from './second-check-shown.mjs';
 
 // ---------------------------------------------------------------------------
@@ -350,6 +351,7 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
   const approvers = approversOf(state, named);
   const raised = runChoices(state);
   const choices = new Map(raised.map(each => [each.choice, each]));
+  const shownRisks = withAcceptance(state);
 
   return frozenIds(nodes).map(id => {
     const node = isPlainObject(nodes[id]) ? nodes[id] : {};
@@ -407,7 +409,7 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
     // the risk, and the record's state as its tag and change.
     // An open point's name is for the engine to compare by, never for the page.
     // What it holds up is drawn; why, who can settle it and a shared cause are for a session.
-    phase.risks = list(summary.risks).map(items.riskOf).filter((r) => r !== null).map(({ point: _point, why: _why, settled_by: _settler, cause: _cause, ...r }) => r)
+    phase.risks = shownRisks(id, list(summary.risks)).map(items.riskOf).filter((r) => r !== null).map(({ point: _point, why: _why, settled_by: _settler, cause: _cause, ...r }) => r)
       .map((r) => {
         if (!r.ways) return r;
         const risk = items.riskText(r);

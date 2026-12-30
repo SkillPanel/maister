@@ -357,6 +357,17 @@ test('the figures kept: the about strip, the phase rows and their pills, the rig
   assert.ok(html.includes('Waiting for <code>dashboard-data.js</code>…'), 'the page\'s only line until the data is read');
 });
 
+test('a risk a person accepted is labelled accepted and counted apart, and a page with none reads as before', () => {
+  const data = going();
+  data.phases[2].risks = [{ risk: 'An old queue stays', tag: 'tradeoff', accepted: 'planning-findings-old-queue' }, { risk: 'Slower on a phone', tag: 'tradeoff' }];
+  const card = page().risksCard(data);
+  assert.ok(card.includes('2 open · 0 resolved · 1 accepted</span>'), card);
+  assert.match(card, /<span class="pill[^"]*">accepted<\/span> An old queue stays/);
+  assert.match(card, /<span class="pill[^"]*">(?!accepted)[^<]+<\/span> Slower on a phone/);
+  delete data.phases[2].risks[0].accepted;
+  assert.ok(page().risksCard(data).includes('3 open · 0 resolved</span>'));
+});
+
 test('the verification card says how each requirement came out: not met first with its reason, then not confirmed, the met ones folded', () => {
   const data = going();
   data.phases[4].name = 'Browser checks';
