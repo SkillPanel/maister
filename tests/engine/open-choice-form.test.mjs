@@ -217,7 +217,9 @@ const complete = (run, summary = { summary: 'S.' }) => write(run, {
 test('a marked choice missing from the record is added with its note when the step closes', t => {
   const run = lifting(t);
   const result = complete(run, { summary: 'S.', risks: ['open: thin corpus'] });
-  assert.deepEqual(notesOf(result), [LIFTED]);
+  // The plain point may be the same choice in the step's own words, which nothing can tell: the second note asks.
+  assert.deepEqual(notesOf(result), [LIFTED,
+    'note: draft\'s open items also hold "thin corpus". Where one of these asks the same as a choice added here, send node_summaries.draft.risks again without it, or the person is shown it twice']);
   assert.deepEqual(readState(run).node_summaries.draft.risks, ['open: thin corpus', STORED]);
 });
 
