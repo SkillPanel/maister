@@ -130,5 +130,5 @@ test('closing-suite: the runner says why no suite ran, a project scope rule keep
   assert.ok(runner.includes('"Full test suite not run here: \\<the reason as given\\>"'));
   assert.ok(runner.includes('or its instructions file narrows what runs locally'));
   assert.ok(runner.includes('With such a rule, or without `closing_suite`, it runs now.'));
-  assert.ok(flat('agents/verification-runner.md').includes('unless `orchestrator.options.skip_test_suite` is true and `implementation/test-suite-results.md` is on disk'));
+  assert.ok(flat('agents/verification-runner.md').includes('unless the brief\'s `tests.status` is `skipped`, which the engine sets only while the files are the ones the implementation\'s full run ran on'));
 });

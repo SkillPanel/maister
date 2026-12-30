@@ -49,6 +49,16 @@ function verification(run, name, value) {
   fs.writeFileSync(path.join(run.dir, 'verification', name), typeof value === 'string' ? value : JSON.stringify(value, null, 2));
 }
 
+/** The build's full suite, recorded as its runner is sent and passed on the files as they stand; the check may leave its own out. */
+function suitePassed(run) {
+  writeState(run, { nodes: { analysis: { status: 'completed' }, approval: { status: 'completed' }, implementation: { status: 'running' } } });
+  const sent = verb(['in-flight', `--state=${run.state}`, '--node=implementation', '--runner=implementation', '--record=suite:implementation/test-suite-results.md']);
+  assert.equal(sent.code, 0, sent.stderr);
+  fs.writeFileSync(path.join(run.dir, 'implementation', 'test-suite-results.md'), '# Test suite\n\n12 passed\n');
+  writeState(run, delegating({ orchestrator: { options: { skip_test_suite: true } } }));
+  return JSON.parse(sent.stdout).agents.suite;
+}
+
 test('review-brief: a modified, an added, an untracked and a deleted file, measured without touching the user\'s index', t => {
   const run = frozen(t, project => write(project, 'README.md', '# App\n\nedited before the run\n'));
   write(run, 'src/app.mjs', 'export const a = 1;\nexport const b = 3;\nexport const c = 4;\n');
@@ -451,8 +461,8 @@ test('review-brief: with no move, cycle 2 has no base_moved_from, keeps its fix 
 
 test('review-brief: a run the project\'s rule scoped carries its rule, and the runner\'s result wins over a skip', t => {
   const run = frozen(t);
-  writeState(run, delegating({ orchestrator: { options: { skip_test_suite: true } } }));
   write(run, 'src/app.mjs', 'changed\n');
+  suitePassed(run);
   const first = brief(run);
   assert.equal(first.code, 0, first.stderr);
   assert.equal(first.json.tests.status, 'skipped', 'no result for the cycle yet: the skip stands');
@@ -462,6 +472,72 @@ test('review-brief: a run the project\'s rule scoped carries its rule, and the r
   assert.equal(refreshed.code, 0, refreshed.stderr);
   assert.equal(refreshed.json.tests.status, 'scoped_by_rule');
   assert.deepEqual(refreshed.json.tests.scope, rule);
+});
+
+// The build's full pass stands in for the check's own run only while the files
+// are the ones it ran on: a pass never speaks for code it did not see.
+
+for (const [name, change, status] of [
+  ['nothing changed', () => {}, 'skipped'],
+  ['a file is changed and put back', run => { write(run, 'src/app.mjs', 'other\n'); write(run, 'src/app.mjs', 'built\n'); }, 'skipped'],
+  ['only the run\'s own files changed', run => write(run, '.maister/docs/note.md', 'a note\n'), 'skipped'],
+  ['the work was committed as it stood', run => { git(run.root, ['add', 'src']); git(run.root, ['commit', '-q', '-m', 'work']); }, 'skipped'],
+  ['a file is edited', run => write(run, 'src/app.mjs', 'edited\n'), 'pending'],
+  ['a new file is added', run => write(run, 'src/new.mjs', 'new\n'), 'pending'],
+  ['a file is deleted', run => fs.rmSync(path.join(run.root, 'src/gone.mjs')), 'pending'],
+  ['the results are gone', run => fs.rmSync(path.join(run.dir, 'implementation/test-suite-results.md')), 'pending'],
+]) {
+  test(`review-brief: after the build's full pass, when ${name}, the suite is ${status}`, t => {
+    const run = frozen(t);
+    write(run, 'src/app.mjs', 'built\n');
+    assert.match(suitePassed(run).tree, /^[0-9a-f]{40,64}$/);
+    change(run);
+    const { json } = brief(run);
+    assert.equal(json.tests.status, status);
+  });
+}
+
+test('review-brief: a pass whose record names no files, as an older run\'s, does not stand', t => {
+  const run = frozen(t);
+  suitePassed(run);
+  const file = path.join(run.dir, 'implementation', 'in-flight.json');
+  const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+  delete record.agents.suite.tree;
+  fs.writeFileSync(file, JSON.stringify(record));
+  assert.equal(brief(run).json.tests.status, 'pending');
+});
+
+test('review-brief: a runner that skips a suite the brief asked for is read as not run', t => {
+  const run = frozen(t);
+  suitePassed(run);
+  write(run, 'src/app.mjs', 'edited\n');
+  const { json } = brief(run);
+  verification(run, 'test-suite-findings.json', { reviewer: 'test-suite', cycle: json.cycle, mode: 'full', findings: [], tests: { status: 'skipped', passed: null, failed: null, errors: null, skipped: null, command: null } });
+  assert.equal(merge(run).report.suite_run, 'not_run', 'before the refresh');
+  for (const round of ['once', 'twice']) {
+    const refreshed = brief(run, ['--refresh']);
+    assert.equal(refreshed.json.tests.status, 'not_run', round);
+    assert.match(refreshed.stderr, /reports the suite skipped in cycle 1, whose brief asked for a run/);
+  }
+  assert.equal(merge(run).report.suite_run, 'not_run', 'after it');
+});
+
+test('review-brief: without the option, a skip a workflow proves its own way stays a skip', t => {
+  const run = frozen(t);
+  write(run, 'src/app.mjs', 'edited\n');
+  const { json } = brief(run);
+  assert.equal(json.tests.status, 'pending');
+  verification(run, 'test-suite-findings.json', { reviewer: 'test-suite', cycle: json.cycle, mode: 'full', findings: [], tests: { status: 'skipped', passed: null, failed: null, errors: null, skipped: null, command: null } });
+  const closes = when => {
+    assert.equal(merge(run).report.suite_run, 'skipped', when);
+    writeState(run, delegating({ verification_context: { suite_run: 'skipped' } }));
+    assert.equal(readState(run).verification_context.suite_run, 'skipped', when);
+  };
+  closes('before the refresh');
+  const refreshed = brief(run, ['--refresh']);
+  assert.equal(refreshed.json.tests.status, 'skipped');
+  assert.doesNotMatch(refreshed.stderr, /whose brief asked for a run/);
+  closes('after it');
 });
 
 test('review-brief: a project with no tests to run carries why and where it looked', t => {

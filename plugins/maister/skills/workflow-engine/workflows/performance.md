@@ -327,7 +327,8 @@ risk, simplicity).
 
 **Writes.** `skip_test_suite` as an `orchestrator.options` key, true here — the
 full suite already passed during implementation, so the first verification pass
-runs only the other checks, and the fix loop in `verification` clears it the
+runs only the other checks, unless a file changed after that pass, when the suite
+runs again, and the fix loop in `verification` clears it the
 moment a fix changes code. It is false when `implementation/test-suite-results.md`
 opens with the full suite not run locally by the project's rule, or with the
 project having no tests to run: neither is a full run that stands.

@@ -107,6 +107,12 @@ test('in-flight --record stamps each agent with the node, its attempt and the se
   assert.ok(!fs.existsSync(path.join(run.impl, 'group-reports', 'group-1.md')), 'a report on disk always answers the latest dispatch');
 });
 
+test('in-flight --record of the closing suite without git records no files, and no other agent\'s record names them', t => {
+  const run = implementing(t);
+  const { agents } = recorded(run, `suite:implementation/test-suite-results.md,${GROUPS}`);
+  for (const [id, entry] of Object.entries(agents)) assert.ok(!Object.hasOwn(entry, 'tree'), id);
+});
+
 test('in-flight --agents attaches the host\'s agent ids and resets nothing', t => {
   const run = implementing(t);
   recorded(run, GROUPS);

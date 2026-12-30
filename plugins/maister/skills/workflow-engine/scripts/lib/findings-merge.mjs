@@ -120,7 +120,7 @@ import { assertRequirementResults, isSuiteRule, isSuiteSearch, projectRootOf, wa
 import { findRepo, parseHunks, patch } from './git-tree.mjs';
 import { readMarkdown } from './markdown.mjs';
 import { answered, firstRunDir } from './second-check.mjs';
-import { MERGED_FILE, VERIFICATION, briefCycles, objectsOf, projectRootOfTask, readJson, writeJson } from './review-brief.mjs';
+import { MERGED_FILE, VERIFICATION, briefCycles, objectsOf, projectRootOfTask, readJson, standsOnBuild, writeJson } from './review-brief.mjs';
 
 /** The one severity scale, most severe first. */
 export const SEVERITIES = ['critical', 'warning', 'info'];
@@ -298,7 +298,7 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
   }
   const failures = failuresOf(brief, outOfScope.filter(each => each.reviewer === TEST_SUITE && each.reason === ON_BASE));
   if (recheck !== null) {
-    const suiteTests = thisCycle.find(file => file.stem === TEST_SUITE)?.doc.tests ?? brief?.tests;
+    const suiteTests = suiteTestsOf(thisCycle, brief, run.doc);
     const suite = suiteTests?.status ?? null;
     const suitePassed = suite === 'passed' || (failures?.suite_ran === true && failures.introduced.tests === 0);
     for (const issue of listOf(recheck.issues)) {
@@ -337,7 +337,7 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
   const file = path.join(dir, 'findings.json');
   writeJson(file, document);
   const issuesFound = projection(findings);
-  const tests = thisCycle.find(file => file.stem === TEST_SUITE)?.doc.tests ?? brief?.tests;
+  const tests = suiteTestsOf(thisCycle, brief, run.doc);
   const suiteRun = suiteRunOf(tests);
   const suiteRule = suiteRun === 'scoped_by_rule' ? suiteRuleOf(tests) : null;
   const suiteSearch = suiteRun === 'no_test_command' ? suiteSearchOf(tests) : null;
@@ -442,6 +442,17 @@ function groupsOf(runDir) {
 /** Markdown text without the marks of bold, emphasis and inline code around it. */
 function unmarked(text) {
   return text.replace(/[`*]/g, '').trim();
+}
+
+/**
+ * The cycle's `tests` block: the test suite's own, else the brief's. One that
+ * says the suite was skipped on the build's pass (`standsOnBuild`) where the
+ * brief asked for a run is read as not run.
+ */
+function suiteTestsOf(thisCycle, brief, doc) {
+  const own = thisCycle.find(file => file.stem === TEST_SUITE)?.doc.tests;
+  if (own?.status === 'skipped' && standsOnBuild(doc) && isPlainObject(brief?.tests) && brief.tests.status !== 'skipped') return { ...own, status: 'not_run' };
+  return own ?? brief?.tests;
 }
 
 /**

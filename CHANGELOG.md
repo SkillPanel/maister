@@ -1177,6 +1177,10 @@ in flight.
   `unreviewed_fixes`, with `count` and, where known, `files`. `harm` and `left` are words a reader may not know yet:
   later versions may add values. A `tradeoff` risk of a step's summary may carry `accepted`, the id of the question of
   that step whose answer accepted it. Added only; a run that uses none of this sends what it sent before.
+- **The build's test pass is reused only for the files it ran on.** The check could leave the test suite out because the
+  build had run it, although files changed afterwards. The run now records which files that pass ran on. If a file git
+  tracks or would add has changed since, or the project has no git, the check is told to run the suite again, and a skip
+  reported all the same counts as not run. With nothing changed the suite still runs once.
 
 ### Breaking changes
 

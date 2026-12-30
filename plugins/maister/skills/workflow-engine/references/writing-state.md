@@ -817,8 +817,8 @@ cycle's entry write.
 absence never reads as a run: `passed` — it ran and passed, by the
 project's own command or, where it names none, the one its test runner chose; `failed` — it ran and tests failed,
 the base's failures included (the verdict tells them apart); `skipped` — it did not run again
-because the implementation phase's full run passed and no fix has changed code since
-(`skip_test_suite`) — a run the project's rule scoped there is no full run and never stands in;
+because the implementation phase's full run passed (`skip_test_suite`) and the files are still
+the ones it ran on — a run the project's rule scoped there is no full run and never stands in;
 `scoped_by_rule` — a rule written in the project's standards or instructions file keeps the full
 suite out of local runs, the tests it names ran in its place, their failures count as any run's,
 and the full suite is owed to the project's CI on the pushed head, which the run neither pushes to

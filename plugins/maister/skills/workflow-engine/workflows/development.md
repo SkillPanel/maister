@@ -667,8 +667,8 @@ browser checks are decided at `verification-approval`, not here.
 **Asks.** One question, the user guide — on or off. Its text carries the
 verification plan in a few lines: what always runs, and exactly when the test
 suite runs: it already passed during implementation, so the first verification
-pass runs only the other checks, and the suite runs again on every pass after a
-fix changes code — "Test suite: passed in implementation (40 of 40); runs again
+pass runs only the other checks, unless a file changed after that pass, when the
+suite runs again, and it runs again on every pass after a fix changes code — "Test suite: passed in implementation (40 of 40); runs again
 after any fix". One line says the browser checks are decided when verification
 is approved, and one line, from the implementation's headline, what landed
 ("All four task groups landed"): the implementation approval before this
