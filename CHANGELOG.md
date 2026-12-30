@@ -1091,7 +1091,8 @@ in flight.
   read to see it, and one without an answer as could not tell; whether it really is gone is the check's judgement. It
   reads the files the first check covered and those the open points name, and says how many other changed files it left
   out. The first run's folder stays as it was. That nothing in the project is changed rests on the check's
-  instructions. To have a point fixed, start `/maister:quick-dev` and name it. A run that has not ended, one that checked
+  instructions. While a critical point, or one to settle first, is open, it stands first and closing is not recommended.
+  To have a point fixed, start `/maister:quick-dev` and name it. A run that has not ended, one that checked
   no code change, and a second check while another of the same run is open are refused in one sentence. When git no
   longer has what the first check saw, it says so instead of guessing.
 - **For drivers: interface 4.8.** An open point may carry `holds`, `why`, `settled_by` and `cause`, and its `point` may
