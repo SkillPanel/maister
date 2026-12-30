@@ -357,3 +357,34 @@ test('marked points beyond those the question lists are in its count', t => {
   assert.ok(listed < 6, question);
   assert.ok(question.includes(`+${6 - listed} more`), question);
 });
+
+test('a checkpoint a coordinator answered settles no marked point: it stays open to the last approval and is said at the close', t => {
+  const hub = { answered_by: 'hub', at: '2026-01-05T09:05:00Z', via: 'cockpit', actor: { kind: 'coordinator', id: 'hub' } };
+  const point = { ...WRONG, left: 'tried' };
+  const run = closed(t, [point], {}, { orchestrator: { driver: { kind: 'cockpit', cwd: '/work' } } });
+  ok(write(run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } }, node_summaries: { 'side-note': { summary: 'Noted.' } } }));
+  later(run);
+  ok(write(run, { nodes: { 'review-approval': { status: 'completed' } }, node_summaries: { 'review-approval': { decisions: [{ option: 'publish-draft', ...hub }] } } }));
+  assert.deepEqual(readState(run).node_summaries['review-approval'].decisions.map(each => each.actor), [hub.actor]);
+
+  // Going on is no answer to the point, whatever a later step rests its claim on.
+  const { risk } = WRONG;
+  const publish = risks => { run.said = ok(write(run, { nodes: { publish: { status: 'completed' } }, ...summaries('publish', risks) })); };
+  for (const claim of [
+    { risk, tag: 'resolved' },
+    { risk, tag: 'resolved', answered: { step: 'review-approval', question_id: 'review-approval', answer: 'Publish' } },
+    { risk, tag: 'tradeoff', accepted: 'review-approval' },
+  ]) {
+    publish([claim]);
+    kept(run, null, 'publish');
+  }
+  const { risks } = JSON.parse(ok(verb(['gate-brief', `--state=${run.state}`, '--node=final-approval', '--checkpoint'])));
+  assert.deepEqual(risks.open.map(each => [each.risk, each.harm, each.left]), [[risk, 'fault', 'tried']]);
+  assert.deepEqual(risks.resolved ?? [], []);
+
+  // A driver says its own closing words; the engine prints its lines at the terminal.
+  ok(write(run, { orchestrator: { driver: { kind: 'terminal' } } }));
+  ok(write(run, { nodes: { 'final-approval': { status: 'completed' } }, node_summaries: { 'final-approval': { decisions: [{ option: 'close' }] } }, task: { status: 'completed' } }));
+  const said = ok(verb(['run-complete', `--state=${run.state}`])).split('\n').filter(line => line.startsWith('say under') && line.includes(risk));
+  assert.deepEqual(said, [`say under Needs you, in these words: ${risk} → count again (tried twice)`]);
+});

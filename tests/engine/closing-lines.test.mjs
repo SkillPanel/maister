@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 
 import { FIXTURES, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
-import { acceptedLines, withAcceptance } from '../../plugins/maister/skills/workflow-engine/scripts/lib/closing-lines.mjs';
+import { acceptedLines, shownRisks } from '../../plugins/maister/skills/workflow-engine/scripts/lib/closing-lines.mjs';
 
 // A risk a person accepted is said once everywhere: as accepted at the close
 // and on the dashboard, and never beside the open point it was. The engine
@@ -192,16 +192,16 @@ test('the closing lines name each accepted risk once', () => {
   const step = (completed, risks) => [{ status: 'completed', completed }, { risks }];
   const steps = { one: step('2026-01-05T10:00:00Z', [{ risk: 'Left', tag: 'tradeoff', accepted: 'one-findings-a' }]), two: step('2026-01-05T11:00:00Z', [{ risk: 'left.', tag: 'tradeoff', accepted: 'two-findings-a' }]) };
   const doc = { workflow: { nodes: Object.fromEntries(Object.entries(steps).map(([id, [node]]) => [id, node])) }, node_summaries: Object.fromEntries(Object.entries(steps).map(([id, [, summary]]) => [id, summary])) };
-  assert.deepEqual(acceptedLines(doc), ['say under Done, in these words: accepted and left as it is: Left']);
+  assert.deepEqual(acceptedLines(doc), ['say under Done, in these words: accepted and left as it is: left.'], 'in its newest words');
 });
 
 test('a step\'s risks leave out the point a later step recorded as accepted, and are the very list where nothing was accepted', () => {
   const point = 'point-a-1';
   const doc = { workflow: { nodes: { spec: { completed: '1' }, audit: { completed: '2' } } }, node_summaries: { spec: { risks: [{ risk: 'A', tag: 'open', point }, { risk: 'B', tag: 'open' }] }, audit: { risks: [{ risk: 'A, left', tag: 'tradeoff', point, accepted: 'audit-findings-a' }] } } };
-  assert.deepEqual(withAcceptance(doc)('spec', doc.node_summaries.spec.risks).map(risk => risk.risk), ['B']);
+  assert.deepEqual(shownRisks(doc)('spec', doc.node_summaries.spec.risks).map(risk => risk.risk), ['B']);
   const plain = structuredClone(doc);
   delete plain.node_summaries.audit.risks[0].accepted;
-  assert.equal(withAcceptance(plain)('spec', plain.node_summaries.spec.risks), plain.node_summaries.spec.risks);
+  assert.equal(shownRisks(plain)('spec', plain.node_summaries.spec.risks), plain.node_summaries.spec.risks);
 });
 
 // --- points that say what harm they could do -------------------------------
@@ -213,11 +213,13 @@ function marked(t, options) {
   ok(write(run, { node_summaries: { draft: { summary: 'Drafted.', risks: [HARMFUL, OTHER] } } }));
   return run;
 }
+/** The answer to a question that names the marked point, as a harmful one must be asked. */
+const NAMED = { ...TAKEN, question: `${OPEN.risk} — how should it be settled?` };
 const reads = run => risksOf(run).map(({ tag, accepted, harm }) => [tag, accepted, harm]);
 
 test('a harmful point a person accepted leaves the list as accepted, and one whose acceptance is dropped stays open', t => {
   const run = marked(t);
-  review(run, { risks: [{ ...OWN, point: pointOf(run), accepted: ID }] });
+  review(run, { decisions: [NAMED], risks: [{ ...OWN, point: pointOf(run), accepted: ID }] });
   assert.deepEqual(reads(run), [['tradeoff', ID, 'data']]);
   const close = ended(run);
   assert.deepEqual(close, [`say under Done, in these words: accepted and left as it is: ${OWN.risk}`]);

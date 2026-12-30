@@ -48,7 +48,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse, isPlainObject } from './state-read.mjs';
-import { answerVia, attemptOf, drivenAnswerOf, explainerState, operatorName, writeState } from './state.mjs';
+import { UNKNOWN_GIVER, answerVia, attemptOf, drivenAnswerOf, explainerState, givenInDriver, operatorName, writeState } from './state.mjs';
 import { withStateLock } from './state-lock.mjs';
 import { downstreamOf, reviseStretch } from './graph.mjs';
 import { atClose, heldApprovalBefore } from './gate-brief.mjs';
@@ -290,14 +290,18 @@ function decisionOf({ doc, state, node, decisions, answer, folded, latest, optio
     : (folded && named(latest.answered_by) ? latest.answered_by : null));
   const sent = driven.via ?? (typeof answer.via === 'string' && answer.via.trim() !== '' ? answer.via.trim()
     : (folded && typeof latest.via === 'string' ? latest.via : null));
-  // A name the caller gives at the terminal is that person's, there; one a driver's answer or an earlier record holds says no more than it says.
-  const here = carried === null || (driven.answered_by === undefined && named(answer.answered_by) && answerVia(doc) === 'terminal'
-    && Object.keys(provenanceOf(answer)).every(key => !['actor', 'on_behalf_of'].includes(key)));
+  // A name the caller gives at the terminal is that person's, there; one a driver's answer or an earlier record holds says no more than it says, and where several files could hold it nobody is credited.
+  const file = givenInDriver(path.dirname(path.resolve(state)), node, { ...answer, option }, decisions);
+  const unknown = driven.answered_by === undefined && file !== undefined;
+  const here = !unknown && (carried === null || (driven.answered_by === undefined && named(answer.answered_by) && answerVia(doc) === 'terminal'
+    && Object.keys(provenanceOf(answer)).every(key => !['actor', 'on_behalf_of'].includes(key))));
   const via = sent ?? (here ? answerVia(doc) : null);
-  const provenance = withProvenance(provenanceOf(answer), folded ? latest : null);
+  const { actor: _claimed, on_behalf_of: _claimedFor, ...besides } = provenanceOf(answer);
+  const provenance = file === undefined ? withProvenance(provenanceOf(answer), folded ? latest : null)
+    : file.doubt ? besides : { ...besides, ...provenanceOf(file) };
   const decision = withPersonActor({
     option,
-    answered_by: carried ?? operatorName(path.dirname(state)),
+    answered_by: carried ?? (unknown ? UNKNOWN_GIVER : operatorName(path.dirname(state))),
     ...(via === null ? {} : { via }),
     at: driven.at ?? answer.at ?? (folded && typeof latest.at === 'string' ? latest.at : canonical.stamp()),
     attempt,

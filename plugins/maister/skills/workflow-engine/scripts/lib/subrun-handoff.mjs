@@ -47,7 +47,6 @@ import { SUBRUN_REFUSAL, resolve as resolveGraph, validate } from './graph.mjs';
 import { dueNext, reread, skipWalk } from './gate-brief.mjs';
 import { childRun, projectRootOf, provenGraph, writeState } from './state.mjs';
 import { acceptedRisks } from './closing-lines.mjs';
-import { itemKey } from './items.mjs';
 import { subrunPath } from './subrun-path.mjs';
 import { filledWith } from './node-brief.mjs';
 import { runHost } from './brief.mjs';
@@ -57,7 +56,9 @@ import { stageOptionsFor } from './stages.mjs';
 import { titleOf } from './display.mjs';
 import { isTerminalDriver } from './driver.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
-import { leftFor, readBySubrun } from './left-points.mjs';
+import { leftFor, openInSubrun, readBySubrun, withoutNumber } from './left-points.mjs';
+import { sameMatter } from './point-readings.mjs';
+import { isGuarded, namesPoint } from './settled-points.mjs';
 import { runChoices } from './open-choices.mjs';
 import { startedBy } from './subrun-answers.mjs';
 
@@ -162,7 +163,11 @@ function adopt(run, node, doc, budget) {
   // So does what it says of each point a step left for this one. The answers a
   // person gave there to this run's own choices are the state writer's to
   // record (`takeSubrunAnswers`), however the adoption is written.
-  const risks = childStatus === 'completed' ? withAccepted([...handedChoices(child.state), ...readBySubrun(child.state, leftFor(doc, node), runId)], child.state) : [];
+  // A point marked with a harm or a reason that is still open there comes along however the child ended.
+  const left = leftFor(doc, node);
+  const marked = openInSubrun(child.state, left, runId);
+  const risks = childStatus !== 'completed' ? marked
+    : withAccepted([...handedChoices(child.state), ...readBySubrun(child.state, left, runId), ...marked], child.state, left);
   const summary = { summary: `Sub-run ${runId} ${childStatus}.`, ...(Object.keys(absent).length ? { absent } : {}), ...(risks.length ? { risks } : {}) };
   const nodes = { [node]: { status: childStatus, values: copied } };
   const patch = { nodes, node_summaries: { [node]: summary } };
@@ -204,12 +209,17 @@ function handedChoices(childState) {
  * `risks` with what a person accepted in the child, each under the child's
  * question: on the item that already speaks of it, else as one of its own. The
  * child's name of a point stays with the child, since a finding's number is
- * its own check's.
+ * its own check's. A point of the parent's (`left`) marked with a harm or left
+ * as a choice is accepted there only under a question that names it, which the
+ * child does not hold it to where it recorded the point without the mark.
  */
-function withAccepted(risks, childState) {
+function withAccepted(risks, childState, left) {
   const taken = [...risks];
-  for (const { risk } of acceptedRisks(childState)) {
-    const at = taken.findIndex(each => each.tag === 'tradeoff' && itemKey(each.risk) === itemKey(risk.risk));
+  for (const { node, risk } of acceptedRisks(childState)) {
+    const point = left.find(each => isGuarded({ ...each }) && sameMatter(withoutNumber(each), risk));
+    const asked = childState.node_summaries[node].decisions?.filter(each => each?.question_id === risk.accepted) ?? [];
+    if (point !== undefined && !asked.some(each => namesPoint(each, { ...point, earlier: [risk.risk] }, []))) continue;
+    const at = taken.findIndex(each => each.tag === 'tradeoff' && sameMatter(withoutNumber(each), risk));
     if (at === -1) taken.push({ risk: risk.risk, tag: 'tradeoff', ...(risk.change === null ? {} : { change: risk.change }), accepted: risk.accepted });
     else taken[at] = { ...taken[at], accepted: risk.accepted };
   }

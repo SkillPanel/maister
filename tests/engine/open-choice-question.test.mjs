@@ -686,3 +686,25 @@ test('the details of the question asked first keep the replies, and a count draw
   const few = withAsked([BETTER, WORSE]);
   assert.ok(detailsPicker(few, choiceOf(few), 'briefs/approval.md').question.includes(`\n${HEADING}:\n- 1. Cover the tests too — `));
 });
+
+test('the question that asks an open choice counts what the run settled and what was answered before, on every host', t => {
+  const proof = 'count.test.mjs passes';
+  const wrong = { risk: 'The count is wrong after a search', tag: 'open', harm: 'fault' };
+  const drafts = { risk: 'Should drafts be exported', tag: 'open', harm: 'data' };
+  const answer = { decision: 'Leave them out', by: 'operator', question_id: 'drafts', question: 'Should drafts be exported?', answer: 'Leave them out', as_recommended: true };
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  lands(run, { nodes: { draft: { status: 'completed', values: { needs_figures: false } }, figures: { status: 'skipped' } }, node_summaries: { draft: { summary: 'Drafted.', risks: [FORM, wrong, drafts], decisions: [answer] } } });
+  lands(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.', risks: [
+    { risk: wrong.risk, tag: 'resolved', proof }, { risk: drafts.risk, tag: 'resolved', answered: { step: 'draft', question_id: 'drafts', answer: 'Leave them out' } },
+  ] } } });
+  for (const host of Object.keys(HOSTS)) {
+    const text = textOf(askedOn(run, { host }).call);
+    const lines = text.split('\n');
+    assert.ok(text.includes(QUESTION), `${host}: ${text}`);
+    assert.ok(lines.includes('1 point settled by the run, under More details.'), `${host}: ${text}`);
+    assert.ok(lines.includes('1 point you already answered, under More details.'), `${host}: ${text}`);
+    assert.ok(!text.includes(proof) && !text.includes(wrong.risk), `${host}: ${text}`);
+    assert.ok(text.length <= 1800, host);
+  }
+});

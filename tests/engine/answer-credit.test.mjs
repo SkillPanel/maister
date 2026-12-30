@@ -133,6 +133,92 @@ test('a record already written says no more than it said, though the run is at t
   }
 });
 
+/** `answers` as the answer files beside the run's requests hold them, by the name each file ends in. */
+function answered(run, node, files) {
+  fs.mkdirSync(path.join(run.dir, 'gates'), { recursive: true });
+  for (const [name, block] of Object.entries(files)) fs.writeFileSync(path.join(run.dir, `gates/${node}.answer.${name}.yml`), typeof block === 'string' ? block : `answer:\n${Object.entries(block).map(([key, value]) => `  ${key}: ${JSON.stringify(value)}\n`).join('')}`);
+}
+
+test('an answer given inside a step is credited as the driver\'s own file says, though the run is at the terminal now', t => {
+  const accept = { answers: { [ACCEPTED]: { option: 'accept-risk' } } };
+  const dana = { kind: 'person', id: 'dana' };
+  const started = () => {
+    const run = scratch(t);
+    freeze(run, { definition: REVISE, orchestrator: { driver: { kind: 'cockpit', cwd: '/work' } } });
+    ok(write(run, { nodes: { draft: { status: 'running' } }, node_summaries: { draft: { summary: 'Drafted.', risks: [RISK] } } }));
+    ok(write(run, { orchestrator: { driver: { kind: 'terminal' } } }));
+    return run;
+  };
+  const take = (run, who) => {
+    close(run, { ...LEFT, risks: LEFT.risks.slice(1), decisions: [{ decision: 'Leave it', by: 'operator', question_id: ACCEPTED, question: `${RISK.risk} — how should it be settled?`, answer: 'Accept the risk', ...who }] });
+    return [creditOf(decisions(run)[0]), riskOf(run)[0]];
+  };
+  const hub = { ...accept, answered_by: 'hub', actor: HUB, on_behalf_of: 'marek', at: AT };
+
+  const theirs = started();
+  answered(theirs, 'draft', { hub });
+  assert.deepEqual(take(theirs, { answered_by: 'hub', at: AT }), [['hub', undefined, HUB, 'marek'], 'open']);
+  // Not even where the session writes that a person gave it, or names nobody.
+  for (const who of [{ answered_by: 'hub', at: AT, via: 'terminal', actor: { kind: 'person', id: 'hub' } }, { at: AT }, {}]) {
+    const run = started();
+    answered(run, 'draft', { hub });
+    assert.deepEqual(take(run, who), [['hub', undefined, HUB, 'marek'], 'open'], JSON.stringify(who));
+  }
+
+  // A time or an option the session made up makes it no other answer.
+  for (const who of [{ answered_by: 'hub', at: '2026-01-06T10:00:00Z' }, { answered_by: 'marek' }, { answered_by: 'hub', chosen: ['accept-risk'] }]) {
+    const run = started();
+    answered(run, 'draft', { hub: who.chosen ? { ...hub, answers: { [ACCEPTED]: 'fix-it' } } : hub });
+    assert.deepEqual(take(run, who), [['hub', undefined, HUB, 'marek'], 'open'], JSON.stringify(who));
+  }
+
+  // Nor does sending it once more as a person's make it one, with the file still there or gone.
+  for (const gone of [false, true]) {
+    const run = started();
+    answered(run, 'draft', { hub });
+    take(run, { answered_by: 'hub', at: AT });
+    if (gone) fs.rmSync(path.join(run.dir, 'gates/draft.answer.hub.yml'));
+    assert.deepEqual(take(run, { answered_by: 'hub', at: AT, via: 'terminal', actor: { kind: 'person', id: 'hub' } }), [['hub', undefined, HUB, 'marek'], 'open'], String(gone));
+  }
+
+  // A person's, passed on by the driver, is that person's.
+  const passed = started();
+  answered(passed, 'draft', { dana: { ...accept, answered_by: 'dana', actor: dana, via: 'cockpit', at: AT } });
+  assert.deepEqual(take(passed, { answered_by: 'dana', at: AT }), [['dana', 'cockpit', dana, undefined], 'tradeoff']);
+
+  // Two that could be it: nobody is credited.
+  const two = started();
+  answered(two, 'draft', { hub, other: { ...hub, actor: dana } });
+  const [credit, tag] = take(two, { answered_by: 'hub', at: AT });
+  assert.deepEqual([credit, tag], [['hub', undefined, undefined, undefined], 'open']);
+
+  // Nor where a file cannot be read: it may be the one.
+  const torn = started();
+  answered(torn, 'draft', { hub: 'answer: {' });
+  assert.deepEqual(take(torn, { answered_by: 'dana', at: AT }), [['dana', undefined, undefined, undefined], 'open']);
+
+  // One that holds no answer yet is no doubt.
+  const waiting = started();
+  answered(waiting, 'draft', { hub: 'answer: null\n' });
+  assert.deepEqual(take(waiting, { answered_by: 'dana', at: AT }), [['dana', 'terminal', dana, undefined], 'tradeoff']);
+
+  // A file about another question, or another time, says nothing of this answer.
+  const own = started();
+  answered(own, 'draft', { hub: { answers: { other: { option: 'accept-risk' } }, answered_by: 'hub', actor: HUB, at: AT }, later: { ...hub, at: '2026-01-04T09:05:00Z' } });
+  assert.deepEqual(take(own, { answered_by: 'dana', at: AT }), [['dana', 'terminal', dana, undefined], 'tradeoff']);
+});
+
+test('a checkpoint two driver files answer alike credits nobody', t => {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  close(run, {});
+  ok(write(run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } }));
+  ok(write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.' } } }));
+  answered(run, GATE, Object.fromEntries(['hub', 'other'].map(id => [id, { option: 'publish-draft', answered_by: id, actor: { kind: 'coordinator', id }, at: AT }])));
+  ok(write(run, { nodes: { [GATE]: { status: 'completed' } }, node_summaries: { [GATE]: { decisions: [{ option: 'publish-draft', answered_by: 'hub', at: AT }] } } }));
+  assert.deepEqual(creditOf(decisions(run, GATE).at(-1)), ['hub', undefined, undefined, undefined]);
+});
+
 test('an answer a driver\'s own file holds is not the terminal\'s, though the run is at the terminal now', t => {
   const run = scratch(t);
   freeze(run, { definition: REVISE });

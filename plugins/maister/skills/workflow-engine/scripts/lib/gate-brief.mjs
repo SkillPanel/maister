@@ -194,6 +194,7 @@ import { askedAt, askedInSet, askedKeys, earlierAt } from './change-replies.mjs'
 import { answersAt, choicesAt, choicesNotAsked, holdsUnrecordedPicks, isLeftOpen, runChoices } from './open-choices.mjs';
 import { openInParent } from './subrun-answers.mjs';
 import { lastReading } from './left-points.mjs';
+import { isToSettle, raisedAfter, stepOrder } from './point-readings.mjs';
 import { countsText, pressingOpen, secondCheckShown, withFirstPoints } from './second-check-shown.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { briefOfRun } from './brief.mjs';
@@ -2915,7 +2916,7 @@ function unreviewedAt({ doc, runDir, recorded, byId, entries }) {
     const artifacts = byId.get(id)?.outputs?.artifacts;
     if (!isPlainObject(artifacts) || !Object.values(artifacts).includes(browserReport())) continue;
     const settled = risks.map(riskOf).some(risk => risk?.proof !== undefined);
-    return unreviewedFixes({ runDir, node: id, started: entryOf(recorded, id).started, listed: settled ? fixes.length : 0, settled });
+    return unreviewedFixes({ runDir, node: id, started: entryOf(recorded, id).started, listed: settled ? fixes.length : 0, changed: settled || fixes.length > 0 });
   }
   return null;
 }
@@ -3352,19 +3353,19 @@ function rereadBy(entries, recorded) {
     if (!risk) return null;
     // A choice is settled by its recorded answer, never by a plain item in its words.
     const waits = Boolean(item?.[WAS_LATER]) || risk.tag === 'open' || risk.tag === 'later';
-    return { key: waits || !risk.ways ? itemKey(risk.risk) : '', waits, unsaid: Boolean(item?.[UNSAID]), choice: Boolean(risk.ways), tag: item?.[WAS_LATER] ? WAS_LATER : risk.tag, point: risk.point ?? null, whole: pointKey(risk) };
+    return { key: waits || !risk.ways ? itemKey(risk.risk) : '', waits, unsaid: Boolean(item?.[UNSAID]), choice: Boolean(risk.ways), tag: item?.[WAS_LATER] ? WAS_LATER : risk.tag, point: risk.point ?? null, whole: pointKey(risk), pending: isToSettle(risk), after: raisedAfter(item) };
   }));
-  const order = Object.keys(recorded);
   const at = index => order.indexOf(entries[index].id);
-  const ended = index => (Object.hasOwn(recorded, entries[index].id) ? String(entryOf(recorded, entries[index].id).completed ?? '') : '');
-  const newer = (other, index) => {
-    const [theirs, own] = [ended(other), ended(index)];
-    return theirs !== '' && own !== '' && theirs !== own ? theirs > own : at(other) > at(index);
-  };
+  const order = Object.keys(recorded);
+  const said = stepOrder(recorded);
+  const newer = (other, index) => said(entries[other].id, entries[index].id) > 0;
+  // One raised as open after a step settled it is newer than that step's word, whenever the step finished.
+  const same = (own, each) => (own.point !== null && own.point === each.point) || (own.key !== '' && own.key === each.key);
+  const raised = (one, other, step) => one.pending && !other.pending && one.after.includes(step) && same(one, other);
   const named = (own, each) => own.point !== null && each.point === own.point && (each.tag !== own.tag || each.whole !== own.whole);
   const keeps = (own, each) => each.unsaid && own.tag === 'open' && own.key !== '' && own.key === each.key;
   const again = (own, index) => read.some((risks, other) => other !== index && risks.some(each => each !== null && !keeps(own, each)
-    && ((newer(other, index) && named(own, each)) || (at(other) > at(index) && own.waits && own.key !== '' && each.key === own.key && (each.waits || !own.choice) && each.tag !== own.tag))));
+    && !raised(own, each, entries[other].id) && (raised(each, own, entries[index].id) || (newer(other, index) && named(own, each)) || (at(other) > at(index) && own.waits && own.key !== '' && each.key === own.key && (each.waits || !own.choice) && each.tag !== own.tag))));
   return read.map((risks, index) => new Set(risks.flatMap((own, position) => (own !== null && again(own, index) ? [position] : []))));
 }
 
@@ -3408,7 +3409,7 @@ function laterWhileAhead(item, by, { doc, recorded, titles }) {
   if (status !== null && status !== 'completed' && status !== 'skipped') return item;
   const { step: _step, ...rest } = item;
   if (status === null || riskOf(item).ways) return { ...rest, tag: 'open' };
-  const last = lastReading(doc, riskOf(item), { by });
+  const last = lastReading(doc, riskOf(item), { by, item });
   if (last !== null) return { ...plainRisk(laterWhileAhead(last.item, last.node, { doc, recorded, titles })), [WAS_LATER]: true };
   const ended = status === 'skipped' ? 'did not run' : 'ended without saying what became of it';
   return { ...rest, tag: 'open', change: `settle it now: it was left for ${titleOf(titles, step)}, which ${ended}`, [WAS_LATER]: true, [UNSAID]: true };

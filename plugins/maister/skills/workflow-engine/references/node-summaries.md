@@ -91,9 +91,10 @@ needs a `why` for its `holds`. What breaks this is dropped with a `note:`.
 
 **Say too** its `harm`, what it could do to somebody (`fault`, `access`, `data`, `money`, `promise`, `none`), and
 in `left` why it is open (`tried`, `permission`, `choice`, `waits`). A `resolved` risk carries `proof`, or
-`answered: {step, question_id, answer}` for a person's recorded answer: ask about a point under its `point`
-name. One with a harm or left as a `choice` stays open without either; a choice's proof needs `no_choice`, why it was none.
-`answered` is an answer that settles the point; a risk they chose to live with is a `tradeoff` with `accepted`.
+`answered: {step, question_id, answer}` for a person's option, under a question that names the point: its `point`
+name or its words. One with a harm or left as a `choice` stays open without either; a choice's proof needs `no_choice`, why it was none.
+Typed words settle only a `choice` without harm: send `answered` once you acted on them, never for a question back
+or a "later". A risk they live with is a `tradeoff` with `accepted`, one per answer, its question naming a marked one.
 
 **A resolved risk keeps its entry**: a later phase that settles it sets its `tag` to
 `resolved` (an older string entry is prefixed `resolved:`), and the dashboard strikes it.
