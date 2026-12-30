@@ -57,6 +57,7 @@ import { isTerminalDriver } from './driver.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
 import { leftFor, readBySubrun } from './left-points.mjs';
 import { runChoices } from './open-choices.mjs';
+import { startedBy } from './subrun-answers.mjs';
 
 /** The child statuses a parent adopts; any other leaves the node waiting. */
 const ENDED = new Set(['completed', 'failed', 'stopped']);
@@ -120,9 +121,9 @@ function adopt(run, node, doc, budget) {
     return refused(SUBRUN_REFUSAL.stateMissing, `no child run is found at ${values.task_path ?? '(no task_path recorded)'}, the task_path ${node} recorded. `
       + 'Nothing was written and nothing is re-created: restore the directory, or correct the run, then run the verb again.', run);
   }
-  const parentRun = relativeTo(projectRootOf(run.runDir), run.runDir);
-  const link = child.state.orchestrator?.parent;
-  if (!isPlainObject(link) || spelled(String(link.run ?? '')) !== spelled(parentRun) || link.node !== node) {
+  if (!startedBy(child.state, run.runDir, node)) {
+    const parentRun = relativeTo(projectRootOf(run.runDir), run.runDir);
+    const link = child.state.orchestrator?.parent;
     const named = isPlainObject(link) ? `${link.run} node ${link.node}` : 'no parent';
     return refused(SUBRUN_REFUSAL.childForeign, `${values.task_path} holds a run whose parent link names ${named}, not ${parentRun} node ${node}. `
       + 'Nothing was written: the node adopts only the child it started.', run);
@@ -156,7 +157,9 @@ function adopt(run, node, doc, budget) {
   }
   // A completed child's open choices go on to the parent's step, which a
   // parent checkpoint asks; a failed or stopped child hands over none.
-  // So does what it says of each point a step left for this one.
+  // So does what it says of each point a step left for this one. The answers a
+  // person gave there to this run's own choices are the state writer's to
+  // record (`takeSubrunAnswers`), however the adoption is written.
   const risks = childStatus === 'completed' ? [...handedChoices(child.state), ...readBySubrun(child.state, leftFor(doc, node))] : [];
   const summary = { summary: `Sub-run ${runId} ${childStatus}.`, ...(Object.keys(absent).length ? { absent } : {}), ...(risks.length ? { risks } : {}) };
   const nodes = { [node]: { status: childStatus, values: copied } };

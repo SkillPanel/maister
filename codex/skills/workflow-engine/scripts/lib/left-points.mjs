@@ -55,13 +55,24 @@ export function leftFor(doc, node, { own = false } = {}) {
   return left;
 }
 
+/** The run that started this one as `{doc, dir, node}`, `node` its step that did; null for a run no other started, or a parent that cannot be read. */
+export function parentRun(doc, runDir) {
+  const link = doc?.orchestrator?.parent;
+  if (!isPlainObject(link) || typeof link.run !== 'string' || link.run === '' || typeof link.node !== 'string') return null;
+  try {
+    const dir = path.join(projectRootOf(runDir, link), ...link.run.split('/'));
+    return { doc: parse(fs.readFileSync(path.join(dir, 'orchestrator-state.yml'), 'utf8')), dir, node: link.node };
+  } catch {
+    return null;
+  }
+}
+
 /** The points the parent of a run that another run started left for the step that started it; none for any other run, or a parent that cannot be read. */
 export function leftByParent(doc, runDir) {
-  const link = doc?.orchestrator?.parent;
-  if (!isPlainObject(link) || typeof link.run !== 'string' || link.run === '' || typeof link.node !== 'string') return [];
+  const parent = parentRun(doc, runDir);
+  if (parent === null) return [];
   try {
-    const file = path.join(projectRootOf(runDir, link), ...link.run.split('/'), 'orchestrator-state.yml');
-    return leftFor(parse(fs.readFileSync(file, 'utf8')), link.node);
+    return leftFor(parent.doc, parent.node);
   } catch {
     return [];
   }

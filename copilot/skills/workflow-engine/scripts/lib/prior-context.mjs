@@ -325,7 +325,7 @@ function choiceNotes(doc) {
     }
     if (each.state !== 'answered') return ` — choice: ${each.choice}`;
     const note = laterNote(doc, each);
-    return ` — answered: ${each.answer}${note === null ? '' : ` — the later note stands where they differ: "${note}"`}`;
+    return ` — answered${each.item.answered_in === undefined ? '' : ` in the sub-run ${each.at}`}: ${each.answer}${note === null ? '' : ` — the later note stands where they differ: "${note}"`}`;
   };
 }
 

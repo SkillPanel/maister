@@ -798,7 +798,8 @@ A node that declares more than one question set on a marked line spells every qu
 its declared id as the prefix (`<declared>-<topic>`), so each maps to its declared id; an id that
 neither equals a declared id nor starts with one carries no change. The whole id keeps the 41-character question id
 rule, so the topic has 41 characters less the length of `<declared>-`, and a request that mixes marked
-and unmarked ids offers no change.
+and unmarked ids offers no change. A choice listed as `open in the parent run:`, asked under its id,
+is not counted here: the step's own questions decide.
 
 ## A product choice left open
 
@@ -810,6 +811,11 @@ recorded `by: operator` with the question's own text beside it, so the writer cl
 from it. The write that records the answer prints the `chosen:` and `correct:` lines of a pick, and `words:` for an answer in the person's own; do
 what they say, and the step that asks in session takes the marked line out of its document as it
 records the answer.
+
+**A choice the brief lists as `open in the parent run:` is asked under the id it prints too,** word for
+word and with the ways it prints. An answer that is exactly one of them settles the parent's choice when
+the parent adopts this run; any other is asked again there (`references/sub-runs.md` § *Ending, and the
+re-resolve that precedes W4*).
 
 **The run's last approval names them.** A checkpoint that nothing is sure to ask after lists each
 choice still left open, with a count from the record, and the rest under More details. It asks none

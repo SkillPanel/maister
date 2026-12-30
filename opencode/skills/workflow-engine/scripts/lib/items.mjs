@@ -289,13 +289,18 @@ export function decisionOf(item, labelFor = null) {
   return null;
 }
 
+/** Whether `item` names a host, not a person, as who answered, whatever its `by` says. */
+export function answeredByHost(item) {
+  return isMap(item) && item.actor?.kind === 'host';
+}
+
 /**
  * Whether a decision is a question the host answered itself while nobody was
  * there: credited to the run, with a host as its actor. It is no operator
  * choice and no decision the run made on its analysis.
  */
 export function isHostAnswer(item) {
-  return decisionOf(item)?.by === 'run' && isMap(item) && item.actor?.kind === 'host';
+  return decisionOf(item)?.by === 'run' && answeredByHost(item);
 }
 
 /**
