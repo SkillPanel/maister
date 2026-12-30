@@ -1146,6 +1146,21 @@ in flight.
   let it run outside the sandbox.
 - **For drivers: interface 4.9.** A `check_notes` entry of a step's summary may be of the kind `unlisted`, which a checkpoint
   carries as one more line. Added only.
+- **A second check that ends with points still open names them in its closing message.** It could say only "The checkpoint
+  is closed.", or tell an old point the wrong way round. The run now hands the session each open point in the words of
+  the checkpoint, what to settle first ahead, and what the check found of an old one; past five it counts the rest and
+  names the report. That the message shows them rests on the session following the instruction.
+- **A risk you accepted is said once, as accepted.** The dashboard could still list it as open under the step that found
+  it, or twice, and the closing message could leave it out. A risk now records the question you accepted it under. The
+  close hands it over as "accepted and left as it is", and the dashboard labels it "accepted" and counts it apart from
+  the open ones. An earlier open point is closed with it only when the step names that point; a step that left the name
+  out is told so, and until it is named the point stays open. Runs finished before this version stay as they are.
+- **What you type accepts a risk only when it says nothing else**, such as "accept", "accept it" or "accept the risk".
+  "Accept the fix" or "accept, but only after the release" leaves the risk open, and the step is told to ask again with
+  the option. An answer that a driver's coordinator gave for you never accepts a risk, nor does one whose record does
+  not say that a person gave it.
+- **For drivers: interface 4.10.** A `tradeoff` risk of a step's summary may carry `accepted`, the id of the question of
+  that step whose answer accepted it. Added only.
 
 ### Breaking changes
 
