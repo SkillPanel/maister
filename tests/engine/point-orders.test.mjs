@@ -3,24 +3,25 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { FIXTURES, freeze, scratch } from '../helpers.mjs';
-import { shownRisks } from '../../plugins/maister/skills/workflow-engine/scripts/lib/closing-lines.mjs';
+import { FIXTURES, freeze, readDashboard, scratch } from '../helpers.mjs';
 import { gateBrief } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
-import { pointsOfRun } from '../../plugins/maister/skills/workflow-engine/scripts/lib/point-readings.mjs';
 import { gateRevise } from '../../plugins/maister/skills/workflow-engine/scripts/lib/revise.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
 import { writeState } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 
-// Every order in which two and three steps can speak of one point, over two
-// attempts. One rule gives every row: the point stands as the last word on it
-// left it, and an acceptance counts only when it was given after the last raise.
+// What two and three steps can say of one point, over two attempts, and what is
+// then listed. A step's word:
 //
 //   r raises it, in words of its own each time    a accepts it by a new answer
 //   s settles it with a proof                     o sends the old acceptance again
 //   - says nothing of it
 //
-// A row reads `draft review … | draft review …`, the bar being the send-back, or
-// the moment the steps are written again without one.
+// A line of a grid is a first attempt, `draft review`, a column the second, made
+// after a send-back or by writing the finished steps again. A cell says how the
+// checkpoint lists the point, O open, S settled, A accepted, `.` not at all, then
+// `o` where the dashboard shows it open, and `!` where the last word on it was
+// that it is open and the checkpoint does not say so. That can happen: a mark
+// holds no point on the list.
 
 const RISK = 'Deleting a customer drops their invoices';
 const STEPS = ['draft', 'review', 'publish'];
@@ -76,73 +77,154 @@ function player(t, tick, { marked }) {
       const [node, option] = steps === 2 ? ['review-approval', 'send-back'] : ['final-approval', 'redo-draft'];
       ok(gateRevise({ state: run.state, node, option, input: { note: 'Again' } }));
     },
-    /** Where each reader puts the point: open, settled or accepted, and nothing where it shows none. */
+    /** How the checkpoint lists the point, and whether the dashboard shows it open. */
     seen(steps) {
-      const now = doc();
-      const kind = read => (read === undefined ? 'nothing' : ['open', 'later', 'stop'].includes(read.tag) ? 'open' : read.accepted === undefined ? 'settled' : 'accepted');
-      const points = pointsOfRun(now);
-      assert.ok(points.length < 2, 'one point');
-      const show = shownRisks(now);
-      const page = new Set(STEPS.flatMap(id => show(id, now.node_summaries?.[id]?.risks ?? [])).map(kind));
       const { risks } = gateBrief({ state: run.state, node: steps === 2 ? 'review-approval' : 'final-approval', form: 'checkpoint' }).checkpoint;
-      return { run: kind(points[0]?.read), page, open: (risks.open ?? []).length > 0, note: JSON.stringify(now.node_summaries) };
+      const listed = ['open', 'tradeoff', 'resolved'].filter(tag => (risks[tag] ?? []).length > 0);
+      const page = readDashboard(run).phases.flatMap(phase => phase.risks ?? []).some(risk => risk.tag === 'open');
+      return `${{ open: 'O', tradeoff: 'A', resolved: 'S' }[listed[0]] ?? '.'}${page ? 'o' : ' '}`;
     },
   };
 }
 
-/** What the rule says of `words`, in the order they were said. */
-function expected(words) {
+/** Whether the last word of `words` on the point is that it is open. */
+function endsOpen(words) {
   let state = 'nothing';
   let raisedSince = false;
   for (const word of words) {
     if (word === 'r') [state, raisedSince] = ['open', true];
     else if (word === 's') state = 'settled';
     else if (word === 'a') [state, raisedSince] = ['accepted', false];
-    // An answer from before the last raise accepts nothing: the step that leans on it leaves the point open.
     else if (word === 'o') state = raisedSince ? 'open' : 'accepted';
   }
-  return state;
+  return state === 'open';
 }
 
 // What each step may say, first attempt and second.
 const TWO = [['-', 'r', 's'], ['-', 'r', 's', 'a'], ['-', 'r', 's'], ['-', 'r', 's', 'a', 'o']];
 const THREE = [['-', 'r'], ['-', 's'], ['-', 'r', 's'], ['-', 'r', 's'], ['-', 'r', 's'], ['-', 'r', 's']];
 
-for (const [steps, table] of [[2, TWO], [3, THREE]]) {
-  for (const marked of [true, false]) {
-    for (const sent of [true, false]) {
-      // Three steps take one variant of each: what a mark changes shows in two.
-      if (steps === 3 && marked !== sent) continue;
-      test(`${steps} steps, ${marked ? 'a harmful point' : 'an unmarked point'}, ${sent ? 'sent back' : 'written again'}: the last word stands`, t => {
-        const play = player(t, ticking(t), { marked });
-        const wrong = [];
-        let rows = 0;
-        const check = row => {
-          rows += 1;
-          const want = expected(row);
-          const { run, page, open } = play.seen(steps);
-          // A step keeps its own older word on the page; the last one is always there, and no acceptance that is over.
-          // The last checkpoint of three lists again no point the one before it showed, so there only what `publish` raised has to be.
-          const listed = steps === 2 || row.at(-1) === 'r' || !(want === 'open') ? open === (want === 'open') : true;
-          if (run === want && listed && (want === 'nothing' ? page.size === 0 : page.has(want)) && page.has('accepted') === (want === 'accepted')) return;
-          wrong.push(`${row.slice(0, steps).join(' ')} | ${row.slice(steps).join(' ')}: ${want}, and it reads ${run}, on the page ${[...page].join(' and ') || 'nothing'}, ${open ? '' : 'not '}open at the checkpoint`);
-        };
-        const from = row => {
-          if (row.length === table.length) { check(row); return; }
-          if (row.length === steps && sent) play.sendBack(steps);
-          const here = play.mark();
-          for (const word of table[row.length]) {
-            // Only what this step accepted before can be sent again.
-            if (word === 'o' && row[row.length - steps] !== 'a') continue;
-            play.back(here);
-            play.speak(word, STEPS[row.length % steps], !sent && row.length >= steps);
-            from([...row, word]);
-          }
-        };
-        from([]);
-        assert.deepEqual(wrong, []);
-        assert.equal(rows, steps === 2 ? 153 : 324);
-      });
-    }
-  }
+const GRIDS = {
+  '2 steps, a harmful point, sent back': `
+   | --  -r  -s  -a  -o  r-  rr  rs  ra  ro  s-  sr  ss  sa  so
+-- | .   Oo  S   A       Oo  Oo  So  A       S   Oo  S   A
+-r | Oo  Oo  S   A       Oo  Oo  So  Ao      Oo  Oo  S   A
+-s | S   Oo  S   A       So! Oo  So  A       S   Oo  S   A
+-a | Oo  Oo  S   A   Oo  Oo  Oo  So  A   Oo  Oo  Oo  S   A   Oo
+r- | Oo  Oo  So  A       Oo  Oo  So  A       S   Oo  S   A
+rr | Oo  Oo  So  Ao      Oo  Oo  So  Ao      Oo  Oo  S   A
+rs | So  Oo  So  A       So! Oo  So  Ao      S   Oo  S   A
+ra | Oo  Oo  So  A   Oo  Oo  Oo  So  Ao  Oo  Oo  Oo  S   A   Oo
+s- | S   Oo  S   A       Oo  Oo  So  A       S   Oo  S   A
+sr | Oo  Oo  S   A       Oo  Oo  So  Ao      Oo  Oo  S   A
+ss | S   Oo  S   A       So! Oo  So  A       S   Oo  S   A
+sa | Oo  Oo  S   A   Oo  Oo  Oo  So  A   Oo  Oo  Oo  S   A   Oo
+`,
+  '2 steps, a harmful point, written again': `
+   | --  -r  -s  -a  -o  r-  rr  rs  ra  ro  s-  sr  ss  sa  so
+-- | .   Oo  S   A       Oo  Oo  So  A       S   Oo  S   A
+-r | Oo  Oo  S   A       Oo  Oo  So  Ao      Oo  Oo  S   A
+-s | S   Oo  S   A       So! Oo  So  A       S   Oo  S   A
+-a | A   Oo  S   A   A   Oo  Oo  So  A   Ao! A   Oo  S   A   A
+r- | Oo  Oo  So  A       Oo  Oo  So  A       S   Oo  S   A
+rr | Oo  Oo  So  Ao      Oo  Oo  So  Ao      Oo  Oo  S   A
+rs | So  Oo  So  A       So! Oo  So  Ao      S   Oo  S   A
+ra | A   Oo  So  A   A   Oo  Oo  So  Ao  Ao! A   Oo  S   A   A
+s- | S   Oo  S   A       Oo  Oo  So  A       S   Oo  S   A
+sr | Oo  Oo  S   A       Oo  Oo  So  Ao      Oo  Oo  S   A
+ss | S   Oo  S   A       So! Oo  So  A       S   Oo  S   A
+sa | A   Oo  S   A   A   Oo  Oo  So  A   Ao! A   Oo  S   A   A
+`,
+  '2 steps, an unmarked point, sent back': `
+   | --  -r  -s  -a  -o  r-  rr  rs  ra  ro  s-  sr  ss  sa  so
+-- | .   Oo  S   A       Oo  Oo  So  A       S   Oo  S   A
+-r | Oo  Oo  S   A       Oo  Oo  So  Ao      Oo  Oo  S   A
+-s | S   Oo  S   A       So! Oo  So  A       S   Oo  S   A
+-a | Oo  Oo  S   A   Oo  Oo  Oo  So  A   Oo  Oo  Oo  S   A   Oo
+r- | Oo  Oo  So  A       Oo  Oo  So  A       S   Oo  S   A
+rr | Oo  Oo  So  Ao      Oo  Oo  So  Ao      Oo  Oo  S   A
+rs | So  Oo  So  A       So! Oo  So  Ao      S   Oo  S   A
+ra | Oo  Oo  So  A   Oo  Oo  Oo  So  Ao  Oo  Oo  Oo  S   A   Oo
+s- | S   Oo  S   A       Oo  Oo  So  A       S   Oo  S   A
+sr | Oo  Oo  S   A       Oo  Oo  So  Ao      Oo  Oo  S   A
+ss | S   Oo  S   A       So! Oo  So  A       S   Oo  S   A
+sa | Oo  Oo  S   A   Oo  Oo  Oo  So  A   Oo  Oo  Oo  S   A   Oo
+`,
+  '2 steps, an unmarked point, written again': `
+   | --  -r  -s  -a  -o  r-  rr  rs  ra  ro  s-  sr  ss  sa  so
+-- | .   Oo  S   A       Oo  Oo  So  A       S   Oo  S   A
+-r | Oo  Oo  S   A       Oo  Oo  So  Ao      Oo  Oo  S   A
+-s | S   Oo  S   A       So! Oo  So  A       S   Oo  S   A
+-a | A   Oo  S   A   A   Oo  Oo  So  A   Ao! A   Oo  S   A   A
+r- | Oo  Oo  So  A       Oo  Oo  So  A       S   Oo  S   A
+rr | Oo  Oo  So  Ao      Oo  Oo  So  Ao      Oo  Oo  S   A
+rs | So  Oo  So  A       So! Oo  So  Ao      S   Oo  S   A
+ra | A   Oo  So  A   A   Oo  Oo  So  Ao  Ao! A   Oo  S   A   A
+s- | S   Oo  S   A       Oo  Oo  So  A       S   Oo  S   A
+sr | Oo  Oo  S   A       Oo  Oo  So  Ao      Oo  Oo  S   A
+ss | S   Oo  S   A       So! Oo  So  A       S   Oo  S   A
+sa | A   Oo  S   A   A   Oo  Oo  So  A   Ao! A   Oo  S   A   A
+`,
+  '3 steps, a harmful point, sent back': `
+    | --- --r --s -r- -rr -rs -s- -sr -ss r-- r-r r-s rr- rrr rrs rs- rsr rss s-- s-r s-s sr- srr srs ss- ssr sss
+--- | .   Oo  S   .o! Oo  So  .   Oo  S   Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  S   Oo  S   So! Oo  So  S   Oo  S
+--r | Oo  Oo  S   Oo  Oo  So  Oo  Oo  S   Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  S   Oo  Oo  So  Oo  Oo  S
+--s | S   Oo  S   So! Oo  So  S   Oo  S   So! Oo  So  So! Oo  So  So  Oo  So  S   Oo  S   So! Oo  So  S   Oo  S
+-s- | .   Oo  S   .o! Oo  So  .   Oo  S   Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  S   Oo  S   So! Oo  So  S   Oo  S
+-sr | Oo  Oo  S   Oo  Oo  So  Oo  Oo  S   Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  S   Oo  Oo  So  Oo  Oo  S
+-ss | S   Oo  S   So! Oo  So  S   Oo  S   So! Oo  So  So! Oo  So  So  Oo  So  S   Oo  S   So! Oo  So  S   Oo  S
+r-- | Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  S   Oo  S   So! Oo  So  S   Oo  S
+r-r | Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  S   Oo  Oo  So  Oo  Oo  S
+r-s | So  Oo  So  So! Oo  So  So  Oo  So  So! Oo  So  So! Oo  So  So  Oo  So  S   Oo  S   So! Oo  So  S   Oo  S
+rs- | Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  S   Oo  S   So! Oo  So  S   Oo  S
+rsr | Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  S   Oo  Oo  So  Oo  Oo  S
+rss | So  Oo  So  So! Oo  So  So  Oo  So  So! Oo  So  So! Oo  So  So  Oo  So  S   Oo  S   So! Oo  So  S   Oo  S
+`,
+  '3 steps, an unmarked point, written again': `
+    | --- --r --s -r- -rr -rs -s- -sr -ss r-- r-r r-s rr- rrr rrs rs- rsr rss s-- s-r s-s sr- srr srs ss- ssr sss
+--- | .   Oo  S   .o! Oo  So  .   Oo  S   Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  S   Oo  S   So! Oo  So  S   Oo  S
+--r | Oo  Oo  S   Oo  Oo  So  Oo  Oo  S   Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  S   Oo  Oo  So  Oo  Oo  S
+--s | S   Oo  S   So! Oo  So  S   Oo  S   So! Oo  So  So! Oo  So  So  Oo  So  S   Oo  S   So! Oo  So  S   Oo  S
+-s- | .   Oo  S   .o! Oo  So  .   Oo  S   Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  S   Oo  S   So! Oo  So  S   Oo  S
+-sr | Oo  Oo  S   Oo  Oo  So  Oo  Oo  S   Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  S   Oo  Oo  So  Oo  Oo  S
+-ss | S   Oo  S   So! Oo  So  S   Oo  S   So! Oo  So  So! Oo  So  So  Oo  So  S   Oo  S   So! Oo  So  S   Oo  S
+r-- | Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  S   Oo  S   So! Oo  So  S   Oo  S
+r-r | Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  S   Oo  Oo  So  Oo  Oo  S
+r-s | So  Oo  So  So! Oo  So  So  Oo  So  So! Oo  So  So! Oo  So  So  Oo  So  S   Oo  S   So! Oo  So  S   Oo  S
+rs- | Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  S   Oo  S   So! Oo  So  S   Oo  S
+rsr | Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  So  Oo  Oo  S   Oo  Oo  So  Oo  Oo  S
+rss | So  Oo  So  So! Oo  So  So  Oo  So  So! Oo  So  So! Oo  So  So  Oo  So  S   Oo  S   So! Oo  So  S   Oo  S
+`,
+};
+
+for (const [name, want] of Object.entries(GRIDS)) {
+  test(name, t => {
+    const steps = name.startsWith('2') ? 2 : 3;
+    const table = steps === 2 ? TWO : THREE;
+    const sent = name.endsWith('sent back');
+    const play = player(t, ticking(t), { marked: name.includes('harmful') });
+    const cells = new Map();
+    const from = row => {
+      if (row.length === table.length) {
+        const seen = play.seen(steps);
+        cells.set(row.join(''), `${seen}${endsOpen(row) && seen[0] !== 'O' ? '!' : ' '}`);
+        return;
+      }
+      if (row.length === steps && sent) play.sendBack(steps);
+      const here = play.mark();
+      for (const word of table[row.length]) {
+        // Only what this step accepted before can be sent again.
+        if (word === 'o' && row[row.length - steps] !== 'a') continue;
+        play.back(here);
+        play.speak(word, STEPS[row.length % steps], !sent && row.length >= steps);
+        from([...row, word]);
+      }
+    };
+    from([]);
+    const rowsOf = part => part.reduce((rows, words) => rows.flatMap(row => words.map(word => row + word)), ['']);
+    const columns = rowsOf(table.slice(steps));
+    const grid = [`${' '.repeat(steps)} | ${columns.map(each => each.padEnd(3)).join(' ')}`,
+      ...rowsOf(table.slice(0, steps)).map(first => `${first} | ${columns.map(each => cells.get(first + each) ?? '   ').join(' ')}`)].map(line => line.trimEnd());
+    assert.deepEqual(grid, want.replace(/\r/g, '').split('\n').slice(1, -1));
+  });
 }

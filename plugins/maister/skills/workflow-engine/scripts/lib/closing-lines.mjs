@@ -12,11 +12,10 @@
  *
  * It reads the record alone and knows neither the writer nor a file.
  */
-import { markedChoice, riskOf } from './items.mjs';
+import { itemKey, markedChoice, riskOf } from './items.mjs';
 import { inOrder, leftWords, weightOpening } from './risk-weight.mjs';
 import { clip, linkOf, recordOf, withFirstPoints } from './second-check-shown.mjs';
-import { isToSettle, pointOf, pointsOfRun, saidAfter, stepOrder } from './point-readings.mjs';
-import { markedAtClose } from './settled-points.mjs';
+import { markedAtClose, readings } from './settled-points.mjs';
 import { isPlainObject } from './state-read.mjs';
 
 /** The most open points the close lists one by one. */
@@ -50,38 +49,37 @@ export function openLines(doc, report = null) {
 }
 
 /**
- * The risks of the run that stand as accepted, `[{node, risk}]`, each once: the
- * points whose newest reading (`pointsOfRun`) is an acceptance.
+ * The risks of the run that stand as accepted, `[{node, risk}]`, each once. A
+ * later step that says anything else of the same point has the last word.
  */
 export function acceptedRisks(doc) {
-  const nodes = isPlainObject(doc?.workflow?.nodes) ? doc.workflow.nodes : {};
-  const order = stepOrder(nodes);
-  return pointsOfRun(doc).filter(({ read }) => read.accepted !== undefined).map(({ at, read }) => ({ node: at, risk: read })).sort((a, b) => order(a.node, b.node));
+  const all = readings(doc);
+  const standing = all.filter(({ node, risk }, index) => risk.accepted !== undefined
+    && !(risk.point !== undefined && all.slice(index + 1).some(each => each.node !== node && each.risk.point === risk.point)));
+  return standing.filter(({ risk }, index) => !standing.slice(0, index).some(each => itemKey(each.risk.risk) === itemKey(risk.risk)));
 }
 
 /** The lines for the wrap-up that say which risks a person accepted. */
 export const acceptedLines = doc => acceptedRisks(doc).map(({ risk }) => `say under Done, in these words: accepted and left as it is: ${risk.risk}`);
 
 /**
- * A step's `risks` as a reader of the whole run sees them, by the newest
- * reading of each point (`pointsOfRun`). An open point, or one left for a later
- * step, that was accepted since is left out, and so is what a step said before
- * another spoke after it, or before it was sent back. Any other acceptance that no longer stands reads
- * as a plain trade-off. The list itself when the run holds neither.
+ * A step's `risks` as a reader of the whole run sees them: an open point, or
+ * one left for a later step, that a later step recorded as accepted is left
+ * out, and one opened again since reads as a plain trade-off. The list itself
+ * when the run holds no accepted risk.
  */
-export function shownRisks(doc) {
-  const items = Object.keys(summariesOf(doc)).flatMap(id => risksIn(doc, id));
-  if (!items.some(item => riskOf(item)?.accepted !== undefined || saidAfter(item).length > 0)) return (_node, risks) => risks;
-  const points = pointsOfRun(doc);
-  return (node, risks) => risks.flatMap(item => {
-    const read = pointOf(item);
-    const point = read === null ? undefined : points.find(each => each.readings.some(one => one.at === node && one.item === item));
-    if (point === undefined) return [item];
-    if (point.read.accepted !== undefined) return isToSettle(read) && point.at !== node ? [] : [item];
-    const other = isToSettle(point.read) !== isToSettle(read);
-    if (other && (saidAfter(point.item).includes(node) || (isToSettle(point.read) && point.readings.some(each => each.at === node && each.waiting)))) return [];
-    if (read.accepted === undefined) return [item];
+export function withAcceptance(doc) {
+  if (!Object.keys(summariesOf(doc)).some(id => risksIn(doc, id).some(item => riskOf(item)?.accepted !== undefined))) return (_node, risks) => risks;
+  const standing = acceptedRisks(doc);
+  const names = new Map(standing.filter(({ risk }) => risk.point !== undefined).map(({ node, risk }) => [risk.point, node]));
+  const stands = (node, read) => standing.some(each => each.node === node && each.risk.accepted === read.accepted && each.risk.risk === read.risk);
+  return (node, risks) => risks.filter(item => {
+    const read = riskOf(item);
+    return read === null || read.ways || !['open', 'later'].includes(read.tag) || !names.has(read.point) || names.get(read.point) === node;
+  }).map(item => {
+    const read = riskOf(item);
+    if (read?.accepted === undefined || stands(node, read)) return item;
     const { accepted: _over, ...rest } = item;
-    return [rest];
+    return rest;
   });
 }

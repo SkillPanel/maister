@@ -57,8 +57,7 @@ import { titleOf } from './display.mjs';
 import { isTerminalDriver } from './driver.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
 import { leftFor, openInSubrun, readBySubrun, withoutNumber } from './left-points.mjs';
-import { isToSettle, pointsOfRun, sameMatter, splitWords } from './point-readings.mjs';
-import { isGuarded, namesPoint } from './settled-points.mjs';
+import { isMarked, isToSettle, lastWords, namesPoint, sameMatter } from './settled-points.mjs';
 import { runChoices } from './open-choices.mjs';
 import { startedBy } from './subrun-answers.mjs';
 
@@ -209,10 +208,9 @@ function handedChoices(childState) {
 
 /** The points still open in the parent that the child settled with a proof though they were not among those `left` for it: `{risk, at}`, `at` the parent's step. */
 function settledThere(childState, doc, left) {
-  const open = pointsOfRun(doc).filter(({ read }) => isToSettle(read) && !left.some(each => each.risk === read.risk));
-  const split = splitWords([open.map(({ item }) => item)]);
-  const settled = pointsOfRun(childState).filter(({ read }) => read.tag === 'resolved' && read.proof !== undefined).map(({ read }) => read);
-  return open.filter(({ read }) => settled.some(each => sameMatter(withoutNumber(read), withoutNumber(each), split))).map(({ at, read }) => ({ at, risk: read.risk }));
+  const settled = lastWords(childState).filter(({ risk }) => risk.tag === 'resolved' && risk.proof !== undefined);
+  return lastWords(doc).filter(({ risk }) => isToSettle(risk) && !left.some(each => each.risk === risk.risk) && settled.some(each => sameMatter(withoutNumber(risk), withoutNumber(each.risk))))
+    .map(({ node, risk }) => ({ at: node, risk: risk.risk }));
 }
 
 /**
@@ -225,12 +223,14 @@ function settledThere(childState, doc, left) {
  */
 function withAccepted(risks, childState, left) {
   const taken = [...risks];
-  const split = splitWords([left]);
   for (const { node, risk } of acceptedRisks(childState)) {
-    const point = left.find(each => isGuarded({ ...each }) && sameMatter(withoutNumber(each), risk, split));
+    const point = left.find(each => isMarked({ ...each }) && sameMatter(withoutNumber(each), risk));
     const asked = childState.node_summaries[node].decisions?.filter(each => each?.question_id === risk.accepted) ?? [];
-    if (point !== undefined && !asked.some(each => namesPoint(each, { ...point, earlier: [risk.risk] }, []))) continue;
-    const at = taken.findIndex(each => each.tag === 'tradeoff' && sameMatter(withoutNumber(each), risk, split));
+    const at = taken.findIndex(each => each.tag === 'tradeoff' && sameMatter(withoutNumber(each), risk));
+    if (point !== undefined && !asked.some(each => namesPoint(each, { ...point, earlier: [risk.risk] }, []))) {
+      if (at !== -1) taken[at] = { ...taken[at], tag: 'open' };
+      continue;
+    }
     if (at === -1) taken.push({ risk: risk.risk, tag: 'tradeoff', ...(risk.change === null ? {} : { change: risk.change }), accepted: risk.accepted });
     else taken[at] = { ...taken[at], accepted: risk.accepted };
   }

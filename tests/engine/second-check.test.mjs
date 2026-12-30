@@ -320,7 +320,7 @@ test('a finding the first run\'s step worded anew is one point under its number,
   assert.equal(points([own]).length, 2);
 });
 
-test('a point a later step settled or accepted under its name in other words is not checked again, and one it left open is read in its newest words', t => {
+test('a point a later step settled or accepted in its words is not checked again, and in other words it still is: a second check knows points by their words', t => {
   const raised = { risk: 'Deleting a customer drops their invoices', tag: 'open', harm: 'data', point: 'point-invoices-1' };
   const listed = later => {
     const first = firstRun(t, { issues: [], risks: [raised] });
@@ -331,9 +331,11 @@ test('a point a later step settled or accepted under its name in other words is 
     assert.equal(readState(first).workflow.nodes[last].status, 'completed');
     return brief(started(first)).second_check.points.map(({ risk, harm }) => [risk, harm]);
   };
-  assert.deepEqual(listed({ risk: 'Invoices of deleted customers are left out', tag: 'tradeoff', accepted: 'verification-findings-1' }), []);
-  assert.deepEqual(listed({ risk: 'Invoices of deleted customers stay now', tag: 'resolved', proof: 'export.test.mjs passes' }), []);
-  assert.deepEqual(listed({ risk: 'Invoices of deleted customers are still lost', tag: 'open' }), [['Invoices of deleted customers are still lost', 'data']]);
+  const { risk } = raised;
+  assert.deepEqual(listed({ risk, tag: 'tradeoff', accepted: 'verification-findings-1' }), []);
+  assert.deepEqual(listed({ risk, tag: 'resolved', proof: 'export.test.mjs passes' }), []);
+  assert.deepEqual(listed({ risk: 'Invoices of deleted customers are left out', tag: 'tradeoff', accepted: 'verification-findings-1' }), [[risk, 'data']]);
+  assert.deepEqual(listed({ risk: 'Invoices of deleted customers stay now', tag: 'resolved', proof: 'export.test.mjs passes' }), [[risk, 'data']]);
 });
 
 test('when git cannot list the changed files the question says so with its reason, closing is not recommended, and reading alone settles nothing', t => {

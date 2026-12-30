@@ -102,10 +102,9 @@ import { MEND_LINE, documentFaults, readDocument, warningLine } from './document
 import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, noteSource, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
-import { isToSettle, pointOf, pointsOfRun, sameInList, withOrder } from './point-readings.mjs';
 import { findingOf, findingsIn, holdsFault, namesFinding } from './risk-weight.mjs';
 import { acceptance, acceptances, byPerson, checkNotes, namedPoints, openPointsOf } from './open-points.mjs';
-import { guarded, isGuarded, namesPoint, sentMarks, unsaidNote } from './settled-points.mjs';
+import { isToSettle, judged as judgedPoints, namesPoint, openAgain, pointOf, readings, sameMatter, sentMarks, unsaidNote } from './settled-points.mjs';
 import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements, wordsLine } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
@@ -2340,15 +2339,9 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (patch.nodes && runDir !== null) liftChoices(doc, out.before, runDir, changed, notes, writeWarnings, out.leanings);
   if (patch.node_summaries) nameFixes(doc, patch, notes);
   if ((patch.nodes || patch.node_summaries) && runDir !== null) takeOpenPoints(doc, patch, out.before, runDir, changed, notes, answeredAt);
-  // An answer's time decides whether it is about the point as it was last raised.
-  if (patch.node_summaries && runDir !== null) {
-    const recorded = recordedNodes(doc);
-    const steps = Object.fromEntries(Object.entries(patch.node_summaries).filter(([id]) => !isGateSummary(recorded, id)));
-    stampAnswerTimes(doc, typedOf(doc), steps, answeredAt, { before: out.before, now, changed, runDir });
-  }
-  if ((patch.nodes || patch.node_summaries) && runDir !== null) takeAccepted(doc, patch, out, runDir, changed, notes, answeredAt);
-  // After the acceptances are judged: a harmful point leaves the list by one that stands.
-  if ((patch.nodes || patch.node_summaries) && runDir !== null) guardPoints(doc, patch, out, runDir, changed, notes, heldBefore, now);
+  if ((patch.nodes || patch.node_summaries) && runDir !== null) takeAccepted(doc, patch, out, runDir, changed, notes, heldBefore);
+  // After the acceptances are judged: the answer that accepts a marked point has to name it.
+  if ((patch.nodes || patch.node_summaries) && runDir !== null) judgePoints(doc, patch, out, runDir, changed, notes, heldBefore);
   if (patch.nodes && runDir !== null && takeSubrunAnswers(doc, patch.nodes, out.before, runDir, changed, notes)) intended.add('node_summaries');
   if ((patch.node_summaries || patch.context) && runDir !== null) nameMarkedChoices(doc, patch, out.before, runDir, notes);
   // The document as it now stands, parsed once for the passes below and again
@@ -6389,7 +6382,9 @@ function takeAccepted(doc, patch, { before, adopts }, runDir, changed, notes, he
   const typed = typedOf(doc);
   const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
   const check = checkOf(typed, patch);
-  for (const id of new Set([...Object.keys(patch.node_summaries ?? {}), ...Object.keys(patch.nodes ?? {})])) {
+  const raised = raisedAnew(typed, patch, before, held);
+  const accepting = Object.keys(typed.node_summaries ?? {}).filter(id => acceptedIn(typed.node_summaries[id]).length > 0);
+  for (const id of new Set([...Object.keys(patch.node_summaries ?? {}), ...Object.keys(patch.nodes ?? {}), ...accepting])) {
     const summary = typed.node_summaries?.[id];
     if (!isPlainObject(summary) || !isPlainObject(nodes[id]) || (nodes[id].kind === 'gate' && !Array.isArray(summary.risks))) continue;
     const sent = Array.isArray(summary.risks) ? summary.risks : [];
@@ -6398,17 +6393,36 @@ function takeAccepted(doc, patch, { before, adopts }, runDir, changed, notes, he
       const way = giver === undefined ? '' : `. Its answer is recorded ${isPlainObject(giver.actor) ? `as given by ${giver.actor.id ?? giver.answered_by}, who is no person` : 'without who gave it'}. ${ASK_ANEW}`;
       notes.push(`dropped accepted ${JSON.stringify(question)} of node_summaries.${id}.risks[${index}]: no standing answer of a person to that question accepts it${tag === 'open' ? ', so it stays open' : ''}${way}`);
       const { accepted: _claimed, ...rest } = item;
-      return { ...rest, tag };
+      return tag === 'open' ? openAgain(item, readings(typed)) : { ...rest, tag };
+    };
+    // An acceptance the run held before this write ends when its step is sent back, and when another step raises the point anew.
+    const over = item => {
+      const read = pointOf(item);
+      if (read?.accepted === undefined || adopts === id || !acceptedIn(held?.[id]).some(each => each.accepted === read.accepted && sameMatter(each, read))) return null;
+      if (nodes[id].status === 'pending') return `${id} was sent back, so the acceptance under ${read.accepted} is an earlier attempt's`;
+      const by = raised.find(each => each.id !== id && sameMatter(each.read, read))?.id;
+      return by === undefined ? null : `${by} raises the point anew in this write, after it was accepted under ${read.accepted}`;
+    };
+    // An answer the step held already, sent for a risk it held as open, may be older than the point it now shares its words
+    // with: it takes no name by the words alone, and the note below asks for the name.
+    const tiedByWords = (item, question) => {
+      const now = patch.node_summaries?.[id]?.risks;
+      if (!Array.isArray(now) || item.point === undefined || now.some(each => isPlainObject(each) && each.point === item.point)) return false;
+      const own = Array.isArray(held?.[id]?.risks) ? held[id].risks.map(pointOf).filter(each => each !== null && sameMatter(each, riskOf(item))) : [];
+      return own.some(isToSettle) && acceptances(held[id]).has(question);
     };
     let risks;
     if (nodes[id].kind === 'workflow') {
       const had = isPlainObject(held?.[id]) && Array.isArray(held[id].risks) ? held[id].risks.map(riskOf) : [];
       risks = sent.map((item, index) => {
         if (!isPlainObject(item) || item.accepted === undefined || adopts === id) return item;
-        return had.some(each => each?.accepted === item.accepted && each.risk === riskOf(item)?.risk) ? item : drop(item, index, item.accepted, item.tag === 'tradeoff' ? 'open' : item.tag);
+        return over(item) === null && had.some(each => each?.accepted === item.accepted && each.risk === riskOf(item)?.risk) ? item : drop(item, index, item.accepted, item.tag === 'tradeoff' ? 'open' : item.tag);
       });
     } else {
-      const answers = acceptances(summary);
+      // One given in an earlier attempt of the step accepts nothing in this one.
+      const given = [...acceptances(summary)];
+      const answers = new Map(given.filter(([, { item }]) => (attemptNumber(item) ?? 1) === attemptOf(nodes[id])));
+      const earlier = new Set(given.filter(([question, { accepts }]) => accepts && !answers.has(question)).map(([question]) => question));
       const accepts = question => answers.get(question)?.accepts === true;
       const findings = id === check.node ? check.findings : new Map();
       const points = id === check.node ? checkedPoints(typed, patch, id, runDir) : [];
@@ -6422,7 +6436,15 @@ function takeAccepted(doc, patch, { before, adopts }, runDir, changed, notes, he
         const claimed = item.accepted === undefined || item.accepted === null ? undefined : item.accepted;
         const issue = findingOf(read?.point, findings);
         const question = read?.tag !== 'tradeoff' ? undefined : issue !== null ? under.get(issue.id) : accepts(claimed) && (settling.has(claimed) || !unsettled) ? claimed : undefined;
-        if (question !== undefined) return question === item.accepted ? item : { ...item, accepted: question };
+        const ended = read?.tag !== 'tradeoff' || claimed === undefined ? null : over(item) ?? (question === undefined && earlier.has(claimed) ? `the answer under ${claimed} was given in an earlier attempt of ${id}` : null);
+        if (ended !== null) {
+          notes.push(`recorded node_summaries.${id}.risks[${index}] as open: ${ended}. Ask again where the risk is still to be left as it is`);
+          return openAgain(item, readings(typed));
+        }
+        if (question !== undefined) {
+          const { point: _tied, ...untied } = item;
+          return { ...(tiedByWords(item, question) ? untied : item), accepted: question };
+        }
         if (claimed === undefined) return item;
         return drop(item, index, claimed, item.tag === 'tradeoff' ? 'open' : item.tag);
       });
@@ -6430,7 +6452,7 @@ function takeAccepted(doc, patch, { before, adopts }, runDir, changed, notes, he
       const speaking = Object.hasOwn(patch.node_summaries ?? {}, id) || before[id] !== 'completed';
       if (nodes[id].status === 'completed' && speaking) {
         for (const [question, { item, accepts: plain }] of answers) {
-          if ((attemptNumber(item) ?? 1) !== attemptOf(nodes[id]) || risks.some(each => riskOf(each)?.accepted === question)) continue;
+          if (risks.some(each => riskOf(each)?.accepted === question)) continue;
           if (!plain) {
             notes.push(`the answer under ${question} on ${id}, "${clipWords(oneLine(item.answer), QUOTED_DECISION)}", says more than that the risk is accepted, so the risk stays open. Ask again with the option accept-risk where the person means to leave it`);
             continue;
@@ -6457,9 +6479,9 @@ function takeAccepted(doc, patch, { before, adopts }, runDir, changed, notes, he
             + `send node_summaries.${id}.risks again with "accepted": "${question}" on that item, or the person is shown it twice`);
         }
         const unnamed = risks.map(riskOf).filter(read => read?.accepted !== undefined && read.point === undefined);
-        const earlier = unnamed.length ? openElsewhere(typed, id) : [];
-        if (earlier.length) {
-          notes.push(`still open from earlier steps: ${earlier.slice(0, EARLIER_NAMED).map(read => `"${clipWords(read.risk, QUOTED_DECISION)}" (${read.point})`).join(', ')}${earlier.length > EARLIER_NAMED ? ` and ${earlier.length - EARLIER_NAMED} more` : ''}. `
+        const elsewhere = unnamed.length ? openElsewhere(typed, id) : [];
+        if (elsewhere.length) {
+          notes.push(`still open from earlier steps: ${elsewhere.slice(0, EARLIER_NAMED).map(read => `"${clipWords(read.risk, QUOTED_DECISION)}" (${read.point})`).join(', ')}${elsewhere.length > EARLIER_NAMED ? ` and ${elsewhere.length - EARLIER_NAMED} more` : ''}. `
             + `Where one of them is the risk accepted under ${[...new Set(unnamed.map(read => read.accepted))].join(' or ')}, send node_summaries.${id}.risks again with that name as the accepted item's point, or it stays open`);
         }
       }
@@ -6493,16 +6515,35 @@ function acceptedOnce(risks, id, summary, findings, notes) {
     if (read === null || read.accepted === undefined || findingOf(read.point, findings) !== null || named(read)) return item;
     const by = speaks(read.accepted);
     const first = by === -1 ? reads.findIndex(each => each?.accepted === read.accepted) : by;
-    if (first === index || sameInList(reads[first], read)) return item;
-    notes.push(`kept node_summaries.${id}.risks[${index}] open: the answer under ${read.accepted} accepts one risk, "${clipWords(reads[first].risk, QUOTED_DECISION)}". Ask about this one on its own`);
+    if (first === index || (sameMatter(reads[first], read) && (read.point === undefined || reads[first].point === undefined || read.point === reads[first].point))) return item;
+    notes.push(`recorded node_summaries.${id}.risks[${index}] as open: the answer under ${read.accepted} accepts one risk, "${clipWords(reads[first].risk, QUOTED_DECISION)}". Ask about this one on its own`);
     const { accepted: _claimed, ...rest } = item;
     return { ...rest, tag: 'open' };
   });
 }
 
+/** The risks `summary` holds as accepted. */
+const acceptedIn = summary => (Array.isArray(summary?.risks) ? summary.risks : []).map(pointOf).filter(read => read?.accepted !== undefined);
+
+/**
+ * The points this write raises, `{id, read}`: each a step sends as still to be
+ * settled while it runs, or in other words than it held. A finished step that
+ * sends its list once more to mend one line raises nothing else.
+ */
+function raisedAnew(typed, patch, before, held) {
+  return Object.keys(patch.node_summaries ?? {}).filter(id => Object.hasOwn(patch.node_summaries[id] ?? {}, 'risks')).flatMap(id => {
+    const had = before[id] === 'completed' && Array.isArray(held?.[id]?.risks) ? held[id].risks.map(item => JSON.stringify(item)) : [];
+    const risks = typed.node_summaries?.[id]?.risks;
+    return (Array.isArray(risks) ? risks : []).filter(item => !had.includes(JSON.stringify(item))).map(item => ({ id, read: pointOf(item) })).filter(({ read }) => read !== null && isToSettle(read));
+  });
+}
+
 /** The points steps other than `id` recorded and nobody has read as anything but open since. */
 function openElsewhere(typed, id) {
-  return pointsOfRun(typed).filter(({ read, readings }) => read.tag === 'open' && read.point && readings.some(each => each.at !== id && each.read.tag === 'open')).map(({ read }) => read);
+  const reads = Object.entries(typed.node_summaries).flatMap(([node, entry]) => (Array.isArray(entry?.risks) ? entry.risks : []).map(item => ({ node, read: riskOf(item) }))).filter(({ read }) => read?.point && !read.ways);
+  const last = new Map(reads.filter(({ node, read }) => node !== id && read.tag === 'open').map(({ read }) => [read.point, read]));
+  for (const { read } of reads) if (read.tag !== 'open') last.delete(read.point);
+  return [...last.values()];
 }
 
 /**
@@ -6607,38 +6648,32 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
 }
 
 /**
- * Every guarded point that left a step's risks the wrong way in this write, put
- * back (`guarded`), on each step whose risks it changed. A step that closes in it is told which of
- * its open points do not say why they are left or what harm they could do. A
- * checkpoint's own summary is held to the same. Each step's items then say what they were said after (`withOrder`).
+ * What each step whose risks this write changed says of its points, judged item
+ * by item (`judged` in `settled-points.mjs`), a checkpoint's own summary too. A
+ * step that closes in it is told which of its open points do not say why they
+ * are left or what harm they could do.
  */
-function guardPoints(doc, patch, out, runDir, changed, notes, before, now) {
+function judgePoints(doc, patch, out, runDir, changed, notes, before) {
   const typed = typedOf(doc);
   const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
   const declared = definitionOf(typed, runDir)?.nodes;
-  const put = (id, risks) => {
-    doc.set(['node_summaries', id], block(id, { ...structuredClone(typed.node_summaries[id]), risks }, 2));
-    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
-    typed.node_summaries[id] = { ...typed.node_summaries[id], risks };
-  };
   for (const id of frozenIds(nodes)) {
     const summary = typed.node_summaries?.[id];
-    // Sent word for word as it was, a list is said again all the same.
-    if (!isPlainObject(summary) || (JSON.stringify(summary.risks ?? null) === JSON.stringify(before[id]?.risks ?? null) && !Array.isArray(patch.node_summaries?.[id]?.risks))) continue;
+    if (!isPlainObject(summary) || JSON.stringify(summary.risks ?? null) === JSON.stringify(before[id]?.risks ?? null)) continue;
     const risks = Array.isArray(summary.risks) ? summary.risks : oneLine(summary.risks) === '' ? [] : [summary.risks];
     const adopted = out.adopts === id;
     const artifacts = isPlainObject(declared) && isPlainObject(declared[id]) ? declared[id].outputs?.artifacts : null;
-    const kept = guarded(risks, {
+    const kept = judgedPoints(risks, {
       doc: typed, node: id, before, now: typed.node_summaries, summary, findings: ownFindings(typed, patch.verification_context, id), adopted, subrun: nodes[id]?.kind === 'workflow', notes,
       browser: isPlainObject(artifacts) && Object.values(artifacts).includes(browserReport()),
     });
     const closing = !adopted && nodes[id]?.kind !== 'gate' && nodes[id]?.status === 'completed' && out.before[id] !== 'completed';
     const unsaid = closing ? unsaidNote(kept, id) : null;
     if (unsaid !== null) notes.push(unsaid);
-    if (JSON.stringify(kept) !== JSON.stringify(risks)) put(id, kept);
-    const said = withOrder(typed, id, { before, ended: out.before[id] === 'completed', isMarked: isGuarded, now });
-    for (const [at, list] of Object.entries(said.risks)) put(at, list);
-    notes.push(...said.notes);
+    if (JSON.stringify(kept) === JSON.stringify(risks)) continue;
+    doc.set(['node_summaries', id], block(id, { ...structuredClone(summary), risks: kept }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+    typed.node_summaries[id] = { ...summary, risks: kept };
   }
 }
 

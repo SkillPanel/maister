@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 
 import { FIXTURES, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
-import { acceptedLines, shownRisks } from '../../plugins/maister/skills/workflow-engine/scripts/lib/closing-lines.mjs';
+import { acceptedLines, withAcceptance } from '../../plugins/maister/skills/workflow-engine/scripts/lib/closing-lines.mjs';
 
 // A risk a person accepted is said once everywhere: as accepted at the close
 // and on the dashboard, and never beside the open point it was. The engine
@@ -150,10 +150,10 @@ test('a point a later step opens again is open, and is no longer said as accepte
   review(run, { risks: [{ ...OWN, point, accepted: ID }] });
   ok(write(run, { nodes: { 'review-approval': { status: 'completed' } }, node_summaries: { 'review-approval': { decisions: [{ option: 'publish-draft' }] } } }));
   ok(write(run, { nodes: { 'side-note': { status: 'completed' }, publish: { status: 'completed' } }, node_summaries: { publish: { summary: 'Published.', risks: [{ risk: 'An old queue in the shelf file still hides a book', tag: 'open', point }] } } }));
-  assert.deepEqual(onPage(run).filter(([id]) => id !== 'draft').map(([id, tag]) => [id, tag]), [['review', 'tradeoff'], ['publish', 'open']]);
+  assert.deepEqual(onPage(run).filter(([id]) => id !== 'draft').map(([id, tag]) => [id, tag]), [['review', 'open'], ['publish', 'open']]);
   ok(write(run, { nodes: { 'final-approval': { status: 'completed' } }, node_summaries: { 'final-approval': { decisions: [{ option: 'close' }] } }, task: { status: 'completed' } }));
   assert.deepEqual(saidIn(run), []);
-  assert.equal(risksOf(run)[0].accepted, ID, 'the older step\'s record is as it was');
+  assert.deepEqual([risksOf(run)[0].tag, risksOf(run)[0].accepted], ['open', undefined]);
 });
 
 const issue = (id, extra = {}) => ({ id, severity: 'warning', source: 'code_risk', description: `Finding number ${id}`, fixable: true, risky: false, fixed: false, ...extra });
@@ -192,16 +192,16 @@ test('the closing lines name each accepted risk once', () => {
   const step = (completed, risks) => [{ status: 'completed', completed }, { risks }];
   const steps = { one: step('2026-01-05T10:00:00Z', [{ risk: 'Left', tag: 'tradeoff', accepted: 'one-findings-a' }]), two: step('2026-01-05T11:00:00Z', [{ risk: 'left.', tag: 'tradeoff', accepted: 'two-findings-a' }]) };
   const doc = { workflow: { nodes: Object.fromEntries(Object.entries(steps).map(([id, [node]]) => [id, node])) }, node_summaries: Object.fromEntries(Object.entries(steps).map(([id, [, summary]]) => [id, summary])) };
-  assert.deepEqual(acceptedLines(doc), ['say under Done, in these words: accepted and left as it is: left.'], 'in its newest words');
+  assert.deepEqual(acceptedLines(doc), ['say under Done, in these words: accepted and left as it is: Left']);
 });
 
 test('a step\'s risks leave out the point a later step recorded as accepted, and are the very list where nothing was accepted', () => {
   const point = 'point-a-1';
   const doc = { workflow: { nodes: { spec: { completed: '1' }, audit: { completed: '2' } } }, node_summaries: { spec: { risks: [{ risk: 'A', tag: 'open', point }, { risk: 'B', tag: 'open' }] }, audit: { risks: [{ risk: 'A, left', tag: 'tradeoff', point, accepted: 'audit-findings-a' }] } } };
-  assert.deepEqual(shownRisks(doc)('spec', doc.node_summaries.spec.risks).map(risk => risk.risk), ['B']);
+  assert.deepEqual(withAcceptance(doc)('spec', doc.node_summaries.spec.risks).map(risk => risk.risk), ['B']);
   const plain = structuredClone(doc);
   delete plain.node_summaries.audit.risks[0].accepted;
-  assert.equal(shownRisks(plain)('spec', plain.node_summaries.spec.risks), plain.node_summaries.spec.risks);
+  assert.equal(withAcceptance(plain)('spec', plain.node_summaries.spec.risks), plain.node_summaries.spec.risks);
 });
 
 // --- points that say what harm they could do -------------------------------
@@ -237,10 +237,10 @@ test('a harmful point a person accepted leaves the list as accepted, and one who
     assert.deepEqual(reads(each), [['open', undefined, 'data']]);
     assert.ok(ended(each).some(line => line.startsWith('say under Needs you') && line.includes(OWN.risk)));
   }
-  // A trade-off that names no acceptance is no way out either.
+  // A trade-off that names no acceptance lands as sent: the mark holds nothing, and the session is told.
   const bare = marked(t);
-  review(bare, { decisions: [], risks: [{ ...OWN, point: pointOf(bare) }] });
-  assert.deepEqual(reads(bare), [['open', undefined, 'data']]);
+  assert.ok(review(bare, { decisions: [], risks: [{ ...OWN, point: pointOf(bare) }] }).includes('is marked harm data and was sent as tradeoff without proof: it is no longer listed as open'));
+  assert.deepEqual(reads(bare), [['tradeoff', undefined, 'data']]);
 });
 
 test('an answer that names nobody, or a coordinator\'s, neither accepts a harmful point nor answers it', t => {
