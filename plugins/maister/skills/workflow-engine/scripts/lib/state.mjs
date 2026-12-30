@@ -109,7 +109,7 @@ import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
 import { buildSteps } from './step-role.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, LEANING_FAULTS, LOOSE_FAULT, answerPatch, answeredByHost, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, keptLeaning, leaningAlone, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, waysInDoubt, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, LEANING_FAULTS, LOOSE_FAULT, answerPatch, answeredByHost, askedKey, attemptNumber, choiceKey, choiceName, clipWords, compareStamps, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, keptLeaning, leaningAlone, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, waysInDoubt, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
 import { QUESTION_SET_REFUSALS, asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -7244,7 +7244,7 @@ function withoutUnproven(key, decisions, held, standing, { runDir, display, warn
     if (named && (same || passedOn || (hasTime(item) && item.at !== standing.at))) return [item];
     if (same && !passedOn) return [];
     const given = typeof item.option === 'string' ? drivenAnswerOf(runDir, key, option, held) : null;
-    if (given?.answered_by !== undefined && (given.at > (standing.at ?? '') || (!same && given.at === standing.at)) && (!hasTime(item) || item.at === given.at)) return [asRequested(item, given, requestAnswer(runDir, key))];
+    if (given?.answered_by !== undefined && (compareStamps(given.at, standing.at) > 0 || (!same && given.at === standing.at)) && (!hasTime(item) || item.at === given.at)) return [asRequested(item, given, requestAnswer(runDir, key))];
     warnings.push(checkpointStays(key, typeof item === 'string' ? { decision: item } : item, standing, { passedOn }));
     return [];
   });
@@ -7446,8 +7446,8 @@ function copiedStamp(item, entry, node, { typed, held, runDir, same: sameAnswer 
   if (same.length === 0) {
     return theirs.length ? 'it carries the name of a person who answered other questions and no time, and this step asked nothing under its question_id' : null;
   }
-  const last = same.reduce((latest, each) => ((each.at ?? '') > latest ? each.at : latest), '');
-  return answerWords(item) === '' || same.some(each => (each.at ?? '') === last && (answerWords(each) === '' || saysAgain(each))) ? null
+  const last = same.reduce((latest, each) => (compareStamps(each.at, latest) > 0 ? each.at : latest), '');
+  return answerWords(item) === '' || same.some(each => compareStamps(each.at, last) === 0 && (answerWords(each) === '' || saysAgain(each))) ? null
     : 'it carries no time, and the person who is named answered this question in other words';
 
   /** Whether `each`, whichever shape it is recorded in, gives the answer `item` gives. */

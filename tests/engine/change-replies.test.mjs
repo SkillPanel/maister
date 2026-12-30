@@ -672,6 +672,8 @@ test('an answer given before the change, or with it, leaves no reason to bring u
   });
   assert.equal(replyLines(at('2026-01-05T09:30:00Z'), 'g').length, 1);
   assert.deepEqual(replyLines(at('2026-01-05T08:30:00Z'), 'g'), []);
+  assert.equal(replyLines(at('2026-01-05T08:30:00-02:00'), 'g').length, 1, 'later by the clock, whatever its text');
+  assert.deepEqual(replyLines(at('2026-01-05T09:30:00+02:00'), 'g'), []);
   assert.deepEqual(replyLines(at('2026-01-05T09:00:00Z', { via: 'cockpit', answered_by: 'dana' }), 'g'), []);
 });
 

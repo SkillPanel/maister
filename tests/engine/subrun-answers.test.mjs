@@ -157,6 +157,17 @@ test('choices marked under a heading of the document\'s own: under a driver the 
   assert.deepEqual(landedRequest(run, 'approval').choices.map(each => [each.question, each.choice]), [[REMOVE, choiceName(REMOVE)]]);
 });
 
+test('the last answer is the last by the clock, whatever offset its time carries, both ways round', t => {
+  const under = (question, answer, at, id) => ({ ...person(question, answer, { at }), question_id: id });
+  const { run, child } = started(t);
+  finish(child, [
+    person(QUEUE, 'Yes', { at: '2026-01-05T09:30:00Z' }), under(QUEUE, 'Neither, I was wrong', '2026-01-05T08:45:00-02:00', 'look-question-queue'),
+    person(HELD, 'Three days', { at: '2026-01-05T09:30:00Z' }), under(HELD, 'Until it is collected', '2026-01-05T11:00:00+02:00', 'look-question-held'),
+  ]);
+  handoff(run);
+  assert.deepEqual(handed(run).map(each => [each.question, each.answer]), [[HELD, 'Three days']]);
+});
+
 test('an answer given at the sub-run\'s own checkpoint counts too, and names that checkpoint', t => {
   const { run, child } = started(t);
   finish(child, [], { risks: [LINES[QUEUE]], picks: [{ choice: choiceName(QUEUE), way: 'way-2', ...PERSON }] });

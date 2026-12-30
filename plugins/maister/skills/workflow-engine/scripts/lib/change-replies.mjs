@@ -27,7 +27,7 @@
 
 import { downstreamOf } from './graph.mjs';
 import { CHANGE_REASON_MAX, CHANGE_RESULTS, NOTE_LIMITS, NOT_SAID } from './interface-shapes.mjs';
-import { CONTINUE_SOURCES, attemptNumber, choiceKey, choiceName, clipWords, creditOf, decisionOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, noteInline, noteLines, oneLine, personShown } from './items.mjs';
+import { CONTINUE_SOURCES, attemptNumber, choiceKey, choiceName, clipWords, compareStamps, creditOf, decisionOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, noteInline, noteLines, oneLine, personShown } from './items.mjs';
 import { knownChoices, knownName, picksAt, runChoices, wayNamed } from './open-choices.mjs';
 import { roundsAsked } from './question-set.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
@@ -154,7 +154,7 @@ const isRevise = item => Object.hasOwn(item, 'attempt') && typeof item.reruns ==
 
 /** Whether a checkpoint after `gate` sent the run back past it since `at`. */
 function sentBackPast(doc, gate, at) {
-  return [...after(doc, gate), HELD_APPROVAL].some(id => decisionsOf(doc, id).some(item => isRevise(item) && String(item.at ?? '') >= String(at ?? '')
+  return [...after(doc, gate), HELD_APPROVAL].some(id => decisionsOf(doc, id).some(item => isRevise(item) && compareStamps(item.at, at) >= 0
     && (item.reruns === gate || after(doc, item.reruns).has(gate))));
 }
 
@@ -336,8 +336,8 @@ export function unfinishedLines(doc, node, builds = () => new Set()) {
 function numbersMoved(doc, node, changes) {
   const [first] = changes;
   if (first === undefined || first.gate !== undefined) return false;
-  const then = openRevisions(doc).filter(each => each.applied && each.at <= first.revise.at);
-  return then.length > 0 && then.reduce((a, b) => (b.at > a.at ? b : a)).reruns === node;
+  const then = openRevisions(doc).filter(each => each.applied && compareStamps(each.at, first.revise.at) <= 0);
+  return then.length > 0 && then.reduce((a, b) => (compareStamps(b.at, a.at) > 0 ? b : a)).reruns === node;
 }
 
 /** The change a person asked for `node`'s question set in the round last answered, or null. */
@@ -1178,7 +1178,7 @@ export function replyLines(doc, gate) {
  */
 function mayBeOutdated(doc, { change: { revise } }, last, gate) {
   return last.reply.reason !== undefined && runChoices(doc).some(({ state, at, item, nodes }) => state === 'answered' && at === gate && nodes.includes(last.by)
-    && !sameAnswer(revise, item) && String(item.at ?? '~') >= String(revise.at ?? ''));
+    && !sameAnswer(revise, item) && ((item.at ?? null) === null || compareStamps(item.at, revise.at) >= 0));
 }
 
 /** What `step` sends to say anew that a line is done: a step the change does not name counts the line in that change and names its checkpoint. */

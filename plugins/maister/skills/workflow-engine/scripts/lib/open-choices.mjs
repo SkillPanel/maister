@@ -20,7 +20,7 @@
  * `[{path, kind, text}]` (`documentsOfRun` in `state.mjs`).
  */
 
-import { answeredByHost, askedKey, askedKeys, choiceKey, choiceName, creditOf, creditedWords, decisionOf, isChangeRecord, isEarlierAnswer, leaningSentence, notAskable, oneLine, questionShown, riskOf } from './items.mjs';
+import { answeredByHost, askedKey, askedKeys, choiceKey, choiceName, compareStamps, creditOf, creditedWords, decisionOf, isChangeRecord, isEarlierAnswer, leaningSentence, notAskable, oneLine, questionShown, riskOf } from './items.mjs';
 import { readDocument } from './document-opening.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
 import { closingCandidates } from './gate-brief.mjs';
@@ -146,8 +146,8 @@ export function answersAt(doc, gate, byId = new Map()) {
   return [...picks, ...[...given.values()].map(({ step: _step, ...each }) => each)];
 }
 
-/** The later of two recorded items by their `at`; with equal or missing stamps, the one read last. */
-const later = (held, next) => (held === undefined || String(next.item.at ?? '') >= String(held.item.at ?? '') ? next : held);
+/** The later of two recorded items by their `at` (`compareStamps`); with equal or missing stamps, the one read last. */
+const later = (held, next) => (held === undefined || compareStamps(next.item.at, held.item.at) >= 0 ? next : held);
 
 /** What a person's words at a step read as, less the suffix a picker puts on the option it recommends. */
 function answerText(item) {
@@ -193,8 +193,7 @@ export function answersTo(doc, choice) {
     const decisions = list(entry.decisions);
     return checkpoint ? decisions.filter(isPick).map(item => ({ at: id, item, name: item.choice, key: askedKey(item.question) })) : stepAnswers(id, decisions);
   }).filter(({ item, name, key }) => !answeredByHost(item) && (names.includes(name) || (key !== '' && names.includes(choiceName(key)))));
-  const stamp = ({ item }) => String(item.at ?? '');
-  return given.sort((a, b) => (stamp(a) < stamp(b) ? -1 : stamp(a) > stamp(b) ? 1 : 0)).map(({ at, item, key }) => {
+  return given.sort((a, b) => compareStamps(a.item.at, b.item.at)).map(({ at, item, key }) => {
     const answer = answerText(item);
     return {
       at, item, asked: oneLine(item.question), same: key !== '' && key === words, offered, answer,

@@ -48,7 +48,7 @@ import { openRevision } from './revise.mjs';
 import { labelOf } from './display.mjs';
 import { reread } from './gate-brief.mjs';
 import { REPLIES, changesAskedOf, choicesToSettle, numberedLines, sameAnswer } from './change-replies.mjs';
-import { PROVENANCE_KEYS, decisionOf, noteInline, noteLines, riskOf, riskTagText, riskText } from './items.mjs';
+import { PROVENANCE_KEYS, compareStamps, decisionOf, noteInline, noteLines, riskOf, riskTagText, riskText } from './items.mjs';
 import { approvalKey, isOpenHeld, outstandingHeld } from './question-triage.mjs';
 // What each open product choice of the run stands at, from the one module that says.
 import { runChoices } from './open-choices.mjs';
@@ -338,11 +338,10 @@ function pointNote(item) {
 /** The note of the latest revise applied at the checkpoint that holds a pick, given after it, or null. */
 function laterNote(doc, choice) {
   const entry = isPlainObject(doc.node_summaries?.[choice.at]) ? doc.node_summaries[choice.at] : null;
-  const given = String(choice.item?.at ?? '');
   const revises = listOf(entry?.decisions).filter(item => isPlainObject(item) && typeof item.option === 'string'
-    && Object.hasOwn(item, 'attempt') && typeof item.note === 'string' && scalarText(item.note) !== '' && String(item.at ?? '') >= given
+    && Object.hasOwn(item, 'attempt') && typeof item.note === 'string' && scalarText(item.note) !== '' && compareStamps(item.at, choice.item?.at) >= 0
     && !sameAnswer(item, choice.item));
-  const latest = revises.reduce((held, next) => (held === undefined || String(next.at ?? '') >= String(held.at ?? '') ? next : held), undefined);
+  const latest = revises.reduce((held, next) => (held === undefined || compareStamps(next.at, held.at) >= 0 ? next : held), undefined);
   return latest === undefined ? null : noteInline(latest.note);
 }
 

@@ -417,6 +417,29 @@ export function answerPatch(gate, option = null) {
   return `{"nodes": {${node}: {"status": "completed"}}, "node_summaries": {${node}: {"decisions": [{"option": ${chosen}}]}}}`;
 }
 
+/** A recorded time: a day, with or without the hour, and a zone; one without a zone is UTC. */
+const STAMP = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}:?\d{2})?)?$/i;
+
+/** The moment a recorded time names, or -Infinity for one that is missing or cannot be read. */
+function momentOf(at) {
+  const [, day, time = '00:00', zone = 'Z'] = STAMP.exec(typeof at === 'string' ? at.trim() : '') ?? [];
+  const moment = day === undefined ? NaN : Date.parse(`${day}T${time}${zone.toUpperCase().replace(/^([+-]\d{2})(\d{2})$/, '$1:$2')}`);
+  return Number.isNaN(moment) ? -Infinity : moment;
+}
+
+/**
+ * The order of two recorded times by the moment each names: below 0 when `one`
+ * is earlier, above 0 when it is later, 0 for the same moment. One that is
+ * missing or cannot be read is earlier than any other and equal to another
+ * such, so a caller that keeps the recorded order on 0 keeps it there. Every
+ * reader that asks which answer is the later one asks here: as text, an offset
+ * puts them the wrong way round.
+ */
+export function compareStamps(one, other) {
+  const [a, b] = [momentOf(one), momentOf(other)];
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 /**
  * Whether a decision is a change a person asked for a whole question set — a
  * `by: operator` item marked `rework: true`, as the writer folds one from an

@@ -436,6 +436,19 @@ test('a lifted choice beside plain open points asks the session to take out the 
   }
 });
 
+test('the latest pick is the one given last by the clock, whatever offset its time carries', () => {
+  const picked = (answer, at) => ({ choice: NAME, question: QUESTION, answer, by: 'operator', ...(at === undefined ? {} : { at }) });
+  const answered = (...decisions) => runChoices({
+    workflow: { nodes: { draft: { status: 'completed' }, one: { kind: 'gate', needs: ['draft'] } } },
+    node_summaries: { draft: { risks: [STORED] }, one: { decisions } },
+  })[0].answer;
+  assert.equal(answered(picked('No', '2026-01-05T08:45:00-02:00'), picked('Yes', '2026-01-05T09:30:00Z')), 'No');
+  assert.equal(answered(picked('Yes', '2026-01-05T09:30:00Z'), picked('No', '2026-01-05T11:00:00+02:00')), 'Yes');
+  assert.equal(answered(picked('Yes', '2026-01-05T09:30:00Z'), picked('No', '2026-01-05T10:30:00+01:00')), 'No', 'one moment: the one recorded last');
+  assert.equal(answered(picked('Yes'), picked('No')), 'No');
+  assert.equal(answered(picked('Yes', '2026-01-05T09:30:00Z'), picked('No')), 'Yes');
+});
+
 test('a change that names one way, and a question with no mark, stay ordinary points', t => {
   const run = frozen(t, '# Draft\n');
   drafted(run, { risks: [{ risk: 'Your choice: Who pays?', tag: 'open', change: 'the owner' }, { risk: 'Who may lend?', tag: 'open', change: 'Owners | Anyone' }] });
