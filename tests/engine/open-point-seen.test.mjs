@@ -16,7 +16,7 @@ import { gateBrief } from '../../plugins/maister/skills/workflow-engine/scripts/
 // so both gates gather the draft.
 const REVISE = path.join(FIXTURES, 'definitions/revise.yml');
 const TONE = { risk: 'The tone is uneven.', tag: 'open', change: 'rewrite the opening' };
-const PAST = '1 open point you already went past, under More details.';
+const PAST = '1 risk you already saw at an earlier checkpoint, under More details.';
 
 function ok(result) {
   assert.equal(result.code, 0, result.stderr);
@@ -74,7 +74,7 @@ test('a point read at one checkpoint and gone past is counted at the next, not l
     assert.ok(question.split('\n').includes(PAST), `${profile}: ${question}`);
   }
   const details = ok(verb(['gate-brief', `--state=${run.state}`, '--node=final-approval', '--ask', '--details'])).stdout;
-  assert.match(details, /The link may break\. → check it\b[\s\S]*The tone is uneven\. → rewrite the opening \(you already went past this one\)/);
+  assert.match(details, /The link may break\. → check it\b[\s\S]*The tone is uneven\. → rewrite the opening \(you already saw this one at an earlier checkpoint\)/);
 });
 
 test('a later step that repeats the point word for word is counted once', t => {
@@ -92,7 +92,7 @@ test('a point with a new text, or the same text with a new change, is new and li
   for (const run of [atLast(atFirst(t, [TONE]), renewed), atLast(atFirst(t, [TONE]), [], {}, renewed)]) {
     const { question } = brief(run, 'final-approval');
     assert.deepEqual(listed(question), [TONE.risk]);
-    assert.doesNotMatch(question, /already went past/);
+    assert.doesNotMatch(question, /you already saw/);
   }
 });
 
@@ -100,21 +100,21 @@ test('a stop risk is listed whole at every checkpoint', t => {
   const run = atLast(atFirst(t, [{ risk: 'The licence forbids publishing.', tag: 'stop' }]));
   const { question } = brief(run, 'final-approval');
   assert.deepEqual(listed(question), ['Recommends stopping: The licence forbids publishing.']);
-  assert.doesNotMatch(question, /already went past/);
+  assert.doesNotMatch(question, /you already saw/);
 });
 
 test('a point shown earlier as a later step\'s to settle is listed once nothing settled it', t => {
   const run = atLast(atFirst(t, [{ ...TONE, tag: 'later', step: 'publish' }]));
   const { question } = brief(run, 'final-approval');
   assert.deepEqual(listed(question), [TONE.risk]);
-  assert.doesNotMatch(question, /already went past/);
+  assert.doesNotMatch(question, /you already saw/);
 });
 
 test('a point the earlier question only counted is listed at the next', t => {
   const four = ['One fails.', 'Two fails.', 'Three fails.', 'Four fails.'].map(risk => ({ risk, tag: 'open' }));
   const { question } = brief(atLast(atFirst(t, four)), 'final-approval');
   assert.deepEqual(listed(question), ['Four fails.']);
-  assert.ok(question.includes('3 open points you already went past, under More details.'), question);
+  assert.ok(question.includes('3 risks you already saw at an earlier checkpoint, under More details.'), question);
 });
 
 test('only a person\'s own answer goes past a point: one given on their behalf leaves it listed', t => {
@@ -163,7 +163,7 @@ test('a point gone past and worded anew under its name stays gone past, and show
     assert.deepEqual(listed(question), [], later);
     assert.ok(question.includes(PAST), question);
     const details = detailsOf(run);
-    assert.match(details, /The opening's uneven tone puts readers off\. → write a new opening \(you already went past this one\)/, later);
+    assert.match(details, /The opening's uneven tone puts readers off\. → write a new opening \(you already saw this one at an earlier checkpoint\)/, later);
     assert.doesNotMatch(details, /The tone is uneven/, later);
     assert.deepEqual(json(run, 'final-approval', '--checkpoint').risks.open.map(each => [each.risk, each.node, each.point]), [[REWORDED.risk, later, nameOf(run)]], later);
   }

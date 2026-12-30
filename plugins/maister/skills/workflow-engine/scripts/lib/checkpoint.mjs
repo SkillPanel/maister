@@ -544,7 +544,7 @@ function choicesAfterStop(checkpoint) {
  */
 function pastLine(checkpoint) {
   const count = listedRisks(checkpoint).filter(risk => risk.went_past).length;
-  return count ? `${count} open ${count === 1 ? 'point' : 'points'} you already went past, under More details.` : '';
+  return count ? `${count} ${count === 1 ? 'risk' : 'risks'} you already saw at an earlier checkpoint, under More details.` : '';
 }
 
 /**
@@ -564,35 +564,46 @@ const TOLD_CAP = 3;
  * What the checkpoint tells the person beside what it asks, each `{kind,
  * heading, counted, items, full}` when there is any: the product choices they
  * went past, still open at the run's last approval (`passed`), and those a
- * closed step's document marks that could not be asked (`unasked`), both set on
+ * closed step's document marks that could not be asked (`unasked`), and that
+ * git could not be read when the run started (`base_unread`), all set on
  * the copy a picker draws from. The last gives way first. `heading`, when there is one, stands over the glance's `items`, `counted`
  * in their place once the room runs short, and `full` is the block under
  * More details. Nothing here is asked, counted as a risk or recommended on.
  */
 function toldOf(checkpoint) {
-  const { passed = [], unasked = [] } = checkpoint;
+  const { passed = [], unasked = [], base_unread: unread = false } = checkpoint;
   const n = passed.length;
   const sentence = ({ question, why }) => `${question} ${capitalized(why)}.`;
   return [...(n === 0 ? [] : [{
     kind: 'passed',
-    heading: `${PASSED_HEADING} (${n}):`,
+    heading: `${n} ${n === 1 ? 'choice' : 'choices'} ${PASSED_WORDS}`,
     counted: `${n} ${n === 1 ? 'choice you went past is' : 'choices you went past are'} still open, under More details.`,
     items: passed.map(({ question }) => `- ${question}`),
-    full: ['**Still open: you went on without choosing**', ...passed.map(({ question, ways, at }) => `- ${riskText({ risk: question, ways }).replace(/^Your choice: /, '')} (left open at "${at}")`)].join('\n'),
+    full: ['**Choices still open: you went on without choosing**', ...passed.map(({ question, ways, at }) => `- ${riskText({ risk: question, ways }).replace(/^Your choice: /, '')} (left open at "${at}")`)].join('\n'),
   }]), ...(unasked.length === 0 ? [] : [{
     kind: 'unasked',
     counted: `${unasked.length} ${unasked.length === 1 ? 'choice' : 'choices'} could not be asked, under More details.`,
     items: unasked.map(each => `${UNASKED}${sentence(each)}`),
     full: ['**Not asked**', ...unasked.map(each => `- ${sentence(each)}`)].join('\n'),
+  }]), ...(unread !== true ? [] : [{
+    kind: 'unread',
+    counted: `${UNREAD} at the start, under More details.`,
+    items: [UNREAD_LINE],
+    full: `**Git at the start**\n- ${UNREAD_LINE}`,
   }])];
 }
+
+/** What opens the line on a git that could not be read when the run started, whole or as its count, and that line. */
+const UNREAD = 'Git could not be read';
+const UNREAD_LINE = `${UNREAD} when this run started: the check of the finished work may not know where the changes begin, and may then ask you what to compare with.`;
 
 /** What opens the line of a choice that could not be asked, and what tells the line that only counts them. */
 const UNASKED = 'Not asked: ';
 const UNASKED_COUNT = /^\d+ choices? could not be asked, /;
 
-/** The words over the choices gone past, and what tells the line that only counts them. */
-const PASSED_HEADING = 'Still open, because you went on without choosing';
+/** The words over the choices gone past, after how many they are, and what tells that line and the one that only counts them. */
+const PASSED_WORDS = 'still open, because you went on without choosing:';
+const PASSED_HEADING = new RegExp(`^\\d+ choices? ${PASSED_WORDS}$`);
 const PASSED_COUNT = /^\d+ choices? you went past (?:is|are) still open, /;
 
 /** One `toldOf` entry as a glance draws it with `shown` items: its count alone at 0, nothing below. */
@@ -1138,7 +1149,7 @@ const DETAILS_GIVE_WAY = ['no_tests', 'settled', 'followup', 'tradeoff', 'later'
 const DETAILS_TRIMMED = ['earlier', 'open', 'asked', 'updated', 'stories', 'held', 'picked'];
 
 /** The blocks of what a checkpoint only tells (`toldOf`): they give way before any that are trimmed. */
-const DETAILS_TOLD = ['passed', 'unasked'];
+const DETAILS_TOLD = ['passed', 'unasked', 'unread'];
 
 /**
  * The line a details question closes on, above its ask, when the write-up did
@@ -1170,8 +1181,9 @@ function shownAtFirst(question) {
     ['held', line => line.startsWith(HELD_HEADING)],
     ['stories', line => line.startsWith(STORIES_HEADING)],
     ['open', line => line.startsWith('Open risks')],
-    ['passed', line => line.startsWith(PASSED_HEADING) || PASSED_COUNT.test(line)],
+    ['passed', line => PASSED_HEADING.test(line) || PASSED_COUNT.test(line)],
     ['unasked', line => UNASKED_COUNT.test(line)],
+    ['unread', line => line.startsWith(UNREAD)],
     ['later', line => line.endsWith(`${LATER_HEADING.toLowerCase()}, under More details.`)],
     ['fixed', line => line.startsWith(FIXED_HEADING)],
     ['decided', line => line.startsWith('Decided by ') || line.startsWith('Taken by default')],
@@ -1253,6 +1265,25 @@ function shownAtFirst(question) {
  * the steps each way skips, and only where the first asking listed them.
  */
 export function detailsPicker(checkpoint, picker, briefPath) {
+  const drawn = drawDetails(checkpoint, picker, briefPath);
+  if (checkpoint.base_unread !== true) return drawn;
+  // The first asking said it already, so here it costs no other line its place: then the line naming the file names it.
+  const without = drawDetails({ ...checkpoint, base_unread: false }, picker, briefPath);
+  const lines = without.question.split('\n');
+  const at = lines.findIndex(line => line.startsWith(`The rest of the brief is in ${briefPath}: `));
+  if (lines.every((line, index) => index === at || drawn.question.includes(line))) return drawn;
+  const dropped = ['Git at the start', ...without.dropped];
+  if (at > -1) lines[at] = restLine('brief', briefPath, dropped);
+  const question = lines.join('\n');
+  if (at > -1 && question.length <= QUESTION_MAX) return { ...without, question, dropped };
+  // With no room even for its name, the file alone holds it; where no line names a file it stays, unless a risk, an answer or a line of a change goes for it.
+  const kept = [...openRisks(checkpoint).map(risk => risk.risk), ...(checkpoint.asked ?? []).map(item => lineText(item.text)), ...(checkpoint.picks ?? []).map(pick => pick.question),
+    ...storiesOf(checkpoint), ...heldOf(checkpoint).map(item => item.decision)].map(text => unmarked(text).slice(1));
+  return at > -1 || kept.some(text => without.question.includes(text) && !drawn.question.includes(text)) ? { ...without, dropped } : drawn;
+}
+
+/** The details question as `detailsPicker` words it, everything the checkpoint tells taken alike. */
+function drawDetails(checkpoint, picker, briefPath) {
   const plain = text => unmarked(text)
     .replace(/^\*\*([^*\n]+)\*\*\n(?!- )/, '$1: ')
     .replace(/^\*\*([^*\n]+)\*\*/, '$1:');
@@ -1569,7 +1600,7 @@ export function detailBlocks(checkpoint, also = ALSO.words) {
   const risks = checkpoint.risks ?? {};
   // An open item that names the option settling it says so by the option's label.
   const settledBy = risk => (checkpoint.options ?? []).find(option => option.id === risk.option)?.label ?? null;
-  const riskLine = (risk, text = risk.risk) => `- ${risk.ways ? riskText(risk) : text}${risk.change ? ` → ${risk.change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}${risk.went_past ? ' (you already went past this one)' : ''}`;
+  const riskLine = (risk, text = risk.risk) => `- ${risk.ways ? riskText(risk) : text}${risk.change ? ` → ${risk.change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}${risk.went_past ? ' (you already saw this one at an earlier checkpoint)' : ''}`;
   // What is new comes first, then what the person already went past.
   const all = openRisks(checkpoint);
   const open = [...all.filter(risk => !risk.went_past), ...all.filter(risk => risk.went_past)];

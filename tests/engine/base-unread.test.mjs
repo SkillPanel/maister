@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { FIXTURES, freeze, freezePatch, git, gitScratch, readState, scratch, sibling, verb, write as patch } from '../helpers.mjs';
+import { detailsPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+import { gateBrief } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
+import { ENGINE_DIR, FIXTURES, delegating, freeze, freezePatch, git, gitScratch, readState, scratch, sibling, verb, write as patch } from '../helpers.mjs';
 
 // A freeze whose git cannot read the repository (a sandbox that shows a
 // worktree and not the repository it belongs to) says so, and the run gets its
@@ -295,4 +297,186 @@ test('unread base: with no comparison left nobody is asked, and a repository git
   const blind = hidden(run, () => brief(run));
   assert.equal(blind.code, 1);
   assert.match(blind.stderr, /^review-brief-git-unavailable: /);
+});
+
+// The first checkpoint a person is asked says it, since the warning of the
+// freeze stays with the session. Only a run with a step that verifies ahead
+// says it: no other compares anything with where the run started.
+
+const UNREAD = 'Git could not be read when this run started: the check of the finished work may not know where the changes begin, and may then ask you what to compare with.';
+const COUNTED = 'Git could not be read at the start, under More details.';
+const NOTE = {
+  risk: 'Git could not be read when this run started',
+  change: 'the check of the finished work may not know where the changes begin, and may then ask what to compare with',
+};
+
+/** A run of the built-in `name` frozen while git could not read the project, its log gone unless `log`, and `to(gate)`, which ends every step before `gate`. */
+function begun(t, name, { summaries = {}, values = {}, skipped = [], config = null, log = false } = {}) {
+  const run = gitScratch(t, FILES, { type: name });
+  dated(run, -1000);
+  if (config !== null) edit(run, '.maister/config.yml', config);
+  const { patch: frozen, graph } = freezePatch({ definition: path.join(ENGINE_DIR, 'workflows', `${name}.yml`), inputs: { task_description: 'Move the shop to the new queue' } });
+  const result = hidden(run, () => verb(['write-state', `--state=${run.state}`], frozen));
+  assert.equal(result.code, 0, result.stderr);
+  if (!log) fs.rmSync(logOf(run));
+  const to = gate => {
+    const recorded = readState(run).workflow.nodes;
+    const [nodes, node_summaries] = [{}, {}];
+    for (const node of graph.nodes.slice(0, graph.nodes.findIndex(each => each.id === gate))) {
+      if (['completed', 'skipped'].includes(recorded[node.id].status)) continue;
+      nodes[node.id] = skipped.includes(node.id) ? { status: 'skipped' } : { status: 'completed', ...(values[node.id] ? { values: values[node.id] } : {}) };
+      if (skipped.includes(node.id)) continue;
+      const [option] = Object.entries(node.options ?? {}).find(([, each]) => (each.effect ?? each) === 'continue') ?? [];
+      node_summaries[node.id] = node.type === 'gate' ? { decisions: [{ option }] } : { headline: 'The step is done.', summary: 'It is written down.', ...summaries[node.id] };
+    }
+    patch(run, delegating({ nodes, node_summaries }, run));
+    return gate;
+  };
+  return { ...run, to };
+}
+
+const call = args => {
+  const result = verb(args);
+  assert.equal(result.code, 0, `${args.join(' ')}: ${result.stdout}${result.stderr}`);
+  return result.stdout;
+};
+const asked = (run, gate, ...flags) => {
+  const printed = call(['gate-brief', `--state=${run.state}`, `--node=${gate}`, '--ask', '--picker=rich', ...flags]);
+  return JSON.parse(printed.slice(printed.indexOf('\n\n{') + 2)).questions[0].question;
+};
+const details = (run, gate) => call(['gate-brief', `--state=${run.state}`, `--node=${gate}`, '--ask', '--details']);
+const requestOf = (run, gate) => JSON.parse(call(['gate-brief', `--state=${run.state}`, `--node=${gate}`, '--request']));
+const FIRST = 'gap-approval';
+const SECOND = 'specification-approval';
+
+test('unread base: the first checkpoint says it in its question and under More details, and no later one does', t => {
+  const run = begun(t, 'migration');
+  run.to(FIRST);
+  assert.ok(asked(run, FIRST).split('\n').includes(UNREAD), asked(run, FIRST));
+  assert.ok(details(run, FIRST).includes(`**Git at the start**\n- ${UNREAD}`), details(run, FIRST));
+  run.to(SECOND);
+  for (const text of [asked(run, SECOND), details(run, SECOND), JSON.stringify(requestOf(run, SECOND))]) assert.doesNotMatch(text, /Git could not be read|Git at the start/);
+});
+
+test('unread base: nothing is said once the start commit was filled in, nor in a workflow that checks no finished work', t => {
+  const filled = begun(t, 'migration', { log: true });
+  filled.to(FIRST);
+  assert.ok(readState(filled).task.base_commit.filled);
+  assert.doesNotMatch(asked(filled, FIRST), /Git could not be read/);
+
+  const design = begun(t, 'product-design', { values: { intake: { draws: false, first_look: 'few' } } });
+  design.to('problem-approval');
+  assert.ok(readState(design).task.base_unread);
+  assert.doesNotMatch(asked(design, 'problem-approval'), /Git could not be read/);
+  assert.deepEqual(requestOf(design, 'problem-approval').context.checkpoint.risks.open, []);
+});
+
+test('unread base: a checkpoint the config continued was not asked, so the next one says it', t => {
+  const run = begun(t, 'migration', { config: `workflows:\n  migration:\n    auto_continue: [${FIRST}]\n` });
+  run.to(FIRST);
+  call(['node-brief', `--state=${run.state}`, `--node=${FIRST}`]);
+  assert.equal(readState(run).node_summaries[FIRST].decisions[0].by, 'config');
+  run.to(SECOND);
+  assert.ok(asked(run, SECOND).includes(UNREAD), asked(run, SECOND));
+});
+
+test('unread base: the first checkpoint asked again after a change says it again', t => {
+  const run = begun(t, 'migration');
+  run.to(FIRST);
+  const revised = verb(['gate-revise', `--state=${run.state}`, `--node=${FIRST}`, '--option=revise-gap-analysis'], { note: 'Name the old queue' });
+  assert.equal(revised.code, 0, revised.stderr);
+  run.to(FIRST);
+  assert.ok(asked(run, FIRST).includes(UNREAD), asked(run, FIRST));
+});
+
+test('unread base: a driver gets one plain open point, and what is recommended does not change', t => {
+  const run = begun(t, 'migration');
+  run.to(FIRST);
+  const request = requestOf(run, FIRST);
+  assert.deepEqual(request.context.checkpoint.risks.open, [{ ...NOTE, node: Object.keys(readState(run).workflow.nodes)[0] }]);
+  assert.ok(!Object.hasOwn(request.context.checkpoint, 'base_unread'));
+  const known = begun(t, 'migration', { log: true });
+  known.to(FIRST);
+  const other = requestOf(known, FIRST);
+  assert.deepEqual(request.options.map(option => [option.id, option.recommended]), other.options.map(option => [option.id, option.recommended]));
+  assert.deepEqual(request.context.checkpoint.recommended, other.context.checkpoint.recommended);
+});
+
+test('unread base: a crowded question shortens it before a risk goes, and stays within the limit', t => {
+  let counted = 0;
+  for (const words of [8, 12, 14, 15]) {
+    const risks = [1, 2, 3].map(n => ({ risk: `Risk ${n}: ${'an old job may run a second time '.repeat(words)}`.trim(), tag: 'open' }));
+    const [run, known] = [false, true].map(log => begun(t, 'migration', { log, summaries: { 'gap-analysis': { risks } } }));
+    run.to(FIRST);
+    known.to(FIRST);
+    for (const flags of [[], ['--details']]) {
+      const [question, without] = [asked(run, FIRST, ...flags), asked(known, FIRST, ...flags)];
+      assert.ok(question.length <= 1800, String(question.length));
+      assert.match(question, /Git could not be read|Git at the start/, 'said, or named with what the file holds');
+      for (const { risk } of risks) assert.equal(question.includes(risk), without.includes(risk), `${words} ${flags} ${risk.slice(0, 7)}`);
+      if (question.includes(COUNTED)) counted += 1;
+    }
+  }
+  assert.ok(counted > 0, 'one of them is crowded enough');
+});
+
+test('unread base: an open choice asked first carries the count, and the checkpoint the line once it is answered', t => {
+  const question = 'Which queue takes the old jobs?';
+  const run = begun(t, 'migration', { summaries: { 'gap-analysis': { risks: [{ risk: `Your choice: ${question} → The new one | Neither`, tag: 'open' }] } } });
+  run.to(FIRST);
+  const first = asked(run, FIRST);
+  assert.ok(first.includes(question) && first.split('\n').includes(COUNTED), first);
+  assert.ok(asked(run, FIRST, '--choices=past').split('\n').includes(UNREAD), asked(run, FIRST, '--choices=past'));
+});
+
+test('unread base: a question set asked inside a step before the first checkpoint does not say it', t => {
+  const run = begun(t, 'migration');
+  run.to('gap-analysis');
+  patch(run, { nodes: { 'gap-analysis': { status: 'running' } } });
+  const file = path.join(run.dir, '.state-patch.json');
+  const options = [{ id: 'new', label: 'The new one', recommended: true }, { id: 'neither', label: 'Neither' }];
+  fs.writeFileSync(file, JSON.stringify({ questions: [{ id: 'old-jobs', question: 'Which queue takes the old jobs?', options }] }));
+  const printed = call(['gate-brief', `--state=${run.state}`, '--node=gap-analysis', '--ask', `--patch-file=${file}`]);
+  assert.ok(printed.includes('Which queue takes the old jobs?'), printed);
+  assert.doesNotMatch(printed, /Git could not be read|Git at the start/);
+});
+
+test('unread base: the details question lists every risk it lists without the line, at any length', t => {
+  const run = begun(t, 'migration');
+  run.to(FIRST);
+  let named = 0;
+  for (let size = 200; size <= 480; size += 4) {
+    const risks = [1, 2, 3, 4, 5].map(n => ({ risk: `Risk ${n}: ${'an old job may run a second time '.repeat(20)}`.slice(0, size).trim(), tag: 'open' }));
+    const doc = readState(run);
+    doc.node_summaries['gap-analysis'].risks = risks;
+    const read = gateBrief({ state: run.state, node: FIRST, form: 'json', doc });
+    assert.equal(read.checkpoint.base_unread, true);
+    const { question, dropped } = detailsPicker(read.checkpoint, read.picker, 'briefs/gap-approval.md');
+    const without = detailsPicker({ ...read.checkpoint, base_unread: false }, read.picker, 'briefs/gap-approval.md').question;
+    for (const { risk } of risks) assert.ok(question.includes(risk) || !without.includes(risk), `${size}: ${risk.slice(0, 7)}`);
+    assert.ok(question.length <= Math.max(1800, without.length), `${size}: ${question.length}`);
+    assert.ok(/Git could not be read|Git at the start/.test(question) || (dropped.includes('Git at the start') && read.picker.question.includes('Git could not be read')), String(size));
+    if (question.includes(': Git at the start, ')) named += 1;
+  }
+  assert.ok(named > 0, 'one of them leaves it to the file');
+});
+
+test('unread base: the details question gives up no summary of a step for the line', t => {
+  const run = begun(t, 'migration');
+  run.to(FIRST);
+  const words = count => 'The new queue holds every job once, and the desk reads the right one. '.repeat(count).trim();
+  let crowded = 0;
+  for (let count = 6; count <= 24; count += 1) {
+    const doc = readState(run);
+    doc.node_summaries['current-state-analysis'].summary = words(8).replaceAll('new', 'old');
+    Object.assign(doc.node_summaries['gap-analysis'], { summary: words(count), risks: [{ risk: 'An old job may run a second time', tag: 'open' }] });
+    const read = gateBrief({ state: run.state, node: FIRST, form: 'json', doc });
+    const [{ question, dropped }, { question: without }] = [true, false].map(unread => detailsPicker({ ...read.checkpoint, base_unread: unread }, read.picker, 'briefs/gap-approval.md'));
+    // Where all else fits, the line takes the room that is left and may cost one summary, which the file then holds.
+    if (!without.includes('\nThe rest of the brief is in ')) continue;
+    crowded += 1;
+    for (const line of without.split('\n').filter(each => !each.startsWith('The rest of'))) assert.ok(question.includes(line), `${count}: ${line.slice(0, 60)}`);
+    assert.ok(/Git could not be read/.test(question) || dropped.includes('Git at the start'), String(count));
+  }
+  assert.ok(crowded > 0);
 });

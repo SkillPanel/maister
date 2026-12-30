@@ -388,7 +388,7 @@ test('the closing checkpoint for held choices names a choice gone past, since no
   assert.equal(readState(run).node_summaries['outline-approval'].decisions[0].left_open, true);
   const brief = (...flags) => runScript(QUESTIONS.engine, ['gate-brief', `--state=${run.state}`, '--node=held-approval', ...flags]);
   const picker = JSON.parse(brief('--json').stdout);
-  assert.ok(picker.question.includes(`Still open, because you went on without choosing (1):\n- ${QUESTION}`), picker.question);
+  assert.ok(picker.question.includes(`1 choice still open, because you went on without choosing:\n- ${QUESTION}`), picker.question);
   const [note] = JSON.parse(brief('--request').stdout).context.checkpoint.risks.open;
   assert.deepEqual([note.choice, note.left_open, Object.hasOwn(note, 'ways')], [NAME, true, false]);
 });

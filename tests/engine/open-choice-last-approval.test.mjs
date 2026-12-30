@@ -18,7 +18,7 @@ const LASTS = 'How long does the link work?';
 const WHO = 'Who can use the link?';
 const markOf = (question, ways) => ({ risk: `Your choice: ${question} → ${ways}`, tag: 'open' });
 const THREE = [markOf(LINK, 'The late text | A new text before the due date'), markOf(LASTS, 'Two days | A week'), markOf(WHO, 'Only the reader | Anyone holding the text')];
-const HEADING = 'Still open, because you went on without choosing';
+const HEADING = 'choices still open, because you went on without choosing:';
 
 function call(args, stdin) {
   const result = verb(args, stdin);
@@ -78,10 +78,10 @@ test('a product design: the approval of the brief names the three choices gone p
   const gate = run.to('brief-approval');
   assert.deepEqual(runChoices(readState(run)).map(choice => choice.state), ['left-open', 'left-open', 'left-open']);
   const question = asked(run, gate);
-  assert.ok(question.includes(`\n${HEADING} (3):\n- ${LINK}\n- ${LASTS}\n- ${WHO}\n`), question);
+  assert.ok(question.includes(`\n3 ${HEADING}\n- ${LINK}\n- ${LASTS}\n- ${WHO}\n`), question);
   assert.doesNotMatch(question, /Open risks/);
   assert.ok(details(run, gate).includes([
-    '**Still open: you went on without choosing**',
+    '**Choices still open: you went on without choosing**',
     `- ${LINK} → The late text | A new text before the due date (left open at "Approve the problem")`,
     `- ${LASTS} → Two days | A week (left open at "Approve the problem")`,
     `- ${WHO} → Only the reader | Anyone holding the text (left open at "Approve the problem")`,
@@ -92,12 +92,12 @@ test('the count is of what is open at that moment: a choice answered since is no
   const run = design(t, { summaries: { brief: { decisions: [{ decision: 'A week', question: LASTS, answer: 'A week', by: 'operator' }] } } });
   const gate = run.to('brief-approval');
   const question = asked(run, gate);
-  assert.ok(question.includes(`${HEADING} (2):\n- ${LINK}\n- ${WHO}\n`), question);
+  assert.ok(question.includes(`2 ${HEADING}\n- ${LINK}\n- ${WHO}\n`), question);
 
   const answered = design(t, { summaries: { brief: { decisions: [LINK, LASTS, WHO].map(each => ({ decision: 'Yes', question: each, answer: 'Yes', by: 'operator' })) } } });
   answered.to('brief-approval');
-  assert.ok(!asked(answered, 'brief-approval').includes('Still open'));
-  assert.ok(!details(answered, 'brief-approval').includes('Still open'));
+  assert.ok(!asked(answered, 'brief-approval').includes('till open'));
+  assert.ok(!details(answered, 'brief-approval').includes('till open'));
 });
 
 test('an earlier checkpoint names none of them, in a terminal or to a driver', t => {
@@ -107,7 +107,7 @@ test('an earlier checkpoint names none of them, in a terminal or to a driver', t
   for (const gate of later.filter(id => !['verification-approval', 'resolution-approval'].includes(id))) {
     run.to(gate);
     assert.equal(runChoices(readState(run)).filter(choice => choice.state === 'left-open').length, 3);
-    assert.ok(namesNone(asked(run, gate)) && !details(run, gate).includes('Still open'), gate);
+    assert.ok(namesNone(asked(run, gate)) && !details(run, gate).includes('till open'), gate);
     assert.deepEqual(requestOf(run, gate).context.checkpoint.risks.open, [], gate);
   }
 });
@@ -177,7 +177,7 @@ test('a crowded question gives them up down to their count before an open risk, 
     const whole = asked(each.run, gate, '--details');
     assert.ok(whole.length <= 1800, String(whole.length));
     for (const { risk } of each.risks) assert.ok(whole.includes(risk), risk.slice(0, 7));
-    assert.match(whole, /^The rest (?:of the brief )?is in .*Still open/m);
+    assert.match(whole, /^The rest (?:of the brief )?is in .*Choices still open/m);
     assert.doesNotMatch(whole, /under More details/);
     assert.ok(namesAll(fs.readFileSync(path.join(each.run.dir, 'briefs', `${gate}.md`), 'utf8')));
   }
@@ -187,7 +187,7 @@ test('more than three are listed with a count of the rest, and one is worded as 
   const five = [...THREE, markOf('Is a second renewal possible?', 'Yes | No'), markOf('Does the desk see it?', 'Yes | No')];
   const many = design(t, { summaries: { problem: { risks: five } } });
   const question = asked(many, many.to('brief-approval'));
-  assert.ok(question.includes(`${HEADING} (5):\n- ${LINK}\n- ${LASTS}\n- ${WHO}\n(+2 more under More details)\n`), question);
+  assert.ok(question.includes(`5 ${HEADING}\n- ${LINK}\n- ${LASTS}\n- ${WHO}\n(+2 more under More details)\n`), question);
   assert.ok(details(many, 'brief-approval').includes('- Does the desk see it? → Yes | No (left open at "Approve the problem")'));
 });
 
@@ -209,7 +209,7 @@ test('a long summary gives up its later sentences for the count, in the question
     assert.match(question, /^Found: Sentence 1 of the summary /m);
     const whole = asked(run, 'brief-approval', '--details');
     assert.ok(whole.length <= 1800, String(whole.length));
-    assert.match(whole, /^3 choices you went past are still open, in the file below\.$|^Still open: you went on without choosing/m);
+    assert.match(whole, /^3 choices you went past are still open, in the file below\.$|^Choices still open: you went on without choosing/m);
     assert.ok(whole.includes(risks[0].risk), whole);
   }
 });

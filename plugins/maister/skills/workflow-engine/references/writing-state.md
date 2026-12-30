@@ -270,7 +270,7 @@ the first later write or `review-brief` that finds the start commit for certain 
 log puts it in as `{sha, dirty: [], filled: {at, from}}`, with a `note:`; `filled` says when and from
 what, and which files were already changed at the start stays unknown. A merge, a pull, a rebase, a
 reset or another branch since leaves it unfilled, since a wrong base is worse than none. A run without
-`base_unread` is never filled in. And a status it cannot read keeps the base with no dirty paths
+`base_unread` is never filled in. While it stays unfilled, the first checkpoint a person is asked says so, in a run with a verifying step ahead. And a status it cannot read keeps the base with no dirty paths
 and prints `warning: base-dirty-unread`. A value a patch sends is ignored with a `note:` line, a
 sub-run's freeze records its own, and no `write-state` changes it. The one exception is `move-base`, which moves the base to the merged tip after a merge and keeps each replaced base: `{sha, dirty, previous: [{sha, dirty, at, reason}, …]}`, oldest first, each with its `filled`, `dirty` being the paths still dirty that were already dirty before. A run that never moves keeps the two-key `{sha, dirty}`.
 

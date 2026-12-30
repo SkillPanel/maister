@@ -606,7 +606,8 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const past = wentPast({ doc, runDir, recorded, byId, node, titles, display: current.display });
   const passed = lastApproval({ graph: current.drift ? null : graph, recorded, gate: node, options, inputs: inputsOf(doc), defaults: current.defaults, passing: autoContinued(workflowConfigOf(doc)) }) ? passedChoices(doc, titles) : [];
   // And the choices these steps' documents mark that could not be asked.
-  const told = { passed, unasked: choicesNotAsked(doc, node, documentsOfRun(doc, runDir), byId) };
+  // And, at the first checkpoint a person is asked, that git could not be read when the run started.
+  const told = { passed, unasked: choicesNotAsked(doc, node, documentsOfRun(doc, runDir), byId), unread: baseUnreadAt({ doc, recorded, byId, node }) };
   const drawnFrom = checkpoint => withTold(told, withPast(checkpoint, past, closing));
   // Every form carries the panel an editor extension draws above the question,
   // whichever form was asked for: a gate may be asked from any of them. The
@@ -4172,21 +4173,45 @@ function passedChoices(doc, titles) {
     .map(({ choice, question, ways, at, node }) => ({ question: questionShown(question), ways, at: titleOf(titles, at), node, choice }));
 }
 
-/** `checkpoint` as a person's picker is drawn from it: with the choices gone past and those that could not be asked, where there are any. */
-function withTold({ passed, unasked }, checkpoint) {
-  return { ...checkpoint, ...(passed.length ? { passed } : {}), ...(unasked.length ? { unasked } : {}) };
+/**
+ * The run's first step when the checkpoint `node` is to say that git could not
+ * be read as the run started, else null. It is said while the start commit is
+ * still unknown (`task.base_unread`), at the first checkpoint a person is
+ * asked, and only with a step that verifies still ahead: nothing else measures
+ * from that commit. A checkpoint the config, the workflow or a host answered
+ * was not read by a person; an answer a driver carried may name no `actor`,
+ * and counts as a person's.
+ */
+function baseUnreadAt({ doc, recorded, byId, node }) {
+  if (!isPlainObject(doc.task?.base_unread) || isPlainObject(doc.task.base_commit)) return null;
+  const ids = frozenIds(recorded);
+  const statusOf = id => entryOf(recorded, id).status ?? 'pending';
+  if (!ids.some(id => roleOf(byId.get(id)) === 'verify' && !['completed', 'skipped'].includes(statusOf(id)))) return null;
+  const sources = summarySources(doc);
+  const read = id => {
+    if (id === node || !isGate(recorded, byId, id) || statusOf(id) !== 'completed') return false;
+    const answer = currentAnswer(sources.flatMap(source => source(id))[0]?.decisions);
+    return answer?.by === 'operator' && (answer.actor?.kind ?? 'person') === 'person';
+  };
+  return ids.some(read) ? null : ids[0];
+}
+
+/** `checkpoint` as a person's picker is drawn from it: with the choices gone past, those that could not be asked, and that git could not be read at the start, where there is any. */
+function withTold({ passed, unasked, unread = null }, checkpoint) {
+  return { ...checkpoint, ...(passed.length ? { passed } : {}), ...(unasked.length ? { unasked } : {}), ...(unread === null ? {} : { base_unread: true }) };
 }
 
 /**
  * `checkpoint` as a driver reads it: each choice of `passed` a note among its
  * open points (`LEFT_OPEN_NOTE`), and each of `unasked` a plain one, which a
- * person should still look at. Added after what is recommended and counted was read.
+ * person should still look at; `unread` is a plain one too, on the run's first step. Added after what is recommended and counted was read.
  */
-function toldOpen(checkpoint, { passed, unasked }) {
-  if (!passed.length && !unasked.length) return checkpoint;
+function toldOpen(checkpoint, { passed, unasked, unread = null }) {
+  if (!passed.length && !unasked.length && unread === null) return checkpoint;
   const notes = [
     ...passed.map(({ question, at, node, choice }) => ({ risk: question, change: `you went on without choosing at "${at}"`, node, choice, left_open: true })),
     ...unasked.map(({ question, why, node }) => ({ risk: question, change: `it was not asked: ${why}`, node })),
+    ...(unread === null ? [] : [{ risk: 'Git could not be read when this run started', change: 'the check of the finished work may not know where the changes begin, and may then ask what to compare with', node: unread }]),
   ];
   return { ...checkpoint, risks: { ...checkpoint.risks, open: [...checkpoint.risks.open, ...notes] } };
 }

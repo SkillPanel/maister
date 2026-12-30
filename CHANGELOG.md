@@ -1049,6 +1049,18 @@ in flight.
 - **For drivers: interface 4.7.** An answer recorded in the run's state may carry `answered_in`, `{run, node}`: the sub-run
   it was given in. A checkpoint's `picks` item may carry `answered_in`, the title of the step that ran the sub-run. That
   step's summary may carry `unmatched_answers`. A request's `choices` keeps its shape and lists only what is open. Added only.
+- **The first checkpoint says when git could not be read at the start.** The warning went to the session alone, which
+  mostly did not pass it on, so a question about what to compare with came out of nowhere. The first checkpoint you are
+  asked now says "Git could not be read when this run started: the check of the finished work may not know where the
+  changes begin, and may then ask you what to compare with." It asks nothing, and what is recommended does not change.
+  Nothing is said once the run has filled the start commit in, or in a workflow that does not check finished work, such
+  as research or a product design. A checkpoint that went on by itself does not count as asked, and one asked again
+  after your change may say it again. A crowded question shortens the line, or in a full one leaves it to More details,
+  before a risk goes. A program that answers checkpoints gets it as a plain open point.
+- **A risk you saw and a choice you did not make are counted in their own words.** "1 open point you already went past"
+  could stand right above "Still open, because you went on without choosing (3):", as if both counted the same. They now
+  read "1 risk you already saw at an earlier checkpoint, under More details." and "3 choices still open, because you
+  went on without choosing:". More details uses the same words.
 
 ### Breaking changes
 
