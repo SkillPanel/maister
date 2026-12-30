@@ -156,7 +156,7 @@ verdict: passed | passed_with_issues | failed      # a verdict only
 report_path / findings_path / html_path / counts   # counts: critical, warning, info, fixed
 open_points:                                       # a verdict only; every open issue has an entry
   - {finding | first | risk, change, holds: now | next | null, why, settled_by, cause}
-  - {finding, accepted: true}                      # a person accepted this issue's risk in this step
+  - {finding, accepted: <question id>}             # a person's answer to that question accepted its risk
 decision: {kind: findings | budget | no_progress, findings_file, resume_token: {cycle, snapshot}}
 pending: [<agent ids>]                             # waiting: agents still out
 reason: "<one line>"                               # unavailable

@@ -709,6 +709,8 @@ export const CHECKPOINT_KEYS = {
     picks: { type: 'array', required: false, items: { type: 'object', keys: CHECKPOINT_PICK } },
     // What a second check found, with the lines a person reads.
     second_check: { type: 'object', required: false, keys: { ...SECOND_CHECK_RESULT, lines: paths(true) } },
+    // What the check left behind, a line each, never cut.
+    check_notes: paths(false),
     ...asked,
     ...askedEarlier,
     recommended: { type: 'object', required: true },
@@ -911,15 +913,17 @@ export const SUMMARY_CHECK_KEYS = {
  * The keys of the verification step's summary only the writer records: from
  * the spec conformance reviewer's findings file through `findings-merge`, each
  * cycle, and from what a later step sends as `requirements_checked`; and in a
- * second check the answers to the first run's open points, through the same verb.
+ * second check the answers to the first run's open points, through the same verb;
+ * and what a check left behind that the next checkpoint says (`check_notes`).
  */
 export const SUMMARY_VERIFICATION_KEYS = {
   requirement_results: { type: 'array', required: false, items: { type: 'object', keys: REQUIREMENT_RESULT } },
   second_check: { type: 'object|null', required: false, keys: SECOND_CHECK_RESULT },
+  check_notes: { type: 'array', required: false, items: { type: 'object', keys: { kind: { type: 'string', required: true, values: ['no_verdict', 'accepted'] }, text: { type: 'string', required: true } } } },
 };
 
 /** Those a patch never sets: one it sends is dropped with a note. */
-export const SUMMARY_VERIFICATION_WRITER_KEYS = ['requirement_results', 'second_check'];
+export const SUMMARY_VERIFICATION_WRITER_KEYS = ['requirement_results', 'second_check', 'check_notes'];
 
 /**
  * What the reader of a table says about what it could not record as reported,

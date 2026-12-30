@@ -699,7 +699,7 @@ test('the file is at interface version 4.8, the request\'s opening, first risk a
     assert.ok(INTERFACE.engine.verbs['write-state'].refusals.includes(code), `the freeze refuses a stage map with ${code}`);
   }
   assert.deepEqual(INTERFACE.state.summary_verification.results, ['met', 'open'], 'a requirement is met or open');
-  assert.deepEqual(INTERFACE.state.summary_verification.writer_keys, ['requirement_results', 'second_check'], 'only the writer records the results');
+  assert.deepEqual(INTERFACE.state.summary_verification.writer_keys, ['requirement_results', 'second_check', 'check_notes'], 'only the writer records the results');
   assert.deepEqual(Object.keys(INTERFACE.state.summary_verification.keys.requirement_results.items.keys).sort(), ['finding', 'group', 'id', 'result', 'step', 'text']);
   assert.deepEqual(INTERFACE.state.summary_verification.keys.requirement_results.items.keys.step, { type: 'string', required: false }, 'an open entry may name the later step that found it unmet');
   assert.deepEqual(Object.keys(INTERFACE.state.summary_verification.check_keys), ['requirements_checked'], 'a later step sends what it checked');

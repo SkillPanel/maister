@@ -1085,6 +1085,10 @@ in flight.
   point the step left out is listed too, in the check's words, and the session is told, so that it can name the point on
   its own item where both say the same. When the step closes, a note says how many of its open points say what they
   hold up.
+- **Only you accept a risk, and an unfinished check says so.** A critical issue counts as accepted only when the question
+  you answered named it; otherwise it stays open. Where one answer was taken to cover other issues too, the next question
+  names them and that answer, so you can object. When a check that left issues open ended without its verdict, the next
+  question says so with what it had recorded, and recommends nothing.
 - **A fix round also takes remarks that are safe to fix.** When the check fixes something anyway, its instructions
   now have it fix in the same round what it only noted, where that is safe to fix and in what the change itself
   wrote. Such remarks never start a round, a new check or a question. This rests on the check following them.
@@ -1107,7 +1111,8 @@ in flight.
   one-line context says "open (settle first)" or "open (before the next step)". The built-in `second-check` takes one
   input, `run`, the first run's task folder from the project root. The state carries `task.second_check`, and the checking
   step's summary and the checkpoint carry `second_check`, with the points and their answers. In such a run an open point
-  may carry `first`, `found` and `shows`. Added only; a run that uses none of this sends what it sent before.
+  may carry `first`, `found` and `shows`. A checkpoint may carry `check_notes`, lines about an unfinished check or issues
+  listed as accepted, which also open the request's question. Added only; a run that uses none of this sends what it sent before.
 
 ### Breaking changes
 

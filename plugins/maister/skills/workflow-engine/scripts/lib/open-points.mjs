@@ -8,12 +8,14 @@
  * and names what it speaks of by one of three keys: `finding`, an open issue's
  * number; `first`, an open point of the run a second check checks; or `risk`,
  * the words of a point that is neither. `holds: null` says it can't be told,
- * and `accepted: true` that a person accepted the issue's risk in this step.
+ * and `accepted: <question id>` that a person's answer to that question, in
+ * this step, accepted the issue's risk. A critical issue is accepted only by an
+ * answer to a question that names it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { RISK_WEIGHT_VALUES, oneLine, pointName } from './items.mjs';
+import { FINDING_ASK, RISK_WEIGHT_VALUES, clipWords, itemKey, oneLine, pointName } from './items.mjs';
 import { isPlainObject } from './state-read.mjs';
 
 /** The verdict of a check, relative to the run. */
@@ -45,7 +47,7 @@ export function shapeFault(points) {
     if (subjects.length !== 1) return { at: at(), why: 'an entry names one of finding (the number of an open issue), first (a point of the first run) or risk (the words of any other point)' };
     const [subject] = subjects;
     if (subject === 'finding' ? !Number.isInteger(point.finding) : !isWords(point[subject])) return { at: at(subject), why: subject === 'finding' ? 'it is an issue\'s number' : `it is one line of at most ${WORDS_MAX} characters` };
-    if (point.accepted !== undefined && (point.accepted !== true || subject !== 'finding' || Object.keys(point).length !== 2)) return { at: at('accepted'), why: 'it is true, on an entry holding only finding beside it' };
+    if (point.accepted !== undefined && (!isWords(point.accepted) || subject !== 'finding' || Object.keys(point).length !== 2)) return { at: at('accepted'), why: 'it is the id of the question whose answer accepted the issue, on an entry holding only finding beside it' };
     for (const key of ['change', 'cause']) if (point[key] !== undefined && !isWords(point[key])) return { at: at(key), why: `it is one line of at most ${WORDS_MAX} characters` };
     for (const [key, values] of Object.entries(RISK_WEIGHT_VALUES)) {
       if (point[key] === undefined || (key === 'holds' && point[key] === null) || values.includes(point[key])) continue;
@@ -71,12 +73,20 @@ export function pointsFault(points, { findings, summary }) {
   const fault = points === undefined ? null : shapeFault(points);
   if (fault !== null) return fault;
   const first = firstPoints(summary);
-  const accepting = (Array.isArray(summary?.decisions) ? summary.decisions : []).some(isAccepting);
+  const accepting = (Array.isArray(summary?.decisions) ? summary.decisions : []).filter(isAccepting);
   for (const [index, point] of (points ?? []).entries()) {
     if (point.finding !== undefined && !open.includes(point.finding)) {
       return { at: `open_points[${index}].finding`, why: findings.has(point.finding) ? `issue ${point.finding} is fixed` : `the check recorded no issue ${point.finding}` };
     }
-    if (point.accepted === true && !accepting) return { at: `open_points[${index}].accepted`, why: 'the step records no answer that accepts a risk, and only a person\'s answer does' };
+    if (point.accepted !== undefined) {
+      const at = `open_points[${index}].accepted`;
+      const answers = accepting.filter(item => item.question_id === point.accepted);
+      if (answers.length === 0) return { at, why: `the step records no person's answer to ${point.accepted} that accepts a risk` };
+      const issue = findings.get(point.finding);
+      if (issue.severity === 'critical' && !answers.some(item => accepts(item, issue))) {
+        return { at, why: `issue ${point.finding} is critical, and the question answered does not name it, so it stays open: say what it holds up instead` };
+      }
+    }
     if (point.first !== undefined && !first.has(point.first)) return { at: `open_points[${index}].first`, why: `the first run has no open point ${point.first}, or it is gone` };
   }
   const missing = open.filter(number => !(points ?? []).some(point => point.finding === number));
@@ -84,19 +94,25 @@ export function pointsFault(points, { findings, summary }) {
   return { at: 'open_points', why: `it says nothing of the open ${missing.length === 1 ? 'issue' : 'issues'} ${missing.join(', ')}: give each an entry {finding, holds: now or next, why, settled_by, cause}, with holds: null where it can't be told` };
 }
 
-/** The points the verdict of `node`'s attempt `attempt` in cycle `cycle` speaks of; none for any other result, or one that does not read. */
-export function openPointsOf({ runDir, node, attempt, cycle }) {
+/** The verdict of `node`'s attempt `attempt` in cycle `cycle`; null for any other result, or one that does not read. */
+function verdictOf({ runDir, node, attempt, cycle }) {
   let result;
   try {
     result = JSON.parse(fs.readFileSync(path.join(runDir, RESULT), 'utf8'));
   } catch {
     // No verdict yet, or a file the runner's own step already warns of.
-    return [];
+    return null;
   }
-  if (!isPlainObject(result) || result.result !== 'verdict' || result.node !== node || result.attempt !== attempt) return [];
+  if (!isPlainObject(result) || result.result !== 'verdict' || result.node !== node || result.attempt !== attempt) return null;
   // A later cycle has begun since: its verdict is still to come.
-  if (Number.isInteger(result.cycle) && Number.isInteger(cycle) && result.cycle < cycle) return [];
-  return result.open_points === undefined || shapeFault(result.open_points) !== null ? [] : result.open_points;
+  if (Number.isInteger(result.cycle) && Number.isInteger(cycle) && result.cycle < cycle) return null;
+  return result;
+}
+
+/** The points that verdict speaks of. */
+export function openPointsOf(of) {
+  const points = verdictOf(of)?.open_points;
+  return points === undefined || shapeFault(points) !== null ? [] : points;
 }
 
 /**
@@ -108,7 +124,7 @@ export function namedPoints(points, { findings, summary }) {
   const first = firstPoints(summary);
   return points.flatMap(({ finding, first: id, risk, change, accepted, ...said }) => {
     const mark = Object.fromEntries(Object.entries(said).filter(([, value]) => value !== null && value !== undefined));
-    const rest = { ...(change === undefined ? {} : { change }), ...(accepted === true ? { accepted } : {}), mark };
+    const rest = { ...(change === undefined ? {} : { change }), ...(accepted === undefined ? {} : { accepted }), mark };
     if (finding !== undefined) {
       const issue = findings.get(finding);
       return issue === undefined || issue.fixed === true ? [] : [{ name: `finding-${finding}`, risk: oneLine(issue.description) || `Issue ${finding}`, ...rest, finding }];
@@ -118,11 +134,51 @@ export function namedPoints(points, { findings, summary }) {
   });
 }
 
-/** Whether `item` is an answer that accepts the risk of what a findings question asked. */
+/** Whether `item` is a person's answer that accepts the risk of what a findings question asked. */
 function isAccepting(item) {
-  if (!isPlainObject(item) || typeof item.question_id !== 'string' || !item.question_id.includes('-findings-') || item.by === 'default') return false;
+  if (!isPlainObject(item) || typeof item.question_id !== 'string' || !item.question_id.includes('-findings-') || (item.by ?? 'operator') !== 'operator') return false;
   return (Array.isArray(item.chosen) && item.chosen.includes('accept-risk')) || /^accept\b/i.test(String(item.answer ?? item.decision ?? ''));
 }
 
-/** Whether `item` is such an answer to a question named by the number of finding `number`. */
-export const accepts = (item, number) => isAccepting(item) && new RegExp(`-findings-(?:finding-)?0*${number}$`).test(item.question_id);
+/** Whether `item` is such an answer to a question that names the issue `finding`: by its number in the question's id, or by its words in what was asked. */
+export function accepts(item, finding) {
+  if (!isAccepting(item)) return false;
+  if (new RegExp(`-findings-(?:finding-|issue-)?0*${finding.id}$`).test(item.question_id)) return true;
+  const words = itemKey(oneLine(finding.description));
+  return words !== '' && itemKey(oneLine(item.question)).includes(words);
+}
+
+/** The words of at most three issues, and how many more there are. */
+function issueWords(issues) {
+  const words = issues.slice(0, 3).map(issue => clipWords(oneLine(issue.description).replace(/[.\s]+$/, ''), 100) || `issue ${issue.id}`);
+  return `${words.join('; ')}${issues.length > 3 ? `; and ${issues.length - 3} more` : ''}`;
+}
+
+/**
+ * What a person is told beside the points of a check, `[{kind, text}]`, never
+ * cut from a question: `no_verdict`, that a check which left issues open ended
+ * without its verdict in this attempt, and `accepted`, which issues its verdict
+ * lists as accepted by an answer whose question names none of them, so that
+ * the person can object.
+ */
+export function checkNotes({ runDir, node, attempt, cycle, findings, summary }) {
+  const result = verdictOf({ runDir, node, attempt, cycle });
+  if (result === null) {
+    const open = [...findings.values()].filter(issue => issue.fixed !== true);
+    // Only a check of the verification loop owes a verdict: its cycle has a review brief.
+    if (open.length === 0 || !fs.existsSync(path.join(runDir, 'verification', `review-brief-${cycle}.json`))) return [];
+    return [{ kind: 'no_verdict', text: `The check ended without its verdict; it had recorded ${open.length} open ${open.length === 1 ? 'issue' : 'issues'}: ${issueWords(open)}.` }];
+  }
+  const decisions = Array.isArray(summary?.decisions) ? summary.decisions : [];
+  const by = new Map();
+  for (const point of openPointsOf({ runDir, node, attempt, cycle })) {
+    const issue = point.accepted === undefined ? undefined : findings.get(point.finding);
+    const answer = decisions.filter(item => isAccepting(item) && item.question_id === point.accepted).at(-1);
+    if (issue === undefined || issue.fixed === true || answer === undefined || accepts(answer, issue)) continue;
+    by.set(answer, [...(by.get(answer) ?? []), issue]);
+  }
+  return [...by].map(([answer, issues]) => ({
+    kind: 'accepted',
+    text: `Also listed as accepted, by the answer to "${clipWords(oneLine(answer.question ?? answer.question_id).replace(FINDING_ASK, ''), 100)}": ${issueWords(issues)}.`,
+  }));
+}

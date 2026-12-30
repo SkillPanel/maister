@@ -104,7 +104,7 @@ import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { findingOf, findingsIn, holdsFault, namesFinding } from './risk-weight.mjs';
-import { accepts, namedPoints, openPointsOf } from './open-points.mjs';
+import { accepts, checkNotes, namedPoints, openPointsOf } from './open-points.mjs';
 import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements, wordsLine } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
@@ -4077,6 +4077,7 @@ const STANDARDS_SOURCE = {
   standards_applied: `the file ${STANDARDS_FROM} names`,
   standards_kept: `the file ${STANDARDS_FROM} names`,
   task_groups: 'each group return',
+  check_notes: 'what the check of the step left behind',
   second_check: "the code risk reviewer's findings file, through findings-merge",
   requirement_results: "the spec conformance reviewer's findings file, through findings-merge, and from a later step's requirements_checked",
 };
@@ -6357,11 +6358,13 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes) {
     const own = risks.map((item, index) => ({ index, read: riskOf(item) })).filter(({ read }) => read !== null && !read.ways
       && (read.point === name || (!(namesFinding(read.point) && read.point !== name) && itemKey(read.risk) === itemKey(risk))));
     for (const { index, read } of own) {
-      if (read.tag !== 'open' || markedChoice(risks[index]) !== null) continue;
+      const reopened = read.tag === 'tradeoff' && !accepted && finding !== undefined && findings.get(finding)?.severity === 'critical' && !decisions.some(item => accepts(item, findings.get(finding)));
+      if (reopened) notes.push(`"${risk}" (${name}) is open again on ${id}: it is critical, the check leaves it open, and no recorded answer of a person accepts it by name`);
+      if ((read.tag !== 'open' && !reopened) || markedChoice(risks[index]) !== null) continue;
       const item = isPlainObject(risks[index]) ? risks[index] : { risk: read.risk, tag: read.tag, ...(read.change === null ? {} : { change: read.change }) };
-      risks[index] = { ...item, ...(finding === undefined && item.point ? {} : { point: name }), ...mark };
+      risks[index] = { ...item, ...(reopened ? { tag: 'open' } : {}), ...(finding === undefined && item.point ? {} : { point: name }), ...mark };
     }
-    if (own.length || settled.has(name) || (finding !== undefined && decisions.some(item => accepts(item, finding)))) continue;
+    if (own.length || settled.has(name) || (finding !== undefined && decisions.some(item => accepts(item, findings.get(finding))))) continue;
     risks.push({ risk, tag: accepted ? 'tradeoff' : 'open', ...(change === undefined ? {} : { change }), point: name, ...mark });
     added.push(`"${risk}" (${name})`);
   }
@@ -6375,8 +6378,16 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes) {
     const said = open.filter(({ read }) => read.holds !== undefined).length;
     if (open.length) notes.push(`${said === 0 ? 'none' : said} of the ${open.length} open ${open.length === 1 ? 'point' : 'points'} of ${id} ${said === 1 ? 'says' : 'say'} what ${said === 1 ? 'it holds' : 'they hold'} up`);
   }
-  if (JSON.stringify(weighted) === JSON.stringify(sent)) return;
-  doc.set(['node_summaries', id], block(id, { ...structuredClone(summary), risks: weighted }, 2));
+  // What the check left behind is read once, as the step closes or gets its first summary: a step closed before is not judged anew.
+  const fresh = closing || !Object.hasOwn(summary, 'risks');
+  const { cycle, attempt: checked } = isPlainObject(typed.verification_context) ? typed.verification_context : {};
+  const attempt = attemptOf(typed.workflow.nodes[id]);
+  const told = !fresh ? summary.check_notes ?? []
+    : checked !== undefined && Number(checked) !== attempt ? [] : checkNotes({ runDir, node: id, attempt, cycle, findings, summary });
+  if (fresh) notes.push(...told.map(each => `the checkpoint after ${id} says: ${each.text}`));
+  if (JSON.stringify(weighted) === JSON.stringify(sent) && JSON.stringify(told) === JSON.stringify(summary.check_notes ?? [])) return;
+  const { check_notes: _was, ...rest } = structuredClone(summary);
+  doc.set(['node_summaries', id], block(id, { ...rest, risks: weighted, ...(told.length ? { check_notes: told } : {}) }, 2));
   if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
 }
 

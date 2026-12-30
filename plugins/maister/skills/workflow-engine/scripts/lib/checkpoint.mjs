@@ -682,7 +682,8 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   const past = pastLine(checkpoint);
   const waiting = choicesAfterStop(checkpoint);
   // What a second check looked at and what came of the first run's points: never cut.
-  const checked = checkpoint.second_check?.lines ?? [];
+  // And what a check left behind: that it ended without its verdict, or what it lists as accepted.
+  const checked = [...(checkpoint.check_notes ?? []), ...(checkpoint.second_check?.lines ?? [])];
   const review = reviewText(checkpoint.review, companion);
   const choices = choicesLine(checkpoint);
   const hosted = hostLine(checkpoint);
@@ -1638,6 +1639,7 @@ export function detailBlocks(checkpoint, also = ALSO.words) {
   const risks = checkpoint.risks ?? {};
   // An open item that names the option settling it says so by the option's label.
   const settledBy = risk => (checkpoint.options ?? []).find(option => option.id === risk.option)?.label ?? null;
+  if (checkpoint.check_notes) push('check_notes', checkpoint.check_notes.join('\n'));
   if (checkpoint.second_check) {
     const { gone, notes, unread } = secondCheckDetails(checkpoint.second_check);
     push('second', checkpoint.second_check.lines.join('\n'));
@@ -1920,7 +1922,7 @@ function fittedQuestion(checkpoint, room, least = null) {
   const told = least !== null && newsOf(checkpoint).worse ? updatedLines(checkpoint, least, { sayWorse: true }) : [];
   const size = list => list.join('\n').length;
   if (size(lines) <= room) return lines;
-  const kept = line => line.startsWith('Done: ') || line.startsWith('Next') || line.startsWith(CHOSE) || (line !== '' && line === suiteLine(checkpoint)) || told.includes(line);
+  const kept = line => line.startsWith('Done: ') || line.startsWith('Next') || line.startsWith(CHOSE) || (line !== '' && line === suiteLine(checkpoint)) || (checkpoint.check_notes ?? []).includes(line) || told.includes(line);
   const out = [...lines];
   let gone = 0;
   const pointer = () => `(+${gone} more ${gone === 1 ? 'line' : 'lines'} under More details)`;
@@ -3188,7 +3190,7 @@ export function requestOf(checkpoint, summary, reask = null, said = {}) {
     kind: checkpoint.kind,
     ...(checkpoint.gate_kind ? { gate_kind: checkpoint.gate_kind } : {}),
     // The full suite owed to the project's CI, or no tests to run, opens the question, which no cut reaches.
-    question: flowLine([reask === null ? '' : reaskLine(reask), suiteLine(checkpoint), checkpoint.ask].filter(Boolean).join(' ')),
+    question: flowLine([reask === null ? '' : reaskLine(reask), ...(checkpoint.check_notes ?? []), suiteLine(checkpoint), checkpoint.ask].filter(Boolean).join(' ')),
     ...(said.choices?.length ? { choices: said.choices } : {}),
     ...(checkpoint.asked?.length ? { asked: checkpoint.asked, ...(checkpoint.asked_more ? { asked_more: checkpoint.asked_more } : {}) } : {}),
     ...(checkpoint.asked_earlier?.length ? { asked_earlier: checkpoint.asked_earlier } : {}),

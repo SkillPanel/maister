@@ -318,7 +318,7 @@ answer already settles is applied as settled and named in the report, never aske
 § *Findings that need a decision*): one finding per issue still needing a person, `id` its
 kebab-case `name` of at most 15 characters (`issue-resolution-findings-<id>` must fit the 41 characters
 a question id holds; `verification` leaves 19, but one budget fits both nodes), most severe first, the proposed fix as its first option; issues with one root
-cause are one finding. Its `cites` are what a person opens to judge it, each `{path, lines?:
+cause are one finding, but a critical one is always its own, its `title` the issue's word for word. Its `cites` are what a person opens to judge it, each `{path, lines?:
 {start, end}, section?}`: each issue's `location` as `{path, lines: {start: line, end:
 end_line}}` (`end` equal to `start` for one line, no `lines` when it records none), then the
 report section that discusses it, `{path: "verification/implementation-verification.md",
@@ -353,8 +353,9 @@ message is exactly what it printed**, nothing else.
   "before the next release": that is `next`. The why is one of `not-seen` (nobody has seen it
   working), `customer`, `data`, `access`, `money`, `no-cause`, and a point that is no issue says
   one. `settled_by` is `ai` or `person`. Points that one fix settles get the same cause, word for
-  word. An issue whose risk a person accepted in this step is `{finding: 4, accepted: true}`, one entry
-  for each issue their answer covers. What you cannot tell is `holds: null`, never left out: the engine refuses a verdict that
+  word. An issue whose risk a person accepted in this step is
+  `{finding: 4, accepted: verification-findings-<id>}`, the id of the question they answered, one entry
+  for each issue that answer covers; a critical one only where that question names it. What you cannot tell is `holds: null`, never left out: the engine refuses a verdict that
   says nothing of an open issue, and names it. It puts the rest on the step's risks itself, so the
   report repeats none of it.
 - **`needs_decision`** — `{result: needs_decision, report_path, findings_path, counts, decision:

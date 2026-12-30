@@ -78,8 +78,9 @@ test('each fault of an entry is refused at its place, with what it should be', t
     [{ finding: '1', holds: 'now' }, /open_points\[0\]\.finding: it is an issue's number/],
     [{ finding: 1, risk: 'both', holds: 'now' }, /open_points\[0\]: an entry names one of/],
     [{ holds: 'now' }, /open_points\[0\]: an entry names one of/],
-    [{ finding: 1, accepted: true, holds: 'now' }, /open_points\[0\]\.accepted: it is true, on an entry holding only finding/],
-    [{ finding: 1, accepted: true }, /open_points\[0\]\.accepted: the step records no answer that accepts a risk/],
+    [{ finding: 1, accepted: 'draft-findings-a', holds: 'now' }, /open_points\[0\]\.accepted: it is the id of the question/],
+    [{ finding: 1, accepted: true }, /open_points\[0\]\.accepted: it is the id of the question/],
+    [{ finding: 1, accepted: 'draft-findings-a' }, /open_points\[0\]\.accepted: the step records no person's answer to draft-findings-a/],
     [{ finding: 1, weight: 3 }, /open_points\[0\]\.weight: an entry holds only/],
   ]) assert.match(result(run, [entry]).stderr, why, JSON.stringify(entry));
   for (const [entry, why] of [
@@ -158,16 +159,84 @@ test('a point fixed, left for later, taken or accepted since is not brought back
   assert.deepEqual(open(run).map(([point]) => point).filter(point => point.startsWith('finding-')), ['finding-4']);
 });
 
-test('one answer that accepts two issues lists both as trade-offs, and an acceptance nobody gave is refused', t => {
-  const run = checking(t);
-  const decision = by => ({ node_summaries: { draft: { decisions: [{ decision: 'Accept the risk and list it', chosen: ['accept-risk'], by, question_id: 'draft-findings-key-check', question: 'Keys are not checked?', answer: 'Accept the risk and list it' }] } } });
-  const both = [{ finding: 1, accepted: true }, { finding: 4, accepted: true }];
-  ok(write(run, decision('default')));
-  assert.equal(result(run, both).code, 1);
-  ok(write(run, decision('operator')));
-  ok(result(run, both));
-  close(run, [{ risk: 'Keys are not checked: accepted', tag: 'tradeoff', point: 'finding-1' }]);
-  assert.deepEqual(risksOf(run).map(risk => [risk.tag, risk.point]), [['tradeoff', 'finding-1'], ['tradeoff', 'finding-4']]);
+const ASKED = 'draft-findings-key-check';
+const accepting = (question, by = 'operator') => ({ node_summaries: { review: { decisions: [{ decision: 'Accept the risk and list it', chosen: ['accept-risk'], by, question_id: ASKED, question, answer: 'Accept the risk and list it' }] } } });
+/** The step the approval waits on, running its check with `issues` recorded, and a review brief unless `brief` is false. */
+function reviewing(t, issues, { brief = true } = {}) {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  close(run);
+  ok(write(run, { nodes: { review: { status: 'running' } } }));
+  ok(write(run, { verification_context: { node: 'review', cycle: 1, issues_found: issues } }));
+  if (brief) {
+    fs.mkdirSync(path.join(run.dir, 'verification'), { recursive: true });
+    fs.writeFileSync(path.join(run.dir, 'verification/review-brief-1.json'), '{}');
+  }
+  return Object.assign(run, {
+    verdict: points => verb(['runner-result', `--state=${run.state}`, '--node=review'], { ...VERDICT, open_points: points }),
+    end: summary => saidBy(ok(write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.', ...summary } } }))),
+    gate: (...flags) => ok(verb(['gate-brief', `--state=${run.state}`, '--node=review-approval', ...flags])).stdout,
+    risks: () => (readState(run).node_summaries.review.risks ?? []).map(risk => [risk.point, risk.tag]),
+  });
+}
+/** Every form a person or a driver is asked from, each of which holds `line`, or not. */
+function everyForm(run, line, holds = true) {
+  const forms = { plain: run.gate(), driver: run.gate('--oneline'), checkpoint: JSON.parse(run.gate('--checkpoint')).check_notes?.join(' ') ?? '' };
+  for (const picker of ['rich', 'plain']) {
+    const asked = JSON.parse(run.gate('--json', `--picker=${picker}`));
+    Object.assign(forms, { [picker]: asked.question, [`${picker} details`]: asked.more_details });
+  }
+  for (const [form, text] of Object.entries(forms)) assert.equal(text.replaceAll('"', "'").includes(line.replaceAll('"', "'")), holds, `${form}: ${text}`);
+}
+
+test('one answer that accepts two issues lists both as trade-offs, and the question names the one it did not', t => {
+  const run = reviewing(t, [issue(1), issue(4)]);
+  const both = [{ finding: 1, accepted: ASKED }, { finding: 4, accepted: ASKED }];
+  ok(write(run, accepting('Finding number 1 — how should it be settled?', 'default')));
+  assert.equal(run.verdict(both).code, 1, 'nobody answered');
+  ok(write(run, accepting('Finding number 1 — how should it be settled?', 'run')));
+  assert.equal(run.verdict(both).code, 1, 'the run answered itself');
+  ok(write(run, accepting('Finding number 1 — how should it be settled?')));
+  ok(run.verdict(both));
+  run.end({ risks: [{ risk: 'Keys are not checked: accepted', tag: 'tradeoff', point: 'finding-1' }] });
+  assert.deepEqual(run.risks(), [['finding-1', 'tradeoff'], ['finding-4', 'tradeoff']]);
+  everyForm(run, 'Also listed as accepted, by the answer to "Finding number 1": Finding number 4.');
+});
+
+test('a critical issue is accepted only by an answer to a question that names it, whatever the session lists', t => {
+  const issues = [issue(1), issue(4, { severity: 'critical' })];
+  const run = reviewing(t, issues);
+  ok(write(run, accepting('Finding number 1 — how should it be settled?')));
+  assert.match(run.verdict([{ finding: 1, accepted: ASKED }, { finding: 4, accepted: ASKED }]).stderr, /issue 4 is critical, and the question answered does not name it/);
+  ok(run.verdict([{ finding: 1, accepted: ASKED }, { finding: 4, holds: 'now' }]));
+  const said = run.end({ risks: [{ risk: 'Accepted too', tag: 'tradeoff', point: 'finding-4' }] });
+  // Issue 1 is on the list as the person's own answer, so no trade-off is added for it.
+  assert.deepEqual(run.risks(), [['finding-4', 'open']]);
+  assert.match(said, /\(finding-4\) is open again on review: it is critical/);
+  everyForm(run, 'Also listed as accepted', false);
+
+  const named = reviewing(t, issues);
+  ok(write(named, accepting('Finding number 4 — how should it be settled?')));
+  ok(named.verdict([{ finding: 1, holds: null }, { finding: 4, accepted: ASKED }]));
+  named.end({ risks: [{ risk: 'Accepted', tag: 'tradeoff', point: 'finding-4' }] });
+  assert.deepEqual(named.risks(), [['finding-4', 'tradeoff'], ['finding-1', 'open']]);
+});
+
+test('a check that ended without its verdict says so in every form with what it had recorded, and nothing is recommended', t => {
+  const line = 'The check ended without its verdict; it had recorded 5 open issues: Finding number 1; Finding number 3; Finding number 4; and 2 more.';
+  const issues = [issue(1), issue(2, { fixed: true }), issue(3), issue(4), issue(5), issue(6)];
+  const run = reviewing(t, issues);
+  assert.match(run.end({}), /the checkpoint after review says: The check ended without its verdict/);
+  everyForm(run, line);
+  assert.equal(JSON.parse(run.gate('--checkpoint')).recommended.option, null);
+  // A later word on the step keeps it, and a patch cannot set it.
+  ok(write(run, { node_summaries: { review: { headline: 'All fine.', check_notes: [] } } }));
+  everyForm(run, line);
+
+  for (const quiet of [reviewing(t, issues, { brief: false }), reviewing(t, [issue(2, { fixed: true })])]) {
+    quiet.end({});
+    everyForm(quiet, 'ended without its verdict', false);
+  }
 });
 
 test('a step run again with no risks sent drops what was fixed and takes this check\'s word for the rest', t => {

@@ -1159,6 +1159,13 @@
           "required": false,
           "type": "integer"
         },
+        "check_notes": {
+          "items": {
+            "type": "string"
+          },
+          "required": false,
+          "type": "array"
+        },
         "closed": {
           "required": true,
           "type": "array"
@@ -6758,6 +6765,27 @@
         }
       },
       "keys": {
+        "check_notes": {
+          "items": {
+            "keys": {
+              "kind": {
+                "required": true,
+                "type": "string",
+                "values": [
+                  "no_verdict",
+                  "accepted"
+                ]
+              },
+              "text": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": false,
+          "type": "array"
+        },
         "requirement_results": {
           "items": {
             "keys": {
@@ -7007,7 +7035,8 @@
       ],
       "writer_keys": [
         "requirement_results",
-        "second_check"
+        "second_check",
+        "check_notes"
       ]
     },
     "summary_writer_keys": {

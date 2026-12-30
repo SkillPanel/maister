@@ -500,7 +500,9 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   // continue's walk, the one every single-next reader shows.
   const preferred = preferredContinue(doc, options, closing);
   const advised = revisions.spent ? null : advisedRevise(doc, options, closing);
-  const withheld = withheldContinue(doc, recorded, byId, closing) ?? pressingOpen(doc);
+  const checkNotes = checkNotesOf(doc, closing);
+  const unfinished = checkNotes.find(each => each.kind === 'no_verdict');
+  const withheld = (unfinished === undefined ? null : { reason: unfinished.text }) ?? withheldContinue(doc, recorded, byId, closing) ?? pressingOpen(doc);
   const owed = owedSuite(doc, recorded, closing);
   const noTests = noTestsSentence(doc, recorded, closing);
   const leaning = leaningOf({ choices, picks, revisions, settling, advised, withheld });
@@ -578,7 +580,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   // A suite the project's rule kept out of local runs: every form says once that it is owed to CI.
   // So does one in a project with no tests to run.
   const second = secondCheckShown(doc);
-  const owedLine = [...(owed === null ? [] : [owedSentence(owed)]), ...(noTests === null ? [] : [NO_TESTS])];
+  const owedLine = [...checkNotes.map(each => each.text), ...(owed === null ? [] : [owedSentence(owed)]), ...(noTests === null ? [] : [NO_TESTS])];
 
   // The driven form: one flow-safe line, the closing text alone, which a
   // gate request carries as its summary beside the checkpoint.
@@ -601,7 +603,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const checkpointOf = () => (built ??= withDirections(buildCheckpoint({
     doc, runDir, node, recorded, byId, titles, display: current.display, closing, ids, gateNode, options, walked, walks, recommended, preferred, revisions, gateId, held, choices, picks, ...leaning, owed, noTests, unreported, drawn,
     graph: current.drift ? null : graph, defaults: current.defaults, parent: parentOf(doc, runDir),
-    approves: policyOf().matches ? policyOf().approves : [], second,
+    approves: policyOf().matches ? policyOf().approves : [], second, checkNotes,
   }), directions, gateNode, current.display));
   // What a person reads in session is drawn from a copy that marks the open
   // points they already went past; the checkpoint itself carries no mark.
@@ -2583,7 +2585,7 @@ const KEEPS_MAX = 3;
  * product choices lead the open risks, and the answers this checkpoint lists
  * (`answersAt`) are its `picks`.
  */
-function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, closing, ids, gateNode, options, walked, walks = new Map(), recommended, preferred = null, revisions, gateId, held = [], choices = [], picks = [], approves = [], settling = null, advised = null, withheld = null, owed = null, noTests = null, unreported = false, drawn = null, graph = null, defaults = {}, parent = null, second = null }) {
+function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, closing, ids, gateNode, options, walked, walks = new Map(), recommended, preferred = null, revisions, gateId, held = [], choices = [], picks = [], approves = [], settling = null, advised = null, withheld = null, owed = null, noTests = null, unreported = false, drawn = null, graph = null, defaults = {}, parent = null, second = null, checkNotes = [] }) {
   const title = id => titleOf(titles, id);
   // The frozen nodes alone: the reserved closing checkpoint's status entry is
   // never counted, and it stands after them all.
@@ -2861,6 +2863,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     ...(more.length ? { more_artifacts: more } : {}),
     closed: unreported ? [] : closing.entries.map(entry => ({ node: entry.id, title: title(entry.id), headline: entry.skipped ? null : entryHeadline(entry) || null, summary: entry.summary, ...(entry.stories?.length ? { stories: entry.stories } : {}), ...(entry.skipped ? { skipped: true } : {}) })),
     ...(second === null ? {} : { second_check: second }),
+    ...(checkNotes.length ? { check_notes: checkNotes.map(each => each.text) } : {}),
     fixes,
     ...(held.length ? { held } : {}),
     decisions,
@@ -4302,6 +4305,15 @@ function planLeft(plan) {
   }
   const marks = [...withoutClosingSections(text).matchAll(CHECKBOX)].map(match => match[1]);
   return { open: marks.filter(mark => mark === ' ').length, skipped: marks.filter(mark => mark === '~').length, unreadable: false };
+}
+
+/** What the checks of the closing steps left behind, as the state writer recorded it: `[{kind, text}]`. */
+function checkNotesOf(doc, closing) {
+  const ids = new Set([closing.id, ...closing.entries.filter(entry => !entry.skipped).map(entry => entry.id)]);
+  return [...ids].flatMap(id => {
+    const notes = doc.node_summaries?.[id]?.check_notes;
+    return Array.isArray(notes) ? notes.filter(each => isPlainObject(each) && typeof each.text === 'string') : [];
+  });
 }
 
 /**
