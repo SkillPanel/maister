@@ -169,7 +169,7 @@ import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, isSuiteSearch, comp
 import { NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, openChoiceHeader, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker, storiesOf } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
-import { BY_CONFIG, BY_WORKFLOW, RISK_HOLDS, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, itemKey, pointKey, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
+import { BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, RISK_HOLDS, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, itemKey, pointKey, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
 import { firstAmong, heldWords, markedAmong, marksOf, inOrder, namesFinding, pointLines, weighed, weightOpening } from './risk-weight.mjs';
 import { autoContinued, configContinueLine, defaultContinueLine } from './workflow-config.mjs';
 import { CHECKBOX } from './dashboard.mjs';
@@ -500,8 +500,10 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   // continue's walk, the one every single-next reader shows.
   const preferred = preferredContinue(doc, options, closing);
   const advised = revisions.spent ? null : advisedRevise(doc, options, closing);
-  const checkNotes = checkNotesOf(doc, closing);
-  const unfinished = checkNotes.find(each => each.kind === 'no_verdict');
+  const checkedHere = [closing.id, ...closing.entries.filter(entry => !entry.skipped).map(entry => entry.id)];
+  const ownNotes = checkNotesOf(doc, checkedHere);
+  const checkNotes = checkNotesOf(doc, [...passedUnread({ doc, recorded, byId, node }), ...checkedHere]);
+  const unfinished = ownNotes.find(each => each.kind === 'no_verdict');
   const withheld = (unfinished === undefined ? null : { reason: unfinished.text }) ?? withheldContinue(doc, recorded, byId, closing) ?? pressingOpen(doc);
   const owed = owedSuite(doc, recorded, closing);
   const noTests = noTestsSentence(doc, recorded, closing);
@@ -539,6 +541,8 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         plan: closing.entries.some(entry => !entry.skipped && roleOf(byId.get(entry.id)) === 'implement') ? planLeft(planFileOf(doc, runDir)) : null,
         held: held.length,
         drift: Boolean(current.drift),
+        // What the checks of these steps left behind, said where the gate passes by itself.
+        notes: ownNotes.map(each => each.text),
         closing: closing.id,
         review: reviewLine(doc, runDir, ids, byId, null, subject, kept),
         titles: current.display.titles,
@@ -4328,13 +4332,33 @@ function planLeft(plan) {
   return { open: marks.filter(mark => mark === ' ').length, skipped: marks.filter(mark => mark === '~').length, unreadable: false };
 }
 
-/** What the checks of the closing steps left behind, as the state writer recorded it: `[{kind, text}]`. */
-function checkNotesOf(doc, closing) {
-  const ids = new Set([closing.id, ...closing.entries.filter(entry => !entry.skipped).map(entry => entry.id)]);
-  return [...ids].flatMap(id => {
-    const notes = doc.node_summaries?.[id]?.check_notes;
-    return Array.isArray(notes) ? notes.filter(each => isPlainObject(each) && typeof each.text === 'string') : [];
+/**
+ * The steps closed by the checkpoints that passed by themselves since the last
+ * one that was answered before the checkpoint `node`: what their checks left
+ * behind was printed as they passed, and no question has said it yet.
+ */
+function passedUnread({ doc, recorded, byId, node }) {
+  const order = frozenIds(recorded);
+  let ids = [];
+  for (const gate of order.slice(0, Math.max(0, order.indexOf(node)))) {
+    if (!isGate(recorded, byId, gate) || entryOf(recorded, gate).status !== 'completed') continue;
+    if (!CONTINUE_SOURCES.includes(currentAnswer(doc.node_summaries?.[gate]?.decisions)?.by)) {
+      ids = [];
+      continue;
+    }
+    const { direct, stretch } = closingCandidates(recorded, byId, gate);
+    ids.push(...[...direct, ...stretch].filter(id => entryOf(recorded, id).status === 'completed'));
+  }
+  return ids;
+}
+
+/** What the checks of the steps `ids` left behind, as the state writer recorded it, each text once: `[{kind, text}]`. */
+function checkNotesOf(doc, ids) {
+  const notes = [...new Set(ids)].flatMap(id => {
+    const left = doc.node_summaries?.[id]?.check_notes;
+    return Array.isArray(left) ? left.filter(each => isPlainObject(each) && typeof each.text === 'string') : [];
   });
+  return notes.filter((each, index) => notes.findIndex(other => other.text === each.text) === index);
 }
 
 /**

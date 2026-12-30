@@ -84,8 +84,13 @@ export function codexAgent(agent, project) {
   return { name, builtIn, definition: found === null ? null : path.resolve(found.at) };
 }
 
+/** An agent's `task_name` on Codex, which takes lower-case letters, digits and underscores only. */
+export function codexTaskName(name) {
+  return name.toLowerCase().replace(/-/g, '_');
+}
+
 /** The note, printed once for `codex`, that says how each agent above is called. */
-const CODEX_CALL = 'note: on Codex each agent above is one spawn_agent call with no agent type: task_name the agent\'s name with dashes as underscores, '
+const CODEX_CALL = 'note: on Codex each agent above is one spawn_agent call with no agent type: task_name the agent\'s name in lower case with dashes as underscores, '
   + 'fork_turns none, the model and reasoning_effort printed (a field printed omit left off), and a message that opens '
   + '"Read the agent definition at <its definition> and act as that agent." before the prompt';
 
@@ -179,9 +184,9 @@ export function dispatchModel({ state = null, agents, node = null, tier = null, 
   if (host === 'codex') {
     notes.push(CODEX_CALL);
     for (const agent of agents) {
-      const { builtIn, definition } = codexAgent(agent, project);
+      const { name, builtIn, definition } = codexAgent(agent, project);
       if (definition !== null) notes.push(`note: ${agent} definition: ${definition}`);
-      else if (builtIn) notes.push(`note: ${agent} is a built-in agent type with no definition: its message is the prompt alone`);
+      else if (builtIn) notes.push(`note: ${agent} is a built-in agent type with no definition: task_name ${codexTaskName(name)}, its message the prompt alone`);
       else {
         notes.push(`note: ${agent} has no definition file: do not dispatch it; stop and report the missing agent`);
         warnings.push(`dispatch-model-agent-undefined: ${agent} ${UNDEFINED_AGENT}`);

@@ -36,11 +36,11 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { isPlainObject, parse } from './state-read.mjs';
 import { isRunnersCommand, isSuiteSearch, projectRootOf } from './state.mjs';
 import { commitOf, findRepo, isAncestor } from './git-tree.mjs';
 import { stamp } from '../../../../lib/canonical.mjs';
+import { startProgram } from '../../../../lib/start-program.mjs';
 import {
   UPDATE_BRANCH_BASE_STATUSES,
   UPDATE_BRANCH_CONFLICT,
@@ -310,7 +310,7 @@ function driverKindOf(doc) {
 
 /** The current branch's short name, or null on a detached HEAD. */
 function branchOf(repo) {
-  const found = spawnSync('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], {
+  const found = startProgram('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], {
     cwd: repo.top,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],

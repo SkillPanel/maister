@@ -123,6 +123,7 @@ import path from 'node:path';
 import { stamp } from '../../../../lib/canonical.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
 import { definitionOf, isRunnersCommand, isSuiteRule, isSuiteSearch, projectRootOf, runPlace, writeState } from './state.mjs';
+import { clipWords, oneLine } from './items.mjs';
 import { DEFAULT_PLAN, planPathOf } from './plan-path.mjs';
 import { firstRunDir, measured } from './second-check.mjs';
 import { readPlan } from './plan-sync.mjs';
@@ -307,7 +308,7 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
   };
 
   let fixEntries = null;
-  // Why the changed files could not be listed, for a second check to say.
+  // Why the changed files could not be listed, for a second check to say, and for the checkpoint after any other.
   let unlisted = null;
   const taken = snapshot(repo, baseSha, { fallback: path.join(dir, SNAPSHOT_OBJECTS) });
   if (!taken.ok) {
@@ -321,6 +322,7 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
     unlisted = diffParts(brief, repo, dirty, warnings, objects);
     if (movedFrom === null) fixEntries = fixParts(brief, repo, number, previous, warnings, objects);
   }
+  if (unlisted !== null) brief.unlisted = plainReason(unlisted, [repo.top, projectRoot], mainOf(repo.top));
   if (recheck !== null) {
     brief.recheck = recheckOf(dir, number, recheck, fixedIssues, warnings, fixScope);
     const widened = Array.isArray(brief.recheck.scope) ? widenedOf(brief.recheck, brief.fix, fixEntries, repo) : null;
@@ -347,6 +349,48 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
   writeJson(file, brief);
   return { ok: true, file, cycle: number, errors: [], warnings };
 }
+
+/**
+ * Why git listed no files, for a person: git's own words without its command
+ * and exit code. A path under one of `roots` is shortened, with either slash,
+ * as git prints `/` on Windows too, and so is one in the git folder of the
+ * checkout a linked worktree belongs to (`mainOf`).
+ */
+export function plainReason(error, roots = [], main = null) {
+  const said = [...roots.map(root => [root, 'the project folder']), [main, 'the main checkout']]
+    .filter(([root]) => typeof root === 'string').sort(([a], [b]) => b.length - a.length)
+    .reduce((text, [root, name]) => withoutRoot(text, root, name), oneLine(error));
+  if (/ did not finish within \d+ ms$/.test(said)) return 'git did not answer in time';
+  if (/\bENOBUFS\b/.test(said)) return 'the list of changes is too large to read';
+  if (/^git could not be started\b|^git \S+ could not run\b/.test(said)) return 'git could not be started';
+  const words = said.replace(/^git \S+ exited \S+?(?:: |$)/, '').replace(/^(?:fatal|error):\s*/, '').replace(/[.\s]+$/, '');
+  return clipWords(words, REASON_CHARS) || 'git gave no reason';
+}
+
+/** `text` with the folder `root` taken off the paths in it, and `name` where the folder stands alone, quoted or not. */
+function withoutRoot(text, root, name) {
+  const bare = root.replace(/[\\/]+$/, '');
+  if (bare === '' || /^[a-z]:$/i.test(bare)) return text;
+  const spelled = bare.split(/[\\/]+/).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]+');
+  const flags = /^[a-z]:/i.test(bare) ? 'giu' : 'gu';
+  const before = '(?<![\\p{L}\\p{N}_./\\\\-])';
+  return text.replace(new RegExp(`${before}${spelled}[\\\\/]+(?=[^\\s'"])`, flags), '')
+    .replace(new RegExp(`(['"])${spelled}[\\\\/]*\\1`, flags), name)
+    .replace(new RegExp(`${before}${spelled}[\\\\/]*(?![\\p{L}\\p{N}_\\\\/-]|\\.[\\p{L}\\p{N}])`, flags), name);
+}
+
+/** The checkout the linked worktree at `top` belongs to, by its `.git` file; null for any other. */
+function mainOf(top) {
+  try {
+    return /^gitdir: (.+?)[\\/]\.git[\\/]worktrees[\\/]/.exec(fs.readFileSync(path.join(top, '.git'), 'utf8'))?.[1] ?? null;
+  } catch {
+    // `.git` is a folder: no linked worktree.
+    return null;
+  }
+}
+
+/** The longest reason a line for a person carries. */
+const REASON_CHARS = 160;
 
 /** What a brief says of a base the freeze did not record (`base_from`), for the report to repeat. */
 const BASE_FROM = {

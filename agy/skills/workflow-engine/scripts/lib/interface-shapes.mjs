@@ -919,7 +919,7 @@ export const SUMMARY_CHECK_KEYS = {
 export const SUMMARY_VERIFICATION_KEYS = {
   requirement_results: { type: 'array', required: false, items: { type: 'object', keys: REQUIREMENT_RESULT } },
   second_check: { type: 'object|null', required: false, keys: SECOND_CHECK_RESULT },
-  check_notes: { type: 'array', required: false, items: { type: 'object', keys: { kind: { type: 'string', required: true, values: ['no_verdict', 'accepted'] }, text: { type: 'string', required: true } } } },
+  check_notes: { type: 'array', required: false, items: { type: 'object', keys: { kind: { type: 'string', required: true, values: ['no_verdict', 'accepted', 'unlisted'] }, text: { type: 'string', required: true } } } },
 };
 
 /** Those a patch never sets: one it sends is dropped with a note. */

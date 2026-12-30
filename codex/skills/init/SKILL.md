@@ -4,7 +4,7 @@ description: Initialize Maister framework with intelligent project analysis and 
 argument-hint: "[--standards-from=PATH]"
 ---
 
-**Questions on this host.** Codex's question tool, `request_user_input`, takes `{questions: [{id, header, question, options: [{label, description}]}]}`: at most three questions to a call, each with two or three options of its own, the recommended one first with its label ending `(Recommended)`, and a header of 12 characters or fewer. Codex adds None of the above, with a note for the person's own words, itself, so no option is Other; the tool has no form, no free-text field and no multi-select. Where this file asks otherwise, ask this way: a form's properties are the call's questions, more than three questions go in further calls of three, options past three are named in the question for the person to give in the note, a free-text answer is asked as typed text after the call, and a multi-select is one yes-or-no question per item, "Yes" first, three to a call, the items answered yes being the selection. A call the engine prints is passed whole, as printed. A refused call, an empty result or None of the above with no note is no answer: ask again, then as plain text in your message, and end the turn; the person types the answer in the next turn.
+**Questions on this host.** Codex's question tool, `request_user_input`, takes `{questions: [{id, header, question, options: [{label, description}]}]}`: at most three questions to a call, each with two or three options of its own, the recommended one first with its label ending `(Recommended)`, and a header of 12 characters or fewer. Where the session does not list it, search the deferred tools for `message_user__request_user_input` and ask with that; use `request_user_input_async` only when neither is there, each question's text as its title and its labels as its options, nothing added, and wait for the answer, a later message. Codex adds None of the above, with a note for the person's own words, itself, so no option is Other; the tool has no form, no free-text field and no multi-select. Where this file asks otherwise, ask this way: a form's properties are the call's questions, more than three questions go in further calls of three, options past three are named in the question for the person to give in the note, a free-text answer is asked as typed text after the call, and a multi-select is one yes-or-no question per item, "Yes" first, three to a call, the items answered yes being the selection. A call the engine prints is passed whole, as printed. A refused call, an empty result or None of the above with no note is no answer: ask again, then as plain text in your message, and end the turn; the person types the answer in the next turn.
 
 # Initialize Maister Framework
 
@@ -48,9 +48,9 @@ every other key, table and comment the file holds as it stands. Codex's default 
 `.codex` read-only, so a file edit there fails: make the write one shell command that asks to run
 outside the sandbox, and ask for that approval as soon as the person says yes, never trying the
 plain write first or stopping at its refusal. On no, write nothing. Either way
-say, in one line, that the project's line takes effect once Codex trusts this project, which reads
-a project's `.codex/config.toml` only then, and that the same line under `[features]` in
-`~/.codex/config.toml` turns the picker on in every project. Until it is on, each question below
+say, in one line, that the project's picker works from the next Codex session on, and that the
+same line under `[features]` in `~/.codex/config.toml` turns the picker on in every
+project. Until it is on, each question below
 is asked as typed text when `request_user_input` is refused, and the person's reply is the answer.
 Check if `.maister/` directory already exists.
 

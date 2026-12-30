@@ -519,8 +519,11 @@ questions.
    options: [{label, description}]}]}`, one question with the id `decision`, a header of 12
    characters or fewer, the question whole — the glance, the ask, then how to ask for the brief —
    and two or three of the gate's own options, the recommended one first, its label ending
-   `(Recommended)`. **Pass the JSON as the arguments, unchanged.** One call holds three questions
-   at most and a question three options of its own: an option past three is named in the
+   `(Recommended)`. **Pass the JSON as the arguments, unchanged.** A session that
+   does not list the tool has it among its deferred tools, as `message_user__request_user_input`:
+   search for it and ask with it, never with `request_user_input_async` while either is there. One
+   call holds three questions at most and a question three options of its own: an option past
+   three is named in the
    question, and Codex adds None of the above, with a note, itself, so never add Other or More
    details. The tool returns the label chosen; its `answer` line says what to record. A None of
    the above note is the person's own words: "details" is More details, an option's name is that

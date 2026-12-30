@@ -10,12 +10,13 @@
  * the words of a point that is neither. `holds: null` says it can't be told,
  * and `accepted: <question id>` that a person's answer to that question, in
  * this step, accepted the issue's risk. A critical issue is accepted only by an
- * answer to a question that names it.
+ * answer to a question that names it, and the latest answer about an issue
+ * stands (`acceptance`).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { FINDING_ASK, RISK_WEIGHT_VALUES, clipWords, itemKey, oneLine, pointName } from './items.mjs';
+import { FINDING_ASK, RISK_WEIGHT_VALUES, answeredByHost, attemptNumber, clipWords, compareStamps, isChangeRecord, itemKey, oneLine, pointName, roundNumber } from './items.mjs';
 import { isPlainObject } from './state-read.mjs';
 
 /** The verdict of a check, relative to the run. */
@@ -73,19 +74,13 @@ export function pointsFault(points, { findings, summary }) {
   const fault = points === undefined ? null : shapeFault(points);
   if (fault !== null) return fault;
   const first = firstPoints(summary);
-  const accepting = (Array.isArray(summary?.decisions) ? summary.decisions : []).filter(isAccepting);
   for (const [index, point] of (points ?? []).entries()) {
     if (point.finding !== undefined && !open.includes(point.finding)) {
       return { at: `open_points[${index}].finding`, why: findings.has(point.finding) ? `issue ${point.finding} is fixed` : `the check recorded no issue ${point.finding}` };
     }
     if (point.accepted !== undefined) {
-      const at = `open_points[${index}].accepted`;
-      const answers = accepting.filter(item => item.question_id === point.accepted);
-      if (answers.length === 0) return { at, why: `the step records no person's answer to ${point.accepted} that accepts a risk` };
-      const issue = findings.get(point.finding);
-      if (issue.severity === 'critical' && !answers.some(item => accepts(item, issue))) {
-        return { at, why: `issue ${point.finding} is critical, and the question answered does not name it, so it stays open: say what it holds up instead` };
-      }
+      const fallen = acceptance(findings.get(point.finding), { summary, findings, cited: point.accepted });
+      if (!fallen.stands) return { at: `open_points[${index}].accepted`, why: fallen.why };
     }
     if (point.first !== undefined && !first.has(point.first)) return { at: `open_points[${index}].first`, why: `the first run has no open point ${point.first}, or it is gone` };
   }
@@ -134,18 +129,106 @@ export function namedPoints(points, { findings, summary }) {
   });
 }
 
+/** Whether the answer `item` was given by a person, or says nothing of who gave it. */
+const byPerson = item => (item.actor?.kind ?? 'person') === 'person';
+
+/** Whether the answer `item` took the option that accepts a risk, or its words begin with "accept". */
+const saysAccept = item => (Array.isArray(item.chosen) && item.chosen.includes('accept-risk')) || /^accept\b/i.test(String(item.answer ?? item.decision ?? '').trim());
+
 /** Whether `item` is a person's answer that accepts the risk of what a findings question asked. */
-function isAccepting(item) {
-  if (!isPlainObject(item) || typeof item.question_id !== 'string' || !item.question_id.includes('-findings-') || (item.by ?? 'operator') !== 'operator' || (item.actor?.kind ?? 'person') !== 'person') return false;
-  return (Array.isArray(item.chosen) && item.chosen.includes('accept-risk')) || /^accept\b/i.test(String(item.answer ?? item.decision ?? ''));
+const isAccepting = item => item.question_id.includes('-findings-') && byPerson(item) && saysAccept(item);
+
+/** Whether `item` took an option its question offered: the ids are recorded, or the answer is the recommended one. Any other answer may be the person's own words. */
+const tookOption = item => (Array.isArray(item.chosen) && item.chosen.length > 0) || item.as_recommended === true;
+
+/** What may stand before and after an issue's title inside a longer question: a quote, a bracket, a backtick or an asterisk, a semicolon, a colon, a dash with spaces, or the end of a sentence. The marks a title itself ends in belong to it. */
+const OPENS = /(?:^|["\u201c\u201e\u00ab'\u2018([`*]|;\s*|:\s+|\s[-\u2013\u2014]\s+|[.!?\u2026]\s+)$/u;
+const CLOSES = /^(?:[.!?\u2026]+(?=$|[\s;:"\u201d\u00bb)\]'\u2019`*]))?(?:$|["\u201c\u201d\u00bb)\]`*]|['\u2019](?!\p{L})|\s*;|:(?:\s|$)|\s*[([]|\s[-\u2013\u2014](?:\s|$)|(?<=[.!?\u2026])\s)/u;
+
+/** Whether `text` holds `words` as a whole phrase. */
+function holdsPhrase(text, words) {
+  for (let at = text.indexOf(words); at !== -1; at = text.indexOf(words, at + 1)) {
+    if (OPENS.test(text.slice(0, at)) && CLOSES.test(text.slice(at + words.length))) return true;
+  }
+  return false;
 }
 
-/** Whether `item` is such an answer to a question that names the issue `finding`: by its number in the question's id, or by its words in what was asked. */
-export function accepts(item, finding) {
-  if (!isAccepting(item)) return false;
-  if (new RegExp(`-findings-(?:finding-|issue-)?0*${finding.id}$`).test(item.question_id)) return true;
-  const words = itemKey(oneLine(finding.description));
-  return words !== '' && itemKey(oneLine(item.question)).includes(words);
+const wordsOf = finding => itemKey(oneLine(finding.description));
+
+/** Whether the id of the question of `item` ends in the number of the issue `finding`. */
+const namesNumber = (item, finding) => new RegExp(`-findings-(?:finding-|issue-)?0*${finding.id}$`).test(item.question_id ?? '');
+
+/**
+ * Whether the question of the answer `item` names the issue `finding`: by its
+ * number in the question's id, or by its title as a whole phrase of what was
+ * asked. A title that is only a part of a longer one is not named by it, so
+ * the longer titles of the check's other issues are taken out first.
+ */
+function names(item, finding, findings) {
+  if (namesNumber(item, finding)) return true;
+  const words = wordsOf(finding);
+  const asked = oneLine(item.question);
+  const text = itemKey(asked.endsWith(FINDING_ASK) ? asked.slice(0, -FINDING_ASK.length) : asked);
+  if (words === '' || !text.includes(words)) return false;
+  if (text === words) return true;
+  const longer = [...findings.values()].map(wordsOf).filter(each => each.length > words.length && each.includes(words)).sort((a, b) => b.length - a.length);
+  return holdsPhrase(longer.reduce((rest, each) => rest.replaceAll(each, '\n'), text), words);
+}
+
+/** Whether `item` names the issue `finding` and no other: a title two issues share tells neither. */
+function namesOnly(item, finding, findings) {
+  const shared = [...findings.values()].some(each => each.id !== finding.id && wordsOf(each) === wordsOf(finding));
+  return shared ? namesNumber(item, finding) : names(item, finding, findings);
+}
+
+/** The order two answers were given in: by attempt, then by time where both have one, then by round; 0 when nothing tells. */
+function answerOrder(one, other) {
+  const byAttempt = (attemptNumber(one) ?? 1) - (attemptNumber(other) ?? 1);
+  if (byAttempt !== 0) return byAttempt;
+  const byTime = one.at === undefined || other.at === undefined ? 0 : compareStamps(one.at, other.at);
+  return byTime !== 0 ? byTime : (roundNumber(one) ?? 1) - (roundNumber(other) ?? 1);
+}
+
+/**
+ * Whether a person's answer in the step accepts the risk of the issue
+ * `finding`, `{stands, why?, lost?, item?}`: one to the question `cited`, or
+ * to any that names the issue. A critical one counts only by name. `why` is
+ * the reason for the check, `lost` the one for a step that closes with an
+ * acceptance the check could still cite.
+ *
+ * The latest answer about the issue stands. An answer is about it when it
+ * shares the id of an accepting one or its question names this issue alone,
+ * never by similar words. One that accepts confirms, under any question; one
+ * that took another option takes the acceptance back. Words of the person's
+ * own are read by the check that cites the acceptance, so only a critical
+ * issue stays open for them.
+ */
+export function acceptance(finding, { summary, findings, cited }) {
+  const answers = (Array.isArray(summary?.decisions) ? summary.decisions : [])
+    .filter(item => isPlainObject(item) && typeof item.question_id === 'string' && (item.by ?? 'operator') === 'operator' && !answeredByHost(item) && !isChangeRecord(item));
+  const critical = finding.severity === 'critical';
+  const accepting = answers.filter(item => isAccepting(item) && (cited === undefined || item.question_id === cited));
+  if (cited !== undefined && accepting.length === 0) {
+    return { stands: false, why: `the step records no person's answer to ${cited} that accepts a risk`, lost: `the answer under ${cited} does not accept it any more` };
+  }
+  const taking = accepting.filter(item => (cited === undefined ? namesOnly(item, finding, findings) : !critical || names(item, finding, findings)));
+  if (taking.length === 0) {
+    return { stands: false, why: `issue ${finding.id} is critical, and the question answered does not name it, so it stays open: say what it holds up instead`,
+      lost: `it is critical, and the question answered under ${cited} does not name it` };
+  }
+  const ids = new Set(taking.map(item => item.question_id));
+  // Only the answers about this issue are put in order: one without a time between two others would leave these unsorted.
+  const about = answers.filter(item => ids.has(item.question_id) || namesOnly(item, finding, findings))
+    .map((item, index) => ({ item, index })).sort((a, b) => answerOrder(a.item, b.item) || a.index - b.index).map(({ item }) => item);
+  let accepted = null;
+  let again = null;
+  for (const item of about) {
+    if (saysAccept(item)) [accepted, again] = byPerson(item) ? [item, null] : [accepted, again];
+    else if (critical || tookOption(item)) [accepted, again] = [null, item.question_id];
+  }
+  if (accepted !== null) return { stands: true, item: accepted };
+  return { stands: false, why: `issue ${finding.id} was answered again later, under ${again}, and not accepted, so it stays open: say what it holds up instead`,
+    lost: `the answer that accepted it was followed by another, under ${again}` };
 }
 
 /** The words of at most three issues, and how many more there are. */
@@ -156,12 +239,42 @@ function issueWords(issues) {
 
 /**
  * What a person is told beside the points of a check, `[{kind, text}]`, never
- * cut from a question: `no_verdict`, that a check which left issues open ended
+ * cut from a question: `unlisted`, that git could not list the changed files
+ * for the last full review, or that the check ran without a brief to list them, `no_verdict`, that a check which left issues open ended
  * without its verdict in this attempt, and `accepted`, which issues its verdict
  * lists as accepted by an answer whose question names none of them, so that
  * the person can object.
  */
 export function checkNotes({ runDir, node, attempt, cycle, findings, summary }) {
+  return [...unlistedNote({ runDir, node, attempt, cycle, summary }), ...verdictNotes({ runDir, node, attempt, cycle, findings, summary })];
+}
+
+/**
+ * What the last full review up to `cycle` could not list, by its brief; nothing in a second check, whose own lines say it.
+ * A check that gave its verdict with no full review's brief had no list at all: `review-brief` refused, as where git cannot start.
+ */
+function unlistedNote({ runDir, node, attempt, cycle, summary }) {
+  if (isPlainObject(summary?.second_check) || !(Number(cycle) > 0)) return [];
+  for (let number = Number(cycle); number > 0; number -= 1) {
+    let brief;
+    try {
+      brief = JSON.parse(fs.readFileSync(path.join(runDir, 'verification', `review-brief-${number}.json`), 'utf8'));
+    } catch (error) {
+      if (error.code === 'ENOENT') continue;
+      return [];
+    }
+    // A narrow re-check reads only what a fix touched: the review it follows is the one that read the change.
+    if (brief?.mode === 'recheck') continue;
+    return typeof brief?.unlisted !== 'string' ? []
+      : [{ kind: 'unlisted', text: `Git could not list which files changed (${brief.unlisted}), so the check may have missed some.` }];
+  }
+  // Only a check of the verification loop gives a verdict, so any other step's check says nothing.
+  return verdictOf({ runDir, node, attempt, cycle }) === null ? []
+    : [{ kind: 'unlisted', text: 'The check had no list of which files changed, so it may have missed some.' }];
+}
+
+/** The notes on the verdict: one that never came, and what it took as accepted. */
+function verdictNotes({ runDir, node, attempt, cycle, findings, summary }) {
   const result = verdictOf({ runDir, node, attempt, cycle });
   if (result === null) {
     const open = [...findings.values()].filter(issue => issue.fixed !== true);
@@ -169,12 +282,12 @@ export function checkNotes({ runDir, node, attempt, cycle, findings, summary }) 
     if (open.length === 0 || !fs.existsSync(path.join(runDir, 'verification', `review-brief-${cycle}.json`))) return [];
     return [{ kind: 'no_verdict', text: `The check ended without its verdict; it had recorded ${open.length} open ${open.length === 1 ? 'issue' : 'issues'}: ${issueWords(open)}.` }];
   }
-  const decisions = Array.isArray(summary?.decisions) ? summary.decisions : [];
   const by = new Map();
   for (const point of openPointsOf({ runDir, node, attempt, cycle })) {
     const issue = point.accepted === undefined ? undefined : findings.get(point.finding);
-    const answer = decisions.filter(item => isAccepting(item) && item.question_id === point.accepted).at(-1);
-    if (issue === undefined || issue.fixed === true || answer === undefined || accepts(answer, issue)) continue;
+    if (issue === undefined || issue.fixed === true) continue;
+    const { stands, item: answer } = acceptance(issue, { summary, findings, cited: point.accepted });
+    if (!stands || names(answer, issue, findings)) continue;
     by.set(answer, [...(by.get(answer) ?? []), issue]);
   }
   return [...by].map(([answer, issues]) => ({

@@ -53,7 +53,7 @@ One designed page built from several finished documents, with no markdown twin. 
 
 **Numbers.** Stated numbers only: no computed share, sum, difference or rounding. Tiles, axis ticks and the `title`, `aria-label` and `alt` values follow the same rule. Each figure reads alone: its label says what is counted, of what, and for whom or when, without the text around it ("Tests that pass, of 214", not "Passing"). A worked case is a case a source states, with that source's figures. When no source states one, the case is told in words with no new figure.
 
-**Self-contained.** Its own `<style>` follows the first marked place and is built on the family's tokens. No external fonts, CSS or JS, and no `<link>`. No raw Mermaid (`class="mermaid"` or a mermaid fence). Images only by relative path.
+**Self-contained.** Its own `<style>` follows the first marked place and is built on the family's tokens. A rule that sets a font size sets its line height too: the page's own is 18 px, and larger text prints over its neighbours at it. No external fonts, CSS or JS, and no `<link>`. No raw Mermaid (`class="mermaid"` or a mermaid fence). Images only by relative path.
 
 **The check.** The page passes the check command before it is handed back: `node <plugin root>/skills/orchestrator-framework/scripts/check-explainer.mjs --page=<page> --source=<source>`, one `--source` per source file or folder. Exit 0 means no finding, exit 1 lists findings to correct or remove, exit 2 means the check could not run.
 

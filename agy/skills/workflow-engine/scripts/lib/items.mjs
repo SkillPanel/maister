@@ -491,7 +491,7 @@ export function isEarlierAnswer(item, list) {
 }
 
 /** A decision's own `round` as a positive whole number — the reader hands it back as text — or null. */
-function roundNumber(item) {
+export function roundNumber(item) {
   if (!isMap(item) || !Object.hasOwn(item, 'round')) return null;
   const value = Number(item.round);
   return Number.isInteger(value) && value > 0 ? value : null;
@@ -649,6 +649,11 @@ export function pointName(risk) {
 export function causeName(words) {
   const key = choiceKey(words);
   return nameOf('cause', key, key);
+}
+
+/** The name the cause `name` of the run `run` goes by in another run: the same words of two runs are two causes. Its words stay, and the run is only in the hash. */
+export function causeFrom(run, name) {
+  return nameOf('cause', choiceKey(name).replace(/^cause-/, '').replace(/-?[0-9a-f]{8}$/, ''), `${run}\n${name}`);
 }
 
 /** A choice's question as it is shown: ending in a question mark, added when the writer left it out. */

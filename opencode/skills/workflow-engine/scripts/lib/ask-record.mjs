@@ -66,6 +66,13 @@ export const QUESTION_LINE = {
 };
 
 /**
+ * The line under Codex's `question:` line: where the tool is when the session
+ * does not list it. Codex 0.180.0 holds it among its deferred tools and lists
+ * `request_user_input_async`, which drops the options' descriptions.
+ */
+export const CODEX_TOOL_LINE = 'request_user_input not listed? Search the deferred tools for message_user__request_user_input and ask with it. Only when neither is there, request_user_input_async: each question\'s text as its title, its labels as its options, as printed and nothing added; wait for the answer, a later message';
+
+/**
  * The line above a details re-ask on Claude Code whose question could not hold
  * the whole write-up: its "The rest of the … is in" line is the person's way
  * to what did not fit, and is passed on with the rest of the question.
@@ -116,13 +123,14 @@ export function askText(call) {
 /**
  * What a verb prints for a call whose text is `text`: on Copilot its
  * `question:` line, a blank line and the call, as a gate's brief prints them;
- * on Codex its `question:` line, then `lines` (what each answer means), a
+ * on Codex its `question:` line and the one that says where the tool is
+ * (`CODEX_TOOL_LINE`), then `lines` (what each answer means), a
  * blank line and the call; on the Antigravity CLI and opencode as on Codex,
  * under its own `question:` line; on Claude Code the call alone. The record
  * never holds the lines.
  */
 export function printedAsk(text, host = SHIPPED_HOST, lines = []) {
-  if (host === 'codex') return `${[QUESTION_LINE.codex, ...lines].join('\n')}\n\n${text}`;
+  if (host === 'codex') return `${[QUESTION_LINE.codex, CODEX_TOOL_LINE, ...lines].join('\n')}\n\n${text}`;
   if (host === 'agy') return `${[QUESTION_LINE.agy, ...lines].join('\n')}\n\n${text}`;
   if (host === 'opencode') return `${[QUESTION_LINE.opencode, ...lines].join('\n')}\n\n${text}`;
   return host === 'copilot' ? `${QUESTION_LINE.copilot}\n\n${text}` : text;

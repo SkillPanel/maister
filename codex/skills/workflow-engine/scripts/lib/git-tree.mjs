@@ -46,11 +46,11 @@
  * Zero dependencies, `node:` builtins only, Node >= 20.
  */
 
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { startProgram } from '../../../../lib/start-program.mjs';
 import { ignoreAll } from './display-files.mjs';
 
 /** The budget of one ordinary git read. */
@@ -103,7 +103,7 @@ function git(cwd, args, { env = {}, timeout = READ_TIMEOUT_MS, input = null } = 
   for (const name of ['GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES']) {
     if (!Object.hasOwn(env, name)) delete childEnv[name];
   }
-  const result = spawnSync('git', ['-c', 'core.quotepath=false', ...args], {
+  const result = startProgram('git', ['-c', 'core.quotepath=false', ...args], {
     cwd,
     env: childEnv,
     encoding: 'utf8',

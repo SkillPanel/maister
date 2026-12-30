@@ -26,9 +26,10 @@
  * finished check, whatever it found; 2 for a usage error.
  */
 
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+
+import { startProgram } from '../../../lib/start-program.mjs';
 
 const EXIT = { OK: 0, USAGE: 2 };
 
@@ -40,7 +41,7 @@ const HOOK_FILES = ['.pre-commit-config.yaml', '.lintstagedrc', '.lintstagedrc.j
 
 /** Start `command` with `args`; null when it is not installed. */
 function probe(command, args, cwd) {
-  const result = spawnSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: PROBE_TIMEOUT_MS, windowsHide: true });
+  const result = startProgram(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: PROBE_TIMEOUT_MS, windowsHide: true });
   if (result.error?.code === 'ENOENT') return null;
   return { status: result.error ? null : result.status, stdout: result.stdout ?? '' };
 }

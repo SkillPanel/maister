@@ -13,9 +13,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { itemKey, riskOf } from './items.mjs';
+import { causeFrom, itemKey, riskOf } from './items.mjs';
 import { frozenIds } from './question-triage.mjs';
-import { namesFinding } from './risk-weight.mjs';
+import { namesFinding, weightOf } from './risk-weight.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 
@@ -86,13 +86,21 @@ export function leftByParent(doc, runDir) {
   }
 }
 
-/** What a finished sub-run says of each point `left` for it, under the parent's name; one it never spoke to, or left for a step of its own that said nothing, is not among them. */
-export function readBySubrun(childDoc, left) {
+/**
+ * What the finished sub-run `run` says of each point `left` for it, under the
+ * parent's name, an open one with what it holds up. One it never spoke to, or
+ * left for a step of its own that said nothing, is not among them. The name
+ * the child gave the point stays with the child, so a finding's number of its
+ * check is never read as one of the parent's.
+ */
+export function readBySubrun(childDoc, left, run) {
   return left.flatMap(point => {
     const last = lastReading(childDoc, withoutNumber(point));
     if (last === null || last.risk.tag === 'later') return [];
     const { risk, tag, change } = last.risk;
-    return [{ risk, tag, ...(change === null ? {} : { change }), ...(point.point === undefined ? {} : { point: point.point }) }];
+    const held = weightOf(last.risk);
+    return [{ risk, tag, ...(change === null ? {} : { change }), ...(point.point === undefined ? {} : { point: point.point }),
+      ...held, ...(held.cause === undefined ? {} : { cause: causeFrom(run, held.cause) }) }];
   });
 }
 
@@ -102,7 +110,7 @@ export function pointsUnsaid(doc, before) {
     const left = leftFor(doc, id, { own: true });
     if (left.length === 0) return [];
     const them = left.map(each => `"${each.risk}"${each.point === undefined ? '' : ` (${each.point})`}`).join(', ');
-    return [`point-unsaid:${id} — the step completed without a word on what was left for it: ${them}. The next checkpoint shows ${left.length === 1 ? 'it' : 'each'} as open. `
-      + `If this step settled one, send it in node_summaries.${id}.risks under its point name, as resolved, its change what settled it`];
+    return [`point-unsaid:${id} — the step completed without a word on what was left for it: ${them}. Nothing records what became of ${left.length === 1 ? 'it' : 'them'}. `
+      + `Send each in node_summaries.${id}.risks under its point name: as resolved, its change what settled it, or as open where it still stands`];
   });
 }

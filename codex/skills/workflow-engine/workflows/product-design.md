@@ -70,7 +70,7 @@ paths — `outputs/product-brief.md`, `outputs/delivery-scope.yml` and
    path is missing or the verb skips any of it, record an `open` risk naming what
    was skipped and the source path, and continue without it.
 3. **Explore silently.** Fan out two or three read-only agents in one message,
-   through `spawn_agent` with no agent type and the prompt alone as the `message` (the built-in `Explore` has no definition), and copy the two values
+   through `spawn_agent` with no agent type, `task_name: explore` and the prompt alone as the `message` (the built-in `Explore` has no definition), and copy the two values
    the brief's `- Explore:` line prints into every call's `model` and `reasoning_effort`
    fields, leaving out only a field
    printed as `omit` (the engine's `references/verbs.md` § *Model and effort on every agent call*). A built-in agent carries none of this plugin's rules, so each

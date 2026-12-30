@@ -376,7 +376,6 @@
  * Every write fault, the write primitives' included, is `folder-unwritable`.
  */
 
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -385,6 +384,7 @@ import { Refusal, claimLock, commit, stamp } from '../../../lib/canonical.mjs';
 import { anchoredFile, consume, readFileText } from '../../../lib/input-file.mjs';
 import { openFile, optedOut } from '../../../lib/open-file.mjs';
 import { runPlace } from '../../../lib/run-dirs.mjs';
+import { startProgram } from '../../../lib/start-program.mjs';
 import { SHIPPED_HOST, commandPrefix } from '../../../lib/host.mjs';
 import { isTerminalDriver } from '../../workflow-engine/scripts/lib/driver.mjs';
 import { askText, printedAsk } from '../../workflow-engine/scripts/lib/ask-record.mjs';
@@ -2756,7 +2756,7 @@ function sourceDiff(root, work, at, source) {
   const names = [`${at}-old`, `${at}-new`];
   fs.writeFileSync(path.join(work, names[0]), asText(before));
   fs.writeFileSync(path.join(work, names[1]), asText(now));
-  const out = spawnSync('git', ['diff', '--no-index', '--no-color', '--no-ext-diff', '-U3', '--src-prefix=a/', '--dst-prefix=b/', '--', names[0], names[1]],
+  const out = startProgram('git', ['diff', '--no-index', '--no-color', '--no-ext-diff', '-U3', '--src-prefix=a/', '--dst-prefix=b/', '--', names[0], names[1]],
     { cwd: work, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   if (out.error || (out.status !== 0 && out.status !== 1)) return { why: 'no-old-content' };
   if (/^Binary files /m.test(out.stdout)) return { why: 'binary' };

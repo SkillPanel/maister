@@ -4397,7 +4397,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "4.8",
+  "interface_version": "4.9",
   "mcp": {
     "servers": [],
     "tools": [
@@ -6778,7 +6778,8 @@
                 "type": "string",
                 "values": [
                   "no_verdict",
-                  "accepted"
+                  "accepted",
+                  "unlisted"
                 ]
               },
               "text": {

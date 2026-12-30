@@ -68,7 +68,6 @@
  * writer-owned value the patch sent, or an autonomy ceiling it would widen.
  */
 
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -104,7 +103,7 @@ import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { findingOf, findingsIn, holdsFault, namesFinding } from './risk-weight.mjs';
-import { accepts, checkNotes, namedPoints, openPointsOf } from './open-points.mjs';
+import { acceptance, checkNotes, namedPoints, openPointsOf } from './open-points.mjs';
 import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements, wordsLine } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
@@ -130,6 +129,7 @@ import { heldScopePath, scopeNotes, scopeProblems, scopeRefusalText } from './de
 import { projectRootOf, runPlace } from '../../../../lib/run-dirs.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { shellPath } from '../../../../lib/shell-path.mjs';
+import { startProgram } from '../../../../lib/start-program.mjs';
 import { QUESTION_SETS, canAsk, driverFeatures, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
 import { atClose, dueNext, heldApprovalBefore, renderedLabels, reread, unmetNeeds, unreadGuard } from './gate-brief.mjs';
 import { assertBasedOn } from './state-digest.mjs';
@@ -721,7 +721,7 @@ function baseUnread(text) {
  * draws the projections, from another text of the state when it is given one,
  * and returns the result.
  */
-function writeHeld({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, requirementResults = null, secondCheck = undefined, shipped = SHIPPED_HOST, basedOn = null, base = undefined }) {
+function writeHeld({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, requirementResults = null, secondCheck = undefined, shipped = SHIPPED_HOST, basedOn = null, base = undefined, adopts = null }) {
   const warnings = [];
   // What `apply` reports back about the record it built. `changed`: the dotted
   // paths it wrote. `ignored`: the clock fields the patch carried and the
@@ -764,9 +764,10 @@ function writeHeld({ state, patch, regress = null, host = null, moveBase = null,
     // `picks`: the answers to open choices this write newly records (`sentPicks`), and `explain`
     // the choices a driver's answer asks about first, `{gate, choices}` (`explainFirst`);
     // `reworked`: the steps whose question set this write records a change to;
-    // `answered`: the open choices answered before it (`answeredChoices`).
+    // `answered`: the open choices answered before it (`answeredChoices`);
+    // `adopts`: the step whose finished sub-run this write takes over, given only by the hand-off.
     const answeredBefore = answeredChoices(doc.text());
-    const out = { answered: answeredBefore, changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [], leftOut: [], reworked: [], base };
+    const out = { answered: answeredBefore, changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [], leftOut: [], reworked: [], base, adopts };
     for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped, requirementResults, secondCheck)) allowed.add(key);
     const text = doc.text();
     selfCheck(text, state, allowed);
@@ -2333,6 +2334,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (patch.nodes && runDir !== null) assertDelegates(doc, out.before, runDir, graphOf);
   if (patch.nodes && runDir !== null) assertDeliveryScope(doc, out.before, runDir, graphOf, notes);
   if (patch.nodes && runDir !== null) liftChoices(doc, out.before, runDir, changed, notes, writeWarnings, out.leanings);
+  if (patch.node_summaries) nameFixes(doc, patch, notes);
   if ((patch.nodes || patch.node_summaries) && runDir !== null) takeOpenPoints(doc, patch, out.before, runDir, changed, notes, answeredAt);
   if (patch.nodes && runDir !== null && takeSubrunAnswers(doc, patch.nodes, out.before, runDir, changed, notes)) intended.add('node_summaries');
   if ((patch.node_summaries || patch.context) && runDir !== null) nameMarkedChoices(doc, patch, out.before, runDir, notes);
@@ -5466,7 +5468,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     // After the turn above, so an item kept as open is named as one.
     if (Array.isArray(entry.risks) && entry.risks.length) {
       const findings = ownFindings(typedNow(), classing?.check, key);
-      entry.risks = sentWeights(sentPoints(entry.risks, key, typedNow, findings, classing?.notes, writeWarnings, runDir), key, typedNow, findings, classing?.notes);
+      entry.risks = sentWeights(sentPoints(entry.risks, key, typedNow, findings, classing?.notes, writeWarnings, runDir), key, typedNow, findings, classing?.notes, classing?.out?.adopts === key);
     }
     if (graphOf !== null && Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && typeof risk.option === 'string')) {
       entry.risks = entry.risks.map((risk, index) => offeredOption(risk, index, key, graphOf(), classing?.notes));
@@ -5935,9 +5937,13 @@ function ownFindings(doc, sent, node) {
  * up (`RISK_WEIGHT_KEYS`). A field that breaks a rule is dropped with a note
  * and the rest of the item lands: a label never holds up a finished step. `cause` comes in words and is
  * recorded under the name the engine gives them, so points one fix settles
- * have one name; a name the run has recorded stands as sent.
+ * have one name; a name the run has recorded stands as sent. What a sub-run
+ * recorded passed these rules there, by its own check and its own causes, so it
+ * stands as the hand-off brings it (`adopted`), and when the step sends it again.
  */
-function sentWeights(risks, node, typedNow, findings, notes) {
+function sentWeights(risks, node, typedNow, findings, notes, adopted = false) {
+  const stands = read => adopted || (typedNow().workflow?.nodes?.[node]?.kind === 'workflow' && read.point !== undefined
+    && [typedNow().node_summaries?.[node]?.risks ?? []].flat().map(riskOf).some(held => held?.point === read.point && held.holds === read.holds));
   let causes = null;
   return risks.map((item, index) => {
     if (!isPlainObject(item) || !RISK_WEIGHT_KEYS.some(key => Object.hasOwn(item, key))) return item;
@@ -5961,11 +5967,11 @@ function sentWeights(risks, node, typedNow, findings, notes) {
       else drop([key], `it is none of ${values.join(', ')}`);
     }
     const fault = holdsFault(riskOf(kept), findings);
-    if (fault !== null) drop(['holds'], fault);
+    if (fault !== null && !stands(riskOf(kept))) drop(['holds'], fault);
     if (Object.hasOwn(kept, 'cause')) {
       const words = typeof kept.cause === 'string' ? oneLine(kept.cause) : '';
       causes ??= recordedCauses(typedNow());
-      if (causes.has(words)) kept.cause = words;
+      if (causes.has(words) || (adopted && CAUSE_NAME.test(words))) kept.cause = words;
       else if (CAUSE_NAME.test(words)) drop(['cause'], 'this run has not recorded that cause; send the shared cause in words');
       else if (choiceKey(words) === '') drop(['cause'], 'it holds no words');
       else kept.cause = causeName(words);
@@ -6317,6 +6323,27 @@ function checkedPoints(typed, patch, id, runDir) {
   return namedPoints(points, check);
 }
 
+/** A fix's `finding` that gives an issue by its number alone. */
+const FINDING_NUMBER = /^(?:#|finding[- ]|issue )?([1-9]\d*)$/i;
+
+/** Give each fix the check's step names by an issue's number alone that issue's words: a person reads what was wrong, never a number. */
+function nameFixes(doc, patch, notes) {
+  const typed = typedOf(doc);
+  const { node: id, findings } = checkOf(typed, patch);
+  if (id === null || !Array.isArray(patch.node_summaries?.[id]?.fixes_applied)) return;
+  let named = 0;
+  const fixes = typed.node_summaries[id].fixes_applied.map(fix => {
+    const number = isPlainObject(fix) ? FINDING_NUMBER.exec(oneLine(fix.finding))?.[1] : undefined;
+    const words = oneLine(findings.get(Number(number))?.description);
+    if (words === '') return fix;
+    named += 1;
+    return { ...fix, finding: words };
+  });
+  if (named === 0) return;
+  doc.set(['node_summaries', id], block(id, { ...structuredClone(typed.node_summaries[id]), fixes_applied: fixes }, 2));
+  notes.push(`${named} of ${id}'s fixes named an issue by its number and now ${named === 1 ? 'says' : 'say'} what was wrong, in the issue's words`);
+}
+
 /**
  * What the check said its open points hold up, put on the risks of the step
  * that ran it, when this write completes that step, sends its risks anew or
@@ -6350,27 +6377,31 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
     if (!isPlainObject(item) || !spoken.has(riskOf(item)?.point) || markedChoice(item) !== null) return item;
     return Object.fromEntries(Object.entries(item).filter(([key]) => !RISK_WEIGHT_KEYS.includes(key)));
   });
-  const decisions = Array.isArray(summary.decisions) ? summary.decisions : [];
   // Nothing recorded before the check ended settles what it leaves open.
   const settled = new Set((closing ? [] : Object.values(typed.node_summaries)).flatMap(entry => (Array.isArray(entry?.risks) ? entry.risks : []))
     .map(riskOf).filter(risk => risk?.point && risk.tag !== 'open' && !(risk.tag === 'later' && risk.step === id)).map(risk => risk.point));
   const added = [];
-  for (const { name, risk, change, mark, finding, accepted } of points) {
+  for (const { name, risk, change, mark, finding, accepted: cited } of points) {
+    const issue = finding === undefined ? null : findings.get(finding);
+    // An answer given after the check ended can have changed the acceptance it cites or taken it back.
+    const { stands, lost } = cited === undefined ? {} : acceptance(issue, { summary, findings, cited });
+    const taken = issue !== null && acceptance(issue, { summary, findings }).stands;
+    const accepted = cited !== undefined && (stands || taken);
     const own = risks.map((item, index) => ({ index, read: riskOf(item) })).filter(({ read }) => read !== null && !read.ways
       && (read.point === name || (!(namesFinding(read.point) && read.point !== name) && itemKey(read.risk) === itemKey(risk))));
     for (const { index, read } of own) {
       // The check leaves it open and says what it holds up: only a person's answer takes it off the list. One
       // that can wait for a later step of this run stays with that step.
-      const issue = finding === undefined ? null : findings.get(finding);
       const critical = issue?.severity === 'critical';
-      const reopened = read.tag !== 'open' && read.tag !== 'stop' && !accepted && (critical || mark.holds !== undefined)
-        && (read.tag !== 'later' || critical || mark.holds === 'now') && !(issue && decisions.some(item => accepts(item, issue)));
-      if (reopened) notes.push(`"${risk}" (${name}) is open on ${id}, not ${read.tag}: the check leaves it open${critical ? ' and it is critical' : ' and says what it holds up'}, and no recorded answer of a person accepts it by name`);
+      const reopened = read.tag !== 'open' && read.tag !== 'stop' && !accepted && !taken && (critical || lost !== undefined || mark.holds !== undefined)
+        && (read.tag !== 'later' || critical || mark.holds === 'now');
+      if (reopened) notes.push(`"${risk}" (${name}) is open on ${id}, not ${read.tag}: ${lost !== undefined ? lost
+        : `the check leaves it open${critical ? ' and it is critical' : ' and says what it holds up'}, and no recorded answer of a person accepts it by name`}`);
       if ((read.tag !== 'open' && !reopened) || markedChoice(risks[index]) !== null) continue;
       const item = isPlainObject(risks[index]) ? Object.fromEntries(Object.entries(risks[index]).filter(([key]) => !(reopened && key === 'step'))) : { risk: read.risk, tag: read.tag, ...(read.change === null ? {} : { change: read.change }) };
       risks[index] = { ...item, ...(reopened ? { tag: 'open' } : {}), ...(finding === undefined && item.point ? {} : { point: name }), ...mark };
     }
-    if (own.length || settled.has(name) || (finding !== undefined && decisions.some(item => accepts(item, findings.get(finding))))) continue;
+    if (own.length || settled.has(name) || taken) continue;
     risks.push({ risk, tag: accepted ? 'tradeoff' : 'open', ...(change === undefined ? {} : { change }), point: name, ...mark });
     added.push(`"${risk}" (${name})`);
   }
@@ -8461,12 +8492,12 @@ export function operatorName(runDir = null) {
   if (operatorNameCache !== null) return operatorNameCache;
   let name = '';
   try {
-    name = execFileSync('git', ['config', 'user.name'], {
+    name = startProgram('git', ['config', 'user.name'], {
       cwd: runDir === null ? process.cwd() : projectRootOf(runDir),
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 2000,
-    }).trim();
+    }).stdout.trim();
   } catch {
     name = '';
   }

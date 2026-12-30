@@ -248,7 +248,8 @@ items go three to a page, and a split multi-select's yes-or-no questions count o
 adds None of the above, with a note for the person's own words, to every question itself, so no
 option is Other, and its tool has no free-text field: a free-text question is asked as typed text
 after the call.
-The question tool is `request_user_input`, and the engine builds the call: never compose one by
+The question tool is `request_user_input` — not listed, it is among the deferred tools, as
+`message_user__request_user_input` — and the engine builds the call: never compose one by
 hand. Write each page as a question set — `{ask?, headline?, questions: [...]}`, each question
 with the fields *When a question suspends* lists, every option with its `id`, its `label` and its
 `description` — to `<run>/.state-patch.json`, at most three questions a page and a multi-select

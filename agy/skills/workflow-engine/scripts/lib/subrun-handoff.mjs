@@ -160,7 +160,7 @@ function adopt(run, node, doc, budget) {
   // So does what it says of each point a step left for this one. The answers a
   // person gave there to this run's own choices are the state writer's to
   // record (`takeSubrunAnswers`), however the adoption is written.
-  const risks = childStatus === 'completed' ? [...handedChoices(child.state), ...readBySubrun(child.state, leftFor(doc, node))] : [];
+  const risks = childStatus === 'completed' ? [...handedChoices(child.state), ...readBySubrun(child.state, leftFor(doc, node), runId)] : [];
   const summary = { summary: `Sub-run ${runId} ${childStatus}.`, ...(Object.keys(absent).length ? { absent } : {}), ...(risks.length ? { risks } : {}) };
   const nodes = { [node]: { status: childStatus, values: copied } };
   const patch = { nodes, node_summaries: { [node]: summary } };
@@ -171,7 +171,7 @@ function adopt(run, node, doc, budget) {
     }
     patch.task = { status: 'stopped' };
   }
-  const written = write(run, run.state, patch, `W4 adopting ${node}`);
+  const written = write(run, run.state, patch, `W4 adopting ${node}`, { adopts: node });
   if (written.refusal) return written.refusal;
   if (childStatus === 'stopped') return done(run, { line: stoppedLine(node, { values: copied }) });
   const after = readParent(run);
@@ -312,7 +312,7 @@ function start(run, node, doc, { begun }) {
       workflow: { source: found.definition, overlays: found.overlays, profile: graph.profile, graph_hash: graph.graph_hash, grammar_version: 1, name: graph.name },
       orchestrator: { options: { inputs }, driver, parent: where.parent },
     };
-    const written = write(run, childState, freeze, `W2 freezing ${where.run_id}`, runHost(doc));
+    const written = write(run, childState, freeze, `W2 freezing ${where.run_id}`, { host: runHost(doc) });
     if (written.refusal) return written.refusal;
   }
   const linked = write(run, run.state, { nodes: { [node]: { status: 'waiting', values: { task_path: where.task_path, run_id: where.run_id } } } }, `W3 linking ${node}`);
@@ -350,8 +350,8 @@ function declaredOf(run, doc, node) {
 }
 
 /** One write through the state writer, kept for the report; `{refusal}` when it was refused. */
-function write(run, target, patch, label, host = null) {
-  const result = writeState({ state: target, patch, host });
+function write(run, target, patch, label, { host = null, adopts = null } = {}) {
+  const result = writeState({ state: target, patch, host, adopts });
   if (!result.ok) {
     const [error] = result.errors;
     const code = error?.code ?? 'state-unwritable';

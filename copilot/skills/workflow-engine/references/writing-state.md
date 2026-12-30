@@ -183,8 +183,8 @@ never refusals — the write lands and the exit code does not move:
 - **`point-name-other:<node>`** — a risk was sent under the `point` name of an open point it shares no word
   with. It was recorded as a point of its own. Nothing to do, unless the two are one matter: then send it
   again in words that show it.
-- **`point-unsaid:<node>`** — the step completed without a word on a point an earlier step left for it. The next
-  checkpoint shows it as open and says so. When the step settled it, send it as the line says; otherwise do nothing.
+- **`point-unsaid:<node>`** — the step completed without a word on a point an earlier step left for it, so
+  nothing records what became of it. Send it as the line says: as resolved, or as open where it still stands.
 - **`answer-kept:<node>`** — a step sent a default, a decision of the run's or an audit's, or the host's own
   pick for a question a person had answered. It was left out and their answer stands. Send nothing more for it,
   unless the person changed their mind: the line says how to record that, and hands over the record when a

@@ -92,7 +92,7 @@ If combining roles into one agent, also print the merging guidance: `--at='skill
 
 **3b. Adapt templates** — Put the task description in place of `[description]` word for word, every line, quote and backslash as the person typed it: the template's marker lines keep it apart from the instructions, so it is never escaped and never wrapped in quotes. The section printed is already the task type's.
 
-**3c. Launch agents** — Use `spawn_agent` with no agent type and the prompt alone as the `message` (the built-in `Explore` has no definition) — one call per selected role, all in ONE message.
+**3c. Launch agents** — Use `spawn_agent` with no agent type, `task_name: explore` and the prompt alone as the `message` (the built-in `Explore` has no definition) — one call per selected role, all in ONE message.
 
 **Model and effort:** just before the launch, run `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs dispatch-model --agent=Explore --host=codex` once — inside a workflow run add `--state=<task_path>/orchestrator-state.yml --node=<the node under way>` — and give every call the model and effort it prints (`../workflow-engine/references/verbs.md` § *Model and effort on every agent call*).
 
