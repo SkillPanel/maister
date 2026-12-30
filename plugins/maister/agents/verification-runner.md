@@ -356,7 +356,8 @@ message is exactly what it printed**, nothing else.
   word. An issue whose risk a person accepted in this step is
   `{finding: 4, accepted: verification-findings-<id>}`, the id of the question they answered, one entry
   for each issue that answer covers; a critical one only where that question names it, by its whole title. The
-  latest answer about an issue stands, so one taken back since is open. What you cannot tell is `holds: null`, never left out: the engine refuses a verdict that
+  latest answer about an issue stands, so one taken back since is open; a later one in the person's own
+  words is yours to read, and leaves a critical issue open. What you cannot tell is `holds: null`, never left out: the engine refuses a verdict that
   says nothing of an open issue, and names it. It puts the rest on the step's risks itself, so the
   report repeats none of it.
 - **`needs_decision`** — `{result: needs_decision, report_path, findings_path, counts, decision:

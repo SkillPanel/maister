@@ -129,46 +129,56 @@ export function namedPoints(points, { findings, summary }) {
   });
 }
 
+/** Whether the answer `item` was given by a person, or says nothing of who gave it. */
+const byPerson = item => (item.actor?.kind ?? 'person') === 'person';
+
+/** Whether the answer `item` took the option that accepts a risk, or its words begin with "accept". */
+const saysAccept = item => (Array.isArray(item.chosen) && item.chosen.includes('accept-risk')) || /^accept\b/i.test(String(item.answer ?? item.decision ?? '').trim());
+
 /** Whether `item` is a person's answer that accepts the risk of what a findings question asked. */
-function isAccepting(item) {
-  if (!isPlainObject(item) || typeof item.question_id !== 'string' || !item.question_id.includes('-findings-') || (item.by ?? 'operator') !== 'operator' || (item.actor?.kind ?? 'person') !== 'person') return false;
-  return (Array.isArray(item.chosen) && item.chosen.includes('accept-risk')) || /^accept\b/i.test(String(item.answer ?? item.decision ?? ''));
-}
+const isAccepting = item => item.question_id.includes('-findings-') && byPerson(item) && saysAccept(item);
 
-/** What may stand before and after an issue's title inside a longer question: a quote, a bracket, a semicolon or the end of a sentence. */
-const OPENS = /(?:^|["\u201c\u201e\u00ab'\u2018(]|;\s*|[.!?]\s+)$/u;
-const CLOSES = /^(?:$|["\u201c\u201d\u00bb)]|['\u2019](?!\p{L})|\s*;|[.!?](?:$|[\s"\u201d\u00bb)'\u2019]))/u;
+/** Whether `item` took an option its question offered: the ids are recorded, or the answer is the recommended one. Any other answer may be the person's own words. */
+const tookOption = item => (Array.isArray(item.chosen) && item.chosen.length > 0) || item.as_recommended === true;
 
-/** `text` with each place that names `words` as a whole phrase left out, or `text` itself where none does. */
-function withoutPhrase(text, words) {
-  let out = '';
-  let from = 0;
+/** What may stand before and after an issue's title inside a longer question: a quote, a bracket, a backtick or an asterisk, a semicolon, a colon, a dash with spaces, or the end of a sentence. The marks a title itself ends in belong to it. */
+const OPENS = /(?:^|["\u201c\u201e\u00ab'\u2018([`*]|;\s*|:\s+|\s[-\u2013\u2014]\s+|[.!?\u2026]\s+)$/u;
+const CLOSES = /^(?:[.!?\u2026]+(?=$|[\s;:"\u201d\u00bb)\]'\u2019`*]))?(?:$|["\u201c\u201d\u00bb)\]`*]|['\u2019](?!\p{L})|\s*;|:(?:\s|$)|\s*[([]|\s[-\u2013\u2014](?:\s|$)|(?<=[.!?\u2026])\s)/u;
+
+/** Whether `text` holds `words` as a whole phrase. */
+function holdsPhrase(text, words) {
   for (let at = text.indexOf(words); at !== -1; at = text.indexOf(words, at + 1)) {
-    if (at < from || !OPENS.test(text.slice(0, at)) || !CLOSES.test(text.slice(at + words.length))) continue;
-    out += `${text.slice(from, at)}\n`;
-    from = at + words.length;
+    if (OPENS.test(text.slice(0, at)) && CLOSES.test(text.slice(at + words.length))) return true;
   }
-  return from === 0 ? text : out + text.slice(from);
+  return false;
 }
 
 const wordsOf = finding => itemKey(oneLine(finding.description));
 
+/** Whether the id of the question of `item` ends in the number of the issue `finding`. */
+const namesNumber = (item, finding) => new RegExp(`-findings-(?:finding-|issue-)?0*${finding.id}$`).test(item.question_id ?? '');
+
 /**
  * Whether the question of the answer `item` names the issue `finding`: by its
  * number in the question's id, or by its title as a whole phrase of what was
- * asked. A title that only begins or ends a longer one is not named by it, so
- * the longer titles of the check's other issues are read first.
+ * asked. A title that is only a part of a longer one is not named by it, so
+ * the longer titles of the check's other issues are taken out first.
  */
 function names(item, finding, findings) {
-  if (new RegExp(`-findings-(?:finding-|issue-)?0*${finding.id}$`).test(item.question_id ?? '')) return true;
+  if (namesNumber(item, finding)) return true;
   const words = wordsOf(finding);
   const asked = oneLine(item.question);
   const text = itemKey(asked.endsWith(FINDING_ASK) ? asked.slice(0, -FINDING_ASK.length) : asked);
   if (words === '' || !text.includes(words)) return false;
   if (text === words) return true;
   const longer = [...findings.values()].map(wordsOf).filter(each => each.length > words.length && each.includes(words)).sort((a, b) => b.length - a.length);
-  const rest = longer.reduce(withoutPhrase, text);
-  return withoutPhrase(rest, words) !== rest;
+  return holdsPhrase(longer.reduce((rest, each) => rest.replaceAll(each, '\n'), text), words);
+}
+
+/** Whether `item` names the issue `finding` and no other: a title two issues share tells neither. */
+function namesOnly(item, finding, findings) {
+  const shared = [...findings.values()].some(each => each.id !== finding.id && wordsOf(each) === wordsOf(finding));
+  return shared ? namesNumber(item, finding) : names(item, finding, findings);
 }
 
 /** The order two answers were given in: by attempt, then by time where both have one, then by round; 0 when nothing tells. */
@@ -179,40 +189,46 @@ function answerOrder(one, other) {
   return byTime !== 0 ? byTime : (roundNumber(one) ?? 1) - (roundNumber(other) ?? 1);
 }
 
-/** The questions the check's loop asks of itself, whether to go on: they never ask of an issue. */
-const LOOP_QUESTION = /-(?:fix-loop|go-on)$/;
-
 /**
  * Whether a person's answer in the step accepts the risk of the issue
- * `finding`, `{stands, why?, item?}`: one to the question `cited`, or to any
- * that names the issue. A critical one counts only by name.
+ * `finding`, `{stands, why?, lost?, item?}`: one to the question `cited`, or
+ * to any that names the issue. A critical one counts only by name. `why` is
+ * the reason for the check, `lost` the one for a step that closes with an
+ * acceptance the check could still cite.
  *
- * The latest answer about the issue stands. Two answers are about one issue
- * when they share their question's id or both questions name it, never by
- * similar words. A later answer that accepts nothing and names no issue of the
- * check may be about this one: only a critical issue stays open for that.
- * `again` is the id of an answer that took it back or may have.
+ * The latest answer about the issue stands. An answer is about it when it
+ * shares the id of an accepting one or its question names this issue alone,
+ * never by similar words. One that accepts confirms, under any question; one
+ * that took another option takes the acceptance back. Words of the person's
+ * own are read by the check that cites the acceptance, so only a critical
+ * issue stays open for them.
  */
 export function acceptance(finding, { summary, findings, cited }) {
   const answers = (Array.isArray(summary?.decisions) ? summary.decisions : [])
-    .filter(item => isPlainObject(item) && typeof item.question_id === 'string' && (item.by ?? 'operator') === 'operator' && !answeredByHost(item) && !isChangeRecord(item))
-    .map((item, index) => ({ item, index })).sort((a, b) => answerOrder(a.item, b.item) || a.index - b.index).map(({ item }) => item);
+    .filter(item => isPlainObject(item) && typeof item.question_id === 'string' && (item.by ?? 'operator') === 'operator' && !answeredByHost(item) && !isChangeRecord(item));
   const critical = finding.severity === 'critical';
-  const accepting = answers.filter(isAccepting);
-  if (cited !== undefined && !accepting.some(item => item.question_id === cited)) return { stands: false, why: `the step records no person's answer to ${cited} that accepts a risk` };
-  const taking = accepting.filter(item => (cited === undefined ? true : item.question_id === cited) && ((cited !== undefined && !critical) || names(item, finding, findings)));
-  if (taking.length === 0) return { stands: false, why: `issue ${finding.id} is critical, and the question answered does not name it, so it stays open: say what it holds up instead` };
+  const accepting = answers.filter(item => isAccepting(item) && (cited === undefined || item.question_id === cited));
+  if (cited !== undefined && accepting.length === 0) {
+    return { stands: false, why: `the step records no person's answer to ${cited} that accepts a risk`, lost: `the answer under ${cited} does not accept it any more` };
+  }
+  const taking = accepting.filter(item => (cited === undefined ? namesOnly(item, finding, findings) : !critical || names(item, finding, findings)));
+  if (taking.length === 0) {
+    return { stands: false, why: `issue ${finding.id} is critical, and the question answered does not name it, so it stays open: say what it holds up instead`,
+      lost: `it is critical, and the question answered under ${cited} does not name it` };
+  }
   const ids = new Set(taking.map(item => item.question_id));
-  const last = answers.filter(item => ids.has(item.question_id) || names(item, finding, findings)).at(-1);
-  if (!isAccepting(last)) {
-    return { stands: false, again: last.question_id, why: `issue ${finding.id} was answered again later, under ${last.question_id}, and not accepted, so it stays open: say what it holds up instead` };
+  // Only the answers about this issue are put in order: one without a time between two others would leave these unsorted.
+  const about = answers.filter(item => ids.has(item.question_id) || namesOnly(item, finding, findings))
+    .map((item, index) => ({ item, index })).sort((a, b) => answerOrder(a.item, b.item) || a.index - b.index).map(({ item }) => item);
+  let accepted = null;
+  let again = null;
+  for (const item of about) {
+    if (saysAccept(item)) [accepted, again] = byPerson(item) ? [item, null] : [accepted, again];
+    else if (critical || tookOption(item)) [accepted, again] = [null, item.question_id];
   }
-  const untold = !critical ? undefined : answers.find(item => answerOrder(item, last) > 0 && !isAccepting(item) && !LOOP_QUESTION.test(item.question_id)
-    && ![...findings.values()].some(issue => names(item, issue, findings)));
-  if (untold !== undefined) {
-    return { stands: false, again: untold.question_id, why: `a later answer, ${untold.question_id}, accepts nothing and names no issue the check recorded, so whether issue ${finding.id} is still accepted can't be told and it stays open: say what it holds up instead` };
-  }
-  return { stands: true, item: last };
+  if (accepted !== null) return { stands: true, item: accepted };
+  return { stands: false, why: `issue ${finding.id} was answered again later, under ${again}, and not accepted, so it stays open: say what it holds up instead`,
+    lost: `the answer that accepted it was followed by another, under ${again}` };
 }
 
 /** The words of at most three issues, and how many more there are. */

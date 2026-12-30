@@ -332,35 +332,103 @@ test('the latest answer about an issue stands, under either question\'s id', t =
   assert.match(same.verdict([{ finding: 4, accepted: ASKED }]).stderr, /answered again later, under draft-findings-key-check/);
 });
 
-test('a later answer that names no issue keeps only a critical one open, and the loop\'s own question none', t => {
-  const first = answered(ASKED, 'Finding number 4', TAKEN, { at: FIRST });
-  const other = (id, extra) => ({ decision: 'Port 80', by: 'operator', question_id: id, question: 'Which port?', answer: 'Port 80', at: LATER, ...extra });
-  for (const [severity, later, stands] of [
-    ['critical', other('review-port'), false],
-    ['warning', other('review-port'), true],
-    ['critical', other('verification-fix-loop'), true],
-    ['critical', other('verification-go-on'), true],
-    ['critical', other('review-port', { at: FIRST }), true],
-    ['critical', other('review-port', { by: 'run' }), true],
-    ['critical', answered('draft-findings-one', 'Finding number 1', 'Fix it now', { at: LATER }), true],
-  ]) {
-    const run = reviewing(t, [issue(1, { fixed: true }), issue(4, { severity })]);
-    answers(run, first, later);
-    const said = run.verdict([{ finding: 4, accepted: ASKED }]);
-    assert.equal(said.code, stands ? 0 : 1, `${severity}, ${later.question_id}: ${said.stderr}`);
-    if (!stands) assert.match(said.stderr, /a later answer, review-port, accepts nothing and names no issue the check recorded, so whether issue 4 is still accepted can't be told and it stays open/);
-  }
+test('a later answer that names no issue takes nothing back, for a critical issue too', t => {
+  const run = reviewing(t, [CRITICAL(1, 'Keys are not checked'), issue(2), issue(3)]);
+  answers(run, answered(ASKED, 'Keys are not checked', TAKEN, { at: FIRST }),
+    answered('draft-findings-exit', 'Three places skip the exit code', 'Fix it now', { at: LATER, round: 2 }));
+  ok(run.verdict([{ finding: 1, accepted: ASKED }, { finding: 2, holds: null }, { finding: 3, holds: null }]));
+  run.end({ risks: [{ risk: 'Keys: accepted', tag: 'tradeoff', point: 'finding-1' }] });
+  assert.deepEqual(run.risks()[0], ['finding-1', 'tradeoff']);
 });
 
 test('an answer that takes an acceptance back after the verdict opens the issue as the step closes', t => {
-  const run = reviewing(t, [issue(4)]);
   const first = answered(ASKED, 'Finding number 4', TAKEN, { at: FIRST });
-  answers(run, first);
+  const followed = under => `the answer that accepted it was followed by another, under ${under}`;
+  for (const severity of ['critical', 'warning']) {
+    for (const [later, reason] of [
+      [[first, answered('draft-findings-again', 'Finding number 4', 'Fix it now', { at: LATER })], followed('draft-findings-again')],
+      [[first, answered(ASKED, 'Finding number 4', 'Fix it now', { at: LATER, round: 2 })], followed(ASKED)],
+      [[answered(ASKED, 'Finding number 4', 'Fix it now', { at: LATER })], `the answer under ${ASKED} does not accept it any more`],
+    ]) {
+      for (const risks of [[{ risk: 'Accepted', tag: 'tradeoff', point: 'finding-4' }], undefined]) {
+        const run = reviewing(t, [issue(4, { severity })]);
+        answers(run, first);
+        ok(run.verdict([{ finding: 4, accepted: ASKED }]));
+        answers(run, ...later);
+        const said = run.end(risks === undefined ? {} : { risks });
+        assert.deepEqual(run.risks(), [['finding-4', 'open']], `${severity}: ${reason}`);
+        if (risks !== undefined) assert.ok(said.includes(`(finding-4) is open on review, not tradeoff: ${reason}`), said);
+      }
+    }
+  }
+});
+
+test('of two issues with one title, only an answer under the same question takes an acceptance back', t => {
+  const TITLE = 'Keys are not checked';
+  for (const severity of ['critical', 'warning']) {
+    for (const at of [FIRST, LATER]) {
+      const run = reviewing(t, [issue(1, { severity, description: TITLE }), issue(2, { severity, description: TITLE })]);
+      const pair = [answered(ASKED, TITLE, TAKEN, { at: FIRST }), answered('draft-findings-other', TITLE, 'Fix it now', { at })];
+      answers(run, ...pair);
+      ok(run.verdict([{ finding: 1, accepted: ASKED }, { finding: 2, holds: 'now' }]));
+      run.end();
+      assert.deepEqual(run.risks(), [['finding-1', 'tradeoff'], ['finding-2', 'open']]);
+    }
+    const back = reviewing(t, [issue(1, { severity, description: TITLE }), issue(2, { severity, description: TITLE })]);
+    answers(back, answered(ASKED, TITLE, TAKEN, { at: FIRST }), answered(ASKED, TITLE, 'Fix it now', { at: LATER, round: 2 }));
+    assert.equal(back.verdict([{ finding: 1, accepted: ASKED }, { finding: 2, holds: 'now' }]).code, 1);
+  }
+});
+
+test('a later answer confirms, takes back, or is the person\'s own words for the check to read', t => {
+  const words = answer => ({ answer, chosen: undefined });
+  for (const [what, later, critical, warning] of [
+    ['the accepting option, under no findings question', { id: 'draft-followup', chosen: ['accept-risk'], answer: 'Leave it on the list' }, true, true],
+    ['words that begin with accept', { id: 'draft-followup', ...words('Accept, as before') }, true, true],
+    ['another option', { id: 'draft-followup', chosen: ['yes'], answer: 'Yes, open a ticket' }, false, false],
+    ['the recommended option, recorded without its id', { id: 'draft-followup', ...words('Fix it now'), as_recommended: true }, false, false],
+    ['own words', { id: 'draft-findings-again', ...words('I still accept it, ship it') }, false, true],
+    ['own words under the same question', { id: ASKED, round: 2, ...words('Leave as it is') }, false, true],
+  ]) {
+    for (const [severity, stands] of [['critical', critical], ['warning', warning]]) {
+      const run = reviewing(t, [issue(4, { severity })]);
+      const { id, ...extra } = later;
+      const second = answered(id, 'Finding number 4', later.answer, { at: LATER, ...extra });
+      if (second.chosen === undefined) delete second.chosen;
+      answers(run, answered(ASKED, 'Finding number 4', TAKEN, { at: FIRST }), second);
+      assert.equal(run.verdict([{ finding: 4, accepted: ASKED }]).code, stands ? 0 : 1, `${what}, ${severity}`);
+    }
+  }
+  // Own words after an acceptance was taken back do not bring it back.
+  const run = reviewing(t, [issue(4)]);
+  const own = answered(ASKED, 'Finding number 4', 'As you like', { at: '2026-01-05T12:00:00Z', round: 3 });
+  delete own.chosen;
+  answers(run, answered(ASKED, 'Finding number 4', TAKEN, { at: FIRST }), answered(ASKED, 'Finding number 4', 'Fix it now', { at: LATER, round: 2 }), own);
+  assert.equal(run.verdict([{ finding: 4, accepted: ASKED }]).code, 1);
+});
+
+test('an unrelated answer without a time changes nothing about the order of two others', t => {
+  const run = reviewing(t, [issue(4)]);
+  const port = { decision: 'Port 80', by: 'operator', question_id: 'review-port', question: 'Which port?', answer: 'Port 80', via: 'driver' };
+  answers(run, answered(ASKED, 'Finding number 4', TAKEN, { at: LATER }), port, answered('draft-findings-again', 'Finding number 4', 'Fix it now', { at: FIRST }));
   ok(run.verdict([{ finding: 4, accepted: ASKED }]));
-  answers(run, first, answered('draft-findings-again', 'Finding number 4', 'Fix it now', { at: LATER }));
-  const said = run.end({ risks: [{ risk: 'Accepted', tag: 'tradeoff', point: 'finding-4' }] });
-  assert.deepEqual(run.risks(), [['finding-4', 'open']]);
-  assert.match(said, /\(finding-4\) is open on review, not tradeoff: the answer that accepted it was followed by another, under draft-findings-again/);
+});
+
+test('a question names an issue by its title in the ways a question is written', t => {
+  const TITLE = 'Keys are not checked';
+  const names = (question, titles = [TITLE, 'Other thing']) => {
+    const run = reviewing(t, titles.map((title, index) => CRITICAL(index + 1, title)));
+    answers(run, { ...answered(ASKED, '', TAKEN), question });
+    return run.verdict(titles.map((_, index) => (index === 0 ? { finding: 1, accepted: ASKED } : { finding: index + 1, holds: 'now' }))).code === 0;
+  };
+  for (const question of [`Issue 1: ${TITLE}`, `Finding 1 — ${TITLE}`, `Critical: ${TITLE}`, `${TITLE} (src/a.js:3)`, `${TITLE} [src/a.js]`, `${TITLE} — accept the risk?`,
+    `${TITLE} - accept the risk?`, `${TITLE}: what now?`, `The check found \`${TITLE}\``, `**${TITLE}** — how should it be settled?`, `**${TITLE}.** What now?`, `${TITLE}.; Other thing.`]) assert.ok(names(question), question);
+  for (const question of [`${TITLE}, Other thing`, `${TITLE} and Other thing`, `Admin ${TITLE.toLowerCase()}: what now?`, `${TITLE}-out: what now?`]) assert.ok(!names(question), question);
+  assert.ok(names('Is it safe?; Other thing', ['Is it safe?', 'Other thing']));
+  assert.ok(names('Other thing.; Is it safe?; more', ['Is it safe?', 'Other thing']));
+  // The longer title is read first, wherever it stands.
+  assert.ok(!names('Parser: keys are not checked — accept the risk?', [TITLE, 'Parser: keys are not checked']));
+  assert.ok(!names('The admin parser: keys are not checked, again', [TITLE, 'Parser: keys are not checked']));
 });
 
 test('a check that ended without its verdict says so in every form with what it had recorded, and nothing is recommended', t => {

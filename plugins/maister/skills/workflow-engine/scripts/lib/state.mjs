@@ -6361,19 +6361,19 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
   const added = [];
   for (const { name, risk, change, mark, finding, accepted: cited } of points) {
     const issue = finding === undefined ? null : findings.get(finding);
-    // An answer given after the check ended can have taken the acceptance it cites back.
-    const { again } = cited === undefined ? {} : acceptance(issue, { summary, findings, cited });
-    const accepted = cited !== undefined && again === undefined;
+    // An answer given after the check ended can have changed the acceptance it cites or taken it back.
+    const { stands, lost } = cited === undefined ? {} : acceptance(issue, { summary, findings, cited });
     const taken = issue !== null && acceptance(issue, { summary, findings }).stands;
+    const accepted = cited !== undefined && (stands || taken);
     const own = risks.map((item, index) => ({ index, read: riskOf(item) })).filter(({ read }) => read !== null && !read.ways
       && (read.point === name || (!(namesFinding(read.point) && read.point !== name) && itemKey(read.risk) === itemKey(risk))));
     for (const { index, read } of own) {
       // The check leaves it open and says what it holds up: only a person's answer takes it off the list. One
       // that can wait for a later step of this run stays with that step.
       const critical = issue?.severity === 'critical';
-      const reopened = read.tag !== 'open' && read.tag !== 'stop' && !accepted && !taken && (critical || again !== undefined || mark.holds !== undefined)
+      const reopened = read.tag !== 'open' && read.tag !== 'stop' && !accepted && !taken && (critical || lost !== undefined || mark.holds !== undefined)
         && (read.tag !== 'later' || critical || mark.holds === 'now');
-      if (reopened) notes.push(`"${risk}" (${name}) is open on ${id}, not ${read.tag}: ${again !== undefined ? `the answer that accepted it was followed by another, under ${again}`
+      if (reopened) notes.push(`"${risk}" (${name}) is open on ${id}, not ${read.tag}: ${lost !== undefined ? lost
         : `the check leaves it open${critical ? ' and it is critical' : ' and says what it holds up'}, and no recorded answer of a person accepts it by name`}`);
       if ((read.tag !== 'open' && !reopened) || markedChoice(risks[index]) !== null) continue;
       const item = isPlainObject(risks[index]) ? Object.fromEntries(Object.entries(risks[index]).filter(([key]) => !(reopened && key === 'step'))) : { risk: read.risk, tag: read.tag, ...(read.change === null ? {} : { change: read.change }) };

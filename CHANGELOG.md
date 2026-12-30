@@ -1119,9 +1119,9 @@ in flight.
   listed as accepted, which also open the request's question. Added only; a run that uses none of this sends what it sent before.
 - **An issue counts as accepted only when your question really named it.** An answer about "Finding 14" no longer accepts
   "Finding 1", nor a question with a longer title an issue whose title it only contains. Your latest answer about an
-  issue stands: when you take an acceptance back under another question, the issue is open again. Two questions are about
-  one issue when they share an id or both name it. For a critical issue, a later answer that names no issue of the check
-  keeps it open too, except your answer whether to go on with another round.
+  issue stands: when you choose another option later, under the same question or one that names the issue, the issue is
+  open again, also when you do so after the check ended. Accepting it once more keeps it accepted. What you type in
+  your own words is left to the check to read, except for a critical issue, which stays open then.
 - **A point a sub-run leaves open keeps its mark.** When a sub-run says that a point left for it is to be settled first,
   or before the next step, the question of the run that started it now opens the point with those words too.
 - **A check says when git could not list the changed files.** The next question then has one line with git's reason: the
