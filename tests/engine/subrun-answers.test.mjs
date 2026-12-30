@@ -1,7 +1,8 @@
 // An answer a person gives inside a sub-run settles the same open choice in the
 // run that started it: the child's asking step is told the parent's open
 // choices with their names, and the write that adopts the completed child
-// records each answer given under exactly such a name on the parent's step.
+// records each answer to exactly such a question, being one of its ways, on the
+// parent's step.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +12,7 @@ import path from 'node:path';
 import { ENGINE, FIXTURES, freeze, landedRequest, readState, run as runScript, scratch, sibling, suspendingEngine } from '../helpers.mjs';
 import { flow } from '../../plugins/maister/lib/canonical.mjs';
 import { choiceName } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
-import { answersInWords, runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
+import { answersTo, runChoices } from '../../plugins/maister/skills/workflow-engine/scripts/lib/open-choices.mjs';
 
 const QUEUE = 'Can a book that is lent out join the reading queue?';
 const REMOVE = 'Who may remove a book?';
@@ -24,7 +25,7 @@ const LINES = {
 const NOTES = `# Notes\n\n## TL;DR\n\nThe queue is described.\n\n## Key Decisions\n\n- None yet.\n\n## Open Questions / Risks\n\n${Object.values(LINES).map(line => `- ${line}`).join('\n')}\n`;
 const PERSON = { answered_by: 'casey', on_behalf_of: 'robin', at: '2026-01-05T09:30:00Z' };
 const COCKPIT = { kind: 'cockpit', cwd: '/work', features: ['question-sets'] };
-const ASK_ONE = "to ask one of these: give the question that id, unchanged, and the person's answer settles it in the parent run too, whatever the answer; under another id, or when this run marked the same question with ways of its own, only the same question, word for word, answered with one of the parent's ways and nothing added does. Nothing here has to be asked";
+const ASK_ONE = "to ask one of these: give the question that id and ask it word for word with these ways; the person's answer settles it in the parent run too when it is exactly one of them. A question in other words, or any other answer, settles nothing there, and the parent asks it again. Nothing here has to be asked";
 
 function call(engine, args, patch) {
   const result = runScript(engine, args, patch);
@@ -77,7 +78,7 @@ const review = run => send(run, { nodes: { review: { status: 'completed' } }, no
 
 test('terminal: two of three open choices answered in the sub-run, so the parent asks only the third and then recommends again', t => {
   const { run, child } = started(t);
-  finish(child, [person(QUEUE, 'Yes'), person(HELD, 'A week, then ask (seven days — detail added by the document)')]);
+  finish(child, [person(QUEUE, 'Yes'), person(HELD, 'Until it is collected')]);
   const adopted = handoff(run);
   assert.match(adopted.text, new RegExp(`chosen: ${QUEUE.replace('?', '\\?')} Yes`));
   assert.match(adopted.text, /correct: outputs\/notes\.md/, 'the parent\'s own document is named');
@@ -88,9 +89,9 @@ test('terminal: two of three open choices answered in the sub-run, so the parent
     decision: 'Yes', by: 'operator', question_id: choiceName(QUEUE), question: QUEUE, answer: 'Yes', ...PERSON,
     answered_in: { run: child.name, node: 'ask' },
   });
-  assert.equal(second.answer, 'A week, then ask (seven days — detail added by the document)', 'own words and the detail stay whole');
+  assert.equal(second.answer, 'Until it is collected');
   assert.equal(stateOf(run, QUEUE).way, 'way-1');
-  assert.equal(stateOf(run, HELD).way, undefined);
+  assert.equal(stateOf(run, HELD).way, 'way-2');
   assert.equal(stateOf(run, REMOVE).state, 'unanswered');
 
   review(run);
@@ -162,7 +163,8 @@ test('an answer the parent holds stays; a choice gone past in the parent is sett
   assert.deepEqual([stateOf(run, QUEUE).answer, stateOf(run, REMOVE).answer], ['No', 'Anyone']);
 });
 
-const noteOf = (question, id) => `note: the sub-run asked "${question}" in the same words under another id (${id}) and the answer is not exactly one of the ways this run offers, so it does not settle ${choiceName(question)}, which stays as it was in this run`;
+const noteOf = (question, answer) => `note: the sub-run asked "${question}" and the answer "${answer}" is not exactly one of the ways this run offers, so it does not settle ${choiceName(question)}, which stays as it was in this run`;
+const unmatched = run => readState(run).node_summaries.look.unmatched_answers;
 
 test('the same words under another id settle the choice when the answer is one of the parent\'s ways', t => {
   const { run, child } = started(t);
@@ -177,7 +179,7 @@ test('the same words under another id settle the choice when the answer is one o
   });
   assert.deepEqual([stateOf(run, QUEUE).way, stateOf(run, HELD).way, stateOf(run, REMOVE).state], ['way-1', 'way-2', 'unanswered']);
   assert.equal(readState(run).node_summaries.look.unmatched_answers, undefined);
-  assert.doesNotMatch(adopted.text, /under another id/);
+  assert.doesNotMatch(adopted.text, /does not settle/);
 });
 
 test('under a driver: the same words with a parent\'s way leave the request, and with another option stay in it', t => {
@@ -195,17 +197,40 @@ test('under a driver: the same words with a parent\'s way leave the request, and
   assert.deepEqual(landedRequest(run, 'approval').choices.map(each => each.question), [REMOVE, HELD], 'the option id alone names no way');
 });
 
-test('the same words under another id with any other answer settle nothing: counted, with one note each', t => {
-  for (const answer of ['Only on weekdays', 'Yes, and tell its reader', 'Yes: for a week', 'Yes (for a week — detail added by the document)', 'Yes or No']) {
-    const { run, child } = started(t);
-    finish(child, [{ ...person(QUEUE, answer), question_id: 'look-question-queue' }]);
-    assert.ok(brief(child, 'ask').includes(`open in the parent run: "${QUEUE}"`), 'still listed');
-    const adopted = handoff(run);
-    assert.deepEqual(handed(run), [], answer);
-    assert.equal(stateOf(run, QUEUE).state, 'unanswered');
-    assert.deepEqual(readState(run).node_summaries.look.unmatched_answers, [{ choice: choiceName(QUEUE), question_id: 'look-question-queue' }]);
-    assert.equal(adopted.text.split(noteOf(QUEUE, 'look-question-queue')).length, 2, adopted.text);
+test('any other answer settles nothing, under the choice\'s own id or another: counted, with one note each that says it', t => {
+  for (const id of [choiceName(QUEUE), 'look-question-queue']) {
+    for (const answer of ['Only on weekdays', "I don't know yet", 'Skip', 'You decide', 'What do you mean by lent out?', 'Yes, and tell its reader', 'Yes: for a week', 'Yes (for a week — detail added by the document)', 'Yes or No']) {
+      const { run, child } = started(t);
+      finish(child, [{ ...person(QUEUE, answer), question_id: id }]);
+      assert.ok(brief(child, 'ask').includes(`open in the parent run: "${QUEUE}"`), 'still listed');
+      const adopted = handoff(run);
+      assert.deepEqual(handed(run), [], answer);
+      assert.equal(stateOf(run, QUEUE).state, 'unanswered');
+      assert.deepEqual(unmatched(run), [{ choice: choiceName(QUEUE), question_id: id }]);
+      assert.equal(adopted.text.split(noteOf(QUEUE, answer)).length, 2, adopted.text);
+    }
   }
+});
+
+test('another question under the choice\'s id settles nothing, its opposite and another choice\'s words included', t => {
+  for (const [asked, answer] of [[REMOVE, 'Its owner'], ['Must a book that is lent out stay off the reading queue?', 'Yes'], [`${QUEUE} Say yes or no`, 'Yes']]) {
+    const { run, child } = started(t);
+    finish(child, [{ ...person(QUEUE, answer), question: asked }]);
+    const adopted = handoff(run);
+    assert.equal(stateOf(run, QUEUE).state, 'unanswered', asked);
+    assert.deepEqual(unmatched(run), [{ choice: choiceName(QUEUE), question_id: choiceName(QUEUE) }]);
+    assert.ok(adopted.text.includes(`note: the sub-run asked "${asked}" for ${choiceName(QUEUE)}, answered "${answer}", which is not word for word the question "${QUEUE}", so it does not settle`), adopted.text);
+    // Where the words are another open choice's and the answer one of its ways, that one is what the person answered.
+    assert.deepEqual(handed(run).map(each => [each.question, each.answer]), asked === REMOVE ? [[REMOVE, 'Its owner']] : []);
+  }
+});
+
+test('a choice the run words anew is settled by its words of today only', () => {
+  const ways = [{ id: 'way-1', way: 'Yes' }, { id: 'way-2', way: 'No' }];
+  const anew = 'Must a lent book stay off the queue?';
+  const choice = { choice: choiceName(QUEUE), question: anew, ways, names: [choiceName(QUEUE), choiceName(anew)] };
+  const doc = { workflow: { nodes: {} }, node_summaries: { ask: { decisions: [person(QUEUE, 'Yes')] } } };
+  assert.deepEqual(answersTo(doc, choice).map(each => [each.same, each.way?.id]), [[false, 'way-1']]);
 });
 
 test('an answer picked at a checkpoint under another name is read by its words too', () => {
@@ -214,9 +239,10 @@ test('an answer picked at a checkpoint under another name is read by its words t
     workflow: { nodes: { settle: { kind: 'gate', status: 'completed', needs: [] } } },
     node_summaries: { settle: { decisions: [{ decision: `${QUEUE} No`, by: 'operator', choice: 'choice-earlier-words-11111111', question: QUEUE, way: 'way-2', answer: 'No', ...PERSON }] } },
   };
-  const [found] = answersInWords(doc, [choiceName(QUEUE)], ways);
-  assert.deepEqual([found.at, found.way], ['settle', ways[1]]);
-  assert.deepEqual(answersInWords(doc, [choiceName(REMOVE)], ways), []);
+  const choice = { choice: choiceName(QUEUE), question: QUEUE, ways, names: [choiceName(QUEUE)] };
+  const [found] = answersTo(doc, choice);
+  assert.deepEqual([found.at, found.same, found.way], ['settle', true, ways[1]]);
+  assert.deepEqual(answersTo(doc, { ...choice, choice: choiceName(REMOVE), question: REMOVE, names: [choiceName(REMOVE)] }), []);
 });
 
 test('similar words settle nothing and are not counted, whatever the answer', t => {
@@ -225,60 +251,60 @@ test('similar words settle nothing and are not counted, whatever the answer', t 
   const adopted = handoff(run);
   assert.deepEqual(handed(run), []);
   assert.equal(readState(run).node_summaries.look.unmatched_answers, undefined);
-  assert.doesNotMatch(adopted.text, /under another id/);
+  assert.doesNotMatch(adopted.text, /does not settle/);
 });
 
-test('a later answer in the same words with one of the parent\'s ways stands over one under the id; one that does not fit leaves it', t => {
+test('of several answers in the same words, the last one decides, whatever id each was asked under', t => {
   const at = hour => ({ at: `2026-01-05T${hour}:00:00Z` });
   const under = (question, answer, id, hour) => ({ ...person(question, answer, at(hour)), question_id: id });
   const { run, child } = started(t);
   finish(child, [
-    person(QUEUE, 'Only on weekdays', at('10')), under(QUEUE, 'No', 'look-question-queue', '11'), under(QUEUE, 'Perhaps', 'look-question-again', '12'),
-    person(REMOVE, 'Anyone', at('10')), under(REMOVE, 'Its owner', 'look-question-before', '09'), under(REMOVE, 'Its owner', 'look-question-same', '10'),
-    under(HELD, 'Three days', 'look-question-one', '10'), under(HELD, 'As long as needed', 'look-question-two', '11'),
+    person(QUEUE, 'Yes', at('10')), under(QUEUE, 'No', 'look-question-queue', '11'),
+    person(REMOVE, 'Anyone', at('10')), under(REMOVE, 'Its owner', 'look-question-before', '09'),
+    person(HELD, 'Three days', at('10')), under(HELD, 'As long as needed', 'look-question-two', '11'),
   ]);
   handoff(run);
-  assert.deepEqual(handed(run).map(each => [each.question, each.answer, each.at]),
-    [[QUEUE, 'No', at('11').at], [REMOVE, 'Anyone', at('10').at]], 'an earlier one, or one at the same moment, changes nothing');
-  assert.deepEqual(readState(run).node_summaries.look.unmatched_answers, [{ choice: choiceName(HELD), question_id: 'look-question-two' }], 'with none under the id, the last one decides');
+  assert.deepEqual(handed(run).map(each => [each.question, each.answer, each.at]), [[QUEUE, 'No', at('11').at], [REMOVE, 'Anyone', at('10').at]]);
+  assert.deepEqual(unmatched(run), [{ choice: choiceName(HELD), question_id: 'look-question-two' }], 'a last answer that is no way is asked again');
 });
 
-test('a choice the sub-run raised itself in the parent\'s words with other ways settles it only by one of the parent\'s ways', t => {
-  const OWN = `Your choice: ${QUEUE} → Yes | No | Only for its owner`;
-  const pick = way => ({ risks: [OWN], picks: [{ choice: choiceName(QUEUE), way, ...PERSON }] });
-  const other = started(t);
-  finish(other.child, [], pick('way-3'));
-  const adopted = handoff(other.run);
-  assert.deepEqual(handed(other.run), []);
-  assert.equal(stateOf(other.run, QUEUE).state, 'unanswered');
-  assert.deepEqual(readState(other.run).node_summaries.look.unmatched_answers, [{ choice: choiceName(QUEUE), question_id: choiceName(QUEUE) }]);
-  const note = `note: the sub-run asked "${QUEUE}" in the same words as a choice of its own, with other ways, and the answer is not exactly one of the ways this run offers, so it does not settle ${choiceName(QUEUE)}, which stays as it was in this run`;
-  assert.equal(adopted.text.split(note).length, 2, adopted.text);
-
-  const fitting = started(t);
-  finish(fitting.child, [], pick('way-2'));
-  handoff(fitting.run);
-  assert.deepEqual(handed(fitting.run).map(each => each.answer), ['No']);
-
-  const asked = started(t);
-  finish(asked.child, [person(QUEUE, 'Only on weekdays')], { risks: [OWN] });
-  handoff(asked.run);
-  assert.deepEqual(handed(asked.run), [], 'own words to it, asked by a step, neither');
+test('a question the sub-run marked itself settles the choice only with the same ways, each bringing the same, in any order', t => {
+  for (const [line, way, answer] of [
+    ['Yes — it jumps the queue | No', 'way-1', 'Yes'], ['Yes | No', 'way-1', 'Yes'], ['Yes — it jumps the queue | No', 'way-2', 'No'],
+    ['Yes — it waits for its return | No | Only for its owner', 'way-3', 'Only for its owner'], ['Yes — it waits for its return | No | Only for its owner', 'way-2', 'No'],
+    ['No | Yes — It waits for its return.', 'way-2', null],
+  ]) {
+    const { run, child } = started(t);
+    finish(child, [], { risks: [`Your choice: ${QUEUE} → ${line}`], picks: [{ choice: choiceName(QUEUE), way, ...PERSON }] });
+    const adopted = handoff(run);
+    assert.equal(stateOf(run, QUEUE).state, answer === null ? 'answered' : 'unanswered', `${line} ${way}`);
+    if (answer === null) continue;
+    assert.deepEqual(unmatched(run), [{ choice: choiceName(QUEUE), question_id: choiceName(QUEUE) }]);
+    assert.ok(adopted.text.includes(`note: the sub-run asked "${QUEUE}" as a choice of its own, with other ways or other words on what they bring, answered "${answer}", so it does not settle`), adopted.text);
+  }
 });
 
-test('a choice the sub-run marks with the parent\'s ways, in any order, takes any answer', t => {
+test('an answer a host gave in a person\'s name settles nothing and takes no person\'s place', t => {
+  const host = { actor: { kind: 'host', id: 'autopilot' } };
   const { run, child } = started(t);
-  finish(child, [person(QUEUE, 'Only on weekdays')], { risks: [`Your choice: ${QUEUE} → No | Yes — it waits`] });
+  finish(child, [person(QUEUE, 'Yes', host), person(REMOVE, 'Anyone'), { ...person(REMOVE, 'Its owner', { ...host, at: '2026-01-05T11:00:00Z' }), question_id: 'look-question-remove' }]);
   handoff(run);
-  assert.deepEqual(handed(run).map(each => each.answer), ['Only on weekdays']);
+  assert.deepEqual(handed(run).map(each => [each.question, each.answer]), [[REMOVE, 'Anyone']]);
 });
 
-test('a question reworded under the name settles the choice in the parent\'s words, and no second choice by its own', t => {
+test('a whole option as the brief prints it, what it brings included, is that way', t => {
   const { run, child } = started(t);
-  finish(child, [{ ...person(QUEUE, 'Yes'), question: REMOVE }]);
+  finish(child, [person(QUEUE, 'Yes — it waits for its return')]);
   handoff(run);
-  assert.equal(handed(run)[0].question, QUEUE);
-  assert.equal(stateOf(run, REMOVE).state, 'unanswered');
+  assert.deepEqual(handed(run).map(each => each.answer), ['Yes']);
+});
+
+test('an answer taken back under another id is asked again', t => {
+  const { run, child } = started(t);
+  finish(child, [person(QUEUE, 'Yes'), { ...person(QUEUE, 'Neither, I was wrong', { at: '2026-01-05T10:30:00Z' }), question_id: 'look-question-queue' }]);
+  const adopted = handoff(run);
+  assert.deepEqual(handed(run), []);
+  assert.ok(adopted.text.includes(noteOf(QUEUE, 'Neither, I was wrong')), adopted.text);
 });
 
 test('the separate W4 write records what the verb records, and neither run twice changes anything', t => {
@@ -293,7 +319,7 @@ test('the separate W4 write records what the verb records, and neither run twice
   assert.deepEqual(summary(run), summary(byVerb.run));
   assert.equal(handed(run).length, 1);
   const before = summary(run);
-  assert.doesNotMatch(send(run, adoption).text, /under another id/);
+  assert.doesNotMatch(send(run, adoption).text, /does not settle/);
   handoff(byVerb.run);
   assert.deepEqual(summary(run), before);
   assert.deepEqual(summary(byVerb.run), before);
@@ -362,13 +388,13 @@ test('an answer goes up through two runs, each by its own hand-over, though the 
   assert.deepEqual(handed(run).map(each => [each.answer, each.answered_in]), [['Yes', { run: lowest.name, node: 'ask' }]]);
 });
 
-test('briefs: the asking step alone is told, ways up to the sixth choice, and no more once answered under the id', t => {
+test('briefs: the asking step alone is told, each choice with its ways, and no more once it is answered', t => {
   const many = Array.from({ length: 8 }, (_, index) => `Your choice: Which shelf takes box ${index + 1}? → Left — nearer | Right`);
   const { run, child } = started(t, { lines: many, notes: '# Notes\n' });
   const told = brief(child, 'ask').split('\n').filter(line => line.startsWith('open in the parent run: '));
   assert.equal(told.length, 8);
-  assert.equal(told[5], `open in the parent run: "Which shelf takes box 6?" — ways: Left; Right — id: ${choiceName('Which shelf takes box 6?')}`);
-  assert.equal(told[6], `open in the parent run: "Which shelf takes box 7?" — id: ${choiceName('Which shelf takes box 7?')}`);
+  assert.equal(told[5], `open in the parent run: "Which shelf takes box 6?" — ways: Left — nearer; Right — id: ${choiceName('Which shelf takes box 6?')}`);
+  assert.equal(told[7], `open in the parent run: "Which shelf takes box 8?" — ways: Left — nearer; Right — id: ${choiceName('Which shelf takes box 8?')}`);
   assert.equal(brief(child, 'ask').split('\n').filter(line => line === ASK_ONE).length, 1);
   assert.doesNotMatch(brief(run, 'review'), /open in the parent run/);
 

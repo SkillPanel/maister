@@ -57,8 +57,8 @@ before the approval is asked.
 In a project's own workflow, a step may run another workflow as a sub-run. The sub-run's steps that can
 ask are told which choices are still open, and an answer you give there can settle the choice in the run
 that started it too: its next checkpoint does not ask it, and says it was answered in the sub-run. That
-needs the sub-run to ask it under the choice's own id, or in exactly its words with one of the starting
-run's options as your answer.
+needs the sub-run to ask it in exactly the same words, and your answer to be one of the starting run's
+options. An answer in your own words is asked again.
 
 **Resuming.** Pass the run's task directory to its command, for example
 `/maister:development .maister/tasks/development/2026-03-24-user-auth`, or to `/maister:work`. The

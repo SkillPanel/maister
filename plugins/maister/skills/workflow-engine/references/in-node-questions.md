@@ -1033,9 +1033,10 @@ from it. The write that records the answer prints the `chosen:` and `correct:` l
 what they say, and the step that asks in session takes the marked line out of its document as it
 records the answer.
 
-**A choice the brief lists as `open in the parent run:` works the same way.** Asked under the id it prints,
-its answer settles the parent's choice too when the parent adopts this run (`references/sub-runs.md`
-§ *Ending, and the re-resolve that precedes W4*).
+**A choice the brief lists as `open in the parent run:` is asked under the id it prints too,** word for
+word and with the ways it prints. An answer that is exactly one of them settles the parent's choice when
+the parent adopts this run; any other is asked again there (`references/sub-runs.md` § *Ending, and the
+re-resolve that precedes W4*).
 
 **The run's last approval names them.** A checkpoint that nothing is sure to ask after lists each
 choice still left open, with a count from the record, and the rest under More details. It asks none

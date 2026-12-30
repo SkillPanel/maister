@@ -181,17 +181,18 @@ who wants work to proceed beside a sub-run needs two runs, not two branches.
 
 **What a child hands over.** A point an earlier step of the parent left for this step is listed in the child's briefs as `left for this run:`; when the child completes, what it last said of the point is added to the parent step's `risks` under the parent's name, and one it never spoke to stays open there (`point-unsaid`). When a parent adopts a `completed` child, the hand-off adds the child's unanswered and left-open product choices to the parent step's `risks`, with their names and ways kept and `left_open` kept. A left-open one is not asked again; one the child could not ask is asked at the parent's next checkpoint. A child that failed or stopped hands over none.
 
-**An answer given in the child settles the parent's choice.** The brief of a child's step that can ask
-lists each product choice still open in the parent, `open in the parent run:`, with its id. A question
-that asks one takes that id, unchanged. When the parent adopts the `completed` child, the state writer
-records the answer a person gave there, whatever it is, on the parent's step, with `answered_in` naming
-the child's run and the step or checkpoint that took it. Under another id, or when the child marked
-the same question itself with other ways, an answer counts only when the question is word for word the
-parent's and the answer is one of the parent's ways with nothing added. Of two that count, the later
-stands. Send no such record yourself: a patch's is dropped
-with a note. A choice the parent holds an answer for is left alone, and one the person went past is
-settled. The same words with any other answer settle nothing there: the choice stays as it was,
-the step's `unmatched_answers` counts it, and the write prints one note. Similar words are never matched.
+**An answer given in the child can settle the parent's choice.** The brief of a child's step that can
+ask lists each product choice still open in the parent, `open in the parent run:`, with its id. A
+question that asks one takes that id and those words, unchanged, and offers those ways. When the parent
+adopts the `completed` child, the state writer records the person's answer on the parent's step, with
+`answered_in` naming the child's run and the step or checkpoint that took it. A choice is settled only
+when a person answered the same words with the same options and that was their last word on it, whatever
+id the question had. The whole answer must be one of the parent's ways, and where the child marked the
+question itself, its ways and what each brings must be the parent's too. Send no such record yourself: a
+patch's is dropped with a note. A choice the parent holds an answer for is left alone, and one the
+person went past is settled. An answer that fails the test, own words and "I don't know yet" included,
+settles nothing: the choice stays as it was and is asked again, the step's `unmatched_answers` counts
+it, and the write prints one note with what the person said. Tell them so when the parent asks it again.
 
 **The stopped row's W4 write carries a summary, and that summary says `skipped`.** A stopped
 node used to be an unexecuted one, which writes no summary, so the mirror had no entry to make.

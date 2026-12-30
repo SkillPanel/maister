@@ -188,7 +188,7 @@ import { attemptOf, companionsOfRun, documentsOfRun, explainerState, frozenAlway
 import { SHORT_WAIT_MS, withStateLock } from './state-lock.mjs';
 import { autoContinued, configContinueLine, continuedByDefault, defaultContinueLine } from './workflow-config.mjs';
 import { owedCompanions } from './companions.mjs';
-import { closedSteps, correctLine, documentsToCorrect, owedCorrections, runChoices, stillOpenWords } from './open-choices.mjs';
+import { closedSteps, correctLine, documentsToCorrect, owedCorrections, runChoices, stillOpenWords, wayInFull } from './open-choices.mjs';
 import { withStageGuards } from './stages.mjs';
 import { explainerLine } from './run-context.mjs';
 import { contextPatch } from './context-shapes.mjs';
@@ -1684,9 +1684,6 @@ function askLines(origin, resolved, context, node) {
   return [...lines, ...parentChoiceLines(context)];
 }
 
-/** The most choices of the parent run a brief shows with their ways; the rest go by question and id, which is all an answer needs to count. */
-const PARENT_WAYS_MAX = 6;
-
 /**
  * The product choices still open in the run that started this one, for a step
  * that can ask: each with the id under which an answer settles it there too.
@@ -1695,10 +1692,10 @@ function parentChoiceLines({ doc, runDir }) {
   const open = openInParent(doc, runDir);
   if (open.length === 0) return [];
   return [
-    ...open.map(({ choice, question, ways, state }, index) => `open in the parent run: "${question}"`
-      + `${index < PARENT_WAYS_MAX ? ` — ways: ${ways.map(each => each.way).join('; ')}` : ''}`
+    ...open.map(({ choice, question, ways, state }) => `open in the parent run: "${question}"`
+      + ` — ways: ${ways.map(wayInFull).join('; ')}`
       + `${state === 'left-open' ? ' — the person went past it, so ask it only if this step needs the answer' : ''} — id: ${choice}`),
-    "to ask one of these: give the question that id, unchanged, and the person's answer settles it in the parent run too, whatever the answer; under another id, or when this run marked the same question with ways of its own, only the same question, word for word, answered with one of the parent's ways and nothing added does. Nothing here has to be asked",
+    "to ask one of these: give the question that id and ask it word for word with these ways; the person's answer settles it in the parent run too when it is exactly one of them. A question in other words, or any other answer, settles nothing there, and the parent asks it again. Nothing here has to be asked",
   ];
 }
 

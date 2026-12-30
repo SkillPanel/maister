@@ -20,7 +20,7 @@
  * `[{path, kind, text}]` (`documentsOfRun` in `state.mjs`).
  */
 
-import { askedKey, askedKeys, choiceKey, choiceName, creditOf, creditedWords, decisionOf, isChangeRecord, isEarlierAnswer, leaningSentence, notAskable, oneLine, questionShown, riskOf } from './items.mjs';
+import { answeredByHost, askedKey, askedKeys, choiceKey, choiceName, creditOf, creditedWords, decisionOf, isChangeRecord, isEarlierAnswer, leaningSentence, notAskable, oneLine, questionShown, riskOf } from './items.mjs';
 import { readDocument } from './document-opening.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
 import { closingCandidates } from './gate-brief.mjs';
@@ -164,24 +164,43 @@ function stepAnswers(id, decisions) {
   });
 }
 
-/** The one of `ways` a person's whole answer is, or null when it is none of them or says more. */
-export function wholeWay(item, ways) {
-  const said = choiceKey(answerText(item));
-  return ways.find(each => choiceKey(each.way) === said) ?? null;
+/** A way with what it brings, as a marked line writes it. */
+export function wayInFull({ way, brings }) {
+  return oneLine(brings) === '' ? way : `${way} — ${oneLine(brings)}`;
+}
+
+/** Whether two choices offer the same ways, each bringing the same, in any order. */
+function sameWays(one, other) {
+  const said = ({ ways }) => [...new Set(ways.map(({ way, brings }) => `${choiceKey(way)}\n${choiceKey(brings)}`))].sort().join('\n\n');
+  return said(one) === said(other);
 }
 
 /**
- * The answers a person gave in the run to a question in the words of one of
- * `names` (`choiceName`), whatever id it was asked under, inside a step or at a
- * checkpoint, the last one last: `{at, item, way}`, `way` as `wholeWay` gives it.
+ * What a person answered in the run to `choice`, one of another run as
+ * `runChoices` gives it, the last answer last: `{at, item, asked, same,
+ * offered, answer, way}`. Taken is each question asked under one of its names,
+ * or in words that give one. `asked` is the question, `same` whether it is word
+ * for word the choice's (`askedKey`), `offered` whether this run, where it
+ * marked the question itself, gave it the same ways, and `way` the one of the
+ * choice's ways the whole answer is, with or without what it brings, or null
+ * when it is none or says more.
  */
-export function answersInWords(doc, names, ways) {
+export function answersTo(doc, choice) {
+  const names = [choice.choice, ...choice.names];
+  const words = askedKey(choice.question);
+  const offered = runChoices(doc).filter(each => askedKey(each.question) === words).every(each => sameWays(each, choice));
   const given = summariesOf(doc).flatMap(({ id, entry, checkpoint }) => {
     const decisions = list(entry.decisions);
-    return checkpoint ? decisions.filter(isPick).map(item => ({ at: id, item, key: askedKey(item.question) })) : stepAnswers(id, decisions);
-  }).filter(each => each.key !== '' && names.includes(choiceName(each.key)));
+    return checkpoint ? decisions.filter(isPick).map(item => ({ at: id, item, name: item.choice, key: askedKey(item.question) })) : stepAnswers(id, decisions);
+  }).filter(({ item, name, key }) => !answeredByHost(item) && (names.includes(name) || (key !== '' && names.includes(choiceName(key)))));
   const stamp = ({ item }) => String(item.at ?? '');
-  return given.sort((a, b) => (stamp(a) < stamp(b) ? -1 : stamp(a) > stamp(b) ? 1 : 0)).map(({ at, item }) => ({ at, item, way: wholeWay(item, ways) }));
+  return given.sort((a, b) => (stamp(a) < stamp(b) ? -1 : stamp(a) > stamp(b) ? 1 : 0)).map(({ at, item, key }) => {
+    const answer = answerText(item);
+    return {
+      at, item, asked: oneLine(item.question), same: key !== '' && key === words, offered, answer,
+      way: choice.ways.find(each => [each.way, wayInFull(each)].some(said => choiceKey(said) === choiceKey(answer))) ?? null,
+    };
+  });
 }
 
 /**

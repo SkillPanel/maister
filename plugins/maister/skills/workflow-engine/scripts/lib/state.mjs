@@ -109,7 +109,7 @@ import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
 import { buildSteps } from './step-role.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, LEANING_FAULTS, LOOSE_FAULT, answerPatch, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, keptLeaning, leaningAlone, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, waysInDoubt, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, LEANING_FAULTS, LOOSE_FAULT, answerPatch, answeredByHost, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, keptLeaning, leaningAlone, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, waysInDoubt, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
 import { QUESTION_SET_REFUSALS, asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -10258,8 +10258,7 @@ function withoutHandOver(decisions, key, { held, risks, typedNow, runDir, notes 
  * step that ran it, on the write that adopts it: the one that completes the
  * step, whoever sends it, when the child completed and names this step as its
  * parent. A step already completed is never read again. A choice the child asked
- * in the same words, whose answer does not settle it (`answersOf`), stays as
- * it was, is counted in the step's `unmatched_answers` and gets one note. Whether it wrote.
+ * whose answer does not settle it (`answersOf`) stays as it was, is counted in the step's `unmatched_answers` and gets one note. Whether it wrote.
  */
 function takeSubrunAnswers(doc, sent, before, runDir, changed, notes) {
   let wrote = false;
@@ -10281,12 +10280,15 @@ function takeSubrunAnswers(doc, sent, before, runDir, changed, notes) {
     doc.set(['node_summaries', id], block(id, {
       ...summary,
       ...(answers.length ? { decisions: [...(Array.isArray(summary.decisions) ? summary.decisions : []), ...answers] } : {}),
-      ...(unmatched.length ? { unmatched_answers: unmatched.map(({ question: _question, ...each }) => each) } : {}),
+      ...(unmatched.length ? { unmatched_answers: unmatched.map(({ choice, question_id: name }) => ({ choice, ...(name === undefined ? {} : { question_id: name }) })) } : {}),
     }, 2));
     if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
     wrote = true;
-    for (const { choice, question, question_id: name } of unmatched) {
-      notes.push(`the sub-run asked "${question}" in the same words ${name === undefined ? 'without an id' : name === choice ? 'as a choice of its own, with other ways,' : `under another id (${name})`} and the answer is not exactly one of the ways this run offers, so it does not settle ${choice}, which stays as it was in this run`);
+    for (const { choice, question, asked, same, offered, answer } of unmatched) {
+      const why = !same ? `the sub-run asked "${asked}" for ${choice}, answered "${answer}", which is not word for word the question "${question}"`
+        : !offered ? `the sub-run asked "${question}" as a choice of its own, with other ways or other words on what they bring, answered "${answer}"`
+          : `the sub-run asked "${question}" and the answer "${answer}" is not exactly one of the ways this run offers`;
+      notes.push(`${why}, so it does not settle ${choice}, which stays as it was in this run`);
     }
   }
   return wrote;
@@ -10369,7 +10371,7 @@ function sentPicks(key, decisions, { typed, gate, graph, held, at, runDir, notes
       return;
     }
     if (choice === undefined) refuse(`${key} asks no such choice`);
-    if ((item.by !== undefined && item.by !== 'operator') || item.actor?.kind === 'host') refuse('it is credited to the run, and only a person settles a choice');
+    if ((item.by !== undefined && item.by !== 'operator') || answeredByHost(item)) refuse('it is credited to the run, and only a person settles a choice');
     if (way !== '' && words !== '') refuse('it names a way and carries the person\'s own words');
     if (way === '' && words === '') refuse('it names no way and carries no words');
     if (way !== '' && offered === undefined) refuse(`the choice has no way ${JSON.stringify(way)}`);

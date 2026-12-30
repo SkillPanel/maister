@@ -7,16 +7,15 @@
  * the completed sub-run, the state writer records each of those an answer there
  * settles (`answersOf`, `handedAnswers`): an ordinary answer on the step that ran
  * the sub-run, with `answered_in` beside it, so every reader of an answer given
- * inside a step reads it. An answer to the same words that does not settle the
- * choice is only counted.
+ * inside a step reads it. An answer to it that does not settle the choice is
+ * only counted, and the choice is asked again.
  *
  * Nothing here writes. A run that cannot be read has no choices and no answers.
  */
 import path from 'node:path';
 import { isPlainObject } from './state-read.mjs';
-import { choiceKey } from './items.mjs';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
-import { answersInWords, runChoices, settlements, wholeWay } from './open-choices.mjs';
+import { answersTo, runChoices } from './open-choices.mjs';
 import { parentRun } from './left-points.mjs';
 
 /** How many runs up a choice is looked for: links that name each other in a circle must end. */
@@ -25,40 +24,23 @@ const LEVELS = 8;
 /** What an answer keeps of who gave it, for whom, by which route and when. */
 const GIVEN = ['answered_by', 'on_behalf_of', 'actor', 'via', 'at'];
 
-/** Whether `choice` offers the same ways as `other`, in any order. */
-function sameWays(choice, other) {
-  const keys = each => [...new Set(each.ways.map(({ way }) => choiceKey(way)))].sort().join('\n');
-  return keys(choice) === keys(other);
-}
-
 /**
  * What the run `doc` answers of a choice of another run, as a function of that
- * choice: `{answer, at, item}` for an answer that settles it, `{unmatched: item}`
- * for one that does not, null when nobody was asked.
+ * choice: `{answer, at, item}` for an answer that settles it, `{unmatched}`,
+ * the answer that does not (`answersTo`), null when nobody was asked.
  *
- * An answer under its name settles it, whatever it says, unless this run raised
- * the choice itself with other ways: a name is made of the words, so the two
- * share it by coincidence. There, and under another id in its very words, only
- * an answer that is wholly one of its ways does: with other options offered, or
- * words added, the person answered something this choice does not say. Such an
- * answer given later than the one under its name is a change of mind and stands.
+ * One test for every answer, whatever id it was asked under: a choice is
+ * settled only when a person answered the same words with the same options and
+ * that was their last word on it. An id only finds the question. The options
+ * are the whole answer being one of the choice's ways and, where this run
+ * marked the question itself, the same ways bringing the same.
  */
 function answersOf(doc) {
-  const settle = settlements(doc);
-  const own = runChoices(doc);
   return choice => {
-    const fits = ({ at, item, way }) => ({ answer: way.way, at, item });
-    const found = settle(choice.choice, [], choice.ways);
-    const named = found?.state === 'answered' ? found : null;
-    const alike = answersInWords(doc, choice.names, choice.ways);
-    const raised = own.find(each => each.names.some(name => choice.names.includes(name)));
-    if (named !== null && (raised === undefined || sameWays(raised, choice) || wholeWay(named.item, choice.ways) !== null)) {
-      const changed = alike.findLast(each => each.way !== null && String(each.item.at ?? '') > String(named.item.at ?? ''));
-      return changed === undefined ? named : fits(changed);
-    }
-    const last = alike.at(-1) ?? null;
-    if (last !== null && last.way !== null) return fits(last);
-    return last === null && named === null ? null : { unmatched: (last ?? named).item };
+    const given = answersTo(doc, choice);
+    const last = given.findLast(each => each.same) ?? given.at(-1);
+    if (last === undefined) return null;
+    return last.same && last.offered && last.way !== null ? { answer: last.way.way, at: last.at, item: last.item } : { unmatched: last };
   };
 }
 
@@ -105,8 +87,9 @@ export function startedBy(childDoc, runDir, node) {
 /**
  * What the completed sub-run `child` (`{state, run}`, `run` its id) answers of
  * the choices open in the run `doc` and above it: `answers`, the decisions to
- * record on the step that ran it, and `unmatched`, `{choice, question,
- * question_id?}` for each whose answer there does not settle it. The
+ * record on the step that ran it, and `unmatched`, `{choice, question_id?,
+ * question, asked, same, offered, answer}` for each whose answer there does not settle
+ * it, `asked` and `answer` as the sub-run recorded them. The
  * question is recorded in this run's words, so the record speaks to no other
  * choice. An answer the sub-run was itself handed keeps where it was given.
  */
@@ -118,8 +101,9 @@ export function handedAnswers(doc, runDir, child) {
     const given = answerTo(open);
     if (given === null) continue;
     if (!settles(given)) {
-      const id = given.unmatched.question_id ?? given.unmatched.choice;
-      unmatched.push({ choice: open.choice, question: open.question, ...(id === undefined ? {} : { question_id: id }) });
+      const { item, asked, same, offered, answer } = given.unmatched;
+      const id = item.question_id ?? item.choice;
+      unmatched.push({ choice: open.choice, ...(id === undefined ? {} : { question_id: id }), question: open.question, asked, same, offered, answer });
       continue;
     }
     const { item } = given;
