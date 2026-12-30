@@ -20,7 +20,7 @@
  * `[{path, kind, text}]` (`documentsOfRun` in `state.mjs`).
  */
 
-import { answeredByHost, askedKey, askedKeys, choiceKey, choiceName, creditOf, creditedWords, decisionOf, isChangeRecord, isEarlierAnswer, leaningSentence, notAskable, oneLine, questionShown, riskOf } from './items.mjs';
+import { answeredByHost, askedKey, askedKeys, choiceKey, choiceName, compareStamps, creditOf, creditedWords, decisionOf, isChangeRecord, isEarlierAnswer, leaningSentence, notAskable, oneLine, questionShown, riskOf } from './items.mjs';
 import { readDocument } from './document-opening.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
 import { closingCandidates } from './gate-brief.mjs';
@@ -146,8 +146,8 @@ export function answersAt(doc, gate, byId = new Map()) {
   return [...picks, ...[...given.values()].map(({ step: _step, ...each }) => each)];
 }
 
-/** The later of two recorded items by their `at`; with equal or missing stamps, the one read last. */
-const later = (held, next) => (held === undefined || String(next.item.at ?? '') >= String(held.item.at ?? '') ? next : held);
+/** The later of two recorded items by their `at` (`compareStamps`); with equal or missing stamps, the one read last. */
+const later = (held, next) => (held === undefined || compareStamps(next.item.at, held.item.at) >= 0 ? next : held);
 
 /** What a person's words at a step read as, less the suffix a picker puts on the option it recommends. */
 function answerText(item) {
@@ -193,8 +193,7 @@ export function answersTo(doc, choice) {
     const decisions = list(entry.decisions);
     return checkpoint ? decisions.filter(isPick).map(item => ({ at: id, item, name: item.choice, key: askedKey(item.question) })) : stepAnswers(id, decisions);
   }).filter(({ item, name, key }) => !answeredByHost(item) && (names.includes(name) || (key !== '' && names.includes(choiceName(key)))));
-  const stamp = ({ item }) => String(item.at ?? '');
-  return given.sort((a, b) => (stamp(a) < stamp(b) ? -1 : stamp(a) > stamp(b) ? 1 : 0)).map(({ at, item, key }) => {
+  return given.sort((a, b) => compareStamps(a.item.at, b.item.at)).map(({ at, item, key }) => {
     const answer = answerText(item);
     return {
       at, item, asked: oneLine(item.question), same: key !== '' && key === words, offered, answer,
@@ -505,7 +504,8 @@ export function choicesNotAsked(doc, gate, documentsOf, byId = new Map()) {
  * The answered choices a finished step's document still calls open, each with
  * `documents`, `[{node, path}]`: the corrections the run owes. Read from the
  * documents alone, so a correction made is owed no longer and one a session
- * dropped is found again. `steps` narrows it to those steps' documents.
+ * dropped is found again. A line kept under a heading of what was asked or decided
+ * (`kept`) calls nothing open. `steps` narrows it to those steps' documents.
  */
 export function owedCorrections(doc, documentsOf, steps = null) {
   const answered = runChoices(doc).filter(each => each.state === 'answered');
@@ -513,7 +513,7 @@ export function owedCorrections(doc, documentsOf, steps = null) {
   const nodes = nodesOf(doc);
   const ids = frozenIds(nodes).filter(id => nodes[id]?.status === 'completed' && (steps === null || steps.includes(id)));
   const marking = ids.flatMap(node => documentsOf(node).filter(each => each.kind === 'document').map(each => ({
-    node, path: each.path, marked: readDocument(each.text).choices.filter(choice => choice.tag !== 'resolved'),
+    node, path: each.path, marked: readDocument(each.text).choices.filter(choice => choice.tag !== 'resolved' && !choice.kept),
   })));
   return answered.map(choice => ({
     ...choice,
@@ -541,7 +541,7 @@ export function correctLine({ question, answer, ways }, paths) {
   const { words, close } = creditedWords(answer);
   const own = ownWordsOf({ answer, ways });
   const [said, which] = own === null ? [unmarked(words), ''] : ['<their choice>', `, where <their choice> is only the part of "${words}" that answers the question, in their words`];
-  return `correct: ${paths.join(', ')} — say the answer where the choice stood: take the "Your choice:" line out of Open Questions / Risks, `
+  return `correct: ${paths.join(', ')} — say the answer where the choice stood: take the "Your choice:" line out, `
     + `add "${questionShown(question)} ${said} ${close}" to Key Decisions${which}, and change every other line the answer changes. Never "you" for who chose, and no more than they said`;
 }
 

@@ -174,6 +174,7 @@ A run changes your working tree and commits nothing. It ends with a summary, a c
 | A question to answer before building | `/maister:research` | A report with its evidence, then optionally compared solutions and a high-level design |
 | An idea that is not a specification yet | `/maister:product-design` | A brief with the final screens, ready to build from |
 | Screens to draw or redraw | `/maister:mockup-studio` | One new version of a set of mockups |
+| A finished run whose open points you have since dealt with | `/maister:second-check` | Each point gone, still there or could not tell, and what is new |
 | Slow code | `/maister:performance` | Bottlenecks found by reading the code, then fixed |
 | A technology, platform or architecture to move | `/maister:migration` | A staged migration with a rollback plan |
 | A task or an issue, and no idea which fits | `/maister:work` | The right workflow, chosen for you |

@@ -48,10 +48,11 @@ import { openRevision } from './revise.mjs';
 import { labelOf } from './display.mjs';
 import { reread } from './gate-brief.mjs';
 import { REPLIES, changesAskedOf, choicesToSettle, numberedLines, sameAnswer } from './change-replies.mjs';
-import { PROVENANCE_KEYS, decisionOf, noteInline, noteLines, riskOf, riskTagText, riskText } from './items.mjs';
+import { PROVENANCE_KEYS, compareStamps, decisionOf, noteInline, noteLines, riskOf, riskTagText, riskText } from './items.mjs';
 import { approvalKey, isOpenHeld, outstandingHeld } from './question-triage.mjs';
 // What each open product choice of the run stands at, from the one module that says.
 import { runChoices } from './open-choices.mjs';
+import { weightOf } from './risk-weight.mjs';
 // The run block an artifact writer's prompt opens with, so that one call
 // fetches both passages and the two can never be pasted out of order.
 import { runContext } from './run-context.mjs';
@@ -254,6 +255,9 @@ function render(summaries, background = false, held = new Map(), taskDir = '.', 
     if (entries.some(([, entry]) => listOf(entry.risks).some(item => pointNote(item) !== ''))) {
       out.push('', 'A risk\'s `point` is its name in the run\'s record, never part of its text: no document carries it.');
     }
+    if (entries.some(([, entry]) => listOf(entry.risks).some(item => weightNote(item) !== ''))) {
+      out.push('', 'What follows a risk as `holds`, `why`, `settled_by` or `cause` says what it holds up, and is no part of its text either.');
+    }
   }
   out.push('');
 
@@ -273,7 +277,7 @@ function render(summaries, background = false, held = new Map(), taskDir = '.', 
       out.push('');
     }
     const heldNote = item => (held.size > 0 && isPlainObject(item) && typeof item.question_id === 'string' ? held.get(approvalKey(key, item)) ?? '' : '');
-    for (const field of CONTRACT_LISTS) out.push(...section(field, listOf(entry[field]), true, heldNote, key, item => `${choiceNote(item)}${background ? '' : pointNote(item)}`));
+    for (const field of CONTRACT_LISTS) out.push(...section(field, listOf(entry[field]), true, heldNote, key, item => `${choiceNote(item)}${background ? '' : `${pointNote(item)}${weightNote(item)}`}`));
     for (const [field, value] of Object.entries(entry)) {
       // A reply means something only beside the line it answers, which the revision section and the checkpoint carry.
       if (HEADING_FIELDS.has(field) || WRITER_FIELDS.has(field) || CONTRACT_LISTS.includes(field) || field === REPLIES) continue;
@@ -335,14 +339,19 @@ function pointNote(item) {
   return risk?.point && (risk.tag === 'open' || risk.tag === 'later') ? ` — point: ${risk.point}` : '';
 }
 
+/** What an open point holds up as a later step is told it after the point's name, one `<key>: <value>` each, or ''. */
+function weightNote(item) {
+  const risk = riskOf(item);
+  return risk === null ? '' : Object.entries(weightOf(risk)).map(([key, value]) => ` — ${key}: ${value}`).join('');
+}
+
 /** The note of the latest revise applied at the checkpoint that holds a pick, given after it, or null. */
 function laterNote(doc, choice) {
   const entry = isPlainObject(doc.node_summaries?.[choice.at]) ? doc.node_summaries[choice.at] : null;
-  const given = String(choice.item?.at ?? '');
   const revises = listOf(entry?.decisions).filter(item => isPlainObject(item) && typeof item.option === 'string'
-    && Object.hasOwn(item, 'attempt') && typeof item.note === 'string' && scalarText(item.note) !== '' && String(item.at ?? '') >= given
+    && Object.hasOwn(item, 'attempt') && typeof item.note === 'string' && scalarText(item.note) !== '' && compareStamps(item.at, choice.item?.at) >= 0
     && !sameAnswer(item, choice.item));
-  const latest = revises.reduce((held, next) => (held === undefined || String(next.at ?? '') >= String(held.at ?? '') ? next : held), undefined);
+  const latest = revises.reduce((held, next) => (held === undefined || compareStamps(next.at, held.at) >= 0 ? next : held), undefined);
   return latest === undefined ? null : noteInline(latest.note);
 }
 

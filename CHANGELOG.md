@@ -1061,6 +1061,46 @@ in flight.
   could stand right above "Still open, because you went on without choosing (3):", as if both counted the same. They now
   read "1 risk you already saw at an earlier checkpoint, under More details." and "3 choices still open, because you
   went on without choosing:". More details uses the same words.
+- **A choice a document marks is asked wherever it stands.** A "Your choice: …" line under another heading than "Open
+  Questions / Risks", or inside a longer item, was passed over without a word, so nobody was asked and an answer given in
+  a sub-run settled nothing. The step's closing write now reads it anywhere in a document the workflow declares as
+  `document`, except in a code block, a quotation or a table. Once answered, a line kept under a heading such as
+  "Questions asked" is left alone. When the step also noted the point in other words, the run tells the session, which has
+  to take the second one out. A step that closed before the update is not read again.
+- **The last answer is the last by the clock.** Times were compared as text, so an answer taken back at 08:45-02:00 lost
+  against one given at 09:30Z. They are now compared as moments. A time that cannot be read counts as earlier than any
+  that can.
+- **The checkpoint after the check says first what must be settled.** Its open risks stood in the order they were
+  written, so the one that mattered could be the sixth. A step may now say what a point holds up, and the question lists
+  "Settle first: …", then "Settle before the next step: …", then the points nobody judged. Points one fix settles take
+  one line, "(2 more points have the same fix)". More details lists each point on its own, in the same order, and the
+  dashboard marks them. A point you went past is listed again once it is to be settled first. The engine keeps the order
+  and leaves no point out: what a crowded question has no room for is counted, as before. Where one of those is to be
+  settled first, the count says so, "Open risks: 4, 1 to settle first, under More details.", unless the question has no
+  room left for the words. What a point holds up, and which points share a fix, rests on the check's judgement. What is
+  recommended and what is asked stay the same, and a run whose steps say nothing of this reads as before. A step of your
+  own workflow may say it too, by the same rules.
+- **A fix round also takes remarks that are safe to fix.** When the check fixes something anyway, its instructions
+  now have it fix in the same round what it only noted, where that is safe to fix and in what the change itself
+  wrote. Such remarks never start a round, a new check or a question. This rests on the check following them.
+- **A finished change can be checked again with one command.** After a run ended you install the missing package or fix
+  something by hand, and until now nothing told you what that settled. `/maister:second-check <task folder>` checks that
+  run's change once more, in a short run of its own that ends in one checkpoint. It names the commit and the uncommitted
+  files it looked at, says whether the files the first check covered are still the same, and lists each point that run
+  left open as gone, still there or could not tell, beside what is new. A point counts as gone only with what was run or
+  read to see it, and one without an answer as could not tell; whether it really is gone is the check's judgement. It
+  reads the files the first check covered, those the open points name and every file not committed yet. It says how many
+  other changed files it left out, and More details names the first twenty, since your own fix may be among them. The
+  engine only reads the first run's folder. The check fixes nothing, and is told to change nothing in the project. While a critical point, or one to settle first, is open, it stands first and closing is not recommended.
+  To have a point fixed, start `/maister:quick-dev` and name it. A run that has not ended, one that checked
+  no code change, and a second check while another of the same run is open are refused in one sentence. When git no
+  longer has what the first check saw, it says so instead of guessing.
+- **For drivers: interface 4.8.** An open point may carry `holds`, `why`, `settled_by` and `cause`, and its `point` may
+  be `finding-<number>`, a finding of the run's check. A checkpoint's open points come in the order to read them, and the
+  one-line context says "open (settle first)" or "open (before the next step)". The built-in `second-check` takes one
+  input, `run`, the first run's task folder from the project root. The state carries `task.second_check`, and the checking
+  step's summary and the checkpoint carry `second_check`, with the points and their answers. In such a run an open point
+  may carry `first`, `answer` and `shows`. Added only; a run that uses none of this sends what it sent before.
 
 ### Breaking changes
 

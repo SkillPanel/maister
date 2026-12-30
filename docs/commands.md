@@ -295,7 +295,7 @@ The same turn runs as a workflow with `/maister:run mockup-studio`, taking the i
 
 ## Reviews and audits
 
-Standalone review commands you can run at any time, outside a workflow. The three reviews run in
+Review commands you can run at any time, outside a workflow, and a second check of a finished run. The three reviews run in
 every workflow's verification too.
 
 ### `/maister:reviews-spec [task-folder | base]`
@@ -321,6 +321,18 @@ Each of the three reviews the change in a task folder, or the working tree again
 or branch. With no argument it asks once what to review: the uncommitted changes, the latest task,
 or this branch against the default branch. It writes its report under the task's `verification/`
 folder, or under `.maister/reviews/` without a task, and changes no code.
+
+### `/maister:second-check <task folder>`
+
+Checks a finished run's change again and says for each point it left open whether it is gone, still
+there or could not be told, and what is new. It ends in one checkpoint and fixes nothing: the
+check is told to change nothing in the project. It runs as a workflow, so it has a task folder, a dashboard and resume. Takes no flags.
+
+**When to use**: a run ended with points open, and you have dealt with them outside it. Give the
+first run's task folder: any run that finished checking a code change. Given an unfinished second
+check, it goes on with that one. See [Second check](workflows.md#second-check).
+
+**Task folder**: `.maister/tasks/second-check/`
 
 ### `/maister:reviews-spec-audit [spec-path] [--post-implementation]`
 

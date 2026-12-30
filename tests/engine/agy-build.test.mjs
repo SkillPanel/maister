@@ -450,7 +450,7 @@ test('the built gate and question references describe ask_question, and the dele
 test('the Copilot and Codex trees carry no agy passage: the files that hold twins name no invoke_subagent and no ask_question', () => {
   const twinned = [
     'agents/implementation-runner.md',
-    ...['development', 'migration', 'performance', 'product-design', 'research', 'workflow-engine'].map(name => `skills/${name}/SKILL.md`),
+    ...['development', 'migration', 'performance', 'product-design', 'research', 'second-check', 'workflow-engine'].map(name => `skills/${name}/SKILL.md`),
     ...['writing-state', 'gates', 'in-node-questions'].map(name => `skills/workflow-engine/references/${name}.md`),
   ];
   for (const [name, tree] of [['copilot', variantRoot()], ['codex', codexRoot()]]) {
@@ -490,7 +490,7 @@ test('a source references file that a moved section would overwrite stops the bu
 // ---------------------------------------------------------------------------
 
 const QUESTION_RULE = /^\*\*Questions on this host\.\*\* [^\n]*$/gm;
-const HAND_OFFS = ['development', 'migration', 'performance', 'product-design', 'research'];
+const HAND_OFFS = ['development', 'migration', 'performance', 'product-design', 'research', 'second-check'];
 
 test('the question rule sits right after the frontmatter, once, in a file that asks of its own, and never in a file whose only mention is the gate rule', () => {
   const agy = agyRoot();

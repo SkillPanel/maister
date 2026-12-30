@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { itemKey, riskOf } from './items.mjs';
 import { frozenIds } from './question-triage.mjs';
+import { namesFinding } from './risk-weight.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 
@@ -67,12 +68,19 @@ export function parentRun(doc, runDir) {
   }
 }
 
+/** `risk` without a name that is a finding's number: each run numbers its own check's findings, so across two runs only the words tell. */
+function withoutNumber(risk) {
+  if (!namesFinding(risk.point)) return risk;
+  const { point: _point, ...rest } = risk;
+  return rest;
+}
+
 /** The points the parent of a run that another run started left for the step that started it; none for any other run, or a parent that cannot be read. */
 export function leftByParent(doc, runDir) {
   const parent = parentRun(doc, runDir);
   if (parent === null) return [];
   try {
-    return leftFor(parent.doc, parent.node);
+    return leftFor(parent.doc, parent.node).map(withoutNumber);
   } catch {
     return [];
   }
@@ -81,7 +89,7 @@ export function leftByParent(doc, runDir) {
 /** What a finished sub-run says of each point `left` for it, under the parent's name; one it never spoke to, or left for a step of its own that said nothing, is not among them. */
 export function readBySubrun(childDoc, left) {
   return left.flatMap(point => {
-    const last = lastReading(childDoc, point);
+    const last = lastReading(childDoc, withoutNumber(point));
     if (last === null || last.risk.tag === 'later') return [];
     const { risk, tag, change } = last.risk;
     return [{ risk, tag, ...(change === null ? {} : { change }), ...(point.point === undefined ? {} : { point: point.point }) }];

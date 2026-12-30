@@ -32,7 +32,7 @@ const WORKFLOWS = path.join(ENGINE, 'workflows');
 const DEFAULT_OUT = path.join(REPO, 'docs/workflow-reference.md');
 
 /** The order a reader meets the built-ins in; a definition not named here follows, by name. */
-const ORDER = ['development', 'research', 'performance', 'migration', 'product-design', 'mockup-studio'];
+const ORDER = ['development', 'research', 'performance', 'migration', 'product-design', 'mockup-studio', 'second-check'];
 
 async function main(argv) {
   const flags = parseFlags(argv);

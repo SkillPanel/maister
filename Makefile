@@ -284,7 +284,7 @@ validate:
 	@# outside plugins/, so none of its copies is counted.
 	@full='when `orchestrator.driver.kind` is absent or `terminal`; ask at every gate; **pro edition, driven sessions**: when `orchestrator.driver.kind` is `cockpit` or `dispatch`, suspend with one `gate-request` call — see the workflow engine'\''s `references/gates.md`, *Driver-suspended mode*.'; \
 	tail='ask at every gate; **pro edition, driven sessions**: when `orchestrator.driver.kind` is `cockpit` or `dispatch`, suspend with one `gate-request` call — see the workflow engine'\''s `references/gates.md`, *Driver-suspended mode*.'; \
-	want_full=8; want_tail=10; \
+	want_full=9; want_tail=11; \
 	nf=$$(grep -rlF -- "$$full" CLAUDE.md plugins/ | wc -l | tr -d ' '); \
 	nt=$$(grep -rlF -- "$$tail" CLAUDE.md plugins/ | wc -l | tr -d ' '); \
 	if test "$$nf" -eq "$$want_full" && test "$$nt" -eq "$$want_tail"; then \

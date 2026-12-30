@@ -56,6 +56,9 @@ const SUBJECTS = {
     'convergence-approval': 'solution-generation.exploration',
     'design-approval': 'high-level-design.design',
   },
+  'second-check': {
+    'verification-approval': 'verification.report',
+  },
 };
 
 const NO_SUBJECT = ['migration/resolution-approval', 'product-design/direction-approval'];

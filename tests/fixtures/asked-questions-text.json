@@ -8567,5 +8567,273 @@
       "convergence-approval",
       "design-approval"
     ]
+  },
+  "second-check/cockpit": {
+    "gates": {
+      "verification-approval": {
+        "checkpoint": {
+          "approves": [],
+          "ask": "The second check is done. Close it?",
+          "closed": [
+            {
+              "headline": "Done.",
+              "node": "verification",
+              "summary": "Done.",
+              "title": "Second check"
+            }
+          ],
+          "decisions": {
+            "audit": [],
+            "default": [],
+            "operator": {
+              "count": 0,
+              "not_recommended": []
+            },
+            "run": []
+          },
+          "fixes": [],
+          "gate_kind": "verification-approval",
+          "header": "Second check",
+          "headline": "Done.",
+          "kind": "gate",
+          "next": {
+            "end": true,
+            "node": null,
+            "skipped": [],
+            "title": null
+          },
+          "node": "verification-approval",
+          "options": [
+            {
+              "consequence": "Ends this check. It fixes nothing: to have a point fixed, start /maister:quick-dev and name the point.",
+              "effect": "continue",
+              "id": "close-check",
+              "label": "Close this check",
+              "outcome": "Ends this check. It fixes nothing: to have a point fixed, start /maister:quick-dev and name the point.",
+              "recommended": true
+            },
+            {
+              "consequence": "Ends the run here.",
+              "effect": "stop",
+              "id": "stop-check",
+              "keeps": [],
+              "label": "Stop here",
+              "not_run": {
+                "next": null,
+                "remaining": 0
+              },
+              "outcome": "Ends the run here.",
+              "recommended": false
+            }
+          ],
+          "progress": {
+            "checkpoint": 1,
+            "checkpoints_max": 1,
+            "node": 2,
+            "nodes_total": 2
+          },
+          "recommended": {
+            "option": "close-check",
+            "reason": "nothing open is left"
+          },
+          "review": [],
+          "risks": {
+            "followup": [],
+            "later": [],
+            "open": [],
+            "resolved": [],
+            "stop": [],
+            "tradeoff": []
+          },
+          "second_check": {
+            "commit": null,
+            "compared": "unknown",
+            "lines": [
+              "Checked: \"Checked run\" (development), at commit null, no uncommitted files.",
+              "Compared: it can't be told what the first run ended on. What the first check covered is not on record, so this one read only the files its open points and work log name.",
+              "It left no open points."
+            ],
+            "not_checked": {
+              "choices": 0,
+              "earlier": 0
+            },
+            "points": [],
+            "read_from": "named",
+            "run": ".maister/tasks/development/2026-01-01-checked",
+            "uncommitted": [],
+            "uncommitted_count": 0
+          },
+          "truncated": false,
+          "version": 1
+        },
+        "options": [
+          {
+            "description": "Ends this check. It fixes nothing: to have a point fixed, start /maister:quick-dev and name the point.",
+            "effect": "continue",
+            "id": "close-check",
+            "label": "Close this check",
+            "recommended": true
+          },
+          {
+            "description": "Ends the run here.",
+            "effect": "stop",
+            "id": "stop-check",
+            "label": "Stop here"
+          }
+        ],
+        "question": "The second check is done. Close it?"
+      }
+    },
+    "reached": [
+      "verification-approval"
+    ]
+  },
+  "second-check/dispatch": {
+    "gates": {
+      "verification-approval": {
+        "checkpoint": {
+          "approves": [],
+          "ask": "The second check is done. Close it?",
+          "closed": [
+            {
+              "headline": "Done.",
+              "node": "verification",
+              "summary": "Done.",
+              "title": "Second check"
+            }
+          ],
+          "decisions": {
+            "audit": [],
+            "default": [],
+            "operator": {
+              "count": 0,
+              "not_recommended": []
+            },
+            "run": []
+          },
+          "fixes": [],
+          "gate_kind": "verification-approval",
+          "header": "Second check",
+          "headline": "Done.",
+          "kind": "gate",
+          "next": {
+            "end": true,
+            "node": null,
+            "skipped": [],
+            "title": null
+          },
+          "node": "verification-approval",
+          "options": [
+            {
+              "consequence": "Ends this check. It fixes nothing: to have a point fixed, start /maister:quick-dev and name the point.",
+              "effect": "continue",
+              "id": "close-check",
+              "label": "Close this check",
+              "outcome": "Ends this check. It fixes nothing: to have a point fixed, start /maister:quick-dev and name the point.",
+              "recommended": true
+            },
+            {
+              "consequence": "Ends the run here.",
+              "effect": "stop",
+              "id": "stop-check",
+              "keeps": [],
+              "label": "Stop here",
+              "not_run": {
+                "next": null,
+                "remaining": 0
+              },
+              "outcome": "Ends the run here.",
+              "recommended": false
+            }
+          ],
+          "progress": {
+            "checkpoint": 1,
+            "checkpoints_max": 1,
+            "node": 2,
+            "nodes_total": 2
+          },
+          "recommended": {
+            "option": "close-check",
+            "reason": "nothing open is left"
+          },
+          "review": [],
+          "risks": {
+            "followup": [],
+            "later": [],
+            "open": [],
+            "resolved": [],
+            "stop": [],
+            "tradeoff": []
+          },
+          "second_check": {
+            "commit": null,
+            "compared": "unknown",
+            "lines": [
+              "Checked: \"Checked run\" (development), at commit null, no uncommitted files.",
+              "Compared: it can't be told what the first run ended on. What the first check covered is not on record, so this one read only the files its open points and work log name.",
+              "It left no open points."
+            ],
+            "not_checked": {
+              "choices": 0,
+              "earlier": 0
+            },
+            "points": [],
+            "read_from": "named",
+            "run": ".maister/tasks/development/2026-01-01-checked",
+            "uncommitted": [],
+            "uncommitted_count": 0
+          },
+          "truncated": false,
+          "version": 1
+        },
+        "options": [
+          {
+            "description": "Ends this check. It fixes nothing: to have a point fixed, start /maister:quick-dev and name the point.",
+            "effect": "continue",
+            "id": "close-check",
+            "label": "Close this check",
+            "recommended": true
+          },
+          {
+            "description": "Ends the run here.",
+            "effect": "stop",
+            "id": "stop-check",
+            "label": "Stop here"
+          }
+        ],
+        "question": "The second check is done. Close it?"
+      }
+    },
+    "reached": [
+      "verification-approval"
+    ]
+  },
+  "second-check/terminal": {
+    "gates": {
+      "verification-approval": {
+        "header": "Second check",
+        "options": [
+          {
+            "description": "Ends this check. It fixes nothing: to have a point fixed, start /maister:quick-dev and name the point.",
+            "id": "close-check",
+            "label": "Close this check (Recommended)"
+          },
+          {
+            "description": "Ends the run here. Kept: the dashboard.",
+            "id": "stop-check",
+            "label": "Stop here"
+          },
+          {
+            "description": "Asks this again with the full brief in the question. Nothing is recorded.",
+            "id": "more-details",
+            "label": "More details"
+          }
+        ],
+        "question": "Done: Done.\nChecked: \"Checked run\" (development), at commit null, no uncommitted files.\nCompared: it can't be told what the first run ended on. What the first check covered is not on record, so this one read only the files its open points and work log name.\nIt left no open points.\nNext: end of the run\nThe second check is done. Close it?"
+      }
+    },
+    "reached": [
+      "verification-approval"
+    ]
   }
 }

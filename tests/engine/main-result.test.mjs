@@ -100,7 +100,7 @@ test('projection: a mockup step whose folder is an input lists its page from the
 
 // The built-ins: each names its main result, and each entry is a page the workflow draws.
 
-const BUILTINS = ['development', 'research', 'product-design', 'performance', 'migration', 'mockup-studio'];
+const BUILTINS = ['development', 'research', 'product-design', 'performance', 'migration', 'mockup-studio', 'second-check'];
 
 test('every built-in names its main result, each entry a step of its own with a page: a companion document, an explainer or a mockup step', () => {
   const first = {};
@@ -131,6 +131,7 @@ test('every built-in names its main result, each entry a step of its own with a 
     performance: 'finalization.explainer',
     migration: 'verification.report',
     'mockup-studio': 'turn',
+    'second-check': 'verification.report',
   });
 });
 

@@ -43,6 +43,7 @@ const WORKFLOWS = path.join(ROOT, 'plugins/maister/skills/workflow-engine/workfl
 
 /** The shared H2 sections each built-in may carry beside its node sections. */
 const BUILT_INS = {
+  'second-check': [],
   development: [],
   migration: [],
   performance: [],

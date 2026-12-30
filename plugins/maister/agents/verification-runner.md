@@ -114,7 +114,8 @@ reviewers' shared contract is
 
 1. **Prerequisites.** The plan (`implementation/implementation-plan.md`, or the
    `orchestrator.options.plan_path` the state records), `implementation/spec.md` and
-   `implementation/work-log.md` exist. If one is missing, record a `failed` verdict whose report
+   `implementation/work-log.md` exist; in a run with `task.second_check`, in the folder its `run`
+   names, which is only ever read. If one is missing, record a `failed` verdict whose report
    says which, and end.
 2. **The review brief.** `review-brief --state=<state>`, adding `--recheck=<tests-only|reviews>
    --fixed-issues=<ids>` on a re-check, or the late re-check's `--recheck=fix --fix-scope=<files>`
@@ -207,7 +208,8 @@ reviewers' shared contract is
    `findings-merge-requirements-invalid`, dispatch the spec conformance review once more with
    the refusal quoted, to correct its findings file, then merge again; refused a second time,
    take the `requirements` list out of that file, say so in the report and merge again, which
-   keeps the last recorded list. Read the counts, every
+   keeps the last recorded list. On `second-check-unfinished`, send the one it names again, then merge
+   again; when it gives no result a second time, record a `failed` verdict whose report says which. Read the counts, every
    issue and `failures` from `verification/findings.json`, never from the replies. `not_reported`
    stays open; `out_of_scope` is listed, never counted. `carried_risks` lists the reviewers'
    operational concerns no issue hands the gate; the report names each, and the node records them
@@ -238,6 +240,7 @@ reviewers' shared contract is
     command the project does not name, `tests.command_by_runner` in the brief, as that file's
     opening line states it, the command included),
     the checks (each failure marked as the change's or the base's too), the spec's rules and stories, the standards, the docs,
+    in a second check a table of the first run's open points with the answer and evidence of each (`second_check` in `findings.json`),
     **visual fidelity** when `verification/visual-fidelity.md` exists (its table, every ✗ by
     screen; report-only, never part of the verdict), the overall assessment, the issues by their
     `findings.json` numbers, recommendations and the checklist. After any fix, a **Fix &
@@ -247,6 +250,14 @@ reviewers' shared contract is
     reason its brief's `recheck_widened` gives; no review is left out without a line saying why. Re-check notes stay side files; they never replace the canonical report. A process an
     agent's reply named as started and not stopped is one line under Open Questions / Risks: what
     it runs, its pid and port, and which agent left it.
+    **Say what each open point holds up**, on a line of its own under each open issue, and under
+    each open point that is no issue: `Holds: next — customer. Settled by: ai. Cause: the package
+    cannot be installed here.` `now` is settled before the answer at this checkpoint, `next` before
+    what comes after it. A critical issue is `now` or `next`; a `warning` and an `info` issue are
+    judged by what they hold up. Look for a deadline in the finding, such as "before it ships" or
+    "before the next release": that is `next`. The why is one of `not-seen` (nobody has seen it
+    working), `customer`, `data`, `access`, `money`, `no-cause`, and a point that is no issue says
+    one. Leave out what you cannot tell. Points that one fix settles get the same cause, word for word.
 12. **Cycle record write.** `verification_context` with `last_status` the verdict and
     `reviews.done` as returned. `issues_found`, `suite_run`, `suite_rule` and `suite_search` are not
     copied: the merge recorded them. A cycle that ended before the merge keeps the entry write's `suite_run: not_run`.
@@ -277,7 +288,10 @@ budget of two automatic re-checks, when to stop and hand a decision back, and th
   --agent=maister:task-group-implementer --host=claude --state=<state> --node=<node>` prints.
   Each batch works in the project's own tree: the call asks for no isolation, no separate worktree
   and no copy of the project, since the re-check reads the fixes there.
-  A finding whose category is in `hold` is never fixed.
+  A finding whose category is in `hold` is never fixed. A round that runs for one of these also
+  takes each open `info` issue that is fixable, not risky and in what the change itself wrote. An
+  `info` issue never starts a round, a re-check or a question, and one still open after the round
+  stays listed.
 - **A change a person gave** for the whole set is a fix they chose: it goes into the same fix
   pass as `fix-findings`, a risky one included. The re-check is the narrow one that follows any
   fix pass — `review-brief --recheck --fixed-issues` with the issues the change fixed, then
@@ -290,7 +304,7 @@ budget of two automatic re-checks, when to stop and hand a decision back, and th
   comments, regenerated HTML or the run's bookkeeping: `recheck: tests-only`, or `reviews` when the
   project has no tests to run, since a tests-only re-check could confirm nothing there. Raise
   `reverify_count` by one as each re-check starts, then run a cycle with the fixed issue numbers.
-  An `info` issue is listed in the report and never fixed, unless a person chooses its fix.
+  Any other `info` issue is listed in the report and never fixed, unless a person chooses its fix.
 - **Documents.** A fix never edits `.maister/docs/INDEX.md` or anything under
   `.maister/docs/standards/`. A stale fact is fixed in the document that holds it; a finding
   against the index itself — a document with no entry, a dead or duplicate entry, a conflict

@@ -9,19 +9,21 @@
  *   `first`     the first sentence of the first paragraph or list item under it,
  *               folded to one line, markup kept; a `Left out:` line is never it;
  *   `leftOut`   the words of the first `Left out:` line, without its label;
- *   `choices`   the items under `Open Questions / Risks` marked as a choice and
- *               well formed, each `{text, tag, question, ways, choice}`, with
- *               `leaning` or `leaningFault` as `parseChoice` reads one;
+ *   `choices`   the lines marked as a choice and well formed, wherever they
+ *               stand, each `{text, tag, question, ways, choice}`, with
+ *               `leaning` or `leaningFault` as `parseChoice` reads one, and
+ *               `kept` for one under a heading of what was asked or decided;
  *   `malformed` those marked but not well formed, each `{text, tag, reason}`;
- *   `items`     every other item, each `{text, first}`.
+ *   `items`     every other item under `Open Questions / Risks`, each `{text, first}`.
  *
  * It reads nothing from a disk and changes nothing: the check on a document, the
  * lift of a marked choice into the record and a driver's request all ask it, so
- * they read one document one way. A heading inside a code block is no heading.
+ * they read one document one way, and none of them says where a choice may
+ * stand. A heading inside a code block is no heading.
  */
 
-import { CHOICE_FORM, choiceKey, choiceName, firstSentence, markedChoice, oneLine } from './items.mjs';
-import { readMarkdown } from './markdown.mjs';
+import { CHOICE_FORM, choiceKey, choiceName, firstSentence, markedChoice, markedQuestion, oneLine } from './items.mjs';
+import { BREAK, readMarkdown } from './markdown.mjs';
 import { sameHeading, sectionsOf } from './page.mjs';
 
 const LEFT_OUT = /^\s*(?:\*\*|__)?Left out:(?:\*\*|__)?\s*/i;
@@ -62,31 +64,103 @@ function openingOf(sections) {
   return { tldr: kept.join('\n'), first: first === '' ? null : first, leftOut: leftOut === '' ? null : leftOut };
 }
 
-/** What a document's open items hold, sorted into marked choices, malformed ones and the rest. */
-function openItemsOf(sections) {
-  const choices = [];
-  const malformed = [];
+/** A heading over what was asked or decided, and the words that say it is still open after all. */
+const PAST_HEADING = /\b(?:decisions?|decided|asked|answered|answers|settled|chosen|resolved|history)\b/i;
+const OPEN_HEADING = /\b(?:open|not|no|un\w+|yet|still|pending|needed|to)\b/i;
+
+/** A question that is only a placeholder, `<question>?` or `[question]?`: a template shows the form and asks nothing. */
+const PLACEHOLDER = /^(?:<[^<>]+>|\[[^\][]+\])\??$/;
+
+/** Whether a marked text, up to its ways, ends as a question does. */
+const ASKS = text => /[?？؟]["'’”)\]*_]*$/.test(text.split(CHANGE_ARROW)[0]);
+
+/** `text` as a choice a line marks, or null for one that is not marked or only shows the form. */
+function markedLine(text) {
+  const marked = markedChoice(text);
+  return marked === null || PLACEHOLDER.test(marked.question ?? '') ? null : marked;
+}
+
+/**
+ * The texts of `blocks` a choice may be marked in, in document order: each
+ * paragraph and each list item, nested ones too, cut before every line that
+ * opens with the mark. Code, quotations and tables hold none, and neither does
+ * a comment. Each is `{text, heading, item}`: the nearest heading's text, and
+ * whether it opens an item of the outermost list.
+ */
+function textsOf(blocks) {
+  const texts = [];
+  let heading = '';
+  const cut = (paragraphs, item) => {
+    const parts = [[]];
+    for (const line of paragraphs.join('\n').replaceAll(BREAK, '').replace(/<!--[\s\S]*?(?:-->|$)/g, '').split('\n')) {
+      if (markedLine(oneLine(line)) !== null && parts.at(-1).length > 0) parts.push([]);
+      parts.at(-1).push(line);
+    }
+    parts.map(lines => oneLine(lines.join(' '))).forEach((text, at) => {
+      if (text !== '') texts.push({ text, heading, item: item && at === 0 });
+    });
+  };
+  const walk = (list, depth) => {
+    for (const block of list) {
+      if (block.type === 'heading') heading = block.text;
+      else if (block.type === 'paragraph') cut([block.text], false);
+      else if (block.type === 'list') {
+        for (const { blocks: held } of block.items) {
+          cut(held.filter(each => each.type === 'paragraph').map(each => each.text), depth === 0);
+          walk(held.filter(each => each.type !== 'paragraph'), depth + 1);
+        }
+      }
+    }
+  };
+  walk(blocks, 0);
+  return texts;
+}
+
+/**
+ * What a document leaves open: its marked choices, those that do not read as
+ * one, and the other open items. An item of `Open Questions / Risks` that is
+ * marked is always told of when it does not read; a line anywhere else only
+ * when it asks a question, since "Your choice: nothing is left to choose." asks
+ * none. A question marked in several places is one choice: the open items'
+ * wording stands, then one that is not `kept`.
+ */
+function openItemsOf(preamble, sections) {
   const items = [];
-  const section = sections.find(each => sameHeading(each.heading.text, 'Open Questions / Risks'));
-  if (!section) return { choices, malformed, items };
-  for (const block of section.blocks) {
-    if (block.type !== 'list') continue;
-    for (const item of block.items) {
-      const text = oneLine(item.blocks.filter(each => each.type === 'paragraph').map(each => each.text).join(' '));
-      if (text === '') continue;
-      const marked = markedChoice(text);
-      if (marked === null) items.push({ text, first: firstSentence(text) });
-      else if (marked.malformed) malformed.push({ text, tag: marked.tag, reason: marked.malformed });
-      else choices.push({ text, tag: marked.tag, question: marked.question, ways: marked.ways, choice: choiceName(marked.question),
-        ...(marked.leaning ? { leaning: marked.leaning } : {}), ...(marked.leaningFault ? { leaningFault: marked.leaningFault } : {}) });
+  const found = [];
+  const open = sections.find(each => sameHeading(each.heading.text, 'Open Questions / Risks'));
+  for (const section of [{ blocks: preamble }, ...sections]) {
+    const own = section === open;
+    for (const { text, heading, item } of textsOf([...(section.heading ? [section.heading] : []), ...section.blocks])) {
+      const marked = markedLine(text);
+      if (marked === null) {
+        if (own && item) items.push({ text, first: firstSentence(text) });
+        continue;
+      }
+      const kept = !own && PAST_HEADING.test(heading) && !OPEN_HEADING.test(heading);
+      const rank = own ? 0 : kept ? 2 : 1;
+      if (marked.malformed) {
+        const question = markedQuestion({ risk: text });
+        if ((own && item) || ASKS(text)) found.push({ rank, name: question === null ? null : choiceName(question), malformed: { text, tag: marked.tag, reason: marked.malformed } });
+        continue;
+      }
+      const name = choiceName(marked.question);
+      found.push({ rank, name, choice: { text, tag: marked.tag, question: marked.question, ways: marked.ways, choice: name,
+        ...(marked.leaning ? { leaning: marked.leaning } : {}), ...(marked.leaningFault ? { leaningFault: marked.leaningFault } : {}), ...(kept ? { kept } : {}) } });
     }
   }
-  return { choices, malformed, items };
+  // The open items are taken as they stand; a copy elsewhere gives way to them, to a readable one and to one before it.
+  const better = (one, other) => one.rank - other.rank || Number(!one.choice) - Number(!other.choice);
+  const stands = found.filter((each, at) => each.rank === 0 || each.name === null || !found.some((other, before) => {
+    if (other === each || other.name !== each.name) return false;
+    const order = better(other, each);
+    return order < 0 || (order === 0 && before < at);
+  }));
+  return { choices: stands.flatMap(each => each.choice ?? []), malformed: stands.flatMap(each => each.malformed ?? []), items };
 }
 
 export function readDocument(text) {
-  const { sections } = sectionsOf(readMarkdown(text));
-  return { ...openingOf(sections), ...openItemsOf(sections) };
+  const { preamble, sections } = sectionsOf(readMarkdown(text));
+  return { ...openingOf(sections), ...openItemsOf(preamble, sections) };
 }
 
 // ---------------------------------------------------------------------------
@@ -218,7 +292,7 @@ export function itemFaults(read, context = {}) {
   const faults = [];
   for (const each of read.malformed) faults.push(`"${each.text}" is marked as your choice but ${each.reason}`);
   for (const each of read.choices) {
-    const settled = choices.find(one => one.names?.includes(each.choice) || one.choice === each.choice);
+    const settled = each.kept ? undefined : choices.find(one => one.names?.includes(each.choice) || one.choice === each.choice);
     if (settled?.state === 'answered') faults.push(`it still calls "${each.question}" open, and the answer is "${settled.answer}"`);
   }
   const closed = choices.filter(one => one.state === 'answered' || one.state === 'left-open').map(one => riskKey(one.question));

@@ -103,13 +103,14 @@ import { MEND_LINE, documentFaults, readDocument, warningLine } from './document
 import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
+import { findingOf, findingsIn, holdsFault } from './risk-weight.mjs';
 import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements, wordsLine } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
 import { buildSteps } from './step-role.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, LEANING_FAULTS, LOOSE_FAULT, answerPatch, answeredByHost, askedKey, attemptNumber, choiceKey, choiceName, clipWords, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, keptLeaning, leaningAlone, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, waysInDoubt, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, RISK_WEIGHT_KEYS, RISK_WEIGHT_VALUES, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, LEANING_FAULTS, LOOSE_FAULT, answerPatch, answeredByHost, askedKey, attemptNumber, causeName, choiceKey, choiceName, clipWords, compareStamps, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, keptLeaning, leaningAlone, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, waysInDoubt, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
 import { QUESTION_SET_REFUSALS, asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -142,6 +143,7 @@ import { specificationFacts } from './summary-shown.mjs';
 // The code the browser checks ran on, recorded once their step completes.
 import { browserReport, recordBrowserChecks } from './browser-checks.mjs';
 import { RUN_ENDED } from './resume-check.mjs';
+import { SECOND_CHECK, startOf, unfinished } from './second-check.mjs';
 // The write primitives are shared with the umbrella writer, so they live beside
 // `hooks/` at the plugin root rather than in this skill's `scripts/lib/` — the
 // same depth as the reader above, and `build.sh` copies both unmodified. The
@@ -623,6 +625,11 @@ export function warningsOf(result) {
  * on the summary of the step that runs the verification
  * (`requirementResultsOf`).
  *
+ * `secondCheck`, given only by `findings-merge` in a run that checks another
+ * again and never read from a patch, is what the cycle found of that run's open
+ * points (`second-check.mjs`), recorded whole as `second_check` on the summary
+ * of the step that runs the verification; null takes an earlier cycle's away.
+ *
  * `basedOn`, given only by `write-state --based-on`, is the digest of the state
  * the caller read (`state-digest.mjs`): the write is refused `state-changed`
  * when the file has another by now.
@@ -683,7 +690,14 @@ function aheadOfLock(state, patch) {
   };
   if (summaries.some(each => isPlainObject(each) && (each.answer !== undefined || (Array.isArray(each.decisions) && each.decisions.some(unnamed))))) operatorName(runDir);
   const text = textNow(state) ?? '';
-  if (!/^workflow:/m.test(text)) return patch.workflow ? baseAtFreeze(projectRootOf(runDir)) : undefined;
+  if (!/^workflow:/m.test(text)) {
+    if (!patch.workflow) return undefined;
+    const checked = patch.workflow.name === SECOND_CHECK ? patch.orchestrator?.options?.inputs?.run : null;
+    if (typeof checked !== 'string' || checked.trim() === '') return baseAtFreeze(projectRootOf(runDir));
+    // A second check starts from the commit the run it checks started from.
+    const second = startOf({ runDir, given: checked.trim(), definitionOf });
+    return second.ok ? { ...second.base, second } : { second };
+  }
   const unread = baseUnread(text);
   return unread === null ? undefined : baseLater(projectRootOf(runDir), unread.at);
 }
@@ -706,7 +720,7 @@ function baseUnread(text) {
  * draws the projections, from another text of the state when it is given one,
  * and returns the result.
  */
-function writeHeld({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, requirementResults = null, shipped = SHIPPED_HOST, basedOn = null, base = undefined }) {
+function writeHeld({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, requirementResults = null, secondCheck = undefined, shipped = SHIPPED_HOST, basedOn = null, base = undefined }) {
   const warnings = [];
   // What `apply` reports back about the record it built. `changed`: the dotted
   // paths it wrote. `ignored`: the clock fields the patch carried and the
@@ -752,7 +766,7 @@ function writeHeld({ state, patch, regress = null, host = null, moveBase = null,
     // `answered`: the open choices answered before it (`answeredChoices`).
     const answeredBefore = answeredChoices(doc.text());
     const out = { answered: answeredBefore, changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [], leftOut: [], reworked: [], base };
-    for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped, requirementResults)) allowed.add(key);
+    for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped, requirementResults, secondCheck)) allowed.add(key);
     const text = doc.text();
     selfCheck(text, state, allowed);
     // Before the state commit, so a refusal out of the index leaves the state
@@ -1641,7 +1655,7 @@ export function dashboardUrl(doc, runDir) {
  * Any failure at any step yields null, or the base alone, and never fails the
  * write.
  */
-function definitionOf(doc, runDir) {
+export function definitionOf(doc, runDir) {
   const sources = sourcesOf(isPlainObject(doc.workflow) ? doc.workflow : {}, runDir);
   if (sources === null) return null;
   const base = sources.definition.doc ?? null;
@@ -2113,7 +2127,7 @@ function fallbackExecutor(doc) {
  * for (`SHIPPED_HOST`) unless a caller names another; the answer evidence reads
  * it, never the freeze's `host`.
  */
-function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBase = null, taskGroups = null, shipped = SHIPPED_HOST, requirementResults = null) {
+function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBase = null, taskGroups = null, shipped = SHIPPED_HOST, requirementResults = null, secondCheck = undefined) {
   const { changed, ignored, undeclared, writeWarnings, notes } = out;
   const intended = new Set(['orchestrator']);
   // The run's frozen graph, proven, for the checks that need the definition;
@@ -2169,6 +2183,13 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   // A run's first write records what the run is. The freeze seeds a `task`
   // block of its own for the base commit, so the check reads the patch and
   // the file as they stood, never the block the writer is about to add.
+  const second = freezing ? out.base?.second ?? null : null;
+  if (second !== null) {
+    if (!second.ok) throw new Refusal(second.code, second.message);
+    // Its title names the run it checks, so every list of runs shows which one.
+    patch = { ...patch, task: { ...patch.task, title: `Second check: ${second.link.title}` } };
+    if (second.note !== null) notes.push(second.note);
+  }
   if (freezing && !titled(patch.task?.title) && !titled(doc.scalar(['task', 'title']))) {
     throw new Refusal('state-workflow-without-task', WITHOUT_TASK);
   }
@@ -2217,9 +2238,18 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
     task = rest;
     notes.push('ignored the supplied task.base_unread; the freeze records it when git cannot be read, so no patch sets it');
   }
+  if (isPlainObject(task) && Object.hasOwn(task, 'second_check')) {
+    const { second_check: _supplied, ...rest } = task;
+    task = rest;
+    notes.push('ignored the supplied task.second_check; the freeze of a second check records it from the run it is given, so no patch sets it');
+  }
   if (task) {
     applyScalars(doc, 'task', task, changed);
     intended.add('task');
+  }
+  if (second !== null) {
+    doc.set(['task', 'second_check'], [`  second_check: ${flow(second.link, 'task.second_check')}`]);
+    changed.push('task.second_check');
   }
   if (freezing && runDir !== null && seedBaseCommit(doc, runDir, changed, writeWarnings, out.base, now)) intended.add('task');
   if (!freezing && out.base && fillBaseCommit(doc, out.base, now, changed, notes)) intended.add('task');
@@ -2239,7 +2269,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   assertNoPatchedPicks(doc, patch);
   // What a session folded of a driver's answer to open choices is recorded
   // before the patch lands, so the patch is judged on a run that holds it.
-  const unrecorded = recordHeldPicks(doc, patch, graphOf, runDir, changed, out, { regress, other: moveBase !== null || taskGroups !== null || requirementResults !== null });
+  const unrecorded = recordHeldPicks(doc, patch, graphOf, runDir, changed, out, { regress, other: moveBase !== null || taskGroups !== null || requirementResults !== null || secondCheck !== undefined });
   // Each gate answer the patch sends, as the run held it before this write:
   // what tells a newly recorded continue from one re-sent (`approveHeld`).
   const answering = answeringIds(patch);
@@ -2271,7 +2301,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   const answeredAt = patch.node_summaries ? heldSummaries(doc) : {};
   if (patch.node_summaries) {
     const checked = requirementChecksOf(doc, patch.node_summaries, runDir, writeWarnings);
-    applySummaries(doc, withStandards(withReplies(typedOf(doc), patch.node_summaries, writeWarnings, out.before, builds), runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now, regress }, shown);
+    applySummaries(doc, withStandards(withReplies(typedOf(doc), patch.node_summaries, writeWarnings, out.before, builds), runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now, regress, check: patch.verification_context }, shown);
     if (checked.length) applyRequirementChecks(doc, checked, runDir, changed);
     intended.add('node_summaries');
   }
@@ -2287,9 +2317,18 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
     applySummaries(doc, results, undefined, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
     intended.add('node_summaries');
   }
+  if (secondCheck !== undefined && runDir !== null) {
+    const node = dashboard.verifierNodeOf(definitionOf(typedOf(doc), runDir));
+    if (node === null) writeWarnings.push('second-check-unrecorded: the run names no step that runs the verification, so its answers are not recorded');
+    else {
+      applySummaries(doc, { [node]: { second_check: secondCheck } }, undefined, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
+      intended.add('node_summaries');
+    }
+  }
   if (patch.nodes) mirrorOntoRecorded(doc, patch.nodes, patch.node_summaries, changed);
   if (patch.nodes && runDir !== null) registerCompleted(doc, patch.node_summaries, out.before, runDir, changed);
   if (patch.nodes && runDir !== null) settleNeeds(doc, patch.nodes, out.before, runDir, now, out, graphOf);
+  if (patch.nodes && runDir !== null) assertChecked(doc, out.before, runDir);
   if (patch.nodes && runDir !== null) assertDelegates(doc, out.before, runDir, graphOf);
   if (patch.nodes && runDir !== null) assertDeliveryScope(doc, out.before, runDir, graphOf, notes);
   if (patch.nodes && runDir !== null) liftChoices(doc, out.before, runDir, changed, notes, writeWarnings, out.leanings);
@@ -4036,6 +4075,7 @@ const STANDARDS_SOURCE = {
   standards_applied: `the file ${STANDARDS_FROM} names`,
   standards_kept: `the file ${STANDARDS_FROM} names`,
   task_groups: 'each group return',
+  second_check: "the code risk reviewer's findings file, through findings-merge",
   requirement_results: "the spec conformance reviewer's findings file, through findings-merge, and from a later step's requirements_checked",
 };
 
@@ -5421,7 +5461,10 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       entry.risks = entry.risks.map((risk, index) => laterOrOpen(risk, index, key, frozen, classing?.notes));
     }
     // After the turn above, so an item kept as open is named as one.
-    if (Array.isArray(entry.risks) && entry.risks.length) entry.risks = sentPoints(entry.risks, key, typedNow, classing?.notes, writeWarnings, runDir);
+    if (Array.isArray(entry.risks) && entry.risks.length) {
+      const findings = ownFindings(typedNow(), classing?.check, key);
+      entry.risks = sentWeights(sentPoints(entry.risks, key, typedNow, findings, classing?.notes, writeWarnings, runDir), key, typedNow, findings, classing?.notes);
+    }
     if (graphOf !== null && Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && typeof risk.option === 'string')) {
       entry.risks = entry.risks.map((risk, index) => offeredOption(risk, index, key, graphOf(), classing?.notes));
     }
@@ -5831,12 +5874,16 @@ function sentChoices(risks, node, held, typedNow, notes, writeWarnings = [], lea
  * it is left for can name it. The points a parent run left for this one count
  * as recorded (`leftByParent`).
  *
+ * `finding-<number>` names a finding of the run's own check, and stands when
+ * `findings` holds that number, whether a step recorded a point under it or
+ * not: the number is the check's, the same in every cycle.
+ *
  * A name sent with a matter that shares no word with what it was recorded with
  * (`sharesWord`) would hide a new problem behind an old one, or settle one
  * nobody settled: the item is then a point of its own, with a warning. The
  * engine sees only words, so a wrong name that shares one is taken as sent.
  */
-function sentPoints(risks, node, typedNow, notes, warnings, runDir = null) {
+function sentPoints(risks, node, typedNow, findings, notes, warnings, runDir = null) {
   let known = null;
   return risks.map((item, index) => {
     if (!isPlainObject(item)) return item;
@@ -5853,7 +5900,10 @@ function sentPoints(risks, node, typedNow, notes, warnings, runDir = null) {
     };
     const sent = typeof sentAs === 'string' ? oneLine(sentAs) : '';
     if (sent === '') return own();
-    const wordings = known.byName.get(sent);
+    const recorded = known.byName.get(sent);
+    const finding = findingOf(sent, findings);
+    if (recorded === undefined && finding !== null) return { ...rest, point: sent };
+    const wordings = finding === null ? recorded : [String(finding.description ?? ''), ...recorded];
     if (wordings === undefined) {
       const stored = own();
       notes?.push(`${at} names the point ${JSON.stringify(sent)}, which this run has not recorded; it is recorded ${stored.point ? `as ${stored.point}` : 'without one'}`);
@@ -5864,6 +5914,70 @@ function sentPoints(risks, node, typedNow, notes, warnings, runDir = null) {
       + 'and the two share no words: it is recorded as a point of its own. Send a point\'s name only with the same matter');
     return own();
   });
+}
+
+/**
+ * The findings a point of step `node` may name: those of this run's check, the
+ * block `sent` in this very write read over the recorded one. None for a step
+ * that is a sub-run, whose findings carry numbers of their own.
+ */
+function ownFindings(doc, sent, node) {
+  if (doc.workflow?.nodes?.[node]?.kind === 'workflow') return new Map();
+  const context = { ...(isPlainObject(doc.verification_context) ? doc.verification_context : {}), ...(isPlainObject(sent) ? sent : {}) };
+  return findingsIn({ verification_context: context });
+}
+
+/**
+ * The sent `risks` of step `node`, each with what it may say of what it holds
+ * up (`RISK_WEIGHT_KEYS`). A field that breaks a rule is dropped with a note
+ * and the rest of the item lands: a label never holds up a finished step. `cause` comes in words and is
+ * recorded under the name the engine gives them, so points one fix settles
+ * have one name; a name the run has recorded stands as sent.
+ */
+function sentWeights(risks, node, typedNow, findings, notes) {
+  let causes = null;
+  return risks.map((item, index) => {
+    if (!isPlainObject(item) || !RISK_WEIGHT_KEYS.some(key => Object.hasOwn(item, key))) return item;
+    const kept = { ...item };
+    const drop = (keys, why) => {
+      const said = keys.map(key => `${key} ${oneLine(JSON.stringify(kept[key]))}`).join(', ');
+      for (const key of keys) delete kept[key];
+      notes?.push(`dropped ${said} of node_summaries.${node}.risks[${index}]: ${why}`);
+    };
+    for (const key of RISK_WEIGHT_KEYS) if (kept[key] === undefined || kept[key] === null) delete kept[key];
+    const sent = RISK_WEIGHT_KEYS.filter(key => Object.hasOwn(kept, key));
+    if (sent.length === 0) return kept;
+    if (riskOf(item)?.tag !== 'open' || markedChoice(item) !== null) {
+      drop(sent, 'only an open risk that is no choice says what it holds up');
+      return kept;
+    }
+    for (const [key, values] of Object.entries(RISK_WEIGHT_VALUES)) {
+      if (!Object.hasOwn(kept, key)) continue;
+      const value = typeof kept[key] === 'string' ? oneLine(kept[key]) : '';
+      if (values.includes(value)) kept[key] = value;
+      else drop([key], `it is none of ${values.join(', ')}`);
+    }
+    const fault = holdsFault(riskOf(kept), findings);
+    if (fault !== null) drop(['holds'], fault);
+    if (Object.hasOwn(kept, 'cause')) {
+      const words = typeof kept.cause === 'string' ? oneLine(kept.cause) : '';
+      causes ??= recordedCauses(typedNow());
+      if (causes.has(words)) kept.cause = words;
+      else if (CAUSE_NAME.test(words)) drop(['cause'], 'this run has not recorded that cause; send the shared cause in words');
+      else if (choiceKey(words) === '') drop(['cause'], 'it holds no words');
+      else kept.cause = causeName(words);
+    }
+    return kept;
+  });
+}
+
+/** What a cause's name looks like (`causeName`): words of a step never do. */
+const CAUSE_NAME = /^cause-(?:[a-z0-9-]+-)?[0-9a-f]{8}$/;
+
+/** The names of the causes the run has recorded. */
+function recordedCauses(doc) {
+  return new Set(Object.values(isPlainObject(doc.node_summaries) ? doc.node_summaries : {})
+    .flatMap(entry => (Array.isArray(entry?.risks) ? entry.risks : [])).map(item => riskOf(item)?.cause).filter(Boolean));
 }
 
 /** The points the run has recorded, after those `left` by its parent: the wordings each name has had, the name of each `pointKey`, and the names each text has. */
@@ -6171,6 +6285,7 @@ function liftChoices(doc, before, runDir, changed, notes, writeWarnings = [], le
         }
       }
       if (!added) continue;
+      if (leftOpen.length) notePlainPoints(id, risks, settle, notes);
       const unnamed = answered.some(item => !markedNames.has(item.question_id) && !markedKeys.has(askedKey(decisionOf(item)?.question)));
       if (leftOpen.length && unnamed) {
         const warning = unnamedAnswerWarning(id, leftOpen);
@@ -6182,6 +6297,21 @@ function liftChoices(doc, before, runDir, changed, notes, writeWarnings = [], le
   } catch {
     // A document or definition that cannot be read adds nothing.
   }
+}
+
+/**
+ * One note, after a choice was added to the step `id`, for the plain open
+ * points it holds beside it: the step may have recorded the same point in its
+ * own words, which nothing here can tell. Named are only points nobody has
+ * answered, at most three, never a choice, a marked line or a reason to stop.
+ */
+function notePlainPoints(id, risks, settle, notes) {
+  const points = risks.map(item => ({ read: riskOf(item), marked: markedChoice(item) }))
+    .filter(({ read, marked }) => read !== null && marked === null && read.tag === 'open' && settle(choiceName(read.risk), [read.risk]) === null)
+    .map(({ read }) => `"${read.risk}"`);
+  if (points.length === 0) return;
+  notes.push(`${id}'s open items also hold ${points.slice(0, 3).join(', ')}${points.length > 3 ? ` and ${points.length - 3} more` : ''}. `
+    + `Where one of these asks the same as a choice added here, send node_summaries.${id}.risks again without it, or the person is shown it twice`);
 }
 
 /**
@@ -7228,7 +7358,7 @@ function withoutUnproven(key, decisions, held, standing, { runDir, display, warn
     if (named && (same || passedOn || (hasTime(item) && item.at !== standing.at))) return [item];
     if (same && !passedOn) return [];
     const given = typeof item.option === 'string' ? drivenAnswerOf(runDir, key, option, held) : null;
-    if (given?.answered_by !== undefined && (given.at > (standing.at ?? '') || (!same && given.at === standing.at)) && (!hasTime(item) || item.at === given.at)) return [asRequested(item, given, requestAnswer(runDir, key))];
+    if (given?.answered_by !== undefined && (compareStamps(given.at, standing.at) > 0 || (!same && given.at === standing.at)) && (!hasTime(item) || item.at === given.at)) return [asRequested(item, given, requestAnswer(runDir, key))];
     warnings.push(checkpointStays(key, typeof item === 'string' ? { decision: item } : item, standing, { passedOn }));
     return [];
   });
@@ -7430,8 +7560,8 @@ function copiedStamp(item, entry, node, { typed, held, runDir, same: sameAnswer 
   if (same.length === 0) {
     return theirs.length ? 'it carries the name of a person who answered other questions and no time, and this step asked nothing under its question_id' : null;
   }
-  const last = same.reduce((latest, each) => ((each.at ?? '') > latest ? each.at : latest), '');
-  return answerWords(item) === '' || same.some(each => (each.at ?? '') === last && (answerWords(each) === '' || saysAgain(each))) ? null
+  const last = same.reduce((latest, each) => (compareStamps(each.at, latest) > 0 ? each.at : latest), '');
+  return answerWords(item) === '' || same.some(each => compareStamps(each.at, last) === 0 && (answerWords(each) === '' || saysAgain(each))) ? null
     : 'it carries no time, and the person who is named answered this question in other words';
 
   /** Whether `each`, whichever shape it is recorded in, gives the answer `item` gives. */
@@ -8930,6 +9060,16 @@ function settleNeeds(doc, nodes, before, runDir, now, out, graphOf) {
   }
   applyNodes(doc, Object.fromEntries(skippable.map(id => [id, { status: 'skipped' }])), now, out.changed, out.ignored, graphOf, out.undeclared);
   out.notes.push(`recorded ${skippable.join(', ')} skipped: ${skippable.length === 1 ? 'it is' : 'they are'} off the path this run took (a false guard), and ${gaps.map(({ id }) => id).join(', ')} needs ${skippable.length === 1 ? 'it' : 'them'} ended to complete`);
+}
+
+/** Refuses to close the check of a second check that recorded no finished result (`second-check.mjs`), whichever write closes it. */
+function assertChecked(doc, before, runDir) {
+  const typed = typedOf(doc);
+  if (!isPlainObject(typed.task?.second_check)) return;
+  const node = dashboard.verifierNodeOf(definitionOf(typed, runDir));
+  if (node === null || typed.workflow?.nodes?.[node]?.status !== 'completed' || before[node] === 'completed') return;
+  const why = unfinished(typed, node);
+  if (why !== null) throw new Refusal('second-check-unfinished', why);
 }
 
 /**

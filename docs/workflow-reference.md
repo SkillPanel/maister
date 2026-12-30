@@ -12,6 +12,7 @@ The ids in these tables are what an overlay names: `needs` and `before` of a ste
 - [`migration`](#migration)
 - [`product-design`](#product-design)
 - [`mockup-studio`](#mockup-studio)
+- [`second-check`](#second-check)
 
 ## development
 
@@ -574,3 +575,45 @@ What a parent run, or a workflow that starts this one, can read once it ends.
 | `notes_count` | value | `turn.values.notes_count` |
 | `format` | value | `turn.values.format` |
 | `fidelity` | value | `turn.values.fidelity` |
+
+## second-check
+
+Checks a finished run's change again, once its cause was dealt with outside it: says for each point the run left open whether it is gone, still there or could not be told, and what is new. Fixes nothing.
+
+Started with `/maister:second-check`. Definition: `plugins/maister/skills/workflow-engine/workflows/second-check.yml`.
+
+### Inputs
+
+| Input | Type | Required | Default |
+|---|---|---|---|
+| `run` | path | yes |  |
+
+### Steps and checkpoints
+
+| # | Id | Title | Kind | Runs | Needs | Runs when |
+|---|---|---|---|---|---|---|
+| 1 | `verification` | Second check | step | `skill:implementation-verifier` |  | always |
+| 2 | `verification-approval` | Close the second check | checkpoint |  | `verification` | always |
+
+### Checkpoint answers
+
+**`verification-approval`** (kind `verification-approval`) asks: "The second check is done. Close it?"
+
+- `close-check`: continue
+- `stop-check`: stop: ends the run
+
+### What each step declares
+
+Artifact paths are relative to the run's task directory.
+
+| Step | Artifacts | Values |
+|---|---|---|
+| `verification` | `report`: `verification/implementation-verification.md`<br>`test_results`: `verification/test-suite-results.md` |  |
+
+### What a run hands back
+
+What a parent run, or a workflow that starts this one, can read once it ends.
+
+| Output | Kind | From |
+|---|---|---|
+| `verification_report` | artifact | `verification.artifacts.report` |

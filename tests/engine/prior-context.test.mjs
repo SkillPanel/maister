@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { DECLARED, ENGINE_DIR, FIXTURES, freeze, legacyMirror, scratch, verb, write } from '../helpers.mjs';
+import { DECLARED, ENGINE_DIR, FIXTURES, freeze, legacyMirror, readState, scratch, verb, write } from '../helpers.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
 import { decisionOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
 
@@ -391,6 +391,17 @@ test('prior-context: an answered choice gives its way, and a later revise note a
   assert.equal(sent.code, 0, sent.stderr);
   assert.equal(choiceLine(priorContext(run).stdout, 'resolved'),
     `- resolved: ${CHOICE_FORM} — answered: Yes — the later note stands where they differ: "Tighten the intro"`);
+  // Later is later by the clock, whatever offset the pick's time carries.
+  const { at } = readState(run).node_summaries[CHOICE_GATE].decisions.find(item => item.choice === CHOICE_NAME);
+  const revised = readState(run).node_summaries[CHOICE_GATE].decisions.find(item => item.option === 'send-back').at;
+  const text = fs.readFileSync(run.state, 'utf8');
+  const local = (hours, minutes) => new Date(Date.parse(revised) + minutes * 60_000 + hours * 3_600_000).toISOString().replace(/\.\d+Z$/, `${hours < 0 ? '-' : '+'}0${Math.abs(hours)}:00`);
+  for (const [stamp, stands] of [[local(2, -30), true], [local(-2, 30), false]]) {
+    const from = text.indexOf(`choice: ${CHOICE_NAME}`, text.indexOf(`  ${CHOICE_GATE}:`, text.indexOf('node_summaries:')));
+    fs.writeFileSync(run.state, text.slice(0, from) + text.slice(from).replace(at, stamp));
+    assert.equal(readState(run).node_summaries[CHOICE_GATE].decisions.find(item => item.choice === CHOICE_NAME).at, stamp);
+    assert.equal(/the later note stands/.test(choiceLine(priorContext(run).stdout, 'resolved')), stands, stamp);
+  }
 });
 
 test('prior-context: an open point is printed with its name, and the passage says no document carries it', t => {

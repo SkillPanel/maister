@@ -126,6 +126,48 @@ test('under a driver: the request\'s choices hold only what is open, and the ans
   assert.deepEqual(request.context.checkpoint.picks.map(each => [each.question, each.answered_in]), [[QUEUE, 'First look'], [HELD, 'First look']]);
 });
 
+/** The notes as a session wrote them live: each choice a paragraph under a heading of its own, the state told in other words. */
+const ELSEWHERE = `# Notes\n\n## TL;DR\n\nThe queue is described.\n\n## What is missing\n\nThe three rules are open below.\n\n## Choices still open\n\n${Object.values(LINES).join('\n\n')}\n`;
+const PLAIN = [{ risk: 'Not settled whether a lent book can wait.', tag: 'open' }];
+
+test('choices marked under a heading of the document\'s own reach the sub-run\'s brief, are settled there and leave the next checkpoint: in the terminal', t => {
+  for (const notes of [ELSEWHERE, ELSEWHERE.replace(/\n/g, '\r\n')]) {
+    const { run, child } = started(t, { notes, lines: PLAIN });
+    assert.deepEqual([QUEUE, REMOVE, HELD].map(question => stateOf(run, question)?.state), ['unanswered', 'unanswered', 'unanswered']);
+    const told = brief(child, 'ask');
+    for (const question of [QUEUE, REMOVE, HELD]) assert.ok(told.includes(question) && told.includes(choiceName(question)), told);
+    finish(child, [person(QUEUE, 'Yes'), person(HELD, 'Three days')]);
+    const adopted = handoff(run).text;
+    assert.ok(adopted.includes(`chosen: ${QUEUE} Yes`) && adopted.includes('correct: outputs/notes.md'), adopted);
+    review(run);
+    const asked = brief(run, 'approval');
+    assert.match(asked, /Who may remove a book\?/);
+    assert.doesNotMatch(asked, /record it[^\n]*choice-(can-a-book|how-long)/);
+  }
+});
+
+test('choices marked under a heading of the document\'s own: under a driver the request holds only the one still open', t => {
+  const engine = suspendingEngine(t);
+  const { run, child } = started(t, { driver: COCKPIT, engine, notes: ELSEWHERE, lines: PLAIN });
+  assert.ok(brief(child, 'ask').includes(choiceName(QUEUE)));
+  finish(child, [person(QUEUE, 'Yes'), person(HELD, 'Three days')]);
+  handoff(run);
+  review(run);
+  call(engine, ['gate-request', `--state=${run.state}`, '--node=approval']);
+  assert.deepEqual(landedRequest(run, 'approval').choices.map(each => [each.question, each.choice]), [[REMOVE, choiceName(REMOVE)]]);
+});
+
+test('the last answer is the last by the clock, whatever offset its time carries, both ways round', t => {
+  const under = (question, answer, at, id) => ({ ...person(question, answer, { at }), question_id: id });
+  const { run, child } = started(t);
+  finish(child, [
+    person(QUEUE, 'Yes', { at: '2026-01-05T09:30:00Z' }), under(QUEUE, 'Neither, I was wrong', '2026-01-05T08:45:00-02:00', 'look-question-queue'),
+    person(HELD, 'Three days', { at: '2026-01-05T09:30:00Z' }), under(HELD, 'Until it is collected', '2026-01-05T11:00:00+02:00', 'look-question-held'),
+  ]);
+  handoff(run);
+  assert.deepEqual(handed(run).map(each => [each.question, each.answer]), [[HELD, 'Three days']]);
+});
+
 test('an answer given at the sub-run\'s own checkpoint counts too, and names that checkpoint', t => {
   const { run, child } = started(t);
   finish(child, [], { risks: [LINES[QUEUE]], picks: [{ choice: choiceName(QUEUE), way: 'way-2', ...PERSON }] });

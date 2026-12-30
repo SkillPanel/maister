@@ -130,8 +130,11 @@ rmdir "$OUT/commands"
 #    in `codex exec`, so every `/maister:<name>` becomes that. Every other
 #    `maister:<name>` stays as written: Codex lists the plugin's skills under
 #    that prefix, and the agent prose names the definition files.
+#    A workflow definition prints its option texts to the person, so it is
+#    rewritten too.
 sedi_md "$OUT" -- 's#/maister:#$maister:#g'
-if grep -rln --include='*.md' '/maister:' "$OUT" >&2; then
+sedi -e 's#/maister:#$maister:#g' "$OUT"/skills/workflow-engine/workflows/*.yml
+if grep -rln --include='*.md' --include='*.yml' '/maister:' "$OUT" >&2; then
   echo "build: a /maister: command survives the rewrite in the files above; Codex has no plugin slash commands" >&2
   exit 1
 fi

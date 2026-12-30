@@ -129,6 +129,7 @@ test('the built-ins that implement a change declare it, and the others say nothi
     performance: true,
     'product-design': undefined,
     research: undefined,
+    'second-check': undefined,
   });
   for (const name of stems) {
     const { code, report } = judged(`--definition=${path.join(WORKFLOWS, `${name}.yml`)}`);
@@ -160,7 +161,7 @@ const home = name => `.maister/workflows/${name}`;
 
 test('locate reports a built-in\'s own word, true and false', t => {
   const root = project(t);
-  for (const [name, expected] of [['development', true], ['migration', true], ['performance', true], ['research', false], ['product-design', false], ['mockup-studio', false]]) {
+  for (const [name, expected] of [['development', true], ['migration', true], ['performance', true], ['research', false], ['product-design', false], ['mockup-studio', false], ['second-check', false]]) {
     assert.equal(located(root, `--name=${name}`).changes_code, expected, name);
   }
 });

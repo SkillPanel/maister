@@ -29,6 +29,7 @@ Workflows pause at checkpoints for your decisions and save their state in the ta
 | `/maister:research` | Research with synthesis and solution design |
 | `/maister:performance` | Finding and fixing performance bottlenecks |
 | `/maister:migration` | Changing technologies, platforms, or architecture patterns |
+| `/maister:second-check` | Checking a finished run's change again, after a missing package was installed or a fault fixed by hand |
 | `/maister:product-design` | Turning a fuzzy idea into a product brief and prototypes |
 | `/maister:run` | Starting or resuming a workflow by name, including ones your project defines |
 | `/maister:workflow-author` | Writing your project's own workflows or overlays of a built-in one |

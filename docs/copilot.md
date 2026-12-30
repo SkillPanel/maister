@@ -126,6 +126,7 @@ when you are not sure which one you need. To choose yourself:
 | `migration` | Moving to another library, platform or architecture pattern, step by step, with rollback planning and compatibility checks. |
 | `product-design` | A fuzzy idea: explores the project, proposes the scope, decides with sketches and ends with a product brief and its screens. |
 | `mockup-studio` | One set of UI mockups: draws one new version of the screens you describe, beside the earlier versions, and stops. |
+| `second-check` | A finished run whose open points you have since dealt with: checks its change again, says of each point whether it is gone, and fixes nothing. |
 | `quick-plan` | A bounded change: drafts a plan that follows your standards, asks you to approve it, then implements it. |
 | `quick-dev` | A small change you want made directly, with your standards applied and checked at the end. |
 | `quick-bugfix` | A bug with a clear symptom: reproduces it with a failing test first, then fixes it. |
@@ -133,7 +134,7 @@ when you are not sure which one you need. To choose yourself:
 | `update-branch` | Brings the branch up to date with its default branch: merges it, runs the checks and commits. An unfinished run's start commit moves past the merged-in work. Pass `--onto <branch>` when the branch was cut from another. |
 | `reviews-spec`, `reviews-code-risk`, `reviews-simplicity`, `reviews-spec-audit` | One review on its own: whether a change obeys its spec, what in it can break or leak where the project runs, complexity it does not need, and a specification audit. |
 
-The six workflows at the top are described in full, with their flags, in
+The seven workflows at the top are described in full, with their flags, in
 [Workflow Details](workflows.md); every command is listed in [Commands](commands.md).
 
 ### Research and the web

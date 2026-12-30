@@ -604,16 +604,17 @@ export function sibling(run, { type, name }) {
 
 /**
  * Run git in a scratch project with the isolated configuration the engine's
- * children see, a fixed author and no signing; fail loudly on a non-zero exit.
- * Returns stdout.
+ * children see, a fixed author and no signing, with `env` laid over it; fail
+ * loudly on a non-zero exit. Returns stdout.
  */
-export function git(root, args) {
+export function git(root, args, env = {}) {
   const result = spawnSync('git', args, {
     cwd: root,
     encoding: 'utf8',
     env: isolated({
       GIT_AUTHOR_NAME: OPERATOR, GIT_AUTHOR_EMAIL: 'tester@example.com',
       GIT_COMMITTER_NAME: OPERATOR, GIT_COMMITTER_EMAIL: 'tester@example.com',
+      ...env,
     }),
   });
   if (result.status !== 0) throw new Error(`git ${args.join(' ')} exited ${result.status}: ${result.stderr}`);
@@ -732,9 +733,38 @@ export function reach(run, patch) {
  * `resolve` and recorded as the freeze records them. Returns the resolved graph.
  */
 export function freeze(run, options = {}) {
-  const { patch, graph } = freezePatch(options);
+  const second = path.basename(options.definition ?? '') === 'second-check.yml';
+  const { patch, graph } = freezePatch(second ? { ...options, inputs: { ...options.inputs, run: checkedRun(run.root) } } : options);
   write(run, patch);
+  if (second) {
+    // What its check would have recorded, without which its step does not close.
+    const record = { run: patch.orchestrator.options.inputs.run, commit: null, uncommitted: [], uncommitted_count: 0, compared: 'unknown', read_from: 'named', not_checked: { earlier: 0, choices: 0 }, points: [] };
+    fs.appendFileSync(run.state, `node_summaries:\n  verification: ${JSON.stringify({ second_check: record })}\n`);
+  }
   return graph;
+}
+
+/**
+ * A finished run for a second check to check, in the scratch project at
+ * `root`: one commit, one changed file and a state that says it was verified.
+ * For a test that walks every built-in; `second-check.test.mjs` builds its own.
+ */
+function checkedRun(root) {
+  const run = '.maister/tasks/development/2026-01-01-checked';
+  const state = path.join(root, run, 'orchestrator-state.yml');
+  if (fs.existsSync(state)) return run;
+  if (!fs.existsSync(path.join(root, '.git'))) git(root, ['-c', 'init.defaultBranch=main', 'init', '-q']);
+  // A fixed date, so two scratch projects hold the same commit.
+  const at = '2026-01-01T00:00:00Z';
+  git(root, ['commit', '-q', '--allow-empty', '-m', 'initial'], { GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at });
+  fs.writeFileSync(path.join(root, 'changed.txt'), 'changed\n');
+  fs.mkdirSync(path.dirname(state), { recursive: true });
+  fs.writeFileSync(state, [
+    'task:', '  title: "Checked run"', '  status: completed', `  base_commit: {sha: "${git(root, ['rev-parse', 'HEAD']).trim()}", dirty: []}`,
+    'workflow:', '  name: development', '  nodes:', '    verification: {kind: skill, status: completed}',
+    'verification_context:', '  node: verification', '  last_status: passed', '',
+  ].join('\n'));
+  return run;
 }
 
 /**

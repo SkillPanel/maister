@@ -82,6 +82,16 @@ test('a document with Windows line ends reads the same', t => {
   assert.ok(asked(run).question.includes(LINE));
 });
 
+test('under another heading only a line that asks a question is told, and a sentence is not', t => {
+  const under = lines => `${documentOf([])}\n## What you are approving\n${lines.map(line => `- ${line}`).join('\n')}\n`;
+  const run = specified(t, [ONE, '**Your choice:** nothing is left to choose.'], {}, { write: under });
+  const { question } = asked(run);
+  assert.ok(question.split('\n').includes(LINE), question);
+  assert.doesNotMatch(brief(run, '--ask', '--details'), /nothing is left/i);
+  const quiet = specified(t, ['**Your choice:** nothing is left to choose; the plan follows your answers.'], {}, { write: under });
+  assert.doesNotMatch(brief(quiet, '--ask', '--picker=rich'), /Not asked|could not be asked/);
+});
+
 test('it is not said twice: a risk with the same question under any tag stands for it', t => {
   const risks = [
     { risk: `${QUESTION} Only 7 days was considered.`, tag: 'open' }, { risk: ONE, tag: 'open' }, `Your choice: ${QUESTION} → 7 days`,

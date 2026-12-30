@@ -16,6 +16,7 @@ const IN_NODE_COUNTS = {
   'product-design': 4,
   research: 5,
   'mockup-studio': 0,
+  'second-check': 0,
 };
 
 // ---------------------------------------------------------------------------
