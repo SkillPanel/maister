@@ -47,9 +47,9 @@ every other key, table and comment the file holds as it stands. Codex's default 
 `.codex` read-only, so a file edit there fails: make the write one shell command that asks to run
 outside the sandbox, and ask for that approval as soon as the person says yes, never trying the
 plain write first or stopping at its refusal. On no, write nothing. Either way
-say, in one line, that the project's line takes effect once Codex trusts this project, which reads
-a project's `.codex/config.toml` only then, and that the same line under `[features]` in
-`~/.codex/config.toml` turns the picker on in every project. Until it is on, each question below
+say, in one line, that the project's picker works from the next Codex session on, and that the
+same line under `[features]` in `~/.codex/config.toml` turns the picker on in every
+project. Until it is on, each question below
 is asked as typed text when `request_user_input` is refused, and the person's reply is the answer.
 -->
 <!-- opencode

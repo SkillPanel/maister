@@ -203,7 +203,7 @@ import { CLASSES, ceilingOf, gateFamilies, loadPolicy, questionFamilies } from '
 import { modelShown, resolveAgent, shippedHost, shippedPluginName } from './subagents.mjs';
 import { BY_CONFIG, BY_WORKFLOW, DECISION_BY, HEADLINE_MAX, RISK_TAGS, answerPatch, currentAnswer, oneLine } from './items.mjs';
 import { conventionsShown, markConventionsShown, publishBrief, publishNext, sessionFolder } from './display-files.mjs';
-import { QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
+import { CODEX_TOOL_LINE, QUESTION_LINE, askText, gateTarget, recordAsk } from './ask-record.mjs';
 import { agyAnswerLines, answerLines, callOf, codexAnswerLines, needsAnswerLines, opencodeAnswerLines, optionOutcome } from './checkpoint.mjs';
 import { jsonString } from '../../../../lib/canonical.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
@@ -213,7 +213,7 @@ import { openInParent } from './subrun-answers.mjs';
 import { DEFAULT_PLAN, PLAN_OPTION, planPathOf, plannedPath } from './plan-path.mjs';
 import { buildSteps, roleOf } from './step-role.mjs';
 import { rowSuffix } from './reference.mjs';
-import { UNDEFINED_AGENT, codexAgent, opencodeSubagent } from './dispatch-model.mjs';
+import { UNDEFINED_AGENT, codexAgent, codexTaskName, opencodeSubagent } from './dispatch-model.mjs';
 
 /** The engine's entry script, which the `ask with:` line names by its absolute path. */
 const ENGINE = fileURLToPath(new URL('../workflow.mjs', import.meta.url));
@@ -263,7 +263,7 @@ const FILES_LINE = 'plugin files: print them only with reference, never the file
  * session could print it again, so it is printed whole on every brief.
  */
 const CODEX_ROW = '`agent:` step on Codex';
-const CODEX_OPENING = '`spawn_agent` with no agent type: `task_name` the agent\'s name with each dash turned to an underscore, `fork_turns` `none`, '
+const CODEX_OPENING = '`spawn_agent` with no agent type: `task_name` the agent\'s name in lower case with each dash turned to an underscore, `fork_turns` `none`, '
   + 'and the `model` and `reasoning_effort` the line prints for the agent, a field it prints as `omit` left off the call. '
   + 'The `message` opens `Read the agent definition at <the definition path the line prints> and act as that agent.` and then carries the prompt; '
   + 'where the line prints no definition, the agent is a built-in type and the message is the prompt alone.';
@@ -907,6 +907,7 @@ export function foldedAsk({ host, state, node, askIt, question, answers = [], fo
   return {
     lines: [
       QUESTION_LINE[host] ?? QUESTION_LINE.claude,
+      ...(host === 'codex' ? [CODEX_TOOL_LINE] : []),
       ...answers,
       `ask again: gate-brief ${target} ${ASK_FORM[host] ?? ASK_FORM.claude}`,
       `details: gate-brief ${target} ${DETAILS_FORM[host] ?? DETAILS_FORM.claude}`,
@@ -1515,7 +1516,7 @@ function codexCall(agent, node, context, resolvedAs = agent) {
     return { name, runs: `spawn_agent with no agent type, definition ${definition}, ${model}`, delegate: `definition ${definition}, ${model}`, stop: [] };
   }
   if (builtIn) {
-    return { name, runs: `spawn_agent with no agent type and no definition: the prompt alone, ${model}`, delegate: `no definition: the prompt alone, ${model}`, stop: [] };
+    return { name, runs: `spawn_agent with no agent type and no definition: task_name ${codexTaskName(name)}, the prompt alone, ${model}`, delegate: `no definition: task_name ${codexTaskName(name)}, the prompt alone, ${model}`, stop: [] };
   }
   if (!context.undefinedAgents.has(name)) {
     context.undefinedAgents.add(name);

@@ -293,7 +293,7 @@ test('a Task-tool block and a subagent_type call become one untyped spawn_agent:
 
 test('an Explore dispatch becomes an untyped spawn_agent with the prompt alone', () => {
   const codex = codexRoot();
-  const prompt = '`spawn_agent` with no agent type and the prompt alone as the `message` (the built-in `Explore` has no definition)';
+  const prompt = '`spawn_agent` with no agent type, `task_name: explore` and the prompt alone as the `message` (the built-in `Explore` has no definition)';
   assert.ok(squash(read(codex, 'skills/codebase-analyzer/SKILL.md')).includes(`Use ${prompt} — one call per selected role`));
   assert.ok(squash(read(codex, 'skills/workflow-engine/workflows/product-design.md')).includes(`through ${prompt}, and copy the two values`));
 });
@@ -377,16 +377,17 @@ test('the Codex tree asks with request_user_input: its shape after the frontmatt
   for (const words of ['{questions: [{id, header, question,', 'three questions', 'Then ask it as plain text in your message', 'The person types the answer in the next turn', 'An empty result never counts as an answer', 'asked again whole from its first page']) {
     assert.ok(squash(terminal).includes(words), `Terminal mode says: ${words}`);
   }
-  // The typed fallback is a plain-text question and the end of the turn, never a tool that queues it.
-  for (const file of [...markdown(path.join(codex, 'skills')), ...markdown(path.join(codex, 'agents'))]) {
-    assert.doesNotMatch(read(file, ''), /request_user_input_async/, path.relative(codex, file));
+  // The rule and both references send a session that does not list the tool to the deferred one.
+  for (const text of [read(codex, 'skills/init/SKILL.md'), terminal, read(codex, 'skills/workflow-engine/references/in-node-questions.md')]) {
+    assert.match(squash(text), /deferred tools(?:, as| for) `message_user__request_user_input`/);
   }
+  assert.ok(squash(read(codex, 'skills/init/SKILL.md')).includes('use `request_user_input_async` only when neither is there'));
   assert.ok(squash(read(codex, 'skills/init/SKILL.md')).includes('then as plain text in your message, and end the turn; the person types the answer in the next turn.'), 'the injected question rule');
   const init = squash(read(codex, 'skills/init/SKILL.md'));
   assert.ok(init.includes('add `default_mode_request_user_input = true` under `[features]` in `.codex/config.toml`'));
   assert.ok(init.includes('Codex\'s default sandbox keeps `.codex` read-only, so a file edit there fails: make the write one shell command that asks to run outside the sandbox, and ask for that approval as soon as the person says yes'));
   assert.ok(init.includes('On no, write nothing.'));
-  assert.ok(init.includes('takes effect once Codex trusts this project'));
+  assert.ok(init.includes('the project\'s picker works from the next Codex session on'));
   assert.doesNotMatch(read(variantRoot(), 'skills/init/SKILL.md'), /default_mode_request_user_input/, 'Copilot\'s init asks no such thing');
 
   const root = scratchRoot(t);
