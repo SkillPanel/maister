@@ -313,6 +313,17 @@ test('a point already seen is listed again once it is to be settled first', t =>
   assert.doesNotMatch(asked(now, 'final-approval'), /you already saw/);
 });
 
+test('a point already seen without a mark is listed again once it gets one, and not again when the mark weakens', t => {
+  const { holds: _holds, ...bare } = HOOK;
+  const marked = atLast(atFirst(t, [bare]), [{ ...bare, holds: 'next' }]);
+  assert.deepEqual(told(asked(marked, 'final-approval')), ['Open risks:', '- Settle before the next step: A second phone hook']);
+  assert.doesNotMatch(asked(marked, 'final-approval'), /you already saw/);
+  for (const later of [{ ...bare, holds: 'next' }, bare]) {
+    const weaker = atLast(atFirst(t, [{ ...bare, holds: 'now' }]), [later]);
+    assert.match(asked(weaker, 'final-approval'), /1 risk you already saw/);
+  }
+});
+
 test('a point joined to another was not read at that checkpoint', t => {
   const cause = 'one fix';
   const joined = atLast(atFirst(t, [{ ...UNSEEN, cause }, { ...PLAIN, cause }]));

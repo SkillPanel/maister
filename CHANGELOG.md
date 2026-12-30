@@ -1075,7 +1075,7 @@ in flight.
   written, so the one that mattered could be the sixth. A step may now say what a point holds up, and the question lists
   "Settle first: …", then "Settle before the next step: …", then the points nobody judged. Points one fix settles take
   one line, "(2 more points have the same fix)". More details lists each point on its own, in the same order, and the
-  dashboard marks them. A point you went past is listed again once it is to be settled first. The engine keeps the order
+  dashboard marks them. A point you went past is listed again once the check says it is to be settled first, or before the next step. The engine keeps the order
   and leaves no point out: what a crowded question has no room for is counted, as before. Where one of those is to be
   settled first, the count says so, "Open risks: 4, 1 to settle first, under More details.", unless the question has no
   room left for the words. What a point holds up, and which points share a fix, rests on the check's judgement. What is

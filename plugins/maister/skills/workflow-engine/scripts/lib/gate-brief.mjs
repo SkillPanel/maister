@@ -169,7 +169,7 @@ import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, isSuiteSearch, comp
 import { NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, openChoiceHeader, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker, storiesOf } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
-import { BY_CONFIG, BY_WORKFLOW, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, itemKey, pointKey, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
+import { BY_CONFIG, BY_WORKFLOW, RISK_HOLDS, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, itemKey, pointKey, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
 import { firstAmong, heldWords, inOrder, namesFinding, pointLines, weighed, weightOpening } from './risk-weight.mjs';
 import { autoContinued, configContinueLine, defaultContinueLine } from './workflow-config.mjs';
 import { CHECKBOX } from './dashboard.mjs';
@@ -3419,24 +3419,25 @@ function wentPast({ doc, runDir, recorded, byId, node, titles, display }) {
       const alone = !namesFinding(risk.point) || open.every(each => each.point !== risk.point || listed.includes(each));
       for (const key of [pointKey(risk), ...(risk.point && alone ? [risk.point] : [])]) {
         past.add(key);
-        if (risk.holds === 'now') past.add(settledFirst(key));
+        // Read under a mark, a point was read under every weaker one too.
+        if (RISK_HOLDS.includes(risk.holds)) for (const holds of RISK_HOLDS.slice(RISK_HOLDS.indexOf(risk.holds))) past.add(marked(key, holds));
       }
     }
   }
   return past;
 }
 
-/** What `past` holds beside the name or `pointKey` of a point that was listed as one to settle first. */
-const settledFirst = key => `${key}\nnow`;
+/** What `past` holds beside the name or `pointKey` of a point that was listed with what it holds up. */
+const marked = (key, holds) => `${key}\n${holds}`;
 
 /**
  * Whether `past` (`wentPast`) holds the open point `risk`: by its name,
- * whatever its words are now, else by its words and change. One to settle first
- * is past only where it was listed as that: having read it as less is no
- * reading of what it has become.
+ * whatever its words are now, else by its words and change. One that says what
+ * it holds up is past only where it was listed with that mark or a stronger
+ * one: having read it as less is no reading of what it has become.
  */
 function isPast(past, risk) {
-  const has = key => past.has(risk.holds === 'now' ? settledFirst(key) : key);
+  const has = key => past.has(RISK_HOLDS.includes(risk.holds) ? marked(key, risk.holds) : key);
   return (risk.point !== undefined && has(risk.point)) || has(pointKey(risk));
 }
 
