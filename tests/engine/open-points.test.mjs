@@ -444,3 +444,48 @@ test('a verdict file that does not read, and a step that ran no check, change no
   ok(write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.', risks: [{ risk: 'Other', tag: 'open' }] } } }));
   assert.equal(readState(run).node_summaries.review.risks.length, 1);
 });
+
+// A check that cannot list the changed files may have missed some, and says so.
+
+const UNLISTED = 'Git could not list which files changed (index file smaller than expected), so the check may have missed some.';
+
+/** The run of `reviewing` with the briefs its cycles were given, the last one the cycle that closes it. */
+function briefed(t, briefs, issues = []) {
+  const run = reviewing(t, issues, { brief: false });
+  fs.mkdirSync(path.join(run.dir, 'verification'), { recursive: true });
+  briefs.forEach((brief, index) => fs.writeFileSync(path.join(run.dir, `verification/review-brief-${index + 1}.json`), JSON.stringify(brief)));
+  ok(write(run, { verification_context: { node: 'review', cycle: briefs.length, issues_found: issues } }));
+  ok(run.verdict([]));
+  return run;
+}
+const BLIND = { mode: 'full', changed: null, unlisted: 'index file smaller than expected' };
+const SEEING = { mode: 'full', changed: [] };
+const NARROW = { mode: 'recheck', changed: [] };
+
+test('a check for which git could not list the changed files says so in every form, and recommends what it did', t => {
+  const run = briefed(t, [BLIND]);
+  assert.ok(run.end().includes(`the checkpoint after review says: ${UNLISTED}`));
+  assert.deepEqual(readState(run).node_summaries.review.check_notes, [{ kind: 'unlisted', text: UNLISTED }]);
+  everyForm(run, UNLISTED);
+  const seeing = briefed(t, [SEEING]);
+  seeing.end();
+  assert.equal(readState(seeing).node_summaries.review.check_notes, undefined);
+  everyForm(seeing, 'Git could not list', false);
+  const recommended = each => JSON.parse(each.gate('--checkpoint')).recommended;
+  assert.deepEqual(recommended(run), recommended(seeing));
+});
+
+test('the last full review tells: a narrow re-check after it changes nothing, a full one that lists them clears it', t => {
+  for (const [briefs, says] of [[[BLIND, NARROW], true], [[BLIND, SEEING], false], [[SEEING, BLIND, NARROW], true], [[SEEING, { ...NARROW, ...BLIND, mode: 'recheck' }], false]]) {
+    const run = briefed(t, briefs);
+    run.end();
+    everyForm(run, UNLISTED, says);
+  }
+});
+
+test('a check without its verdict still says what git could not list', t => {
+  const run = reviewing(t, [issue(4)]);
+  fs.writeFileSync(path.join(run.dir, 'verification/review-brief-1.json'), JSON.stringify(BLIND));
+  run.end();
+  assert.deepEqual(readState(run).node_summaries.review.check_notes.map(each => each.kind), ['unlisted', 'no_verdict']);
+});

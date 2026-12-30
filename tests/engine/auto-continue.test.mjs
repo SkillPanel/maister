@@ -609,3 +609,47 @@ test('product design: a scope correction naming a width sets it, recorded by: op
   const width = state.node_summaries.intake.decisions.find(each => each.decision.startsWith('First look'));
   assert.equal(width.by, 'operator');
 });
+
+const UNLISTED = 'Git could not list which files changed (index file smaller than expected), so the check may have missed some.';
+
+/** A run whose plan step ran a check that git gave no files to; with `issues` it also ended without its verdict. */
+function blind(t, issues = []) {
+  const { run } = frozen(t);
+  walkTo(run, ['plan']);
+  assert.equal(send(run, { nodes: { plan: { status: 'running' } }, verification_context: { node: 'plan', cycle: 1, suite_run: 'passed', issues_found: issues } }).code, 0);
+  fs.mkdirSync(path.join(run.dir, 'verification'), { recursive: true });
+  fs.writeFileSync(path.join(run.dir, 'verification/review-brief-1.json'), JSON.stringify({ mode: 'full', unlisted: 'index file smaller than expected' }));
+  planned(run);
+  return run;
+}
+const asks = (run, node) => {
+  const out = call(['gate-brief', `--state=${run.state}`, `--node=${node}`, '--json', '--picker=rich']);
+  assert.equal(out.code, 0, out.stderr);
+  return JSON.parse(out.stdout).question;
+};
+
+test('a check\'s note does not hold a listed gate: it is printed as the gate passes, and the next question says it once', t => {
+  const run = blind(t);
+  const out = brief(run, 'plan-approval');
+  assert.match(out, /^decided: plan-approval — continue-to-build/m);
+  assert.ok(out.includes(`${SAY_TAKEN}${LINE}, so you were not asked. ${UNLISTED}`), out);
+  walkTo(run, ['build']);
+  assert.equal(send(run, { nodes: { build: { status: 'completed' } }, node_summaries: { build: { summary: 'Built.' } } }).code, 0);
+  assert.equal(asks(run, 'route').split(UNLISTED).length, 2, asks(run, 'route'));
+});
+
+test('a check\'s note a person was asked with is not said again at the next question', t => {
+  const run = blind(t);
+  assert.ok(asks(run, 'plan-approval').includes(UNLISTED));
+  assert.equal(send(run, { nodes: { 'plan-approval': { status: 'completed' } }, node_summaries: { 'plan-approval': { decisions: [{ decision: 'Continue', by: 'operator', option: 'continue-to-build', answered_by: 'tester' }] } } }).code, 0);
+  walkTo(run, ['build']);
+  assert.equal(send(run, { nodes: { build: { status: 'completed' } }, node_summaries: { build: { summary: 'Built.' } } }).code, 0);
+  assert.ok(!asks(run, 'route').includes('Git could not list'));
+});
+
+test('a check that ended without its verdict, with an issue open, holds a listed gate', t => {
+  const run = blind(t, [{ id: 1, severity: 'info', source: 'code_risk', description: 'The list is slow', fixable: true, risky: false, fixed: false }]);
+  const out = brief(run, 'plan-approval');
+  assert.doesNotMatch(out, /^decided:/m);
+  assert.match(out, /The project's config would continue, but plan left /);
+});

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { plainReason } from '../../plugins/maister/skills/workflow-engine/scripts/lib/review-brief.mjs';
 import { ENGINE, delegating, freeze, git, gitScratch, readState, run as runScript, verb, write as writeState } from '../helpers.mjs';
 
 // The freeze records the commit a run starts from, and `review-brief` measures
@@ -631,4 +632,27 @@ test('review-brief: the fix re-check\'s usage errors', t => {
     assert.equal(result.code, 2, `${flags.join(' ')}: ${result.stderr}`);
     assert.match(result.stderr, said);
   }
+});
+
+test('a brief whose changed files git could not list keeps the reason, in git\'s words and with no path of this computer', t => {
+  const run = frozen(t);
+  assert.equal(Object.hasOwn(brief(run).json, 'unlisted'), false);
+  fs.writeFileSync(path.join(run.root, '.git/index'), 'broken');
+  const { json, stderr } = brief(run);
+  assert.equal(json.changed, null);
+  assert.match(json.unlisted, /index file smaller than expected$/, stderr);
+  assert.ok(!json.unlisted.includes(run.root) && !/exited|fatal/.test(json.unlisted), json.unlisted);
+});
+
+test('each failure of git reads in plain words', () => {
+  for (const [error, reason] of [
+    ['git diff-tree exited 128: fatal: .git/index: index file smaller than expected', '.git/index: index file smaller than expected'],
+    ['unable to create temporary file: Permission denied', 'unable to create temporary file: Permission denied'],
+    ['git write-tree exited 128: fatal: /home/ada/app/.git/objects is not writable.', '.git/objects is not writable'],
+    ['git diff-tree did not finish within 30000 ms', 'git did not answer in time'],
+    ['git could not be started: it is not installed or not on the PATH (ENOENT)', 'git could not be started'],
+    ['git diff-tree exited 1', 'git gave no reason'],
+    ['', 'git gave no reason'],
+  ]) assert.equal(plainReason(error, ['/home/ada/app']), reason);
+  assert.ok(plainReason('x '.repeat(200)).length <= 161);
 });

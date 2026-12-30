@@ -750,7 +750,7 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title, d
         ? `decided: ${node} — ${option}, by the workflow's default on a clean end (workflows.${name}.ask in the project's config asks it); nothing to ask, nothing to write`
         : `decided: ${node} — ${option}, by the project's config (workflows.${name}.auto_continue); nothing to ask, nothing to write`,
       // Nobody is asked, so the files the question would have named are shown here.
-      sayOnOneLine(`${line}, so you were not asked.${verdict.review ? ` ${verdict.review}` : ''}`),
+      sayOnOneLine(`${line}, so you were not asked.${verdict.notes.map(note => ` ${note}`).join('')}${verdict.review ? ` ${verdict.review}` : ''}`),
     ],
     next,
   };

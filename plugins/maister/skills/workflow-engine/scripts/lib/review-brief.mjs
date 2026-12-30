@@ -123,6 +123,7 @@ import path from 'node:path';
 import { stamp } from '../../../../lib/canonical.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
 import { definitionOf, isRunnersCommand, isSuiteRule, isSuiteSearch, projectRootOf, runPlace, writeState } from './state.mjs';
+import { clipWords, oneLine } from './items.mjs';
 import { DEFAULT_PLAN, planPathOf } from './plan-path.mjs';
 import { firstRunDir, measured } from './second-check.mjs';
 import { readPlan } from './plan-sync.mjs';
@@ -307,7 +308,7 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
   };
 
   let fixEntries = null;
-  // Why the changed files could not be listed, for a second check to say.
+  // Why the changed files could not be listed, for a second check to say, and for the checkpoint after any other.
   let unlisted = null;
   const taken = snapshot(repo, baseSha, { fallback: path.join(dir, SNAPSHOT_OBJECTS) });
   if (!taken.ok) {
@@ -321,6 +322,7 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
     unlisted = diffParts(brief, repo, dirty, warnings, objects);
     if (movedFrom === null) fixEntries = fixParts(brief, repo, number, previous, warnings, objects);
   }
+  if (unlisted !== null) brief.unlisted = plainReason(unlisted, [repo.top, projectRoot]);
   if (recheck !== null) {
     brief.recheck = recheckOf(dir, number, recheck, fixedIssues, warnings, fixScope);
     const widened = Array.isArray(brief.recheck.scope) ? widenedOf(brief.recheck, brief.fix, fixEntries, repo) : null;
@@ -347,6 +349,21 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
   writeJson(file, brief);
   return { ok: true, file, cycle: number, errors: [], warnings };
 }
+
+/**
+ * Why git listed no files, for a person: git's own words without its command
+ * and exit code, paths under one of `roots` shortened.
+ */
+export function plainReason(error, roots = []) {
+  const said = roots.filter(Boolean).reduce((text, root) => text.replaceAll(`${root}/`, '').replaceAll(`${root}\\`, ''), oneLine(error));
+  if (/ did not finish within \d+ ms$/.test(said)) return 'git did not answer in time';
+  if (/^git could not be started\b|^git \S+ could not run\b/.test(said)) return 'git could not be started';
+  const words = said.replace(/^git \S+ exited \S+?(?:: |$)/, '').replace(/^(?:fatal|error): /, '').replace(/[.\s]+$/, '');
+  return clipWords(words, REASON_CHARS) || 'git gave no reason';
+}
+
+/** The longest reason a line for a person carries. */
+const REASON_CHARS = 160;
 
 /** What a brief says of a base the freeze did not record (`base_from`), for the report to repeat. */
 const BASE_FROM = {

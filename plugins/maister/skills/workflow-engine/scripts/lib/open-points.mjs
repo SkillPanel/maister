@@ -223,12 +223,36 @@ function issueWords(issues) {
 
 /**
  * What a person is told beside the points of a check, `[{kind, text}]`, never
- * cut from a question: `no_verdict`, that a check which left issues open ended
+ * cut from a question: `unlisted`, that git could not list the changed files
+ * for the last full review, `no_verdict`, that a check which left issues open ended
  * without its verdict in this attempt, and `accepted`, which issues its verdict
  * lists as accepted by an answer whose question names none of them, so that
  * the person can object.
  */
 export function checkNotes({ runDir, node, attempt, cycle, findings, summary }) {
+  return [...unlistedNote({ runDir, cycle, summary }), ...verdictNotes({ runDir, node, attempt, cycle, findings, summary })];
+}
+
+/** What the last full review up to `cycle` could not list, by its brief; nothing in a second check, whose own lines say it. */
+function unlistedNote({ runDir, cycle, summary }) {
+  if (isPlainObject(summary?.second_check)) return [];
+  for (let number = Number(cycle); number > 0; number -= 1) {
+    let brief;
+    try {
+      brief = JSON.parse(fs.readFileSync(path.join(runDir, 'verification', `review-brief-${number}.json`), 'utf8'));
+    } catch {
+      return [];
+    }
+    // A narrow re-check reads only what a fix touched: the review it follows is the one that read the change.
+    if (brief?.mode === 'recheck') continue;
+    return typeof brief?.unlisted !== 'string' ? []
+      : [{ kind: 'unlisted', text: `Git could not list which files changed (${brief.unlisted}), so the check may have missed some.` }];
+  }
+  return [];
+}
+
+/** The notes on the verdict: one that never came, and what it took as accepted. */
+function verdictNotes({ runDir, node, attempt, cycle, findings, summary }) {
   const result = verdictOf({ runDir, node, attempt, cycle });
   if (result === null) {
     const open = [...findings.values()].filter(issue => issue.fixed !== true);
