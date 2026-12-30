@@ -323,3 +323,37 @@ test('the texts a step reads name every mark the engine takes, and promise no mo
   assert.ok(guide.includes('unless it is about access, data, money or a promise'));
   assert.ok(guide.includes('When the tests cannot run, or for any other fault, the risk stays `open` with its option'));
 });
+
+test('a claim that a person settled a point, resting on other words of theirs, leaves it open', t => {
+  // Each point beside the recorded question and answer such a claim was once made from; the last two claims were wrong.
+  const claims = [
+    ['An image file is left out as Image though it can carry script', 'Is the rest of the kind table right?', 'Mark the table confirmed'],
+    ['Cards that stay open after acting are a defect for the check to fix', 'Which findings should the check fix?', 'Fix the five cards'],
+    ['The smaller card is a separate proposal for somebody to place', 'Which additions belong on the page?', 'Leave the card for later'],
+    ['You have not yet said whether the trial may use your account', 'How should the trial be run?', 'Once, in a scratch project'],
+    ['Until the next version, names and order come from the labels', 'The brief is ready. Go on?', 'Approve the brief'],
+    ['The specification does not state the exception you chose', 'What should a reader without access see?', 'Only the next step'],
+  ];
+  for (const [risk, question, answer] of claims) {
+    const decisions = [{ ...ANSWER, question, answer, decision: answer }];
+    const run = again(closed(t, [{ risk, tag: 'open' }], { decisions }), [{ risk, tag: 'resolved', answered: { ...FOUND, answer } }]);
+    assert.ok(run.said.includes('the question drafts does not name this point'), run.said);
+    assert.deepEqual(risksOf(run).map(each => each.tag), ['open']);
+  }
+});
+
+test('why a choice was none stands under More details beside its proof', t => {
+  const choice = { risk: 'Which way to sort', tag: 'open', left: 'choice' };
+  const run = later(closed(t, [choice]), [{ risk: choice.risk, tag: 'resolved', proof: PROOF, no_choice: 'the outline already names the order' }]);
+  assert.ok(linesOf(asked(run)).includes('1 point settled by the run, under More details.'));
+  const details = out(run, '--ask', '--details');
+  assert.ok(details.includes(PROOF) && details.includes('the outline already names the order'), details);
+});
+
+test('marked points beyond those the question lists are in its count', t => {
+  const run = later(closed(t, [1, 2, 3, 4, 5, 6].map(index => ({ risk: `Part ${index} is off`, tag: 'open', harm: 'fault', left: 'tried' }))));
+  const question = asked(run);
+  const listed = linesOf(question).filter(line => /^- Part \d is off/.test(line)).length;
+  assert.ok(listed < 6, question);
+  assert.ok(question.includes(`+${6 - listed} more`), question);
+});
