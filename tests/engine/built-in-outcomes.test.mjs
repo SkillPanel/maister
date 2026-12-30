@@ -76,7 +76,7 @@ test('every continue and revise option of every built-in gate has an outcome sen
     }
   }
   assert.deepEqual(missing, []);
-  assert.equal(count, 67);
+  assert.equal(count, 68);
 });
 
 test('no outcome names a later step by its title or opens with Runs or Re-runs', () => {
