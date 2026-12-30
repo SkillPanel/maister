@@ -322,7 +322,7 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
     unlisted = diffParts(brief, repo, dirty, warnings, objects);
     if (movedFrom === null) fixEntries = fixParts(brief, repo, number, previous, warnings, objects);
   }
-  if (unlisted !== null) brief.unlisted = plainReason(unlisted, [repo.top, projectRoot]);
+  if (unlisted !== null) brief.unlisted = plainReason(unlisted, [repo.top, projectRoot], mainOf(repo.top));
   if (recheck !== null) {
     brief.recheck = recheckOf(dir, number, recheck, fixedIssues, warnings, fixScope);
     const widened = Array.isArray(brief.recheck.scope) ? widenedOf(brief.recheck, brief.fix, fixEntries, repo) : null;
@@ -352,14 +352,41 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
 
 /**
  * Why git listed no files, for a person: git's own words without its command
- * and exit code, paths under one of `roots` shortened.
+ * and exit code. A path under one of `roots` is shortened, with either slash,
+ * as git prints `/` on Windows too, and so is one in the git folder of the
+ * checkout a linked worktree belongs to (`mainOf`).
  */
-export function plainReason(error, roots = []) {
-  const said = roots.filter(Boolean).reduce((text, root) => text.replaceAll(`${root}/`, '').replaceAll(`${root}\\`, ''), oneLine(error));
+export function plainReason(error, roots = [], main = null) {
+  const said = [...roots.map(root => [root, 'the project folder']), [main, 'the main checkout']]
+    .filter(([root]) => typeof root === 'string').sort(([a], [b]) => b.length - a.length)
+    .reduce((text, [root, name]) => withoutRoot(text, root, name), oneLine(error));
   if (/ did not finish within \d+ ms$/.test(said)) return 'git did not answer in time';
+  if (/\bENOBUFS\b/.test(said)) return 'the list of changes is too large to read';
   if (/^git could not be started\b|^git \S+ could not run\b/.test(said)) return 'git could not be started';
-  const words = said.replace(/^git \S+ exited \S+?(?:: |$)/, '').replace(/^(?:fatal|error): /, '').replace(/[.\s]+$/, '');
+  const words = said.replace(/^git \S+ exited \S+?(?:: |$)/, '').replace(/^(?:fatal|error):\s*/, '').replace(/[.\s]+$/, '');
   return clipWords(words, REASON_CHARS) || 'git gave no reason';
+}
+
+/** `text` with the folder `root` taken off the paths in it, and `name` where the folder stands alone, quoted or not. */
+function withoutRoot(text, root, name) {
+  const bare = root.replace(/[\\/]+$/, '');
+  if (bare === '' || /^[a-z]:$/i.test(bare)) return text;
+  const spelled = bare.split(/[\\/]+/).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]+');
+  const flags = /^[a-z]:/i.test(bare) ? 'giu' : 'gu';
+  const before = '(?<![\\p{L}\\p{N}_./\\\\-])';
+  return text.replace(new RegExp(`${before}${spelled}[\\\\/]+(?=[^\\s'"])`, flags), '')
+    .replace(new RegExp(`(['"])${spelled}[\\\\/]*\\1`, flags), name)
+    .replace(new RegExp(`${before}${spelled}[\\\\/]*(?![\\p{L}\\p{N}_\\\\/-]|\\.[\\p{L}\\p{N}])`, flags), name);
+}
+
+/** The checkout the linked worktree at `top` belongs to, by its `.git` file; null for any other. */
+function mainOf(top) {
+  try {
+    return /^gitdir: (.+?)[\\/]\.git[\\/]worktrees[\\/]/.exec(fs.readFileSync(path.join(top, '.git'), 'utf8'))?.[1] ?? null;
+  } catch {
+    // `.git` is a folder: no linked worktree.
+    return null;
+  }
 }
 
 /** The longest reason a line for a person carries. */

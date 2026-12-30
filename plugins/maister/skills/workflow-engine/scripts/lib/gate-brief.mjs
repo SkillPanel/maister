@@ -4352,12 +4352,13 @@ function passedUnread({ doc, recorded, byId, node }) {
   return ids;
 }
 
-/** What the checks of the steps `ids` left behind, as the state writer recorded it: `[{kind, text}]`. */
+/** What the checks of the steps `ids` left behind, as the state writer recorded it, each text once: `[{kind, text}]`. */
 function checkNotesOf(doc, ids) {
-  return [...new Set(ids)].flatMap(id => {
-    const notes = doc.node_summaries?.[id]?.check_notes;
-    return Array.isArray(notes) ? notes.filter(each => isPlainObject(each) && typeof each.text === 'string') : [];
+  const notes = [...new Set(ids)].flatMap(id => {
+    const left = doc.node_summaries?.[id]?.check_notes;
+    return Array.isArray(left) ? left.filter(each => isPlainObject(each) && typeof each.text === 'string') : [];
   });
+  return notes.filter((each, index) => notes.findIndex(other => other.text === each.text) === index);
 }
 
 /**

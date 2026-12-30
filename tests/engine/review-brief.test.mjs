@@ -653,6 +653,31 @@ test('each failure of git reads in plain words', () => {
     ['git could not be started: it is not installed or not on the PATH (ENOENT)', 'git could not be started'],
     ['git diff-tree exited 1', 'git gave no reason'],
     ['', 'git gave no reason'],
-  ]) assert.equal(plainReason(error, ['/home/ada/app']), reason);
+    ['git add exited 128: fatal:', 'git gave no reason'],
+    ['git diff-tree could not run: spawnSync git ENOBUFS', 'the list of changes is too large to read'],
+    ["git add exited 128: fatal: detected dubious ownership in repository at '/home/ada/app'", 'detected dubious ownership in repository at the project folder'],
+    ["git add exited 128: fatal: Unable to create '/home/ada/main/.git/worktrees/app/index.lock': File exists.", "Unable to create '.git/worktrees/app/index.lock': File exists"],
+    ['open("/home/ada/appdata/secret"): Permission denied', 'open("/home/ada/appdata/secret"): Permission denied'],
+    ['open("/home/ada/app.old/secret"): Permission denied', 'open("/home/ada/app.old/secret"): Permission denied'],
+  ]) assert.equal(plainReason(error, ['/home/ada/app', '/home/ada/app/pkg'], '/home/ada/main'), reason);
+  for (const at of ['C:/Users/ada/app', 'C:\\Users\\ada\\app', 'c:/Users/ada/app']) {
+    assert.equal(plainReason(`git write-tree exited 128: fatal: Unable to create '${at}/.git/index.lock': File exists.`, ['C:\\Users\\ada\\app']), "Unable to create '.git/index.lock': File exists");
+  }
+  assert.equal(plainReason('fatal: /etc/x is bad', ['/']), '/etc/x is bad');
   assert.ok(plainReason('x '.repeat(200)).length <= 161);
+});
+
+test('a linked worktree\'s brief gives git\'s reason without the path of the checkout it belongs to', t => {
+  const main = gitScratch(t, FILES);
+  const tree = path.join(main.root, '..', `${path.basename(main.root)}-linked`);
+  git(main.root, ['worktree', 'add', '-q', tree]);
+  t.after(() => fs.rmSync(tree, { recursive: true, force: true }));
+  const task = path.join(tree, path.relative(main.root, main.dir));
+  fs.cpSync(main.dir, task, { recursive: true });
+  const run = { ...main, root: tree, dir: task, state: path.join(task, path.basename(main.state)) };
+  freeze(run);
+  const at = git(tree, ['rev-parse', '--absolute-git-dir']).trim();
+  fs.writeFileSync(path.join(at, 'index'), 'broken');
+  const { json, stderr } = brief(run);
+  assert.equal(json.unlisted, `.git/worktrees/${path.basename(tree)}/index: index file smaller than expected`, stderr);
 });

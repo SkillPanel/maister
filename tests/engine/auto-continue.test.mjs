@@ -647,6 +647,17 @@ test('a check\'s note a person was asked with is not said again at the next ques
   assert.ok(!asks(run, 'route').includes('Git could not list'));
 });
 
+test('two checks that git gave no files to are said in one line of the next question', t => {
+  const run = blind(t);
+  brief(run, 'plan-approval');
+  walkTo(run, ['build']);
+  assert.equal(send(run, { nodes: { build: { status: 'running' } }, verification_context: { node: 'build', cycle: 2, suite_run: 'passed', issues_found: [] } }).code, 0);
+  fs.writeFileSync(path.join(run.dir, 'verification/review-brief-2.json'), JSON.stringify({ mode: 'full', unlisted: 'index file smaller than expected' }));
+  assert.equal(send(run, { nodes: { build: { status: 'completed' } }, node_summaries: { build: { summary: 'Built.' } } }).code, 0);
+  assert.equal(readState(run).node_summaries.build.check_notes.length, 1);
+  assert.equal(asks(run, 'route').split(UNLISTED).length, 2, asks(run, 'route'));
+});
+
 test('a check that ended without its verdict, with an issue open, holds a listed gate', t => {
   const run = blind(t, [{ id: 1, severity: 'info', source: 'code_risk', description: 'The list is slow', fixable: true, risky: false, fixed: false }]);
   const out = brief(run, 'plan-approval');
