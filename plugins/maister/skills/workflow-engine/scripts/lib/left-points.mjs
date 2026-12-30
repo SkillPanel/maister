@@ -16,6 +16,7 @@ import path from 'node:path';
 import { causeFrom, itemKey, riskOf } from './items.mjs';
 import { frozenIds } from './question-triage.mjs';
 import { namesFinding, weightOf } from './risk-weight.mjs';
+import { marksOfPoint } from './settled-points.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 
@@ -30,7 +31,7 @@ function pointsOf(doc, node) {
 }
 
 /** Whether two risks are one matter. */
-const sameMatter = (one, other) => (one.point !== undefined && one.point === other.point) || (itemKey(one.risk) !== '' && itemKey(one.risk) === itemKey(other.risk));
+export const sameMatter = (one, other) => (one.point !== undefined && one.point === other.point) || (itemKey(one.risk) !== '' && itemKey(one.risk) === itemKey(other.risk));
 
 /** The newest reading of `risk` by a step after `by`, or by any step when `by` is null, in the frozen order; null when there is none. `but` leaves a step out. */
 export function lastReading(doc, risk, { by = null, but = null } = {}) {
@@ -88,7 +89,7 @@ export function leftByParent(doc, runDir) {
 
 /**
  * What the finished sub-run `run` says of each point `left` for it, under the
- * parent's name, an open one with what it holds up. One it never spoke to, or
+ * parent's name, an open one with what it holds up, any with its marks and proof. One it never spoke to, or
  * left for a step of its own that said nothing, is not among them. The name
  * the child gave the point stays with the child, so a finding's number of its
  * check is never read as one of the parent's.
@@ -100,7 +101,7 @@ export function readBySubrun(childDoc, left, run) {
     const { risk, tag, change } = last.risk;
     const held = weightOf(last.risk);
     return [{ risk, tag, ...(change === null ? {} : { change }), ...(point.point === undefined ? {} : { point: point.point }),
-      ...held, ...(held.cause === undefined ? {} : { cause: causeFrom(run, held.cause) }) }];
+      ...held, ...marksOfPoint(last.risk), ...(last.risk.settled_by === undefined ? {} : { settled_by: last.risk.settled_by }), ...(held.cause === undefined ? {} : { cause: causeFrom(run, held.cause) }) }];
   });
 }
 

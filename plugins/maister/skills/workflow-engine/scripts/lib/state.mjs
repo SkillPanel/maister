@@ -104,6 +104,7 @@ import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { findingOf, findingsIn, holdsFault, namesFinding } from './risk-weight.mjs';
 import { acceptance, checkNotes, namedPoints, openPointsOf } from './open-points.mjs';
+import { guarded, sentMarks, unsaidNote } from './settled-points.mjs';
 import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements, wordsLine } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
@@ -2301,6 +2302,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   const builds = () => (buildIds ??= buildSteps(graphOf()));
   // What each summary this write sends held before it, for the times of its answers.
   const answeredAt = patch.node_summaries ? heldSummaries(doc) : {};
+  const heldBefore = patch.nodes || patch.node_summaries ? heldSummaries(doc) : {};
   if (patch.node_summaries) {
     const checked = requirementChecksOf(doc, patch.node_summaries, runDir, writeWarnings);
     applySummaries(doc, withStandards(withReplies(typedOf(doc), patch.node_summaries, writeWarnings, out.before, builds), runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now, regress, check: patch.verification_context }, shown);
@@ -2336,6 +2338,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (patch.nodes && runDir !== null) liftChoices(doc, out.before, runDir, changed, notes, writeWarnings, out.leanings);
   if (patch.node_summaries) nameFixes(doc, patch, notes);
   if ((patch.nodes || patch.node_summaries) && runDir !== null) takeOpenPoints(doc, patch, out.before, runDir, changed, notes, answeredAt);
+  if ((patch.nodes || patch.node_summaries) && runDir !== null) guardPoints(doc, patch, out, runDir, changed, notes, heldBefore);
   if (patch.nodes && runDir !== null && takeSubrunAnswers(doc, patch.nodes, out.before, runDir, changed, notes)) intended.add('node_summaries');
   if ((patch.node_summaries || patch.context) && runDir !== null) nameMarkedChoices(doc, patch, out.before, runDir, notes);
   // The document as it now stands, parsed once for the passes below and again
@@ -5468,7 +5471,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
     // After the turn above, so an item kept as open is named as one.
     if (Array.isArray(entry.risks) && entry.risks.length) {
       const findings = ownFindings(typedNow(), classing?.check, key);
-      entry.risks = sentWeights(sentPoints(entry.risks, key, typedNow, findings, classing?.notes, writeWarnings, runDir), key, typedNow, findings, classing?.notes, classing?.out?.adopts === key);
+      entry.risks = sentWeights(sentPoints(sentMarks(entry.risks, key, classing?.notes), key, typedNow, findings, classing?.notes, writeWarnings, runDir), key, typedNow, findings, classing?.notes, classing?.out?.adopts === key);
     }
     if (graphOf !== null && Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && typeof risk.option === 'string')) {
       entry.risks = entry.risks.map((risk, index) => offeredOption(risk, index, key, graphOf(), classing?.notes));
@@ -5957,7 +5960,9 @@ function sentWeights(risks, node, typedNow, findings, notes, adopted = false) {
     const sent = RISK_WEIGHT_KEYS.filter(key => Object.hasOwn(kept, key));
     if (sent.length === 0) return kept;
     if (riskOf(item)?.tag !== 'open' || markedChoice(item) !== null) {
-      drop(sent, 'only an open risk that is no choice says what it holds up');
+      // A settled point may still say who could settle it (`marksOfRisk`).
+      const lost = sent.filter(key => key !== 'settled_by' || riskOf(item)?.settled_by === undefined);
+      if (lost.length) drop(lost, 'only an open risk that is no choice says what it holds up');
       return kept;
     }
     for (const [key, values] of Object.entries(RISK_WEIGHT_VALUES)) {
@@ -6375,7 +6380,7 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
     return !(read?.tag === 'open' && namesFinding(read.point) && findingOf(read.point, findings)?.fixed === true);
   }).map(item => {
     if (!isPlainObject(item) || !spoken.has(riskOf(item)?.point) || markedChoice(item) !== null) return item;
-    return Object.fromEntries(Object.entries(item).filter(([key]) => !RISK_WEIGHT_KEYS.includes(key)));
+    return Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'left' && !RISK_WEIGHT_KEYS.includes(key)));
   });
   // Nothing recorded before the check ended settles what it leaves open.
   const settled = new Set((closing ? [] : Object.values(typed.node_summaries)).flatMap(entry => (Array.isArray(entry?.risks) ? entry.risks : []))
@@ -6398,7 +6403,7 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
       if (reopened) notes.push(`"${risk}" (${name}) is open on ${id}, not ${read.tag}: ${lost !== undefined ? lost
         : `the check leaves it open${critical ? ' and it is critical' : ' and says what it holds up'}, and no recorded answer of a person accepts it by name`}`);
       if ((read.tag !== 'open' && !reopened) || markedChoice(risks[index]) !== null) continue;
-      const item = isPlainObject(risks[index]) ? Object.fromEntries(Object.entries(risks[index]).filter(([key]) => !(reopened && key === 'step'))) : { risk: read.risk, tag: read.tag, ...(read.change === null ? {} : { change: read.change }) };
+      const item = isPlainObject(risks[index]) ? Object.fromEntries(Object.entries(risks[index]).filter(([key]) => !(reopened && ['step', 'proof', 'answered', 'no_choice'].includes(key)))) : { risk: read.risk, tag: read.tag, ...(read.change === null ? {} : { change: read.change }) };
       risks[index] = { ...item, ...(reopened ? { tag: 'open' } : {}), ...(finding === undefined && item.point ? {} : { point: name }), ...mark };
     }
     if (own.length || settled.has(name) || taken) continue;
@@ -6435,6 +6440,34 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
   const { check_notes: _was, ...rest } = structuredClone(summary);
   doc.set(['node_summaries', id], block(id, { ...rest, risks: weighted, ...(told.length ? { check_notes: told } : {}) }, 2));
   if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+}
+
+/**
+ * Every guarded point that left a step's risks the wrong way in this write, put
+ * back (`guarded`), on each step whose risks it changed. A step that closes in it is told which of
+ * its open points do not say why they are left or what harm they could do.
+ */
+function guardPoints(doc, patch, out, runDir, changed, notes, before) {
+  const typed = typedOf(doc);
+  const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
+  const declared = definitionOf(typed, runDir)?.nodes;
+  for (const id of Object.keys(nodes)) {
+    const summary = typed.node_summaries?.[id];
+    if (nodes[id]?.kind === 'gate' || !isPlainObject(summary) || JSON.stringify(summary.risks ?? null) === JSON.stringify(before[id]?.risks ?? null)) continue;
+    const risks = Array.isArray(summary.risks) ? summary.risks : oneLine(summary.risks) === '' ? [] : [summary.risks];
+    const adopted = out.adopts === id;
+    const artifacts = isPlainObject(declared) && isPlainObject(declared[id]) ? declared[id].outputs?.artifacts : null;
+    const kept = guarded(risks, {
+      doc: typed, node: id, before, summary, findings: ownFindings(typed, patch.verification_context, id), adopted, notes,
+      browser: isPlainObject(artifacts) && Object.values(artifacts).includes(browserReport()),
+    });
+    const closing = !adopted && nodes[id]?.status === 'completed' && out.before[id] !== 'completed';
+    const unsaid = closing ? unsaidNote(kept, id) : null;
+    if (unsaid !== null) notes.push(unsaid);
+    if (JSON.stringify(kept) === JSON.stringify(risks)) continue;
+    doc.set(['node_summaries', id], block(id, { ...structuredClone(summary), risks: kept }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+  }
 }
 
 /**

@@ -16,14 +16,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { FINDING_ASK, RISK_WEIGHT_VALUES, answeredByHost, attemptNumber, clipWords, compareStamps, isChangeRecord, itemKey, oneLine, pointName, roundNumber } from './items.mjs';
+import { FINDING_ASK, RISK_HARMS, RISK_LEFTS, RISK_WEIGHT_VALUES, answeredByHost, attemptNumber, clipWords, compareStamps, isChangeRecord, itemKey, oneLine, pointName, roundNumber } from './items.mjs';
 import { isPlainObject } from './state-read.mjs';
 
 /** The verdict of a check, relative to the run. */
 const RESULT = 'verification/runner-result.json';
 
 const SUBJECTS = ['finding', 'first', 'risk'];
-const KEYS = [...SUBJECTS, 'change', 'holds', 'why', 'settled_by', 'cause', 'accepted'];
+const KEYS = [...SUBJECTS, 'change', 'holds', 'why', 'settled_by', 'cause', 'harm', 'left', 'accepted'];
 /** The longest words of a point: it is one line of a question. */
 const WORDS_MAX = 300;
 
@@ -53,6 +53,9 @@ export function shapeFault(points) {
     for (const [key, values] of Object.entries(RISK_WEIGHT_VALUES)) {
       if (point[key] === undefined || (key === 'holds' && point[key] === null) || values.includes(point[key])) continue;
       return { at: at(key), why: `it is one of ${values.join(', ')}${key === 'holds' ? ', or null where it can\'t be told' : ''}` };
+    }
+    for (const [key, values] of [['harm', RISK_HARMS], ['left', RISK_LEFTS]]) {
+      if (point[key] !== undefined && point[key] !== null && !values.includes(point[key])) return { at: at(key), why: `it is one of ${values.join(', ')}` };
     }
     if (point.holds && subject !== 'finding' && point.why === undefined) return { at: at('why'), why: `a point that is no issue says why: ${RISK_WEIGHT_VALUES.why.join(', ')}` };
     const name = `${subject} ${oneLine(String(point[subject])).toLowerCase()}`;
@@ -130,7 +133,7 @@ export function namedPoints(points, { findings, summary }) {
 }
 
 /** Whether the answer `item` was given by a person, or says nothing of who gave it. */
-const byPerson = item => (item.actor?.kind ?? 'person') === 'person';
+export const byPerson = item => (item.actor?.kind ?? 'person') === 'person';
 
 /** Whether the answer `item` took the option that accepts a risk, or its words begin with "accept". */
 const saysAccept = item => (Array.isArray(item.chosen) && item.chosen.includes('accept-risk')) || /^accept\b/i.test(String(item.answer ?? item.decision ?? '').trim());
@@ -139,14 +142,14 @@ const saysAccept = item => (Array.isArray(item.chosen) && item.chosen.includes('
 const isAccepting = item => item.question_id.includes('-findings-') && byPerson(item) && saysAccept(item);
 
 /** Whether `item` took an option its question offered: the ids are recorded, or the answer is the recommended one. Any other answer may be the person's own words. */
-const tookOption = item => (Array.isArray(item.chosen) && item.chosen.length > 0) || item.as_recommended === true;
+export const tookOption = item => (Array.isArray(item.chosen) && item.chosen.length > 0) || item.as_recommended === true;
 
 /** What may stand before and after an issue's title inside a longer question: a quote, a bracket, a backtick or an asterisk, a semicolon, a colon, a dash with spaces, or the end of a sentence. The marks a title itself ends in belong to it. */
 const OPENS = /(?:^|["\u201c\u201e\u00ab'\u2018([`*]|;\s*|:\s+|\s[-\u2013\u2014]\s+|[.!?\u2026]\s+)$/u;
 const CLOSES = /^(?:[.!?\u2026]+(?=$|[\s;:"\u201d\u00bb)\]'\u2019`*]))?(?:$|["\u201c\u201d\u00bb)\]`*]|['\u2019](?!\p{L})|\s*;|:(?:\s|$)|\s*[([]|\s[-\u2013\u2014](?:\s|$)|(?<=[.!?\u2026])\s)/u;
 
 /** Whether `text` holds `words` as a whole phrase. */
-function holdsPhrase(text, words) {
+export function holdsPhrase(text, words) {
   for (let at = text.indexOf(words); at !== -1; at = text.indexOf(words, at + 1)) {
     if (OPENS.test(text.slice(0, at)) && CLOSES.test(text.slice(at + words.length))) return true;
   }
