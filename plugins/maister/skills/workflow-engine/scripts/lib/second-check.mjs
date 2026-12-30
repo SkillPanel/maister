@@ -354,13 +354,14 @@ export function measured({ repo, doc, runDir, changed, unlisted = null, snapshot
   const last = lastCheck(dir);
   const covered = Array.isArray(last?.changed) ? new Set(last.changed.map(each => each?.path).filter(Boolean)) : null;
   const moved = sinceCheck({ repo, last, snapshot, objects });
-  const since = moved === null ? null : new Set([...moved].filter(file => covered.has(file)));
   const dirty = dirtyPaths(repo);
   const said = points.map(point => `${point.file ?? ''} ${point.risk} ${point.change ?? ''}`).join('\n');
   const log = covered === null ? readText(path.join(dir, WORK_LOG)) : '';
   const uncommitted = dirty.ok ? dirty.dirty : [];
   // What a file held when the first run started is not on record, so one that was changed then already is read too.
   const reads = file => uncommitted.includes(file) || covered?.has(file) || names(said, file) || (log !== '' && names(log, file));
+  // Changed since is what this check reads and the last one saw otherwise, a new file too: the rest is only named as left out.
+  const since = moved === null ? null : new Set([...moved].filter(reads));
   const listed = new Set((changed ?? []).map(entry => entry.path));
   // A file put back to what it was at the start differs in nothing and is still what somebody just did.
   const back = uncommitted.filter(file => !listed.has(file)).map(file => ({ path: file, status: 'M', added: 0, removed: 0, same_as_base: true }));

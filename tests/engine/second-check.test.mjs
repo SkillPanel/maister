@@ -212,6 +212,29 @@ test('a moved worktree and uncommitted files are named', t => {
   assert.equal(changed.find(entry => entry.path === 'src/export.mjs').since_first_check, true);
 });
 
+test('changed since names every file that is read and differs from the first check, whatever happened to it', t => {
+  const commit = root => { git(root, ['add', '-A']); git(root, ['commit', '-qm', 'later work']); };
+  const kinds = {
+    'new and not committed': [root => put(root, 'test/new.test.mjs', 'the fix\n'), ['test/new.test.mjs']],
+    'new, committed and named by a point': [root => { put(root, 'src/named.mjs', 'the fix\n'); commit(root); }, ['src/named.mjs']],
+    'changed': [root => put(root, 'src/export.mjs', 'three\n'), ['src/export.mjs']],
+    'changed and committed': [root => { put(root, 'src/export.mjs', 'three\n'); commit(root); }, ['src/export.mjs']],
+    'deleted': [root => fs.rmSync(path.join(root, 'src/export.mjs')), ['src/export.mjs']],
+    'renamed': [root => git(root, ['mv', 'src/export.mjs', 'src/moved.mjs']), ['src/export.mjs', 'src/moved.mjs']],
+    'only others\' work': [root => { put(root, 'src/theirs.mjs', 'theirs\n'); commit(root); }, null],
+    'nothing': [() => {}, null],
+  };
+  for (const [kind, [act, files]] of Object.entries(kinds)) {
+    const first = firstRun(t, { risks: [{ risk: 'The helper src/named.mjs swallows errors', tag: 'open' }] });
+    commit(first.root);
+    act(first.root);
+    const { second_check: second, changed } = brief(started(first));
+    assert.deepEqual([second.compared, second.changed ?? null], [files === null ? 'same' : 'changed', files], kind);
+    assert.deepEqual(changed.filter(entry => entry.since_first_check).map(entry => entry.path), files ?? [], `${kind}, as the reviewers read it`);
+    assert.equal(second.not_read, kind.startsWith('only') ? 1 : 0, kind);
+  }
+});
+
 test('on the main branch only the first check\'s files and those its points name are read', t => {
   const first = firstRun(t, { risks: [{ risk: 'The helper src/named.mjs swallows errors', tag: 'open' }] });
   for (const file of ['src/other.mjs', 'src/named.mjs', 'src/a.mjs', 'src/b.mjs']) put(first.root, file, 'of somebody else\n');

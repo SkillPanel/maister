@@ -664,8 +664,8 @@ export const SECOND_CHECK_POINT = {
 
 /**
  * The result of a second check: the commit it looked at and the files not
- * committed then; whether the files the first run's last check covered are the
- * same by content (`unknown` when that is not on record); how many files were
+ * committed then; whether the files it reads are as the first run's last check
+ * saw them, by content (`unknown` when that is not on record); how many files were
  * listed to read and left out, and where that list came from; what was only
  * counted; and the points. File lists hold the first twenty names. `unlisted`,
  * git's reason, stands in place of the read counts when it could not list the

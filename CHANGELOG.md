@@ -1087,7 +1087,7 @@ in flight.
 - **A finished change can be checked again with one command.** After a run ended you install the missing package or fix
   something by hand, and until now nothing told you what that settled. `/maister:second-check <task folder>` checks that
   run's change once more, in a short run of its own that ends in one checkpoint. It names the commit and the uncommitted
-  files it looked at, says whether the files the first check covered are still the same, and lists each point that run
+  files it looked at, names each file it read that changed since the first check, and lists each point that run
   left open as gone, still there or could not tell, beside what is new. A point counts as gone only with what was run or
   read to see it, and one without an answer as could not tell; whether it really is gone is the check's judgement. It
   reads the files the first check covered, those the open points name and every file not committed yet. It says how many
