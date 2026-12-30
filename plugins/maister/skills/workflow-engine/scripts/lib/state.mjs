@@ -103,7 +103,7 @@ import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { findingOf, findingsIn, holdsFault, namesFinding } from './risk-weight.mjs';
-import { acceptance, checkNotes, namedPoints, openPointsOf } from './open-points.mjs';
+import { acceptance, acceptances, checkNotes, namedPoints, openPointsOf } from './open-points.mjs';
 import { guarded, sentMarks, unsaidNote } from './settled-points.mjs';
 import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements, wordsLine } from './open-choices.mjs';
@@ -111,7 +111,7 @@ import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
 import { buildSteps } from './step-role.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, RISK_WEIGHT_KEYS, RISK_WEIGHT_VALUES, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, LEANING_FAULTS, LOOSE_FAULT, answerPatch, answeredByHost, askedKey, attemptNumber, causeName, choiceKey, choiceName, clipWords, compareStamps, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, keptLeaning, leaningAlone, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, waysInDoubt, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, FINDING_ASK, HEADLINE_MAX, RISK_TAGS, RISK_WEIGHT_KEYS, RISK_WEIGHT_VALUES, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, LEANING_FAULTS, LOOSE_FAULT, answerPatch, answeredByHost, askedKey, attemptNumber, causeName, choiceKey, choiceName, clipWords, compareStamps, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, keptLeaning, leaningAlone, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, waysInDoubt, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
 import { QUESTION_SET_REFUSALS, asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -2339,6 +2339,8 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (patch.nodes && runDir !== null) liftChoices(doc, out.before, runDir, changed, notes, writeWarnings, out.leanings);
   if (patch.node_summaries) nameFixes(doc, patch, notes);
   if ((patch.nodes || patch.node_summaries) && runDir !== null) takeOpenPoints(doc, patch, out.before, runDir, changed, notes, answeredAt);
+  if ((patch.nodes || patch.node_summaries) && runDir !== null) takeAccepted(doc, patch, out, runDir, changed, notes, answeredAt);
+  // After the acceptances are judged: a harmful point leaves the list by one that stands.
   if ((patch.nodes || patch.node_summaries) && runDir !== null) guardPoints(doc, patch, out, runDir, changed, notes, heldBefore);
   if (patch.nodes && runDir !== null && takeSubrunAnswers(doc, patch.nodes, out.before, runDir, changed, notes)) intended.add('node_summaries');
   if ((patch.node_summaries || patch.context) && runDir !== null) nameMarkedChoices(doc, patch, out.before, runDir, notes);
@@ -6350,6 +6352,120 @@ function nameFixes(doc, patch, notes) {
   notes.push(`${named} of ${id}'s fixes named an issue by its number and now ${named === 1 ? 'says' : 'say'} what was wrong, in the issue's words`);
 }
 
+/** The question a person accepted the issue of a check's `point` under, by a plain acceptance that stands, or undefined. */
+function acceptedUnder({ finding, accepted: cited }, { summary, findings, answers }) {
+  const issue = finding === undefined ? undefined : findings.get(finding);
+  if (issue === undefined || issue.fixed === true) return undefined;
+  const found = [...(cited === undefined ? [] : [acceptance(issue, { summary, findings, cited })]), acceptance(issue, { summary, findings })].find(({ stands }) => stands);
+  const question = found?.item.question_id;
+  return answers.get(question)?.accepts ? question : undefined;
+}
+
+/** The most earlier open points a note names. */
+const EARLIER_NAMED = 10;
+
+/**
+ * `accepted` on the risks a person accepted: the id of the question whose
+ * latest answer in that step, a person's, is the acceptance (`acceptances`).
+ * The writer alone says it. One a patch claims and no answer bears out is
+ * dropped and the risk is open again, never read as accepted. On the step of
+ * the check an issue is accepted by the rules of `acceptance`, so an answer
+ * that settles none of its open issues marks nothing.
+ *
+ * A step that ends with an accepted answer none of its risks names gets the
+ * trade-off in the question's words, with a note: the engine never pairs the
+ * two by likeness. A step that is a sub-run keeps what the hand-off brought.
+ */
+function takeAccepted(doc, patch, { before, adopts }, runDir, changed, notes, held) {
+  const typed = typedOf(doc);
+  const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
+  const check = checkOf(typed, patch);
+  for (const id of new Set([...Object.keys(patch.node_summaries ?? {}), ...Object.keys(patch.nodes ?? {})])) {
+    const summary = typed.node_summaries?.[id];
+    if (!isPlainObject(summary) || !isPlainObject(nodes[id]) || nodes[id].kind === 'gate') continue;
+    const sent = Array.isArray(summary.risks) ? summary.risks : [];
+    const drop = (item, index, question, tag) => {
+      notes.push(`dropped accepted ${JSON.stringify(question)} of node_summaries.${id}.risks[${index}]: no standing answer of a person to that question accepts it${tag === 'open' ? ', so it stays open' : ''}`);
+      const { accepted: _claimed, ...rest } = item;
+      return { ...rest, tag };
+    };
+    let risks;
+    if (nodes[id].kind === 'workflow') {
+      const had = isPlainObject(held?.[id]) && Array.isArray(held[id].risks) ? held[id].risks.map(riskOf) : [];
+      risks = sent.map((item, index) => {
+        if (!isPlainObject(item) || item.accepted === undefined || adopts === id) return item;
+        return had.some(each => each?.accepted === item.accepted && each.risk === riskOf(item)?.risk) ? item : drop(item, index, item.accepted, item.tag === 'tradeoff' ? 'open' : item.tag);
+      });
+    } else {
+      const answers = acceptances(summary);
+      const accepts = question => answers.get(question)?.accepts === true;
+      const findings = id === check.node ? check.findings : new Map();
+      const points = id === check.node ? checkedPoints(typed, patch, id, runDir) : [];
+      const under = new Map([...findings.keys()].map(number => [number, acceptedUnder(points.find(point => point.finding === number) ?? { finding: number }, { summary, findings, answers })]));
+      // An issue nobody accepted may be the one an answer was about: such an answer speaks for no other risk.
+      const unsettled = [...findings.values()].some(issue => issue.fixed !== true && under.get(issue.id) === undefined);
+      const settling = new Set([...under.values()].filter(Boolean));
+      risks = sent.map((item, index) => {
+        if (!isPlainObject(item)) return item;
+        const read = riskOf(item);
+        const claimed = item.accepted === undefined || item.accepted === null ? undefined : item.accepted;
+        const issue = findingOf(read?.point, findings);
+        const question = read?.tag !== 'tradeoff' ? undefined : issue !== null ? under.get(issue.id) : accepts(claimed) && (settling.has(claimed) || !unsettled) ? claimed : undefined;
+        if (question !== undefined) return question === item.accepted ? item : { ...item, accepted: question };
+        if (claimed === undefined) return item;
+        return drop(item, index, claimed, item.tag === 'tradeoff' ? 'open' : item.tag);
+      });
+      const speaking = Object.hasOwn(patch.node_summaries ?? {}, id) || before[id] !== 'completed';
+      if (nodes[id].status === 'completed' && speaking) {
+        for (const [question, { item, accepts: plain }] of answers) {
+          if ((attemptNumber(item) ?? 1) !== attemptOf(nodes[id]) || risks.some(each => riskOf(each)?.accepted === question)) continue;
+          if (!plain) {
+            notes.push(`the answer under ${question} on ${id}, "${clipWords(oneLine(item.answer), QUOTED_DECISION)}", says more than that the risk is accepted, so the risk stays open. Ask again with the option accept-risk where the person means to leave it`);
+            continue;
+          }
+          if (settling.has(question)) continue;
+          if (unsettled) {
+            notes.push(`a person accepted a risk under ${question} on ${id}, and it names no open issue of the check, so none is taken for accepted: ask again with the issue's title in the question where one was meant`);
+            continue;
+          }
+          const title = titleOfAsked(item);
+          const same = risks.findIndex(each => isPlainObject(each) && riskOf(each)?.tag === 'tradeoff' && itemKey(each.risk) === itemKey(title));
+          if (same !== -1) {
+            risks[same] = { ...risks[same], accepted: question };
+            continue;
+          }
+          risks.push({ risk: title, tag: 'tradeoff', accepted: question });
+          notes.push(`added to ${id}'s items the risk a person accepted under ${question}, "${title}", which none of its risks names. Where one of the step's own items is that risk, `
+            + `send node_summaries.${id}.risks again with "accepted": "${question}" on that item, or the person is shown it twice`);
+        }
+        const unnamed = risks.map(riskOf).filter(read => read?.accepted !== undefined && read.point === undefined);
+        const earlier = unnamed.length ? openElsewhere(typed, id) : [];
+        if (earlier.length) {
+          notes.push(`still open from earlier steps: ${earlier.slice(0, EARLIER_NAMED).map(read => `"${clipWords(read.risk, QUOTED_DECISION)}" (${read.point})`).join(', ')}${earlier.length > EARLIER_NAMED ? ` and ${earlier.length - EARLIER_NAMED} more` : ''}. `
+            + `Where one of them is the risk accepted under ${[...new Set(unnamed.map(read => read.accepted))].join(' or ')}, send node_summaries.${id}.risks again with that name as the accepted item's point, or it stays open`);
+        }
+      }
+    }
+    if (JSON.stringify(risks) === JSON.stringify(sent)) continue;
+    doc.set(['node_summaries', id], block(id, { ...structuredClone(summary), risks }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+  }
+}
+
+/** What an answered findings question was about: its text less what the engine adds to a finding's title. */
+function titleOfAsked(item) {
+  const asked = oneLine(item.question ?? '');
+  return (asked.endsWith(FINDING_ASK) ? asked.slice(0, -FINDING_ASK.length) : asked).trim() || `The risk asked about under ${item.question_id}`;
+}
+
+/** The points steps other than `id` recorded and nobody has read as anything but open since. */
+function openElsewhere(typed, id) {
+  const reads = Object.entries(typed.node_summaries).flatMap(([node, entry]) => (Array.isArray(entry?.risks) ? entry.risks : []).map(item => ({ node, read: riskOf(item) }))).filter(({ read }) => read?.point && !read.ways);
+  const last = new Map(reads.filter(({ node, read }) => node !== id && read.tag === 'open').map(({ read }) => [read.point, read]));
+  for (const { read } of reads) if (read.tag !== 'open') last.delete(read.point);
+  return [...last.values()];
+}
+
 /**
  * What the check said its open points hold up, put on the risks of the step
  * that ran it, when this write completes that step, sends its risks anew or
@@ -6359,7 +6475,7 @@ function nameFixes(doc, patch, notes) {
  *
  * A point no risk of the step names is added as an open one, in the check's
  * words and with a note: a line too many is mended, a lost point is not. One a
- * person accepted is added as a trade-off. Not added is one fixed or accepted since, and one a step settled under its name.
+ * person accepted is added as a trade-off. Not added is one fixed since, and one a step settled under its name.
  * The write that closes the step says how many of its open points say what they
  * hold up, none included.
  */
@@ -6387,6 +6503,10 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
   const settled = new Set((closing ? [] : Object.values(typed.node_summaries)).flatMap(entry => (Array.isArray(entry?.risks) ? entry.risks : []))
     .map(riskOf).filter(risk => risk?.point && risk.tag !== 'open' && !(risk.tag === 'later' && risk.step === id)).map(risk => risk.point));
   const added = [];
+  const answers = acceptances(summary);
+  // The question each point was accepted under, for a risk that names the question and not the point.
+  const under = new Map(points.map(point => [point.name, acceptedUnder(point, { summary, findings, answers })]));
+  const only = question => [...under.values()].filter(each => each === question).length === 1;
   for (const { name, risk, change, mark, finding, accepted: cited } of points) {
     const issue = finding === undefined ? null : findings.get(finding);
     // An answer given after the check ended can have changed the acceptance it cites or taken it back.
@@ -6394,7 +6514,8 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
     const taken = issue !== null && acceptance(issue, { summary, findings }).stands;
     const accepted = cited !== undefined && (stands || taken);
     const own = risks.map((item, index) => ({ index, read: riskOf(item) })).filter(({ read }) => read !== null && !read.ways
-      && (read.point === name || (!(namesFinding(read.point) && read.point !== name) && itemKey(read.risk) === itemKey(risk))));
+      && (read.point === name || (!(namesFinding(read.point) && read.point !== name) && itemKey(read.risk) === itemKey(risk))
+        || (read.accepted !== undefined && !namesFinding(read.point) && read.accepted === under.get(name) && only(read.accepted))));
     for (const { index, read } of own) {
       // The check leaves it open and says what it holds up: only a person's answer takes it off the list. One
       // that can wait for a later step of this run stays with that step.
@@ -6407,8 +6528,11 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
       const item = isPlainObject(risks[index]) ? Object.fromEntries(Object.entries(risks[index]).filter(([key]) => !(reopened && ['step', 'proof', 'answered', 'no_choice'].includes(key)))) : { risk: read.risk, tag: read.tag, ...(read.change === null ? {} : { change: read.change }) };
       risks[index] = { ...item, ...(reopened ? { tag: 'open' } : {}), ...(finding === undefined && item.point ? {} : { point: name }), ...mark };
     }
-    if (own.length || settled.has(name) || taken) continue;
-    risks.push({ risk, tag: accepted ? 'tradeoff' : 'open', ...(change === undefined ? {} : { change }), point: name, ...mark });
+    // A trade-off that names only its question gets the point's name; an earlier point's name stays.
+    for (const { index, read } of own) if (read.accepted !== undefined && read.point === undefined) risks[index] = { ...risks[index], point: name };
+    // One accepted since is listed like any other, where the answer is a plain acceptance.
+    if (own.length || settled.has(name) || (taken && !accepted && under.get(name) === undefined)) continue;
+    risks.push({ risk, tag: accepted || taken ? 'tradeoff' : 'open', ...(change === undefined ? {} : { change }), point: name, ...mark });
     added.push(`"${risk}" (${name})`);
   }
   const weighted = sentWeights(risks, id, () => typed, findings, notes);

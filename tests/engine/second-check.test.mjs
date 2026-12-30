@@ -646,3 +646,66 @@ test('a driver gets the same link, answers and request', t => {
   assert.equal(result.code, 0, result.stderr);
   assert.match(landedRequest(run, 'verification-approval').context.summary, /1 gone, 0 still there, 2 could not be told/);
 });
+
+// --- the close ------------------------------------------------------------
+
+/** The run ended at its checkpoint, and what `run-complete` prints for the closing message. */
+function ended(run, option = 'close-check', status = 'completed') {
+  const answered = write(run, { nodes: { 'verification-approval': { status: 'completed' } }, node_summaries: { 'verification-approval': { decisions: [{ option }] } }, task: { status } });
+  assert.equal(answered.code, 0, answered.stderr);
+  const result = verb(['run-complete', `--state=${run.state}`]);
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /\nRUN-COMPLETE\n$/);
+  return result.stderr;
+}
+const saidOpen = text => text.split('\n').filter(line => line.startsWith('say under Needs you, in these words: ')).map(line => line.slice('say under Needs you, in these words: '.length));
+
+test('the close names each point still open as the checkpoint did, a critical one first, with what the check found of an old one', t => {
+  const run = started(firstRun(t, { issues: [] }));
+  brief(run);
+  check(run, [
+    { id: 'first-1', found: 'still_there', evidence: { read: 'src/export.mjs:1', shows: 'the limit is switched off, not decided' } },
+    { id: 'first-2', found: 'gone', evidence: ran('seen in a browser') },
+  ], { findings: [finding('cr-1', 'Data is lost', { severity: 'critical' })] });
+  close(run, [{ risk: 'Data is lost', tag: 'open', point: 'finding-1', change: 'write it first' }]);
+  const shown = JSON.parse(gate(run, '--checkpoint')).risks.open;
+  const said = saidOpen(ended(run));
+  assert.deepEqual(said, [
+    'Settle first: New: Data is lost → write it first',
+    'Still there: A failed export leaves an empty file behind → remove the file on failure — read src/export.mjs:1: the limit is switched off, not decided',
+  ]);
+  assert.equal(said.length, shown.length);
+  shown.forEach((risk, index) => assert.ok(said[index].includes(risk.risk), said[index]));
+});
+
+test('a check stopped at its checkpoint names them too', t => {
+  const run = started(firstRun(t, { issues: [] }));
+  brief(run);
+  check(run, []);
+  close(run);
+  assert.equal(write(run, { nodes: { 'verification-approval': { status: 'stopped' } }, task: { status: 'stopped' } }).code, 0);
+  const result = verb(['run-complete', `--state=${run.state}`]);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(saidOpen(result.stderr).length, 2, result.stderr);
+});
+
+test('past five open points the close counts the rest and names the report', t => {
+  const risks = Array.from({ length: 7 }, (_, index) => ({ risk: `Point ${index + 1} is open`, tag: 'open', holds: 'now', why: 'data' }));
+  const run = started(firstRun(t, { risks, issues: [] }));
+  brief(run);
+  check(run, []);
+  close(run);
+  const said = saidOpen(ended(run));
+  assert.equal(said.length, 6);
+  assert.equal(said[5], '2 more open points, 2 of them to settle first, in .maister/tasks/second-check/2026-01-05-again/verification/implementation-verification.md');
+});
+
+test('a second check with nothing left open, and a run that is none, close as before', t => {
+  const run = started(firstRun(t, { issues: [] }));
+  brief(run);
+  check(run, ['first-1', 'first-2'].map(id => ({ id, found: 'gone', evidence: ran('fine') })));
+  close(run);
+  assert.doesNotMatch(ended(run), /say under/);
+  const first = verb(['run-complete', `--state=${firstRun(t).state}`]);
+  assert.doesNotMatch(first.stderr, /say under/);
+});

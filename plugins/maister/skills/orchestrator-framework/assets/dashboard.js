@@ -492,7 +492,7 @@ function plural(n, one, many) { return n + " " + (n === 1 ? one : (many || one +
 /* Risks and decisions arrive typed ({risk, tag, change}, {decision, by}); a data
    file projected before they were is still read, as plain strings. */
 function riskOf(r) {
-  if (r && typeof r === "object") return { risk: r.risk || "", tag: r.tag || "open", change: r.change || null, step: r.step_title || r.step || null, holds: (r.tag || "open") === "open" ? r.holds || null : null };
+  if (r && typeof r === "object") return { risk: r.risk || "", tag: r.tag || "open", change: r.change || null, step: r.step_title || r.step || null, accepted: r.tag === "tradeoff" && !!r.accepted, holds: (r.tag || "open") === "open" ? r.holds || null : null };
   const text = String(r);
   return { risk: text, tag: (/^resolved:/i.test(text.trim()) || /\(resolved\b/i.test(text)) ? "resolved" : "open", change: null };
 }
@@ -516,7 +516,7 @@ function byTag(risks) {
 }
 function riskHtml(r) {
   /* A later item names the step of the run that settles it. */
-  const label = (TAG_LABEL[r.tag] || r.tag) + (r.tag === "later" && r.step ? ": " + r.step : "") + (HOLDS_LABEL[r.holds] ? " · " + HOLDS_LABEL[r.holds] : "");
+  const label = (r.accepted ? "accepted" : TAG_LABEL[r.tag] || r.tag) + (r.tag === "later" && r.step ? ": " + r.step : "") + (HOLDS_LABEL[r.holds] ? " · " + HOLDS_LABEL[r.holds] : "");
   return '<span class="pill' + (TAG_TONE[r.tag] ? " " + TAG_TONE[r.tag] : "") + '">' + esc(label) + '</span> ' + esc(r.risk) +
     (r.change ? ' <span class="dim">→ ' + esc(r.change) + '</span>' : "");
 }
@@ -1257,12 +1257,13 @@ function risksCard(d) {
   for (const ph of phases) for (const r of list(ph.risks)) all.push({ ph, x: riskOf(r), order: all.length });
   if (!all.length) return "";
   const resolved = all.filter(item => item.x.tag === "resolved").length;
+  const accepted = all.filter(item => item.x.accepted).length;
   const ranked = all.slice().sort((a, b) => riskRank(a.x, b.x) || (a.order - b.order));
   const shown = ranked.slice(0, SHOWN).sort((a, b) => a.order - b.order);
   const rest = ranked.slice(SHOWN);
   const line = r => '<div class="db-line t-body' + (r.tag === "resolved" ? " dim" : "") + '">' + riskHtml(r) + '</div>';
   return '<div class="card db-risks"><div class="fs-hd"><span class="over">Open questions and risks</span><span class="t-meta fs-r">' +
-    (all.length - resolved) + ' open · ' + resolved + ' resolved</span></div>' +
+    (all.length - resolved - accepted) + ' open · ' + resolved + ' resolved' + (accepted ? ' · ' + accepted + ' accepted' : "") + '</span></div>' +
     byPhase(shown, line) + (rest.length ? fold(esc(rest.length + " more, stop and open first"), "", byPhase(rest, line), "db-more") : "") + '</div>';
 }
 

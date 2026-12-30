@@ -259,8 +259,8 @@ test('a critical issue is accepted only by an answer to a question that names it
   assert.match(run.verdict([{ finding: 1, accepted: ASKED }, { finding: 4, accepted: ASKED }]).stderr, /issue 4 is critical, and the question answered does not name it/);
   ok(run.verdict([{ finding: 1, accepted: ASKED }, { finding: 4, holds: 'now' }]));
   const said = run.end({ risks: [{ risk: 'Accepted too', tag: 'tradeoff', point: 'finding-4' }] });
-  // Issue 1 is on the list as the person's own answer, so no trade-off is added for it.
-  assert.deepEqual(run.risks(), [['finding-4', 'open']]);
+  // Issue 1 was accepted by name, and no risk of the step says so: it is added as accepted.
+  assert.deepEqual(run.risks(), [['finding-4', 'open'], ['finding-1', 'tradeoff']]);
   assert.match(said, /\(finding-4\) is open on review, not tradeoff: the check leaves it open and it is critical/);
   everyForm(run, 'Also listed as accepted', false);
 
@@ -384,7 +384,8 @@ test('a later answer confirms, takes back, or is the person\'s own words for the
   const words = answer => ({ answer, chosen: undefined });
   for (const [what, later, critical, warning] of [
     ['the accepting option, under no findings question', { id: 'draft-followup', chosen: ['accept-risk'], answer: 'Leave it on the list' }, true, true],
-    ['words that begin with accept', { id: 'draft-followup', ...words('Accept, as before') }, true, true],
+    ['nothing but the acceptance, in words', { id: 'draft-followup', ...words('accept the risk.') }, true, true],
+    ['words that begin with accept and say more', { id: 'draft-followup', ...words('Accept, as before') }, false, true],
     ['another option', { id: 'draft-followup', chosen: ['yes'], answer: 'Yes, open a ticket' }, false, false],
     ['the recommended option, recorded without its id', { id: 'draft-followup', ...words('Fix it now'), as_recommended: true }, false, false],
     ['own words', { id: 'draft-findings-again', ...words('I still accept it, ship it') }, false, true],

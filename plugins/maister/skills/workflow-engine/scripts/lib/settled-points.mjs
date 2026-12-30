@@ -198,6 +198,8 @@ export function guarded(risks, { doc, node, before, summary, findings, browser =
       const { item: found, why } = answerFound(doc, read.answered, { ...read, point: read.point ?? matter?.read.point }, others);
       return found === undefined ? back(why) : settled({ answered: { ...read.answered, ...(oneLine(found.question) === '' ? {} : { question: oneLine(found.question) }) } });
     }
+    // The writer has judged this already: it keeps `accepted` only while a person's answer bears it out (`takeAccepted`).
+    if (read.accepted !== undefined) return settled({});
     const finding = findingOf(read.point ?? matter?.read.point, findings);
     if (finding !== null && finding.fixed !== true && acceptance(finding, { summary, findings }).stands) return [Object.keys(marks).length ? { ...own, ...marks } : item];
     const pending = matter !== undefined && isPending(matter);

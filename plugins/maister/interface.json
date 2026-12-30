@@ -6602,6 +6602,10 @@
     },
     "summary_risk": {
       "keys": {
+        "accepted": {
+          "required": false,
+          "type": "string"
+        },
         "answer": {
           "required": false,
           "type": "string"

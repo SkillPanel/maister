@@ -736,7 +736,8 @@ that one id.
 From there the set is any other in-node set: the classing write when the run classes questions,
 then the asking — paged in session, one request under a cockpit with question sets — and the fold,
 one decision per finding. What each answer does is the node's: a chosen change is applied, an
-accepted risk is a `tradeoff` risk, a finding nobody could be asked about stays an `open` risk
+accepted risk is a `tradeoff` risk with the question's id in `accepted`, and in `point` the name of the earlier open
+point it is, when it is one; a finding nobody could be asked about stays an `open` risk
 unless the policy settled, defaulted or held it, and a held choice goes on provisionally until a
 continue approves it.
 
@@ -802,7 +803,8 @@ requirements or an earlier answer already implies — or *needs decision*, and n
 5. **Ask each finding that needs a decision on its own**, as § *Findings that need a decision* says: the
    auditor's decision findings become one question set through `finding-brief`. The chosen
    changes go to the specification creator in one more amend pass, with no re-audit; an accepted
-   risk becomes a `tradeoff` risk; a finding nobody could be asked about stays open unless the
+   risk becomes a `tradeoff` risk with the question's id in `accepted`, and in `point` the name of
+   the earlier open point it is, when it is one; a finding nobody could be asked about stays open unless the
    policy classes it.
 5a. **A change to the whole set** (§ *A change to the whole set*) costs one amend pass and one
    auditor call, and no re-audit. Copy the specification and the requirements as they stand to

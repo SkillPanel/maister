@@ -46,6 +46,8 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { SUBRUN_REFUSAL, resolve as resolveGraph, validate } from './graph.mjs';
 import { dueNext, reread, skipWalk } from './gate-brief.mjs';
 import { childRun, projectRootOf, provenGraph, writeState } from './state.mjs';
+import { acceptedRisks } from './closing-lines.mjs';
+import { itemKey } from './items.mjs';
 import { subrunPath } from './subrun-path.mjs';
 import { filledWith } from './node-brief.mjs';
 import { runHost } from './brief.mjs';
@@ -160,7 +162,7 @@ function adopt(run, node, doc, budget) {
   // So does what it says of each point a step left for this one. The answers a
   // person gave there to this run's own choices are the state writer's to
   // record (`takeSubrunAnswers`), however the adoption is written.
-  const risks = childStatus === 'completed' ? [...handedChoices(child.state), ...readBySubrun(child.state, leftFor(doc, node), runId)] : [];
+  const risks = childStatus === 'completed' ? withAccepted([...handedChoices(child.state), ...readBySubrun(child.state, leftFor(doc, node), runId)], child.state) : [];
   const summary = { summary: `Sub-run ${runId} ${childStatus}.`, ...(Object.keys(absent).length ? { absent } : {}), ...(risks.length ? { risks } : {}) };
   const nodes = { [node]: { status: childStatus, values: copied } };
   const patch = { nodes, node_summaries: { [node]: summary } };
@@ -196,6 +198,22 @@ function handedChoices(childState) {
     ...(each.leaning ? { leaning: { ...each.leaning, ...(each.leaning.way === undefined ? {} : { way: each.ways.find(({ id }) => id === each.leaning.way).way }) } } : {}),
     ...(each.state === 'left-open' ? { left_open: true } : {}),
   }));
+}
+
+/**
+ * `risks` with what a person accepted in the child, each under the child's
+ * question: on the item that already speaks of it, else as one of its own. The
+ * child's name of a point stays with the child, since a finding's number is
+ * its own check's.
+ */
+function withAccepted(risks, childState) {
+  const taken = [...risks];
+  for (const { risk } of acceptedRisks(childState)) {
+    const at = taken.findIndex(each => each.tag === 'tradeoff' && itemKey(each.risk) === itemKey(risk.risk));
+    if (at === -1) taken.push({ risk: risk.risk, tag: 'tradeoff', ...(risk.change === null ? {} : { change: risk.change }), accepted: risk.accepted });
+    else taken[at] = { ...taken[at], accepted: risk.accepted };
+  }
+  return taken;
 }
 
 /**

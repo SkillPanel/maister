@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE_DIR, FIXTURES, freeze, lastLine, maskRoot, readState, run as runScript, scratch, sibling, snapshot, variantRoot, verb, write } from '../helpers.mjs';
+import { ENGINE_DIR, FIXTURES, freeze, lastLine, maskRoot, readDashboard, readState, run as runScript, scratch, sibling, snapshot, variantRoot, verb, write } from '../helpers.mjs';
 
 const AUTHORED = path.join(FIXTURES, 'subrun-handoff');
 const CHILD_SOURCE = '.maister/workflows/handoff-child.yml';
@@ -607,6 +607,23 @@ test('a point the sub-run never spoke to does not come back, and the adoption sa
   assert.match(silent.adopted.stdout + silent.adopted.stderr, /point-unsaid:first .* Nothing records what became of it\. Send each in node_summaries\.first\.risks under its point name: as resolved, its change what settled it, or as open where it still stands/);
   const failed = childLeftAPoint(t, () => [{ risk: LEFT.risk, tag: 'resolved', change: 'kept' }], 'failed');
   assert.equal(failed.risks, undefined);
+});
+
+test('a risk accepted in the sub-run is accepted in the parent, once, under the child\'s question and no finding\'s number', t => {
+  const question = 'probe-findings-old-queue';
+  const taken = { decision: 'Leave it', by: 'operator', question_id: question, question: 'Clear the old queue? — how should it be settled?', answer: 'Accept the risk and list it', chosen: ['accept-risk'] };
+  const run = parent(t);
+  handoff(run, 'first');
+  const child = childOf(run, 'first');
+  write(child, { nodes: { probe: { status: 'running' } }, verification_context: { node: 'probe', cycle: 1, issues_found: [{ id: 2, severity: 'warning', description: 'The old queue stays', fixed: false }] },
+    node_summaries: { probe: { decisions: [{ ...taken, question: 'The old queue stays — how should it be settled?' }], risks: [{ risk: 'The old queue stays', tag: 'tradeoff', point: 'finding-2', accepted: question }] } } });
+  finish(child);
+  handoff(run, 'first');
+  assert.deepEqual(readState(run).node_summaries.first.risks, [{ risk: 'The old queue stays', tag: 'tradeoff', accepted: question }]);
+  assert.deepEqual(readDashboard(run).phases.flatMap(phase => phase.risks ?? []).map(risk => [risk.risk, risk.accepted]), [['The old queue stays', question]]);
+  // A later write of the step keeps what the hand-off brought, and makes up none.
+  write(run, { node_summaries: { first: { risks: [{ risk: 'The old queue stays', tag: 'tradeoff', accepted: question }, { risk: 'Another', tag: 'tradeoff', accepted: question }] } } });
+  assert.deepEqual(readState(run).node_summaries.first.risks.map(risk => [risk.tag, risk.accepted]), [['tradeoff', question], ['open', undefined]]);
 });
 
 test('an open point comes back from the sub-run with what it holds up, and its question opens with it', t => {
