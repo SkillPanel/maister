@@ -708,9 +708,9 @@ test('the file is at interface version 4.8, the request\'s opening, first risk a
   });
   assert.deepEqual(Object.keys(INTERFACE.state.second_check.keys).sort(), ['run', 'title', 'workflow'], 'a second check names the run it checks');
   const second = INTERFACE.state.summary_verification.keys.second_check;
-  assert.deepEqual(second.keys.points.items.keys.answer.values, ['gone', 'still_there', 'could_not_tell'], 'each point gets one of three answers');
+  assert.deepEqual(second.keys.points.items.keys.found.values, ['gone', 'still_there', 'could_not_tell'], 'each point gets one of three answers');
   assert.deepEqual(INTERFACE.checkpoint.keys.gate.second_check.required, false);
-  for (const key of ['first', 'answer', 'shows']) assert.equal(open.hasOwnProperty(key) && open[key].required, false, `an open risk may carry ${key}`);
+  for (const key of ['first', 'found', 'shows']) assert.equal(open.hasOwnProperty(key) && open[key].required, false, `an open risk may carry ${key}`);
   assert.match(INTERFACE.state.summary_verification.refs_note, /an open finding may name one that is met/);
   assert.ok(INTERFACE.engine.verbs['findings-merge'].refusals.includes('findings-merge-requirements-invalid'), 'a requirement list that breaks its shape refuses the merge');
   assert.equal(Object.hasOwn(INTERFACE, 'gate_answer'), true, 'a gate answer\'s mark block is declared');

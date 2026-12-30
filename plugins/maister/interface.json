@@ -1441,14 +1441,6 @@
             "open": {
               "items": {
                 "keys": {
-                  "answer": {
-                    "required": false,
-                    "type": "string",
-                    "values": [
-                      "still_there",
-                      "could_not_tell"
-                    ]
-                  },
                   "cause": {
                     "required": false,
                     "type": "string"
@@ -1464,6 +1456,14 @@
                   "first": {
                     "required": false,
                     "type": "string"
+                  },
+                  "found": {
+                    "required": false,
+                    "type": "string",
+                    "values": [
+                      "still_there",
+                      "could_not_tell"
+                    ]
                   },
                   "holds": {
                     "required": false,
@@ -1720,15 +1720,6 @@
                     "required": false,
                     "type": "array"
                   },
-                  "answer": {
-                    "required": true,
-                    "type": "string",
-                    "values": [
-                      "gone",
-                      "still_there",
-                      "could_not_tell"
-                    ]
-                  },
                   "cause": {
                     "required": false,
                     "type": "string"
@@ -1762,6 +1753,15 @@
                   "finding": {
                     "required": false,
                     "type": "integer"
+                  },
+                  "found": {
+                    "required": true,
+                    "type": "string",
+                    "values": [
+                      "gone",
+                      "still_there",
+                      "could_not_tell"
+                    ]
                   },
                   "holds": {
                     "required": false,
@@ -1847,6 +1847,17 @@
             "uncommitted_count": {
               "required": true,
               "type": "integer"
+            },
+            "uncommitted_unknown": {
+              "required": false,
+              "type": "boolean",
+              "values": [
+                true
+              ]
+            },
+            "unlisted": {
+              "required": false,
+              "type": "string"
             }
           },
           "required": false,
@@ -6845,15 +6856,6 @@
                     "required": false,
                     "type": "array"
                   },
-                  "answer": {
-                    "required": true,
-                    "type": "string",
-                    "values": [
-                      "gone",
-                      "still_there",
-                      "could_not_tell"
-                    ]
-                  },
                   "cause": {
                     "required": false,
                     "type": "string"
@@ -6887,6 +6889,15 @@
                   "finding": {
                     "required": false,
                     "type": "integer"
+                  },
+                  "found": {
+                    "required": true,
+                    "type": "string",
+                    "values": [
+                      "gone",
+                      "still_there",
+                      "could_not_tell"
+                    ]
                   },
                   "holds": {
                     "required": false,
@@ -6972,6 +6983,17 @@
             "uncommitted_count": {
               "required": true,
               "type": "integer"
+            },
+            "uncommitted_unknown": {
+              "required": false,
+              "type": "boolean",
+              "values": [
+                true
+              ]
+            },
+            "unlisted": {
+              "required": false,
+              "type": "string"
             }
           },
           "required": false,

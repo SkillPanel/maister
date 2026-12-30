@@ -64,6 +64,8 @@ const WORK_LOG = 'implementation/work-log.md';
 const FILES_KEPT = 20;
 /** The longest text of evidence a record keeps. */
 const EVIDENCE_CHARS = 300;
+/** The longest reason of git's a record keeps. */
+const REASON_CHARS = 160;
 
 const NOTHING = 'Nothing was started.';
 
@@ -295,8 +297,8 @@ function pointsOf({ root, run, runDir, definitionOf }) {
     const answered = listOf(record.points).filter(isPlainObject);
     const named = new Set(answered.map(each => each.finding).filter(Number.isInteger).map(id => `finding-${id}`));
     const first = new Set(answered.map(each => itemKey(each.risk)));
-    added.push(...answered.filter(each => each.run !== undefined && each.answer !== 'gone')
-      .map(({ id: _id, answer: _answer, evidence: _evidence, finding: _finding, reason: _reason, ...point }) => point));
+    added.push(...answered.filter(each => each.run !== undefined && each.found !== 'gone')
+      .map(({ id: _id, found: _found, evidence: _evidence, finding: _finding, reason: _reason, ...point }) => point));
     added.push(...leftOpen(later.doc, later.dir, definitionOf).points
       .filter(point => !named.has(point.point) && !first.has(itemKey(point.risk))).map(point => ({ ...point, run: later.run })));
   }
@@ -340,9 +342,10 @@ function names(text, file) {
  * record so far and the files to read, or null for a run that is no second
  * check. `changed` is every file that differs from the start commit, `snapshot`
  * the tree now and `objects` where its objects are, all null when they could
- * not be measured.
+ * not be measured. `unlisted` says why `changed` is null, in git's words: the
+ * record keeps it as `unlisted`, since nobody can then say which files were read.
  */
-export function measured({ repo, doc, runDir, changed, snapshot, objects, definitionOf }) {
+export function measured({ repo, doc, runDir, changed, unlisted = null, snapshot, objects, definitionOf }) {
   const link = linkOf(doc);
   if (link === null) return null;
   const root = projectRootOf(runDir);
@@ -374,10 +377,11 @@ export function measured({ repo, doc, runDir, changed, snapshot, objects, defini
       commit: commitOf(repo, 'HEAD'),
       uncommitted: uncommitted.slice(0, FILES_KEPT),
       uncommitted_count: uncommitted.length,
+      ...(dirty.ok ? {} : { uncommitted_unknown: true }),
       compared: since === null ? 'unknown' : since.size ? 'changed' : 'same',
       ...(since?.size ? { changed: [...since].slice(0, FILES_KEPT), changed_count: since.size } : {}),
       read_from: covered === null ? 'named' : 'first_check',
-      ...(read === null ? {} : { read: read.length, not_read: left.length, not_read_files: leftFirst.slice(0, FILES_KEPT) }),
+      ...(read === null ? { unlisted: clip(oneLine(unlisted) || 'git gave no reason', REASON_CHARS) } : { read: read.length, not_read: left.length, not_read_files: leftFirst.slice(0, FILES_KEPT) }),
       not_checked: notChecked,
       points,
     },
@@ -430,28 +434,32 @@ export function answered({ brief, files, issueOf }) {
     const own = given.filter(each => each.id === point.id);
     if (own.length === 0) {
       warnings.push(`${point.id} got no answer, so it counts as could not tell`);
-      return { ...point, answer: 'could_not_tell', reason: 'the check gave no answer' };
+      return { ...point, found: 'could_not_tell', reason: 'the check gave no answer' };
     }
     // Of two answers to one point, the one that leaves it open stands.
-    const said = own.find(each => each.answer !== 'gone') ?? own[0];
+    const said = own.find(each => each.found !== 'gone') ?? own[0];
     const evidence = evidenceOf(said.evidence);
     const finding = said.finding === undefined || said.finding === null ? undefined : issueOf(said.finding);
     const kept = { ...point, ...(evidence === null ? {} : { evidence }) };
-    if (said.answer === 'still_there') return { ...kept, answer: 'still_there', ...(finding === undefined ? {} : { finding }) };
-    if (said.answer !== 'gone') return { ...kept, answer: 'could_not_tell', ...(evidence === null ? { reason: 'the check did not say why' } : {}) };
+    if (said.found === 'still_there') return { ...kept, found: 'still_there', ...(finding === undefined ? {} : { finding }) };
+    if (said.found !== 'gone') return { ...kept, found: 'could_not_tell', ...(evidence === null ? { reason: 'the check did not say why' } : {}) };
     if (evidence?.shows === undefined || (evidence.ran ?? evidence.read) === undefined) {
       warnings.push(`${point.id} was answered gone without what was run or read, so it counts as could not tell`);
-      return { ...point, answer: 'could_not_tell', reason: 'called gone without saying what was run or read' };
+      return { ...point, found: 'could_not_tell', reason: 'called gone without saying what was run or read' };
     }
     if (point.why === 'not-seen' && evidence.ran === undefined) {
       warnings.push(`${point.id} was answered gone from reading alone, and nobody has seen it working, so it counts as could not tell`);
-      return { ...kept, answer: 'could_not_tell', reason: 'called gone from reading alone, and nobody has seen it working' };
+      return { ...kept, found: 'could_not_tell', reason: 'called gone from reading alone, and nobody has seen it working' };
+    }
+    if (held.unlisted !== undefined && evidence.ran === undefined) {
+      warnings.push(`${point.id} was answered gone from reading alone, and the changed files could not be listed, so it counts as could not tell`);
+      return { ...kept, found: 'could_not_tell', reason: 'called gone from reading alone, while the changed files could not be listed' };
     }
     if (finding !== undefined) {
       warnings.push(`${point.id} was answered gone beside issue ${finding}, which says it is there, so it counts as still there`);
-      return { ...kept, answer: 'still_there', finding };
+      return { ...kept, found: 'still_there', finding };
     }
-    return { ...kept, answer: 'gone' };
+    return { ...kept, found: 'gone' };
   });
   return { record: { ...held, points }, warnings };
 }

@@ -1094,13 +1094,13 @@ in flight.
   engine only reads the first run's folder. The check fixes nothing, and is told to change nothing in the project. While a critical point, or one to settle first, is open, it stands first and closing is not recommended.
   To have a point fixed, start `/maister:quick-dev` and name it. A run that has not ended, one that checked
   no code change, and a second check while another of the same run is open are refused in one sentence. When git no
-  longer has what the first check saw, it says so instead of guessing.
+  longer has what the first check saw, or cannot list the changed files, it says so instead of guessing.
 - **For drivers: interface 4.8.** An open point may carry `holds`, `why`, `settled_by` and `cause`, and its `point` may
   be `finding-<number>`, a finding of the run's check. A checkpoint's open points come in the order to read them, and the
   one-line context says "open (settle first)" or "open (before the next step)". The built-in `second-check` takes one
   input, `run`, the first run's task folder from the project root. The state carries `task.second_check`, and the checking
   step's summary and the checkpoint carry `second_check`, with the points and their answers. In such a run an open point
-  may carry `first`, `answer` and `shows`. Added only; a run that uses none of this sends what it sent before.
+  may carry `first`, `found` and `shows`. Added only; a run that uses none of this sends what it sent before.
 
 ### Breaking changes
 

@@ -531,7 +531,7 @@ export const WEIGHT_NOTES = {
  * choice the person went past has `left_open` and its name, and no `ways`
  * (`LEFT_OPEN_NOTE`). What it holds up is in `WEIGHT`'s keys, when its step said
  * so; the list is in that order. In a second check a point of the run it checks
- * has its name in this run in `first`, the `answer` it got and, in `shows`, what
+ * has its name in this run in `first`, what the check `found` and, in `shows`, what
  * was run or read for it; a new risk has none of the three.
  */
 export const CHECKPOINT_OPEN_RISK = {
@@ -544,7 +544,7 @@ export const CHECKPOINT_OPEN_RISK = {
   leaning,
   ...WEIGHT,
   first: optionalText,
-  answer: { type: 'string', required: false, values: ['still_there', 'could_not_tell'] },
+  found: { type: 'string', required: false, values: ['still_there', 'could_not_tell'] },
   shows: optionalText,
 };
 
@@ -642,7 +642,7 @@ export const POINT_ANSWERS = ['gone', 'still_there', 'could_not_tell'];
  * One open point of the first run: `id`, its name in this run; `point` and
  * `also`, those it had there, absent for one that had none; `run`, the second
  * check that found it, absent for the first run's own; what was recorded of it;
- * the `answer`, its evidence (`ran` or `read`, and `shows`), `reason` when the
+ * what the check `found`, its evidence (`ran` or `read`, and `shows`), `reason` when the
  * engine or the check could not tell, and `finding`, this run's number for the
  * finding that says the same.
  */
@@ -656,7 +656,7 @@ export const SECOND_CHECK_POINT = {
   severity: optionalText,
   file: optionalText,
   ...WEIGHT,
-  answer: { type: 'string', required: true, values: POINT_ANSWERS },
+  found: { type: 'string', required: true, values: POINT_ANSWERS },
   evidence: { type: 'object', required: false, keys: { ran: optionalText, read: optionalText, shows: optionalText } },
   reason: optionalText,
   finding: { type: 'integer', required: false },
@@ -667,13 +667,17 @@ export const SECOND_CHECK_POINT = {
  * committed then; whether the files the first run's last check covered are the
  * same by content (`unknown` when that is not on record); how many files were
  * listed to read and left out, and where that list came from; what was only
- * counted; and the points. File lists hold the first twenty names.
+ * counted; and the points. File lists hold the first twenty names. `unlisted`,
+ * git's reason, stands in place of the read counts when it could not list the
+ * changed files; `uncommitted_unknown` says it could not tell the
+ * uncommitted ones either, so their count of 0 means nothing.
  */
 export const SECOND_CHECK_RESULT = {
   run: text,
   commit: { type: 'string|null', required: true },
   uncommitted: paths(true),
   uncommitted_count: { type: 'integer', required: true },
+  uncommitted_unknown: { ...optionalFlag, values: [true] },
   compared: { type: 'string', required: true, values: ['same', 'changed', 'unknown'] },
   changed: paths(false),
   changed_count: { type: 'integer', required: false },
@@ -681,6 +685,7 @@ export const SECOND_CHECK_RESULT = {
   read: { type: 'integer', required: false },
   not_read: { type: 'integer', required: false },
   not_read_files: paths(false),
+  unlisted: optionalText,
   not_checked: { type: 'object', required: true, keys: { earlier: { type: 'integer', required: true }, choices: { type: 'integer', required: true } } },
   points: { type: 'array', required: true, items: { type: 'object', keys: SECOND_CHECK_POINT } },
 };

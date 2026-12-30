@@ -307,15 +307,18 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
   };
 
   let fixEntries = null;
+  // Why the changed files could not be listed, for a second check to say.
+  let unlisted = null;
   const taken = snapshot(repo, baseSha, { fallback: path.join(dir, SNAPSHOT_OBJECTS) });
   if (!taken.ok) {
+    unlisted = taken.why ?? taken.error;
     warnings.push(`review-brief-snapshot: ${taken.error}; the brief is written without its diff parts (changed, diffstat, fix)`);
   } else {
     brief.snapshot = taken.tree;
     if (taken.warning) warnings.push(`review-brief-snapshot-objects: ${taken.warning}`);
     const objects = taken.objects ?? objectsOf(isPlainObject(previous) ? previous : null);
     if (objects !== null) brief = besideSnapshot(brief, objects);
-    diffParts(brief, repo, dirty, warnings, objects);
+    unlisted = diffParts(brief, repo, dirty, warnings, objects);
     if (movedFrom === null) fixEntries = fixParts(brief, repo, number, previous, warnings, objects);
   }
   if (recheck !== null) {
@@ -329,7 +332,7 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
     }
   }
   // A second check is judged by the documents of the run it checks again.
-  if (first !== null) brief = besideFirst(brief, measured({ repo, doc, runDir, changed: brief.changed, snapshot: brief.snapshot, objects: brief.snapshot_objects ?? null, definitionOf }));
+  if (first !== null) brief = besideFirst(brief, measured({ repo, doc, runDir, changed: brief.changed, unlisted, snapshot: brief.snapshot, objects: brief.snapshot_objects ?? null, definitionOf }));
   const [heldIn, heldState] = first === null ? [runDir, state] : [first, path.join(first, 'orchestrator-state.yml')];
   const planned = planPathOf(first === null ? doc : runOf({ state: heldState, taskPath: null }).doc ?? null);
   const from = file => (first === null ? file : path.relative(runDir, path.join(first, file)).split(path.sep).join('/'));
@@ -487,7 +490,7 @@ function besideSnapshot(brief, objects) {
   return Object.fromEntries(Object.entries(brief).flatMap(entry => (entry[0] === 'snapshot' ? [entry, ['snapshot_objects', objects]] : [entry])));
 }
 
-/** `changed` and `diffstat`: base to snapshot. */
+/** `changed` and `diffstat`: base to snapshot. Returns why the changed files could not be listed, or null. */
 function diffParts(brief, repo, dirty, warnings, objects) {
   const changed = changedBetween(repo, brief.base, brief.snapshot, objects);
   if (!changed.ok) {
@@ -507,6 +510,7 @@ function diffParts(brief, repo, dirty, warnings, objects) {
   const stat = shortstat(repo, brief.base, brief.snapshot, objects);
   if (stat.ok) brief.diffstat = stat.text;
   else warnings.push(`review-brief-diffstat: ${stat.error}`);
+  return changed.ok ? null : changed.why ?? changed.error;
 }
 
 /** `fix`: the previous cycle's snapshot to this one, from cycle 2 on; the merge works out its hunks. */

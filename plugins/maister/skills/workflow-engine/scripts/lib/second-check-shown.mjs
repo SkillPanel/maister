@@ -40,7 +40,7 @@ export const isPressing = point => point.severity === 'critical' || point.holds 
 /** How the list of open points opens a point of the first run, by its answer. */
 const OPENINGS = { still_there: 'Still there: ', could_not_tell: 'Could not tell: ' };
 
-const countOf = (record, answer) => listOf(record.points).filter(point => point.answer === answer).length;
+const countOf = (record, found) => listOf(record.points).filter(point => point.found === found).length;
 
 /** A path cut from its front, where it says least. */
 const shownFile = file => (file.length <= FILE_CHARS ? file : `…${file.slice(1 - FILE_CHARS)}`);
@@ -55,17 +55,20 @@ export function countsText(record) {
   return `${countOf(record, 'gone')} gone, ${countOf(record, 'still_there')} still there, ${countOf(record, 'could_not_tell')} could not be told`;
 }
 
+/** What the lines say when git could not measure the change. */
+const UNLISTED = 'git could not list the changed files';
+
 /** The lines that say what was checked, what it was compared with and what came of the points. */
 export function secondCheckLines(record, link) {
   const { uncommitted_count: dirty, changed_count: since, not_read: left } = record;
   const at = `at commit ${String(record.commit).slice(0, 7)}`;
   const kind = oneLine(link?.workflow);
   const compared = { same: 'the same files as the first run checked.', changed: `changed since: ${filesText(listOf(record.changed), since)}.` }[record.compared]
-    ?? "it can't be told what the first run ended on.";
-  const from = record.read_from === 'named' ? ' What the first check covered is not on record, so this one read only the files its open points and work log name.' : '';
+    ?? (record.unlisted === undefined ? "it can't be told what the first run ended on." : `${UNLISTED} (${record.unlisted}), so it can't be told which were read.`);
+  const from = record.read_from === 'named' && record.unlisted === undefined ? ' What the first check covered is not on record, so this one read only the files its open points and work log name.' : '';
   const others = left > 0 ? ` ${left} other changed ${left === 1 ? 'file was' : 'files were'} not read; whose work that is can't be told.` : '';
   return [
-    `Checked: "${clip(oneLine(link?.title), TITLE_CHARS)}"${kind ? ` (${kind})` : ''}, ${at}, ${dirty > 0 ? `with ${plural(dirty, 'uncommitted file')}: ${filesText(listOf(record.uncommitted), dirty)}.` : 'no uncommitted files.'}`,
+    `Checked: "${clip(oneLine(link?.title), TITLE_CHARS)}"${kind ? ` (${kind})` : ''}, ${at}, ${record.uncommitted_unknown ? "and it can't be told whether files are uncommitted." : dirty > 0 ? `with ${plural(dirty, 'uncommitted file')}: ${filesText(listOf(record.uncommitted), dirty)}.` : 'no uncommitted files.'}`,
     `Compared: ${compared}${from}${others}`,
     listOf(record.points).length ? `Its open points: ${countsText(record)}.` : 'It left no open points.',
   ];
@@ -80,7 +83,7 @@ export function evidenceText(point) {
 
 /** The lines More details adds: the points that are gone, what the check could not match or left out, and the changed files it was not given. */
 export function secondCheckDetails(record) {
-  const gone = listOf(record.points).filter(point => point.answer === 'gone');
+  const gone = listOf(record.points).filter(point => point.found === 'gone');
   const unread = listOf(record.not_read_files);
   const nameless = listOf(record.points).filter(point => point.point === undefined).length;
   const { earlier = 0, choices = 0 } = isPlainObject(record.not_checked) ? record.not_checked : {};
@@ -109,18 +112,18 @@ export function withFirstPoints(closing, doc) {
   const record = linkOf(doc) === null ? null : recordOf(doc);
   if (record === null || !closing) return closing;
   const issues = issuesOf(doc);
-  const left = listOf(record.points).filter(point => point.answer !== 'gone');
+  const left = listOf(record.points).filter(point => point.found !== 'gone');
   const named = new Set(left.map(point => `finding-${point.finding}`));
   const words = new Set(left.flatMap(point => [point.risk, issues.get(`finding-${point.finding}`)?.description]).filter(Boolean).map(itemKey));
-  const first = ['still_there', 'could_not_tell'].flatMap(answer => left.filter(point => point.answer === answer)).map(point => ({
-    risk: `${OPENINGS[point.answer]}${point.risk}`,
+  const first = ['still_there', 'could_not_tell'].flatMap(found => left.filter(point => point.found === found)).map(point => ({
+    risk: `${OPENINGS[point.found]}${point.risk}`,
     tag: 'open',
     ...(point.change ? { change: point.change } : {}),
     ...Object.fromEntries(RISK_WEIGHT_KEYS.filter(key => point[key] !== undefined).map(key => [key, point[key]])),
     // A cause is a word of the run that recorded it: the same word of two runs is two causes.
     ...(point.cause ? { cause: `${point.run ?? linkOf(doc).run}: ${point.cause}` } : {}),
     ...(isPressing(point) || issues.get(`finding-${point.finding}`)?.severity === 'critical' ? { holds: 'now' } : {}),
-    drawn: { first: point.id, answer: point.answer, ...(evidenceText(point) ? { shows: evidenceText(point) } : {}) },
+    drawn: { first: point.id, found: point.found, ...(evidenceText(point) ? { shows: evidenceText(point) } : {}) },
   }));
   const holder = closing.entries.find(entry => isPlainObject(doc.node_summaries?.[entry.id]?.second_check));
   if (holder === undefined) return closing;
@@ -141,14 +144,14 @@ export function withFirstPoints(closing, doc) {
   return { ...closing, entries, risks: [...risks, ...closing.risks.filter(item => !holder.risks.includes(item))] };
 }
 
-/** Why a second check recommends no way on, `{reason}`, or null: a point or finding that comes before every other is still open. */
+/** Why a second check recommends no way on, `{reason}`, or null: a point or finding that comes before every other is still open, or nobody can say which files were read. */
 export function pressingOpen(doc) {
   const record = linkOf(doc) === null ? null : recordOf(doc);
   if (record === null) return null;
-  const point = listOf(record.points).find(each => each.answer !== 'gone' && isPressing(each));
+  const point = listOf(record.points).find(each => each.found !== 'gone' && isPressing(each));
   const fresh = Object.values(doc.node_summaries).flatMap(each => listOf(each?.risks)).map(riskOf);
   const issue = point ?? [...issuesOf(doc).values()].find(each => each.severity === 'critical' && each.fixed !== true) ?? fresh.find(risk => risk?.holds === 'now');
-  if (issue === undefined) return null;
+  if (issue === undefined) return record.unlisted === undefined ? null : { reason: `${UNLISTED}, so it can't be told which were read` };
   const words = oneLine(issue.risk ?? issue.description).replace(/[.\s]+$/, '');
   return { reason: `${issue.severity === 'critical' ? 'a critical point is still open' : 'a point to settle first is still open'}: ${words}` };
 }

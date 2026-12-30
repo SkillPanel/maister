@@ -274,19 +274,22 @@ that run's. The review is a full one, with these differences:
   rest. Read another file only as far as one of these leads you there.
 - **What was left out.** `not_read` counts the other changed files and `not_read_files` names the
   first twenty. You are not asked to read them, but the person's own fix may be in one. When a
-  point may have been put right there, answer `could_not_tell` and say so in `shows`: "the fix may
+  point may have been put right there, its `found` is `could_not_tell`. Say so in `shows`: "the fix may
   be in `src/new.mjs`, which was not read".
+- **`unlisted`** stands there when git could not list the changed files, with its reason. Find them
+  yourself, and call a point `gone` only after a run (`ran`): from reading alone it is counted as
+  `could_not_tell`.
 - **`since_first_check`** marks a file that changed after the first run's last check. A finding
   there may come from other work, so say so.
 - **Change nothing**, as any reviewer: no fix, no commit, no write in the first run's folder.
 
-**The code risk review answers every entry of `second_check.points`**, under `first_points` in its
+**The code risk review answers every entry of `second_check.points`** in `found`, under `first_points` in its
 findings file:
 
 ```json
 "first_points": [
-  {"id": "first-1", "answer": "gone", "evidence": {"ran": "npm test", "shows": "the export test passes"}},
-  {"id": "first-2", "answer": "still_there", "evidence": {"read": "src/export.mjs:40", "shows": "the file is left behind"}, "finding": "cr-1"}]
+  {"id": "first-1", "found": "gone", "evidence": {"ran": "npm test", "shows": "the export test passes"}},
+  {"id": "first-2", "found": "still_there", "evidence": {"read": "src/export.mjs:40", "shows": "the file is left behind"}, "finding": "cr-1"}]
 ```
 
 - **`gone`** only when you ran or read something now that shows it: `evidence` names it in `ran` or

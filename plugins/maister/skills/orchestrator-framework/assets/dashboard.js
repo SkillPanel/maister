@@ -1145,7 +1145,7 @@ function secondCheckPart(d) {
   };
   return list(second.lines).map(l => '<div class="db-line t-body">' + esc(l) + '</div>').join("") +
     (list(second.points).length ? '<div class="over">Open points of the first run</div>' + second.points.map(p =>
-      '<div class="db-line t-body">' + esc((words[p.answer] || "could not tell") + ": " + p.risk) +
+      '<div class="db-line t-body">' + esc((words[p.found] || "could not tell") + ": " + p.risk) +
       (why(p) ? '<div class="t-meta">' + esc(why(p)) + '</div>' : "") + '</div>').join("") : "") +
     (list(second.not_read_files).length ? '<div class="over">Changed files that were not read</div><div class="db-line t-meta">' +
       esc(second.not_read_files.join(", ") + (second.not_read > second.not_read_files.length ? " (+" + (second.not_read - second.not_read_files.length) + " more)" : "")) + '</div>' : "");

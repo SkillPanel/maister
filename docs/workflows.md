@@ -494,7 +494,9 @@ building step on. Earlier open points and choices you left open are only counted
 committed yet, as they are now. The other files committed since the run started are left out, since on
 a main branch they can be anybody's work. One line says how many, and More details names the first
 twenty, those changed since the first check before the others. When your own committed fix is among
-them, the check may answer "could not tell".
+them, the check may answer "could not tell". When git cannot list the changed files, because it may
+not read one for example, the checkpoint says so with git's reason and recommends no answer. A point
+is then gone only after something was run.
 
 A critical point still open stands first, and closing the check is then not recommended. To have a
 point fixed, start `/maister:quick-dev` and name the point. To check once more, run the same command
