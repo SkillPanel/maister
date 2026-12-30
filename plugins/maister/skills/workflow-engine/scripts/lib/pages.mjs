@@ -39,7 +39,7 @@ import { implementationPlanTemplate } from './page-implementation-plan.mjs';
 import { areasProducer, loadAreas } from './decision-areas.mjs';
 import { directionTitle, directionsOf, markOf, markedChoice, markingNeedOf } from './directions.mjs';
 import { reread } from './gate-brief.mjs';
-import { withAcceptance } from './closing-lines.mjs';
+import { shownRisks } from './closing-lines.mjs';
 import { currentAnswer, decisionOf, fixOf, riskOf } from './items.mjs';
 import { closedSteps, runChoices } from './open-choices.mjs';
 import { shapeOf } from './page-shape.mjs';
@@ -230,7 +230,7 @@ function runFacts(doc, runDir, owed) {
       if (fix && fix.requirement) requirements.push(...fix.requirement);
     }
   }
-  const shownRisks = withAcceptance(doc);
+  const risksShown = shownRisks(doc);
   return entry => {
     const node = isPlainObject(nodes[entry.node]) ? nodes[entry.node] : {};
     const page = fromRun(runDir, entry.html);
@@ -238,7 +238,7 @@ function runFacts(doc, runDir, owed) {
     const facts = {
       audit: { completed: isPlainObject(audit) && audit.status === 'completed', requirements },
       confirmed: kindOf(entry.md).endsWith('spec') ? confirmedStories({ doc, node: entry.node, nodes, summaries, graph }) : [],
-      openRisks: shownRisks(entry.node, written).map(riskOf).filter(risk => risk !== null && (risk.tag === 'open' || risk.tag === 'stop')).length,
+      openRisks: risksShown(entry.node, written).map(riskOf).filter(risk => risk !== null && (risk.tag === 'open' || risk.tag === 'stop')).length,
       title: typeof task.title === 'string' ? task.title : '',
       phase: { title: titleOf(titles, entry.node), completed: node.status === 'completed' && typeof node.completed === 'string' ? node.completed : null },
       document: fromRun(runDir, entry.md),

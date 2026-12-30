@@ -320,6 +320,22 @@ test('a finding the first run\'s step worded anew is one point under its number,
   assert.equal(points([own]).length, 2);
 });
 
+test('a point a later step settled or accepted under its name in other words is not checked again, and one it left open is read in its newest words', t => {
+  const raised = { risk: 'Deleting a customer drops their invoices', tag: 'open', harm: 'data', point: 'point-invoices-1' };
+  const listed = later => {
+    const first = firstRun(t, { issues: [], risks: [raised] });
+    const last = Object.keys(readState(first).workflow.nodes).at(-1);
+    const text = fs.readFileSync(first.state, 'utf8').replace(new RegExp(`(\\n {4}${last}: \\{[^\\n]*status: )pending`), '$1completed')
+      .replace('\nverification_context:', `\n  ${last}: ${JSON.stringify({ status: 'completed', summary: 'Closed.', risks: [{ point: raised.point, harm: 'data', ...later }] })}\nverification_context:`);
+    fs.writeFileSync(first.state, text);
+    assert.equal(readState(first).workflow.nodes[last].status, 'completed');
+    return brief(started(first)).second_check.points.map(({ risk, harm }) => [risk, harm]);
+  };
+  assert.deepEqual(listed({ risk: 'Invoices of deleted customers are left out', tag: 'tradeoff', accepted: 'verification-findings-1' }), []);
+  assert.deepEqual(listed({ risk: 'Invoices of deleted customers stay now', tag: 'resolved', proof: 'export.test.mjs passes' }), []);
+  assert.deepEqual(listed({ risk: 'Invoices of deleted customers are still lost', tag: 'open' }), [['Invoices of deleted customers are still lost', 'data']]);
+});
+
 test('when git cannot list the changed files the question says so with its reason, closing is not recommended, and reading alone settles nothing', t => {
   const first = firstRun(t);
   // A git folder with no commit: `git add` refuses it on every system.

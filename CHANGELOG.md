@@ -1149,8 +1149,17 @@ in flight.
   only be seen later. The question counts the points settled with a proof, and More details shows the proof in the step's
   words. This rests on the session following the instruction, and the engine does not check that a proof is true. A point
   marked as able to harm somebody, or left as a choice, stays on the list until it has a proof, your recorded answer or
-  your acceptance, or the check records its issue as fixed; a choice settled with a proof also says why it was none. A
-  point you already answered goes away only when the engine finds that answer in the run.
+  your acceptance to a question that names it, or the check records its issue as fixed; a choice settled with a proof
+  also says why it was none. A point you already answered goes away only when the engine finds that answer in the run.
+  The gravest harm recorded for a point counts, and such a point still open in a sub-run comes back to the run that started it.
+- **What you type can settle a choice, never a point that could harm somebody.** When a point is left as your choice and
+  no harm is marked on it, your own words settle it once the step has acted on them and says so; it is then counted as
+  already answered, with your words under More details. The step is told not to do that for a question back or a "later",
+  which the engine cannot tell apart. A point with a harm stays open, and the step is told to ask again with options.
+- **A point raised again is open again.** After you sent a step back, or a step was written again, a point it raised once
+  more could stay hidden behind what a later step had recorded before: settled, or accepted by you. The point is now open
+  in the question, on the dashboard and at the close until it is settled anew. A second check reads the newest word on
+  a point too, also where a later step worded it differently under the same name.
 - **The browser checks may fix a small fault themselves.** They are told to do so only in a file the run changed, and
   never for a fault about access, data, money or a promise. The project's tests for that file and the affected scenarios
   run again; when the tests cannot run, the point stays open. The question then counts the fixes no reviewer has read
@@ -1165,18 +1174,20 @@ in flight.
   it, or twice, and the closing message could leave it out. A risk now records the question you accepted it under. The
   close hands it over as "accepted and left as it is", and the dashboard labels it "accepted" and counts it apart from
   the open ones. An earlier open point is closed with it only when the step names that point; a step that left the name
-  out is told so, and until it is named the point stays open. Runs finished before this version stay as they are.
+  out is told so, and until it is named the point stays open. One answer accepts one risk, and a point that could harm
+  somebody only when the question named it. Runs finished before this version stay as they are.
 - **What you type accepts a risk only when it says nothing else**, such as "accept", "accept it" or "accept the risk".
   "Accept the fix" or "accept, but only after the release" leaves the risk open, and the step is told to ask again with
   the option. An answer that a driver's coordinator gave for you never accepts a risk, nor does one whose record does
-  not say that a person gave it.
+  not say that a person gave it. In a run that moved from a driver to the terminal, who answered is read from the driver's own
+  file; where several files could hold the answer, or one cannot be read, nobody is credited.
 - **An answer you give in a checkpoint's note counts as yours.** In the terminal its record could leave out that a person
   gave it, so a risk you accepted there stayed open. An answer from a note is now recorded as given the way the note was.
 - **For drivers: interface 4.10.** A risk of a step's summary and a point of a checkpoint may carry `harm`, `left`,
   `proof`, `answered` and `no_choice`, and a settled point may carry `settled_by`. A checkpoint may carry
   `unreviewed_fixes`, with `count` and, where known, `files`. `harm` and `left` are words a reader may not know yet:
   later versions may add values. A `tradeoff` risk of a step's summary may carry `accepted`, the id of the question of
-  that step whose answer accepted it. Added only; a run that uses none of this sends what it sent before.
+  that step whose answer accepted it, and an open one `raised_after`, the steps that had settled it before. Added only; a run that uses none of this sends what it sent before.
 - **The build's test pass is reused only for the files it ran on.** The check could leave the test suite out because the
   build had run it, although files changed afterwards. The run now records which files that pass ran on. If a file git
   tracks or would add has changed since, or the project has no git, the check is told to run the suite again, and a skip

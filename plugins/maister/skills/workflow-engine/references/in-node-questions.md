@@ -737,7 +737,7 @@ From there the set is any other in-node set: the classing write when the run cla
 then the asking — paged in session, one request under a cockpit with question sets — and the fold,
 one decision per finding. What each answer does is the node's: a chosen change is applied, an
 accepted risk is a `tradeoff` risk with the question's id in `accepted`, and in `point` the name of the earlier open
-point it is, when it is one; a finding nobody could be asked about stays an `open` risk
+point it is, when it is one (one with a `harm` or left as a `choice` only where the question names it); a finding nobody could be asked about stays an `open` risk
 unless the policy settled, defaulted or held it, and a held choice goes on provisionally until a
 continue approves it.
 

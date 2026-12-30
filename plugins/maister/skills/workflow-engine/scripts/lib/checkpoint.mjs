@@ -2733,10 +2733,10 @@ export function choicePicker(checkpoint, profile, { choices, codex = false, advi
   ];
   let waiting = others.length ? [`${choices.length} choices are open and this is the first. Then: ${others.map(each => `"${unmarked(questionShown(each.question))}"`).join('; ')}`] : [];
   // Going on from this question can end the run's last approval, so it says how many choices were gone past already.
-  // Going on from here answers the checkpoint, so it says too how many marked points are open: they have no line of their own.
+  // Going on from here answers the checkpoint, so it says too how many marked points are open, what was settled and what nobody has reviewed: they have no line of their own.
   const points = openRisks(shown).filter(risk => !risk.ways && !risk.went_past);
   const marks = firstAmong(marksOf(points));
-  const told = [...(marks === '' ? [] : [`Open risks: ${points.length}${marks} under More details.`]), ...toldOf(shown).map(each => each.counted)];
+  const told = [...(marks === '' ? [] : [`Open risks: ${points.length}${marks} under More details.`]), ...toldOf(shown).map(each => each.counted), ...settledLines(shown)];
   const size = lines => lines.reduce((sum, line) => sum + line.length + 1, 0);
   const roomLeft = () => QUESTION_MAX - closing.length - size([...chosen, ...suggested, ...waiting, ...told]);
   const explainedRoom = explanation === null ? 0 : 'About this choice: '.length + 1 + unmarked(explanation.replace(/\s+/g, ' ').trim()).length;

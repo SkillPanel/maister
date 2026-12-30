@@ -39,6 +39,7 @@ import path from 'node:path';
 
 import { stamp } from '../../../../lib/canonical.mjs';
 import { changedBetween, commitOf, findRepo, hasObject, snapshot } from './git-tree.mjs';
+import { itemKey } from './items.mjs';
 import { SNAPSHOT_OBJECTS, VERIFICATION, briefCycles, objectsOf, readJson, writeJson } from './review-brief.mjs';
 import { isPlainObject } from './state-read.mjs';
 
@@ -66,10 +67,10 @@ export function readBrowserChecks(runDir) {
  * Record the working tree for `node`, whose attempt began at `started`. Nothing
  * is recorded when the report was not written in this attempt — a session with
  * no browser tool completes the step and leaves the earlier report, whose point
- * then stands — or when the project is in no git repository. `fixes` is how many
+ * then stands — or when the project is in no git repository. `fixes` are the ones
  * the step lists. Returns null, or the reason the tree could not be taken.
  */
-export function recordBrowserChecks({ runDir, projectRoot, node, started, base = null, fixes = 0 }) {
+export function recordBrowserChecks({ runDir, projectRoot, node, started, base = null, fixes = [] }) {
   const written = fs.statSync(path.join(runDir, browserReport()), { throwIfNoEntry: false });
   if (!written || written.mtimeMs < Date.parse(started)) return null;
   const found = findRepo(projectRoot);
@@ -92,6 +93,8 @@ function takeTree(record, repo, base, fallback) {
   return null;
 }
 
+const listOf = value => (Array.isArray(value) ? value : []);
+
 /** `record` with what no reviewer has read since the last review brief; as it is when the run has none. */
 function takeUnreviewed(record, { runDir, repo, fixes }) {
   const dir = path.join(runDir, VERIFICATION);
@@ -99,10 +102,16 @@ function takeUnreviewed(record, { runDir, repo, fixes }) {
   const brief = cycle === 0 ? null : readJson(path.join(dir, `review-brief-${cycle}.json`));
   if (!isPlainObject(brief)) return;
   record.reviewed = typeof brief.snapshot === 'string' ? brief.snapshot : null;
+  record.review_cycle = cycle;
   const before = readBrowserChecks(runDir);
-  // An earlier round's fixes are still unread while no review came between.
-  const earlier = record.reviewed !== null && before?.reviewed === record.reviewed ? Number(before.unreviewed?.fixes) || 0 : 0;
-  record.unreviewed = { fixes: fixes + earlier };
+  // An earlier round's fixes are still unread while no review came between. A round may send only its own, all so far
+  // or none again, which leaves the earlier ones on the step: each counts once, and one a review has read never again.
+  const unread = listOf(before?.unreviewed?.listed);
+  const between = before !== null && before.review_cycle !== cycle;
+  const read = [...new Set([...listOf(before?.read_fixes), ...(between ? unread : [])])];
+  const listed = [...new Set([...(between ? [] : unread), ...fixes.map(({ finding, change }) => itemKey(`${finding ?? ''} → ${change ?? ''}`))])].filter(key => !read.includes(key));
+  record.unreviewed = { fixes: listed.length, listed };
+  if (read.length) record.read_fixes = read;
   if (repo === null || record.reviewed === null || record.snapshot === null) return;
   const objects = objectsOf(record) ?? objectsOf(brief);
   if (!hasObject(repo, record.reviewed, objects)) return;
@@ -114,12 +123,12 @@ function takeUnreviewed(record, { runDir, repo, fixes }) {
  * The fixes of the step `node` no reviewer has read, `{count, files?}`, or null
  * for none: from the record of the attempt that began at `started`, or, where
  * that attempt left none, the `listed` ones. A step that settled a point with a
- * proof (`settled`) and lists no fix still says that files changed, with a
- * count of 0.
+ * proof or lists a fix a review has read (`changed`) still says that files
+ * changed, with a count of 0.
  */
-export function unreviewedFixes({ runDir, node, started, listed, settled }) {
+export function unreviewedFixes({ runDir, node, started, listed, changed }) {
   const record = readBrowserChecks(runDir);
   const own = record?.node === node && isPlainObject(record.unreviewed) && Date.parse(record.recorded_at) >= Date.parse(started) ? record.unreviewed : null;
   const count = own === null ? listed : Number(own.fixes) || 0;
-  return count === 0 && !(settled && own?.files) ? null : { count, ...(own?.files ? { files: own.files } : {}) };
+  return count === 0 && !(changed && own?.files) ? null : { count, ...(own?.files ? { files: own.files } : {}) };
 }

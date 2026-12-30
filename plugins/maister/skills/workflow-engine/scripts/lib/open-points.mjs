@@ -162,7 +162,7 @@ export function holdsPhrase(text, words) {
 const wordsOf = finding => itemKey(oneLine(finding.description));
 
 /** Whether the id of the question of `item` ends in the number of the issue `finding`. */
-const namesNumber = (item, finding) => new RegExp(`-findings-(?:finding-|issue-)?0*${finding.id}$`).test(item.question_id ?? '');
+export const namesNumber = (item, finding) => new RegExp(`-findings-(?:finding-|issue-)?0*${finding.id}$`).test(item.question_id ?? '');
 
 /**
  * Whether the question of the answer `item` names the issue `finding`: by its

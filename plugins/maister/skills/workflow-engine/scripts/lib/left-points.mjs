@@ -13,10 +13,11 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { causeFrom, itemKey, riskOf } from './items.mjs';
+import { causeFrom, riskOf } from './items.mjs';
+import { isWaiting, raisedAfter, sameMatter } from './point-readings.mjs';
 import { frozenIds } from './question-triage.mjs';
 import { namesFinding, weightOf } from './risk-weight.mjs';
-import { marksOfPoint } from './settled-points.mjs';
+import { markedAtClose, marksOfPoint } from './settled-points.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 
@@ -25,19 +26,16 @@ const nodesOf = doc => (isPlainObject(doc?.workflow?.nodes) ? doc.workflow.nodes
 /** The points `node` recorded, as `{node, item, risk}`; none of a step waiting to run, whose summary is an earlier attempt's. */
 function pointsOf(doc, node) {
   const entry = nodesOf(doc)[node];
-  if (!isPlainObject(entry) || (entry.status ?? 'pending') === 'pending') return [];
+  if (!isPlainObject(entry) || isWaiting(entry)) return [];
   const risks = doc.node_summaries?.[node]?.risks;
   return (Array.isArray(risks) ? risks : []).map(item => ({ node, item, risk: riskOf(item) })).filter(({ risk }) => risk !== null && !risk.ways);
 }
 
-/** Whether two risks are one matter. */
-export const sameMatter = (one, other) => (one.point !== undefined && one.point === other.point) || (itemKey(one.risk) !== '' && itemKey(one.risk) === itemKey(other.risk));
-
-/** The newest reading of `risk` by a step after `by`, or by any step when `by` is null, in the frozen order; null when there is none. `but` leaves a step out. */
-export function lastReading(doc, risk, { by = null, but = null } = {}) {
+/** The newest reading of `risk` by a step after `by`, or by any step when `by` is null, in the frozen order; null when there is none. `but` leaves a step out, and `item`, the point as recorded, the settlements it was raised after. */
+export function lastReading(doc, risk, { by = null, but = null, item = null } = {}) {
   const ids = frozenIds(nodesOf(doc));
   return ids.slice(by === null ? 0 : ids.indexOf(by) + 1).filter(id => id !== but)
-    .flatMap(id => pointsOf(doc, id)).findLast(each => sameMatter(risk, each.risk)) ?? null;
+    .flatMap(id => pointsOf(doc, id)).findLast(each => sameMatter(risk, each.risk) && !raisedAfter(item).includes(each.node)) ?? null;
 }
 
 /**
@@ -49,9 +47,9 @@ export function leftFor(doc, node, { own = false } = {}) {
   const left = [];
   for (const id of frozenIds(nodesOf(doc))) {
     if (id === node) continue;
-    for (const { risk } of pointsOf(doc, id)) {
+    for (const { item, risk } of pointsOf(doc, id)) {
       if (risk.tag !== 'later' || risk.step !== node || left.some(each => sameMatter(each, risk))) continue;
-      if (lastReading(doc, risk, { by: id, but: own ? null : node }) === null) left.push(risk);
+      if (lastReading(doc, risk, { by: id, but: own ? null : node, item }) === null) left.push(risk);
     }
   }
   return left;
@@ -70,7 +68,7 @@ export function parentRun(doc, runDir) {
 }
 
 /** `risk` without a name that is a finding's number: each run numbers its own check's findings, so across two runs only the words tell. */
-function withoutNumber(risk) {
+export function withoutNumber(risk) {
   if (!namesFinding(risk.point)) return risk;
   const { point: _point, ...rest } = risk;
   return rest;
@@ -102,6 +100,21 @@ export function readBySubrun(childDoc, left, run) {
     const held = weightOf(last.risk);
     return [{ risk, tag, ...(change === null ? {} : { change }), ...(point.point === undefined ? {} : { point: point.point }),
       ...held, ...marksOfPoint(last.risk), ...(last.risk.settled_by === undefined ? {} : { settled_by: last.risk.settled_by }), ...(held.cause === undefined ? {} : { cause: causeFrom(run, held.cause) }) }];
+  });
+}
+
+/**
+ * The points the finished sub-run ends with that are still to be settled and
+ * say what harm they could do or why they are left (`markedAtClose`), as open
+ * ones of the parent's step. Left out is one that speaks of what the parent
+ * `left` for it, which `readBySubrun` tells. The parent names each by its words:
+ * a name of the child's, such as a finding's number, stays with the child.
+ */
+export function openInSubrun(childDoc, left, run) {
+  return markedAtClose(childDoc).filter(read => !left.some(point => sameMatter(withoutNumber(point), read))).map(read => {
+    const held = weightOf(read);
+    return { risk: read.risk, tag: 'open', ...(read.change === null ? {} : { change: read.change }), ...held, ...marksOfPoint(read),
+      ...(held.cause === undefined ? {} : { cause: causeFrom(run, held.cause) }) };
   });
 }
 

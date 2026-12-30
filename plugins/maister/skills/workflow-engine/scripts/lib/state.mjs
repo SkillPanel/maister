@@ -102,9 +102,10 @@ import { MEND_LINE, documentFaults, readDocument, warningLine } from './document
 import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, noteSource, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
+import { isToSettle, pointOf, pointsOfRun, sameMatter, withRaised } from './point-readings.mjs';
 import { findingOf, findingsIn, holdsFault, namesFinding } from './risk-weight.mjs';
 import { acceptance, acceptances, checkNotes, namedPoints, openPointsOf } from './open-points.mjs';
-import { guarded, sentMarks, unsaidNote } from './settled-points.mjs';
+import { guarded, namesPoint, sentMarks, unsaidNote } from './settled-points.mjs';
 import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements, wordsLine } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
@@ -1368,7 +1369,7 @@ function browserChecksOf(state, text, steps, warnings) {
     for (const node of steps) {
       const error = recordBrowserChecks({
         runDir, projectRoot: projectRootOf(runDir), node, started: doc.workflow.nodes[node].started, base: typeof recorded === 'string' ? recorded : null,
-        fixes: Array.isArray(doc.node_summaries?.[node]?.fixes_applied) ? doc.node_summaries[node].fixes_applied.length : 0,
+        fixes: Array.isArray(doc.node_summaries?.[node]?.fixes_applied) ? doc.node_summaries[node].fixes_applied.map(fixOf).filter(fix => fix !== null) : [],
       });
       if (error !== null) warnings.push({ file: BROWSER_TREE, code: BROWSER_UNRECORDED, message: error });
     }
@@ -5518,7 +5519,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         }
         const theirs = driven ? withoutUnproven(key, answers, prior, standing, { runDir, display, warnings: writeWarnings }) : answers;
         const ended = classing?.out?.before?.[key] === 'completed';
-        entry.decisions = stampAnswers(theirs.map(item => withRoute(item, { via, held: prior, current: ended, brought: each => drivenAnswerOf(runDir, key, each.option)?.answered_by === each.answered_by })), runDir, via,
+        entry.decisions = stampAnswers(theirs.map(item => withRoute(item, { via, held: prior, current: ended, given: each => givenInDriver(runDir, key, each, prior) })), runDir, via,
           // Asked again, the same option is a new answer: only one sent again to a finished checkpoint repeats the held one.
           ended ? prior : null);
         entry.decisions = withStandingAnswer(key, entry.decisions, prior, standing, { driven, warnings: writeWarnings });
@@ -5577,7 +5578,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
           const unsaid = unsaidAnswer(typedNow(), key, item, { driven });
           if (unsaid !== null) writeWarnings.push(unsaid);
         }
-        const routed = settled.map(item => withRoute(item, { via, held: prior, same, brought: each => FOLDED_ANSWERS.has(each), source: each => noteSource(typedNow(), key, each) }));
+        const routed = settled.map(item => withRoute(item, { via, held: prior, same, brought: each => FOLDED_ANSWERS.has(each), given: each => givenInDriver(runDir, key, each, prior), source: each => noteSource(typedNow(), key, each) }));
         const attempted = keepAttempts(prior, routed, attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null), same);
         entry.decisions = stampAnswers(keepRounds(prior, keepProvenance(prior, attempted, same), same), runDir, via, prior, same);
         if (classing !== null && classes()) {
@@ -6384,7 +6385,7 @@ function takeAccepted(doc, patch, { before, adopts }, runDir, changed, notes, he
   const check = checkOf(typed, patch);
   for (const id of new Set([...Object.keys(patch.node_summaries ?? {}), ...Object.keys(patch.nodes ?? {})])) {
     const summary = typed.node_summaries?.[id];
-    if (!isPlainObject(summary) || !isPlainObject(nodes[id]) || nodes[id].kind === 'gate') continue;
+    if (!isPlainObject(summary) || !isPlainObject(nodes[id]) || (nodes[id].kind === 'gate' && !Array.isArray(summary.risks))) continue;
     const sent = Array.isArray(summary.risks) ? summary.risks : [];
     const drop = (item, index, question, tag) => {
       notes.push(`dropped accepted ${JSON.stringify(question)} of node_summaries.${id}.risks[${index}]: no standing answer of a person to that question accepts it${tag === 'open' ? ', so it stays open' : ''}`);
@@ -6417,6 +6418,7 @@ function takeAccepted(doc, patch, { before, adopts }, runDir, changed, notes, he
         if (claimed === undefined) return item;
         return drop(item, index, claimed, item.tag === 'tradeoff' ? 'open' : item.tag);
       });
+      risks = acceptedOnce(risks, id, summary, findings, notes);
       const speaking = Object.hasOwn(patch.node_summaries ?? {}, id) || before[id] !== 'completed';
       if (nodes[id].status === 'completed' && speaking) {
         for (const [question, { item, accepts: plain }] of answers) {
@@ -6436,6 +6438,12 @@ function takeAccepted(doc, patch, { before, adopts }, runDir, changed, notes, he
             risks[same] = { ...risks[same], accepted: question };
             continue;
           }
+          // The step's own word on that risk stands: settled since, or still open.
+          const own = risks.findIndex(each => pointOf(each) !== null && itemKey(pointOf(each).risk) === itemKey(title));
+          if (own !== -1 && isToSettle(pointOf(risks[own]))) {
+            notes.push(`a person accepted "${clipWords(title, QUOTED_DECISION)}" under ${question} on ${id}, and node_summaries.${id}.risks[${own}] says it is open, so it stays open. Where it is left as it is, send that item as a tradeoff with "accepted": "${question}"`);
+          }
+          if (own !== -1 && pointOf(risks[own]).tag !== 'followup') continue;
           risks.push({ risk: title, tag: 'tradeoff', accepted: question });
           notes.push(`added to ${id}'s items the risk a person accepted under ${question}, "${title}", which none of its risks names. Where one of the step's own items is that risk, `
             + `send node_summaries.${id}.risks again with "accepted": "${question}" on that item, or the person is shown it twice`);
@@ -6460,12 +6468,33 @@ function titleOfAsked(item) {
   return (asked.endsWith(FINDING_ASK) ? asked.slice(0, -FINDING_ASK.length) : asked).trim() || `The risk asked about under ${item.question_id}`;
 }
 
+/**
+ * `risks` of the step `id` with each acceptance speaking for one risk: a second
+ * item that claims the same answer is open, with a note. It is the one the
+ * question names, else the first. An issue of the check is judged by the rules
+ * of `acceptance`, where one answer may cover several, and any the question names was read by the person.
+ */
+function acceptedOnce(risks, id, summary, findings, notes) {
+  const reads = risks.map(pointOf);
+  const others = reads.filter(read => read !== null);
+  const asked = question => summary.decisions.filter(item => item?.question_id === question);
+  const named = read => asked(read.accepted).some(item => namesPoint(item, read, others));
+  const speaks = question => reads.findIndex(read => read?.accepted === question && (findingOf(read.point, findings) !== null || named(read)));
+  return risks.map((item, index) => {
+    const read = reads[index];
+    if (read === null || read.accepted === undefined || findingOf(read.point, findings) !== null || named(read)) return item;
+    const by = speaks(read.accepted);
+    const first = by === -1 ? reads.findIndex(each => each?.accepted === read.accepted) : by;
+    if (first === index || sameMatter(reads[first], read)) return item;
+    notes.push(`kept node_summaries.${id}.risks[${index}] open: the answer under ${read.accepted} accepts one risk, "${clipWords(reads[first].risk, QUOTED_DECISION)}". Ask about this one on its own`);
+    const { accepted: _claimed, ...rest } = item;
+    return { ...rest, tag: 'open' };
+  });
+}
+
 /** The points steps other than `id` recorded and nobody has read as anything but open since. */
 function openElsewhere(typed, id) {
-  const reads = Object.entries(typed.node_summaries).flatMap(([node, entry]) => (Array.isArray(entry?.risks) ? entry.risks : []).map(item => ({ node, read: riskOf(item) }))).filter(({ read }) => read?.point && !read.ways);
-  const last = new Map(reads.filter(({ node, read }) => node !== id && read.tag === 'open').map(({ read }) => [read.point, read]));
-  for (const { read } of reads) if (read.tag !== 'open') last.delete(read.point);
-  return [...last.values()];
+  return pointsOfRun(typed).filter(({ read, readings }) => read.tag === 'open' && read.point && readings.some(each => each.at !== id && each.read.tag === 'open')).map(({ read }) => read);
 }
 
 /**
@@ -6572,29 +6601,40 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
 /**
  * Every guarded point that left a step's risks the wrong way in this write, put
  * back (`guarded`), on each step whose risks it changed. A step that closes in it is told which of
- * its open points do not say why they are left or what harm they could do.
+ * its open points do not say why they are left or what harm they could do. A
+ * checkpoint's own summary is held to the same. Then each point raised again after it was settled says so (`withRaised`).
  */
 function guardPoints(doc, patch, out, runDir, changed, notes, before) {
   const typed = typedOf(doc);
   const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
   const declared = definitionOf(typed, runDir)?.nodes;
-  for (const id of Object.keys(nodes)) {
+  const put = (id, risks) => {
+    doc.set(['node_summaries', id], block(id, { ...structuredClone(typed.node_summaries[id]), risks }, 2));
+    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+    typed.node_summaries[id] = { ...typed.node_summaries[id], risks };
+  };
+  for (const id of frozenIds(nodes)) {
     const summary = typed.node_summaries?.[id];
-    if (nodes[id]?.kind === 'gate' || !isPlainObject(summary) || JSON.stringify(summary.risks ?? null) === JSON.stringify(before[id]?.risks ?? null)) continue;
+    if (!isPlainObject(summary) || JSON.stringify(summary.risks ?? null) === JSON.stringify(before[id]?.risks ?? null)) continue;
     const risks = Array.isArray(summary.risks) ? summary.risks : oneLine(summary.risks) === '' ? [] : [summary.risks];
     const adopted = out.adopts === id;
     const artifacts = isPlainObject(declared) && isPlainObject(declared[id]) ? declared[id].outputs?.artifacts : null;
     const kept = guarded(risks, {
-      doc: typed, node: id, before, summary, findings: ownFindings(typed, patch.verification_context, id), adopted, notes,
+      doc: typed, node: id, before, now: typed.node_summaries, summary, findings: ownFindings(typed, patch.verification_context, id), adopted, subrun: nodes[id]?.kind === 'workflow', notes,
       browser: isPlainObject(artifacts) && Object.values(artifacts).includes(browserReport()),
     });
-    const closing = !adopted && nodes[id]?.status === 'completed' && out.before[id] !== 'completed';
+    const closing = !adopted && nodes[id]?.kind !== 'gate' && nodes[id]?.status === 'completed' && out.before[id] !== 'completed';
     const unsaid = closing ? unsaidNote(kept, id) : null;
     if (unsaid !== null) notes.push(unsaid);
-    if (JSON.stringify(kept) === JSON.stringify(risks)) continue;
-    doc.set(['node_summaries', id], block(id, { ...structuredClone(summary), risks: kept }, 2));
-    if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
+    if (JSON.stringify(kept) !== JSON.stringify(risks)) put(id, kept);
   }
+  const raised = withRaised(typed, {
+    before,
+    sent: id => Object.hasOwn(patch.node_summaries?.[id] ?? {}, 'risks') || JSON.stringify(typed.node_summaries?.[id]?.risks ?? null) !== JSON.stringify(before[id]?.risks ?? null),
+    ended: id => out.before[id] === 'completed',
+  });
+  for (const [id, risks] of Object.entries(raised.risks)) put(id, risks);
+  notes.push(...raised.notes);
 }
 
 /**
@@ -8099,20 +8139,33 @@ const UNNAMED_RELAY = 'operator';
  *   and who acted, and gains nothing the record lacks: nobody knows it by now.
  *   At a checkpoint asked again (`current` false) only one with the held
  *   answer's own time is that answer.
- * - One a driver's own answer brought (`brought`) says what that answer says,
- *   also once the run is at the terminal.
+ * - One folded in this write (`brought`) has it from the driver's answer.
+ * - One a driver's own file holds (`given`, `givenInDriver`) says what that file
+ *   says of who gave it, whatever the session wrote and also once the run is at
+ *   the terminal. Where that cannot be told, nobody is credited.
  * - One taken from a change's note (`source`) was given as that change was,
  *   whatever the session sent with it.
  * - Any other with no `via`, no `actor` and no `on_behalf_of` was given at the
  *   terminal in a run no driver answers. In a driven run nothing is guessed.
  */
-function withRoute(item, { via, held = null, current = true, same = sameGiven, brought = () => false, source = () => undefined }) {
-  if (!isPlainObject(item) || decisionOf(item)?.by !== 'operator' || isPlaceholderName(item.answered_by)) return item;
+function withRoute(item, { via, held = null, current = true, same = sameGiven, brought = () => false, given = () => undefined, source = () => undefined }) {
+  if (!isPlainObject(item) || decisionOf(item)?.by !== 'operator') return item;
+  // In a driven run an answer that names nobody has rules of its own.
+  if (isPlaceholderName(item.answered_by)) return DRIVEN_VIA.has(via) || brought(item) ? item : asGiven(item, given(item));
   const has = key => (item[key] ?? null) !== null;
   const known = (Array.isArray(held) ? held : []).findLast(other => isPlainObject(other) && decisionOf(other)?.by === 'operator' && other.answered_by === item.answered_by
     && (hasTime(item) ? item.at === other.at : current && !isEarlierAnswer(other, held)) && (other.option ?? null) === (item.option ?? null) && repeats(other, item, same));
-  if (known !== undefined) return withProvenance(has('via') || !Object.hasOwn(known, 'via') ? item : { ...item, via: known.via }, known);
+  if (known !== undefined) {
+    // Who acted is as recorded: sent again, an answer of a coordinator's turns into nobody else's.
+    if ((known.actor ?? null) !== null && has('actor') && !['kind', 'id'].every(key => known.actor[key] === item.actor[key])) {
+      const { via: _via, actor: _actor, ...rest } = item;
+      return withProvenance({ ...rest, ...(Object.hasOwn(known, 'via') ? { via: known.via } : {}) }, known);
+    }
+    return withProvenance(has('via') || !Object.hasOwn(known, 'via') ? item : { ...item, via: known.via }, known);
+  }
   if (brought(item)) return item;
+  const file = given(item);
+  if (file !== undefined) return asGiven(item, file);
   const change = source(item);
   if (change !== undefined) {
     const { via: _via, actor: _actor, [ON_BEHALF_OF]: _onBehalfOf, ...rest } = item;
@@ -8121,6 +8174,22 @@ function withRoute(item, { via, held = null, current = true, same = sameGiven, b
   }
   return DRIVEN_VIA.has(via) || has('via') || has('actor') || has(ON_BEHALF_OF) ? item : { ...item, via };
 }
+
+/** `item` as the driver's `answer` says it was given; credited to nobody where several could be it (`{doubt}`), and itself where there is none. */
+function asGiven(item, answer) {
+  if (answer === undefined) return item;
+  // Whom the session says it was given for stays where the file says nothing of it: it credits nobody with more.
+  const { via: _via, actor: _actor, ...rest } = item;
+  // Several names stand for one nobody can tell, never the account's own.
+  if (answer.doubt) return { ...rest, answered_by: isPlaceholderName(item.answered_by) ? answer.names.join(' or ') || UNKNOWN_GIVER : item.answered_by };
+  // A value that cannot be written is left out, as `usableProvenance` leaves it: the answer then credits nobody.
+  const { actor, [ON_BEHALF_OF]: behalf } = Object.fromEntries(Object.entries(provenanceOf(answer)).filter(([, value]) => blockSafe(value)));
+  return { ...rest, answered_by: isPlaceholderName(answer.answered_by) ? isPlaceholderName(item.answered_by) ? UNKNOWN_GIVER : item.answered_by : answer.answered_by.trim(),
+    ...(oneLine(answer.via) === '' ? {} : { via: oneLine(answer.via) }), ...(actor === undefined ? {} : { actor }), ...(behalf === undefined ? {} : { [ON_BEHALF_OF]: behalf }) };
+}
+
+/** Who gave an answer a driver's file holds and nobody can tell. */
+export const UNKNOWN_GIVER = 'somebody in the driver';
 
 /**
  * The user's answers among `decisions`, each naming the person who gave it.
@@ -9932,8 +10001,64 @@ export function drivenAnswerOf(runDir, gate, option, decisions = []) {
   return Object.keys(found).length ? found : null;
 }
 
-/** The `answer` blocks of the answer files a driver wrote beside `gate`'s request, each that can be read. */
-function answerFiles(runDir, gate) {
+/**
+ * The answer a driver's file holds for `item`, an answer sent on `node`: the
+ * `answer` block of the request, else of the answer file beside it. `{doubt:
+ * true, names}` when several that differ in who gave them could be it, or one
+ * cannot be read; undefined when none could. A checkpoint's is known by its
+ * option, a question's by its id.
+ *
+ * One given at the item's own time is it. So is one of the giver the item names,
+ * whatever time or option the session wrote, unless the run holds that answer
+ * already (`held`) and this one took another option. An item that names nobody
+ * may be any the run does not hold yet, but one that took another option.
+ */
+export function givenInDriver(runDir, node, item, held = []) {
+  if (runDir === null || runDir === undefined || !isPlainObject(item)) return undefined;
+  const id = item.question_id ?? item.choice;
+  const about = block => {
+    if (typeof item.option === 'string') return block.option === item.option;
+    if (typeof id !== 'string') return false;
+    if ([block.picks, block.answers].some(each => isPlainObject(each) && Object.hasOwn(each, id))) return true;
+    return !isPlainObject(block.answers) && typeof block.option === 'string' && block.option !== CHOICES_OPTION && !Object.hasOwn(block, 'picks') && firstQuestionOf(runDir, node) === id;
+  };
+  const tookAnother = block => {
+    const took = isPlainObject(block.answers) ? block.answers[id]?.option ?? block.answers[id] : undefined;
+    return typeof took === 'string' && Array.isArray(item.chosen) && item.chosen.length > 0 && !item.chosen.includes(took);
+  };
+  const names = block => [block.answered_by, block[ON_BEHALF_OF], block.actor?.id].filter(name => !isPlaceholderName(name)).map(name => name.trim());
+  const isHeld = block => (Array.isArray(held) ? held : []).some(each => isPlainObject(each) && typeof block.at === 'string' && each.at === block.at
+    && (typeof item.option === 'string' ? each.option === item.option && Object.hasOwn(each, 'attempt') : (each.question_id ?? each.choice) === id));
+  const could = block => {
+    if (!isPlainObject(block) || !about(block)) return false;
+    const timed = hasTime(item) && typeof block.at === 'string';
+    if (timed && item.at === block.at) return true;
+    if (isPlaceholderName(item.answered_by)) return !isHeld(block) && !tookAnother(block);
+    if (names(block).length === 0) return !timed;
+    return names(block).includes(item.answered_by.trim()) && !(isHeld(block) && tookAnother(block));
+  };
+  const request = requestAnswer(runDir, node);
+  if (could(request)) return request;
+  const unread = [];
+  const files = answerFiles(runDir, node, unread).filter(could);
+  // A file nobody can read may be the one that holds it.
+  if (unread.length > 0) return { doubt: true, names: [] };
+  if (files.length === 0) return undefined;
+  const givers = new Set(files.map(block => JSON.stringify([names(block)[0] ?? null, block.at ?? null, provenanceOf(block)])));
+  return givers.size === 1 ? files[0] : { doubt: true, names: [...new Set(files.map(block => names(block)[0]).filter(Boolean))] };
+}
+
+/** The id of the first question the request of `node` asks, which a plain `option` in its answer answers. */
+function firstQuestionOf(runDir, node) {
+  try {
+    return requestQuestions(parseState(fs.readFileSync(path.join(runDir, 'gates', `${node}${REQUEST_SUFFIX}`), 'utf8')))?.[0]?.id;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The `answer` blocks of the answer files a driver wrote beside `gate`'s request, each that can be read; `unread` takes the names of the others. */
+function answerFiles(runDir, gate, unread = []) {
   const dir = path.join(runDir, 'gates');
   let names;
   try {
@@ -9945,10 +10070,11 @@ function answerFiles(runDir, gate) {
   return names.filter(name => name.startsWith(prefix) && name.endsWith('.yml') && name.length > prefix.length + 4)
     .map(name => {
       try {
-        return parseState(fs.readFileSync(path.join(dir, name), 'utf8')).answer ?? null;
-      } catch {
-        return null;
-      }
+        const block = parseState(fs.readFileSync(path.join(dir, name), 'utf8')).answer;
+        if (isPlainObject(block) || block === undefined || block === null) return block;
+      } catch { /* it is unread, as one whose answer is no block is */ }
+      unread.push(name);
+      return null;
     })
     .filter(isPlainObject);
 }
@@ -10852,7 +10978,7 @@ function sentPicks(key, decisions, { typed, gate, graph, held, at, runDir, notes
     const recorded = pickOf(choice, { ...(offered ? { way: offered.id } : {}), answer: offered?.way ?? words }, {
       ...(at === null || brought ? {} : { at }), ...Object.fromEntries(PICK_STAMP.filter(field => Object.hasOwn(item, field)).map(field => [field, item[field]])),
     });
-    const [stamped] = stampAnswers([brought ? recorded : withRoute(recorded, { via: route })], runDir, route);
+    const [stamped] = stampAnswers([brought ? recorded : withRoute(recorded, { via: route, given: each => givenInDriver(runDir, key, each) })], runDir, route);
     const whole = withRedo(stamped, redo, { typed, key, where, notes });
     taken.set(name, whole);
     if (!brought) {

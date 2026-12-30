@@ -321,7 +321,7 @@ test('a fix is measured from the checks with no review of it, and shared or unna
 test('each round of checks moves the point, and one that wrote no report leaves it', t => {
   const run = checked(t);
   const first = recordOf(run);
-  assert.deepEqual(Object.keys(first), ['recorded_at', 'node', 'base', 'snapshot', 'reviewed', 'unreviewed']);
+  assert.deepEqual(Object.keys(first), ['recorded_at', 'node', 'base', 'snapshot', 'reviewed', 'review_cycle', 'unreviewed']);
   assert.equal(first.node, 'e2e-verification');
   sendBack(run, 'revise-browser-checks');
   put(run, 'src/label.js', 'second\n');
@@ -499,6 +499,51 @@ test('the question counts the fixes no reviewer has read, with the files that di
   write(run, { node_summaries: { 'verification-approval': { decisions: [{ option: 'continue-to-browser-checks' }] } } });
   closedWith(run, {}, { fixes_applied: [], risks: [] });
   assert.deepEqual([atCheckpoint(run).unread, /no reviewer/.test(atCheckpoint(run).question)], [undefined, false]);
+});
+
+test('the fixes no reviewer has read are counted in a question that asks an open choice too', t => {
+  const run = checked(t);
+  sendBack(run, 'revise-browser-checks');
+  closedWith(run, { 'src/label.js': 'wider\n' }, { fixes_applied: [FIX], risks: [SETTLED, 'Your choice: Which label comes first? → The name — it is found by name | The date'] });
+  const { stdout, stderr, code } = verb(['gate-brief', `--state=${run.state}`, '--node=e2e-approval', '--ask', '--picker=rich']);
+  assert.equal(code, 0, stderr);
+  const lines = JSON.parse(stdout.slice(stdout.indexOf('\n\n{') + 2)).questions[0].question.split('\n');
+  assert.ok(lines.some(line => line.includes('Which label comes first?')), lines.join('\n'));
+  assert.ok(lines.includes('1 fix no reviewer has read, in 1 file.'), lines.join('\n'));
+  assert.ok(lines.includes('1 point settled by the run, under More details.'), lines.join('\n'));
+});
+
+test('each unread fix counts once, whether a round sends only its own, none again or all so far', t => {
+  const run = checked(t);
+  const table = { finding: 'The table is cut', change: 'widened it' };
+  const round = (edits, summary) => {
+    sendBack(run, 'revise-browser-checks');
+    closedWith(run, edits, { risks: [], ...summary });
+    return atCheckpoint(run).unread;
+  };
+  assert.deepEqual(round({ 'src/label.js': 'wider\n' }, { fixes_applied: [FIX] }), { count: 1, files: 1 });
+  assert.deepEqual(round({}, {}), { count: 1, files: 1 }, 'none sent leaves the earlier list on the step');
+  assert.deepEqual(round({}, { fixes_applied: [FIX, table] }), { count: 2, files: 1 });
+  assert.deepEqual(round({}, { fixes_applied: [table] }), { count: 2, files: 1 });
+  // A review reads them; the list the step still holds is not unread again.
+  sendBack(run);
+  reviewed(run);
+  write(run, delegating({ nodes: { verification: { status: 'completed' }, 'verification-approval': { status: 'completed' } } }, run));
+  write(run, { node_summaries: { 'verification-approval': { decisions: [{ option: 'continue-to-browser-checks' }] } } });
+  closedWith(run, {}, {});
+  assert.equal(atCheckpoint(run).unread, undefined);
+  assert.deepEqual(round({ 'src/table.js': 'taller\n' }, { fixes_applied: [FIX, table, { finding: 'The table is flat', change: 'made it taller' }] }), { count: 1, files: 1 });
+});
+
+test('a point the browser checks once marked as money is not settled as a mere fault', t => {
+  const run = checked(t);
+  const total = { risk: 'The total is wrong', tag: 'open', harm: 'money' };
+  sendBack(run, 'revise-browser-checks');
+  closedWith(run, {}, { risks: [total] });
+  sendBack(run, 'revise-browser-checks');
+  const { stdout, stderr } = closedWith(run, {}, { risks: [{ risk: total.risk, tag: 'resolved', harm: 'fault', proof: 'total.test.js passes' }] });
+  assert.ok((stdout + stderr).includes('it is marked harm money, which the browser checks do not settle'), stdout + stderr);
+  assert.ok(atCheckpoint(run).question.includes(total.risk));
 });
 
 test('changed files with no fix listed are said beside a settled point, and an edit alone is not', t => {
