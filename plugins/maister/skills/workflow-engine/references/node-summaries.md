@@ -141,12 +141,12 @@ the above" or "Unanswered", none marked recommended. An item that breaks this st
 open risk, with a note; left in the document alone, the checkpoint says it was not asked and why. A choice a later step settles is a `later` risk, never such a line.
 
 **The line ends with the leaning**: the way you lean to, in its full words as written before its dash,
-and why, or `No leaning: <what is missing to lean to one>`, one sentence of at most 120 characters. It
-is no answer: the choice is asked all the same.
+and why, or `No leaning: <what is missing to lean to one>`, one sentence of at most 120 characters. It is
+asked all the same.
 
 **Every way is complete.** Picked as written, it can be carried out with no second question, its
-details in it: "until 21:30, then hold it until 9:00", never "a set limit". When the details give
-more than four, write the two to four likeliest. What an answer in the person's own words leaves open:
+details in it: "until 21:30, then hold it until 9:00", never "a set limit". With more than
+four, write the two to four likeliest. What a person's own words leave open:
 `references/in-node-questions.md` § *How a question is asked*.
 
 **The writer keeps one typed record.** A risk with ways carries `ways` (`{id, way, brings?}`, ids
@@ -156,9 +156,10 @@ answered, `left_open` or `answer` — the writer's own, a patch's are dropped. T
 `choice-<words>-<hash>`, comes from the question, and a document never shows it; a step may send
 `choice` with a name `prior-context` prints, so that a reworded copy is the same choice.
 
-**Lifting a choice.** The write that completes a step reads each document of it declared as kind
-`document` and adds a well-formed marked choice to the step's `risks`, unless the step holds it or a
-person's answer to it.
+**Lifting a choice.** The write that completes a step adds each well-formed marked choice in its
+documents of kind `document` to its `risks`, under any heading, unless the step holds it or a
+person's answer to it. A mark counts at the start of an item or a line, never in code, a quotation or
+a table.
 
 **Keeping a choice.** An unanswered choice stays recorded when a later write of the step's `risks`
 leaves it out, also when the step runs again (a warning names it). `resolved` never closes one. When it
@@ -167,10 +168,10 @@ no longer matters, send its question tagged `followup`, or `tradeoff` where the 
 **One life.** Unanswered: asked at the checkpoint that closes the step, before anything recommends
 approval. Left open: the person went past it, and a later step that needs the answer asks it under
 its name (`references/in-node-questions.md` § *A product choice left open*). Answered: recorded on
-the checkpoint or inside a step, and the document is corrected: the marked line taken out, the
+the checkpoint or inside a step, and the document is corrected: the marked line goes, the
 answer put under Key Decisions. An answer inside a step settles the
 choice only when it was asked under the choice's name or in its words. The same question in several
-documents is one choice; two that only offer the same ways stay two. A checkpoint leaves out a left-open one, but
+documents is one choice; sharing ways joins none. A checkpoint leaves out a left-open one, but
 the run's last approval lists each, so a `headline` never counts them; an answered one is listed as resolved.
 
 ## The standards a step applied

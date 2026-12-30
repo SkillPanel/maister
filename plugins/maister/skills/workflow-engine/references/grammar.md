@@ -349,7 +349,8 @@ document_kinds:
 ```
 
 Keys are step ids; each value maps the step's artifact keys, the names under `outputs.artifacts`,
-to a kind, `document` or `note`. Only a literal path ending in `.md` is checked.
+to a kind, `document` or `note`. Only a literal path ending in `.md` is checked. Only a `document` is
+read for marked choices; those in an undeclared file or a `note` are not asked.
 
 **Merge.** The base, then each overlay's block, then the selected profile's, as § 3.2 merges
 companions, with no project config layer. A later entry replaces the earlier one for its step

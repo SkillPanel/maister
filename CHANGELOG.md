@@ -1061,6 +1061,15 @@ in flight.
   could stand right above "Still open, because you went on without choosing (3):", as if both counted the same. They now
   read "1 risk you already saw at an earlier checkpoint, under More details." and "3 choices still open, because you
   went on without choosing:". More details uses the same words.
+- **A choice a document marks is asked wherever it stands.** A "Your choice: …" line under another heading than "Open
+  Questions / Risks", or inside a longer item, was passed over without a word, so nobody was asked and an answer given in
+  a sub-run settled nothing. The step's closing write now reads it anywhere in a document the workflow declares as
+  `document`, except in a code block, a quotation or a table. Once answered, a line kept under a heading such as
+  "Questions asked" is left alone. When the step also noted the point in other words, the run tells the session, which has
+  to take the second one out. A step that closed before the update is not read again.
+- **The last answer is the last by the clock.** Times were compared as text, so an answer taken back at 08:45-02:00 lost
+  against one given at 09:30Z. They are now compared as moments. A time that cannot be read counts as earlier than any
+  that can.
 
 ### Breaking changes
 
