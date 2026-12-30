@@ -193,7 +193,8 @@ group leaves the system in a state the rollback plan can still undo. Rollback
 steps belong in the plan itself: when the agent returns, confirm that its
 groups carry them, and re-invoke with the constraint named when they do not.
 
-**Summary.** A `headline` saying what the plan moves and how it can be undone, in
+**Summary.** A `headline` that opens with "The plan" and says what it will move
+and how that can be undone, since it is shown after "Done:" and nothing is moved yet, in
 the reader's words, never how many parts it has; a `summary` of one labelled line each for how many task
 groups it carries, the total number of steps and whether rollback steps are
 included; the key dependencies between groups and the execution sequence as
@@ -465,7 +466,9 @@ candidates file, and **always runs**.
    beyond the declarations is checked too (the engine's *Recording an outcome*).
 2. **Present the executive summary**: what was migrated and to what, the
    strategy used, the verification verdict with any issues left open, whether
-   the rollback procedure was tested and whether it is still available.
+   the rollback procedure was tested and whether it is still available. The `headline` says
+   "no open issues" only of the check's findings, in words that say so ("the
+   check left no issue open"), never of the run while a risk is still open.
 3. **Tick the roadmap** when the project keeps one at
    `.maister/docs/project/roadmap.md`: mark done the items this run completed,
    matched against the specification, and say which, or that none matched. A

@@ -238,7 +238,9 @@ written before this step: when a fix or a decision here changed what its
 `headline` or `summary` says, send both corrected in this same write, under
 `specification`. This entry's `headline` names what the specification plans, then the audit's final verdict, how many
 findings the run fixed and what it means for planning; the verdict, the counts by severity and how
-many were fixed in `summary`; each finding the audit settled as a `by: audit`
+many were fixed in `summary`. What is left counts the audit's findings alone. While the
+specification's entry holds an `open` risk, neither the `headline` nor the reason of
+`recommends` says that nothing is open or left. Each finding the audit settled as a `by: audit`
 decision. The risks follow that fix pass, step 6.
 
 **Budget.** None — an audit that returns is an audit, whatever its verdict; a
@@ -253,7 +255,8 @@ audit findings — hand it `verification/spec-audit.md` when it exists, since a
 project's overlay may disable the audit — and the performance analysis, and sequences the optimizations so
 that a change whose measurement depends on an earlier one lands after it.
 
-**Summary.** The `headline` — what the plan makes faster, in the reader's words,
+**Summary.** The `headline` opens with "The plan" and says what it will make
+faster, since it is shown after "Done:" and nothing is built yet, in the reader's words,
 never how many parts it has; how many task groups, steps and waves it carries in
 `summary`; the
 key dependencies between groups and the optimization sequence as `by: run`
@@ -444,7 +447,9 @@ the run's candidates file, and always runs.
    by their `.html` pages where written. The executive summary: which
    bottlenecks were found, which optimizations landed, the verification verdict
    with any issues left open, and whether the ranking rested on profiling data
-   or on static analysis alone; the explainer, when written, is named first.
+   or on static analysis alone; the explainer, when written, is named first. The `headline` says
+   "no open issues" only of the check's findings, in words that say so ("the
+   check left no issue open"), never of the run while a risk is still open.
 3. **Tick the roadmap** when the project keeps one at
    `.maister/docs/project/roadmap.md`: mark done the items this run completed,
    matched against the specification, and say which, or that none matched. A

@@ -525,7 +525,9 @@ changed what its `headline` or `summary` says, send both corrected in this same
 write, under `specification`. This entry's `headline` names what the specification
 settles, then the audit's final verdict and what is left ("The spec adds tag filtering to list()
 and CSV export; the audit passes it after three fixes, with one concern left,
-not blocking a plan"). In
+not blocking a plan"). What is left counts the audit's findings alone. While the
+specification's entry holds an `open` risk, neither the `headline` nor the reason of
+`recommends` says that nothing is open or left. In
 `summary`, the verdict, the issue counts by severity, how many were fixed and
 the findings still open in plain words; when no re-audit ran, say that the
 report still lists the findings the run fixed. In `decisions`, only a point the
@@ -557,9 +559,10 @@ planner with the specification's rule: the groups build against the interfaces
 and contracts it names and never redesign them, and a step that cannot follow it
 is raised as an `open` risk in this node's summary.
 
-**Summary.** The `headline` says what the plan builds, in the reader's words,
-never how many parts it has ("Readers can renew a loan once, at the desk or on
-their page"). In `summary`, how many task groups, steps and waves, the groups in
+**Summary.** The `headline` opens with "The plan" and says what it will build,
+since it is shown after "Done:" and nothing is built yet, in the reader's words,
+never how many parts it has ("The plan lets readers renew a loan once, at the
+desk or on their page"). In `summary`, how many task groups, steps and waves, the groups in
 a line each and the estimated complexity.
 In `decisions`, the key ordering and dependency choices, `by: run`. In `risks`,
 a cost accepted on purpose, such as a group that must run alone, as a
@@ -983,7 +986,9 @@ than retried.
    the run ends. The executive summary: what was built, which task groups
    landed, the verification verdict with any issues left open, and the risk
    level the gap analysis recorded; the explainer, when written, is named first
-   as the one page to read before merging.
+   as the one page to read before merging. The `headline` says "no open issues" only
+   of the check's findings, in words that say so ("the check left no issue open"),
+   never of the run while a risk is still open.
 3. **Tick the roadmap** when the project keeps one at
    `.maister/docs/project/roadmap.md`: mark done the items this run completed,
    matched against the specification, and say which, or that none matched. A

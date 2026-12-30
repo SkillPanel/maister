@@ -1189,6 +1189,10 @@ in flight.
   · 3 follow-ups · 4 resolved".
 - **A blocked command is named by the part that was refused.** The message showed the start of the whole command line,
   which could leave out what was blocked. It now shows the refused command alone. What is blocked has not changed.
+- **Summaries are told not to claim too much.** A specification's summary is told not to say that nothing is open beside
+  an open risk, a plan's to say what the plan will build and not that it is built, and the closing one to say "no open
+  issues" only of the check's findings. These are instructions to the session, not something the engine checks.
+- **Setup ends by suggesting a new session for the next piece of work**, which costs less than going on in the same one.
 
 ### Breaking changes
 
