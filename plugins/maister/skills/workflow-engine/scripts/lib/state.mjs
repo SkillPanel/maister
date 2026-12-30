@@ -5830,7 +5830,7 @@ function sentChoices(risks, node, held, typedNow, notes, writeWarnings = [], lea
     const own = choiceName(read.risk);
     if (names.has(read.choice)) read.choice = names.get(read.choice);
     else {
-      const named = knownName(names, { choice: own, question: read.risk });
+      const named = knownName(names, { choice: own, question: read.risk, ways: read.ways });
       if (read.choice !== own) notes?.push(`${at} names the choice ${JSON.stringify(read.choice)}, which this run has not recorded; it is recorded as ${named}`);
       read.choice = named;
     }

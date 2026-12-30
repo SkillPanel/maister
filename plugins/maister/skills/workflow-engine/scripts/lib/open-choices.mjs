@@ -169,10 +169,20 @@ export function wayInFull({ way, brings }) {
   return oneLine(brings) === '' ? way : `${way} — ${oneLine(brings)}`;
 }
 
+/** What a choice's ways compare by: each with what it brings, in any order. */
+const waysKey = ways => [...new Set(ways.map(({ way, brings }) => `${choiceKey(way)}\n${choiceKey(brings)}`))].sort().join('\n\n');
+
 /** Whether two choices offer the same ways, each bringing the same, in any order. */
-function sameWays(one, other) {
-  const said = ({ ways }) => [...new Set(ways.map(({ way, brings }) => `${choiceKey(way)}\n${choiceKey(brings)}`))].sort().join('\n\n');
-  return said(one) === said(other);
+const sameWays = (one, other) => waysKey(one.ways) === waysKey(other.ways);
+
+/**
+ * What two copies of one choice share when only quotation marks or apostrophes
+ * differ in the question, or null without words or ways. The ways are part of
+ * it: the words alone may still be two questions. Never equal to a name.
+ */
+function unquotedKey(question, ways) {
+  const words = choiceKey(choiceKey(question).replace(/["'“”„«»‘’‚‹›]/gu, ''));
+  return words === '' || list(ways).length === 0 ? null : `${words}\n\n${waysKey(ways)}`;
 }
 
 /**
@@ -314,25 +324,27 @@ export function wayNamed(item, ways) {
 export function knownChoices(doc) {
   const own = new Map();
   const worded = new Map();
-  const add = (name, question) => {
-    if (!own.has(name)) own.set(name, knownName(new Map([...worded, ...own]), { choice: name, question }));
-    if (!worded.has(choiceName(question))) worded.set(choiceName(question), own.get(name));
+  const add = (name, question, ways) => {
+    if (!own.has(name)) own.set(name, knownName(new Map([...worded, ...own]), { choice: name, question, ways }));
+    for (const key of [choiceName(question), unquotedKey(question, ways)]) if (key !== null && !worded.has(key)) worded.set(key, own.get(name));
   };
   for (const { entry, checkpoint } of summariesOf(doc)) {
-    for (const read of list(entry.risks).map(riskOf)) if (read?.ways) add(read.choice, read.risk);
+    for (const read of list(entry.risks).map(riskOf)) if (read?.ways) add(read.choice, read.risk, read.ways);
     if (checkpoint) for (const item of list(entry.decisions).filter(isChoiceItem)) add(item.choice, item.question);
   }
   return new Map([...worded, ...own]);
 }
 
 /**
- * The name the run records the choice `{choice, question}` under, read from
- * `known` (`knownChoices`): by its own name, then by its words; its own name
- * when the run knows neither. Ways alone never join two choices: two
- * questions offering the same ways are still two decisions.
+ * The name the run records the choice `{choice, question, ways}` under, read
+ * from `known` (`knownChoices`): by its own name, then by its words, then by its
+ * words without quotation marks where the ways are the same too; its own name
+ * when the run knows none. Ways alone never join two choices: two questions
+ * offering the same ways are still two decisions.
  */
-export function knownName(known, { choice, question }) {
-  return known.get(choice) ?? (question === undefined ? undefined : known.get(choiceName(question))) ?? choice;
+export function knownName(known, { choice, question, ways }) {
+  if (question === undefined) return known.get(choice) ?? choice;
+  return known.get(choice) ?? known.get(choiceName(question)) ?? known.get(unquotedKey(question, ways)) ?? choice;
 }
 
 /**
@@ -386,15 +398,15 @@ function awaited(read, nodes) {
 export function runChoices(doc) {
   const nodes = nodesOf(doc);
   const found = new Map();
-  // Copies of one choice under another name, in the same words, read as that choice.
+  // Copies of one choice under another name, in the same words (`knownName`), read as that choice.
   const seen = new Map();
   for (const { id, entry, checkpoint } of summariesOf(doc)) {
     if (checkpoint) continue;
     for (const read of list(entry.risks).map(riskOf)) {
       if (!read?.ways) continue;
-      const name = knownName(seen, { choice: read.choice, question: read.risk });
+      const name = knownName(seen, { choice: read.choice, question: read.risk, ways: read.ways });
       seen.set(name, name);
-      seen.set(choiceName(read.risk), seen.get(choiceName(read.risk)) ?? name);
+      for (const key of [choiceName(read.risk), unquotedKey(read.risk, read.ways)]) if (key !== null) seen.set(key, seen.get(key) ?? name);
       const held = found.get(name) ?? { node: id, nodes: [], questions: [] };
       found.set(name, { ...held, read: { ...read, choice: name }, nodes: [...held.nodes, id], questions: [...held.questions, read.risk], aliases: [...(held.aliases ?? []), read.choice] });
     }

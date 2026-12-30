@@ -353,6 +353,29 @@ test('a choice sent with its ways in `change` is that one choice, before the doc
   assert.deepEqual(risksOf(run), [ANSWERED]);
 });
 
+test('a question the session writes without its quotation marks is the document\'s one choice, and other ways or words are another', t => {
+  const quoted = 'How long is "one week" for the readers\u2019 list?';
+  const plain = 'How long is one week for the readers list?';
+  const line = question => `Your choice: ${question} \u2192 Seven days \u2014 weekends count | Five days`;
+  const ways = [{ way: 'Seven days', brings: 'weekends count' }, { way: 'Five days' }];
+  const held = risks => {
+    const run = frozen(t, MARKED.replace(FORM, line(quoted)));
+    drafted(run, { risks });
+    return { run, choices: runChoices(readState(run)) };
+  };
+  const { run, choices } = held([{ risk: plain, tag: 'open', ways }]);
+  assert.equal(choices.length, 1);
+  assert.equal(risksOf(run).filter(risk => risk.ways).length, 1, 'recorded once');
+  // Answered under it, neither wording is left open.
+  const [{ choice }] = choices;
+  lands(run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
+  reviewed(run);
+  lands(run, pick({ choice, way: 'way-1' }));
+  assert.deepEqual(runChoices(readState(run)).map(each => [each.state, each.answer]), [['answered', 'Seven days']]);
+  assert.equal(held([{ risk: plain, tag: 'open', ways: [ways[0], { way: 'Ten days' }] }]).choices.length, 2, 'other ways');
+  assert.equal(held([{ risk: 'How long is one month for the readers list?', tag: 'open', ways }]).choices.length, 2, 'other words, the same ways');
+});
+
 test('a marked question sent with no ways gives way to the document\'s choice, and to the one held', t => {
   const run = frozen(t);
   drafted(run, { risks: [{ risk: 'A shelf can be full.', tag: 'tradeoff' }, { risk: `Your choice: ${QUESTION}`, tag: 'open' }] });
