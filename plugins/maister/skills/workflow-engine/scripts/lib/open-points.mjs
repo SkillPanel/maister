@@ -240,23 +240,27 @@ function issueWords(issues) {
 /**
  * What a person is told beside the points of a check, `[{kind, text}]`, never
  * cut from a question: `unlisted`, that git could not list the changed files
- * for the last full review, `no_verdict`, that a check which left issues open ended
+ * for the last full review, or that the check ran without a brief to list them, `no_verdict`, that a check which left issues open ended
  * without its verdict in this attempt, and `accepted`, which issues its verdict
  * lists as accepted by an answer whose question names none of them, so that
  * the person can object.
  */
 export function checkNotes({ runDir, node, attempt, cycle, findings, summary }) {
-  return [...unlistedNote({ runDir, cycle, summary }), ...verdictNotes({ runDir, node, attempt, cycle, findings, summary })];
+  return [...unlistedNote({ runDir, node, attempt, cycle, summary }), ...verdictNotes({ runDir, node, attempt, cycle, findings, summary })];
 }
 
-/** What the last full review up to `cycle` could not list, by its brief; nothing in a second check, whose own lines say it. */
-function unlistedNote({ runDir, cycle, summary }) {
-  if (isPlainObject(summary?.second_check)) return [];
+/**
+ * What the last full review up to `cycle` could not list, by its brief; nothing in a second check, whose own lines say it.
+ * A check that gave its verdict with no full review's brief had no list at all: `review-brief` refused, as where git cannot start.
+ */
+function unlistedNote({ runDir, node, attempt, cycle, summary }) {
+  if (isPlainObject(summary?.second_check) || !(Number(cycle) > 0)) return [];
   for (let number = Number(cycle); number > 0; number -= 1) {
     let brief;
     try {
       brief = JSON.parse(fs.readFileSync(path.join(runDir, 'verification', `review-brief-${number}.json`), 'utf8'));
-    } catch {
+    } catch (error) {
+      if (error.code === 'ENOENT') continue;
       return [];
     }
     // A narrow re-check reads only what a fix touched: the review it follows is the one that read the change.
@@ -264,7 +268,9 @@ function unlistedNote({ runDir, cycle, summary }) {
     return typeof brief?.unlisted !== 'string' ? []
       : [{ kind: 'unlisted', text: `Git could not list which files changed (${brief.unlisted}), so the check may have missed some.` }];
   }
-  return [];
+  // Only a check of the verification loop gives a verdict, so any other step's check says nothing.
+  return verdictOf({ runDir, node, attempt, cycle }) === null ? []
+    : [{ kind: 'unlisted', text: 'The check had no list of which files changed, so it may have missed some.' }];
 }
 
 /** The notes on the verdict: one that never came, and what it took as accepted. */

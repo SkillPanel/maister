@@ -1132,6 +1132,7 @@ in flight.
 - **A check says when git could not list the changed files.** The next question then has one line with git's reason: the
   check may have missed some files. When that checkpoint passes by itself, the line is printed there and the next
   question you are asked says it once more. The recommendation, and what makes a checkpoint ask, stay as they were.
+  Where git could not start at all, as in the sandbox of some sessions, the line says that the check had no list of them.
 - **The headline of an explainer page no longer prints over itself** when it runs to a second line.
 - **A document a step had no reason to write is no longer listed as missing** when the run closes, such as the mockup
   coverage of a change without mockups: the step is now asked to note why it left it out.

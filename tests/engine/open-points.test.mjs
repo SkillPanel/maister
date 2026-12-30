@@ -551,6 +551,19 @@ test('the last full review tells: a narrow re-check after it changes nothing, a 
   }
 });
 
+test('a check whose brief could not be built says it had no list of the changed files', t => {
+  const without = 'The check had no list of which files changed, so it may have missed some.';
+  // No brief at all, then none for the narrow re-check after a brief that lists them.
+  for (const [briefs, cycle, says] of [[[], 2, true], [[SEEING], 2, false]]) {
+    const run = briefed(t, briefs);
+    ok(write(run, { verification_context: { node: 'review', cycle, issues_found: [] } }));
+    ok(run.verdict([]));
+    run.end();
+    assert.deepEqual(readState(run).node_summaries.review.check_notes, says ? [{ kind: 'unlisted', text: without }] : undefined);
+    everyForm(run, without, says);
+  }
+});
+
 test('a check without its verdict still says what git could not list', t => {
   const run = reviewing(t, [issue(4)]);
   fs.writeFileSync(path.join(run.dir, 'verification/review-brief-1.json'), JSON.stringify(BLIND));
