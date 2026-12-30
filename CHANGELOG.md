@@ -1032,6 +1032,23 @@ in flight.
   a full one leaves it to More details, before a risk goes. A line corrected after its step ended is asked only when the
   session also sends the choice to the run, which rests on it. A program that answers checkpoints gets it as a plain open
   point, with no `left_open`, `choice` or `ways`.
+- **An answer you give in a sub-run can settle the same choice in the run that started it.** A step left product choices
+  open, a sub-run asked them, you answered, and the next approval asked the same ones again and recommended nothing. The
+  steps of a sub-run that can ask now get the choices still open in the run that started it, each with its id. When the
+  sub-run completes, each one a person answered there under that id is settled in the starting run, whatever the answer,
+  with the answer, who gave it, for whom and when. The next checkpoint asks only what is still open, and More details,
+  the dashboard and later steps say it was answered in the sub-run. That a sub-run asks under the given id rests on its
+  session. Under another id, or when the sub-run raised the same question itself with other options, an answer counts
+  only when the question is word for word the same and the answer is one of the options the starting run holds, with
+  nothing added; with any other answer the choice stays as it was, and the write says so in one line and counts it. When
+  you change your mind in the sub-run, the later answer that counts stands. Asking such a choice beside the step's own
+  questions never takes away the option to ask for a change to the set. An answer the starting run already holds is
+  never replaced, and a sub-run that failed or stopped hands over nothing. A run that took over its sub-run before this
+  stays as it was. No built-in workflow has a step that runs a sub-run, so in a terminal you meet this in a project's
+  own workflow.
+- **For drivers: interface 4.7.** An answer recorded in the run's state may carry `answered_in`, `{run, node}`: the sub-run
+  it was given in. A checkpoint's `picks` item may carry `answered_in`, the title of the step that ran the sub-run. That
+  step's summary may carry `unmatched_answers`. A request's `choices` keeps its shape and lists only what is open. Added only.
 
 ### Breaking changes
 

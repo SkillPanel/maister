@@ -1,0 +1,36 @@
+# A parent whose first step leaves product choices open, whose second runs a
+# child that may ask them, and whose checkpoint asks what is still open.
+name: answers-parent
+version: 1
+description: "Notes a topic, looks into it through a child workflow, and asks for approval."
+nodes:
+  intake:
+    uses: direct:intake
+    needs: []
+    outputs:
+      artifacts: {notes: outputs/notes.md}
+  look:
+    uses: workflow:answers-child
+    needs: [intake]
+  review:
+    uses: direct:review
+    needs: [look]
+  approval:
+    type: gate
+    needs: [review]
+    ask: "The review is ready. Approve it?"
+    options:
+      approve: continue
+      redo-review: {effect: revise, reruns: review}
+      stop-here: stop
+  wrap:
+    uses: direct:wrap
+    needs: [approval]
+document_kinds:
+  intake: {notes: document}
+display:
+  titles:
+    intake: Intake
+    look: First look
+    review: Review
+    wrap: Wrap

@@ -1533,7 +1533,7 @@ export function detailBlocks(checkpoint, also = ALSO.words) {
   if (listed.length) push('asked', [`**${askedCount(checkpoint)}**`, ...listed.map(item => `- ${item.line}. ${lineText(item.text)} — ${askedResult(item, also)}`), ...past(listedMore)].join('\n'));
   if (updated.length) push('updated', [`**${UPDATED_HEADING}**`, ...updated.map(item => `- ${item.line}. ${lineText(item.text)} — ${updatedResult(item)}`), ...past(updatedMore)].join('\n'));
   const picks = checkpoint.picks ?? [];
-  if (picks.length) push('picked', ['**You chose**', ...picks.map(pick => `- ${pick.question} ${pick.answer}`)].join('\n'));
+  if (picks.length) push('picked', ['**You chose**', ...picks.map(pick => `- ${pick.question} ${pick.answer}${pick.answered_in ? ` (answered in the sub-run "${pick.answered_in}")` : ''}`)].join('\n'));
   const held = heldOf(checkpoint);
   if (held.length) {
     push('held', [`**${HELD_HEADING}**`, ...held.map(item => `- ${item.question ? `${item.question}: ` : ''}${item.decision}${item.class ? ` (${classWords(item.class)})` : ''}${item.rationale ? ` — ${item.rationale}` : ''}${item.source ? ` — ${item.source}` : ''}`)].join('\n'));

@@ -410,7 +410,7 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
         if (!r.ways) return r;
         const risk = items.riskText(r);
         const recorded = choices.get(r.choice);
-        if (recorded?.state === 'answered') return { risk: items.riskText({ ...r, tag: 'resolved' }), tag: 'resolved', change: `answered: ${recorded.answer}` };
+        if (recorded?.state === 'answered') return { risk: items.riskText({ ...r, tag: 'resolved' }), tag: 'resolved', change: `answered${recorded.item.answered_in === undefined ? '' : ` in the sub-run "${titleOf(titles, recorded.at)}"`}: ${recorded.answer}` };
         if (recorded?.state === 'left-open') return { risk, tag: 'open', change: 'left open' };
         const { ways, choice, leaning, answer, left_open: leftOpen, ...plain } = r;
         return { ...plain, risk };

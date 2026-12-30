@@ -107,7 +107,7 @@ const CHOICE_NAME = /^choice-(?:[a-z0-9-]+-)?[0-9a-f]{8}$/;
  * `{choice, question, answer}`: each open choice, and each answer the document
  * added a detail to, whatever question it answers, since the person may not
  * have seen that detail. A choice answered at another checkpoint was listed
- * there.
+ * there. One a sub-run handed over names the step that ran it in `subrun`.
  *
  * A step that corrected its document before it recorded the answer holds the
  * choice no longer, so an answer under a choice's name counts by that name.
@@ -122,7 +122,8 @@ export function answersAt(doc, gate, byId = new Map()) {
   const closed = new Set(closedSteps(doc, gate, byId));
   const choices = runChoices(doc);
   const known = new Set(choices.flatMap(each => each.names));
-  const given = new Map(choices.filter(each => each.state === 'answered' && each.at !== gate && closed.has(each.at)).map(({ choice, question, answer }) => [choice, { choice, question, answer }]));
+  const given = new Map(choices.filter(each => each.state === 'answered' && each.at !== gate && closed.has(each.at))
+    .map(({ choice, question, answer, at, item }) => [choice, { choice, question, answer, ...(item.answered_in === undefined ? {} : { subrun: at }) }]));
   for (const { id, entry } of summariesOf(doc)) {
     if (!closed.has(id)) continue;
     for (const item of list(entry.decisions)) {
@@ -154,6 +155,35 @@ function answerText(item) {
   return text.replace(/\s*\(recommended\)$/i, '');
 }
 
+/** The answers a person gave inside the step `id` that still stand: no change record and none a later answer replaced. */
+function stepAnswers(id, decisions) {
+  return decisions.flatMap(item => {
+    const read = decisionOf(item);
+    if (read?.by !== 'operator' || isChangeRecord(item) || isEarlierAnswer(item, decisions)) return [];
+    return [{ at: id, item: isMap(item) ? item : read, name: isMap(item) ? item.question_id : undefined, key: askedKey(read.question) }];
+  });
+}
+
+/** The one of `ways` a person's whole answer is, or null when it is none of them or says more. */
+export function wholeWay(item, ways) {
+  const said = choiceKey(answerText(item));
+  return ways.find(each => choiceKey(each.way) === said) ?? null;
+}
+
+/**
+ * The answers a person gave in the run to a question in the words of one of
+ * `names` (`choiceName`), whatever id it was asked under, inside a step or at a
+ * checkpoint, the last one last: `{at, item, way}`, `way` as `wholeWay` gives it.
+ */
+export function answersInWords(doc, names, ways) {
+  const given = summariesOf(doc).flatMap(({ id, entry, checkpoint }) => {
+    const decisions = list(entry.decisions);
+    return checkpoint ? decisions.filter(isPick).map(item => ({ at: id, item, key: askedKey(item.question) })) : stepAnswers(id, decisions);
+  }).filter(each => each.key !== '' && names.includes(choiceName(each.key)));
+  const stamp = ({ item }) => String(item.at ?? '');
+  return given.sort((a, b) => (stamp(a) < stamp(b) ? -1 : stamp(a) > stamp(b) ? 1 : 0)).map(({ at, item }) => ({ at, item, way: wholeWay(item, ways) }));
+}
+
 /**
  * What settles each choice of the run, as a function of a choice's name and the
  * words it was asked in: `{state: 'answered', answer, way?, at, item}`,
@@ -177,11 +207,7 @@ export function settlements(doc) {
       }
       continue;
     }
-    for (const item of decisions) {
-      const read = decisionOf(item);
-      if (read?.by !== 'operator' || isChangeRecord(item) || isEarlierAnswer(item, decisions)) continue;
-      answers.push({ at: id, item: isMap(item) ? item : read, name: isMap(item) ? item.question_id : undefined, key: askedKey(read.question) });
-    }
+    answers.push(...stepAnswers(id, decisions));
     // Only a sub-run's step records one as left open on the risk itself.
     if (nodes[id]?.kind !== 'workflow') continue;
     for (const risk of list(entry.risks)) {
@@ -236,10 +262,11 @@ function ownWordsOf({ answer, ways = [] }) {
 /**
  * The line a write prints for an answer in the person's own words, or null: the
  * engine cannot tell what else such words ask for, so whoever writes the
- * document reads them whole and does the rest or says that it does not.
+ * document reads them whole and does the rest or says that it does not. None for
+ * an answer handed over by a sub-run, whose own session was told.
  */
 export function wordsLine(choice) {
-  const words = ownWordsOf(choice);
+  const words = choice.item?.answered_in === undefined ? ownWordsOf(choice) : null;
   return words === null ? null : `words: the person said "${words}". If these words ask for anything beyond the choice, do it, or tell the person in one plain sentence what you are not doing; `
     + 'such a request is no part of what was chosen, so leave it out of Key Decisions';
 }

@@ -197,6 +197,7 @@ export async function describe(root) {
       gate_triage: { keys: declared(shapes.GATE_TRIAGE) },
       summary_gate_keys: declared(shapes.SUMMARY_GATE_KEYS),
       summary_writer_keys: declared(shapes.SUMMARY_WRITER_KEYS),
+      summary_subrun_keys: declared(shapes.SUMMARY_SUBRUN_KEYS),
       summary_outcome: { keys: declared(shapes.SUMMARY_OUTCOME_KEYS), max: shapes.OUTCOME_TITLE_MAX },
       summary_standards: {
         section: shapes.STANDARDS_SECTION,
@@ -237,6 +238,8 @@ export async function describe(root) {
       answer_option: shapes.CHOICES_OPTION,
       open_note: shapes.OPEN_NOTE,
       left_open_note: shapes.LEFT_OPEN_NOTE,
+      answered_in_note: shapes.ANSWERED_IN_NOTE,
+      unmatched_answers_note: shapes.UNMATCHED_NOTE,
       leaning_note: shapes.LEANING_NOTE,
       decision_keys: DECISION_KEYS,
       owed: { verb: 'resume-check', key: 'choices_owed', keys: OWED_KEYS },
@@ -337,7 +340,7 @@ export async function describe(root) {
  * decisions, beside the ones every decision has, and the keys of an entry of
  * `resume-check`'s `choices_owed`. Written by `state.mjs` and `resume-check.mjs`.
  */
-const DECISION_KEYS = ['answer', 'choice', 'left_open', 'node', 'question', 'redo', 'way'];
+const DECISION_KEYS = ['answer', 'answered_in', 'choice', 'left_open', 'node', 'question', 'redo', 'way'];
 const OWED_KEYS = ['answer', 'choice', 'documents', 'node', 'question'];
 
 /**

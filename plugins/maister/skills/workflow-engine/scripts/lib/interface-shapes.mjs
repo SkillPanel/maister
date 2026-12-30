@@ -575,13 +575,20 @@ export const SUMMARY_RISK = {
 /** What an answer to a choice contradicts in finished work: why, and the gate's revise that runs it again when it offers one. */
 export const CHECKPOINT_REDO = { option: optionalText, because: text };
 
-/** One product choice a person answered at this checkpoint: its name, its question, the way taken or their own words. */
+/**
+ * One product choice a person answered at this checkpoint or inside a step it closes: its name, its question, the way taken or
+ * their own words, and in `answered_in` the title of the step whose sub-run they answered it in.
+ */
 export const CHECKPOINT_PICK = {
   choice: text,
   question: text,
   answer: text,
   redo: { type: 'object', required: false, keys: CHECKPOINT_REDO },
+  answered_in: optionalText,
 };
+
+/** What `answered_in` on a recorded answer says, as the interface file says it. */
+export const ANSWERED_IN_NOTE = 'An answer with answered_in was given in a sub-run and handed over when this run adopted it: run is the sub-run\'s id, node the step or checkpoint there that took it.';
 
 /** The keys every checkpoint carries, whatever its kind. */
 const COMMON = {
@@ -706,6 +713,18 @@ export const SUMMARY_WRITER_KEYS = {
   asking: paths(false),
   asked_triage: { type: 'object', required: false, see: 'question_triage' },
 };
+
+/**
+ * The key of a `workflow:` step's summary only the hand-over of its sub-run
+ * writes: the choices of this run the sub-run asked in the same words, under
+ * another id or as a choice of its own with other ways, with an answer that is not exactly one of the ways here.
+ */
+export const SUMMARY_SUBRUN_KEYS = {
+  unmatched_answers: { type: 'array', required: false, items: { type: 'object', keys: { choice: text, question_id: optionalText } } },
+};
+
+/** What `unmatched_answers` holds, as the interface file says it. */
+export const UNMATCHED_NOTE = 'Choices of this run the sub-run asked in the same words, under another id or as a choice of its own with other ways, with an answer that is not exactly one of the ways here, so it settled none of them.';
 
 /** The heading of the section a report names its applied standards under, as a table. */
 export const STANDARDS_SECTION = 'Standards Applied';
