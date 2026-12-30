@@ -175,6 +175,7 @@ import { published } from '../../../../lib/outbox-files.mjs';
 import { Refusal } from '../../../../lib/canonical.mjs';
 import { earlierAtClose } from './change-replies.mjs';
 import { earlierSentence, earlierWords } from './checkpoint.mjs';
+import { openLines } from './closing-lines.mjs';
 import { gateCard } from './dashboard.mjs';
 import { isDispatchedRun, isTerminalDriver } from './driver.mjs';
 import { committedText, repoOf } from './git-tree.mjs';
@@ -275,6 +276,8 @@ export function runComplete({ state, outbox, dispatch_id: dispatchId, attributio
       result.asked_earlier = earlier.map(item => ({ ...item, sentence: earlierWords(item) }));
       if (result.wrap_up === 'run') result.earlier = earlier.map(earlierSentence);
     }
+    // A run stopped at a checkpoint ends with what it left open too.
+    if (result.wrap_up === 'run') result.risks = openLines(doc, reportOf(runDir));
     if (status === 'stopped') result.notice = `run stopped: ${stopOf(nodes, doc, runDir)}`;
     return result;
   } catch (err) {
@@ -283,6 +286,12 @@ export function runComplete({ state, outbox, dispatch_id: dispatchId, attributio
     }
     throw err;
   }
+}
+
+/** The report of the run's check from the project root, or null where it wrote none. */
+function reportOf(runDir) {
+  const file = path.join(runDir, 'verification', 'implementation-verification.md');
+  return fs.existsSync(file) ? path.relative(projectRootOf(runDir), file).split(path.sep).join('/') : null;
 }
 
 /** The one JSON line `--json` prints above the marker, of any ending or refusal: the marker, and the lines only where the run completed (`RUN_COMPLETE_FACTS`). */
