@@ -73,6 +73,8 @@ control characters through `write-state`, and reads them back with the engine's 
   id, a list, and an answer in the operator's own words, whose first question answered that way
   sends `option: other`. `in-step-questions.test.mjs` asserts the
   request against the verb's output and folds both answers, so a cockpit can render from them.
+- `fixtures/review-doubles/` — the findings three reviewers wrote on one change, recorded in two
+  rounds, with the doubles `findings-merge.test.mjs` joins and the different faults it keeps apart.
 - `fixtures/decision-areas/` — decision areas as the solution brainstormer writes them, read by
   `area-brief.test.mjs`. `valid.json` is stamped with the SHA-256 of `source.md` beside it, and holds
   an area with more than three alternatives, one with no recommendation, and areas that depend on

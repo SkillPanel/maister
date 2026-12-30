@@ -49,7 +49,8 @@
  *                 (`reportedBefore`) keeps its id, one to one; any other takes
  *                 the next unused number, and the one before it stays. When a
  *                 person accepted the risk of one of the same kind at the same
- *                 place, the new one's evidence says so.
+ *                 place that nobody reported again, the new one's evidence
+ *                 says so.
  *   not reported  a previous finding a reviewer did not report again in a
  *                 full review stays open, marked `not_reported`: reviewers are
  *                 not deterministic, so silence is not a fix. It is resolved
@@ -235,6 +236,7 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
   const earlier = prior.filter(old => old.status !== 'resolved').map(clone);
   const next = { id: prior.reduce((max, finding) => Math.max(max, Number.isInteger(finding.id) ? finding.id : 0), 0) };
   const used = new Set();
+  const added = [];
   // A re-check's new finding is new by definition: its reviewer was handed
   // the issues being re-checked and answered them apart, so it never takes
   // one of their ids.
@@ -245,6 +247,7 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
       used.add(match.id);
       Object.assign(match, finding, {
         id: match.id,
+        evidence: [...finding.evidence, ...listOf(match.evidence).filter(line => String(line).startsWith(MERGE_SAYS))],
         first_cycle: match.first_cycle ?? number,
         last_cycle: number,
         status: 'open',
@@ -255,14 +258,17 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
       delete match.note;
     } else {
       next.id += 1;
-      const accepted = earlier.find(old => sameSpot(finding, old) && acceptedBefore(old, earlier, run.doc));
-      if (accepted !== undefined) {
-        finding.evidence.push(`${MERGE_SAYS}a person accepted the risk of issue ${accepted.id} here before: "${accepted.title}". The words differ too much to tell whether this is the same fault.`);
-      }
-      prior.push({ id: next.id, ...finding, status: 'open', fixed: false, first_cycle: number, last_cycle: number, history: [] });
+      added.push({ id: next.id, ...finding, status: 'open', fixed: false, first_cycle: number, last_cycle: number, history: [] });
       used.add(next.id);
     }
   }
+  // Only once every finding has its number is it known which accepted issue nobody reported again.
+  for (const finding of added) {
+    const accepted = earlier.find(old => !used.has(old.id) && !answers.has(old.id) && sameSpot(finding, old) && acceptedBefore(old, earlier, run.doc));
+    if (accepted === undefined) continue;
+    finding.evidence.push(`${MERGE_SAYS}a person accepted the risk of issue ${accepted.id} here before: "${accepted.title}". The words differ too much to tell whether this is the same fault.`);
+  }
+  prior.push(...added);
 
   // Previous findings this cycle did not report again.
   const ranFull = new Set(thisCycle.filter(file => file.doc.mode !== 'recheck').map(file => file.stem));

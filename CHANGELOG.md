@@ -1177,6 +1177,13 @@ in flight.
   `unreviewed_fixes`, with `count` and, where known, `files`. `harm` and `left` are words a reader may not know yet:
   later versions may add values. A `tradeoff` risk of a step's summary may carry `accepted`, the id of the question of
   that step whose answer accepted it. Added only; a run that uses none of this sends what it sent before.
+- **Reviews no longer lose a finding or list one twice.** Two reviewers' findings are joined only when
+  place and words both say it is one fault, and each one's words stay in the entry. When that is not
+  sure, both are listed. A new finding no longer takes the number of a different one that is still
+  open. A fault whose risk you accepted can come back under a new number when the next review words
+  it differently: you are asked again, and where the kind and the place are the same, its entry says
+  what you accepted there. The three review commands now hand the reviewer the format of its findings
+  file.
 
 ### Breaking changes
 

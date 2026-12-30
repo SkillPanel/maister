@@ -221,6 +221,10 @@ test('findings-merge: a fault whose risk a person accepted and which comes back 
     assert.equal(back.id, 2);
     assert.deepEqual(back.evidence, ['code-risk: a probe paid one purchase twice', ...said]);
     assert.deepEqual(mergeOf(run, { 'code-risk': [after] }, 2).findings, findings, 'merging again says it once');
+    const both = mergeOf(run, { 'code-risk': [before, { ...after, id: 'r2' }] }, 2).findings;
+    assert.deepEqual(both.find(each => each.id === 2).evidence, ['code-risk: a probe paid one purchase twice'], 'reported again itself, the accepted one is another fault');
+    mergeOf(run, { 'code-risk': [after] }, 2);
+    assert.deepEqual(mergeOf(run, { 'code-risk': [after] }, 3).findings.find(each => each.id === 2).evidence, back.evidence, 'it stays in the cycle after');
   }
 });
 
