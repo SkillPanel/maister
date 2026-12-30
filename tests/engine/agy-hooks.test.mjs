@@ -128,7 +128,7 @@ test('guard: a blocked command a subagent types into a running command is denied
     hookEventName: 'PreToolUse', ...who, cwd, toolCall: { name: 'manage_task', args: { TaskId: 'task-1', ...args } },
   });
   const type = (text, who) => task({ Action: 'send_input', Input: text }, who);
-  assert.deepEqual(type('rm -rf build\n').json, { decision: 'deny', reason: "Destructive command blocked for subagent 'conv-sub': rm -rf build\n" });
+  assert.deepEqual(type('rm -rf build\n').json, { decision: 'deny', reason: "Destructive command blocked for subagent 'conv-sub': rm -rf build" });
   // `docs` is a path only by the agent's own folder, which the payload's `cwd` names.
   for (const text of ['git stash\n', 'cd app && git reset --hard\n', 'git restore README.md\n', 'git checkout docs\n']) {
     const denied = type(text);

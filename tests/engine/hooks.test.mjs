@@ -206,6 +206,25 @@ for (const [tree, dir, decisionOf] of [
     assert.equal(result.stdout, `${JSON.stringify(expected)}\n`);
   });
 
+  test(`guard (${tree}): the deny names the command it refused, not the start of the whole line`, () => {
+    const lead = `base_dir="$(mktemp -d)"\ngit archive HEAD | tar -x -C "$base_dir"\n${'echo a step that takes some room\n'.repeat(6)}`;
+    for (const [command, named] of [
+      [`${lead}rm -rf "$base_dir"`, 'rm -rf $base_dir'],
+      [`${lead}FORCE=1 sudo rm -rf build && echo done`, 'rm -rf build'],
+      [`${lead}bash -c 'cd out; git clean -fd'`, 'git clean -fd'],
+      [`${lead}echo "$(git reset --hard HEAD)"`, 'git reset --hard HEAD'],
+      [`${lead}find . -name out -exec rm -rf {} \\;`, 'rm -rf {}'],
+      [`${lead}ls | xargs rm -rf`, 'rm -rf'],
+      [`${lead}bash <<'END'\necho a\ngit stash\nEND\n`, 'git stash'],
+      [`git restore a.txt; ${lead}rm -rf b`, 'rm -rf b'],
+      [`rm -rf ${'x'.repeat(200)}`, `rm -rf ${'x'.repeat(73)}`],
+    ]) {
+      const { json } = guard(dir, 'task-group-implementer', command);
+      const { permissionDecisionReason: reason } = json.hookSpecificOutput ?? json;
+      assert.equal(reason, `Destructive command blocked for agent 'task-group-implementer': ${named}`, command);
+    }
+  });
+
   test(`guard (${tree}): a whitelisted agent is let through under this plugin's spellings of its name`, () => {
     for (const agent of ['test-suite-runner', 'maister:test-suite-runner']) {
       const result = guard(dir, agent, 'git stash');

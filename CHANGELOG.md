@@ -1187,6 +1187,8 @@ in flight.
 - **The dashboard counts as open only what is open.** Trade-offs, follow-ups and items for a later step were counted as
   open too, so a finished run could read "13 open". Each kind is now counted by its own name, as in "5 open · 5 trade-offs
   · 3 follow-ups · 4 resolved".
+- **A blocked command is named by the part that was refused.** The message showed the start of the whole command line,
+  which could leave out what was blocked. It now shows the refused command alone. What is blocked has not changed.
 
 ### Breaking changes
 
