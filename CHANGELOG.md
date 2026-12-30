@@ -1195,9 +1195,9 @@ in flight.
 - **A second check says how many open points of earlier steps it did not check.** It could say "It left no open points."
   of a run whose earlier steps had left some, and gave their number only under More details. The number now stands at
   the question, on the dashboard and in the lines handed to the session for its closing message.
-- **The dashboard counts as open only what is open.** Trade-offs, follow-ups and items for a later step were counted as
-  open too, so a finished run could read "13 open". Each kind is now counted by its own name, as in "5 open · 5 trade-offs
-  · 3 follow-ups · 4 resolved".
+- **The dashboard counts trade-offs, follow-ups and items for a later step apart from open risks.** All were counted as
+  open, so a finished run could read "13 open". Each kind is now counted by its own name, as in "5 open · 5 trade-offs
+  · 3 follow-ups · 4 resolved". The count is of the lines on the card: a point two steps wrote down counts twice.
 - **A blocked command is named by the part that was refused.** The message showed the start of the whole command line,
   which could leave out what was blocked. It now shows the refused command alone. What is blocked has not changed.
 - **Summaries are told not to claim too much.** A specification's summary is told not to say that nothing is open beside
