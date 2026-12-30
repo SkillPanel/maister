@@ -47,6 +47,7 @@ import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 import { CODEX_ASK, OPENCODE_ASK, REQUEST_SUGGESTION, keysOf } from './interface-shapes.mjs';
 import { answerPatch, classWords, creditOf, hostLabel, leaningSentence, questionShown, riskText, withDetail } from './items.mjs';
 import { choiceHeader, outcomeOf, wordsHeader } from './display.mjs';
+import { SAME_FIX, fixGroups, pointLines, weightOpening } from './risk-weight.mjs';
 
 /**
  * Most characters of a question on the picker with descriptions. Claude Code
@@ -516,7 +517,7 @@ function chosenLines(checkpoint, max = Infinity) {
 /** The risks still open, a stop first, each marked as More details marks it. */
 function openRisks(checkpoint) {
   const risks = checkpoint.risks ?? {};
-  return [...(risks.stop ?? []).map(risk => ({ ...risk, risk: `${STOP_MARK}${risk.risk}` })), ...(risks.open ?? [])];
+  return [...(risks.stop ?? []).map(risk => ({ ...risk, risk: `${STOP_MARK}${risk.risk}`, stops: true })), ...(risks.open ?? [])];
 }
 
 /** The open risks a glance and the panel list: a product choice is asked as a question of its own, never listed as a risk. */
@@ -671,7 +672,8 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   const nexts = ways.length > 1
     ? ways.map(option => `Next (${lowered(option.label)}): ${nextText(option.next)}`)
     : [`Next: ${nextText(ways.length === 1 ? ways[0].next : checkpoint.next)}`];
-  const risks = listedRisks(checkpoint).filter(risk => !risk.went_past);
+  const points = listedRisks(checkpoint).filter(risk => !risk.went_past);
+  const risks = pointLines(points);
   const past = pastLine(checkpoint);
   const waiting = choicesAfterStop(checkpoint);
   const review = reviewText(checkpoint.review, companion);
@@ -726,11 +728,11 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
       out.push(...stories.slice(0, view.stories).map(story => `- ${story}`));
     }
     if (view.risks > 0) {
-      const rest = risks.length - view.risks;
+      const rest = risks.slice(view.risks).reduce((sum, line) => sum + line.points, 0);
       out.push(`Open risks${rest > 0 ? ` (+${rest} more under More details)` : ''}:`);
-      out.push(...risks.slice(0, view.risks).map(risk => `- ${risk.risk}`));
+      out.push(...risks.slice(0, view.risks).map(line => `- ${line.text}`));
     } else if (risks.length) {
-      out.push(`Open risks: ${risks.length}, under More details.`);
+      out.push(`Open risks: ${points.length}, under More details.`);
     }
     if (past) out.push(past);
     out.push(...waiting);
@@ -1376,7 +1378,8 @@ function drawDetails(checkpoint, picker, briefPath) {
       continue;
     }
     // Each keeps its heading and its first item, and every item the first asking listed.
-    const least = 2 + Math.max(0, (block.shown?.items ?? 0) - 1);
+    // A point the same fix settles stands right below the one the first asking named, and is no item of that asking.
+    const least = block.heads && block.shown?.items ? 1 + block.heads[Math.min(block.shown.items, block.heads.length) - 1] : 2 + Math.max(0, (block.shown?.items ?? 0) - 1);
     // The done lines of a change go before one that is not done, wherever the person wrote it.
     const done = block.kind === 'asked' ? askedParts(checkpoint).listed.map(item => item.result === 'done') : [];
     while (over() && block.lines.length > least) {
@@ -1600,11 +1603,17 @@ export function detailBlocks(checkpoint, also = ALSO.words) {
   const risks = checkpoint.risks ?? {};
   // An open item that names the option settling it says so by the option's label.
   const settledBy = risk => (checkpoint.options ?? []).find(option => option.id === risk.option)?.label ?? null;
-  const riskLine = (risk, text = risk.risk) => `- ${risk.ways ? riskText(risk) : text}${risk.change ? ` → ${risk.change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}${risk.went_past ? ' (you already saw this one at an earlier checkpoint)' : ''}`;
+  const riskLine = (risk, text = risk.risk, change = risk.change) => `- ${risk.ways ? riskText(risk) : text}${change ? ` → ${change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}${risk.went_past ? ' (you already saw this one at an earlier checkpoint)' : ''}`;
   // What is new comes first, then what the person already went past.
   const all = openRisks(checkpoint);
-  const open = [...all.filter(risk => !risk.went_past), ...all.filter(risk => risk.went_past)];
-  if (open.length) push('open', ['**Open**', ...open.map(risk => riskLine(risk, capitalized(risk.risk)))].join('\n'));
+  const groups = [all.filter(risk => !risk.went_past), all.filter(risk => risk.went_past)].flatMap(fixGroups);
+  const open = groups.flatMap(([lead, ...same]) => [
+    riskLine(lead, `${weightOpening(lead)}${capitalized(lead.risk)}`),
+    ...same.map(risk => riskLine(risk, `${SAME_FIX}${capitalized(risk.risk)}`, risk.change === lead.change ? null : risk.change)),
+  ]);
+  if (open.length) push('open', ['**Open**', ...open].join('\n'));
+  // Where each group starts among those lines, when one holds several points.
+  if (open.length > groups.length) blocks.at(-1).heads = groups.map((_, index) => 1 + groups.slice(0, index).flat().length);
   for (const { kind, full } of toldOf(checkpoint)) push(kind, full);
   const earlier = earlierOf(checkpoint);
   if (earlier.length) push('earlier', [`**${EARLIER_HEADING}**`, ...earlier.map(item => `- ${lineText(item.text)} — ${earlierResult(item, also)}`)].join('\n'));

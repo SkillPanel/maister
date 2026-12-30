@@ -160,6 +160,8 @@ found nothing, with `cycle` and `mode` copied from the brief:
 - **`fixable`** is `true` for a change contained in the item: a lint error, a missing guard, a
   wrong constant. It is `false` for a decision a person must make. **`risky`** is `true` when the
   fix would reach beyond the item into behaviour the change did not set out to alter.
+- **`evidence`** says what shows the defect. Say when the defect reaches a customer, data, access or
+  money, and when nobody has seen the thing working.
 - **`refs`** names the requirement and story ids, as the spec spells them, that the finding bears
   on. It does not say the requirement is unmet: an `info` note on how a story is built names that
   story, and the story stays `met`. Only a requirement's own `finding` (below) leaves it open.

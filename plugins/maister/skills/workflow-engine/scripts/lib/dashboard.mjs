@@ -405,7 +405,8 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
     // A choice reads in the keys the page draws: its question with the ways as
     // the risk, and the record's state as its tag and change.
     // An open point's name is for the engine to compare by, never for the page.
-    phase.risks = list(summary.risks).map(items.riskOf).filter((r) => r !== null).map(({ point: _point, ...r }) => r)
+    // What it holds up is drawn; why, who can settle it and a shared cause are for a session.
+    phase.risks = list(summary.risks).map(items.riskOf).filter((r) => r !== null).map(({ point: _point, why: _why, settled_by: _settler, cause: _cause, ...r }) => r)
       .map((r) => {
         if (!r.ways) return r;
         const risk = items.riskText(r);

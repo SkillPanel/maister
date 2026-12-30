@@ -1070,6 +1070,20 @@ in flight.
 - **The last answer is the last by the clock.** Times were compared as text, so an answer taken back at 08:45-02:00 lost
   against one given at 09:30Z. They are now compared as moments. A time that cannot be read counts as earlier than any
   that can.
+- **The checkpoint after the check says first what must be settled.** Its open risks stood in the order they were
+  written, so the one that mattered could be the sixth. A step may now say what a point holds up, and the question lists
+  "Settle first: …", then "Settle before the next step: …", then the points nobody judged. Points one fix settles take
+  one line, "(2 more points have the same fix)". More details lists each point on its own, in the same order, and the
+  dashboard marks them. A point you went past is listed again once it is to be settled first. The engine keeps the order
+  and leaves no point out: what a crowded question has no room for is counted, as before. What a point holds up, and
+  which points share a fix, rests on the check's judgement. What is recommended and what is asked stay the same, and a
+  run whose steps say nothing of this reads as before. A step of your own workflow may say it too, by the same rules.
+- **A fix round also takes remarks that are safe to fix.** When the check fixes something anyway, its instructions
+  now have it fix in the same round what it only noted, where that is safe to fix and in what the change itself
+  wrote. Such remarks never start a round, a new check or a question. This rests on the check following them.
+- **For drivers: interface 4.8.** An open point may carry `holds`, `why`, `settled_by` and `cause`, and its `point` may
+  be `finding-<number>`, a finding of the run's check. A checkpoint's open points come in the order to read them, and the
+  one-line context says "open (settle first)" or "open (before the next step)". Added only.
 
 ### Breaking changes
 

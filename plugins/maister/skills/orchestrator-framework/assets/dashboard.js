@@ -492,7 +492,7 @@ function plural(n, one, many) { return n + " " + (n === 1 ? one : (many || one +
 /* Risks and decisions arrive typed ({risk, tag, change}, {decision, by}); a data
    file projected before they were is still read, as plain strings. */
 function riskOf(r) {
-  if (r && typeof r === "object") return { risk: r.risk || "", tag: r.tag || "open", change: r.change || null, step: r.step_title || r.step || null };
+  if (r && typeof r === "object") return { risk: r.risk || "", tag: r.tag || "open", change: r.change || null, step: r.step_title || r.step || null, holds: (r.tag || "open") === "open" ? r.holds || null : null };
   const text = String(r);
   return { risk: text, tag: (/^resolved:/i.test(text.trim()) || /\(resolved\b/i.test(text)) ? "resolved" : "open", change: null };
 }
@@ -505,12 +505,18 @@ const SOURCE_LABEL = { run: "Analysis", audit: "Audit", default: "Default", oper
 const HOST_LABEL = { copilot: "Copilot" };
 /* A triage class as a reader names it, by the policy's class id; an unknown id reads as itself. */
 const CLASS_WORDS = { "decide-alone": "the run decides it alone", record: "recorded for you", consult: "needs advice", approve: "needs your approval" };
+/* What an open point holds up: what must be settled first comes first, one that says nothing last. */
+const HOLDS_ORDER = ["now", "next", null];
+const HOLDS_LABEL = { now: "settle first", next: "before the next step" };
+function riskRank(a, b) {
+  return (TAG_ORDER.indexOf(a.tag) - TAG_ORDER.indexOf(b.tag)) || (HOLDS_ORDER.indexOf(a.holds || null) - HOLDS_ORDER.indexOf(b.holds || null));
+}
 function byTag(risks) {
-  return risks.map(riskOf).sort((a, b) => TAG_ORDER.indexOf(a.tag) - TAG_ORDER.indexOf(b.tag));
+  return risks.map(riskOf).sort(riskRank);
 }
 function riskHtml(r) {
   /* A later item names the step of the run that settles it. */
-  const label = (TAG_LABEL[r.tag] || r.tag) + (r.tag === "later" && r.step ? ": " + r.step : "");
+  const label = (TAG_LABEL[r.tag] || r.tag) + (r.tag === "later" && r.step ? ": " + r.step : "") + (HOLDS_LABEL[r.holds] ? " · " + HOLDS_LABEL[r.holds] : "");
   return '<span class="pill' + (TAG_TONE[r.tag] ? " " + TAG_TONE[r.tag] : "") + '">' + esc(label) + '</span> ' + esc(r.risk) +
     (r.change ? ' <span class="dim">→ ' + esc(r.change) + '</span>' : "");
 }
@@ -1233,7 +1239,7 @@ function risksCard(d) {
   for (const ph of phases) for (const r of list(ph.risks)) all.push({ ph, x: riskOf(r), order: all.length });
   if (!all.length) return "";
   const resolved = all.filter(item => item.x.tag === "resolved").length;
-  const ranked = all.slice().sort((a, b) => (TAG_ORDER.indexOf(a.x.tag) - TAG_ORDER.indexOf(b.x.tag)) || (a.order - b.order));
+  const ranked = all.slice().sort((a, b) => riskRank(a.x, b.x) || (a.order - b.order));
   const shown = ranked.slice(0, SHOWN).sort((a, b) => a.order - b.order);
   const rest = ranked.slice(SHOWN);
   const line = r => '<div class="db-line t-body' + (r.tag === "resolved" ? " dim" : "") + '">' + riskHtml(r) + '</div>';

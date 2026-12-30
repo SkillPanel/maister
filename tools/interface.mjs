@@ -214,7 +214,7 @@ export async function describe(root) {
         check_keys: declared(shapes.SUMMARY_CHECK_KEYS),
       },
       summary_change: { results: shapes.CHANGE_RESULTS, reason_max: shapes.CHANGE_REASON_MAX, keys: declared(shapes.SUMMARY_CHANGE_KEYS) },
-      summary_risk: { tags: items.RISK_TAGS, keys: declared(shapes.SUMMARY_RISK) },
+      summary_risk: { tags: items.RISK_TAGS, keys: declared(shapes.SUMMARY_RISK), notes: shapes.WEIGHT_NOTES },
       verification_suite: { runs: shapes.SUITE_RUNS, rule: { keys: declared(shapes.SUITE_RULE) }, search: { keys: declared(shapes.SUITE_SEARCH) } },
       implementation_plan: { ...shapes.PLAN_LOCATION },
     },

@@ -608,3 +608,26 @@ test('a point the sub-run never spoke to does not come back, and the adoption sa
   const failed = childLeftAPoint(t, () => [{ risk: LEFT.risk, tag: 'resolved', change: 'kept' }], 'failed');
   assert.equal(failed.risks, undefined);
 });
+
+test('a finding\'s number means nothing across two runs: the parent\'s is not the sub-run\'s, and only the words tell', t => {
+  const issues = [{ id: 1, severity: 'info', source: 'simplicity', description: 'The queue list is slow', fixable: true, risky: false, fixed: false }];
+  for (const [said, back] of [[{ risk: 'The queue list is slow here', tag: 'resolved' }, undefined], [{ risk: LEFT.risk, tag: 'resolved' }, [{ risk: LEFT.risk, tag: 'resolved', point: 'finding-1' }]]]) {
+    const run = parent(t);
+    write(run, { verification_context: { issues_found: issues } });
+    write(run, { node_summaries: { intake: { risks: [{ ...LEFT, point: 'finding-1' }] } } });
+    assert.equal(readState(run).node_summaries.intake.risks[0].point, 'finding-1');
+    handoff(run, 'first');
+    const child = childOf(run, 'first');
+    write(child, { verification_context: { issues_found: issues } });
+    write(child, { nodes: { probe: { status: 'running' } }, node_summaries: { probe: { risks: [{ ...said, point: 'finding-1' }] } } });
+    finish(child, { status: 'completed' });
+    const adopted = handoff(run, 'first');
+    assert.equal(adopted.code, 0, adopted.stdout + adopted.stderr);
+    assert.deepEqual(readState(run).node_summaries.first.risks, back);
+  }
+  // Nor may the step that runs the sub-run name one of the run's own findings.
+  const run = parent(t);
+  write(run, { verification_context: { issues_found: issues } });
+  const sent = write(run, { node_summaries: { first: { risks: [{ risk: 'The queue list is slow', tag: 'open', point: 'finding-1', holds: 'next' }] } } });
+  assert.match(sent.stdout + sent.stderr, /it names no finding of the check, so it needs a why/);
+});

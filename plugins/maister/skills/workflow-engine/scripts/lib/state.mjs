@@ -103,13 +103,14 @@ import { MEND_LINE, documentFaults, readDocument, warningLine } from './document
 import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
+import { findingOf, findingsIn, holdsFault } from './risk-weight.mjs';
 import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements, wordsLine } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
 import { buildSteps } from './step-role.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, LEANING_FAULTS, LOOSE_FAULT, answerPatch, answeredByHost, askedKey, attemptNumber, choiceKey, choiceName, clipWords, compareStamps, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, keptLeaning, leaningAlone, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, waysInDoubt, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, DECISION_BY, HEADLINE_MAX, RISK_TAGS, RISK_WEIGHT_KEYS, RISK_WEIGHT_VALUES, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, LEANING_FAULTS, LOOSE_FAULT, answerPatch, answeredByHost, askedKey, attemptNumber, causeName, choiceKey, choiceName, clipWords, compareStamps, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, keptLeaning, leaningAlone, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, waysInDoubt, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
 import { QUESTION_SET_REFUSALS, asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -2271,7 +2272,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   const answeredAt = patch.node_summaries ? heldSummaries(doc) : {};
   if (patch.node_summaries) {
     const checked = requirementChecksOf(doc, patch.node_summaries, runDir, writeWarnings);
-    applySummaries(doc, withStandards(withReplies(typedOf(doc), patch.node_summaries, writeWarnings, out.before, builds), runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now, regress }, shown);
+    applySummaries(doc, withStandards(withReplies(typedOf(doc), patch.node_summaries, writeWarnings, out.before, builds), runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now, regress, check: patch.verification_context }, shown);
     if (checked.length) applyRequirementChecks(doc, checked, runDir, changed);
     intended.add('node_summaries');
   }
@@ -5421,7 +5422,10 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
       entry.risks = entry.risks.map((risk, index) => laterOrOpen(risk, index, key, frozen, classing?.notes));
     }
     // After the turn above, so an item kept as open is named as one.
-    if (Array.isArray(entry.risks) && entry.risks.length) entry.risks = sentPoints(entry.risks, key, typedNow, classing?.notes, writeWarnings, runDir);
+    if (Array.isArray(entry.risks) && entry.risks.length) {
+      const findings = ownFindings(typedNow(), classing?.check, key);
+      entry.risks = sentWeights(sentPoints(entry.risks, key, typedNow, findings, classing?.notes, writeWarnings, runDir), key, typedNow, findings, classing?.notes);
+    }
     if (graphOf !== null && Array.isArray(entry.risks) && entry.risks.some(risk => isPlainObject(risk) && typeof risk.option === 'string')) {
       entry.risks = entry.risks.map((risk, index) => offeredOption(risk, index, key, graphOf(), classing?.notes));
     }
@@ -5831,12 +5835,16 @@ function sentChoices(risks, node, held, typedNow, notes, writeWarnings = [], lea
  * it is left for can name it. The points a parent run left for this one count
  * as recorded (`leftByParent`).
  *
+ * `finding-<number>` names a finding of the run's own check, and stands when
+ * `findings` holds that number, whether a step recorded a point under it or
+ * not: the number is the check's, the same in every cycle.
+ *
  * A name sent with a matter that shares no word with what it was recorded with
  * (`sharesWord`) would hide a new problem behind an old one, or settle one
  * nobody settled: the item is then a point of its own, with a warning. The
  * engine sees only words, so a wrong name that shares one is taken as sent.
  */
-function sentPoints(risks, node, typedNow, notes, warnings, runDir = null) {
+function sentPoints(risks, node, typedNow, findings, notes, warnings, runDir = null) {
   let known = null;
   return risks.map((item, index) => {
     if (!isPlainObject(item)) return item;
@@ -5853,7 +5861,10 @@ function sentPoints(risks, node, typedNow, notes, warnings, runDir = null) {
     };
     const sent = typeof sentAs === 'string' ? oneLine(sentAs) : '';
     if (sent === '') return own();
-    const wordings = known.byName.get(sent);
+    const recorded = known.byName.get(sent);
+    const finding = findingOf(sent, findings);
+    if (recorded === undefined && finding !== null) return { ...rest, point: sent };
+    const wordings = finding === null ? recorded : [String(finding.description ?? ''), ...recorded];
     if (wordings === undefined) {
       const stored = own();
       notes?.push(`${at} names the point ${JSON.stringify(sent)}, which this run has not recorded; it is recorded ${stored.point ? `as ${stored.point}` : 'without one'}`);
@@ -5864,6 +5875,70 @@ function sentPoints(risks, node, typedNow, notes, warnings, runDir = null) {
       + 'and the two share no words: it is recorded as a point of its own. Send a point\'s name only with the same matter');
     return own();
   });
+}
+
+/**
+ * The findings a point of step `node` may name: those of this run's check, the
+ * block `sent` in this very write read over the recorded one. None for a step
+ * that is a sub-run, whose findings carry numbers of their own.
+ */
+function ownFindings(doc, sent, node) {
+  if (doc.workflow?.nodes?.[node]?.kind === 'workflow') return new Map();
+  const context = { ...(isPlainObject(doc.verification_context) ? doc.verification_context : {}), ...(isPlainObject(sent) ? sent : {}) };
+  return findingsIn({ verification_context: context });
+}
+
+/**
+ * The sent `risks` of step `node`, each with what it may say of what it holds
+ * up (`RISK_WEIGHT_KEYS`). A field that breaks a rule is dropped with a note
+ * and the rest of the item lands: a label never holds up a finished step. `cause` comes in words and is
+ * recorded under the name the engine gives them, so points one fix settles
+ * have one name; a name the run has recorded stands as sent.
+ */
+function sentWeights(risks, node, typedNow, findings, notes) {
+  let causes = null;
+  return risks.map((item, index) => {
+    if (!isPlainObject(item) || !RISK_WEIGHT_KEYS.some(key => Object.hasOwn(item, key))) return item;
+    const kept = { ...item };
+    const drop = (keys, why) => {
+      const said = keys.map(key => `${key} ${oneLine(JSON.stringify(kept[key]))}`).join(', ');
+      for (const key of keys) delete kept[key];
+      notes?.push(`dropped ${said} of node_summaries.${node}.risks[${index}]: ${why}`);
+    };
+    for (const key of RISK_WEIGHT_KEYS) if (kept[key] === undefined || kept[key] === null) delete kept[key];
+    const sent = RISK_WEIGHT_KEYS.filter(key => Object.hasOwn(kept, key));
+    if (sent.length === 0) return kept;
+    if (riskOf(item)?.tag !== 'open' || markedChoice(item) !== null) {
+      drop(sent, 'only an open risk that is no choice says what it holds up');
+      return kept;
+    }
+    for (const [key, values] of Object.entries(RISK_WEIGHT_VALUES)) {
+      if (!Object.hasOwn(kept, key)) continue;
+      const value = typeof kept[key] === 'string' ? oneLine(kept[key]) : '';
+      if (values.includes(value)) kept[key] = value;
+      else drop([key], `it is none of ${values.join(', ')}`);
+    }
+    const fault = holdsFault(riskOf(kept), findings);
+    if (fault !== null) drop(['holds'], fault);
+    if (Object.hasOwn(kept, 'cause')) {
+      const words = typeof kept.cause === 'string' ? oneLine(kept.cause) : '';
+      causes ??= recordedCauses(typedNow());
+      if (causes.has(words)) kept.cause = words;
+      else if (CAUSE_NAME.test(words)) drop(['cause'], 'this run has not recorded that cause; send the shared cause in words');
+      else if (choiceKey(words) === '') drop(['cause'], 'it holds no words');
+      else kept.cause = causeName(words);
+    }
+    return kept;
+  });
+}
+
+/** What a cause's name looks like (`causeName`): words of a step never do. */
+const CAUSE_NAME = /^cause-(?:[a-z0-9-]+-)?[0-9a-f]{8}$/;
+
+/** The names of the causes the run has recorded. */
+function recordedCauses(doc) {
+  return new Set(Object.values(isPlainObject(doc.node_summaries) ? doc.node_summaries : {})
+    .flatMap(entry => (Array.isArray(entry?.risks) ? entry.risks : [])).map(item => riskOf(item)?.cause).filter(Boolean));
 }
 
 /** The points the run has recorded, after those `left` by its parent: the wordings each name has had, the name of each `pointKey`, and the names each text has. */

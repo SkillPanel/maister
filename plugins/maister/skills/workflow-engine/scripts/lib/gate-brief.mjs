@@ -170,6 +170,7 @@ import { NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choiceP
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, BY_WORKFLOW, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, itemKey, pointKey, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
+import { heldWords, inOrder, namesFinding, pointLines, weighed, weightOpening } from './risk-weight.mjs';
 import { autoContinued, configContinueLine, defaultContinueLine } from './workflow-config.mjs';
 import { CHECKBOX } from './dashboard.mjs';
 import { questionSets } from './driver.mjs';
@@ -372,7 +373,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   if (candidates.length) {
     // A gate asked while choices are held is briefed even when every node it
     // closes was skipped: the held choices are what it asks about.
-    closing = closingStretch(doc, recorded, candidates, stretch, current.display.titles, held.length > 0, byId);
+    closing = weighed(closingStretch(doc, recorded, candidates, stretch, current.display.titles, held.length > 0, byId));
     if (!closing) {
       return refuse('gate-brief-no-summary',
         `no node this gate closes has recorded a summary (looked at: ${candidates.join(', ')}); `
@@ -384,7 +385,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
     // the definition nor the freeze says what they are. The nearest node
     // recorded before it that carries a summary is the best guess there is,
     // and the warning says it is one.
-    closing = closingNode(doc, Object.keys(recorded).slice(0, Object.keys(recorded).indexOf(node)).reverse());
+    closing = weighed(closingNode(doc, Object.keys(recorded).slice(0, Object.keys(recorded).indexOf(node)).reverse()));
     const needsKnown = Array.isArray(entryOf(recorded, node).needs) || byId.has(node);
     const asks = byId.get(node)?.type === 'gate' && isPlainObject(byId.get(node).options);
     if (!closing && needsKnown && asks) {
@@ -1032,7 +1033,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
   const answered = order.filter(id => gateId(id) && entryOf(recorded, id).status === 'completed').at(-1);
   const since = answered === undefined ? order : order.slice(order.indexOf(answered) + 1);
   const ids = since.filter(id => !gateId(id) && (entryOf(recorded, id).status ?? 'pending') !== 'pending');
-  const closing = closingShown(withoutLeftOpen(doc, (ids.length ? closingStretch(doc, recorded, ids, [], titles, true) : null) ?? {
+  const closing = closingShown(withoutLeftOpen(doc, (ids.length ? weighed(closingStretch(doc, recorded, ids, [], titles, true)) : null) ?? {
     id: HELD_APPROVAL,
     entries: [{ id: HELD_APPROVAL, summary: NOTHING_SINCE, headline: null, fixes: [], decisions: [], risks: [], skipped: true }],
     sections: [{ title: null, text: NOTHING_SINCE }],
@@ -2723,10 +2724,12 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
         node: entry.id,
         point: risk.point,
         ...(risk.tag === 'later' ? { step: risk.step, step_title: title(risk.step) } : {}),
-        ...(risk.tag === 'open' ? { option: risk.option, note: risk.note } : {}),
+        ...(risk.tag === 'open' ? { option: risk.option, note: risk.note, holds: risk.holds, why: risk.why, settled_by: risk.settled_by, cause: risk.cause } : {}),
       }));
     }
   }
+  // Read by what each holds up; as recorded while none says it.
+  risks.open = inOrder(risks.open);
   if (!decisions.operator.count) delete decisions.operator.actors;
   // Unknown is not "as recommended": a choice recorded without saying so is counted plainly.
   if (!asRecommended && !decisions.operator.not_recommended.length) decisions.operator.all_recommended = false;
@@ -3380,7 +3383,8 @@ function laterWhileAhead(item, by, { doc, recorded, titles }) {
  * one their own answer continued: not the project's config, a host or someone
  * answering for them. Its question listed the point itself, among the first
  * `RISK_CAP` it had to list, and as open: one it showed as a later step's to
- * settle is new once nothing settled it. Checkpoints are read in the frozen
+ * settle is new once nothing settled it. Of a joined line only the point it
+ * names was listed. Checkpoints are read in the frozen
  * order, since each left out what the ones before it had listed.
  */
 function wentPast({ doc, runDir, recorded, byId, node, titles, display }) {
@@ -3397,21 +3401,35 @@ function wentPast({ doc, runDir, recorded, byId, node, titles, display }) {
     if (closed === null) continue;
     const handled = new Set(ids.flatMap(id => summaryOf(sources, id)?.risks ?? []).map(riskOf)
       .filter(risk => risk?.tag === 'later').flatMap(risk => [itemKey(risk.risk), ...(risk.point ? [risk.point] : [])]));
-    const read = distinct(ledBySubject(closed, subjectOfGate({ doc, runDir, display, gate, ids, byId })).entries.flatMap(entry => entry.risks), item => riskOf(item)?.risk ?? '')
+    const read = distinct(ledBySubject(weighed(closed), subjectOfGate({ doc, runDir, display, gate, ids, byId })).entries.flatMap(entry => entry.risks), item => riskOf(item)?.risk ?? '')
       .map(riskOf).filter(risk => risk !== null && !risk.ways);
     const stops = read.filter(risk => risk.tag === 'stop').length;
-    const listed = read.filter(risk => risk.tag === 'open' && !handled.has(itemKey(risk.risk)) && !handled.has(risk.point) && !isPast(past, risk));
-    for (const risk of listed.slice(0, Math.max(0, RISK_CAP - stops))) {
-      past.add(pointKey(risk));
-      if (risk.point) past.add(risk.point);
+    const open = read.filter(risk => risk.tag === 'open' && !handled.has(itemKey(risk.risk)) && !handled.has(risk.point) && !isPast(past, risk));
+    const listed = pointLines(open).map(line => line.point).slice(0, Math.max(0, RISK_CAP - stops));
+    for (const risk of listed) {
+      // Two points may name one finding: its number stands for them only when both were read.
+      const alone = !namesFinding(risk.point) || open.every(each => each.point !== risk.point || listed.includes(each));
+      for (const key of [pointKey(risk), ...(risk.point && alone ? [risk.point] : [])]) {
+        past.add(key);
+        if (risk.holds === 'now') past.add(settledFirst(key));
+      }
     }
   }
   return past;
 }
 
-/** Whether `past` (`wentPast`) holds the open point `risk`: by its name, whatever its words are now, else by its words and change. */
+/** What `past` holds beside the name or `pointKey` of a point that was listed as one to settle first. */
+const settledFirst = key => `${key}\nnow`;
+
+/**
+ * Whether `past` (`wentPast`) holds the open point `risk`: by its name,
+ * whatever its words are now, else by its words and change. One to settle first
+ * is past only where it was listed as that: having read it as less is no
+ * reading of what it has become.
+ */
 function isPast(past, risk) {
-  return (risk.point !== undefined && past.has(risk.point)) || past.has(pointKey(risk));
+  const has = key => past.has(risk.holds === 'now' ? settledFirst(key) : key);
+  return (risk.point !== undefined && has(risk.point)) || has(pointKey(risk));
 }
 
 /**
@@ -4561,7 +4579,7 @@ const DRIVEN = {
   held: entry => `${entry.class ? `${classWords(entry.class)}: ` : ''}${entry.question_id} → ${entry.decision}${entry.step ? ` — ${lowered(entry.step)}` : ''}`,
   risk: item => {
     const risk = riskOf(item);
-    return risk ? `${riskTagText(risk)}: ${riskText(risk)}` : '';
+    return risk ? `${riskTagText(risk)}${heldWords(risk)}: ${riskText(risk)}` : '';
   },
   fix: item => {
     const fix = fixOf(item);
@@ -4584,7 +4602,7 @@ const READABLE = {
   risk: item => {
     const text = headlineOf(item);
     const risk = text === '' ? null : riskOf(item);
-    return risk?.tag === 'later' ? `${text} (${riskTagText(risk)})` : text;
+    return risk?.tag === 'later' ? `${text} (${riskTagText(risk)})` : `${risk === null ? '' : weightOpening(risk)}${text}`;
   },
   fix: item => {
     const fix = fixOf(item);
