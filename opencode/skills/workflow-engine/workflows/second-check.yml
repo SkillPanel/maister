@@ -1,0 +1,78 @@
+# The second check, as a graph.
+#
+# One step that checks and one checkpoint. A run of this workflow checks a
+# finished run's change again, says of each point that run left open whether it
+# is gone, and has no step that changes code. It is a run of its own: the engine
+# only reads the first run's folder.
+#
+# The engine does the rest from the `run` input, in `scripts/lib/second-check.mjs`:
+# it refuses a run with nothing to check, takes over the first run's start
+# commit, lists that run's open points, holds one answer for each, and draws
+# them at the checkpoint.
+#
+# There is no fix round and no way back at the checkpoint: a fix is a task of
+# its own, and a new check is the same command again.
+#
+# The node prose lives beside this file in `second-check.md`; `node-brief`
+# prints a node's derived facts and then its section.
+name: second-check
+version: 1
+description: "Checks a finished run's change again, once its cause was dealt with outside it: says for each point the run left open whether it is gone, still there or could not be told, and what is new. Fixes nothing."
+inputs:
+  # The task folder of the finished run, from the project root.
+  run: {type: path, required: true}
+
+outputs:
+  artifacts:
+    verification_report: verification.artifacts.report
+
+display:
+  main_result: [verification.report]
+  icons:
+    verification:          verify
+    verification-approval: verify
+  titles:
+    verification:          "Second check"
+    verification-approval: "Close the second check"
+  option_labels:
+    verification-approval:
+      close-check: "Close this check"
+      stop-check: "Stop here"
+  headers:
+    verification-approval: "Second check"
+  gate_kinds:
+    verification-approval: verification-approval
+  option_outcomes:
+    verification-approval:
+      close-check: "Ends this check. It fixes nothing: to have a point fixed, start /maister:quick-dev and name the point."
+  subjects:
+    verification-approval: verification.report
+
+html_companions:
+  verification: [report]
+
+document_kinds:
+  verification: {report: document}
+
+brief:
+  verification:
+    budget: 2
+
+nodes:
+  verification:
+    uses: skill:implementation-verifier
+    needs: []
+    with:
+      run: "${inputs.run}"
+    outputs:
+      artifacts:
+        report: verification/implementation-verification.md
+        test_results: verification/test-suite-results.md
+
+  verification-approval:
+    type: gate
+    needs: [verification]
+    ask: "The second check is done. Close it?"
+    options:
+      close-check: continue
+      stop-check: stop

@@ -1,0 +1,9 @@
+%% generated from the workflow definition — regenerate, do not edit
+%% workflow: second-check
+%% graph_hash: sha256:0cc463cb6fa8b6812dda20c875ac484c7c69c1412d24879661c6bfe2bcbbb218
+
+flowchart TD
+  n_verification["Second check<br/>verification<br/>skill:implementation-verifier"]
+  n_verification_approval{{"Close the second check<br/>verification-approval<br/>gate<br/>The second check is done. Close it?<br/>close-check: continue, stop-check: stop"}}
+  n_verification --> n_verification_approval
+  class n_verification_approval gate

@@ -73,6 +73,10 @@
  *   fix                 from cycle 2 on, what changed since the previous
  *                       cycle's snapshot: `from`, `to` and its `files`;
  *                       `findings-merge` works out the hunks itself
+ *   second_check        only in a run that checks another again: what it is
+ *                       compared with and that run's open points
+ *                       (`second-check.mjs`); `changed` then lists the files to
+ *                       read, and `documents` are that run's
  *   recheck             in a re-check cycle: its kind, the issues and the
  *                       reviewer owning each
  *   documents           the paths of the run's documents that exist — spec,
@@ -103,7 +107,8 @@
  * `review-brief-task-unreadable`, `review-brief-git-unavailable` (git could not
  * be started, or could not read the repository), `review-brief-not-a-repository`,
  * `review-brief-no-base`, `review-brief-bad-base`, `review-brief-no-previous`
- * (a re-check with no brief for the cycle before) and `review-brief-no-brief`
+ * (a re-check with no brief for the cycle before), `review-brief-no-first-run`
+ * (a second check whose first run is gone) and `review-brief-no-brief`
  * (`--refresh` with no brief for the cycle).
  *
  * Returns `{ok, file, cycle, errors, warnings}` and leaves printing to
@@ -117,8 +122,9 @@ import path from 'node:path';
 
 import { stamp } from '../../../../lib/canonical.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
-import { isRunnersCommand, isSuiteRule, isSuiteSearch, projectRootOf, runPlace, writeState } from './state.mjs';
+import { definitionOf, isRunnersCommand, isSuiteRule, isSuiteSearch, projectRootOf, runPlace, writeState } from './state.mjs';
 import { DEFAULT_PLAN, planPathOf } from './plan-path.mjs';
+import { firstRunDir, measured } from './second-check.mjs';
 import { readPlan } from './plan-sync.mjs';
 import { projectProfile } from './project-profile.mjs';
 import { changedBetween, commitOf, defaultBranch, findRepo, generatedPaths, hasObject, isAncestor, mergeBase, ownDirOf, shortstat, snapshot, startByLog, untrackedPaths } from './git-tree.mjs';
@@ -197,6 +203,12 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
     brief.checks = checksOf(dir, number);
     writeJson(file, brief);
     return { ok: true, file, cycle: number, errors: [], warnings };
+  }
+
+  const first = doc === null ? null : firstRunDir(doc, runDir);
+  if (first !== null && !fs.existsSync(path.join(first, 'orchestrator-state.yml'))) {
+    return refuse('review-brief-no-first-run',
+      `the run this one checks again is no longer at ${first}, so what it left open cannot be read. Nothing was written. Put its folder back, or record the step failed with that reason`);
   }
 
   const found = findRepo(projectRoot);
@@ -295,15 +307,18 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
   };
 
   let fixEntries = null;
+  // Why the changed files could not be listed, for a second check to say.
+  let unlisted = null;
   const taken = snapshot(repo, baseSha, { fallback: path.join(dir, SNAPSHOT_OBJECTS) });
   if (!taken.ok) {
+    unlisted = taken.why ?? taken.error;
     warnings.push(`review-brief-snapshot: ${taken.error}; the brief is written without its diff parts (changed, diffstat, fix)`);
   } else {
     brief.snapshot = taken.tree;
     if (taken.warning) warnings.push(`review-brief-snapshot-objects: ${taken.warning}`);
     const objects = taken.objects ?? objectsOf(isPlainObject(previous) ? previous : null);
     if (objects !== null) brief = besideSnapshot(brief, objects);
-    diffParts(brief, repo, dirty, warnings, objects);
+    unlisted = diffParts(brief, repo, dirty, warnings, objects);
     if (movedFrom === null) fixEntries = fixParts(brief, repo, number, previous, warnings, objects);
   }
   if (recheck !== null) {
@@ -316,8 +331,14 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
       recheck = null;
     }
   }
-  brief.documents = documentsOf(runDir, state, planPathOf(doc));
-  brief.plan = planOf(runDir, planPathOf(doc), warnings, { standalone: doc === null });
+  // A second check is judged by the documents of the run it checks again.
+  if (first !== null) brief = besideFirst(brief, measured({ repo, doc, runDir, changed: brief.changed, unlisted, snapshot: brief.snapshot, objects: brief.snapshot_objects ?? null, definitionOf }));
+  const [heldIn, heldState] = first === null ? [runDir, state] : [first, path.join(first, 'orchestrator-state.yml')];
+  const planned = planPathOf(first === null ? doc : runOf({ state: heldState, taskPath: null }).doc ?? null);
+  const from = file => (first === null ? file : path.relative(runDir, path.join(first, file)).split(path.sep).join('/'));
+  brief.documents = Object.fromEntries(Object.entries(documentsOf(heldIn, heldState, planned)).map(([key, file]) => [key, from(file)]));
+  brief.plan = planOf(heldIn, planned, warnings, { standalone: doc === null });
+  if (brief.plan !== null) brief.plan.path = from(brief.plan.path);
   brief.tests = testsOf(doc, dir, number, recheck, warnings, { refreshing: false });
   brief.checks = checksOf(dir, number);
   brief.profile = profileOf(doc, projectRoot, warnings);
@@ -469,7 +490,7 @@ function besideSnapshot(brief, objects) {
   return Object.fromEntries(Object.entries(brief).flatMap(entry => (entry[0] === 'snapshot' ? [entry, ['snapshot_objects', objects]] : [entry])));
 }
 
-/** `changed` and `diffstat`: base to snapshot. */
+/** `changed` and `diffstat`: base to snapshot. Returns why the changed files could not be listed, or null. */
 function diffParts(brief, repo, dirty, warnings, objects) {
   const changed = changedBetween(repo, brief.base, brief.snapshot, objects);
   if (!changed.ok) {
@@ -489,6 +510,7 @@ function diffParts(brief, repo, dirty, warnings, objects) {
   const stat = shortstat(repo, brief.base, brief.snapshot, objects);
   if (stat.ok) brief.diffstat = stat.text;
   else warnings.push(`review-brief-diffstat: ${stat.error}`);
+  return changed.ok ? null : changed.why ?? changed.error;
 }
 
 /** `fix`: the previous cycle's snapshot to this one, from cycle 2 on; the merge works out its hunks. */
@@ -538,6 +560,17 @@ function widenedOf(recheck, fix, entries, repo) {
     return { reason: 'large', files: counted.map(entry => entry.path), lines, why: `the fix changed ${lines} lines, past the ${FIX_RECHECK_LINES} a re-check covers` };
   }
   return null;
+}
+
+/**
+ * The brief of a second check: `second_check` right after `changed`, which
+ * lists the files to read and no other, its `diffstat` counted from them.
+ */
+function besideFirst(brief, { changed, second_check: second }) {
+  const sum = key => changed.reduce((total, entry) => total + (entry[key] ?? 0), 0);
+  const stat = changed === null ? brief.diffstat : `${changed.length} ${changed.length === 1 ? 'file' : 'files'} to read, ${sum('added')} lines added, ${sum('removed')} removed`;
+  return Object.fromEntries(Object.entries({ ...brief, changed, diffstat: stat })
+    .flatMap(entry => (entry[0] === 'changed' ? [entry, ['second_check', second]] : [entry])));
 }
 
 /** The brief with `recheck_widened` set right after `recheck`. */

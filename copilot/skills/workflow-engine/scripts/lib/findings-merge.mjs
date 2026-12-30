@@ -119,6 +119,7 @@ import { isPlainObject, parse } from './state-read.mjs';
 import { assertRequirementResults, isSuiteRule, isSuiteSearch, projectRootOf, warningsOf, writeState } from './state.mjs';
 import { findRepo, parseHunks, patch } from './git-tree.mjs';
 import { readMarkdown } from './markdown.mjs';
+import { answered, firstRunDir } from './second-check.mjs';
 import { MERGED_FILE, VERIFICATION, briefCycles, objectsOf, projectRootOfTask, readJson, writeJson } from './review-brief.mjs';
 
 /** The one severity scale, most severe first. */
@@ -320,13 +321,17 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
   }
 
   const findings = prior.sort(rank);
-  const requirements = requirementsOf(thisCycle, findings, previous, number, groupsOf(run.runDir));
+  const requirements = requirementsOf(thisCycle, findings, previous, number, groupsOf(firstRunDir(run.doc, run.runDir) ?? run.runDir));
   if (!requirements.ok) return requirements;
+  // What a second check found of the open points of the run it checks.
+  const second = answered({ brief, files: thisCycle, issueOf: label => issueOf(findings, number, 'code-risk', label) });
+  if (second !== null) warnings.push(...second.warnings);
   const counts = countsOf(findings, outOfScope);
   const split = failures === null ? null : { introduced: failures.introduced, on_base: failures.on_base };
   const carried = carriedRisks(findings, outOfScope);
   const document = { cycle: number, mode, findings, out_of_scope: outOfScope, counts, failures: split, carried_risks: carried,
-    ...(requirements.list === null ? {} : { requirement_results: requirements.list }) };
+    ...(requirements.list === null ? {} : { requirement_results: requirements.list }),
+    ...(second === null || second.record === null ? {} : { second_check: second.record }) };
   fs.mkdirSync(dir, { recursive: true });
   writeJson(path.join(dir, MERGED_FILE(number)), document);
   const file = path.join(dir, 'findings.json');
@@ -336,7 +341,7 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
   const suiteRun = suiteRunOf(tests);
   const suiteRule = suiteRun === 'scoped_by_rule' ? suiteRuleOf(tests) : null;
   const suiteSearch = suiteRun === 'no_test_command' ? suiteSearchOf(tests) : null;
-  if (state !== null) recordIssues(state, issuesFound, { suite_run: suiteRun, suite_rule: suiteRule, suite_search: suiteSearch }, requirements, number, warnings);
+  if (state !== null) recordIssues(state, issuesFound, { suite_run: suiteRun, suite_rule: suiteRule, suite_search: suiteSearch }, requirements, number, warnings, second === null ? undefined : second.record);
   return { ok: true, file, cycle: number, mode, counts, failures: split, carried_risks: carried, issues_found: issuesFound, suite_run: suiteRun, suite_rule: suiteRule, suite_search: suiteSearch,
     requirement_results: requirements.list, errors: [], warnings };
 }
@@ -358,14 +363,13 @@ function requirementsOf(thisCycle, findings, previous, number, groupOf) {
   const findingIds = findings.map(finding => finding.id);
   const spec = thisCycle.find(file => file.stem === SPEC && file.doc.mode !== 'recheck' && Array.isArray(file.doc.requirements));
   if (spec !== undefined) {
-    const issueOf = label => findings.find(finding => finding.last_cycle === number
-      && listOf(finding.sources).some(source => source?.reviewer === SPEC && source.id === label))?.id;
+    const issue = label => issueOf(findings, number, SPEC, label);
     const labels = new Map();
     const list = spec.doc.requirements.map(sent => {
       const item = grouped(sent, groupOf);
       if (!isPlainObject(item) || item.finding === null || item.finding === undefined) return item;
       labels.set(item.id, item.finding);
-      return { ...item, finding: issueOf(item.finding) ?? item.finding };
+      return { ...item, finding: issue(item.finding) ?? item.finding };
     });
     const hadFindings = listOf(spec.doc.findings).length > 0;
     try {
@@ -480,6 +484,12 @@ export function suiteRuleOf(tests) {
   return { file: scope.file.trim(), rule: scope.rule.trim() };
 }
 
+/** The run's number for the finding the review `stem` labelled `label` in this cycle, or undefined. */
+function issueOf(findings, number, stem, label) {
+  return findings.find(finding => finding.last_cycle === number
+    && listOf(finding.sources).some(source => source?.reviewer === stem && source.id === label))?.id;
+}
+
 /** Why the project has no tests to run, `{reason, looked_in}` from the block's `search`, or null when it does not say both. */
 export function suiteSearchOf(tests) {
   const search = isPlainObject(tests) ? tests.search : null;
@@ -496,11 +506,11 @@ export function suiteSearchOf(tests) {
  * that landed is the merge's warning too: a run with no step that verifies has
  * its requirement results left out of the state, and says so only there.
  */
-function recordIssues(state, issuesFound, suiteKeys, requirements, number, warnings) {
+function recordIssues(state, issuesFound, suiteKeys, requirements, number, warnings, secondCheck) {
   let result;
   const requirementResults = requirements.list === null ? null : requirements;
   try {
-    result = writeState({ state, patch: { verification_context: { issues_found: issuesFound, ...suiteKeys } }, requirementResults });
+    result = writeState({ state, patch: { verification_context: { issues_found: issuesFound, ...suiteKeys } }, requirementResults, secondCheck });
   } catch (err) {
     result = { ok: false, errors: [{ code: 'state-unwritable', message: err.message }] };
   }
@@ -513,20 +523,21 @@ function recordIssues(state, issuesFound, suiteKeys, requirements, number, warni
 
 function runDirOf({ state, taskPath }) {
   if (state !== null) {
+    let doc;
     try {
-      parse(fs.readFileSync(state, 'utf8'));
+      doc = parse(fs.readFileSync(state, 'utf8'));
     } catch (err) {
       return refuse('findings-merge-state-unreadable',
         `${state} cannot be read as a state document: ${err.message}. Nothing was written. Point --state at the run's orchestrator-state.yml`);
     }
     const runDir = path.dirname(path.resolve(state));
-    return { ok: true, runDir, projectRoot: projectRootOf(runDir) };
+    return { ok: true, runDir, doc, projectRoot: projectRootOf(runDir) };
   }
   const runDir = path.resolve(taskPath);
   if (!fs.existsSync(path.join(runDir))) {
     return refuse('findings-merge-task-unreadable', `--task-path=${taskPath} is not a directory. Nothing was written. Point it at the task directory under review`);
   }
-  return { ok: true, runDir, projectRoot: projectRootOfTask(runDir) };
+  return { ok: true, runDir, doc: null, projectRoot: projectRootOfTask(runDir) };
 }
 
 /**

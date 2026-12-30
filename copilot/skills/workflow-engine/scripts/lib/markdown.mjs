@@ -35,7 +35,7 @@
 import { escapeHtml } from '../../../mockup-studio/scripts/lib/render.mjs';
 
 /** The mark a paragraph carries where a line breaks: a private-use character no document holds. */
-const BREAK = '';
+export const BREAK = '';
 
 const FENCE = /^( {0,3})(`{3,}|~{3,})(.*)$/;
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;

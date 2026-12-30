@@ -106,6 +106,21 @@ export function classWords(id) {
  */
 export const RISK_TAGS = ['open', 'tradeoff', 'followup', 'stop', 'resolved', 'later'];
 
+/** What an open point holds up: this answer, or what comes after it. */
+export const RISK_HOLDS = ['now', 'next'];
+
+/** Why an open point holds something up: nobody has seen it working, it reaches a customer, data, access or money, or its cause is unknown. */
+export const RISK_WHYS = ['not-seen', 'customer', 'data', 'access', 'money', 'no-cause'];
+
+/** Who can settle an open point. */
+export const RISK_SETTLERS = ['ai', 'person'];
+
+/** The keys an open point says what it holds up by (`risk-weight.mjs`); `cause` is a name the writer gives. */
+export const RISK_WEIGHT_KEYS = ['holds', 'why', 'settled_by', 'cause'];
+
+/** The values each key with a closed list takes. */
+export const RISK_WEIGHT_VALUES = { holds: RISK_HOLDS, why: RISK_WHYS, settled_by: RISK_SETTLERS };
+
 /** What an artifact is for: the document a phase produced, one to review beside it, evidence, or a log. */
 export const ARTIFACT_ROLES = ['primary', 'review', 'evidence', 'log'];
 
@@ -417,6 +432,29 @@ export function answerPatch(gate, option = null) {
   return `{"nodes": {${node}: {"status": "completed"}}, "node_summaries": {${node}: {"decisions": [{"option": ${chosen}}]}}}`;
 }
 
+/** A recorded time: a day, with or without the hour, and a zone; one without a zone is UTC. */
+const STAMP = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}:?\d{2})?)?$/i;
+
+/** The moment a recorded time names, or -Infinity for one that is missing or cannot be read. */
+function momentOf(at) {
+  const [, day, time = '00:00', zone = 'Z'] = STAMP.exec(typeof at === 'string' ? at.trim() : '') ?? [];
+  const moment = day === undefined ? NaN : Date.parse(`${day}T${time}${zone.toUpperCase().replace(/^([+-]\d{2})(\d{2})$/, '$1:$2')}`);
+  return Number.isNaN(moment) ? -Infinity : moment;
+}
+
+/**
+ * The order of two recorded times by the moment each names: below 0 when `one`
+ * is earlier, above 0 when it is later, 0 for the same moment. One that is
+ * missing or cannot be read is earlier than any other and equal to another
+ * such, so a caller that keeps the recorded order on 0 keeps it there. Every
+ * reader that asks which answer is the later one asks here: as text, an offset
+ * puts them the wrong way round.
+ */
+export function compareStamps(one, other) {
+  const [a, b] = [momentOf(one), momentOf(other)];
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 /**
  * Whether a decision is a change a person asked for a whole question set — a
  * `by: operator` item marked `rework: true`, as the writer folds one from an
@@ -605,6 +643,12 @@ export function pointKey({ risk, change }) {
  */
 export function pointName(risk) {
   return nameOf('point', choiceKey(risk.risk), pointKey(risk));
+}
+
+/** The name of a cause sent in words, `cause-<words>-<hash>`: the same words, however spaced or cased, give the same one. */
+export function causeName(words) {
+  const key = choiceKey(words);
+  return nameOf('cause', key, key);
 }
 
 /** A choice's question as it is shown: ending in a question mark, added when the writer left it out. */
@@ -998,6 +1042,8 @@ export function markedChoice(item) {
  * and `left_open` when the writer recorded them. A malformed one reads as the
  * ordinary risk it is. `leaning` is there when the writer gave one that can be used. A typed item that is no choice carries its `point`, the
  * open point's name (`pointName`), when it has one: for comparing, never shown.
+ * An open one that is no choice carries what it says of `RISK_WEIGHT_KEYS`, a
+ * value on no list left out.
  */
 export function riskOf(item) {
   const marked = markedChoice(item);
@@ -1030,7 +1076,13 @@ export function riskOf(item) {
     if (choice.leaning) held.leaning = choice.leaning;
     if (oneLine(item.answer) !== '') held.answer = oneLine(item.answer);
     if (item.left_open === true) held.left_open = true;
-  } else if (typeof item.point === 'string' && oneLine(item.point) !== '') held.point = oneLine(item.point);
+  } else {
+    if (typeof item.point === 'string' && oneLine(item.point) !== '') held.point = oneLine(item.point);
+    for (const key of tag === 'open' && marked === null ? RISK_WEIGHT_KEYS : []) {
+      const value = typeof item[key] === 'string' ? oneLine(item[key]) : '';
+      if (value !== '' && (RISK_WEIGHT_VALUES[key]?.includes(value) ?? true)) held[key] = value;
+    }
+  }
   return {
     risk: choice ? choice.question : risk, tag, change: change === '' ? null : change, ...(tag === 'later' ? { step } : {}), ...settling, ...held,
   };

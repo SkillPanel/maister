@@ -492,7 +492,7 @@ function plural(n, one, many) { return n + " " + (n === 1 ? one : (many || one +
 /* Risks and decisions arrive typed ({risk, tag, change}, {decision, by}); a data
    file projected before they were is still read, as plain strings. */
 function riskOf(r) {
-  if (r && typeof r === "object") return { risk: r.risk || "", tag: r.tag || "open", change: r.change || null, step: r.step_title || r.step || null };
+  if (r && typeof r === "object") return { risk: r.risk || "", tag: r.tag || "open", change: r.change || null, step: r.step_title || r.step || null, holds: (r.tag || "open") === "open" ? r.holds || null : null };
   const text = String(r);
   return { risk: text, tag: (/^resolved:/i.test(text.trim()) || /\(resolved\b/i.test(text)) ? "resolved" : "open", change: null };
 }
@@ -505,12 +505,18 @@ const SOURCE_LABEL = { run: "Analysis", audit: "Audit", default: "Default", oper
 const HOST_LABEL = { copilot: "Copilot" };
 /* A triage class as a reader names it, by the policy's class id; an unknown id reads as itself. */
 const CLASS_WORDS = { "decide-alone": "the run decides it alone", record: "recorded for you", consult: "needs advice", approve: "needs your approval" };
+/* What an open point holds up: what must be settled first comes first, one that says nothing last. */
+const HOLDS_ORDER = ["now", "next", null];
+const HOLDS_LABEL = { now: "settle first", next: "before the next step" };
+function riskRank(a, b) {
+  return (TAG_ORDER.indexOf(a.tag) - TAG_ORDER.indexOf(b.tag)) || (HOLDS_ORDER.indexOf(a.holds || null) - HOLDS_ORDER.indexOf(b.holds || null));
+}
 function byTag(risks) {
-  return risks.map(riskOf).sort((a, b) => TAG_ORDER.indexOf(a.tag) - TAG_ORDER.indexOf(b.tag));
+  return risks.map(riskOf).sort(riskRank);
 }
 function riskHtml(r) {
   /* A later item names the step of the run that settles it. */
-  const label = (TAG_LABEL[r.tag] || r.tag) + (r.tag === "later" && r.step ? ": " + r.step : "");
+  const label = (TAG_LABEL[r.tag] || r.tag) + (r.tag === "later" && r.step ? ": " + r.step : "") + (HOLDS_LABEL[r.holds] ? " · " + HOLDS_LABEL[r.holds] : "");
   return '<span class="pill' + (TAG_TONE[r.tag] ? " " + TAG_TONE[r.tag] : "") + '">' + esc(label) + '</span> ' + esc(r.risk) +
     (r.change ? ' <span class="dim">→ ' + esc(r.change) + '</span>' : "");
 }
@@ -1127,6 +1133,24 @@ function verificationLine(v) {
     '<span class="t-meta">' + esc(parts.join(" · ")) + '</span></div>';
 }
 
+/* What a second check says of the run it checked: its lines, then each open point of that run with its answer. */
+function secondCheckPart(d) {
+  const second = d.verification.second_check;
+  if (!second) return "";
+  const words = { gone: "gone", still_there: "still there", could_not_tell: "could not tell" };
+  const why = p => {
+    const e = p.evidence || {};
+    const by = e.ran ? "ran " + e.ran : e.read ? "read " + e.read : "";
+    return [[by, e.shows].filter(Boolean).join(": "), p.reason].filter(Boolean).join("; ");
+  };
+  return list(second.lines).map(l => '<div class="db-line t-body">' + esc(l) + '</div>').join("") +
+    (list(second.points).length ? '<div class="over">Open points of the first run</div>' + second.points.map(p =>
+      '<div class="db-line t-body">' + esc((words[p.found] || "could not tell") + ": " + p.risk) +
+      (why(p) ? '<div class="t-meta">' + esc(why(p)) + '</div>' : "") + '</div>').join("") : "") +
+    (list(second.not_read_files).length ? '<div class="over">Changed files that were not read</div><div class="db-line t-meta">' +
+      esc(second.not_read_files.join(", ") + (second.not_read > second.not_read_files.length ? " (+" + (second.not_read - second.not_read_files.length) + " more)" : "")) + '</div>' : "");
+}
+
 /* What came of each requirement: the ones not met first, with what leaves them open, then the ones
    recorded open with no reason, which nothing confirmed, and the met ones under a fold. */
 function requirementsPart(d) {
@@ -1175,7 +1199,7 @@ function verificationCard(d) {
     (v.status ? '<div class="db-kv db-line"><span class="pill ' + (VERDICT_TONE[v.status] || "") + '">' + esc(String(v.status).replace(/_/g, " ")) + '</span>' +
       (v.reverify_count ? '<span class="t-meta">(' + plural(v.reverify_count, "re-run") + ')</span>' : "") + '</div>' : "") +
     '<div class="db-line t-meta">' + esc(suiteRunText(v)) + '</div>' +
-    requirementsPart(d) + (list(v.requirements).length ? '<div class="over">Issues</div>' : "") +
+    secondCheckPart(d) + requirementsPart(d) + (list(v.requirements).length || v.second_check ? '<div class="over">Issues</div>' : "") +
     (sorted.length ? sorted.map(i =>
       '<div class="db-line t-body issue' + (isFixed(i) ? ' fixed' : '') + '"><span class="sev ' + esc(i.severity || "info") + '">' + esc(i.severity || "info") + '</span>' +
       esc(i.description || "") +
@@ -1233,7 +1257,7 @@ function risksCard(d) {
   for (const ph of phases) for (const r of list(ph.risks)) all.push({ ph, x: riskOf(r), order: all.length });
   if (!all.length) return "";
   const resolved = all.filter(item => item.x.tag === "resolved").length;
-  const ranked = all.slice().sort((a, b) => (TAG_ORDER.indexOf(a.x.tag) - TAG_ORDER.indexOf(b.x.tag)) || (a.order - b.order));
+  const ranked = all.slice().sort((a, b) => riskRank(a.x, b.x) || (a.order - b.order));
   const shown = ranked.slice(0, SHOWN).sort((a, b) => a.order - b.order);
   const rest = ranked.slice(SHOWN);
   const line = r => '<div class="db-line t-body' + (r.tag === "resolved" ? " dim" : "") + '">' + riskHtml(r) + '</div>';

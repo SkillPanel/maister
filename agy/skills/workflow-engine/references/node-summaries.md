@@ -71,31 +71,30 @@ A finding is neither a decision nor a risk: it belongs in `summary` and `headlin
 
 **A `later` risk names the step that settles it**: `{risk, tag: later, step: <that step's id>}`,
 its `change` saying what that step does about it. The id is one of the brief's `later steps:`
-line. The tag takes the item out of what the person is
-asked to weigh, so it holds only while the run backs it: the writer keeps an item naming no
-step, a step of another run, a checkpoint or a step that does not run after this one as `open`,
-with a `note:` line saying which. Work settled after the run is a `followup`, never
-`later`. The tag is written typed. **That step says what became of it**: its brief
+line. The person is not asked to weigh it, so the writer keeps an item naming no
+step of this run that runs after this one as `open`,
+with a `note:` line. Work settled after the run is a `followup`. **That step says what became of it**: its brief
 lists each as `left for this step:`, or `left for this run:` in a sub-run, and it sends the item
 again under its `point`, mostly `resolved`. One nobody spoke to turns `open` at the
-next gate, its `change` saying so.
+next gate.
 
-**A `later` risk may take the place of an earlier step's `open` one.** A step that finds a later
-step settles a matter an earlier step of the same stretch left `open` sends that item's `point` name,
-tagged `later` with its `step` and its own `change`. The checkpoint then shows the matter once, as
-handled later. The later step's reading of one `point` stands, whatever its tag, as
+**A `later` risk may take the place of an earlier step's `open` one** of the same stretch. Send that item's `point` name,
+tagged `later` with its `step` and its own `change`: the checkpoint shows one. The later step's reading of one `point` stands, whatever its tag, as
 for the same words with no name. Reworded without it, both are shown.
 
 **An `open` risk may name the answer that settles it now**: `option`, the id of the option of
 the gate after this step that settles it, and `note`, the note that option would send, written
-as the person would send it ("Keep today's self view"). Each is optional. A revise suggests the `note`, else the risk's first sentence with its `change`: keep either to 280 characters. The writer drops an `option` no checkpoint
-after the step offers, with a `note:` line, and the gate leaves out one it does not offer.
-The ids are on the brief's `feeds:`
-line.
+as the person would send it. A revise suggests the `note`, else the risk's first sentence with its `change`: keep either to 280 characters. The writer drops an `option` no checkpoint
+after the step offers, with a `note:` line. The ids are on the brief's `feeds:` line.
+
+**An `open` risk may say what it holds up**, each key optional: `holds`, `now` (settle it before this
+answer) or `next` (before what comes after it); `why`, `not-seen`, `customer`,
+`data`, `access`, `money` or `no-cause`; `settled_by`, `ai` or `person`; `cause`, a few words, the same on
+every risk one fix settles. A finding of the check is named `point: finding-<number>`. A risk naming none
+needs a `why` for its `holds`. What breaks this is dropped with a `note:`, and the risk stays.
 
 **A resolved risk keeps its entry**: when a later phase settles a risk recorded earlier, it sets
-that entry's `tag` to `resolved` (e.g. `{risk: "transient warning — query lookup chosen", tag:
-resolved}`; an older string entry is prefixed `resolved:` instead), and the dashboard strikes it. Plain strings of older runs still read: a decision as `by: run`, a risk as `open`.
+that entry's `tag` to `resolved` (an older string entry is prefixed `resolved:` instead), and the dashboard strikes it.
 
 ## Replies to a change
 
@@ -141,12 +140,12 @@ the above" or "Unanswered", none marked recommended. An item that breaks this st
 open risk, with a note; left in the document alone, the checkpoint says it was not asked and why. A choice a later step settles is a `later` risk, never such a line.
 
 **The line ends with the leaning**: the way you lean to, in its full words as written before its dash,
-and why, or `No leaning: <what is missing to lean to one>`, one sentence of at most 120 characters. It
-is no answer: the choice is asked all the same.
+and why, or `No leaning: <what is missing to lean to one>`, one sentence of at most 120 characters. It is
+asked all the same.
 
 **Every way is complete.** Picked as written, it can be carried out with no second question, its
-details in it: "until 21:30, then hold it until 9:00", never "a set limit". When the details give
-more than four, write the two to four likeliest. What an answer in the person's own words leaves open:
+details in it: "until 21:30, then hold it until 9:00", never "a set limit". With more than
+four, write the two to four likeliest. What a person's own words leave open:
 `references/in-node-questions.md` § *How a question is asked*.
 
 **The writer keeps one typed record.** A risk with ways carries `ways` (`{id, way, brings?}`, ids
@@ -156,9 +155,10 @@ answered, `left_open` or `answer` — the writer's own, a patch's are dropped. T
 `choice-<words>-<hash>`, comes from the question, and a document never shows it; a step may send
 `choice` with a name `prior-context` prints, so that a reworded copy is the same choice.
 
-**Lifting a choice.** The write that completes a step reads each document of it declared as kind
-`document` and adds a well-formed marked choice to the step's `risks`, unless the step holds it or a
-person's answer to it.
+**Lifting a choice.** The write that completes a step adds each well-formed marked choice in its
+documents of kind `document` to its `risks`, under any heading, unless the step holds it or a
+person's answer to it. A mark counts at the start of an item or a line, never in code, a quotation or
+a table.
 
 **Keeping a choice.** An unanswered choice stays recorded when a later write of the step's `risks`
 leaves it out, also when the step runs again (a warning names it). `resolved` never closes one. When it
@@ -167,10 +167,10 @@ no longer matters, send its question tagged `followup`, or `tradeoff` where the 
 **One life.** Unanswered: asked at the checkpoint that closes the step, before anything recommends
 approval. Left open: the person went past it, and a later step that needs the answer asks it under
 its name (`references/in-node-questions.md` § *A product choice left open*). Answered: recorded on
-the checkpoint or inside a step, and the document is corrected: the marked line taken out, the
+the checkpoint or inside a step, and the document is corrected: the marked line goes, the
 answer put under Key Decisions. An answer inside a step settles the
 choice only when it was asked under the choice's name or in its words. The same question in several
-documents is one choice; two that only offer the same ways stay two. A checkpoint leaves out a left-open one, but
+documents is one choice; sharing ways joins none. A checkpoint leaves out a left-open one, but
 the run's last approval lists each, so a `headline` never counts them; an answered one is listed as resolved.
 
 ## The standards a step applied

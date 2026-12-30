@@ -1159,6 +1159,13 @@
           "required": false,
           "type": "integer"
         },
+        "check_notes": {
+          "items": {
+            "type": "string"
+          },
+          "required": false,
+          "type": "array"
+        },
         "closed": {
           "required": true,
           "type": "array"
@@ -1441,6 +1448,10 @@
             "open": {
               "items": {
                 "keys": {
+                  "cause": {
+                    "required": false,
+                    "type": "string"
+                  },
                   "change": {
                     "required": false,
                     "type": "string"
@@ -1448,6 +1459,26 @@
                   "choice": {
                     "required": false,
                     "type": "string"
+                  },
+                  "first": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "found": {
+                    "required": false,
+                    "type": "string",
+                    "values": [
+                      "still_there",
+                      "could_not_tell"
+                    ]
+                  },
+                  "holds": {
+                    "required": false,
+                    "type": "string",
+                    "values": [
+                      "now",
+                      "next"
+                    ]
                   },
                   "leaning": {
                     "keys": {
@@ -1494,6 +1525,18 @@
                     "required": true,
                     "type": "string"
                   },
+                  "settled_by": {
+                    "required": false,
+                    "type": "string",
+                    "values": [
+                      "ai",
+                      "person"
+                    ]
+                  },
+                  "shows": {
+                    "required": false,
+                    "type": "string"
+                  },
                   "ways": {
                     "items": {
                       "keys": {
@@ -1514,6 +1557,18 @@
                     },
                     "required": false,
                     "type": "array"
+                  },
+                  "why": {
+                    "required": false,
+                    "type": "string",
+                    "values": [
+                      "not-seen",
+                      "customer",
+                      "data",
+                      "access",
+                      "money",
+                      "no-cause"
+                    ]
                   }
                 },
                 "type": "object"
@@ -1602,6 +1657,217 @@
         },
         "run": {
           "required": true,
+          "type": "object"
+        },
+        "second_check": {
+          "keys": {
+            "changed": {
+              "items": {
+                "type": "string"
+              },
+              "required": false,
+              "type": "array"
+            },
+            "changed_count": {
+              "required": false,
+              "type": "integer"
+            },
+            "commit": {
+              "required": true,
+              "type": "string|null"
+            },
+            "compared": {
+              "required": true,
+              "type": "string",
+              "values": [
+                "same",
+                "changed",
+                "unknown"
+              ]
+            },
+            "lines": {
+              "items": {
+                "type": "string"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "not_checked": {
+              "keys": {
+                "choices": {
+                  "required": true,
+                  "type": "integer"
+                },
+                "earlier": {
+                  "required": true,
+                  "type": "integer"
+                }
+              },
+              "required": true,
+              "type": "object"
+            },
+            "not_read": {
+              "required": false,
+              "type": "integer"
+            },
+            "not_read_files": {
+              "items": {
+                "type": "string"
+              },
+              "required": false,
+              "type": "array"
+            },
+            "points": {
+              "items": {
+                "keys": {
+                  "also": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "required": false,
+                    "type": "array"
+                  },
+                  "cause": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "change": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "evidence": {
+                    "keys": {
+                      "ran": {
+                        "required": false,
+                        "type": "string"
+                      },
+                      "read": {
+                        "required": false,
+                        "type": "string"
+                      },
+                      "shows": {
+                        "required": false,
+                        "type": "string"
+                      }
+                    },
+                    "required": false,
+                    "type": "object"
+                  },
+                  "file": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "finding": {
+                    "required": false,
+                    "type": "integer"
+                  },
+                  "found": {
+                    "required": true,
+                    "type": "string",
+                    "values": [
+                      "gone",
+                      "still_there",
+                      "could_not_tell"
+                    ]
+                  },
+                  "holds": {
+                    "required": false,
+                    "type": "string",
+                    "values": [
+                      "now",
+                      "next"
+                    ]
+                  },
+                  "id": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "point": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "reason": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "risk": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "run": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "settled_by": {
+                    "required": false,
+                    "type": "string",
+                    "values": [
+                      "ai",
+                      "person"
+                    ]
+                  },
+                  "severity": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "why": {
+                    "required": false,
+                    "type": "string",
+                    "values": [
+                      "not-seen",
+                      "customer",
+                      "data",
+                      "access",
+                      "money",
+                      "no-cause"
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "read": {
+              "required": false,
+              "type": "integer"
+            },
+            "read_from": {
+              "required": true,
+              "type": "string",
+              "values": [
+                "first_check",
+                "named"
+              ]
+            },
+            "run": {
+              "required": true,
+              "type": "string"
+            },
+            "uncommitted": {
+              "items": {
+                "type": "string"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "uncommitted_count": {
+              "required": true,
+              "type": "integer"
+            },
+            "uncommitted_unknown": {
+              "required": false,
+              "type": "boolean",
+              "values": [
+                true
+              ]
+            },
+            "unlisted": {
+              "required": false,
+              "type": "string"
+            }
+          },
+          "required": false,
           "type": "object"
         },
         "subject": {
@@ -2019,6 +2285,18 @@
           "gate-unwritable",
           "move-base-no-base",
           "question-triage-invalid",
+          "second-check-base-elsewhere",
+          "second-check-base-gone",
+          "second-check-git",
+          "second-check-no-base",
+          "second-check-no-change",
+          "second-check-no-check",
+          "second-check-no-run",
+          "second-check-not-ended",
+          "second-check-older-run",
+          "second-check-open",
+          "second-check-other-checkout",
+          "second-check-unfinished",
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
@@ -2202,6 +2480,18 @@
           "revise-note-missing",
           "revise-option-unknown",
           "revise-stretch-has-subrun",
+          "second-check-base-elsewhere",
+          "second-check-base-gone",
+          "second-check-git",
+          "second-check-no-base",
+          "second-check-no-change",
+          "second-check-no-check",
+          "second-check-no-run",
+          "second-check-not-ended",
+          "second-check-older-run",
+          "second-check-open",
+          "second-check-other-checkout",
+          "second-check-unfinished",
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
@@ -2289,6 +2579,18 @@
           "plan-duplicate-group",
           "plan-unreadable",
           "question-triage-invalid",
+          "second-check-base-elsewhere",
+          "second-check-base-gone",
+          "second-check-git",
+          "second-check-no-base",
+          "second-check-no-change",
+          "second-check-no-check",
+          "second-check-no-run",
+          "second-check-not-ended",
+          "second-check-older-run",
+          "second-check-open",
+          "second-check-other-checkout",
+          "second-check-unfinished",
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
@@ -2410,6 +2712,18 @@
           "move-base-not-in-head",
           "move-base-state-unreadable",
           "question-triage-invalid",
+          "second-check-base-elsewhere",
+          "second-check-base-gone",
+          "second-check-git",
+          "second-check-no-base",
+          "second-check-no-change",
+          "second-check-no-check",
+          "second-check-no-run",
+          "second-check-not-ended",
+          "second-check-older-run",
+          "second-check-open",
+          "second-check-other-checkout",
+          "second-check-unfinished",
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
@@ -2489,6 +2803,18 @@
           "node-brief-state-unreadable",
           "node-brief-unknown-node",
           "question-triage-invalid",
+          "second-check-base-elsewhere",
+          "second-check-base-gone",
+          "second-check-git",
+          "second-check-no-base",
+          "second-check-no-change",
+          "second-check-no-check",
+          "second-check-no-run",
+          "second-check-not-ended",
+          "second-check-older-run",
+          "second-check-open",
+          "second-check-other-checkout",
+          "second-check-unfinished",
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
@@ -2622,6 +2948,7 @@
           "review-brief-git-unavailable",
           "review-brief-no-base",
           "review-brief-no-brief",
+          "review-brief-no-first-run",
           "review-brief-no-previous",
           "review-brief-not-a-repository",
           "review-brief-state-unreadable",
@@ -2724,6 +3051,18 @@
           "gate-unwritable",
           "move-base-no-base",
           "question-triage-invalid",
+          "second-check-base-elsewhere",
+          "second-check-base-gone",
+          "second-check-git",
+          "second-check-no-base",
+          "second-check-no-change",
+          "second-check-no-check",
+          "second-check-no-run",
+          "second-check-not-ended",
+          "second-check-older-run",
+          "second-check-open",
+          "second-check-other-checkout",
+          "second-check-unfinished",
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
@@ -2869,6 +3208,18 @@
           "gate-unwritable",
           "move-base-no-base",
           "question-triage-invalid",
+          "second-check-base-elsewhere",
+          "second-check-base-gone",
+          "second-check-git",
+          "second-check-no-base",
+          "second-check-no-change",
+          "second-check-no-check",
+          "second-check-no-run",
+          "second-check-not-ended",
+          "second-check-older-run",
+          "second-check-open",
+          "second-check-other-checkout",
+          "second-check-unfinished",
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
@@ -2953,6 +3304,18 @@
           "gate-unwritable",
           "move-base-no-base",
           "question-triage-invalid",
+          "second-check-base-elsewhere",
+          "second-check-base-gone",
+          "second-check-git",
+          "second-check-no-base",
+          "second-check-no-change",
+          "second-check-no-check",
+          "second-check-no-run",
+          "second-check-not-ended",
+          "second-check-older-run",
+          "second-check-open",
+          "second-check-other-checkout",
+          "second-check-unfinished",
           "state-absent-invalid",
           "state-answer-needs-person",
           "state-candidate-unsound",
@@ -4020,7 +4383,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.7",
+  "interface_version": "3.8",
   "mcp": {
     "servers": [],
     "tools": [
@@ -5801,6 +6164,7 @@
     "quick-plan",
     "research",
     "run",
+    "second-check",
     "standards-discover",
     "standards-update",
     "update-branch",
@@ -6040,6 +6404,23 @@
       }
     },
     "schema_version": 1,
+    "second_check": {
+      "keys": {
+        "run": {
+          "required": true,
+          "type": "string"
+        },
+        "title": {
+          "required": true,
+          "type": "string"
+        },
+        "workflow": {
+          "required": true,
+          "type": "string"
+        }
+      },
+      "task_key": "second_check"
+    },
     "summary_change": {
       "keys": {
         "change_replies": {
@@ -6123,6 +6504,10 @@
           "required": false,
           "type": "string"
         },
+        "cause": {
+          "required": false,
+          "type": "string"
+        },
         "change": {
           "required": false,
           "type": "string|null"
@@ -6130,6 +6515,14 @@
         "choice": {
           "required": false,
           "type": "string"
+        },
+        "holds": {
+          "required": false,
+          "type": "string",
+          "values": [
+            "now",
+            "next"
+          ]
         },
         "leaning": {
           "keys": {
@@ -6169,6 +6562,14 @@
           "required": true,
           "type": "string"
         },
+        "settled_by": {
+          "required": false,
+          "type": "string",
+          "values": [
+            "ai",
+            "person"
+          ]
+        },
         "step": {
           "required": false,
           "type": "string"
@@ -6197,7 +6598,26 @@
           },
           "required": false,
           "type": "array"
+        },
+        "why": {
+          "required": false,
+          "type": "string",
+          "values": [
+            "not-seen",
+            "customer",
+            "data",
+            "access",
+            "money",
+            "no-cause"
+          ]
         }
+      },
+      "notes": {
+        "cause": "The same name on every point one fix settles. Sent in words, named by the engine.",
+        "holds": "What the point holds up: now, settle it before this answer; next, before what comes after it. Absent: nobody said.",
+        "point": "The point's name across the run. finding-<number> names a finding of the run's check.",
+        "settled_by": "Who can settle it: ai or person.",
+        "why": "Why it holds something up: not-seen (nobody has seen it working), customer, data, access, money, no-cause."
       },
       "tags": [
         "open",
@@ -6335,6 +6755,27 @@
         }
       },
       "keys": {
+        "check_notes": {
+          "items": {
+            "keys": {
+              "kind": {
+                "required": true,
+                "type": "string",
+                "values": [
+                  "no_verdict",
+                  "accepted"
+                ]
+              },
+              "text": {
+                "required": true,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "required": false,
+          "type": "array"
+        },
         "requirement_results": {
           "items": {
             "keys": {
@@ -6371,6 +6812,210 @@
           },
           "required": false,
           "type": "array"
+        },
+        "second_check": {
+          "keys": {
+            "changed": {
+              "items": {
+                "type": "string"
+              },
+              "required": false,
+              "type": "array"
+            },
+            "changed_count": {
+              "required": false,
+              "type": "integer"
+            },
+            "commit": {
+              "required": true,
+              "type": "string|null"
+            },
+            "compared": {
+              "required": true,
+              "type": "string",
+              "values": [
+                "same",
+                "changed",
+                "unknown"
+              ]
+            },
+            "not_checked": {
+              "keys": {
+                "choices": {
+                  "required": true,
+                  "type": "integer"
+                },
+                "earlier": {
+                  "required": true,
+                  "type": "integer"
+                }
+              },
+              "required": true,
+              "type": "object"
+            },
+            "not_read": {
+              "required": false,
+              "type": "integer"
+            },
+            "not_read_files": {
+              "items": {
+                "type": "string"
+              },
+              "required": false,
+              "type": "array"
+            },
+            "points": {
+              "items": {
+                "keys": {
+                  "also": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "required": false,
+                    "type": "array"
+                  },
+                  "cause": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "change": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "evidence": {
+                    "keys": {
+                      "ran": {
+                        "required": false,
+                        "type": "string"
+                      },
+                      "read": {
+                        "required": false,
+                        "type": "string"
+                      },
+                      "shows": {
+                        "required": false,
+                        "type": "string"
+                      }
+                    },
+                    "required": false,
+                    "type": "object"
+                  },
+                  "file": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "finding": {
+                    "required": false,
+                    "type": "integer"
+                  },
+                  "found": {
+                    "required": true,
+                    "type": "string",
+                    "values": [
+                      "gone",
+                      "still_there",
+                      "could_not_tell"
+                    ]
+                  },
+                  "holds": {
+                    "required": false,
+                    "type": "string",
+                    "values": [
+                      "now",
+                      "next"
+                    ]
+                  },
+                  "id": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "point": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "reason": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "risk": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "run": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "settled_by": {
+                    "required": false,
+                    "type": "string",
+                    "values": [
+                      "ai",
+                      "person"
+                    ]
+                  },
+                  "severity": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "why": {
+                    "required": false,
+                    "type": "string",
+                    "values": [
+                      "not-seen",
+                      "customer",
+                      "data",
+                      "access",
+                      "money",
+                      "no-cause"
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "read": {
+              "required": false,
+              "type": "integer"
+            },
+            "read_from": {
+              "required": true,
+              "type": "string",
+              "values": [
+                "first_check",
+                "named"
+              ]
+            },
+            "run": {
+              "required": true,
+              "type": "string"
+            },
+            "uncommitted": {
+              "items": {
+                "type": "string"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "uncommitted_count": {
+              "required": true,
+              "type": "integer"
+            },
+            "uncommitted_unknown": {
+              "required": false,
+              "type": "boolean",
+              "values": [
+                true
+              ]
+            },
+            "unlisted": {
+              "required": false,
+              "type": "string"
+            }
+          },
+          "required": false,
+          "type": "object|null"
         }
       },
       "refs_note": "A finding's refs name the requirements it bears on, not those it leaves open: an open finding may name one that is met. Only a requirement's own finding or step says what leaves it open.",
@@ -6379,7 +7024,9 @@
         "open"
       ],
       "writer_keys": [
-        "requirement_results"
+        "requirement_results",
+        "second_check",
+        "check_notes"
       ]
     },
     "summary_writer_keys": {
@@ -6826,6 +7473,13 @@
         "changes_code": false,
         "driven_auto_continue": [],
         "stages": {}
+      },
+      "second-check": {
+        "always_ask": [],
+        "auto_continue": [],
+        "changes_code": false,
+        "driven_auto_continue": [],
+        "stages": {}
       }
     },
     "keys": {
@@ -6871,6 +7525,7 @@
     "mockup-studio",
     "performance",
     "product-design",
-    "research"
+    "research",
+    "second-check"
   ]
 }

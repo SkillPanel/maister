@@ -55,7 +55,7 @@ import { atClose, heldApprovalBefore } from './gate-brief.mjs';
 import {
   HELD_APPROVAL, REVISE_PREFIX, REVISION_CEILING, frozenIds, heldApprovalBlockers, heldApprovalCurrent, heldApprovalFolded, heldApprovalOptions, heldRevisions, startedSubrun, gateHeldRevises, isAppliedHeldRevise,
 } from './question-triage.mjs';
-import { gateAnswer, isPlaceholderName, noteLines, provenanceOf, revisionAttempt, withPersonActor, withProvenance } from './items.mjs';
+import { compareStamps, gateAnswer, isPlaceholderName, noteLines, provenanceOf, revisionAttempt, withPersonActor, withProvenance } from './items.mjs';
 import { longNote } from './change-replies.mjs';
 import { isChoicesAnswer } from './open-choices.mjs';
 import * as canonical from '../../../../lib/canonical.mjs';
@@ -486,7 +486,7 @@ export function openRevision(doc) {
 export function openRevisionAt(doc) {
   const open = openRevisions(doc);
   if (!open.length) return null;
-  return open.reduce((a, b) => (b.at > a.at ? b : a));
+  return open.reduce((a, b) => (compareStamps(b.at, a.at) > 0 ? b : a));
 }
 
 /** Every checkpoint whose last answer is a revise, each as `openRevisionAt` gives one, in no order: the latest is the one the run works on. */

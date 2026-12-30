@@ -49,7 +49,9 @@ shared facts, so you do not scan for them:
 - `tests` and `checks`, the cycle's test-suite result and every other check the project runs
   (lint, format, typecheck, build), each with its status;
 - `documents`, the paths of the run's spec, plan, work log, clarifications and audits;
-- the `profile`.
+- the `profile`;
+- `second_check`, only when a finished run is checked again: you answer each of its `points` under
+  `first_points` (the contract's § *A second check*).
 
 Nobody writes you a prompt for this change. Read the spec, the plan and the work log the brief names: the rules and environment the change
 must keep, the standards the run claimed, and its known open problems are there. A deviation a recorded decision covers is

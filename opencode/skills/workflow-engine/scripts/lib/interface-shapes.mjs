@@ -24,6 +24,7 @@
 
 import { DOCS_ROOT } from '../../../../lib/standards-shapes.mjs';
 import { GATE_KINDS, HEADER_MAX } from './display.mjs';
+import { RISK_HOLDS, RISK_SETTLERS, RISK_WHYS } from './items.mjs';
 import { DEFAULT_PLAN, PLAN_OPTION } from './plan-path.mjs';
 
 /** The version every checkpoint carries, raised when its shape changes in a way a reader must know. */
@@ -505,13 +506,33 @@ export const CHECKPOINT_RISK = {
   point: optionalText,
 };
 
+/** What an open point holds up, as a step writes it and a checkpoint carries it (`risk-weight.mjs`). */
+const WEIGHT = {
+  holds: { type: 'string', required: false, values: RISK_HOLDS },
+  why: { type: 'string', required: false, values: RISK_WHYS },
+  settled_by: { type: 'string', required: false, values: RISK_SETTLERS },
+  cause: optionalText,
+};
+
+/** What each of those keys says, and what names a finding, as the interface file says it. */
+export const WEIGHT_NOTES = {
+  holds: 'What the point holds up: now, settle it before this answer; next, before what comes after it. Absent: nobody said.',
+  why: 'Why it holds something up: not-seen (nobody has seen it working), customer, data, access, money, no-cause.',
+  settled_by: 'Who can settle it: ai or person.',
+  cause: 'The same name on every point one fix settles. Sent in words, named by the engine.',
+  point: 'The point\'s name across the run. finding-<number> names a finding of the run\'s check.',
+};
+
 /**
  * A risk still open: beside those keys, the gate option that settles it and the
  * note it would send, when the step named them. An unanswered product choice is
  * one whose `risk` is its question, with its `ways` and its name in `choice`:
  * those two keys alone say an open point waits for an answer (`OPEN_NOTE`). A
  * choice the person went past has `left_open` and its name, and no `ways`
- * (`LEFT_OPEN_NOTE`).
+ * (`LEFT_OPEN_NOTE`). What it holds up is in `WEIGHT`'s keys, when its step said
+ * so; the list is in that order. In a second check a point of the run it checks
+ * has its name in this run in `first`, what the check `found` and, in `shows`, what
+ * was run or read for it; a new risk has none of the three.
  */
 export const CHECKPOINT_OPEN_RISK = {
   ...CHECKPOINT_RISK,
@@ -521,6 +542,10 @@ export const CHECKPOINT_OPEN_RISK = {
   choice: optionalText,
   left_open: { ...optionalFlag, values: [true] },
   leaning,
+  ...WEIGHT,
+  first: optionalText,
+  found: { type: 'string', required: false, values: ['still_there', 'could_not_tell'] },
+  shows: optionalText,
 };
 
 /** How a reader tells an open point that waits for an answer from one that is only a note, as the interface file says it. */
@@ -570,6 +595,7 @@ export const SUMMARY_RISK = {
   leaning,
   answer: optionalText,
   left_open: optionalFlag,
+  ...WEIGHT,
 };
 
 /** What an answer to a choice contradicts in finished work: why, and the gate's revise that runs it again when it offers one. */
@@ -603,6 +629,67 @@ const COMMON = {
   truncated: flag,
 };
 
+/**
+ * The run a second check checks again, in `task.second_check`: its task folder
+ * from the project root, its title and its workflow. The first write records it.
+ */
+export const SECOND_CHECK_LINK = { run: text, title: text, workflow: text };
+
+/** What the check may say of a point the first run left open; only `gone` removes one. */
+export const POINT_ANSWERS = ['gone', 'still_there', 'could_not_tell'];
+
+/**
+ * One open point of the first run: `id`, its name in this run; `point` and
+ * `also`, those it had there, absent for one that had none; `run`, the second
+ * check that found it, absent for the first run's own; what was recorded of it;
+ * what the check `found`, its evidence (`ran` or `read`, and `shows`), `reason` when the
+ * engine or the check could not tell, and `finding`, this run's number for the
+ * finding that says the same.
+ */
+export const SECOND_CHECK_POINT = {
+  id: text,
+  run: optionalText,
+  point: optionalText,
+  also: paths(false),
+  risk: text,
+  change: optionalText,
+  severity: optionalText,
+  file: optionalText,
+  ...WEIGHT,
+  found: { type: 'string', required: true, values: POINT_ANSWERS },
+  evidence: { type: 'object', required: false, keys: { ran: optionalText, read: optionalText, shows: optionalText } },
+  reason: optionalText,
+  finding: { type: 'integer', required: false },
+};
+
+/**
+ * The result of a second check: the commit it looked at and the files not
+ * committed then; whether the files it reads are as the first run's last check
+ * saw them, by content (`unknown` when that is not on record); how many files were
+ * listed to read and left out, and where that list came from; what was only
+ * counted; and the points. File lists hold the first twenty names. `unlisted`,
+ * git's reason, stands in place of the read counts when it could not list the
+ * changed files; `uncommitted_unknown` says it could not tell the
+ * uncommitted ones either, so their count of 0 means nothing.
+ */
+export const SECOND_CHECK_RESULT = {
+  run: text,
+  commit: { type: 'string|null', required: true },
+  uncommitted: paths(true),
+  uncommitted_count: { type: 'integer', required: true },
+  uncommitted_unknown: { ...optionalFlag, values: [true] },
+  compared: { type: 'string', required: true, values: ['same', 'changed', 'unknown'] },
+  changed: paths(false),
+  changed_count: { type: 'integer', required: false },
+  read_from: { type: 'string', required: true, values: ['first_check', 'named'] },
+  read: { type: 'integer', required: false },
+  not_read: { type: 'integer', required: false },
+  not_read_files: paths(false),
+  unlisted: optionalText,
+  not_checked: { type: 'object', required: true, keys: { earlier: { type: 'integer', required: true }, choices: { type: 'integer', required: true } } },
+  points: { type: 'array', required: true, items: { type: 'object', keys: SECOND_CHECK_POINT } },
+};
+
 /** The checkpoint's keys, by kind. */
 export const CHECKPOINT_KEYS = {
   [CHECKPOINT_KIND.gate]: {
@@ -620,6 +707,10 @@ export const CHECKPOINT_KEYS = {
     decisions: { type: 'object', required: true },
     risks: { type: 'object', required: true, keys: CHECKPOINT_RISKS },
     picks: { type: 'array', required: false, items: { type: 'object', keys: CHECKPOINT_PICK } },
+    // What a second check found, with the lines a person reads.
+    second_check: { type: 'object', required: false, keys: { ...SECOND_CHECK_RESULT, lines: paths(true) } },
+    // What the check left behind, a line each, never cut.
+    check_notes: paths(false),
     ...asked,
     ...askedEarlier,
     recommended: { type: 'object', required: true },
@@ -821,14 +912,18 @@ export const SUMMARY_CHECK_KEYS = {
 /**
  * The keys of the verification step's summary only the writer records: from
  * the spec conformance reviewer's findings file through `findings-merge`, each
- * cycle, and from what a later step sends as `requirements_checked`.
+ * cycle, and from what a later step sends as `requirements_checked`; and in a
+ * second check the answers to the first run's open points, through the same verb;
+ * and what a check left behind that the next checkpoint says (`check_notes`).
  */
 export const SUMMARY_VERIFICATION_KEYS = {
   requirement_results: { type: 'array', required: false, items: { type: 'object', keys: REQUIREMENT_RESULT } },
+  second_check: { type: 'object|null', required: false, keys: SECOND_CHECK_RESULT },
+  check_notes: { type: 'array', required: false, items: { type: 'object', keys: { kind: { type: 'string', required: true, values: ['no_verdict', 'accepted'] }, text: { type: 'string', required: true } } } },
 };
 
 /** Those a patch never sets: one it sends is dropped with a note. */
-export const SUMMARY_VERIFICATION_WRITER_KEYS = ['requirement_results'];
+export const SUMMARY_VERIFICATION_WRITER_KEYS = ['requirement_results', 'second_check', 'check_notes'];
 
 /**
  * What the reader of a table says about what it could not record as reported,

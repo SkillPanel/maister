@@ -128,8 +128,10 @@ What a gate asks is built by the engine, never written by hand. The engine reads
     `proposed` beside it whenever a step proposed one.
   - **What a verification loop hands its gate**: an issue still needing a decision is an `open`
     risk with the fix as its `change`, and where the gate offers a way back into the fixes, that
-    option as its `option` and the fix to ask for as its `note`; an item left for later a `followup` risk; an accepted one a
-    `tradeoff` risk; a spent budget with a critical issue still open a `stop` risk, which makes
+    option as its `option` and the fix to ask for as its `note`. Each, and each item below that is an
+    issue, names it as `point: finding-<number>`: by it the engine puts on what the check said it
+    holds up, and adds a point no risk names. An item left for later is a `followup` risk; an accepted one a
+    `tradeoff`; a spent budget with a critical issue still open a `stop` risk, which makes
     Stop the gate's recommended answer. Each done-when line of the task — its acceptance criteria
     or "done when" lines — that the verification could not confirm with evidence (a passing test,
     a review's finding that it is built) is an `open` risk naming the line ("Not confirmed: <the
@@ -265,8 +267,7 @@ other node back to the previous gate that recorded a summary, an overlay's inclu
 decisions and risks pooled and tagged with the node that recorded them. A `stop` risk from any
 of them makes the stop option the recommended one. One exception: when a node the gate needs
 asked the decision areas of a node behind it, that node's `open` risks are left out. They predate
-the answers; the asking node's own risks say what is still open. A matter one node left `open` and a later one tags `later` in the same words is
-shown once, as the later node reads it (`references/node-summaries.md` § *What a risk is*). A summary further back never stands in for
+the answers; the asking node's own risks say what is still open. A summary further back never stands in for
 the closing node's own, and neither does a skipped node: without one, the brief is refused
 `gate-brief-no-summary` — unless a held choice is why the gate is asked (`references/in-node-questions.md` § *When the policy classes a question*), when
 its *Done* reads `Skipped.` and the held choices lead.

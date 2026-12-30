@@ -20,7 +20,7 @@
  * `[{path, kind, text}]` (`documentsOfRun` in `state.mjs`).
  */
 
-import { answeredByHost, askedKey, askedKeys, choiceKey, choiceName, creditOf, creditedWords, decisionOf, isChangeRecord, isEarlierAnswer, leaningSentence, notAskable, oneLine, questionShown, riskOf } from './items.mjs';
+import { answeredByHost, askedKey, askedKeys, choiceKey, choiceName, compareStamps, creditOf, creditedWords, decisionOf, isChangeRecord, isEarlierAnswer, leaningSentence, notAskable, oneLine, questionShown, riskOf } from './items.mjs';
 import { readDocument } from './document-opening.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
 import { closingCandidates } from './gate-brief.mjs';
@@ -146,8 +146,8 @@ export function answersAt(doc, gate, byId = new Map()) {
   return [...picks, ...[...given.values()].map(({ step: _step, ...each }) => each)];
 }
 
-/** The later of two recorded items by their `at`; with equal or missing stamps, the one read last. */
-const later = (held, next) => (held === undefined || String(next.item.at ?? '') >= String(held.item.at ?? '') ? next : held);
+/** The later of two recorded items by their `at` (`compareStamps`); with equal or missing stamps, the one read last. */
+const later = (held, next) => (held === undefined || compareStamps(next.item.at, held.item.at) >= 0 ? next : held);
 
 /** What a person's words at a step read as, less the suffix a picker puts on the option it recommends. */
 function answerText(item) {
@@ -169,10 +169,20 @@ export function wayInFull({ way, brings }) {
   return oneLine(brings) === '' ? way : `${way} — ${oneLine(brings)}`;
 }
 
+/** What a choice's ways compare by: each with what it brings, in any order. */
+const waysKey = ways => [...new Set(ways.map(({ way, brings }) => `${choiceKey(way)}\n${choiceKey(brings)}`))].sort().join('\n\n');
+
 /** Whether two choices offer the same ways, each bringing the same, in any order. */
-function sameWays(one, other) {
-  const said = ({ ways }) => [...new Set(ways.map(({ way, brings }) => `${choiceKey(way)}\n${choiceKey(brings)}`))].sort().join('\n\n');
-  return said(one) === said(other);
+const sameWays = (one, other) => waysKey(one.ways) === waysKey(other.ways);
+
+/**
+ * What two copies of one choice share when only quotation marks or apostrophes
+ * differ in the question, or null without words or ways. The ways are part of
+ * it: the words alone may still be two questions. Never equal to a name.
+ */
+function unquotedKey(question, ways) {
+  const words = choiceKey(choiceKey(question).replace(/["'“”„«»‘’‚‹›]/gu, ''));
+  return words === '' || list(ways).length === 0 ? null : `${words}\n\n${waysKey(ways)}`;
 }
 
 /**
@@ -193,8 +203,7 @@ export function answersTo(doc, choice) {
     const decisions = list(entry.decisions);
     return checkpoint ? decisions.filter(isPick).map(item => ({ at: id, item, name: item.choice, key: askedKey(item.question) })) : stepAnswers(id, decisions);
   }).filter(({ item, name, key }) => !answeredByHost(item) && (names.includes(name) || (key !== '' && names.includes(choiceName(key)))));
-  const stamp = ({ item }) => String(item.at ?? '');
-  return given.sort((a, b) => (stamp(a) < stamp(b) ? -1 : stamp(a) > stamp(b) ? 1 : 0)).map(({ at, item, key }) => {
+  return given.sort((a, b) => compareStamps(a.item.at, b.item.at)).map(({ at, item, key }) => {
     const answer = answerText(item);
     return {
       at, item, asked: oneLine(item.question), same: key !== '' && key === words, offered, answer,
@@ -315,25 +324,27 @@ export function wayNamed(item, ways) {
 export function knownChoices(doc) {
   const own = new Map();
   const worded = new Map();
-  const add = (name, question) => {
-    if (!own.has(name)) own.set(name, knownName(new Map([...worded, ...own]), { choice: name, question }));
-    if (!worded.has(choiceName(question))) worded.set(choiceName(question), own.get(name));
+  const add = (name, question, ways) => {
+    if (!own.has(name)) own.set(name, knownName(new Map([...worded, ...own]), { choice: name, question, ways }));
+    for (const key of [choiceName(question), unquotedKey(question, ways)]) if (key !== null && !worded.has(key)) worded.set(key, own.get(name));
   };
   for (const { entry, checkpoint } of summariesOf(doc)) {
-    for (const read of list(entry.risks).map(riskOf)) if (read?.ways) add(read.choice, read.risk);
+    for (const read of list(entry.risks).map(riskOf)) if (read?.ways) add(read.choice, read.risk, read.ways);
     if (checkpoint) for (const item of list(entry.decisions).filter(isChoiceItem)) add(item.choice, item.question);
   }
   return new Map([...worded, ...own]);
 }
 
 /**
- * The name the run records the choice `{choice, question}` under, read from
- * `known` (`knownChoices`): by its own name, then by its words; its own name
- * when the run knows neither. Ways alone never join two choices: two
- * questions offering the same ways are still two decisions.
+ * The name the run records the choice `{choice, question, ways}` under, read
+ * from `known` (`knownChoices`): by its own name, then by its words, then by its
+ * words without quotation marks where the ways are the same too; its own name
+ * when the run knows none. Ways alone never join two choices: two questions
+ * offering the same ways are still two decisions.
  */
-export function knownName(known, { choice, question }) {
-  return known.get(choice) ?? (question === undefined ? undefined : known.get(choiceName(question))) ?? choice;
+export function knownName(known, { choice, question, ways }) {
+  if (question === undefined) return known.get(choice) ?? choice;
+  return known.get(choice) ?? known.get(choiceName(question)) ?? known.get(unquotedKey(question, ways)) ?? choice;
 }
 
 /**
@@ -387,15 +398,15 @@ function awaited(read, nodes) {
 export function runChoices(doc) {
   const nodes = nodesOf(doc);
   const found = new Map();
-  // Copies of one choice under another name, in the same words, read as that choice.
+  // Copies of one choice under another name, in the same words (`knownName`), read as that choice.
   const seen = new Map();
   for (const { id, entry, checkpoint } of summariesOf(doc)) {
     if (checkpoint) continue;
     for (const read of list(entry.risks).map(riskOf)) {
       if (!read?.ways) continue;
-      const name = knownName(seen, { choice: read.choice, question: read.risk });
+      const name = knownName(seen, { choice: read.choice, question: read.risk, ways: read.ways });
       seen.set(name, name);
-      seen.set(choiceName(read.risk), seen.get(choiceName(read.risk)) ?? name);
+      for (const key of [choiceName(read.risk), unquotedKey(read.risk, read.ways)]) if (key !== null) seen.set(key, seen.get(key) ?? name);
       const held = found.get(name) ?? { node: id, nodes: [], questions: [] };
       found.set(name, { ...held, read: { ...read, choice: name }, nodes: [...held.nodes, id], questions: [...held.questions, read.risk], aliases: [...(held.aliases ?? []), read.choice] });
     }
@@ -505,7 +516,8 @@ export function choicesNotAsked(doc, gate, documentsOf, byId = new Map()) {
  * The answered choices a finished step's document still calls open, each with
  * `documents`, `[{node, path}]`: the corrections the run owes. Read from the
  * documents alone, so a correction made is owed no longer and one a session
- * dropped is found again. `steps` narrows it to those steps' documents.
+ * dropped is found again. A line kept under a heading of what was asked or decided
+ * (`kept`) calls nothing open. `steps` narrows it to those steps' documents.
  */
 export function owedCorrections(doc, documentsOf, steps = null) {
   const answered = runChoices(doc).filter(each => each.state === 'answered');
@@ -513,7 +525,7 @@ export function owedCorrections(doc, documentsOf, steps = null) {
   const nodes = nodesOf(doc);
   const ids = frozenIds(nodes).filter(id => nodes[id]?.status === 'completed' && (steps === null || steps.includes(id)));
   const marking = ids.flatMap(node => documentsOf(node).filter(each => each.kind === 'document').map(each => ({
-    node, path: each.path, marked: readDocument(each.text).choices.filter(choice => choice.tag !== 'resolved'),
+    node, path: each.path, marked: readDocument(each.text).choices.filter(choice => choice.tag !== 'resolved' && !choice.kept),
   })));
   return answered.map(choice => ({
     ...choice,
@@ -541,7 +553,7 @@ export function correctLine({ question, answer, ways }, paths) {
   const { words, close } = creditedWords(answer);
   const own = ownWordsOf({ answer, ways });
   const [said, which] = own === null ? [unmarked(words), ''] : ['<their choice>', `, where <their choice> is only the part of "${words}" that answers the question, in their words`];
-  return `correct: ${paths.join(', ')} — say the answer where the choice stood: take the "Your choice:" line out of Open Questions / Risks, `
+  return `correct: ${paths.join(', ')} — say the answer where the choice stood: take the "Your choice:" line out, `
     + `add "${questionShown(question)} ${said} ${close}" to Key Decisions${which}, and change every other line the answer changes. Never "you" for who chose, and no more than they said`;
 }
 

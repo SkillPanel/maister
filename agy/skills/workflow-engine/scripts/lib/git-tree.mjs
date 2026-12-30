@@ -91,7 +91,9 @@ export function startFailure(error) {
  * Run one git command. `{ok, stdout}` on exit 0, else `{ok: false, error,
  * timedOut, status}` with git's last stderr line or the reason it never ran;
  * `status` is git's exit code, null when it never ran or was killed. A git
- * that could not be started at all also carries `started: false`.
+ * that could not be started at all also carries `started: false`. `why` is
+ * the first `error:` line git printed, where it did: the last one often only
+ * says that something failed, the first names the file it stumbled over.
  */
 function git(cwd, args, { env = {}, timeout = READ_TIMEOUT_MS, input = null } = {}) {
   const childEnv = { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...env };
@@ -119,8 +121,10 @@ function git(cwd, args, { env = {}, timeout = READ_TIMEOUT_MS, input = null } = 
     return { ok: false, timedOut, status: null, error: timedOut ? `git ${args[0]} did not finish within ${timeout} ms` : `git ${args[0]} could not run: ${result.error.message}` };
   }
   if (result.status !== 0) {
-    const last = String(result.stderr ?? '').trim().split(/\r?\n/).filter(Boolean).pop();
-    return { ok: false, timedOut: false, status: result.status, error: `git ${args[0]} exited ${result.status ?? result.signal}${last ? `: ${last}` : ''}` };
+    const lines = String(result.stderr ?? '').trim().split(/\r?\n/).filter(Boolean);
+    const last = lines.at(-1);
+    const why = lines.find(line => line.startsWith('error: '))?.slice('error: '.length).trim();
+    return { ok: false, timedOut: false, status: result.status, ...(why ? { why } : {}), error: `git ${args[0]} exited ${result.status ?? result.signal}${last ? `: ${last}` : ''}` };
   }
   return { ok: true, stdout: result.stdout };
 }
@@ -213,15 +217,16 @@ export function isAncestor(repo, a, b) {
 /**
  * The environment of a call that reads, or writes, a snapshot's object folder:
  * the folder as the object directory and the repository's own store as its
- * alternate. Empty when `objects` is null, so the call uses the repository's
- * store alone.
+ * alternate. `objects` is one folder, or a list when a read needs the trees of
+ * several. Empty when there is none, so the call uses the repository's store
+ * alone.
  */
 function storeEnv(repo, objects) {
-  if (objects === null || objects === undefined) return {};
+  const [folder, ...more] = [objects].flat().filter(Boolean);
+  if (folder === undefined) return {};
   const store = git(repo.top, ['rev-parse', '--git-path', 'objects']);
-  const env = { GIT_OBJECT_DIRECTORY: objects };
-  if (store.ok) env.GIT_ALTERNATE_OBJECT_DIRECTORIES = path.resolve(repo.top, store.stdout.trim());
-  return env;
+  const others = [...more, ...(store.ok ? [path.resolve(repo.top, store.stdout.trim())] : [])];
+  return { GIT_OBJECT_DIRECTORY: folder, ...(others.length ? { GIT_ALTERNATE_OBJECT_DIRECTORIES: others.join(path.delimiter) } : {}) };
 }
 
 /** Whether a tree (or any object) is still in the object store, or in a snapshot's object folder `objects`. */

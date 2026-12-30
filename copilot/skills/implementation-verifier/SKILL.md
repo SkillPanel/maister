@@ -130,7 +130,9 @@ or `inline`:
   code or write a reviewer's report or findings file here.
 - **`close`** — the verdict is final and the report is on disk; the engine draws its page. Return
   § *Structured output*, read from `findings_path`, to the node, which writes its summary and
-  completes. When `runner-step` prints `undecided: true`, the loop ended undecided: return it,
+  completes. `open_points` lists the points the check left open: give the step's risk of such a point its
+  `point` name. The engine puts on it what the check said it holds up, and adds a listed point no
+  risk of the step names. When `runner-step` prints `undecided: true`, the loop ended undecided: return it,
   and the node records the not-taken choice and recommends no way on
   (`../workflow-engine/references/in-node-questions.md` § *Findings that need a decision*).
 
@@ -144,7 +146,7 @@ the `running` node, this skill runs `runner-step`, and the files say where the l
 | `verification/implementation-verification.md` | Always; rewritten every cycle |
 | `verification/<review>-report.md` and `<review>-findings.json` | Each review that ran (`node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='skills/implementation-verifier/references/review-findings.md § The findings file'`) |
 | `verification/review-brief-<N>.json`, `findings.json`, `findings-<N>.json` | Each cycle, by the engine's `review-brief` and `findings-merge` |
-| `verification/runner-result.json`, `decisions-<N>.json` | When the runner runs the loop: its last result, and each decision's answers |
+| `verification/runner-result.json`, `decisions-<N>.json` | The loop's last result, in the main session its verdict only; and, when the runner runs the loop, each decision's answers |
 | `verification/in-flight.json`, `verification/fix-reports/fix-<cycle>-<n>.md` | In a run: the agents sent and not yet reported, and each fix batch's report |
 
 ## The result of the runner
@@ -156,6 +158,9 @@ stamped on:
 result: verdict | needs_decision | waiting | unavailable
 verdict: passed | passed_with_issues | failed      # a verdict only
 report_path / findings_path / html_path / counts   # counts: critical, warning, info, fixed
+open_points:                                       # a verdict only; every open issue has an entry
+  - {finding | first | risk, change, holds: now | next | null, why, settled_by, cause}
+  - {finding, accepted: <question id>}             # a person's answer to that question accepted its risk
 decision: {kind: findings | budget | no_progress, findings_file, resume_token: {cycle, snapshot}}
 pending: [<agent ids>]                             # waiting: agents still out
 reason: "<one line>"                               # unavailable

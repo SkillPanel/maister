@@ -114,7 +114,8 @@ reviewers' shared contract is
 
 1. **Prerequisites.** The plan (`implementation/implementation-plan.md`, or the
    `orchestrator.options.plan_path` the state records), `implementation/spec.md` and
-   `implementation/work-log.md` exist. If one is missing, record a `failed` verdict whose report
+   `implementation/work-log.md` exist; in a run with `task.second_check`, in the folder its `run`
+   names, which is only ever read. If one is missing, record a `failed` verdict whose report
    says which, and end.
 2. **The review brief.** `review-brief --state=<state>`, adding `--recheck=<tests-only|reviews>
    --fixed-issues=<ids>` on a re-check, or the late re-check's `--recheck=fix --fix-scope=<files>`
@@ -207,7 +208,8 @@ reviewers' shared contract is
    `findings-merge-requirements-invalid`, dispatch the spec conformance review once more with
    the refusal quoted, to correct its findings file, then merge again; refused a second time,
    take the `requirements` list out of that file, say so in the report and merge again, which
-   keeps the last recorded list. Read the counts, every
+   keeps the last recorded list. On `second-check-unfinished`, send the one it names again, then merge
+   again; when it gives no result a second time, record a `failed` verdict whose report says which. Read the counts, every
    issue and `failures` from `verification/findings.json`, never from the replies. `not_reported`
    stays open; `out_of_scope` is listed, never counted. `carried_risks` lists the reviewers'
    operational concerns no issue hands the gate; the report names each, and the node records them
@@ -238,6 +240,7 @@ reviewers' shared contract is
     command the project does not name, `tests.command_by_runner` in the brief, as that file's
     opening line states it, the command included),
     the checks (each failure marked as the change's or the base's too), the spec's rules and stories, the standards, the docs,
+    in a second check a table of the first run's open points with the answer and evidence of each (`second_check` in `findings.json`),
     **visual fidelity** when `verification/visual-fidelity.md` exists (its table, every ✗ by
     screen; report-only, never part of the verdict), the overall assessment, the issues by their
     `findings.json` numbers, recommendations and the checklist. After any fix, a **Fix &
@@ -277,7 +280,10 @@ budget of two automatic re-checks, when to stop and hand a decision back, and th
   --agent=maister:task-group-implementer --host=opencode --state=<state> --node=<node>` prints.
   Each batch works in the project's own tree: the call asks for no isolation, no separate worktree
   and no copy of the project, since the re-check reads the fixes there.
-  A finding whose category is in `hold` is never fixed.
+  A finding whose category is in `hold` is never fixed. A round that runs for one of these also
+  takes each open `info` issue that is fixable, not risky and in what the change itself wrote. An
+  `info` issue never starts a round, a re-check or a question, and one still open after the round
+  stays listed.
 - **A change a person gave** for the whole set is a fix they chose: it goes into the same fix
   pass as `fix-findings`, a risky one included. The re-check is the narrow one that follows any
   fix pass — `review-brief --recheck --fixed-issues` with the issues the change fixed, then
@@ -290,7 +296,7 @@ budget of two automatic re-checks, when to stop and hand a decision back, and th
   comments, regenerated HTML or the run's bookkeeping: `recheck: tests-only`, or `reviews` when the
   project has no tests to run, since a tests-only re-check could confirm nothing there. Raise
   `reverify_count` by one as each re-check starts, then run a cycle with the fixed issue numbers.
-  An `info` issue is listed in the report and never fixed, unless a person chooses its fix.
+  Any other `info` issue is listed in the report and never fixed, unless a person chooses its fix.
 - **Documents.** A fix never edits `.maister/docs/INDEX.md` or anything under
   `.maister/docs/standards/`. A stale fact is fixed in the document that holds it; a finding
   against the index itself — a document with no entry, a dead or duplicate entry, a conflict
@@ -312,7 +318,7 @@ answer already settles is applied as settled and named in the report, never aske
 § *Findings that need a decision*): one finding per issue still needing a person, `id` its
 kebab-case `name` of at most 15 characters (`issue-resolution-findings-<id>` must fit the 41 characters
 a question id holds; `verification` leaves 19, but one budget fits both nodes), most severe first, the proposed fix as its first option; issues with one root
-cause are one finding. Its `cites` are what a person opens to judge it, each `{path, lines?:
+cause are one finding, but a critical one is always its own, its `title` the issue's word for word. Its `cites` are what a person opens to judge it, each `{path, lines?:
 {start, end}, section?}`: each issue's `location` as `{path, lines: {start: line, end:
 end_line}}` (`end` equal to `start` for one line, no `lines` when it records none), then the
 report section that discusses it, `{path: "verification/implementation-verification.md",
@@ -333,8 +339,25 @@ attempt and the cycle, writes `verification/runner-result.json` and prints it. *
 message is exactly what it printed**, nothing else.
 
 - **`verdict`** — `{result: verdict, verdict, report_path, findings_path, html_path, counts:
-  {critical, warning, info, fixed}}`, with `html_path: null`. You write and dispatch no page:
+  {critical, warning, info, fixed}, open_points}`, with `html_path: null`. You write and dispatch no page:
   the engine draws the report's page from its markdown at the step's state writes.
+  **`open_points` says what each open point holds up**, one entry for every open issue, by its number,
+  and one for every other open point of the report, by its words: a carried risk by its `title`, word for
+  word, and a done-when line you could not confirm as "Not confirmed: <the line>":
+  `{finding: 4, holds: next, why: customer, settled_by: ai, cause: "the exit code is not read"}`,
+  `{risk: "A real send was never tried", holds: next, why: not-seen, settled_by: person}`. In a second
+  check a point of the first run that is still open and no issue of yours goes by its id,
+  `{first: first-2, …}`. `now` is settled before the answer at this checkpoint, `next` before
+  what comes after it. A critical issue is `now` or `next`; a `warning` and an `info` issue are
+  judged by what they hold up. Look for a deadline in the finding, such as "before it ships" or
+  "before the next release": that is `next`. The why is one of `not-seen` (nobody has seen it
+  working), `customer`, `data`, `access`, `money`, `no-cause`, and a point that is no issue says
+  one. `settled_by` is `ai` or `person`. Points that one fix settles get the same cause, word for
+  word. An issue whose risk a person accepted in this step is
+  `{finding: 4, accepted: verification-findings-<id>}`, the id of the question they answered, one entry
+  for each issue that answer covers; a critical one only where that question names it. What you cannot tell is `holds: null`, never left out: the engine refuses a verdict that
+  says nothing of an open issue, and names it. It puts the rest on the step's risks itself, so the
+  report repeats none of it.
 - **`needs_decision`** — `{result: needs_decision, report_path, findings_path, counts, decision:
   {kind, findings_file, resume_token: {cycle, snapshot}}}`. The report is current.
 - **`waiting`** — `{result: waiting, pending: [<ids>]}`: you must end while agents you sent are
@@ -375,7 +398,8 @@ differences are three:
 - It asks where you would hand back a decision, as the node's prose and
   `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs reference --at='references/in-node-questions.md § Findings that need a decision'`
   say (in session, or a request under a driver), then carries on with the answers. When nobody answers the stopping question — the attempt's rounds are spent, nobody can be asked, or its answer was recorded by default or by the run without the policy classing it — and a warning or critical issue is still open, the loop ends undecided: nothing is accepted on anybody's behalf, each open issue stays an `open` risk, the go-on choice is recorded as not taken, the summary recommends no way on (`recommends: {option: null, reason}`), and a critical issue left is a `stop` risk; with nothing above info open, it takes "Continue as is".
-- It writes no `runner-result.json` and no decisions file. In a run it still records every agent
+- It writes no decisions file, and of the results only the verdict: once the report is written, the same
+  `runner-result` call with its `open_points`, and nothing is handed back. In a run it still records every agent
   with `in-flight` before sending it, and adopts an output on disk the same way.
 - Standalone, with no state file, it writes no state at all, asks once which commit the work
   started from (`review-brief --task-path=<task path> --base=<commit>`), runs the same three
