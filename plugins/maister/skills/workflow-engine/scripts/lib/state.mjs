@@ -100,7 +100,7 @@ import { BUILT_IN_AGENTS, MORE_DETAILS_ID, TARGET_NAME, TARGET_REF, closedBy, do
 import { companionsOf, documentKindsOf, explainerOf, explainerOff, owedCompanions, ownedDocuments } from './companions.mjs';
 import { MEND_LINE, documentFaults, readDocument, warningLine } from './document-opening.mjs';
 import { sameGiven } from './answer-match.mjs';
-import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
+import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, noteSource, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { findingOf, findingsIn, holdsFault, namesFinding } from './risk-weight.mjs';
 import { acceptance, acceptances, checkNotes, namedPoints, openPointsOf } from './open-points.mjs';
@@ -5517,9 +5517,10 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
           standing = completed.own ?? requestedInstead(key, answers, prior, { runDir, display }) ?? standing;
         }
         const theirs = driven ? withoutUnproven(key, answers, prior, standing, { runDir, display, warnings: writeWarnings }) : answers;
-        entry.decisions = stampAnswers(theirs, runDir, via,
+        const ended = classing?.out?.before?.[key] === 'completed';
+        entry.decisions = stampAnswers(theirs.map(item => withRoute(item, { via, held: prior, current: ended })), runDir, via,
           // Asked again, the same option is a new answer: only one sent again to a finished checkpoint repeats the held one.
-          classing?.out?.before?.[key] === 'completed' ? prior : null);
+          ended ? prior : null);
         entry.decisions = withStandingAnswer(key, entry.decisions, prior, standing, { driven, warnings: writeWarnings });
         // An approval carrying its attempt is kept once, as an approval, not as an earlier revision.
         const revisions = earlierRevisions(doc, key, entry.decisions).filter(item => !isApproval(item));
@@ -5576,7 +5577,8 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
           const unsaid = unsaidAnswer(typedNow(), key, item, { driven });
           if (unsaid !== null) writeWarnings.push(unsaid);
         }
-        const attempted = keepAttempts(prior, settled, attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null), same);
+        const routed = settled.map(item => withRoute(item, { via, held: prior, same, source: each => (FOLDED_ANSWERS.has(each) ? undefined : noteSource(typedNow(), key, each)) }));
+        const attempted = keepAttempts(prior, routed, attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null), same);
         entry.decisions = stampAnswers(keepRounds(prior, keepProvenance(prior, attempted, same), same), runDir, via, prior, same);
         if (classing !== null && classes()) {
           const asked = Object.hasOwn(entry, 'asked_triage') ? entry.asked_triage : heldOf(key)?.asked_triage;
@@ -8090,6 +8092,34 @@ function isRecordedAnswer(item, prior, same = sameGiven) {
 const UNNAMED_RELAY = 'operator';
 
 /**
+ * `item`, an answer that comes with a name, with how it reached the run where
+ * that is known; the caller stamps the `actor` (`stampAnswers`).
+ *
+ * - One the run already holds (`held`) says what the held one says of its `via`
+ *   and who acted, and gains nothing the record lacks: nobody knows it by now.
+ *   At a checkpoint asked again (`current` false) only one with the held
+ *   answer's own time is that answer.
+ * - One taken from a change's note (`source`) was given as that change was,
+ *   whatever the session sent with it.
+ * - Any other with no `via`, no `actor` and no `on_behalf_of` was given at the
+ *   terminal in a run no driver answers. In a driven run nothing is guessed.
+ */
+function withRoute(item, { via, held = null, current = true, same = sameGiven, source = () => undefined }) {
+  if (!isPlainObject(item) || decisionOf(item)?.by !== 'operator' || isPlaceholderName(item.answered_by)) return item;
+  const has = key => (item[key] ?? null) !== null;
+  const known = (Array.isArray(held) ? held : []).findLast(other => isPlainObject(other) && decisionOf(other)?.by === 'operator' && other.answered_by === item.answered_by
+    && (hasTime(item) ? item.at === other.at : current && !isEarlierAnswer(other, held)) && (other.option ?? null) === (item.option ?? null) && repeats(other, item, same));
+  if (known !== undefined) return withProvenance(has('via') || !Object.hasOwn(known, 'via') ? item : { ...item, via: known.via }, known);
+  const change = source(item);
+  if (change !== undefined) {
+    const { via: _via, actor: _actor, [ON_BEHALF_OF]: _onBehalfOf, ...rest } = item;
+    const { actor, [ON_BEHALF_OF]: behalf } = provenanceOf(change);
+    return { ...rest, ...(change.via === undefined ? {} : { via: change.via }), ...(actor === undefined ? {} : { actor }), ...(behalf === undefined ? {} : { [ON_BEHALF_OF]: behalf }) };
+  }
+  return DRIVEN_VIA.has(via) || has('via') || has('actor') || has(ON_BEHALF_OF) ? item : { ...item, via };
+}
+
+/**
  * The user's answers among `decisions`, each naming the person who gave it.
  * `answered_by` names a person — a cockpit with several operators shows it —
  * and a model left to write it wrote `user`, `operator` or its own guess, three
@@ -8099,7 +8129,8 @@ const UNNAMED_RELAY = 'operator';
  * session arrives without one. A name the answer carries — from a driver's
  * answer line — is kept, and so is a `via` it carries. An answer whose `via`
  * reads `terminal` once stamped is then credited to that person as its
- * `actor` (`withPersonActor`); one with no `via`, or a driver's, gains none,
+ * `actor` (`withPersonActor`), a named one sent without a `via` in a run no
+ * driver answers included (`withRoute`); one with no `via`, or a driver's, gains none,
  * and a decision the run, an audit or a default settled is never touched.
  * An answer sent with its `answer` and `recommended` but no `as_recommended`
  * gains it too (`withAsRecommended`), so a brief counting the user's choices
@@ -10818,7 +10849,7 @@ function sentPicks(key, decisions, { typed, gate, graph, held, at, runDir, notes
     const recorded = pickOf(choice, { ...(offered ? { way: offered.id } : {}), answer: offered?.way ?? words }, {
       ...(at === null || brought ? {} : { at }), ...Object.fromEntries(PICK_STAMP.filter(field => Object.hasOwn(item, field)).map(field => [field, item[field]])),
     });
-    const [stamped] = stampAnswers([recorded], runDir, route);
+    const [stamped] = stampAnswers([brought ? recorded : withRoute(recorded, { via: route })], runDir, route);
     const whole = withRedo(stamped, redo, { typed, key, where, notes });
     taken.set(name, whole);
     if (!brought) {

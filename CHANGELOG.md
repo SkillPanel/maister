@@ -1170,6 +1170,8 @@ in flight.
   "Accept the fix" or "accept, but only after the release" leaves the risk open, and the step is told to ask again with
   the option. An answer that a driver's coordinator gave for you never accepts a risk, nor does one whose record does
   not say that a person gave it.
+- **An answer you give in a checkpoint's note counts as yours.** In the terminal its record could leave out that a person
+  gave it, so a risk you accepted there stayed open. An answer from a note is now recorded as given the way the note was.
 - **For drivers: interface 4.10.** A risk of a step's summary and a point of a checkpoint may carry `harm`, `left`,
   `proof`, `answered` and `no_choice`, and a settled point may carry `settled_by`. A checkpoint may carry
   `unreviewed_fixes`, with `count` and, where known, `files`. `harm` and `left` are words a reader may not know yet:

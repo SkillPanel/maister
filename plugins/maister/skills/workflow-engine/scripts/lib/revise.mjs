@@ -266,7 +266,7 @@ function noteOf(input, fallback = null) {
  * Otherwise, who answered: the name the patch carried, the one the driven fold recorded, or — an answer given in
  * session — the operator's own, stamped the way the writer stamps every answer
  * that arrives without one. How it reached the run: the via the caller sent or
- * the fold recorded, else, for an answer given in session, the writer's own
+ * the fold recorded, else, for an answer given in session, one the patch names a person for at the terminal included, the writer's own
  * default (`answerVia`) — `dispatch` in a dispatched run, `cockpit` under a
  * cockpit driving the run directly, `terminal` otherwise. Provenance: each key the patch file carries, else the folded
  * answer's; a `grants` an older driver's answer may still carry is dropped. An answer given at this terminal is then
@@ -290,7 +290,10 @@ function decisionOf({ doc, state, node, decisions, answer, folded, latest, optio
     : (folded && named(latest.answered_by) ? latest.answered_by : null));
   const sent = driven.via ?? (typeof answer.via === 'string' && answer.via.trim() !== '' ? answer.via.trim()
     : (folded && typeof latest.via === 'string' ? latest.via : null));
-  const via = sent ?? (carried === null ? answerVia(doc) : null);
+  // A name the caller gives at the terminal is that person's, there; one a driver's answer or an earlier record holds says no more than it says.
+  const here = carried === null || (driven.answered_by === undefined && named(answer.answered_by) && answerVia(doc) === 'terminal'
+    && Object.keys(provenanceOf(answer)).every(key => !['actor', 'on_behalf_of'].includes(key)));
+  const via = sent ?? (here ? answerVia(doc) : null);
   const provenance = withProvenance(provenanceOf(answer), folded ? latest : null);
   const decision = withPersonActor({
     option,
