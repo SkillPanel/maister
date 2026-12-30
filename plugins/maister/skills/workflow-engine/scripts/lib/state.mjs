@@ -68,7 +68,6 @@
  * writer-owned value the patch sent, or an autonomy ceiling it would widen.
  */
 
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -130,6 +129,7 @@ import { heldScopePath, scopeNotes, scopeProblems, scopeRefusalText } from './de
 import { projectRootOf, runPlace } from '../../../../lib/run-dirs.mjs';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { shellPath } from '../../../../lib/shell-path.mjs';
+import { startProgram } from '../../../../lib/start-program.mjs';
 import { QUESTION_SETS, canAsk, driverFeatures, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
 import { atClose, dueNext, heldApprovalBefore, renderedLabels, reread, unmetNeeds, unreadGuard } from './gate-brief.mjs';
 import { assertBasedOn } from './state-digest.mjs';
@@ -8470,12 +8470,12 @@ export function operatorName(runDir = null) {
   if (operatorNameCache !== null) return operatorNameCache;
   let name = '';
   try {
-    name = execFileSync('git', ['config', 'user.name'], {
+    name = startProgram('git', ['config', 'user.name'], {
       cwd: runDir === null ? process.cwd() : projectRootOf(runDir),
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 2000,
-    }).trim();
+    }).stdout.trim();
   } catch {
     name = '';
   }

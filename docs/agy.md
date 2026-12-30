@@ -157,6 +157,28 @@ stop to ask for your approval in an interactive session. A nested run then waits
 Approve the commands the project's own checks need, such as its test command, when the CLI asks, or
 add them to your permission settings so they run without asking.
 
+### Git worktrees
+
+A linked worktree keeps its git data in the main checkout's `.git` folder, which the CLI's sandbox
+hides. Git then doesn't work in the session. A workflow still runs to its end, but it doesn't know the
+commit it started from or which files it changed. The check at the end says so, and the finished run
+can't be given a second check.
+
+To let git read there, add the folder to `~/.gemini/antigravity-cli/settings.json` with its absolute
+path:
+
+```json
+{
+  "permissions": {
+    "allow": ["read_file(/absolute/path/to/main-checkout/.git)"]
+  }
+}
+```
+
+Commands in the sandbox can then read that folder but still not write to it. Everything in it becomes
+readable, `.git/config` included, so keep no password in a remote's address. Maister never adds this
+rule itself. A plain clone doesn't need it.
+
 ### The destructive-command guard
 
 The plugin ships a hook that denies a subagent's `git stash` (apart from `git stash list` and

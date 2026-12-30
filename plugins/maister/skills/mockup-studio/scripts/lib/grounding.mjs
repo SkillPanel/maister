@@ -56,12 +56,12 @@
  * Zero dependencies, `node:` builtins only, Node >= 20.
  */
 
-import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
 import { Refusal } from '../../../../lib/canonical.mjs';
+import { startProgram } from '../../../../lib/start-program.mjs';
 import { GROUNDING_KEYS, departures } from './shapes.mjs';
 import { foldTitle } from './slugs.mjs';
 
@@ -204,7 +204,7 @@ export function compare(root, document) {
 
 /** The bytes of `rel` as commit `sha` holds it, or null when the commit has no such file. */
 function bytesAt(root, sha, rel) {
-  const out = spawnSync('git', ['cat-file', 'blob', `${sha}:./${rel}`], { cwd: root, maxBuffer: 256 * 1024 * 1024 });
+  const out = startProgram('git', ['cat-file', 'blob', `${sha}:./${rel}`], { cwd: root, maxBuffer: 256 * 1024 * 1024 });
   return out.status === 0 ? out.stdout : null;
 }
 
@@ -213,7 +213,7 @@ function bytesAt(root, sha, rel) {
  * tree now, or that exist on one side only, as their recorded paths.
  */
 export function touchedSince(root, document, sha) {
-  const commit = spawnSync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd: root, encoding: 'utf8' });
+  const commit = startProgram('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd: root, encoding: 'utf8' });
   if (commit.error || commit.status !== 0) {
     throw new Refusal('base-unknown',
       `${sha}, the commit the run started from, is not a commit git can read in ${root}. Nothing was written; `
@@ -515,9 +515,9 @@ export function groundPlan(document, { changed = [], gone = [] } = {}, {
  */
 export function oldContent(root, hash) {
   if (!/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(hash)) return null;
-  const type = spawnSync('git', ['cat-file', '-t', hash], { cwd: root, encoding: 'utf8' });
+  const type = startProgram('git', ['cat-file', '-t', hash], { cwd: root, encoding: 'utf8' });
   if (type.error || type.status !== 0 || type.stdout.trim() !== 'blob') return null;
-  const out = spawnSync('git', ['cat-file', 'blob', hash], { cwd: root, maxBuffer: 256 * 1024 * 1024 });
+  const out = startProgram('git', ['cat-file', 'blob', hash], { cwd: root, maxBuffer: 256 * 1024 * 1024 });
   return out.error || out.status !== 0 ? null : out.stdout;
 }
 
