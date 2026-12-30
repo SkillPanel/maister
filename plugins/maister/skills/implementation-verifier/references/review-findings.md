@@ -52,6 +52,7 @@ paths relative to the repository's top.
 - **`documents`**: the paths of the run's documents — spec, plan, work log, clarifications,
   audits, and `state`, whose phase summaries record the decisions. Open what your method needs.
 - **`profile`**: the project profile, its fields and `source` (§ The project profile).
+- **`second_check`**: present only in a run that checks a finished one again (§ A second check).
 - **`fix`** and **`recheck`**: § Re-check mode.
 - **`base_from`**: present only when the run did not record its start commit; it says what `base` leaves out. Review the range all the same.
 - **`base_moved_from`**: present only on the first cycle built after the run's base commit moved (a merge brought in other work). It names the previous cycle's base; `mode` is `full`, and `fix` and `recheck` are `null`, so review the whole range from the new `base`. Earlier cycles' findings are not carried over as a re-check.
@@ -260,6 +261,35 @@ your prompt names issue ids (also in `recheck.by_reviewer[<your stem>]`), or, un
   base fails it the same way.
 - **The markdown.** Write the re-check as `<your report's name>-recheck-<cycle>.md` beside your
   report path. The full report from the earlier cycle stays as it is.
+
+## A second check
+
+The brief's `second_check` says this run checks a finished one again; `documents` and `plan` are
+that run's. The review is a full one, with these differences:
+
+- **What you read.** `changed` lists the files the first check covered and those its open points
+  name, not all that differs from `base`: other work may stand in the rest. Read another file only
+  as far as one of these leads you there.
+- **`since_first_check`** marks a file that changed after the first run's last check. A finding
+  there may come from other work, so say so.
+- **Nothing is changed**, by any reviewer: no fix, no commit, no write in the first run's folder.
+
+**The code risk review answers every entry of `second_check.points`**, under `first_points` in its
+findings file:
+
+```json
+"first_points": [
+  {"id": "first-1", "answer": "gone", "evidence": {"ran": "npm test", "shows": "the export test passes"}},
+  {"id": "first-2", "answer": "still_there", "evidence": {"read": "src/export.mjs:40", "shows": "the file is left behind"}, "finding": "cr-1"}]
+```
+
+- **`gone`** only when you ran or read something now that shows it: `evidence` names it in `ran` or
+  `read`, and in `shows` what it showed. Never from the first run's documents alone. A point that
+  asked for somebody to see the thing working is gone only after a run (`ran`), never from reading;
+  the engine holds that where the point has `why: not-seen`, and elsewhere it rests on you.
+- **`still_there`** names your own finding of it in `finding`, when you report one.
+- **`could_not_tell`** when neither is shown; say why in `shows`. A point left out, or called gone
+  with no evidence, is counted as `could_not_tell`.
 
 ## What the merge does with it
 

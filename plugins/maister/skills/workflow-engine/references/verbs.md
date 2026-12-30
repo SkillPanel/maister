@@ -110,16 +110,15 @@ A project chooses the model and effort its subagents run on (`subagents` in `.ma
 
 | Refusal | Response |
 |---|---|
-| `review-brief-state-unreadable` | `--state` cannot be read or parsed as a state document. Point it at the run's `orchestrator-state.yml` and run the verb again. |
-| `review-brief-task-unreadable` | `--task-path` is not a directory. Point it at the task directory under review. |
+| `review-brief-state-unreadable`, `findings-merge-state-unreadable` | `--state` cannot be read or parsed as a state document. Point it at the run's `orchestrator-state.yml` and run the verb again. |
+| `review-brief-task-unreadable`, `findings-merge-task-unreadable` | `--task-path` is not a directory. Point it at the task directory under review. |
 | `review-brief-git-unavailable` | git could not be started, or could not read the repository, as in a sandbox; the message names the cause. Run verification where git works; without it the reviewers find their scope as they did without a brief. |
 | `review-brief-not-a-repository` | The project is not inside a git repository, so there is no change to measure. Run verification from the project's checkout; without git the reviewers find their scope as they did without a brief. |
 | `review-brief-no-base` | The run has no `task.base_commit`, and several comparisons are possible or none is; or a standalone call gave no `--base`. The message prints each `--base` and the question to ask, or says to ask nobody. Never guess one. |
 | `review-brief-bad-base` | `--base`, or the run's recorded base, names no commit of the repository (history was rewritten since). Run the verb again with `--base` naming the commit the work started from. |
 | `review-brief-no-previous` | A re-check builds on the previous cycle's brief, and there is none. Build a full brief instead (no `--recheck`), or name the right `--cycle`. |
+| `review-brief-no-first-run` | The run a second check checks is gone from its folder. Put it back, or record the step failed with that reason. |
 | `review-brief-no-brief` | `--refresh` found no brief for the cycle. Build the cycle's brief first: the same call without `--refresh`. |
-| `findings-merge-state-unreadable` | `--state` cannot be read or parsed as a state document. Point it at the run's `orchestrator-state.yml` and run the verb again. |
-| `findings-merge-task-unreadable` | `--task-path` is not a directory. Point it at the task directory under review. |
 | `findings-merge-requirements-invalid` | The spec conformance review's `requirements` break their shape: an entry without an id or text, a repeated id, a result other than `met` or `open`, a finding on a met entry, an open entry without one where the reviewer reported findings, or a finding label that is no issue of this cycle. Have the reviewer correct its findings file, then merge again. |
 | `findings-merge-no-cycle` | The run's `verification/` holds no review brief and no reviewer findings file, so there is no cycle to merge. Build the cycle's brief and run the reviews first. |
 

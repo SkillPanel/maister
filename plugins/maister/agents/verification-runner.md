@@ -114,7 +114,8 @@ reviewers' shared contract is
 
 1. **Prerequisites.** The plan (`implementation/implementation-plan.md`, or the
    `orchestrator.options.plan_path` the state records), `implementation/spec.md` and
-   `implementation/work-log.md` exist. If one is missing, record a `failed` verdict whose report
+   `implementation/work-log.md` exist; in a run with `task.second_check`, in the folder its `run`
+   names, which is only ever read. If one is missing, record a `failed` verdict whose report
    says which, and end.
 2. **The review brief.** `review-brief --state=<state>`, adding `--recheck=<tests-only|reviews>
    --fixed-issues=<ids>` on a re-check, or the late re-check's `--recheck=fix --fix-scope=<files>`
@@ -207,7 +208,8 @@ reviewers' shared contract is
    `findings-merge-requirements-invalid`, dispatch the spec conformance review once more with
    the refusal quoted, to correct its findings file, then merge again; refused a second time,
    take the `requirements` list out of that file, say so in the report and merge again, which
-   keeps the last recorded list. Read the counts, every
+   keeps the last recorded list. On `second-check-unfinished`, send the one it names again, then merge
+   again; when it gives no result a second time, record a `failed` verdict whose report says which. Read the counts, every
    issue and `failures` from `verification/findings.json`, never from the replies. `not_reported`
    stays open; `out_of_scope` is listed, never counted. `carried_risks` lists the reviewers'
    operational concerns no issue hands the gate; the report names each, and the node records them
@@ -238,6 +240,7 @@ reviewers' shared contract is
     command the project does not name, `tests.command_by_runner` in the brief, as that file's
     opening line states it, the command included),
     the checks (each failure marked as the change's or the base's too), the spec's rules and stories, the standards, the docs,
+    in a second check a table of the first run's open points with the answer and evidence of each (`second_check` in `findings.json`),
     **visual fidelity** when `verification/visual-fidelity.md` exists (its table, every ✗ by
     screen; report-only, never part of the verdict), the overall assessment, the issues by their
     `findings.json` numbers, recommendations and the checklist. After any fix, a **Fix &
