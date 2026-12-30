@@ -1144,8 +1144,23 @@ in flight.
 - **Runs work inside a sandbox that hides how long the computer has been up**, as Codex's default one on macOS does.
   Every command that writes a run's state failed there with "A system error occurred: uv_uptime returned EPERM", unless you
   let it run outside the sandbox.
+- **Fewer open points at a checkpoint.** Before its question, a step is now told to settle what it can itself, in two
+  rounds at most, and to say why each remaining point is left: tried twice, needs your permission, is a choice, or can
+  only be seen later. The question counts the points settled with a proof, and More details shows the proof in the step's
+  words. This rests on the session following the instruction, and the engine does not check that a proof is true. A point
+  marked as able to harm somebody, or left as a choice, stays on the list until it has a proof, your recorded answer or
+  your acceptance, or the check records its issue as fixed; a choice settled with a proof also says why it was none. A
+  point you already answered goes away only when the engine finds that answer in the run.
+- **The browser checks may fix a small fault themselves.** They are told to do so only in a file the run changed, and
+  never for a fault about access, data, money or a promise. The project's tests for that file and the affected scenarios
+  run again; when the tests cannot run, the point stays open. The question then counts the fixes no reviewer has read
+  and, where the engine could compare the code with what the last review read, the files that differ.
 - **For drivers: interface 4.9.** A `check_notes` entry of a step's summary may be of the kind `unlisted`, which a checkpoint
   carries as one more line. Added only.
+- **For drivers: interface 4.10.** A risk of a step's summary and a point of a checkpoint may carry `harm`, `left`,
+  `proof`, `answered` and `no_choice`, and a settled point may carry `settled_by`. A checkpoint may carry
+  `unreviewed_fixes`, with `count` and, where known, `files`. `harm` and `left` are words a reader may not know yet:
+  later versions may add values. Added only; a run that uses none of this sends what it sent before.
 
 ### Breaking changes
 
