@@ -217,6 +217,7 @@ export async function describe(root) {
       summary_risk: { tags: items.RISK_TAGS, keys: declared(shapes.SUMMARY_RISK) },
       verification_suite: { runs: shapes.SUITE_RUNS, rule: { keys: declared(shapes.SUITE_RULE) }, search: { keys: declared(shapes.SUITE_SEARCH) } },
       implementation_plan: { ...shapes.PLAN_LOCATION },
+      second_check: { task_key: 'second_check', keys: declared(shapes.SECOND_CHECK_LINK) },
     },
     grammar: {
       guard_operators: graph.GUARD_OPERATORS,

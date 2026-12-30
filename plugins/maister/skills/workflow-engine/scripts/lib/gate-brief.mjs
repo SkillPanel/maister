@@ -191,6 +191,7 @@ import { askedAt, askedInSet, askedKeys, earlierAt } from './change-replies.mjs'
 import { answersAt, choicesAt, choicesNotAsked, holdsUnrecordedPicks, runChoices } from './open-choices.mjs';
 import { openInParent } from './subrun-answers.mjs';
 import { lastReading } from './left-points.mjs';
+import { countsText, pressingOpen, secondCheckShown, withFirstPoints } from './second-check-shown.mjs';
 import { heldScopePath, scopeProblems, scopeRefusalText } from './delivery-scope.mjs';
 import { briefOfRun } from './brief.mjs';
 import { CHECKPOINT_KIND, CHECKPOINT_VERSION, OPTION_EFFECTS, REQUEST_ALIASES, canonicalKeys } from './interface-shapes.mjs';
@@ -413,7 +414,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   }
 
   // The product choices still open at this gate, and the answers given at it.
-  closing = closingShown(withoutLeftOpen(doc, closing), { doc, runDir });
+  closing = withFirstPoints(closingShown(withoutLeftOpen(doc, closing), { doc, runDir }), doc);
   const choices = choicesAt(doc, node, byId);
   const unasked = unaskedExplained({ doc, node, choices, explanations });
   if (unasked !== null) return refuse('state-choice-unknown', unasked, warnings);
@@ -498,7 +499,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   // continue's walk, the one every single-next reader shows.
   const preferred = preferredContinue(doc, options, closing);
   const advised = revisions.spent ? null : advisedRevise(doc, options, closing);
-  const withheld = withheldContinue(doc, recorded, byId, closing);
+  const withheld = withheldContinue(doc, recorded, byId, closing) ?? pressingOpen(doc);
   const owed = owedSuite(doc, recorded, closing);
   const noTests = noTestsSentence(doc, recorded, closing);
   const leaning = leaningOf({ choices, picks, revisions, settling, advised, withheld });
@@ -575,11 +576,12 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const several = walks.size > 1;
   // A suite the project's rule kept out of local runs: every form says once that it is owed to CI.
   // So does one in a project with no tests to run.
+  const second = secondCheckShown(doc);
   const owedLine = [...(owed === null ? [] : [owedSentence(owed)]), ...(noTests === null ? [] : [NO_TESTS])];
 
   // The driven form: one flow-safe line, the closing text alone, which a
   // gate request carries as its summary beside the checkpoint.
-  const onelineText = () => fit(closing, DRIVEN, owedLine, placeOf(doc, runDir), held);
+  const onelineText = () => fit(closing, DRIVEN, [...owedLine, ...(second === null ? [] : [`second check: ${countsText(second)}`])], placeOf(doc, runDir), held);
 
   const gateId = id => isGate(recorded, byId, id);
   // The autonomy policy, read once and only when a form needs it: what it
@@ -598,7 +600,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const checkpointOf = () => (built ??= withDirections(buildCheckpoint({
     doc, runDir, node, recorded, byId, titles, display: current.display, closing, ids, gateNode, options, walked, walks, recommended, preferred, revisions, gateId, held, choices, picks, ...leaning, owed, noTests, unreported, drawn,
     graph: current.drift ? null : graph, defaults: current.defaults, parent: parentOf(doc, runDir),
-    approves: policyOf().matches ? policyOf().approves : [],
+    approves: policyOf().matches ? policyOf().approves : [], second,
   }), directions, gateNode, current.display));
   // What a person reads in session is drawn from a copy that marks the open
   // points they already went past; the checkpoint itself carries no mark.
@@ -630,7 +632,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
     const spent = revisions.spent && revisions.options.length ? CEILING_REACHED : '';
     next[next.length - 1] = `${next.at(-1)}${spent}`;
     const review = reviewLine(doc, runDir, ids, byId, drawn, subject, kept);
-    const text = fit(closing, READABLE, [...next, ...owedLine, ...(review ? [review] : [])], placeOf(doc, runDir), held);
+    const text = fit(closing, READABLE, [...(second?.lines ?? []), ...next, ...owedLine, ...(review ? [review] : [])], placeOf(doc, runDir), held);
     return { ok: true, text, panel, errors: [], warnings };
   }
 
@@ -2580,7 +2582,7 @@ const KEEPS_MAX = 3;
  * product choices lead the open risks, and the answers this checkpoint lists
  * (`answersAt`) are its `picks`.
  */
-function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, closing, ids, gateNode, options, walked, walks = new Map(), recommended, preferred = null, revisions, gateId, held = [], choices = [], picks = [], approves = [], settling = null, advised = null, withheld = null, owed = null, noTests = null, unreported = false, drawn = null, graph = null, defaults = {}, parent = null }) {
+function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, closing, ids, gateNode, options, walked, walks = new Map(), recommended, preferred = null, revisions, gateId, held = [], choices = [], picks = [], approves = [], settling = null, advised = null, withheld = null, owed = null, noTests = null, unreported = false, drawn = null, graph = null, defaults = {}, parent = null, second = null }) {
   const title = id => titleOf(titles, id);
   // The frozen nodes alone: the reserved closing checkpoint's status entry is
   // never counted, and it stands after them all.
@@ -2724,6 +2726,8 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
         point: risk.point,
         ...(risk.tag === 'later' ? { step: risk.step, step_title: title(risk.step) } : {}),
         ...(risk.tag === 'open' ? { option: risk.option, note: risk.note } : {}),
+        // A point of the run a second check checks again: its name in this run and the answer.
+        ...(isPlainObject(item.drawn) ? item.drawn : {}),
       }));
     }
   }
@@ -2853,6 +2857,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     review,
     ...(more.length ? { more_artifacts: more } : {}),
     closed: unreported ? [] : closing.entries.map(entry => ({ node: entry.id, title: title(entry.id), headline: entry.skipped ? null : entryHeadline(entry) || null, summary: entry.summary, ...(entry.stories?.length ? { stories: entry.stories } : {}), ...(entry.skipped ? { skipped: true } : {}) })),
+    ...(second === null ? {} : { second_check: second }),
     fixes,
     ...(held.length ? { held } : {}),
     decisions,

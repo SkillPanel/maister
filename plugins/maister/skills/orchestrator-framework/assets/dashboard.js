@@ -1129,6 +1129,22 @@ function verificationLine(v) {
 
 /* What came of each requirement: the ones not met first, with what leaves them open, then the ones
    recorded open with no reason, which nothing confirmed, and the met ones under a fold. */
+/* What a second check says of the run it checked: its lines, then each open point of that run with its answer. */
+function secondCheckPart(d) {
+  const second = d.verification.second_check;
+  if (!second) return "";
+  const words = { gone: "gone", still_there: "still there", could_not_tell: "could not tell" };
+  const why = p => {
+    const e = p.evidence || {};
+    const by = e.ran ? "ran " + e.ran : e.read ? "read " + e.read : "";
+    return [[by, e.shows].filter(Boolean).join(": "), p.reason].filter(Boolean).join("; ");
+  };
+  return list(second.lines).map(l => '<div class="db-line t-body">' + esc(l) + '</div>').join("") +
+    (list(second.points).length ? '<div class="over">Open points of the first run</div>' + second.points.map(p =>
+      '<div class="db-line t-body">' + esc((words[p.answer] || "could not tell") + ": " + p.risk) +
+      (why(p) ? '<div class="t-meta">' + esc(why(p)) + '</div>' : "") + '</div>').join("") : "");
+}
+
 function requirementsPart(d) {
   const all = list(d.verification.requirements);
   if (!all.length) return "";
@@ -1175,7 +1191,7 @@ function verificationCard(d) {
     (v.status ? '<div class="db-kv db-line"><span class="pill ' + (VERDICT_TONE[v.status] || "") + '">' + esc(String(v.status).replace(/_/g, " ")) + '</span>' +
       (v.reverify_count ? '<span class="t-meta">(' + plural(v.reverify_count, "re-run") + ')</span>' : "") + '</div>' : "") +
     '<div class="db-line t-meta">' + esc(suiteRunText(v)) + '</div>' +
-    requirementsPart(d) + (list(v.requirements).length ? '<div class="over">Issues</div>' : "") +
+    secondCheckPart(d) + requirementsPart(d) + (list(v.requirements).length || v.second_check ? '<div class="over">Issues</div>' : "") +
     (sorted.length ? sorted.map(i =>
       '<div class="db-line t-body issue' + (isFixed(i) ? ' fixed' : '') + '"><span class="sev ' + esc(i.severity || "info") + '">' + esc(i.severity || "info") + '</span>' +
       esc(i.description || "") +

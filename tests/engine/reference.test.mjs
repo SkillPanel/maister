@@ -563,7 +563,7 @@ test('the write table\'s opening count equals the writer\'s codes with a row', (
   // Raised before the writer runs, or by gate-request alone: the opening sentence names them apart.
   const apart = ['edition-collision', 'gate-request-unavailable', 'gate-answer-unavailable', 'gate-request-invalid', 'gate-request-exists', 'gate-request-pending'];
   for (const code of apart) assert.ok(named.has(code), code);
-  const words = ['forty', 'forty-one', 'forty-two', 'forty-three', 'forty-four', 'forty-five', 'forty-six', 'forty-seven', 'forty-eight', 'forty-nine', 'fifty', 'fifty-one', 'fifty-two', 'fifty-three', 'fifty-four', 'fifty-five', 'fifty-six', 'fifty-seven', 'fifty-eight', 'fifty-nine', 'sixty', 'sixty-one', 'sixty-two'];
+  const words = ['forty', 'forty-one', 'forty-two', 'forty-three', 'forty-four', 'forty-five', 'forty-six', 'forty-seven', 'forty-eight', 'forty-nine', 'fifty', 'fifty-one', 'fifty-two', 'fifty-three', 'fifty-four', 'fifty-five', 'fifty-six', 'fifty-seven', 'fifty-eight', 'fifty-nine', 'sixty', 'sixty-one', 'sixty-two', 'sixty-three', 'sixty-four', 'sixty-five', 'sixty-six', 'sixty-seven', 'sixty-eight', 'sixty-nine', 'seventy', 'seventy-one', 'seventy-two', 'seventy-three', 'seventy-four'];
   const written = /The writer has\s+([a-z-]+),/.exec(body);
   assert.ok(written, 'the opening count is spelled');
   assert.equal(words.indexOf(written[1]) + 40, named.size - apart.length, written[1]);

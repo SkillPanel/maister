@@ -81,6 +81,8 @@ export const BUILT_INS = {
   'product-design': { task_description: 'Design a notes app' },
   research: { question: 'Which store keeps notes safe?' },
   'mockup-studio': { note: 'Draw the settings page' },
+  // `freeze` gives it the finished run it checks.
+  'second-check': {},
 };
 
 /**

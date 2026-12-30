@@ -254,6 +254,7 @@ test('each tree\'s file carries what a definition may declare and what each buil
       performance: { always_ask: [], auto_continue: [], changes_code: true, driven_auto_continue: [], stages: {} },
       'product-design': { always_ask: ['brief-approval'], auto_continue: [], changes_code: false, driven_auto_continue: ['problem-approval'], stages: {} },
       research: { always_ask: [], auto_continue: [], changes_code: false, driven_auto_continue: [], stages: {} },
+      'second-check': { always_ask: [], auto_continue: [], changes_code: false, driven_auto_continue: [], stages: {} },
     },
   };
   for (const root of [SOURCE, VARIANT]) {
@@ -473,7 +474,7 @@ test('the file names the mockup-studio workflow and every built-in workflow, at 
   assert.equal(INTERFACE.mockup_studio.inputs.fidelity.default, 'sketch', 'the definition keeps its default, a first turn\'s');
   const stems = fs.readdirSync(WORKFLOWS).filter(name => name.endsWith('.yml')).map(name => name.slice(0, -4)).sort();
   assert.deepEqual(INTERFACE.workflows, stems);
-  for (const builtin of ['development', 'research', 'performance', 'migration', 'product-design', 'mockup-studio']) {
+  for (const builtin of ['development', 'research', 'performance', 'migration', 'product-design', 'mockup-studio', 'second-check']) {
     assert.ok(INTERFACE.workflows.includes(builtin), `${builtin} is listed`);
   }
   const [major, minor] = INTERFACE.interface_version.split('.').map(Number);
@@ -628,8 +629,8 @@ test('the file declares an html sketch\'s version stylesheet and its transient d
   assert.deepEqual(studio.layout.versions.transient, LAYOUT.versions.transient, 'published from the layout the scripts use');
 });
 
-test('the file is at interface version 4.7, the request\'s opening, first risk and left-out line removed, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold, and the requirement results of a verification with their refusal, and a workflow\'s stages with the freeze\'s stage refusals, and the requirements a later step checked, and the line an option\'s gallery card shows, and the context keys with the brief entry keys, and the open choices of a checkpoint with the opening check, and the gate-answer verb with its refusal, and a summary\'s outcome title, and the option outcomes, the opening checkpoint\'s headline and reason, and the checkpoint subjects a definition\'s display block gives, and the files a gate request carries after its review list, and the refusal of a question\'s triage that is not an object, and the steps an edition prepares before they close, and where a run\'s plan is and what an implementation step\'s next move carries, and the lines of a change with the reply to each, and the name of an open point, and the questions a checkpoint asks first and again, and the state digest with the refusals of a write that waited too long or was based on an older state, and the lines of a change approved while not done, with another reply on record, and which way an open choice leans, and the answers a sub-run hands over', () => {
-  assert.equal(INTERFACE.interface_version, '4.7');
+test('the file is at interface version 4.8, the request\'s opening, first risk and left-out line removed, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold, and the requirement results of a verification with their refusal, and a workflow\'s stages with the freeze\'s stage refusals, and the requirements a later step checked, and the line an option\'s gallery card shows, and the context keys with the brief entry keys, and the open choices of a checkpoint with the opening check, and the gate-answer verb with its refusal, and a summary\'s outcome title, and the option outcomes, the opening checkpoint\'s headline and reason, and the checkpoint subjects a definition\'s display block gives, and the files a gate request carries after its review list, and the refusal of a question\'s triage that is not an object, and the steps an edition prepares before they close, and where a run\'s plan is and what an implementation step\'s next move carries, and the lines of a change with the reply to each, and the name of an open point, and the questions a checkpoint asks first and again, and the state digest with the refusals of a write that waited too long or was based on an older state, and the lines of a change approved while not done, with another reply on record, and which way an open choice leans, and the answers a sub-run hands over, and the link, result and points of a second check', () => {
+  assert.equal(INTERFACE.interface_version, '4.8');
   assert.deepEqual(INTERFACE.engine.verbs['state-digest'].flags, ['state']);
   assert.ok(INTERFACE.engine.verbs['write-state'].flags.includes('based-on'));
   for (const [verb, code] of [['write-state', 'state-locked'], ['write-state', 'state-changed'], ['gate-revise', 'state-locked'], ['state-digest', 'state-digest-unreadable']]) {
@@ -698,13 +699,18 @@ test('the file is at interface version 4.7, the request\'s opening, first risk a
     assert.ok(INTERFACE.engine.verbs['write-state'].refusals.includes(code), `the freeze refuses a stage map with ${code}`);
   }
   assert.deepEqual(INTERFACE.state.summary_verification.results, ['met', 'open'], 'a requirement is met or open');
-  assert.deepEqual(INTERFACE.state.summary_verification.writer_keys, ['requirement_results'], 'only the writer records the results');
+  assert.deepEqual(INTERFACE.state.summary_verification.writer_keys, ['requirement_results', 'second_check'], 'only the writer records the results');
   assert.deepEqual(Object.keys(INTERFACE.state.summary_verification.keys.requirement_results.items.keys).sort(), ['finding', 'group', 'id', 'result', 'step', 'text']);
   assert.deepEqual(INTERFACE.state.summary_verification.keys.requirement_results.items.keys.step, { type: 'string', required: false }, 'an open entry may name the later step that found it unmet');
   assert.deepEqual(Object.keys(INTERFACE.state.summary_verification.check_keys), ['requirements_checked'], 'a later step sends what it checked');
   assert.deepEqual(INTERFACE.state.summary_verification.check_keys.requirements_checked.items.keys, {
     id: { type: 'string', required: true }, result: { type: 'string', required: true, values: ['met', 'open'] },
   });
+  assert.deepEqual(Object.keys(INTERFACE.state.second_check.keys).sort(), ['run', 'title', 'workflow'], 'a second check names the run it checks');
+  const second = INTERFACE.state.summary_verification.keys.second_check;
+  assert.deepEqual(second.keys.points.items.keys.answer.values, ['gone', 'still_there', 'could_not_tell'], 'each point gets one of three answers');
+  assert.deepEqual(INTERFACE.checkpoint.keys.gate.second_check.required, false);
+  for (const key of ['first', 'answer', 'shows']) assert.equal(open.hasOwnProperty(key) && open[key].required, false, `an open risk may carry ${key}`);
   assert.match(INTERFACE.state.summary_verification.refs_note, /an open finding may name one that is met/);
   assert.ok(INTERFACE.engine.verbs['findings-merge'].refusals.includes('findings-merge-requirements-invalid'), 'a requirement list that breaks its shape refuses the merge');
   assert.equal(Object.hasOwn(INTERFACE, 'gate_answer'), true, 'a gate answer\'s mark block is declared');
@@ -1003,7 +1009,7 @@ test('a risk item is declared: the checkpoint\'s groups with the later one, and 
   assert.deepEqual([risks.later.items.keys.step, risks.later.items.keys.step_title], [{ type: 'string', required: true }, { type: 'string', required: true }]);
   assert.deepEqual(INTERFACE.state.summary_risk.tags, ['open', 'tradeoff', 'followup', 'stop', 'resolved', 'later']);
   assert.deepEqual(INTERFACE.state.summary_risk.keys.step, { type: 'string', required: false });
-  assert.deepEqual(Object.keys(risks.open.items.keys).sort(), ['change', 'choice', 'leaning', 'left_open', 'node', 'note', 'option', 'point', 'risk', 'ways'], 'an open item may name the option that settles it and its note, the choice and ways it asks, and that the person went past it');
+  assert.deepEqual(Object.keys(risks.open.items.keys).sort(), ['answer', 'change', 'choice', 'first', 'leaning', 'left_open', 'node', 'note', 'option', 'point', 'risk', 'shows', 'ways'], 'an open item may name the option that settles it and its note, the choice and ways it asks, that the person went past it, and which point of a first run it is');
   assert.deepEqual([INTERFACE.state.summary_risk.keys.option, INTERFACE.state.summary_risk.keys.note], [{ type: 'string', required: false }, { type: 'string', required: false }]);
   for (const keys of [risks.open.items.keys, risks.resolved.items.keys, INTERFACE.state.summary_risk.keys]) assert.deepEqual(keys.point, { type: 'string', required: false }, 'an open point goes by one name');
 });

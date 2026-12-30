@@ -53,6 +53,7 @@ import { GROUP_HEADING, duplicateGroups, groupAlternation, groupIdsIn, groupKey,
 import { planGroupsOf, plannedWaves } from './planned-waves.mjs';
 import { roleOf } from './step-role.mjs';
 import { choicesHeld, chosenAt, summaryShown } from './summary-shown.mjs';
+import { secondCheckShown } from './second-check-shown.mjs';
 
 // ---------------------------------------------------------------------------
 // the frozen vocabularies
@@ -764,6 +765,7 @@ function verificationOf(state, verifier) {
   const summaries = isPlainObject(state.node_summaries) ? state.node_summaries : {};
   const summary = summaries[verifier ?? 'verification'];
   const requirements = isPlainObject(summary) ? list(summary.requirement_results).filter(isPlainObject) : [];
+  const second = secondCheckShown(state);
   return {
     status: scalar(context.last_status),
     // Whether the cycle's full test suite ran; null when the run never
@@ -780,6 +782,8 @@ function verificationOf(state, verifier) {
     fixes: list(context.fixes_applied),
     reverify_count: typeof count === 'number' && Number.isFinite(count) ? count : 0,
     ...(requirements.length ? { requirements } : {}),
+    // What a second check found of the first run's open points, with the lines a person reads.
+    ...(second === null ? {} : { second_check: second }),
   };
 }
 

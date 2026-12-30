@@ -929,7 +929,7 @@ for (const [name, treeOf] of TREES) {
 // fits both limits a print is held to.
 
 const WORKFLOWS = path.join(ROOT, 'plugins', 'maister', 'skills', 'workflow-engine', 'workflows');
-const BUILT_INS = ['development', 'migration', 'mockup-studio', 'performance', 'product-design', 'research'];
+const BUILT_INS = ['development', 'migration', 'mockup-studio', 'performance', 'product-design', 'research', 'second-check'];
 const PRINT_CHARS = 20_000;
 const PRINT_BYTES = 20_480;
 const SINGLE_SCOPE = path.join(FIXTURES, 'runs', 'team-calendar-sharing', 'outputs', 'delivery-scope.yml');

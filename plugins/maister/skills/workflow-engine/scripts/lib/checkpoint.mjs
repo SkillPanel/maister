@@ -45,6 +45,7 @@
 import path from 'node:path';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 import { CODEX_ASK, OPENCODE_ASK, REQUEST_SUGGESTION, keysOf } from './interface-shapes.mjs';
+import { secondCheckDetails } from './second-check-shown.mjs';
 import { answerPatch, classWords, creditOf, hostLabel, leaningSentence, questionShown, riskText, withDetail } from './items.mjs';
 import { choiceHeader, outcomeOf, wordsHeader } from './display.mjs';
 
@@ -674,6 +675,8 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   const risks = listedRisks(checkpoint).filter(risk => !risk.went_past);
   const past = pastLine(checkpoint);
   const waiting = choicesAfterStop(checkpoint);
+  // What a second check looked at and what came of the first run's points: never cut.
+  const checked = checkpoint.second_check?.lines ?? [];
   const review = reviewText(checkpoint.review, companion);
   const choices = choicesLine(checkpoint);
   const hosted = hostLine(checkpoint);
@@ -710,6 +713,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
       out.push(...replied.slice(0, view.replied).map(item => `- ${clip(lineText(item.text), ASKED_TEXT)}: ${askedResult(view.reasons ? item : { result: item.result }, view.also)}`));
     }
     out.push(...updatedLines(checkpoint, view.news, { sayWorse: least !== null }));
+    out.push(...checked);
     out.push(...nexts);
     if (owed) out.push(owed);
     if (review) out.push(`Review: ${review}`);
@@ -760,7 +764,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   // The owed-suite line and the counts of what was gone past and of what a later step handles are added
   // to what the glance holds, never traded for an item of it: the limits grow
   // by the room they take, a line each, short of what the question may hold.
-  const added = [owed, past, handled, ...told.map(each => each.counted), changes, news.length ? UPDATED_HEADING : ''].filter(Boolean);
+  const added = [...checked, owed, past, handled, ...told.map(each => each.counted), changes, news.length ? UPDATED_HEADING : ''].filter(Boolean);
   const most = lines + added.length;
   const room = Math.min(budget + added.reduce((sum, line) => sum + line.length + 1, 0), Math.max(budget, cap));
   const fits = () => out.length <= most && size() <= room;
@@ -1143,7 +1147,7 @@ function askedCount(checkpoint) {
 }
 
 /** The order the other blocks give way in when the room runs short; the closed steps' summaries go oldest first. */
-const DETAILS_GIVE_WAY = ['no_tests', 'settled', 'followup', 'tradeoff', 'later', 'hosted', 'decided', 'fixed', 'earlier', 'choices', 'closed'];
+const DETAILS_GIVE_WAY = ['gone', 'unmatched', 'no_tests', 'settled', 'followup', 'tradeoff', 'later', 'hosted', 'decided', 'fixed', 'earlier', 'choices', 'closed'];
 
 /** The kept blocks whose items give way from their end, in this order, when the room is still short. */
 const DETAILS_TRIMMED = ['earlier', 'open', 'asked', 'updated', 'stories', 'held', 'picked'];
@@ -1600,9 +1604,15 @@ export function detailBlocks(checkpoint, also = ALSO.words) {
   const risks = checkpoint.risks ?? {};
   // An open item that names the option settling it says so by the option's label.
   const settledBy = risk => (checkpoint.options ?? []).find(option => option.id === risk.option)?.label ?? null;
-  const riskLine = (risk, text = risk.risk) => `- ${risk.ways ? riskText(risk) : text}${risk.change ? ` → ${risk.change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}${risk.went_past ? ' (you already saw this one at an earlier checkpoint)' : ''}`;
+  const riskLine = (risk, text = risk.risk) => `- ${risk.ways ? riskText(risk) : text}${risk.change ? ` → ${risk.change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}${risk.shows ? ` — ${risk.shows}` : ''}${risk.went_past ? ' (you already saw this one at an earlier checkpoint)' : ''}`;
   // What is new comes first, then what the person already went past.
   const all = openRisks(checkpoint);
+  if (checkpoint.second_check) {
+    const { gone, notes } = secondCheckDetails(checkpoint.second_check);
+    push('second', checkpoint.second_check.lines.join('\n'));
+    if (gone.length) push('gone', ['**Gone**', ...gone.map(text => `- ${capitalized(text)}`)].join('\n'));
+    if (notes.length) push('unmatched', ['**Not matched or not checked**', ...notes.map(text => `- ${text}`)].join('\n'));
+  }
   const open = [...all.filter(risk => !risk.went_past), ...all.filter(risk => risk.went_past)];
   if (open.length) push('open', ['**Open**', ...open.map(risk => riskLine(risk, capitalized(risk.risk)))].join('\n'));
   for (const { kind, full } of toldOf(checkpoint)) push(kind, full);

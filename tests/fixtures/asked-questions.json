@@ -1733,5 +1733,58 @@
         "node": "high-level-design"
       }
     ]
+  },
+  "second-check": {
+    "drivers": {
+      "cockpit": {
+        "gates": {
+          "verification-approval": {
+            "kind": "gate",
+            "options": [
+              "close-check",
+              "stop-check"
+            ],
+            "transport": "gate-request"
+          }
+        },
+        "in_node": []
+      },
+      "dispatch": {
+        "gates": {
+          "verification-approval": {
+            "kind": "gate",
+            "options": [
+              "close-check",
+              "stop-check"
+            ],
+            "transport": "gate-request"
+          }
+        },
+        "in_node": []
+      },
+      "terminal": {
+        "gates": {
+          "verification-approval": {
+            "options": [
+              "close-check",
+              "stop-check",
+              "more-details"
+            ],
+            "transport": "picker"
+          }
+        },
+        "in_node": []
+      }
+    },
+    "gates": [
+      {
+        "id": "verification-approval",
+        "options": [
+          "close-check",
+          "stop-check"
+        ]
+      }
+    ],
+    "in_node": []
   }
 }

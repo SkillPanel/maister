@@ -213,15 +213,16 @@ export function isAncestor(repo, a, b) {
 /**
  * The environment of a call that reads, or writes, a snapshot's object folder:
  * the folder as the object directory and the repository's own store as its
- * alternate. Empty when `objects` is null, so the call uses the repository's
- * store alone.
+ * alternate. `objects` is one folder, or a list when a read needs the trees of
+ * several. Empty when there is none, so the call uses the repository's store
+ * alone.
  */
 function storeEnv(repo, objects) {
-  if (objects === null || objects === undefined) return {};
+  const [folder, ...more] = [objects].flat().filter(Boolean);
+  if (folder === undefined) return {};
   const store = git(repo.top, ['rev-parse', '--git-path', 'objects']);
-  const env = { GIT_OBJECT_DIRECTORY: objects };
-  if (store.ok) env.GIT_ALTERNATE_OBJECT_DIRECTORIES = path.resolve(repo.top, store.stdout.trim());
-  return env;
+  const others = [...more, ...(store.ok ? [path.resolve(repo.top, store.stdout.trim())] : [])];
+  return { GIT_OBJECT_DIRECTORY: folder, ...(others.length ? { GIT_ALTERNATE_OBJECT_DIRECTORIES: others.join(path.delimiter) } : {}) };
 }
 
 /** Whether a tree (or any object) is still in the object store, or in a snapshot's object folder `objects`. */

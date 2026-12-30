@@ -13,7 +13,7 @@ import { ENGINE_DIR, FIXTURES, ROOT, run, scratch } from '../helpers.mjs';
 const LINT = path.join(ROOT, 'tests/guide-template-lint.mjs');
 const SAMPLES = path.join(FIXTURES, 'guide-template');
 const WORKFLOWS = path.join(ENGINE_DIR, 'workflows');
-const BUILT_INS = ['development', 'migration', 'mockup-studio', 'performance', 'product-design', 'research'];
+const BUILT_INS = ['development', 'migration', 'mockup-studio', 'performance', 'product-design', 'research', 'second-check'];
 
 function lint(...definitions) {
   return run(LINT, definitions.map(file => `--definition=${file}`), undefined, {}, ROOT);

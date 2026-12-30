@@ -1,0 +1,463 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { ENGINE_DIR, freezePatch, git, gitScratch, landedRequest, readDashboard, readState, run as runEngine, suspendingEngine, verb, write } from '../helpers.mjs';
+import { detailsPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+
+// A second check is a run of its own that checks a finished run's change
+// again. These tests start one over a first run built in a git project, hand
+// it reviewer files as a check would leave them, and read what a person, a
+// dashboard and a driver are shown.
+
+const PERFORMANCE = path.join(ENGINE_DIR, 'workflows/performance.yml');
+const SECOND = path.join(ENGINE_DIR, 'workflows/second-check.yml');
+const FIRST = '.maister/tasks/performance/2026-01-02-export';
+const REVIEWS = ['spec', 'code-risk', 'simplicity', 'test-suite'];
+
+const RISKS = [
+  { risk: 'A failed export leaves an empty file behind', tag: 'open', change: 'remove the file on failure' },
+  { risk: 'Nobody has seen the page in a browser', tag: 'open', why: 'not-seen' },
+];
+const ISSUES = [
+  { id: 1, severity: 'warning', source: 'code-risk', description: 'The pdf package is not installed', fixable: true, risky: false, fixed: false },
+  { id: 2, severity: 'info', source: 'simplicity', description: 'Already put right', fixable: true, risky: false, fixed: true },
+];
+
+const put = (root, file, text) => {
+  fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+  fs.writeFileSync(path.join(root, file), typeof text === 'string' ? text : JSON.stringify(text, null, 2));
+};
+
+/**
+ * A finished performance run in a git project: its change is `src/export.mjs`,
+ * checked by a real review brief, and its record holds `issues` and `risks`.
+ */
+function firstRun(t, { issues = ISSUES, risks = RISKS, early = [], status = 'completed', task = {}, brief = true, checked = true, patch = {} } = {}) {
+  const run = gitScratch(t, { 'src/export.mjs': 'one\n', 'src/other.mjs': 'other\n', '.gitignore': '.maister/\n' }, { type: 'performance', name: '2026-01-02-export' });
+  const frozen = freezePatch({ definition: PERFORMANCE, inputs: { task_description: 'Export' }, task: { title: 'Report export', ...task } });
+  write(run, frozen.patch);
+  put(run.dir, 'implementation/spec.md', '# Spec\n\n## Core Requirements\n\n1. Export works\n');
+  put(run.dir, 'implementation/implementation-plan.md', '# Plan\n\n### Task Group 1: Export\n\n- [x] 1.0 Export\n');
+  put(run.dir, 'implementation/work-log.md', '# Work log\n\nChanged `src/export.mjs`.\n');
+  put(run.root, 'src/export.mjs', 'two\n');
+  if (brief) {
+    assert.equal(verb(['review-brief', `--state=${run.state}`]).code, 0);
+    put(run.dir, 'verification/findings-1.json', {});
+    put(run.dir, 'verification/findings.json', { findings: issues.map(issue => ({ id: issue.id, location: { path: 'src/export.mjs', line: 1 } })) });
+  }
+  // The end is written by hand: how a run gets there is other tests' business.
+  let text = fs.readFileSync(run.state, 'utf8');
+  if (checked) text = text.replace(/(\n {4}verification: \{[^\n]*status: )pending/, '$1completed');
+  text = text.replace(/(\n {2}status: )in_progress/, `$1${status}`);
+  text += `node_summaries:\n  specification: ${JSON.stringify({ status: 'completed', summary: 'Specified.', risks: early })}\n`
+    + `  verification: ${JSON.stringify({ status: 'completed', headline: 'Checked.', summary: 'Checked.', risks })}\n`;
+  if (checked) text += `verification_context:\n  node: verification\n  last_status: passed_with_issues\n  issues_found: ${JSON.stringify(issues)}\n`;
+  fs.writeFileSync(run.state, text);
+  return Object.assign(run, { path: FIRST });
+}
+
+/** Start a second check of `given`; the run and the write's result. */
+function start(first, { given = FIRST, name = '2026-01-05-again', orchestrator = {}, task = {} } = {}) {
+  const dir = path.join(first.root, '.maister/tasks/second-check', name);
+  const run = { root: first.root, dir, name, state: path.join(dir, 'orchestrator-state.yml') };
+  const { patch } = freezePatch({ definition: SECOND, inputs: { run: given }, orchestrator, task });
+  return { run, result: verb(['write-state', `--state=${run.state}`], patch, {}, first.root) };
+}
+
+function started(first, options) {
+  const { run, result } = start(first, options);
+  assert.equal(result.code, 0, result.stderr);
+  return run;
+}
+
+function brief(run) {
+  const result = verb(['review-brief', `--state=${run.state}`]);
+  assert.equal(result.code, 0, result.stderr);
+  return JSON.parse(fs.readFileSync(path.join(run.dir, 'verification/review-brief-1.json'), 'utf8'));
+}
+
+const finding = (id, title, extra = {}) => ({ id, severity: 'warning', category: 'correctness', location: { path: 'src/export.mjs', line: 1 }, title, evidence: title, fixable: true, risky: false, suggestion: 'fix it', ...extra });
+
+/** One cycle: every review but `without` leaves its file, the code risk review with `answers` and `findings`. */
+function check(run, answers, { findings = [], without = [] } = {}) {
+  for (const stem of REVIEWS.filter(each => !without.includes(each))) {
+    put(run.dir, `verification/${stem}-findings.json`, {
+      reviewer: stem, cycle: 1, mode: 'full', findings: stem === 'code-risk' ? findings : [],
+      ...(stem === 'code-risk' ? { first_points: answers } : {}),
+      ...(stem === 'test-suite' ? { tests: { status: 'passed', passed: 3, failed: 0, errors: 0, skipped: 0, command: 'npm test' }, checks: [] } : {}),
+    });
+  }
+  assert.equal(verb(['review-brief', `--state=${run.state}`, '--refresh']).code, 0);
+  const result = verb(['findings-merge', `--state=${run.state}`]);
+  assert.equal(result.code, 0, result.stderr);
+  return result;
+}
+
+const recorded = run => readState(run).node_summaries?.verification?.second_check ?? null;
+const byId = run => Object.fromEntries(recorded(run).points.map(point => [point.id, point]));
+
+function close(run, risks = [], extra = {}) {
+  put(run.dir, 'verification/implementation-verification.md', '# Report\n\n## TL;DR\nThe export works.\n');
+  return verb(['write-state', `--state=${run.state}`], {
+    verification_context: { node: 'verification', last_status: 'passed_with_issues' },
+    nodes: { verification: { status: 'completed' } },
+    node_summaries: { verification: { status: 'completed', headline: 'The export works.', summary: 'The check ran again.', risks, ...extra } },
+  });
+}
+
+function gate(run, ...flags) {
+  const result = verb(['gate-brief', `--state=${run.state}`, '--node=verification-approval', ...flags]);
+  assert.equal(result.code, 0, result.stderr);
+  return result.stdout;
+}
+
+/** Every file below `dir` with its hash and time of change. */
+function hashes(dir) {
+  return fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter(each => each.isFile()).map(each => {
+    const file = path.join(each.parentPath ?? each.path, each.name);
+    return `${path.relative(dir, file)} ${crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')} ${fs.statSync(file).mtimeMs}`;
+  }).sort();
+}
+
+const ran = shows => ({ ran: 'npm test', shows });
+
+// --- the start ------------------------------------------------------------
+
+test('a second check records the run it checks and takes over its start commit', t => {
+  const first = firstRun(t);
+  const run = started(first);
+  const state = readState(run);
+  assert.deepEqual(state.task.second_check, { run: FIRST, title: 'Report export', workflow: 'performance' });
+  assert.equal(state.task.title, 'Second check: Report export');
+  git(first.root, ['commit', '-qam', 'later']);
+  assert.equal(state.task.base_commit.sha, readState(first).task.base_commit.sha);
+});
+
+test('a patch never sets which run is checked', t => {
+  const first = firstRun(t);
+  const run = started(first);
+  const result = write(run, { task: { second_check: { run: 'elsewhere' } } });
+  assert.match(result.stderr, /ignored the supplied task\.second_check/);
+  assert.equal(readState(run).task.second_check.run, FIRST);
+});
+
+const refusals = [
+  ['no-run', 'There is no run at .maister/tasks/performance/nothing;', () => ({ given: '.maister/tasks/performance/nothing' })],
+  ['older-run', 'That run was started on the 2.x plugin', first => { fs.writeFileSync(first.state, 'task:\n  title: Old\n  status: completed\n'); }],
+  ['not-ended', '"Report export" has not ended yet; finish it first', null, { status: 'in_progress' }],
+  ['no-check', '"Report export" holds no finished check of a code change', null, { checked: false }],
+  ['no-base', 'The first run did not record the commit it started from', first => {
+    fs.writeFileSync(first.state, fs.readFileSync(first.state, 'utf8').replace(/\n {2}base_commit:[^\n]*/, ''));
+  }],
+  ['base-gone', 'is no longer in this repository.', first => {
+    fs.writeFileSync(first.state, fs.readFileSync(first.state, 'utf8').replace(/(base_commit: \{ ?sha: "?)[0-9a-f]{40}/, `$1${'ab'.repeat(20)}`));
+  }],
+  ['base-elsewhere', 'is not in the history of what is checked out here', first => {
+    git(first.root, ['checkout', '-q', '--orphan', 'apart']);
+    git(first.root, ['commit', '-qm', 'apart']);
+  }],
+  ['no-change', 'Nothing here differs from the commit the first run started from', first => put(first.root, 'src/export.mjs', 'one\n')],
+];
+for (const [code, sentence, arrange, options = {}] of refusals) {
+  test(`nothing is started when there is nothing to check: ${code}`, t => {
+    const first = firstRun(t, options);
+    const { run, result } = start(first, arrange?.(first) ?? {});
+    assert.notEqual(result.code, 0);
+    assert.ok(`${result.stdout}${result.stderr}`.includes(`second-check-${code}`), result.stderr);
+    assert.ok(`${result.stdout}${result.stderr}`.includes(sentence), result.stderr);
+    assert.match(`${result.stdout}${result.stderr}`, /Nothing was started\./);
+    assert.equal(fs.existsSync(run.state), false);
+  });
+}
+
+test('a run of another checkout is refused with the place to start from', t => {
+  const [here, there] = [firstRun(t), firstRun(t)];
+  const { result } = start(here, { given: there.dir });
+  assert.match(`${result.stdout}${result.stderr}`, /second-check-other-checkout[\s\S]*belongs to another checkout/);
+});
+
+test('one second check of a run is open at a time', t => {
+  const first = firstRun(t);
+  started(first);
+  const { result } = start(first, { name: '2026-01-06-more' });
+  assert.match(`${result.stdout}${result.stderr}`, /second-check-open[\s\S]*A second check of "Report export" is still open; go on with it: \/maister:second-check \.maister\/tasks\/second-check\/2026-01-05-again\./);
+});
+
+// --- what is looked at ----------------------------------------------------
+
+test('the same files under a later commit read as the same, and the commit is named', t => {
+  const first = firstRun(t);
+  git(first.root, ['commit', '-qam', 'the change']);
+  const run = started(first);
+  const { second_check: second } = brief(run);
+  assert.equal(second.compared, 'same');
+  assert.equal(second.commit, git(first.root, ['rev-parse', 'HEAD']).trim());
+  assert.equal(second.uncommitted_count, 0);
+});
+
+test('a moved worktree and uncommitted files are named', t => {
+  const first = firstRun(t);
+  git(first.root, ['commit', '-qam', 'the change']);
+  put(first.root, 'src/export.mjs', 'three\n');
+  const { second_check: second, changed } = brief(started(first));
+  assert.equal(second.compared, 'changed');
+  assert.deepEqual(second.changed, ['src/export.mjs']);
+  assert.deepEqual(second.uncommitted, ['src/export.mjs']);
+  assert.equal(changed.find(entry => entry.path === 'src/export.mjs').since_first_check, true);
+});
+
+test('on the main branch only the first check\'s files and those its points name are read', t => {
+  const first = firstRun(t, { risks: [{ risk: 'The helper src/named.mjs swallows errors', tag: 'open' }] });
+  for (const file of ['src/other.mjs', 'src/named.mjs', 'src/a.mjs', 'src/b.mjs']) put(first.root, file, 'of somebody else\n');
+  git(first.root, ['add', '-A']);
+  git(first.root, ['commit', '-qm', 'everybody\'s work']);
+  const run = started(first);
+  const { changed, second_check: second, diffstat } = brief(run);
+  assert.deepEqual(changed.map(entry => entry.path).sort(), ['src/export.mjs', 'src/named.mjs']);
+  assert.deepEqual([second.read, second.not_read, second.read_from], [2, 3, 'first_check']);
+  assert.match(diffstat, /^2 files to read/);
+  check(run, []);
+  close(run);
+  assert.match(gate(run), /3 other changed files were not read; whose work that is can't be told\./);
+});
+
+test('with no record of the first check\'s files the open points and the work log say what is read', t => {
+  const first = firstRun(t, { brief: false });
+  put(first.root, 'src/other.mjs', 'of somebody else\n');
+  const run = started(first);
+  const { changed, second_check: second } = brief(run);
+  assert.deepEqual([second.compared, second.read_from], ['unknown', 'named']);
+  assert.deepEqual(changed.map(entry => entry.path), ['src/export.mjs']);
+  check(run, []);
+  close(run);
+  assert.match(gate(run), /it can't be told what the first run ended on\. What the first check covered is not on record/);
+});
+
+test('a tree git has cleaned up reads as can\'t be told, never as an error', t => {
+  const first = firstRun(t);
+  const file = path.join(first.dir, 'verification/review-brief-1.json');
+  put(first.dir, 'verification/review-brief-1.json', { ...JSON.parse(fs.readFileSync(file, 'utf8')), snapshot: '2'.repeat(40), snapshot_objects: null });
+  assert.equal(brief(started(first)).second_check.compared, 'unknown');
+});
+
+test('the brief names the first run\'s documents, and the points with the names they had', t => {
+  const first = firstRun(t, { early: [{ risk: 'A question about the specification', tag: 'open' }] });
+  const { documents, plan, second_check: second } = brief(started(first));
+  assert.equal(documents.spec, '../../performance/2026-01-02-export/implementation/spec.md');
+  assert.equal(documents.state, '../../performance/2026-01-02-export/orchestrator-state.yml');
+  assert.equal(plan.path, '../../performance/2026-01-02-export/implementation/implementation-plan.md');
+  assert.deepEqual(second.points.map(point => [point.id, point.point ?? null, point.risk]), [
+    ['first-1', 'finding-1', 'The pdf package is not installed'],
+    ['first-2', null, 'A failed export leaves an empty file behind'],
+    ['first-3', null, 'Nobody has seen the page in a browser'],
+  ]);
+  assert.deepEqual(second.not_checked, { earlier: 1, choices: 0 });
+});
+
+test('points in exactly the same words are one with both names, and less than exact stays two', t => {
+  const first = firstRun(t, { risks: [
+    { risk: 'the pdf package is not installed.', tag: 'open', point: 'point-pdf-1' },
+    { risk: 'The pdf package is missing', tag: 'open' },
+  ] });
+  const { points } = brief(started(first)).second_check;
+  assert.equal(points.length, 2);
+  assert.deepEqual([points[0].point, points[0].also], ['finding-1', ['point-pdf-1']]);
+});
+
+// --- the answers ----------------------------------------------------------
+
+test('only gone with evidence removes a point; no answer and an unknown name remove nothing', t => {
+  const run = started(firstRun(t));
+  brief(run);
+  const result = check(run, [
+    { id: 'first-1', answer: 'gone', evidence: ran('the package loads') },
+    { id: 'first-2', answer: 'gone' },
+    { id: 'first-9', answer: 'gone', evidence: ran('x') },
+  ]);
+  const points = byId(run);
+  assert.deepEqual([points['first-1'].answer, points['first-2'].answer, points['first-3'].answer], ['gone', 'could_not_tell', 'could_not_tell']);
+  assert.match(result.stderr, /first-2 was answered gone without what was run or read/);
+  assert.match(result.stderr, /first-3 got no answer/);
+  assert.match(result.stderr, /the answer to first-9 was left out/);
+});
+
+test('a point nobody had seen working is gone only with a run as evidence', t => {
+  const run = started(firstRun(t));
+  brief(run);
+  check(run, [
+    { id: 'first-1', answer: 'gone', evidence: { read: 'package.json', shows: 'it is listed' } },
+    { id: 'first-3', answer: 'gone', evidence: { read: 'src/export.mjs', shows: 'it looks right' } },
+  ]);
+  assert.equal(byId(run)['first-1'].answer, 'gone');
+  assert.equal(byId(run)['first-3'].answer, 'could_not_tell');
+});
+
+test('finding 1 of the first run and finding 1 of the second stay apart', t => {
+  const run = started(firstRun(t));
+  brief(run);
+  check(run, [
+    { id: 'first-1', answer: 'gone', evidence: ran('it loads') },
+    { id: 'first-2', answer: 'still_there', evidence: ran('an empty file'), finding: 'cr-1' },
+    { id: 'first-3', answer: 'gone', evidence: ran('a browser opened it'), finding: 'cr-2' },
+  ], { findings: [finding('cr-1', 'Empty file after a failure'), finding('cr-2', 'The page is blank', { location: { path: 'src/export.mjs', line: 90 } })] });
+  const points = byId(run);
+  assert.deepEqual([points['first-1'].point, points['first-1'].answer], ['finding-1', 'gone']);
+  assert.deepEqual([points['first-2'].answer, points['first-2'].finding], ['still_there', 1]);
+  assert.equal(points['first-3'].answer, 'still_there', 'a finding that names it says it is there');
+  close(run, [
+    { risk: 'Empty file after a failure', tag: 'open', point: 'finding-1' },
+    { risk: 'The lock file misses the package', tag: 'open' },
+  ]);
+  const open = JSON.parse(gate(run, '--checkpoint')).risks.open;
+  assert.deepEqual(open.map(risk => risk.risk), [
+    'Still there: A failed export leaves an empty file behind', 'Still there: Nobody has seen the page in a browser', 'New: The lock file misses the package']);
+  assert.deepEqual(open.map(risk => [risk.first ?? null, risk.answer ?? null]), [['first-2', 'still_there'], ['first-3', 'still_there'], [null, null]]);
+});
+
+test('a check that broke off closes no step and shows no result', t => {
+  const run = started(firstRun(t));
+  brief(run);
+  const result = check(run, [{ id: 'first-1', answer: 'gone', evidence: ran('x') }], { without: ['test-suite'] });
+  assert.match(result.stderr, /second-check-unfinished: the test run gave no result/);
+  assert.equal(recorded(run), null);
+  const closed = close(run);
+  assert.notEqual(closed.code, 0);
+  assert.match(`${closed.stdout}${closed.stderr}`, /second-check-unfinished/);
+  check(run, []);
+  assert.equal(close(run).code, 0);
+});
+
+test('a patch never sets the answers', t => {
+  const run = started(firstRun(t));
+  brief(run);
+  check(run, []);
+  const closed = close(run, [], { second_check: { points: [] } });
+  assert.equal(closed.code, 0, closed.stderr);
+  assert.match(closed.stderr, /second_check/);
+  assert.equal(recorded(run).points.length, 3);
+});
+
+// --- what is drawn --------------------------------------------------------
+
+function answeredRun(t, options) {
+  const first = firstRun(t, options);
+  const run = started(first);
+  brief(run);
+  check(run, [
+    { id: 'first-1', answer: 'gone', evidence: ran('the package loads') },
+    { id: 'first-2', answer: 'still_there', evidence: ran('an empty file') },
+  ]);
+  return { first, run };
+}
+
+test('question, details, brief, dashboard and request agree on the answers', t => {
+  const { run } = answeredRun(t);
+  assert.equal(close(run).code, 0);
+  const lines = [
+    /Checked: "Report export" \(performance\), at commit [0-9a-f]{7}, with 1 uncommitted file: src\/export\.mjs\./,
+    /Compared: the same files as the first run checked\./,
+    /Its open points: 1 gone, 1 still there, 1 could not be told\./,
+  ];
+  const picker = JSON.parse(gate(run, '--json', '--picker=rich'));
+  for (const text of [picker.question, gate(run), JSON.parse(gate(run, '--json', '--picker=plain')).question, JSON.stringify(readDashboard(run).verification.second_check.lines).replaceAll('\\"', '"')]) {
+    for (const line of lines) assert.match(text, line);
+  }
+  assert.match(picker.question, /Open risks[^\n]*\n- Still there: A failed export[^\n]*\n- Could not tell: Nobody has seen/);
+  const full = JSON.stringify(picker);
+  assert.match(full, /Gone/);
+  assert.match(full, /ran npm test: the package loads/);
+  const request = JSON.parse(gate(run, '--request'));
+  assert.match(request.context.summary, /second check: 1 gone, 1 still there, 1 could not be told/);
+  assert.deepEqual(request.context.checkpoint.second_check.points.map(point => point.answer), ['gone', 'still_there', 'could_not_tell']);
+  assert.equal(request.context.checkpoint.recommended.option, 'close-check');
+});
+
+test('a critical point and one to settle first lead the open risks, and closing is not recommended', t => {
+  for (const pressing of [{ risk: 'Settle me', tag: 'open', holds: 'now' }, null]) {
+    const { run } = answeredRun(t, pressing
+      ? { risks: [...RISKS, pressing], issues: [] }
+      : { risks: RISKS, issues: [{ ...ISSUES[0], id: 4, description: 'Settle me', severity: 'critical' }] });
+    const points = byId(run);
+    assert.equal(points['first-1'].risk, 'Settle me');
+    write(run, { orchestrator: { options: {} } });
+    check(run, [{ id: 'first-2', answer: 'still_there', evidence: ran('x') }]);
+    close(run);
+    const checkpoint = JSON.parse(gate(run, '--checkpoint'));
+    assert.equal(checkpoint.risks.open[0].risk, 'Could not tell: Settle me');
+    assert.equal(checkpoint.recommended.option, null);
+    assert.match(checkpoint.recommended.reason, /still open: Settle me/);
+  }
+});
+
+test('a critical new finding leads too', t => {
+  const run = started(firstRun(t));
+  brief(run);
+  check(run, [], { findings: [finding('cr-1', 'Data is lost', { severity: 'critical' })] });
+  close(run, [{ risk: 'Data is lost', tag: 'open', point: 'finding-1' }]);
+  const checkpoint = JSON.parse(gate(run, '--checkpoint'));
+  assert.equal(checkpoint.risks.open[0].risk, 'New: Data is lost');
+  assert.equal(checkpoint.recommended.option, null);
+});
+
+test('forty open points stay within the question\'s limit and none is lost', t => {
+  const many = Array.from({ length: 40 }, (_, i) => ({ risk: `Point ${i + 1} ${'with a good many words about it '.repeat(4)}end ${i + 1}`, tag: 'open' }));
+  const run = started(firstRun(t, { risks: many }));
+  brief(run);
+  check(run, []);
+  close(run);
+  const checkpoint = JSON.parse(gate(run, '--checkpoint'));
+  for (const profile of ['rich', 'plain']) {
+    const picker = JSON.parse(gate(run, '--json', `--picker=${profile}`));
+    // The question asked first, and asked again with the full brief in it.
+    for (const { question } of [picker, detailsPicker(checkpoint, picker, `${FIRST}/briefs/verification-approval.md`)]) {
+      assert.ok(question.length <= 1800, `${profile}: ${question.length}`);
+      assert.match(question, /Its open points: 0 gone, 0 still there, 41 could not be told\./);
+    }
+  }
+  gate(run, '--ask', '--picker=rich', '--details');
+  const files = fs.readdirSync(run.dir, { recursive: true }).filter(file => /brief.*\.md$/.test(file)).map(file => fs.readFileSync(path.join(run.dir, file), 'utf8'));
+  assert.ok(files.some(text => many.every((_, i) => text.includes(`end ${i + 1}`))), 'the file holds every point');
+});
+
+// --- the whole run --------------------------------------------------------
+
+test('a whole second check leaves the first run\'s folder as it was, and another can follow', t => {
+  const first = firstRun(t);
+  const before = hashes(first.dir);
+  const run = started(first);
+  brief(run);
+  check(run, [{ id: 'first-1', answer: 'gone', evidence: ran('it loads') }], { findings: [finding('cr-1', 'A new fault')] });
+  assert.equal(verb(['resume-check', `--state=${run.state}`]).code, 0);
+  assert.equal(readState(run).task.second_check.run, FIRST);
+  close(run, [{ risk: 'A new fault', tag: 'open', point: 'finding-1' }]);
+  gate(run, '--json', '--picker=rich');
+  const answer = write(run, {
+    nodes: { 'verification-approval': { status: 'completed' } },
+    node_summaries: { 'verification-approval': { decisions: [{ option: 'close-check', actor: { label: 'operator' } }] } },
+    task: { status: 'completed' },
+  });
+  assert.equal(readState(run).task.status, 'completed', answer.stderr);
+  assert.deepEqual(hashes(first.dir), before);
+
+  // A second check of that check goes to the first run, and takes its new point on.
+  const { run: next, result } = start(first, { given: path.relative(first.root, run.dir), name: '2026-01-06-more' });
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stderr, /that run is itself a second check, so this checks the run it checked: \.maister\/tasks\/performance/);
+  const { points } = brief(next).second_check;
+  assert.deepEqual(points.map(point => point.risk), [ISSUES[0].description, RISKS[0].risk, RISKS[1].risk, 'A new fault']);
+  assert.deepEqual([points[3].run, points[3].point], ['.maister/tasks/second-check/2026-01-05-again', 'finding-1']);
+});
+
+test('a driver gets the same link, answers and request', t => {
+  const first = firstRun(t);
+  const run = started(first, { orchestrator: { driver: { kind: 'dispatch' } } });
+  brief(run);
+  check(run, [{ id: 'first-1', answer: 'gone', evidence: ran('it loads') }]);
+  assert.equal(close(run).code, 0);
+  const result = runEngine(suspendingEngine(t), ['gate-request', `--state=${run.state}`, '--node=verification-approval']);
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(landedRequest(run, 'verification-approval').context.summary, /1 gone, 0 still there, 2 could not be told/);
+});

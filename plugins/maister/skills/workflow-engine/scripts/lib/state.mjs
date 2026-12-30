@@ -142,6 +142,7 @@ import { specificationFacts } from './summary-shown.mjs';
 // The code the browser checks ran on, recorded once their step completes.
 import { browserReport, recordBrowserChecks } from './browser-checks.mjs';
 import { RUN_ENDED } from './resume-check.mjs';
+import { SECOND_CHECK, startOf, unfinished } from './second-check.mjs';
 // The write primitives are shared with the umbrella writer, so they live beside
 // `hooks/` at the plugin root rather than in this skill's `scripts/lib/` — the
 // same depth as the reader above, and `build.sh` copies both unmodified. The
@@ -623,6 +624,11 @@ export function warningsOf(result) {
  * on the summary of the step that runs the verification
  * (`requirementResultsOf`).
  *
+ * `secondCheck`, given only by `findings-merge` in a run that checks another
+ * again and never read from a patch, is what the cycle found of that run's open
+ * points (`second-check.mjs`), recorded whole as `second_check` on the summary
+ * of the step that runs the verification; null takes an earlier cycle's away.
+ *
  * `basedOn`, given only by `write-state --based-on`, is the digest of the state
  * the caller read (`state-digest.mjs`): the write is refused `state-changed`
  * when the file has another by now.
@@ -683,7 +689,14 @@ function aheadOfLock(state, patch) {
   };
   if (summaries.some(each => isPlainObject(each) && (each.answer !== undefined || (Array.isArray(each.decisions) && each.decisions.some(unnamed))))) operatorName(runDir);
   const text = textNow(state) ?? '';
-  if (!/^workflow:/m.test(text)) return patch.workflow ? baseAtFreeze(projectRootOf(runDir)) : undefined;
+  if (!/^workflow:/m.test(text)) {
+    if (!patch.workflow) return undefined;
+    const checked = patch.workflow.name === SECOND_CHECK ? patch.orchestrator?.options?.inputs?.run : null;
+    if (typeof checked !== 'string' || checked.trim() === '') return baseAtFreeze(projectRootOf(runDir));
+    // A second check starts from the commit the run it checks started from.
+    const second = startOf({ runDir, given: checked.trim(), definitionOf });
+    return second.ok ? { ...second.base, second } : { second };
+  }
   const unread = baseUnread(text);
   return unread === null ? undefined : baseLater(projectRootOf(runDir), unread.at);
 }
@@ -706,7 +719,7 @@ function baseUnread(text) {
  * draws the projections, from another text of the state when it is given one,
  * and returns the result.
  */
-function writeHeld({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, requirementResults = null, shipped = SHIPPED_HOST, basedOn = null, base = undefined }) {
+function writeHeld({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, requirementResults = null, secondCheck = undefined, shipped = SHIPPED_HOST, basedOn = null, base = undefined }) {
   const warnings = [];
   // What `apply` reports back about the record it built. `changed`: the dotted
   // paths it wrote. `ignored`: the clock fields the patch carried and the
@@ -752,7 +765,7 @@ function writeHeld({ state, patch, regress = null, host = null, moveBase = null,
     // `answered`: the open choices answered before it (`answeredChoices`).
     const answeredBefore = answeredChoices(doc.text());
     const out = { answered: answeredBefore, changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [], leftOut: [], reworked: [], base };
-    for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped, requirementResults)) allowed.add(key);
+    for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped, requirementResults, secondCheck)) allowed.add(key);
     const text = doc.text();
     selfCheck(text, state, allowed);
     // Before the state commit, so a refusal out of the index leaves the state
@@ -1641,7 +1654,7 @@ export function dashboardUrl(doc, runDir) {
  * Any failure at any step yields null, or the base alone, and never fails the
  * write.
  */
-function definitionOf(doc, runDir) {
+export function definitionOf(doc, runDir) {
   const sources = sourcesOf(isPlainObject(doc.workflow) ? doc.workflow : {}, runDir);
   if (sources === null) return null;
   const base = sources.definition.doc ?? null;
@@ -2113,7 +2126,7 @@ function fallbackExecutor(doc) {
  * for (`SHIPPED_HOST`) unless a caller names another; the answer evidence reads
  * it, never the freeze's `host`.
  */
-function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBase = null, taskGroups = null, shipped = SHIPPED_HOST, requirementResults = null) {
+function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBase = null, taskGroups = null, shipped = SHIPPED_HOST, requirementResults = null, secondCheck = undefined) {
   const { changed, ignored, undeclared, writeWarnings, notes } = out;
   const intended = new Set(['orchestrator']);
   // The run's frozen graph, proven, for the checks that need the definition;
@@ -2169,6 +2182,13 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   // A run's first write records what the run is. The freeze seeds a `task`
   // block of its own for the base commit, so the check reads the patch and
   // the file as they stood, never the block the writer is about to add.
+  const second = freezing ? out.base?.second ?? null : null;
+  if (second !== null) {
+    if (!second.ok) throw new Refusal(second.code, second.message);
+    // Its title names the run it checks, so every list of runs shows which one.
+    patch = { ...patch, task: { ...patch.task, title: `Second check: ${second.link.title}` } };
+    if (second.note !== null) notes.push(second.note);
+  }
   if (freezing && !titled(patch.task?.title) && !titled(doc.scalar(['task', 'title']))) {
     throw new Refusal('state-workflow-without-task', WITHOUT_TASK);
   }
@@ -2217,9 +2237,18 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
     task = rest;
     notes.push('ignored the supplied task.base_unread; the freeze records it when git cannot be read, so no patch sets it');
   }
+  if (isPlainObject(task) && Object.hasOwn(task, 'second_check')) {
+    const { second_check: _supplied, ...rest } = task;
+    task = rest;
+    notes.push('ignored the supplied task.second_check; the freeze of a second check records it from the run it is given, so no patch sets it');
+  }
   if (task) {
     applyScalars(doc, 'task', task, changed);
     intended.add('task');
+  }
+  if (second !== null) {
+    doc.set(['task', 'second_check'], [`  second_check: ${flow(second.link, 'task.second_check')}`]);
+    changed.push('task.second_check');
   }
   if (freezing && runDir !== null && seedBaseCommit(doc, runDir, changed, writeWarnings, out.base, now)) intended.add('task');
   if (!freezing && out.base && fillBaseCommit(doc, out.base, now, changed, notes)) intended.add('task');
@@ -2239,7 +2268,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   assertNoPatchedPicks(doc, patch);
   // What a session folded of a driver's answer to open choices is recorded
   // before the patch lands, so the patch is judged on a run that holds it.
-  const unrecorded = recordHeldPicks(doc, patch, graphOf, runDir, changed, out, { regress, other: moveBase !== null || taskGroups !== null || requirementResults !== null });
+  const unrecorded = recordHeldPicks(doc, patch, graphOf, runDir, changed, out, { regress, other: moveBase !== null || taskGroups !== null || requirementResults !== null || secondCheck !== undefined });
   // Each gate answer the patch sends, as the run held it before this write:
   // what tells a newly recorded continue from one re-sent (`approveHeld`).
   const answering = answeringIds(patch);
@@ -2287,9 +2316,18 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
     applySummaries(doc, results, undefined, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
     intended.add('node_summaries');
   }
+  if (secondCheck !== undefined && runDir !== null) {
+    const node = dashboard.verifierNodeOf(definitionOf(typedOf(doc), runDir));
+    if (node === null) writeWarnings.push('second-check-unrecorded: the run names no step that runs the verification, so its answers are not recorded');
+    else {
+      applySummaries(doc, { [node]: { second_check: secondCheck } }, undefined, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now }, shown);
+      intended.add('node_summaries');
+    }
+  }
   if (patch.nodes) mirrorOntoRecorded(doc, patch.nodes, patch.node_summaries, changed);
   if (patch.nodes && runDir !== null) registerCompleted(doc, patch.node_summaries, out.before, runDir, changed);
   if (patch.nodes && runDir !== null) settleNeeds(doc, patch.nodes, out.before, runDir, now, out, graphOf);
+  if (patch.nodes && runDir !== null) assertChecked(doc, out.before, runDir);
   if (patch.nodes && runDir !== null) assertDelegates(doc, out.before, runDir, graphOf);
   if (patch.nodes && runDir !== null) assertDeliveryScope(doc, out.before, runDir, graphOf, notes);
   if (patch.nodes && runDir !== null) liftChoices(doc, out.before, runDir, changed, notes, writeWarnings, out.leanings);
@@ -4036,6 +4074,7 @@ const STANDARDS_SOURCE = {
   standards_applied: `the file ${STANDARDS_FROM} names`,
   standards_kept: `the file ${STANDARDS_FROM} names`,
   task_groups: 'each group return',
+  second_check: "the code risk reviewer's findings file, through findings-merge",
   requirement_results: "the spec conformance reviewer's findings file, through findings-merge, and from a later step's requirements_checked",
 };
 
@@ -8946,6 +8985,16 @@ function settleNeeds(doc, nodes, before, runDir, now, out, graphOf) {
   }
   applyNodes(doc, Object.fromEntries(skippable.map(id => [id, { status: 'skipped' }])), now, out.changed, out.ignored, graphOf, out.undeclared);
   out.notes.push(`recorded ${skippable.join(', ')} skipped: ${skippable.length === 1 ? 'it is' : 'they are'} off the path this run took (a false guard), and ${gaps.map(({ id }) => id).join(', ')} needs ${skippable.length === 1 ? 'it' : 'them'} ended to complete`);
+}
+
+/** Refuses to close the check of a second check that recorded no finished result (`second-check.mjs`), whichever write closes it. */
+function assertChecked(doc, before, runDir) {
+  const typed = typedOf(doc);
+  if (!isPlainObject(typed.task?.second_check)) return;
+  const node = dashboard.verifierNodeOf(definitionOf(typed, runDir));
+  if (node === null || typed.workflow?.nodes?.[node]?.status !== 'completed' || before[node] === 'completed') return;
+  const why = unfinished(typed, node);
+  if (why !== null) throw new Refusal('second-check-unfinished', why);
 }
 
 /**
