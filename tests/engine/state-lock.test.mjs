@@ -225,6 +225,20 @@ test('a lock whose process id is in use is taken only by its age: after a restar
   }
 });
 
+test('a process a sandbox lets nobody ask about counts as there, never as gone', async t => {
+  const run = frozen(t);
+  const refuses = path.join(run.dir, 'no-signals.mjs');
+  fs.writeFileSync(refuses, "process.kill = () => { throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' }); };\n");
+  const env = { ...QUICK, NODE_OPTIONS: `--import=${pathToFileURL(refuses).href}` };
+  leave(run, {}, { age: 9 * MINUTE });
+  const held = fs.readFileSync(lockOf(run), 'utf8');
+  assert.match((await send(run, { context: { a: 1 } }, { env })).stderr, /^state-locked: /);
+  assert.equal(fs.readFileSync(lockOf(run), 'utf8'), held);
+  touched(run, 11 * MINUTE);
+  const { code, stderr } = await send(run, { context: { a: 1 } }, { env });
+  assert.equal(code, 0, stderr);
+});
+
 test('a write lands where a sandbox refuses to tell the uptime', async t => {
   const run = frozen(t);
   const refuses = path.join(run.dir, 'no-uptime.mjs');
