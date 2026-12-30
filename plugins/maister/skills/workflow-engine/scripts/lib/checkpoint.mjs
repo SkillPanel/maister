@@ -47,7 +47,7 @@ import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 import { CODEX_ASK, OPENCODE_ASK, REQUEST_SUGGESTION, keysOf } from './interface-shapes.mjs';
 import { answerPatch, classWords, creditOf, hostLabel, leaningSentence, questionShown, riskText, withDetail } from './items.mjs';
 import { choiceHeader, outcomeOf, wordsHeader } from './display.mjs';
-import { SAME_FIX, fixGroups, pointLines, weightOpening } from './risk-weight.mjs';
+import { SAME_FIX, firstAmong, fixGroups, pointLines, weightOpening } from './risk-weight.mjs';
 
 /**
  * Most characters of a question on the picker with descriptions. Claude Code
@@ -661,6 +661,10 @@ function toldLines({ heading, counted, items }, shown) {
  * a change's lines are never
  * given up, and no item gives way to them: the limits grow by their room.
  *
+ * How many of the open points not listed are to be settled first (`firstAmong`) is said last, once all of that is
+ * laid out: only *Found* gives up room for it, never its first sentence, and where that is not enough the count
+ * stands without it.
+ *
  * `least` is set only for the question of an open choice: how many replies
  * that got worse stay whole when the room runs short. That question also says
  * how many of the replies it only counts got worse (`updatedLines`).
@@ -698,7 +702,9 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     return [...undoneOnes, ...besides, ...doneOnes.filter(item => item.reason && !besides.includes(item))];
   };
   const undone = Math.min(listed.filter(item => item.result !== 'done').length, ASKED_CAP);
-  const view = { replied: Math.min(repliedAt(ALSO.words).length, ASKED_CAP), reasons: true, news: Math.min(news.length, ASKED_CAP), earlier: Math.min(earlier.length, ASKED_CAP), also: ALSO.words, held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), told: told.map(each => Math.min(each.items.length, TOLD_CAP)), picks, words: Infinity, done: Infinity, found: Infinity };
+  const view = { replied: Math.min(repliedAt(ALSO.words).length, ASKED_CAP), reasons: true, news: Math.min(news.length, ASKED_CAP), earlier: Math.min(earlier.length, ASKED_CAP), also: ALSO.words, held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), told: told.map(each => Math.min(each.items.length, TOLD_CAP)), picks, words: Infinity, done: Infinity, found: Infinity, first: false };
+  const toSettle = () => risks.slice(view.risks).reduce((sum, line) => sum + line.first, 0);
+  const unlisted = () => (view.first ? firstAmong(toSettle()) : '');
   const draw = () => {
     const out = [];
     const replied = repliedAt(view.also);
@@ -729,10 +735,10 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     }
     if (view.risks > 0) {
       const rest = risks.slice(view.risks).reduce((sum, line) => sum + line.points, 0);
-      out.push(`Open risks${rest > 0 ? ` (+${rest} more under More details)` : ''}:`);
+      out.push(`Open risks${rest > 0 ? ` (+${rest} more${unlisted()} under More details)` : ''}:`);
       out.push(...risks.slice(0, view.risks).map(line => `- ${line.text}`));
     } else if (risks.length) {
-      out.push(`Open risks: ${points.length}, under More details.`);
+      out.push(`Open risks: ${points.length}${unlisted() || ','} under More details.`);
     }
     if (past) out.push(past);
     out.push(...waiting);
@@ -892,6 +898,16 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     view.found = before;
     out = draw();
   });
+  if (toSettle() > 0) {
+    const [before, without] = [view.found, out];
+    view.first = true;
+    out = draw();
+    if (size() > cap && found) {
+      view.found = Math.max(floor(found), sentencesWithin(found, before).length - (size() - cap));
+      out = draw();
+    }
+    if (size() > cap) return without;
+  }
   return out;
 }
 
@@ -1309,14 +1325,20 @@ function drawDetails(checkpoint, picker, briefPath) {
   let told = [];
   // Set once the names of what gave way no longer fit: only what the checkpoint tells is named, and the items cut from the rest.
   let namesTold = false;
+  // Whether the count of the risks cut says how many of them are to be settled first.
+  let sayFirst = false;
+  const cutOf = block => {
+    const first = sayFirst && block.firsts ? block.firsts.slice(block.lines.length - 1).filter(Boolean).length : 0;
+    return `${block.name} (${block.cut} more${first > 0 ? `, ${first} to settle first` : ''})`;
+  };
   const named = () => (namesTold ? [
     ...blocks.filter(block => block.gone && DETAILS_TOLD.includes(block.kind)).map(block => block.name),
-    ...blocks.filter(block => block.cut && DETAILS_TRIMMED.includes(block.kind)).map(block => `${block.name} (${block.cut} more)`),
+    ...blocks.filter(block => block.cut && DETAILS_TRIMMED.includes(block.kind)).map(cutOf),
     'and everything else the steps recorded',
   ] : [...blocks.filter(block => block.gone || block.cut || block.asFirst).map(block => {
     if (block.gone) return block.name;
     if (block.asFirst) return `${block.name} in full`;
-    return block.kind === 'done' ? 'the rest of Done' : `${block.name} (${block.cut} more)`;
+    return block.kind === 'done' ? 'the rest of Done' : cutOf(block);
   }), ...(alsoInFile ? ['what else later steps said of a change'] : [])]);
   const textOf = () => {
     const lines = blocks.filter(block => !block.gone).flatMap(block => block.lines);
@@ -1456,6 +1478,11 @@ function drawDetails(checkpoint, picker, briefPath) {
     for (const block of blocks.filter(each => each.kind === 'files')) if (over()) block.gone = true;
   }
   if (!over()) giveBack();
+  // How many of the risks cut are to be settled first, where that costs nothing its place.
+  if (!over()) {
+    sayFirst = true;
+    if (over()) sayFirst = false;
+  }
   // Said to be in the file only where that costs nothing else its place.
   if (alsoLost && !over()) {
     alsoInFile = true;
@@ -1486,13 +1513,14 @@ function drawDetails(checkpoint, picker, briefPath) {
     const short = next?.lines.some(skips) && next.lines.filter(line => line.startsWith('Next')).every(line => asked.includes(line));
     const shorten = () => Object.assign(next, { name: 'Next', lines: next.lines.map(line => (skips(line) ? line.replace(SKIPPED_STEPS, '') : line)), asFirst: true });
     const listedNow = risks ? risks.lines.filter(line => line.startsWith('- ')).length : 0;
+    const alone = (more, first = '') => `Open risks (+${more} more${first} in the file below):`;
     const drawRisks = count => Object.assign(risks, { lines: risks.full.slice(0, 1 + count), cut: risks.full.length - 1 - count, asFirst: false });
     for (let count = risks ? risks.full.length - 1 : 0; count > listedNow; count -= 1) {
       if (fitsWith([risks], () => drawRisks(count))) break;
       // The last try is one risk alone, without what would change it, then with *Next* shortened, then also without the files.
       if (count > 1) continue;
       const more = risks.full.length - 2;
-      const bare = () => Object.assign(risks, { lines: [more > 0 ? `Open risks (+${more} more in the file below):` : risks.full[0], risks.full[1].replace(/ → .*$/, '')], cut: 0, asFirst: true });
+      const bare = () => Object.assign(risks, { lines: [more > 0 ? alone(more) : risks.full[0], risks.full[1].replace(/ → .*$/, '')], cut: 0, asFirst: true });
       if (fitsWith([risks], bare)) continue;
       const tries = [
         ...(short ? [[[risks, next], () => { bare(); shorten(); }]] : []),
@@ -1500,6 +1528,9 @@ function drawDetails(checkpoint, picker, briefPath) {
         ...(short && files ? [[[risks, next, files], () => { bare(); shorten(); files.gone = true; }]] : []),
       ];
       tries.some(([each, change]) => fitsWith(each, change));
+    }
+    if (risks && risks.lines[0] === alone(risks.full.length - 2)) {
+      fitsWith([risks], () => { risks.lines = [alone(risks.full.length - 2, firstAmong(risks.firsts.slice(1).filter(Boolean).length)), ...risks.lines.slice(1)]; });
     }
     // The count of what the checkpoint only tells stands before *Found*, which the first asking said: as that drew it, or gone.
     const write = blocks.find(block => keyOf(block) === 'found' && block.shown && !block.gone);
@@ -1537,7 +1568,7 @@ function withoutAlso(checkpoint) {
 function pointedAtFile(line) {
   return line
     .replace(SENTENCE_CUT, '(The rest is in the file below.)')
-    .replace(/ more(, \d+ worse,|, and why,| answers?)? under More details\)/g, (_, worse = '') => ` more${worse} in the file below)`)
+    .replace(/ more(, \d+ (?:worse|to settle first),|, and why,| answers?)? under More details\)/g, (_, said = '') => ` more${said} in the file below)`)
     .replace(/ \(more under More details\)$/, ' (more in the file below)')
     .replace(' (why under More details)', ' (why in the file below)')
     .replace(/, under More details\.$/, ', in the file below.');
@@ -1612,6 +1643,8 @@ export function detailBlocks(checkpoint, also = ALSO.words) {
     ...same.map(risk => riskLine(risk, `${SAME_FIX}${capitalized(risk.risk)}`, risk.change === lead.change ? null : risk.change)),
   ]);
   if (open.length) push('open', ['**Open**', ...open].join('\n'));
+  // Which of those lines are points not seen yet that are to be settled first.
+  if (open.length) blocks.at(-1).firsts = groups.flat().map(risk => risk.holds === 'now' && !risk.went_past);
   // Where each group starts among those lines, when one holds several points.
   if (open.length > groups.length) blocks.at(-1).heads = groups.map((_, index) => 1 + groups.slice(0, index).flat().length);
   for (const { kind, full } of toldOf(checkpoint)) push(kind, full);

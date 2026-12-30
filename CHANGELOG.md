@@ -1075,9 +1075,11 @@ in flight.
   "Settle first: …", then "Settle before the next step: …", then the points nobody judged. Points one fix settles take
   one line, "(2 more points have the same fix)". More details lists each point on its own, in the same order, and the
   dashboard marks them. A point you went past is listed again once it is to be settled first. The engine keeps the order
-  and leaves no point out: what a crowded question has no room for is counted, as before. What a point holds up, and
-  which points share a fix, rests on the check's judgement. What is recommended and what is asked stay the same, and a
-  run whose steps say nothing of this reads as before. A step of your own workflow may say it too, by the same rules.
+  and leaves no point out: what a crowded question has no room for is counted, as before. Where one of those is to be
+  settled first, the count says so, "Open risks: 4, 1 to settle first, under More details.", unless the question has no
+  room left for the words. What a point holds up, and which points share a fix, rests on the check's judgement. What is
+  recommended and what is asked stay the same, and a run whose steps say nothing of this reads as before. A step of your
+  own workflow may say it too, by the same rules.
 - **A fix round also takes remarks that are safe to fix.** When the check fixes something anyway, its instructions
   now have it fix in the same round what it only noted, where that is safe to fix and in what the change itself
   wrote. Such remarks never start a round, a new check or a question. This rests on the check following them.

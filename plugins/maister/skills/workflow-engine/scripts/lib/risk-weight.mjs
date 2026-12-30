@@ -112,14 +112,18 @@ export const SAME_FIX = 'Same fix: ';
 /** What a point holds up as a driver's one line names it beside its tag, or ''. */
 export const heldWords = point => ({ now: ' (settle first)', next: ' (before the next step)' }[point.holds] ?? '');
 
+/** What a count of points not listed says of the `count` among them to be settled first, or ''. */
+export const firstAmong = count => (count > 0 ? `, ${count} to settle first,` : '');
+
 /**
  * The lines a question lists `points` in, one for each fix: `{point, text,
- * points}`, the point it names, its words and how many points it stands for.
+ * points, first}`, the point it names, its words, how many points it stands
+ * for and how many of those are to be settled first.
  */
 export function pointLines(points) {
   return fixGroups(points).map(group => {
     const more = group.length - 1;
     const joined = more === 0 ? '' : ` (${more} more ${more === 1 ? 'point has' : 'points have'} the same fix)`;
-    return { point: group[0], text: `${weightOpening(group[0])}${group[0].risk}${joined}`, points: group.length };
+    return { point: group[0], text: `${weightOpening(group[0])}${group[0].risk}${joined}`, points: group.length, first: group.filter(point => point.holds === 'now').length };
   });
 }

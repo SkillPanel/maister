@@ -201,6 +201,101 @@ test('a crowded question stays within its limit, and lists or counts every point
 });
 
 // ---------------------------------------------------------------------------
+// a point to settle first that has no line of its own
+// ---------------------------------------------------------------------------
+
+const many = (count, holds, words = '') => Array.from({ length: count }, (_, index) => ({ ...UNSEEN, risk: `${['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'][index]} fails${words}`, holds }));
+
+test('the count beside the heading says how many of the points left over are to be settled first', t => {
+  for (const [risks, heading] of [
+    [[...many(4, 'now'), PLAIN, HOOK], 'Open risks (+3 more, 1 to settle first, under More details):'],
+    [many(5, 'now'), 'Open risks (+2 more, 2 to settle first, under More details):'],
+    [[...many(3, 'now'), PLAIN], 'Open risks (+1 more under More details):'],
+    [[...many(4, 'next')], 'Open risks (+1 more under More details):'],
+  ]) {
+    const run = atFirst(t, risks);
+    for (const profile of ['rich', 'plain']) assert.equal(told(asked(run, 'review-approval', profile))[0], heading, profile);
+  }
+});
+
+test('a question with room for no risk still says how many are to be settled first', t => {
+  const wide = ` ${'in the nightly export '.repeat(90)}`.trimEnd();
+  for (const [risks, line] of [
+    [[...many(1, 'now', wide), PLAIN, HOOK, LABEL], 'Open risks: 4, 1 to settle first, under More details.'],
+    [[...many(2, 'now', wide), PLAIN], 'Open risks: 3, 2 to settle first, under More details.'],
+    [[...many(2, 'next', wide), PLAIN], 'Open risks: 3, under More details.'],
+  ]) {
+    const run = atFirst(t, risks);
+    assert.deepEqual(told(asked(run)), [line]);
+    const { question } = detailsPicker(shownOf(run), JSON.parse(out(run, 'review-approval', '--json', '--picker=rich')), 'briefs/review-approval.md');
+    assert.ok(question.length <= 1800, `${question.length}`);
+  }
+});
+
+test('the short count stands only where the words do not fit, and never for a risk', t => {
+  const bare = question => question.replace(/, \d to settle first,/, '').replace(/^(Open risks: \d), under/m, '$1 under');
+  const forms = [];
+  for (let size = 1600; size <= 1650; size += 1) {
+    const risk = `${'in the nightly export '.repeat(90)}`.slice(0, size - 1).replace(/ $/, 'x').concat('x');
+    const [now, next] = ['now', 'next'].map(holds => {
+      // The second never has room, so only the count tells of it.
+      return asked(atFirst(t, [{ ...UNSEEN, risk, holds: 'now' }, ...many(1, holds, ` ${'in the nightly export '.repeat(90)}`.trimEnd())]));
+    });
+    assert.ok(now.length <= 1800, `${size}: ${now.length}`);
+    const [heading] = told(now);
+    // Listed as many as where no point left over is to be settled first: only the count's own words differ.
+    assert.equal(bare(now), bare(next), `${size}`);
+    if (!told(now).some(line => line.startsWith('- '))) continue;
+    const said = heading.includes(', 1 to settle first,');
+    if (!said) assert.ok(now.length + ', 1 to settle first,'.length > 1800, `${size}: there was room for it, ${now.length}`);
+    forms.push(said ? 'long' : 'short');
+  }
+  assert.ok(forms.includes('long') && forms.includes('short'), forms.join());
+});
+
+test('the count costs no listed risk its place', t => {
+  for (let n = 2; n <= 14; n += 1) {
+    const words = ` ${'in the nightly export '.repeat(n)}`.trimEnd();
+    // The same words under `next`, whose opening is longer, never list more than under `now`.
+    const [now, next] = ['now', 'next'].map(holds => told(asked(atFirst(t, [...many(5, holds, words)]))).filter(line => line.startsWith('- ')).length);
+    assert.ok(now >= next, `${n}: ${now} listed, ${next} without the words`);
+  }
+});
+
+test('the details question points to the file below with the same words', t => {
+  const words = ` ${'in the nightly export of the finance team '.repeat(9)}`.trimEnd();
+  const seen = new Set();
+  for (let n = 2; n <= 6; n += 1) {
+    const run = atFirst(t, many(n, 'now', words));
+    const { question } = detailsPicker(shownOf(run), JSON.parse(out(run, 'review-approval', '--json', '--picker=rich')), 'briefs/review-approval.md');
+    assert.ok(question.length <= 1800);
+    assert.doesNotMatch(question, /under More details/);
+    const listed = question.split('\n').filter(line => line.startsWith('- Settle first: ')).length;
+    const count = n - listed;
+    if (count === 0) continue;
+    const said = [`(+${count} more, ${count} to settle first, in the file below)`, `Open risks: ${n}, ${n} to settle first, in the file below.`, `Open (${count} more, ${count} to settle first)`].find(text => question.includes(text));
+    assert.ok(said, question);
+    seen.add(said);
+  }
+  assert.ok(seen.size > 0);
+});
+
+test('the text brief and a driver\'s one line say it too, and a point already seen is not in the question\'s count', t => {
+  const run = atFirst(t, [PLAIN, HOOK, LABEL, { risk: 'A slower start', tag: 'tradeoff' }, ...many(10, 'now', ` ${'in the nightly export '.repeat(18)}`.trimEnd())]);
+  const text = out(run, 'review-approval');
+  const [, more, first] = /Risks \(\+(\d+) more, (\d+) to settle first, in /.exec(text) ?? [];
+  assert.equal(Number(first), 10 - (text.match(/- Settle first: /g) ?? []).length, text);
+  assert.ok(Number(more) >= Number(first));
+  const line = json(run, '--request').context.summary;
+  const left = 10 - (line.match(/open \(settle first\): /g) ?? []).length;
+  assert.ok(left > 0 && line.includes(`; ${left} more to settle first`), line);
+  assert.equal(json(run, '--request').context.checkpoint.risks.open.filter(risk => risk.holds === 'now').length, 10);
+
+  const past = atLast(atFirst(t, many(3, 'now')), [...many(4, 'next').slice(3).map(risk => ({ ...risk, holds: 'now' })), PLAIN]);
+  assert.deepEqual(told(asked(past, 'final-approval')), ['Open risks:', '- Settle first: Four fails', '- The wording differs from the guide']);
+});
+
+// ---------------------------------------------------------------------------
 // a later checkpoint
 // ---------------------------------------------------------------------------
 

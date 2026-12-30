@@ -170,7 +170,7 @@ import { NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choiceP
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, BY_WORKFLOW, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, itemKey, pointKey, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
-import { heldWords, inOrder, namesFinding, pointLines, weighed, weightOpening } from './risk-weight.mjs';
+import { firstAmong, heldWords, inOrder, namesFinding, pointLines, weighed, weightOpening } from './risk-weight.mjs';
 import { autoContinued, configContinueLine, defaultContinueLine } from './workflow-config.mjs';
 import { CHECKBOX } from './dashboard.mjs';
 import { questionSets } from './driver.mjs';
@@ -4588,7 +4588,8 @@ const DRIVEN = {
   cap: Infinity,
   stopFirst: false,
   cut: toWholeSentence,
-  pointer: () => null,
+  // What was dropped leaves no pointer, save a risk to settle first.
+  pointer: (_count, _where, first = 0) => (first > 0 ? `${first} more to settle first` : null),
   render: renderOneline,
 };
 const READABLE = {
@@ -4611,7 +4612,7 @@ const READABLE = {
   cap: LIST_CAP,
   stopFirst: true,
   cut: toSentence,
-  pointer: (count, where) => `(+${count} more in ${where})`,
+  pointer: (count, where, first = 0) => `(+${count} more${firstAmong(first)} in ${where})`,
   render: renderPlain,
 };
 
@@ -4647,9 +4648,13 @@ function fit(closing, form, tail, where, held = []) {
   const rendered = raw => raw.map(form.risk).filter(text => text !== '');
   let risks = rendered(closing.risks);
   // A risk that decides the recommendation has to stay in view: it moves first,
-  // read off the item itself rather than its rendered text.
+  // read off the item itself rather than its rendered text, and one to settle first right after it.
+  const isFirst = item => riskOf(item)?.holds === 'now';
+  let shownRisks = closing.risks;
   const stopFirst = () => {
-    risks = rendered([...closing.risks.filter(isStopRisk), ...closing.risks.filter(risk => !isStopRisk(risk))]);
+    const rest = closing.risks.filter(risk => !isStopRisk(risk));
+    shownRisks = [...closing.risks.filter(isStopRisk), ...rest.filter(isFirst), ...rest.filter(risk => !isFirst(risk))];
+    risks = rendered(shownRisks);
   };
   if (form.stopFirst) stopFirst();
   const view = {
@@ -4661,11 +4666,12 @@ function fit(closing, form, tail, where, held = []) {
     decisions: Math.min(decisions.length, form.cap),
     risks: Math.min(risks.length, form.cap),
     pointers: true,
+    first: false,
   };
-  const list = (values, count, always = false) => {
+  const list = (values, count, always = false, first = 0) => {
     const kept = values.slice(0, count).map(text => form.cut(text, view.item, where));
     const rest = values.length - count;
-    return { kept, rest: rest > 0 && (view.pointers || always) ? form.pointer(rest, where) : null };
+    return { kept, rest: rest > 0 && (view.pointers || always) ? form.pointer(rest, where, first) : null };
   };
   const draw = () => form.render({
     summary: drawSummary(sections, view.summary, form.cut, where),
@@ -4673,12 +4679,18 @@ function fit(closing, form, tail, where, held = []) {
     stories: list(stories, view.stories, true),
     fixes: list(fixes, view.fixes),
     decisions: list(decisions, view.decisions),
-    risks: list(risks, view.risks),
+    risks: list(risks, view.risks, false, view.first ? shownRisks.filter(item => form.risk(item) !== '').slice(view.risks).filter(isFirst).length : 0),
     tail,
   });
+  // How many of the risks left out are to be settled first is said last, where there is room: it costs no item its place.
+  const said = text => {
+    view.first = true;
+    const longer = draw();
+    return longer.length <= BUDGET ? longer : text;
+  };
 
   let text = draw();
-  if (text.length <= BUDGET) return text;
+  if (text.length <= BUDGET) return said(text);
   stopFirst();
   view.item = ITEM_MAX;
   text = draw();
@@ -4707,7 +4719,7 @@ function fit(closing, form, tail, where, held = []) {
     view.pointers = false;
     text = draw();
   }
-  return text;
+  return said(text);
 }
 
 /**
