@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -131,8 +130,8 @@ test('a revise keeps what another command writes at that moment', async t => {
 
 test('a write waits for a live command, then refuses with its own code, the state as it was and the patch kept', async t => {
   const run = frozen(t);
-  // This process lives; the lock is years old by its stamp, or stamped in the future.
-  for (const age of [0, 5 * YEAR, -5 * YEAR]) {
+  // This process lives; the lock is younger than any left over is taken for, or stamped in the future.
+  for (const age of [0, 9 * MINUTE, -5 * YEAR]) {
     leave(run, {}, { age });
     const before = bytes(run);
     const patchFile = path.join(run.dir, '.state-patch.json');
@@ -210,44 +209,32 @@ test('a claim left by a process that died while it took a dead lock is taken too
   assert.deepEqual(leftovers(run), []);
 });
 
-test('only a lower uptime tells a restart: the process id may be another\'s by now', async t => {
+test('a lock whose process id is in use is taken only by its age: after a restart the id may be another\'s', async t => {
   const run = frozen(t);
-  // Made on this machine when it had been up for longer than it is now.
-  leave(run, { uptime: Math.floor(os.uptime()) + 3600 });
-  assert.equal((await send(run, { context: { a: 1 } }, { env: QUICK })).code, 0);
-  // Up for as long, or longer since: a live process's, whatever the clock says of the file.
-  for (const uptime of [Math.floor(os.uptime()) + 1, Math.floor(os.uptime()), 0]) {
-    for (const age of [0, YEAR, -YEAR]) {
-      leave(run, { uptime }, { age });
-      const result = await send(run, { context: { a: 2 } }, { env: QUICK });
-      assert.match(result.stderr, /^state-locked: /, JSON.stringify({ uptime, age }));
+  // `uptime` is what an older version wrote beside it.
+  for (const more of [{}, { uptime: 1e9 }]) {
+    for (const age of [-YEAR, 0, 9 * MINUTE]) {
+      leave(run, more, { age });
+      const result = await send(run, { context: { a: 1 } }, { env: QUICK });
+      assert.match(result.stderr, /^state-locked: /, JSON.stringify({ ...more, age }));
     }
+    leave(run, more, { age: 11 * MINUTE });
+    const { code, stderr } = await send(run, { context: { a: 2 } }, { env: QUICK });
+    assert.equal(code, 0, stderr);
+    assert.deepEqual(leftovers(run), []);
   }
 });
 
-test('where a sandbox refuses to tell the uptime, a write lands, and a lock is known by its process and its age', async t => {
+test('a write lands where a sandbox refuses to tell the uptime', async t => {
   const run = frozen(t);
   const refuses = path.join(run.dir, 'no-uptime.mjs');
   fs.writeFileSync(refuses, "import os from 'node:os';\nos.uptime = () => { throw Object.assign(new Error('uv_uptime returned EPERM'), { code: 'ERR_SYSTEM_ERROR' }); };\n");
   const env = { ...QUICK, NODE_OPTIONS: `--import=${pathToFileURL(refuses).href}` };
-  const patch = { orchestrator: { options: { sandboxed: true } } };
-  const landed = await send(run, patch, { env });
-  assert.equal(landed.code, 0, landed.stderr);
+  // With a lock left over too: judging that one asked for the uptime as well.
+  leave(run, { pid: gonePid() });
+  const { code, stderr } = await send(run, { context: { a: 1 } }, { env });
+  assert.equal(code, 0, stderr);
   assert.deepEqual(leftovers(run), []);
-  // Its own kind of lock, and one of a command that could tell.
-  for (const uptime of [null, Math.floor(os.uptime()) + 3600]) {
-    leave(run, { uptime });
-    assert.match((await send(run, patch, { env })).stderr, /^state-locked: /, `${uptime}, live`);
-    leave(run, { uptime }, { age: 11 * MINUTE });
-    assert.equal((await send(run, patch, { env })).code, 0, `${uptime}, old`);
-    leave(run, { uptime, pid: gonePid() });
-    assert.equal((await send(run, patch, { env })).code, 0, `${uptime}, gone`);
-  }
-  // And read by a command outside the sandbox.
-  leave(run, { uptime: null });
-  assert.match((await send(run, patch, { env: QUICK })).stderr, /^state-locked: /);
-  leave(run, { uptime: null }, { age: 11 * MINUTE });
-  assert.equal((await send(run, patch, { env: QUICK })).code, 0);
 });
 
 test('a lock of another machine, or one that says nothing, is taken only by its age', async t => {

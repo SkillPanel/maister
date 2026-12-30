@@ -13,17 +13,13 @@
  * `*`, made before the first lock is, so neither the lock nor a leftover ever
  * reaches a commit, whoever stages the run's folder and whenever.
  *
- * **Who is dead.** A lock names its process, its machine and that machine's
- * uptime. On the same machine it is dead when that process is gone, or when the
- * machine is up for less time than the lock says it was: it was restarted, and
- * the process id may be another's by now. No clock is compared for that, so
- * neither a clock set anew nor a sleep makes a live lock look dead. A live
- * process keeps its lock however old it is. A sandbox may refuse to tell the
- * uptime: a restart can't be told then, so a lock whose process id is in use
- * goes by its age too. Another machine's or container's
- * process cannot be asked, nor one whose lock cannot be read, so only age tells
- * (`FOREIGN_MS`), and a writer checks that the lock is still its own right
- * before it renames (`assertHeld`).
+ * **Who is dead.** A lock names its process and its machine. On the same machine
+ * it is dead when that process is gone. One whose process id is in use is taken
+ * by its age (`OLD_MS`), since after a restart the id may be another's; so is
+ * one of another machine or container, whose process cannot be asked, and one
+ * that cannot be read. No write takes near that long, and a writer checks that
+ * the lock is still its own right before it renames (`assertHeld`), so one that
+ * slept through it writes nothing over another's.
  *
  * **Taking a dead lock** is one process's work: whoever creates the claim named
  * by the dead lock's own token reads the lock again and removes it only when it
@@ -61,11 +57,8 @@ const WAIT_MS = 15_000;
 /** The wait of a call that has something to print whether or not it can write. */
 export const SHORT_WAIT_MS = 2_000;
 
-/** How old a lock is before it is taken from an owner that cannot be asked. */
-const FOREIGN_MS = 10 * 60_000;
-
-/** What two readings of one uptime may differ by, in seconds. */
-const UPTIME_SLACK = 5;
+/** How old a lock is before it is taken although its process may be there. */
+const OLD_MS = 10 * 60_000;
 
 /** How long Windows may refuse to create a file whose namesake is just being deleted. */
 const DELETING_MS = 500;
@@ -178,7 +171,7 @@ function removeFolder(folder, first) {
  */
 function acquire(lock, wait) {
   const token = crypto.randomBytes(8).toString('hex');
-  const text = `${JSON.stringify({ pid: process.pid, machine: machine(), uptime: uptimeNow(), token })}\n`;
+  const text = `${JSON.stringify({ pid: process.pid, machine: machine(), token })}\n`;
   const start = performance.now();
   let deleting = null;
   for (;;) {
@@ -230,7 +223,7 @@ function create(file, text) {
 }
 
 /**
- * What the lock file says: `{pid, machine, uptime, token, age}`, `age` in
+ * What the lock file says: `{pid, machine, token, age}`, `age` in
  * milliseconds since it was written. One with no such text, left by a process
  * that died between the two steps of `create`, is known by its stamp. Null when
  * there is none any more.
@@ -242,39 +235,28 @@ function readLock(lock) {
     stat = fs.statSync(lock);
     text = fs.readFileSync(lock, 'utf8');
   } catch (err) {
-    return err.code === 'ENOENT' ? null : { pid: null, machine: null, uptime: null, token: 'unreadable', age: 0 };
+    return err.code === 'ENOENT' ? null : { pid: null, machine: null, token: 'unreadable', age: 0 };
   }
   const age = Date.now() - stat.mtimeMs;
   try {
-    const { pid, machine: on, uptime, token } = JSON.parse(text);
-    if (Number.isInteger(pid) && pid > 0 && typeof on === 'string' && (uptime === null || Number.isFinite(uptime)) && /^[0-9a-f]{16}$/.test(token)) return { pid, machine: on, uptime, token, age };
+    const { pid, machine: on, token } = JSON.parse(text);
+    if (Number.isInteger(pid) && pid > 0 && typeof on === 'string' && /^[0-9a-f]{16}$/.test(token)) return { pid, machine: on, token, age };
   } catch {
     // Not written whole.
   }
-  return { pid: null, machine: null, uptime: null, token: `unwritten-${Math.floor(stat.mtimeMs)}`, age };
+  return { pid: null, machine: null, token: `unwritten-${Math.floor(stat.mtimeMs)}`, age };
 }
 
 /** Whether the command that made this lock is gone; see the head of this file. */
 function isDead(owner) {
-  if (owner.machine !== machine()) return owner.age > FOREIGN_MS;
-  const uptime = uptimeNow();
-  const told = uptime !== null && owner.uptime !== null;
-  if (told && uptime < owner.uptime - UPTIME_SLACK) return true;
+  if (owner.age > OLD_MS) return true;
+  if (owner.machine !== machine()) return false;
   try {
     process.kill(owner.pid, 0);
+    return false;
   } catch (err) {
     // Any other answer, EPERM above all, is a process that is there.
-    if (err.code === 'ESRCH') return true;
-  }
-  return !told && owner.age > FOREIGN_MS;
-}
-
-/** How long this machine has been up, in whole seconds, or null where a sandbox refuses to say. */
-function uptimeNow() {
-  try {
-    return Math.floor(os.uptime());
-  } catch {
-    return null;
+    return err.code === 'ESRCH';
   }
 }
 
