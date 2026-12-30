@@ -83,6 +83,15 @@ const UNAVAILABLE = { result: 'unavailable', reason: 'No agent tool in this sess
 // runner-result
 // ---------------------------------------------------------------------------
 
+test('the closing step lists the points the report marks, by the number of a finding still open, and leaves the key out with none', t => {
+  const run = verifying(t);
+  write(run, { verification_context: { cycle: 1, snapshot: 'tree-1', node: NODE, last_status: 'passed', issues_found: [1, 2].map(id => ({ id, severity: 'info', source: 'code_risk', description: `Finding ${id}`, fixable: true, risky: false, fixed: id === 2 })) } });
+  assert.equal(record(run, VERDICT).code, 0);
+  assert.equal(Object.hasOwn(stepOf(run), 'marked_points'), false);
+  fs.writeFileSync(path.join(run.verification, 'implementation-verification.md'), '# R\n\n- Issue 1, a run may not end\n  Holds: next \u2014 customer.\n- Issue 2, a fixed one\n  Holds: next \u2014 customer.\n- No real send was seen\n  Holds: next \u2014 not-seen.\n');
+  assert.deepEqual(stepOf(run).marked_points, [{ point: 'finding-1', risk: 'A run may not end' }, { risk: 'No real send was seen' }]);
+});
+
 for (const [label, result] of [['a verdict', VERDICT], ['a decision', needs(2)], ['unavailable', UNAVAILABLE]]) {
   test(`runner-result writes ${label}, stamped with the node, its attempt and the cycle`, t => {
     const run = verifying(t);

@@ -104,6 +104,7 @@ import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { findingOf, findingsIn, holdsFault } from './risk-weight.mjs';
+import { CHECK_REPORT, accepts, allFixed, openNumbers, reportMarks } from './report-marks.mjs';
 import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements, wordsLine } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
@@ -2332,6 +2333,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if (patch.nodes && runDir !== null) assertDelegates(doc, out.before, runDir, graphOf);
   if (patch.nodes && runDir !== null) assertDeliveryScope(doc, out.before, runDir, graphOf, notes);
   if (patch.nodes && runDir !== null) liftChoices(doc, out.before, runDir, changed, notes, writeWarnings, out.leanings);
+  if ((patch.nodes || patch.node_summaries) && runDir !== null) takeReportMarks(doc, patch, out.before, runDir, changed, notes);
   if (patch.nodes && runDir !== null && takeSubrunAnswers(doc, patch.nodes, out.before, runDir, changed, notes)) intended.add('node_summaries');
   if ((patch.node_summaries || patch.context) && runDir !== null) nameMarkedChoices(doc, patch, out.before, runDir, notes);
   // The document as it now stands, parsed once for the passes below and again
@@ -6297,6 +6299,70 @@ function liftChoices(doc, before, runDir, changed, notes, writeWarnings = [], le
   } catch {
     // A document or definition that cannot be read adds nothing.
   }
+}
+
+/**
+ * What the check's report says its open points hold up (`report-marks.mjs`),
+ * put on the risks of the step that ran the check, when this write completes
+ * that step or sends its risks anew. The report's word stands over the
+ * session's, whole: the session only copies it. A risk is a point's by the
+ * finding it names in `point`, or by the point's own name or exact words, never
+ * by likeness.
+ *
+ * A marked point no risk of the step names is added as an open one, in the
+ * report's words and with a note: a line too many is mended, a lost point is
+ * not. Not added is one fixed or accepted since, and one a step settled under
+ * its name. A mark that breaks a rule is dropped with a note (`sentWeights`),
+ * and the point is listed all the same.
+ */
+function takeReportMarks(doc, patch, before, runDir, changed, notes) {
+  const typed = typedOf(doc);
+  const context = isPlainObject(typed.verification_context) ? typed.verification_context : {};
+  const id = typeof context.node === 'string' ? context.node : dashboard.verifierNodeOf(definitionOf(typed, runDir));
+  const summary = id === null ? null : typed.node_summaries?.[id];
+  if (!isPlainObject(summary) || typed.workflow?.nodes?.[id]?.status !== 'completed') return;
+  if (before[id] === 'completed' && !Object.hasOwn(patch.node_summaries?.[id] ?? {}, 'risks')) return;
+  const marks = reportMarks(runDir);
+  if (marks.length === 0) return;
+  const findings = findingsIn(typed);
+  const risks = Array.isArray(summary.risks) ? [...summary.risks] : [];
+  const decisions = Array.isArray(summary.decisions) ? summary.decisions : [];
+  const first = (Array.isArray(summary.second_check?.points) ? summary.second_check.points : []).map(point => itemKey(String(point?.risk ?? '')));
+  const settled = new Set(Object.values(typed.node_summaries).flatMap(entry => (Array.isArray(entry?.risks) ? entry.risks : []))
+    .map(riskOf).filter(risk => risk?.point && risk.tag !== 'open').map(risk => risk.point));
+  const added = [];
+  let taken = 0;
+  for (const { line, numbers, risk, fields } of marks) {
+    if (risk === '') {
+      notes.push(`${CHECK_REPORT}:${line} says what a point holds up and stands under none, so nothing is taken from it`);
+      continue;
+    }
+    if (allFixed({ numbers }, findings) || (numbers.length === 0 && first.includes(itemKey(risk)))) continue;
+    if (fields.holds === undefined) notes.push(`the point "${risk}" of ${CHECK_REPORT}:${line} holds up nothing that can be read: write Holds: now or next after it`);
+    const known = openNumbers({ numbers }, findings);
+    if (numbers.length > 0 && known.length === 0) notes.push(`${CHECK_REPORT}:${line} names the issue ${numbers.join(', ')}, which the check did not record; the point is read by its words`);
+    const names = known.length ? known.map(number => `finding-${number}`) : [pointName({ risk })];
+    const at = risks.map((item, index) => ({ index, read: riskOf(item) }))
+      .filter(({ read }) => read !== null && !read.ways && (names.includes(read.point) || (known.length === 0 && itemKey(read.risk) === itemKey(risk))));
+    for (const { index, read } of at) {
+      if (read.tag !== 'open') continue;
+      const kept = Object.fromEntries(Object.entries(risks[index]).filter(([key]) => !RISK_WEIGHT_KEYS.includes(key)));
+      risks[index] = { ...kept, ...fields };
+      taken += 1;
+    }
+    if (at.length || names.some(name => settled.has(name)) || (known.length && known.every(number => decisions.some(item => accepts(item, number))))) continue;
+    risks.push({ risk, tag: 'open', point: names[0], ...fields });
+    added.push(`"${risk}" (${names[0]})`);
+  }
+  if (taken === 0 && added.length === 0) return;
+  const weighted = sentWeights(risks, id, () => typed, findings, notes);
+  if (added.length) {
+    notes.push(`added to ${id}'s open items ${added.length === 1 ? 'the point' : 'the points'} ${added.join(', ')}, which ${CHECK_REPORT} marks and none of its risks names. `
+      + `Where one of the step's own items is the same point, send node_summaries.${id}.risks again with that item under the name in brackets as its point, or the person is shown it twice`);
+  }
+  if (JSON.stringify(weighted) === JSON.stringify(summary.risks ?? [])) return;
+  doc.set(['node_summaries', id], block(id, { ...structuredClone(summary), risks: weighted }, 2));
+  if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
 }
 
 /**

@@ -251,7 +251,8 @@ reviewers' shared contract is
     agent's reply named as started and not stopped is one line under Open Questions / Risks: what
     it runs, its pid and port, and which agent left it.
     **Say what each open point holds up**, on a line of its own under each open issue, and under
-    each open point that is no issue: `Holds: next — customer. Settled by: ai. Cause: the package
+    each open point that is no issue, never under one fixed or accepted. The engine reads the line, so
+    an issue's item opens with its number, `Issue 4, …`, and in a second check a point of the first run with its id, `first-2, …`: `Holds: next — customer. Settled by: ai. Cause: the package
     cannot be installed here.` `now` is settled before the answer at this checkpoint, `next` before
     what comes after it. A critical issue is `now` or `next`; a `warning` and an `info` issue are
     judged by what they hold up. Look for a deadline in the finding, such as "before it ships" or

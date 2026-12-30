@@ -126,7 +126,9 @@ or `inline`:
   code or write a reviewer's report or findings file here.
 - **`close`** — the verdict is final and the report is on disk; the engine draws its page. Return
   § *Structured output*, read from `findings_path`, to the node, which writes its summary and
-  completes. When `runner-step` prints `undecided: true`, the loop ended undecided: return it,
+  completes. `marked_points` lists the open points the report says something of: give the step's
+  risk of such a point its `point` where it has one, else exactly its `risk` words. The engine puts
+  the report's marks on it, and adds a listed point no risk of the step names. When `runner-step` prints `undecided: true`, the loop ended undecided: return it,
   and the node records the not-taken choice and recommends no way on
   (`../workflow-engine/references/in-node-questions.md` § *Findings that need a decision*).
 

@@ -1092,10 +1092,12 @@ in flight.
   read to see it, and one without an answer as could not tell; whether it really is gone is the check's judgement. It
   reads the files the first check covered, those the open points name and every file not committed yet. It says how many
   other changed files it left out, and More details names the first twenty, since your own fix may be among them. The
-  engine only reads the first run's folder. The check fixes nothing, and is told to change nothing in the project. While a critical point, or one to settle first, is open, it stands first and closing is not recommended.
-  To have a point fixed, start `/maister:quick-dev` and name it. A run that has not ended, one that checked
-  no code change, and a second check while another of the same run is open are refused in one sentence. When git no
-  longer has what the first check saw, or cannot list the changed files, it says so instead of guessing.
+  engine only reads the first run's folder. The check fixes nothing, and is told to change nothing in the project. While
+  a critical point, or one to settle first, is open, it stands first and closing is not recommended. To have a point
+  fixed, start `/maister:quick-dev` and name it. A run that has not ended, one that checked no code change, and a second
+  check while another of the same run is open are refused in one sentence. When git no longer has what the first check
+  saw, or cannot list the changed files, it says so instead of guessing. Files git ignores, such as installed packages,
+  are not compared, and it says that too.
 - **For drivers: interface 4.8.** An open point may carry `holds`, `why`, `settled_by` and `cause`, and its `point` may
   be `finding-<number>`, a finding of the run's check. A checkpoint's open points come in the order to read them, and the
   one-line context says "open (settle first)" or "open (before the next step)". The built-in `second-check` takes one

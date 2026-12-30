@@ -58,12 +58,15 @@ export function countsText(record) {
 /** What the lines say when git could not measure the change. */
 const UNLISTED = 'git could not list the changed files';
 
+/** What no comparison sees, in words that never look at a date. */
+const IGNORED = 'Files git ignores, such as installed packages, are not compared.';
+
 /** The lines that say what was checked, what it was compared with and what came of the points. */
 export function secondCheckLines(record, link) {
   const { uncommitted_count: dirty, changed_count: since, not_read: left } = record;
   const at = `at commit ${String(record.commit).slice(0, 7)}`;
   const kind = oneLine(link?.workflow);
-  const compared = { same: 'the same files as the first run checked.', changed: `changed since: ${filesText(listOf(record.changed), since)}.` }[record.compared]
+  const compared = { same: `the same files as the first run checked. ${IGNORED}`, changed: `changed since: ${filesText(listOf(record.changed), since)}.` }[record.compared]
     ?? (record.unlisted === undefined ? "it can't be told what the first run ended on." : `${UNLISTED} (${record.unlisted}), so it can't be told which were read.`);
   const from = record.read_from === 'named' && record.unlisted === undefined ? ' What the first check covered is not on record, so this one read only the files its open points and work log name.' : '';
   const others = left > 0 ? ` ${left} other changed ${left === 1 ? 'file was' : 'files were'} not read; whose work that is can't be told.` : '';
@@ -91,6 +94,7 @@ export function secondCheckDetails(record) {
   return {
     gone: gone.map(point => `${point.risk} — ${evidenceText(point)}`),
     notes: [
+      ...(record.compared === 'changed' ? [IGNORED] : []),
       ...(nameless ? [`${plural(nameless, 'point')} ${nameless === 1 ? 'has' : 'have'} no name in the first run, so it can't be told whether ${nameless === 1 ? 'it' : 'one of them'} is also a numbered finding.`] : []),
       ...(left.length ? [`${left.join(', and ')}, ${earlier + choices === 1 ? 'was' : 'were'} not checked.`] : []),
     ],

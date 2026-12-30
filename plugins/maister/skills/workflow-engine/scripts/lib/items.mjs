@@ -570,7 +570,7 @@ const SPACED_DASH = /\s[—–-]{1,3}\s/;
 const EMPHASIS = /(?<![\p{L}\p{N}])(\*{1,3}|_{1,3})(?=\S)(.+?)(?<=\S)\1(?![\p{L}\p{N}])/gu;
 
 /** A text less its inline markdown marks, its curly quotes straight. */
-function unstyled(text) {
+export function unstyled(text) {
   let plain = text.replace(/`/g, '').replace(/[‘’‚‛]/g, '\'').replace(/[“”„‟]/g, '"');
   // Marks stand inside one another, so each pass takes the outer ones.
   for (let before = null; before !== plain;) {

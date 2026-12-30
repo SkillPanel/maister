@@ -6,7 +6,7 @@ import path from 'node:path';
 
 import { ENGINE_DIR, freezePatch, git, gitScratch, landedRequest, readDashboard, readState, run as runEngine, suspendingEngine, verb, write } from '../helpers.mjs';
 import { detailsPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
-import { secondCheckLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/second-check-shown.mjs';
+import { secondCheckDetails, secondCheckLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/second-check-shown.mjs';
 
 // A second check is a run of its own that checks a finished run's change
 // again. These tests start one over a first run built in a git project, hand
@@ -205,6 +205,8 @@ test('a moved worktree and uncommitted files are named', t => {
   put(first.root, 'src/export.mjs', 'three\n');
   const { second_check: second, changed } = brief(started(first));
   assert.equal(second.compared, 'changed');
+  assert.match(secondCheckDetails(second).notes[0], /^Files git ignores, such as installed packages, are not compared\.$/);
+  assert.doesNotMatch(secondCheckLines(second, { title: 'Export', workflow: 'development' }).join(' '), /git ignores/);
   assert.deepEqual(second.changed, ['src/export.mjs']);
   assert.deepEqual(second.uncommitted, ['src/export.mjs']);
   assert.equal(changed.find(entry => entry.path === 'src/export.mjs').since_first_check, true);
@@ -285,6 +287,14 @@ test('a tree git has cleaned up reads as can\'t be told, never as an error', t =
   const file = path.join(first.dir, 'verification/review-brief-1.json');
   put(first.dir, 'verification/review-brief-1.json', { ...JSON.parse(fs.readFileSync(file, 'utf8')), snapshot: '2'.repeat(40), snapshot_objects: null });
   assert.equal(brief(started(first)).second_check.compared, 'unknown');
+});
+
+test('a finding the first run\'s step worded anew is one point under its number, and two without it', t => {
+  const issues = [{ id: 4, severity: 'info', source: 'code_risk', description: 'Every failure reads as a refused text', fixable: true, risky: false, fixed: false }];
+  const points = risks => brief(started(firstRun(t, { issues, risks }))).second_check.points.map(({ point, risk, holds }) => [point ?? null, risk, holds ?? null]);
+  const own = { risk: 'A wrong key may show as every text refused', tag: 'open' };
+  assert.deepEqual(points([{ ...own, point: 'finding-4', holds: 'next' }]), [['finding-4', own.risk, 'next']]);
+  assert.equal(points([own]).length, 2);
 });
 
 test('when git cannot list the changed files the question says so with its reason, closing is not recommended, and reading alone settles nothing', t => {
@@ -433,7 +443,7 @@ test('question, details, brief, dashboard and request agree on the answers', t =
   assert.equal(close(run).code, 0);
   const lines = [
     /Checked: "Report export" \(performance\), at commit [0-9a-f]{7}, with 1 uncommitted file: src\/export\.mjs\./,
-    /Compared: the same files as the first run checked\./,
+    /Compared: the same files as the first run checked\. Files git ignores, such as installed packages, are not compared\./,
     /Its open points: 1 gone, 1 still there, 1 could not be told\./,
   ];
   const picker = JSON.parse(gate(run, '--json', '--picker=rich'));
