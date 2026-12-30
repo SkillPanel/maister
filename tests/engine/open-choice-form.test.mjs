@@ -20,6 +20,8 @@ const FORM = `Your choice: ${QUESTION} → Yes — it waits for its return | No`
 const WAYS = [{ id: 'way-1', way: 'Yes', brings: 'it waits for its return' }, { id: 'way-2', way: 'No' }];
 const STORED = { risk: QUESTION, tag: 'open', ways: WAYS, choice: NAME };
 
+// A closing step is told which plain open points carry no mark; a marked choice is not counted.
+const UNSAID = 'note: open points of node_summaries.draft.risks: 1 of 1 do not say why they are left: add left, one of tried, permission, choice, waits; 1 of 1 do not say what harm they could do: add harm, one of fault, access, data, money, promise, none';
 const notesOf = result => `${result.stdout}\n${result.stderr}`.split('\n').filter(line => line.startsWith('note: '));
 
 function started(t) {
@@ -219,7 +221,7 @@ test('a marked choice missing from the record is added with its note when the st
   const result = complete(run, { summary: 'S.', risks: ['open: thin corpus'] });
   // The plain point may be the same choice in the step's own words, which nothing can tell: the second note asks.
   assert.deepEqual(notesOf(result), [LIFTED,
-    'note: draft\'s open items also hold "thin corpus". Where one of these asks the same as a choice added here, send node_summaries.draft.risks again without it, or the person is shown it twice']);
+    'note: draft\'s open items also hold "thin corpus". Where one of these asks the same as a choice added here, send node_summaries.draft.risks again without it, or the person is shown it twice', UNSAID]);
   assert.deepEqual(readState(run).node_summaries.draft.risks, ['open: thin corpus', STORED]);
 });
 
@@ -265,7 +267,7 @@ const draftRisks = run => readState(run).node_summaries.draft.risks;
 test('a step that runs again and closes without the choice in its document or list keeps it, with a warning that names it', t => {
   const run = again(lifting(t), UNMARKED);
   const result = complete(run, { summary: 'Again.', risks: ['open: x'] });
-  assert.deepEqual(notesOf(result), []);
+  assert.deepEqual(notesOf(result), [UNSAID]);
   assert.deepEqual(draftRisks(run), ['open: x', STORED]);
   const [warning, ...more] = leftOutOf(result);
   assert.deepEqual(more, []);
@@ -308,7 +310,7 @@ test('an answer in the same write is no choice left out, and a choice answered b
 
   const settled = again(started(t), undefined, { summary: 'S.', risks: [FORM], decisions: [{ by: 'operator', question_id: NAME, question: QUESTION, answer: 'No' }] });
   const result = complete(settled, { summary: 'Again.', risks: ['open: x'] });
-  assert.deepEqual([leftOutOf(result), notesOf(result)], [[], []]);
+  assert.deepEqual([leftOutOf(result), notesOf(result)], [[], [UNSAID]]);
   assert.deepEqual(draftRisks(settled), ['open: x']);
   assert.equal(readState(settled).node_summaries.draft.decisions[0].answer, 'No', 'the answer stands');
 });
