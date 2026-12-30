@@ -5518,7 +5518,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
         }
         const theirs = driven ? withoutUnproven(key, answers, prior, standing, { runDir, display, warnings: writeWarnings }) : answers;
         const ended = classing?.out?.before?.[key] === 'completed';
-        entry.decisions = stampAnswers(theirs.map(item => withRoute(item, { via, held: prior, current: ended })), runDir, via,
+        entry.decisions = stampAnswers(theirs.map(item => withRoute(item, { via, held: prior, current: ended, brought: each => drivenAnswerOf(runDir, key, each.option)?.answered_by === each.answered_by })), runDir, via,
           // Asked again, the same option is a new answer: only one sent again to a finished checkpoint repeats the held one.
           ended ? prior : null);
         entry.decisions = withStandingAnswer(key, entry.decisions, prior, standing, { driven, warnings: writeWarnings });
@@ -5577,7 +5577,7 @@ function applySummaries(doc, summaries, nodePatch, changed, runDir = null, graph
           const unsaid = unsaidAnswer(typedNow(), key, item, { driven });
           if (unsaid !== null) writeWarnings.push(unsaid);
         }
-        const routed = settled.map(item => withRoute(item, { via, held: prior, same, source: each => (FOLDED_ANSWERS.has(each) ? undefined : noteSource(typedNow(), key, each)) }));
+        const routed = settled.map(item => withRoute(item, { via, held: prior, same, brought: each => FOLDED_ANSWERS.has(each), source: each => noteSource(typedNow(), key, each) }));
         const attempted = keepAttempts(prior, routed, attemptOf(Object.hasOwn(recorded, key) ? recorded[key] : null), same);
         entry.decisions = stampAnswers(keepRounds(prior, keepProvenance(prior, attempted, same), same), runDir, via, prior, same);
         if (classing !== null && classes()) {
@@ -8099,17 +8099,20 @@ const UNNAMED_RELAY = 'operator';
  *   and who acted, and gains nothing the record lacks: nobody knows it by now.
  *   At a checkpoint asked again (`current` false) only one with the held
  *   answer's own time is that answer.
+ * - One a driver's own answer brought (`brought`) says what that answer says,
+ *   also once the run is at the terminal.
  * - One taken from a change's note (`source`) was given as that change was,
  *   whatever the session sent with it.
  * - Any other with no `via`, no `actor` and no `on_behalf_of` was given at the
  *   terminal in a run no driver answers. In a driven run nothing is guessed.
  */
-function withRoute(item, { via, held = null, current = true, same = sameGiven, source = () => undefined }) {
+function withRoute(item, { via, held = null, current = true, same = sameGiven, brought = () => false, source = () => undefined }) {
   if (!isPlainObject(item) || decisionOf(item)?.by !== 'operator' || isPlaceholderName(item.answered_by)) return item;
   const has = key => (item[key] ?? null) !== null;
   const known = (Array.isArray(held) ? held : []).findLast(other => isPlainObject(other) && decisionOf(other)?.by === 'operator' && other.answered_by === item.answered_by
     && (hasTime(item) ? item.at === other.at : current && !isEarlierAnswer(other, held)) && (other.option ?? null) === (item.option ?? null) && repeats(other, item, same));
   if (known !== undefined) return withProvenance(has('via') || !Object.hasOwn(known, 'via') ? item : { ...item, via: known.via }, known);
+  if (brought(item)) return item;
   const change = source(item);
   if (change !== undefined) {
     const { via: _via, actor: _actor, [ON_BEHALF_OF]: _onBehalfOf, ...rest } = item;

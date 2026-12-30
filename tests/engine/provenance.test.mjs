@@ -84,7 +84,7 @@ function noGrants(run) {
   }
 }
 
-test('a terminal gate answer gains a person actor; one carrying its own name and no via gains none', t => {
+test('a terminal gate answer gains a person actor; one carrying its own name and no via gains it under that name', t => {
   const run = scratch(t);
   freeze(run, { definition: REVISE });
   reach(run, {
@@ -102,8 +102,7 @@ test('a terminal gate answer gains a person actor; one carrying its own name and
   });
   const [kept] = readState(named).node_summaries['review-approval'].decisions;
   assert.equal(kept.answered_by, '@marek');
-  assert.equal(Object.hasOwn(kept, 'via'), false);
-  assert.equal(Object.hasOwn(kept, 'actor'), false, 'no via, so no actor');
+  assert.deepEqual([kept.via, kept.actor], ['terminal', { kind: 'person', id: '@marek' }], 'no driver answers this run, so it was given here');
 });
 
 test('a terminal in-node answer gains the same actor; a run decision and an actor already carried are left alone', t => {

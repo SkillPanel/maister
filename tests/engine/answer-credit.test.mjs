@@ -132,3 +132,15 @@ test('a record already written says no more than it said, though the run is at t
     assert.deepEqual(riskOf(moved), ['open', undefined]);
   }
 });
+
+test('an answer a driver\'s own file holds is not the terminal\'s, though the run is at the terminal now', t => {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  close(run, {});
+  ok(write(run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } }));
+  ok(write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.' } } }));
+  fs.mkdirSync(path.join(run.dir, 'gates'), { recursive: true });
+  fs.writeFileSync(path.join(run.dir, `gates/${GATE}.answer.hub.yml`), `answer:\n  option: publish-draft\n  answered_by: hub\n  at: "${AT}"\n`);
+  ok(write(run, { nodes: { [GATE]: { status: 'completed' } }, node_summaries: { [GATE]: { decisions: [{ option: 'publish-draft', answered_by: 'hub', at: AT }] } } }));
+  assert.deepEqual(creditOf(decisions(run, GATE).at(-1)), ['hub', undefined, undefined, undefined]);
+});

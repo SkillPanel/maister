@@ -979,7 +979,9 @@ function choiceInNote(t, { host = 'claude', driver = null } = {}) {
     answered_by: revised.answered_by, ...(revised.on_behalf_of ? { on_behalf_of: revised.on_behalf_of } : {}), at: revised.at,
   };
   const replies = [1, 2].map(line => ({ line, result: 'done', reason: 'The guide says it now.' }));
-  return { run, engine, record, on, close: (decisions, change = replies) => close({ decisions, change_replies: change }) };
+  // As it is recorded: given the way the change was.
+  const kept = { ...record, ...(revised.via ? { via: revised.via } : {}), ...(revised.actor ? { actor: revised.actor } : {}) };
+  return { run, engine, record, kept, on, close: (decisions, change = replies) => close({ decisions, change_replies: change }) };
 }
 
 const statesOf = run => runChoices(readState(run)).map(each => [each.state, each.answer]);
@@ -987,10 +989,10 @@ const statesOf = run => runChoices(readState(run)).map(each => [each.state, each
 test('a choice settled in the note is kept exactly as the guide records it and reads as settled, terminal and driven, on each host', t => {
   for (const [host, driver] of [['claude', null], ['claude', 'cockpit'], ['claude', 'dispatch'], ['copilot', null], ['copilot', 'cockpit'], ['codex', null]]) {
     const at = `${host}, ${driver ?? 'terminal'}`;
-    const { run, record, close, on, engine } = choiceInNote(t, { host, driver });
+    const { run, record, kept, close, on, engine } = choiceInNote(t, { host, driver });
     assert.deepEqual(codes(close([record])), [], at);
     on();
-    assert.deepEqual(readState(run).node_summaries.draft.decisions, [record], `${at}: the revise's person and time, nothing stamped`);
+    assert.deepEqual(readState(run).node_summaries.draft.decisions, [kept], `${at}: the revise's person, time and route, nothing stamped`);
     assert.deepEqual(statesOf(run), [['answered', 'No, never lent books.'], ['unanswered', undefined]], at);
     const checkpoint = JSON.parse(call(['gate-brief', `--state=${run.state}`, `--node=${GATE}`, '--checkpoint'], undefined, engine).stdout);
     assert.deepEqual(checkpoint.risks.open.map(each => each.risk), ['Who may remove a book?'], `${at}: only the one the note does not name is asked`);
@@ -1099,10 +1101,10 @@ test('in a terminal that reports nobody a half-filled answer is the person\'s in
 
 test('a choice named under `choice` is taken for its question_id only when all the rest proves the answer', t => {
   for (const [host, driver] of [['copilot', null], ['claude', 'cockpit']]) {
-    const { run, record, close } = choiceInNote(t, { host, driver });
+    const { run, record, kept, close } = choiceInNote(t, { host, driver });
     const { question_id: name, ...rest } = record;
     assert.deepEqual(turnedOf(close([{ ...rest, choice: name }])), []);
-    assert.deepEqual(lastOf(run), record);
+    assert.deepEqual(lastOf(run), kept);
   }
   const { run, record, close } = choiceInNote(t, { host: 'copilot' });
   const { question_id: name, ...rest } = record;

@@ -16,7 +16,7 @@ const AT = '2026-01-05T09:05:00Z';
 const LATER = '2026-01-05T11:00:00Z';
 const AUDIT = 'Continue to the specification audit';
 const PLANNING = 'Continue to planning, skip the audit';
-const HELD = { option: 'continue-to-audit', by: 'operator', answered_by: 'dana', at: AT, decision: AUDIT };
+const HELD = { option: 'continue-to-audit', by: 'operator', answered_by: 'dana', at: AT, decision: AUDIT, actor: { kind: 'person', id: 'dana' } };
 const MIND = {
   terminal: 'record their new answer as by: operator, with the option they chose',
   driver: 'record the answer they sent, with its name and time',

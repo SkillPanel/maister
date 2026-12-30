@@ -96,7 +96,7 @@ test('the decision lands on the gate with the note, the attempt and its target',
   assert.equal(summary.status, 'pending', 'the gate summary mirrors the reset');
   assert.deepEqual(summary.decisions, [{
     option: 'send-back', answered_by: 'marek', at: '2026-01-05T09:30:00Z', attempt: 1, reruns: 'draft',
-    note: 'Tighten the intro\nand fix section 2', decision: 'Send back with notes', by: 'operator',
+    note: 'Tighten the intro\nand fix section 2', decision: 'Send back with notes', by: 'operator', via: 'terminal', actor: { kind: 'person', id: 'marek' },
   }]);
 });
 
@@ -307,7 +307,7 @@ test('the dashboard carries the attempt and the revise decision', t => {
 // ---------------------------------------------------------------------------
 
 test('after a driven fold the verb completes the recorded answer in place rather than adding a second', t => {
-  const run = atGate(t);
+  const run = atGate(t, { orchestrator: { driver: { kind: 'cockpit', cwd: '/work' } } });
   write(run, {
     nodes: { 'review-approval': { status: 'completed' } },
     node_summaries: { 'review-approval': { decisions: [{ option: 'send-back', answered_by: 'cockpit:ana', at: '2026-01-05T09:40:00Z' }] } },

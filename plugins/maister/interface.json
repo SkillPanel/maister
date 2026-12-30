@@ -4489,7 +4489,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "4.11",
+  "interface_version": "4.10",
   "mcp": {
     "servers": [],
     "tools": [

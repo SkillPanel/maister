@@ -965,9 +965,9 @@ test('write-state: attempt and reruns are the writer\'s own, and a patch that se
 test('write-state: a later answer at a revised gate keeps the revise decisions before it', t => {
   const run = scratch(t);
   freeze(run, { definition: REVISE });
-  const revise = { option: 'send-back', answered_by: 'marek', at: '2026-01-05T09:00:00Z', attempt: 1, reruns: 'draft', note: 'Tighten the intro' };
+  const revise = { option: 'send-back', answered_by: 'marek', at: '2026-01-05T09:00:00Z', attempt: 1, reruns: 'draft', note: 'Tighten the intro', actor: { kind: 'person', id: 'marek' } };
   write(run, { node_summaries: { 'review-approval': { decisions: [revise] } } });
-  const answer = { option: 'publish-draft', answered_by: 'marek', at: '2026-01-05T10:00:00Z' };
+  const answer = { option: 'publish-draft', answered_by: 'marek', at: '2026-01-05T10:00:00Z', actor: { kind: 'person', id: 'marek' } };
   reach(run, { nodes: { 'review-approval': { status: 'completed' } }, node_summaries: { 'review-approval': { decisions: [answer] } } });
   // Each answer gains the label it was chosen by and who chose it, on the way in.
   const folded = decision => ({ ...decision, decision: decision.option === 'send-back' ? 'Send back with notes' : 'Publish', by: 'operator' });
@@ -1191,7 +1191,7 @@ test('write-state: an answer naming nobody, or a placeholder, is stamped with th
   const stored = readState(run).node_summaries.analysis.decisions;
   assert.deepEqual(stored.slice(0, 4).map(item => [item.answered_by, item.via]), Array(4).fill([OPERATOR, 'terminal']));
   assert.equal(stored[4].answered_by, '@marek', 'a name the answer carries is kept');
-  assert.equal(Object.hasOwn(stored[4], 'via'), false);
+  assert.deepEqual([stored[4].via, stored[4].actor], ['terminal', { kind: 'person', id: '@marek' }], 'and it was given at the terminal');
   assert.deepEqual(stored[5], { decision: 'Kept', by: 'run' }, 'a decision the run made names nobody');
 });
 

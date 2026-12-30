@@ -90,7 +90,7 @@ test('summary lists are normalized: artifacts to objects, gate answers to decisi
   assert.deepEqual(analysis.decisions, [
     { decision: 'keep the parser', by: 'run' },
     // A terminal run's dashboard names nobody: the chip reads "You".
-    { decision: 'Continue', by: 'operator', option: 'continue', at: '2026-01-05T09:05:00Z' },
+    { decision: 'Continue', by: 'operator', option: 'continue', at: '2026-01-05T09:05:00Z', via: 'terminal' },
   ]);
   assert.deepEqual(analysis.risks, [{ risk: 'the writer is untested on Windows', tag: 'open', change: null }]);
   assert.deepEqual(analysis.artifacts, [

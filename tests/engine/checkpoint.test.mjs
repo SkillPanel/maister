@@ -232,10 +232,10 @@ test('checkpoint: decisions grouped by who settled them, the user\'s own counted
   ]);
   assert.ok(checkpoint.decisions.run.every(each => each.node === 'spec-audit'), 'settled in the stretch the gate closes, credited to its closing node');
   assert.equal(checkpoint.decisions.operator.count, 9);
-  assert.deepEqual(checkpoint.decisions.operator.actors, { unknown: 9 }, 'answers recorded without provenance');
+  assert.deepEqual(checkpoint.decisions.operator.actors, { person: 9 }, 'named answers given at the terminal');
   assert.deepEqual(checkpoint.decisions.operator.not_recommended, [{
     decision: 'CSV line endings, strict \\r\\n', question: 'Which line endings should toCsv write?', answer: 'Strict \\r\\n',
-    recommended: 'Platform default (\\n)', answered_by: 'marek', actor_kind: 'unknown', node: 'spec-audit',
+    recommended: 'Platform default (\\n)', answered_by: 'marek', actor_kind: 'person', node: 'spec-audit',
   }]);
   assert.equal(checkpoint.risks.open.length, 2);
   assert.equal(checkpoint.risks.tradeoff.length, 2);
@@ -360,7 +360,7 @@ function withActors() {
       answer(1, { kind: 'person', id: 'marek' }),
       answer(2, { kind: 'person', id: 'marek' }),
       answer(3, { kind: 'delegate', id: 'cockpit' }),
-      answer(4),
+      answer(4, undefined, { via: 'cockpit' }),
       answer(5, { kind: 42 }),
       answer(6, { kind: 'agent', id: 'reviewer' }, { recommended: 'Something else', as_recommended: false }),
     ],
