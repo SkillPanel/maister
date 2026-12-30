@@ -1117,6 +1117,18 @@ in flight.
   step's summary and the checkpoint carry `second_check`, with the points and their answers. In such a run an open point
   may carry `first`, `found` and `shows`. A checkpoint may carry `check_notes`, lines about an unfinished check or issues
   listed as accepted, which also open the request's question. Added only; a run that uses none of this sends what it sent before.
+- **An issue counts as accepted only when your question really named it.** An answer about "Finding 14" no longer accepts
+  "Finding 1", nor a question with a longer title an issue whose title it only contains. Your latest answer about an
+  issue stands: when you take an acceptance back under another question, the issue is open again. Two questions are about
+  one issue when they share an id or both name it. For a critical issue, a later answer that names no issue of the check
+  keeps it open too, except your answer whether to go on with another round.
+- **A point a sub-run leaves open keeps its mark.** When a sub-run says that a point left for it is to be settled first,
+  or before the next step, the question of the run that started it now opens the point with those words too.
+- **A check says when git could not list the changed files.** The next question then has one line with git's reason: the
+  check may have missed some files. When that checkpoint passes by itself, the line is printed there and the next
+  question you are asked says it once more. The recommendation, and what makes a checkpoint ask, stay as they were.
+- **For drivers: interface 4.9.** A `check_notes` entry of a step's summary may be of the kind `unlisted`, which a checkpoint
+  carries as one more line. Added only.
 
 ### Breaking changes
 
