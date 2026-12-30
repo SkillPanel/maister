@@ -361,11 +361,23 @@ test('a risk a person accepted is labelled accepted and counted apart, and a pag
   const data = going();
   data.phases[2].risks = [{ risk: 'An old queue stays', tag: 'tradeoff', accepted: 'planning-findings-old-queue' }, { risk: 'Slower on a phone', tag: 'tradeoff' }];
   const card = page().risksCard(data);
-  assert.ok(card.includes('2 open · 0 resolved · 1 accepted</span>'), card);
+  assert.ok(card.includes('1 open · 1 trade-off · 0 resolved · 1 accepted</span>'), card);
   assert.match(card, /<span class="pill[^"]*">accepted<\/span> An old queue stays/);
   assert.match(card, /<span class="pill[^"]*">(?!accepted)[^<]+<\/span> Slower on a phone/);
   delete data.phases[2].risks[0].accepted;
-  assert.ok(page().risksCard(data).includes('3 open · 0 resolved</span>'));
+  assert.ok(page().risksCard(data).includes('1 open · 2 trade-offs · 0 resolved</span>'));
+});
+
+test('the open count holds only what is open; trade-offs, follow-ups and later items are counted by name', () => {
+  const card = tags => {
+    const data = going();
+    for (const phase of data.phases) phase.risks = [];
+    data.phases[2].risks = Object.entries(tags).flatMap(([tag, count]) => Array.from({ length: count }, (_, i) => ({ risk: `${tag} ${i}`, tag })));
+    return /fs-r">([^<]*)</.exec(page().risksCard(data))[1];
+  };
+  assert.equal(card({ open: 5, tradeoff: 5, followup: 3, resolved: 4 }), '5 open · 5 trade-offs · 3 follow-ups · 4 resolved');
+  assert.equal(card({ stop: 1, tradeoff: 1, followup: 1, later: 1 }), '1 open · 1 trade-off · 1 follow-up · 1 for later · 0 resolved');
+  assert.equal(card({ open: 2, resolved: 1 }), '2 open · 1 resolved');
 });
 
 test('the verification card says how each requirement came out: not met first with its reason, then not confirmed, the met ones folded', () => {

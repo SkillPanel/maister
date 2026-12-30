@@ -1251,19 +1251,27 @@ function decisionsCard(d) {
     (counted.length ? '<span class="t-meta fs-r">' + counted.length + ' — ' + byYou + ' by you</span>' : "") + '</div>' + body + '</div>';
 }
 
+/* What is open, then what is only noted, each kind by its own name: a trade-off or a follow-up is not an open question. */
+const NOTED = [["tradeoff", "trade-off", "trade-offs"], ["followup", "follow-up", "follow-ups"], ["later", "for later", "for later"]];
+function riskCounts(risks) {
+  const accepted = risks.filter(r => r.accepted).length;
+  const left = tag => risks.filter(r => r.tag === tag && !r.accepted).length;
+  const noted = NOTED.map(([tag, one, more]) => [left(tag), one, more]).filter(([n]) => n);
+  const open = risks.length - accepted - left("resolved") - noted.reduce((sum, [n]) => sum + n, 0);
+  return [open + " open", ...noted.map(([n, one, more]) => n + " " + (n === 1 ? one : more)), left("resolved") + " resolved", ...(accepted ? [accepted + " accepted"] : [])].join(" · ");
+}
+
 function risksCard(d) {
   const phases = phasesOf(d);
   const all = [];
   for (const ph of phases) for (const r of list(ph.risks)) all.push({ ph, x: riskOf(r), order: all.length });
   if (!all.length) return "";
-  const resolved = all.filter(item => item.x.tag === "resolved").length;
-  const accepted = all.filter(item => item.x.accepted).length;
   const ranked = all.slice().sort((a, b) => riskRank(a.x, b.x) || (a.order - b.order));
   const shown = ranked.slice(0, SHOWN).sort((a, b) => a.order - b.order);
   const rest = ranked.slice(SHOWN);
   const line = r => '<div class="db-line t-body' + (r.tag === "resolved" ? " dim" : "") + '">' + riskHtml(r) + '</div>';
   return '<div class="card db-risks"><div class="fs-hd"><span class="over">Open questions and risks</span><span class="t-meta fs-r">' +
-    (all.length - resolved - accepted) + ' open · ' + resolved + ' resolved' + (accepted ? ' · ' + accepted + ' accepted' : "") + '</span></div>' +
+    riskCounts(all.map(item => item.x)) + '</span></div>' +
     byPhase(shown, line) + (rest.length ? fold(esc(rest.length + " more, stop and open first"), "", byPhase(rest, line), "db-more") : "") + '</div>';
 }
 
