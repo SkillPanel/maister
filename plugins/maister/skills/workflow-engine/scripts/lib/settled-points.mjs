@@ -1,29 +1,42 @@
 /**
- * How a point leaves the open list, and what holds it there.
+ * What a step says of a point, and what of it the engine holds it to.
  *
  * A step says of a point what it could do to somebody (`harm`) and why it is
- * still open (`left`). A point marked with a harm, or left as a person's
- * choice, leaves the list in one of three ways: `resolved` with `proof`, one
- * line on what shows it; by an answer of the person's, `answered`, that is
- * found where the step says it stands; or by a risk they accepted
- * (`acceptance`) under a question that names it. A choice needs `no_choice`
- * beside its proof, why it was none after all. Any other way out, leaving the
- * point unsaid included, puts it back as open with a note. A point with neither
- * mark goes as it always did. An answer given before the point was last raised
- * settles nothing, marked or not (`point-readings.mjs` holds that rule).
+ * still open (`left`), and of one it settled what shows it (`proof`), the
+ * person's recorded answer (`answered`) or, for a choice, why it was none after
+ * all (`no_choice`). All of it is recorded and shown.
+ *
+ * What is judged is each item in the write that sends it (`judged`): an answer
+ * is found where the step says it stands, a risk marked with a harm or left as
+ * a choice is accepted only under a question that names it, and a choice is
+ * settled by a person or not at all. An item that fails is open, with a note.
+ * Nothing holds a point on the list beyond that: a later step that says
+ * something else of a marked point, or a step that leaves it out, takes it off,
+ * and only the session is told.
  *
  * Nothing here can tell whether a proof is true, whether a mark is right or
  * whether an answer was carried out, and no text says otherwise.
  */
-import { FINDING_ASK, PROOF_MAX, RISK_HARMS, RISK_LEFTS, RISK_MARK_KEYS, answeredByHost, clipWords, compareStamps, isChangeRecord, isEarlierAnswer, itemKey, oneLine, riskOf } from './items.mjs';
+import { FINDING_ASK, PROOF_MAX, RISK_HARMS, RISK_LEFTS, RISK_MARK_KEYS, answeredByHost, clipWords, compareStamps, isChangeRecord, isEarlierAnswer, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
 import { acceptance, byPerson, holdsPhrase, namesNumber, tookOption } from './open-points.mjs';
-import { isOlder, isToSettle, lastRaised, pointOf, pointsOfRun, sameInList, sameMatter, splitWords } from './point-readings.mjs';
-import { findingOf } from './risk-weight.mjs';
+import { findingOf, namesFinding } from './risk-weight.mjs';
 import { isPlainObject } from './state-read.mjs';
 
 const listOf = value => (Array.isArray(value) ? value : []);
 const list = values => `${values.slice(0, -1).join(', ')} or ${values.at(-1)}`;
 const isHarm = harm => harm !== undefined && harm !== 'none';
+
+/** Whether a risk read as `read` is still to be settled. */
+export const isToSettle = read => ['open', 'later', 'stop'].includes(read.tag);
+
+/** What `item` says of a point: its risk, or null for a product choice and for no risk at all. */
+export function pointOf(item) {
+  const read = riskOf(item);
+  return read === null || read.ways || markedChoice(item) !== null ? null : read;
+}
+
+/** Whether two risks are one matter, by the name or by the words. */
+export const sameMatter = (one, other) => (one.point !== undefined && one.point === other.point) || (itemKey(one.risk) !== '' && itemKey(one.risk) === itemKey(other.risk));
 
 /** What a check of a page finds is fixed by the review loop, never by the step itself, when it could do one of these. */
 const NEVER_FIXED_HERE = ['access', 'data', 'money', 'promise'];
@@ -79,31 +92,60 @@ export function sentMarks(risks, node, notes) {
   });
 }
 
-/**
- * Every point of the run (`pointsOfRun`) with what it was ever marked as: the
- * strongest harm, who could settle it, and whether it is a choice of the
- * person's, which it stays until a reading says why it was none.
- */
-function markedPoints(doc, options) {
-  return pointsOfRun(doc, options).map(point => {
-    const marks = { harm: undefined, choice: false };
-    for (const { read } of point.readings) {
-      marks.harm = stronger(marks.harm, read.harm);
-      if (read.settled_by !== undefined) marks.settled_by = read.settled_by;
-      if (read.no_choice !== undefined) Object.assign(marks, { no_choice: read.no_choice, choice: false });
-      if (read.left === 'choice') marks.choice = true;
-    }
-    return { ...point, ...marks };
-  });
+/** Every point of the run as each step recorded it, `{node, item, risk}`, the step that finished last at the end: a step sent back can finish after one behind it. */
+export function readings(doc, summaries = doc?.node_summaries) {
+  const nodes = isPlainObject(doc?.workflow?.nodes) ? doc.workflow.nodes : {};
+  const order = Object.keys(nodes);
+  const ended = id => String(nodes[id]?.completed ?? '');
+  const newer = (one, other) => {
+    const [a, b] = [ended(one), ended(other)];
+    if (a !== '' && b !== '' && a !== b) return a < b ? -1 : 1;
+    return order.indexOf(one) - order.indexOf(other);
+  };
+  return Object.keys(isPlainObject(summaries) ? summaries : {}).sort(newer)
+    .flatMap(node => listOf(summaries[node]?.risks).map(item => ({ node, item, risk: pointOf(item) })).filter(({ risk }) => risk !== null));
 }
 
-/** Whether the newest reading of `matter` leaves it to be settled. */
-const isPending = matter => isToSettle(matter.read);
+/**
+ * `all` readings by the point they speak of, each group in their order. One
+ * step's list holds two names as two points whatever their words, and so do two
+ * issues of the check.
+ */
+function byPoint(all) {
+  const groups = [];
+  for (const each of all) {
+    const group = groupOf(groups, each);
+    if (group === undefined) groups.push([each]);
+    else group.push(each);
+  }
+  return groups;
+}
 
-/** The points the run ends with that are still to be settled and say what harm they could do or why they are left, each `{...read, harm?, left?}` in its newest reading. */
-export const markedAtClose = doc => markedPoints(doc)
-  .filter(matter => isPending(matter) && (isHarm(matter.harm) || matter.read.left !== undefined))
-  .map(({ read, harm }) => ({ ...read, ...(harm === undefined ? {} : { harm }) }));
+function groupOf(groups, { node, risk }) {
+  const apart = each => risk.point !== undefined && each.risk.point !== undefined && risk.point !== each.risk.point
+    && (each.node === node || (namesFinding(risk.point) && namesFinding(each.risk.point)));
+  return (risk.point === undefined ? undefined : groups.find(group => group.some(each => each.risk.point === risk.point)))
+    ?? groups.find(group => group.some(each => sameMatter(each.risk, risk)) && !group.some(apart));
+}
+
+/** `item` as the open point it still is, with why it was left and what would settle it as `all` readings last said where it says neither. */
+export function openAgain(item, all) {
+  const { proof: _proof, answered: _answered, accepted: _accepted, no_choice: _none, step: _step, settled_by: _settler, ...rest } = item;
+  const read = pointOf(item);
+  const last = read === null ? undefined : all.findLast(({ risk }) => isToSettle(risk) && sameMatter(risk, read))?.risk;
+  return { ...rest, tag: 'open', ...(last?.change && !rest.change ? { change: last.change } : {}), ...(last?.left === undefined ? {} : { left: last.left }) };
+}
+
+/** The strongest harm a group of readings says. */
+const harmOf = group => group.reduce((harm, { risk }) => stronger(harm, risk.harm), undefined);
+
+/** What the run last said of each of its points, `{node, item, risk, harm}`: the word of the step that finished last. */
+export const lastWords = doc => byPoint(readings(doc)).map(group => ({ ...group.at(-1), harm: harmOf(group) }));
+
+/** The points the run ends with that are still to be settled and say what harm they could do or why they are left, each `{...risk, harm?, left?}` as last said. */
+export const markedAtClose = doc => lastWords(doc)
+  .filter(({ risk, harm }) => isToSettle(risk) && (isHarm(harm) || risk.left !== undefined))
+  .map(({ risk, harm }) => ({ ...risk, ...(harm === undefined ? {} : { harm }) }));
 
 /** The words of the question of the answer `item`, as they compare. */
 function askedWords(item) {
@@ -141,10 +183,9 @@ const givenAs = item => itemKey(oneLine(item.answer ?? item.decision));
  * settles nothing. A person gave it, it took an option its question offered, it
  * is the latest answer to that question, and the question names `point`. With
  * `ownWords` the person's own words count as well: the step that sends them as
- * the answer has acted on them, and nothing here reads what they say. One given
- * before the point was `raised` last settles nothing. `unsaid` when nobody said whether the point could do harm.
+ * the answer has acted on them, and nothing here reads what they say. `unsaid` when nobody said whether the point could do harm.
  */
-export function answerFound(doc, answered, point, others = [], { ownWords = false, unsaid = false, numbered = false, raised } = {}) {
+export function answerFound(doc, answered, point, others = [], { ownWords = false, unsaid = false, numbered = false } = {}) {
   const { step, question_id: id, answer } = answered;
   const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
   const decisions = Object.hasOwn(summaries, step) ? listOf(summaries[step]?.decisions).filter(isPlainObject) : [];
@@ -159,147 +200,103 @@ export function answerFound(doc, answered, point, others = [], { ownWords = fals
   const isLater = each => (item.at !== undefined && each.at !== undefined ? compareStamps(each.at, item.at) > 0 : under.indexOf(each) > under.indexOf(item));
   if (isEarlierAnswer(item, decisions) || since.some(isLater)) return { why: `${id} was answered again later` };
   if (!namesPoint(item, point, others, numbered)) return { why: `the question ${id} does not name this point` };
-  if (isOlder(item.at, raised)) return { why: olderThan(id) };
   if (!ownWords && !tookOption(item)) return { why: `nothing records the answer under ${id} as one of the options it offered. Ask it again with options${unsaid ? ', or say harm: none on the point where it could harm nobody' : ''}` };
   return { item };
 }
 
-const olderThan = id => `the answer under ${id} was given before the point was last raised, or its time is not known, so it says nothing of the point as it is now. `
-  + 'Ask again under a new id; where the person has answered since, send that answer with its own time in at';
-
 /**
- * The risks step `node` recorded, `risks`, with every guarded point that left
- * the list the wrong way back on it. `before` holds the summaries as they stood
- * before this write, `now` those of the other steps as it leaves them, `summary`
- * the step's own now, `findings` the check's issues; `browser` is set for the
- * step that checks the pages in a browser, `subrun` for one that is a run of
- * its own and `adopted` when the step takes that run over, which judged its own.
+ * The risks step `node` sent, `risks`, each judged by what it says now. `before`
+ * holds the summaries as they stood before this write, `now` those of the other
+ * steps as it leaves them, `summary` the step's own now, `findings` the check's
+ * issues; `browser` is set for the step that checks the pages in a browser,
+ * `subrun` for one that is a run of its own and `adopted` when the step takes
+ * that run over, which judged its own.
  */
-export function guarded(risks, { doc, node, before, now = before, summary, findings, browser = false, subrun = false, adopted = false, notes }) {
-  const split = splitWords([risks, ...Object.values(before).map(entry => entry?.risks), ...Object.values(now).map(entry => entry?.risks)]);
-  const matters = markedPoints(doc, { summaries: { ...now, [node]: before[node] }, speaking: node, split });
-  // What another step of this same write replaced still says what the point could do.
-  const earlier = markedPoints(doc, { summaries: before, speaking: node, split });
-  const matterIn = (list, read) => list.find(each => each.readings.some(one => one.read.point !== undefined && one.read.point === read.point)) ?? list.find(each => each.readings.some(one => sameMatter(one.read, read, split)));
-  const others = matters.map(each => each.read);
+export function judged(risks, { doc, node, before, now = before, summary, findings, browser = false, subrun = false, adopted = false, notes }) {
+  const { [node]: _own, ...others } = now;
+  const held = readings(doc, { ...others, ...(before[node] === undefined ? {} : { [node]: before[node] }) });
+  const groups = byPoint(held);
+  const points = groups.map(group => group.at(-1).risk);
   const sent = risks.map(item => ({ item, read: pointOf(item) }));
   const out = sent.flatMap(({ item, read }, index) => {
     if (read === null) return [item];
-    const [matter, was] = [matterIn(matters, read), matterIn(earlier, read)];
-    // The items of one write are judged against each other too.
-    const beside = sent.filter((each, at) => at !== index && each.read !== null && sameInList(each.read, read)).map(each => each.read);
+    // The list sent is one of its own: an item reworded there may still be the one the step held.
+    const known = groupOf(groups, { node: null, risk: read }) ?? [];
+    const beside = sent.filter((each, at) => at !== index && each.read !== null && sameMatter(each.read, read) && !(each.read.point !== undefined && read.point !== undefined && each.read.point !== read.point)).map(each => each.read);
+    const mine = known.findLast(each => each.node === node)?.risk;
     const at = `node_summaries.${node}.risks[${index}]`;
     const own = isPlainObject(item) ? { ...item } : { risk: read.risk, tag: read.tag, ...(read.change === null ? {} : { change: read.change }) };
     const marks = {};
-    const held = stronger(was?.harm, matter?.harm);
-    const harm = [held, read.harm, ...beside.map(each => each.harm)].reduce(stronger);
+    const harm = [harmOf(known), read.harm, ...beside.map(each => each.harm)].reduce(stronger);
     if (isHarm(harm) && harm !== read.harm) {
       marks.harm = harm;
-      if (read.harm !== undefined) notes.push(`kept harm ${harm} on ${at}: a later write does not lift it${read.harm === 'none' ? '' : ` or make it ${read.harm}`}`);
+      if (read.harm !== undefined) notes.push(`recorded harm ${harm} on ${at}, the gravest said of the point, not ${read.harm}`);
     }
-    const reason = matter?.no_choice ?? was?.no_choice;
+    const reason = known.findLast(each => each.risk.no_choice !== undefined)?.risk.no_choice;
     if (reason !== undefined && read.no_choice === undefined && ['open', 'later', 'resolved'].includes(read.tag)) marks.no_choice = reason;
-    const pending = [matter, was].some(each => each !== undefined && isPending(each));
-    const choice = read.no_choice === undefined && ((pending && (matter?.choice === true || was?.choice === true))
-      || beside.some(each => each.left === 'choice'));
+    const pending = [known.at(-1)?.risk, mine].some(each => each !== undefined && isToSettle(each));
+    const choice = read.no_choice === undefined && reason === undefined
+      && ((pending && known.some(each => each.risk.left === 'choice')) || beside.some(each => each.left === 'choice'));
     // That a choice could harm nobody is what lets the person's own words settle it.
     if (choice && harm === 'none') marks.harm = harm;
-    // Open as it was: the reason it is left and what would settle it stand, where this item says nothing of its own.
-    const last = matter !== undefined && isPending(matter) ? matter.read : was !== undefined && isPending(was) ? was.read : {};
-    const stays = { ...(typeof last.change === 'string' && read.change === null ? { change: last.change } : {}), ...(last.left === undefined ? {} : { left: last.left }) };
+    const kept = extra => [Object.keys({ ...marks, ...extra }).length ? { ...own, ...marks, ...extra } : item];
     if (isToSettle(read)) {
-      if ((isHarm(harm) || choice) && read.tag !== 'stop') {
-        if (stays.change !== undefined) marks.change = stays.change;
-        if (stays.left !== undefined && read.left === undefined) marks.left = stays.left;
-      }
       if (choice && read.tag !== 'stop' && read.left !== 'choice') {
         marks.left = 'choice';
-        if (read.left !== undefined) notes.push(`kept left choice on ${at}: a choice stays one until a reading says why it was none, in no_choice`);
+        if (read.left !== undefined) notes.push(`recorded left choice on ${at}: a choice stays one until a reading says why it was none, in no_choice`);
       }
-      return [Object.keys(marks).length ? { ...own, ...marks } : item];
+      return kept();
     }
-    const openBeside = beside.some(isToSettle);
-    if (openBeside && (isHarm(harm) || choice || read.accepted !== undefined)) {
-      notes.push(`kept the point of ${at} open: this write sends it both open and ${read.accepted === undefined ? read.tag : 'accepted'}`);
+    if (beside.some(isToSettle) && (isHarm(harm) || choice || read.accepted !== undefined)) {
+      notes.push(`recorded the point of ${at} as open: this write sends it both open and ${read.accepted === undefined ? read.tag : 'accepted'}`);
       return [];
     }
-    const nameless = matter !== undefined || !split.has(itemKey(read.risk)) ? [] : matters.filter(each => isPending(each) && (isHarm(each.harm) || each.choice) && itemKey(each.read.risk) === itemKey(read.risk));
-    if (nameless.length) {
-      notes.push(`left out ${at}, sent as ${read.accepted === undefined ? read.tag : 'accepted'}: its words are those of ${nameless.length === 1 ? 'a point' : `${nameless.length} points`} still open, `
-        + `so nothing says which it settles. Send it with the point's name: ${nameless.map(each => each.read.point).join(' or ')}`);
-      return [];
-    }
-    const raised = lastRaised([matter, was].flatMap(each => each?.readings ?? []).map(each => each.item));
     const back = why => {
-      notes.push(`kept ${at} open: ${why}`);
-      const { proof: _proof, answered: _answered, accepted: _accepted, no_choice: _none, step: _step, settled_by: _settler, ...rest } = own;
-      return [{ ...rest, ...marks, tag: 'open', ...stays, ...(choice ? { left: 'choice' } : {}) }];
+      notes.push(`recorded ${at} as open: ${why}`);
+      return [{ ...openAgain(own, known), ...marks, ...(choice ? { left: 'choice' } : {}) }];
     };
-    const settled = extra => {
-      const settler = matter?.settled_by ?? was?.settled_by;
-      if (read.tag === 'resolved' && settler !== undefined && read.settled_by === undefined) marks.settled_by = settler;
-      return [{ ...own, ...marks, ...extra }];
-    };
-    const point = { ...read, point: read.point ?? matter?.read.point, earlier: matter?.readings.map(each => each.read.risk) };
+    const settler = known.findLast(each => each.risk.settled_by !== undefined)?.risk.settled_by;
+    if (read.tag === 'resolved' && settler !== undefined && read.settled_by === undefined) marks.settled_by = settler;
+    const point = { ...read, point: read.point ?? known.at(-1)?.risk.point, earlier: known.map(each => each.risk.risk) };
     const finding = findingOf(point.point, findings);
-    if (read.answered !== undefined) {
-      const same = !pending && matter?.readings.findLast(each => each.read.answered !== undefined && ['step', 'question_id', 'answer'].every(key => each.read.answered[key] === read.answered[key]));
-      if (same) return settled({ answered: same.read.answered });
-      if (adopted) return settled({});
-      const { item: found, why } = answerFound(doc, read.answered, point, others, { ownWords: choice && harm === 'none', unsaid: choice && harm === undefined, raised, numbered: finding !== null && read.answered.step === node });
-      return found === undefined ? back(why) : settled({ answered: { ...read.answered, ...(oneLine(found.question) === '' ? {} : { question: oneLine(found.question) }) } });
+    // Sent once more without it, a settled point keeps the answer it had. The answer is looked for each time: it can have been taken back.
+    const answered = read.answered ?? (read.tag === 'resolved' && read.proof === undefined ? mine?.answered : undefined);
+    if (answered !== undefined) {
+      // A sub-run's answers stand in that run, where they were looked for.
+      if (adopted || (subrun && mine?.answered !== undefined && ['step', 'question_id', 'answer'].every(key => mine.answered[key] === answered[key]))) return kept({ answered });
+      const words = choice || (reason === undefined && known.some(each => each.risk.left === 'choice'));
+      const { item: found, why } = answerFound(doc, answered, point, points, { ownWords: words && harm === 'none', unsaid: words && harm === undefined, numbered: finding !== null && answered.step === node });
+      return found === undefined ? back(why) : kept({ answered: { ...answered, ...(oneLine(found.question) === '' ? {} : { question: oneLine(found.question) }) } });
     }
     // The writer has judged this already: it keeps `accepted` only while a person's answer bears it out (`takeAccepted`).
     if (read.accepted !== undefined) {
-      const asked = subrun ? [] : listOf(summary.decisions).filter(each => isPlainObject(each) && each.question_id === read.accepted);
-      const given = subrun ? doc.workflow?.nodes?.[node]?.completed : asked.reduce((last, each) => (last === undefined || compareStamps(each.at, last) > 0 ? each.at : last), undefined);
-      if (!adopted && isOlder(given, raised)) return back(olderThan(read.accepted));
-      if (!isHarm(harm) && !choice) return settled({});
-      if (subrun || asked.some(each => namesPoint(each, point, others, finding !== null))) return settled({});
+      const asked = listOf(summary.decisions).filter(each => isPlainObject(each) && each.question_id === read.accepted);
+      if (adopted || subrun || (!isHarm(harm) && !choice) || asked.some(each => namesPoint(each, point, points, finding !== null))) return kept();
       return back(`the question ${read.accepted} does not name it, and it is ${isHarm(harm) ? `marked harm ${harm}` : 'left as a choice'}. Ask again with the point's words in the question`
         + `${point.point === undefined ? '' : `, or under the id ${node}-findings-${point.point}`}`);
     }
-    const accepts = finding !== null && finding.fixed !== true ? acceptance(finding, { summary, findings }) : { stands: false };
-    if (accepts.stands && !isOlder(accepts.item.at, raised)) return [Object.keys(marks).length ? { ...own, ...marks } : item];
-    const guards = (pending && (isHarm(harm) || choice)) || (read.tag === 'resolved' && isHarm(harm) && !(matter !== undefined && !pending));
-    if (read.tag === 'resolved' && read.proof === undefined) {
-      if (guards && finding?.fixed === true) return settled({ proof: fixedBy(finding) });
-      const last = pending ? undefined : matter?.read;
-      if (last?.proof !== undefined) return settled({ proof: last.proof });
-      if (last?.answered !== undefined) return settled({ answered: last.answered });
+    if (finding !== null && finding.fixed !== true && acceptance(finding, { summary, findings }).stands) return kept();
+    if (read.tag === 'resolved' && read.proof === undefined && (isHarm(harm) || choice) && finding?.fixed === true) return kept({ proof: fixedBy(finding) });
+    if (choice) {
+      return back(read.tag === 'resolved' && read.proof !== undefined ? 'it was left as a choice, which the run never settles. A person answers it, or no_choice says beside its proof why it was none'
+        : `it was left as a choice and was sent as ${read.tag}, and no person's answer settles it`);
     }
     if (read.tag === 'resolved' && read.proof !== undefined) {
-      if (choice) return back('it was left as a choice, which the run never settles. A person answers it, or no_choice says beside its proof why it was none');
-      if (browser && NEVER_FIXED_HERE.includes(harm)) return back(`it is marked harm ${harm}, which the browser checks do not settle; leave it open with its option`);
-      return settled({});
+      return browser && NEVER_FIXED_HERE.includes(harm) ? back(`it is marked harm ${harm}, which the browser checks do not settle; leave it open with its option`) : kept();
     }
-    if (!guards) return [Object.keys(marks).length ? { ...own, ...marks } : item];
-    return back(choice ? `it was left as a choice and was sent as ${read.tag}, and no person's answer settles it`
-      : `it is marked harm ${harm} and was sent as ${read.tag} without proof. Send it resolved with proof, one line on what shows it is settled`);
+    if (isHarm(harm) && pending) {
+      notes.push(`${at} is marked harm ${harm} and was sent as ${read.tag} without proof: it is no longer listed as open, and nothing shows that it is settled. Send its proof, or send it as open where it still stands`);
+    }
+    return kept();
   });
-  // Each item speaks for one point: that of its name, else one in its words that no other item names.
-  const spoken = new Set();
-  const free = out.map(pointOf).filter(said => said !== null);
-  for (const fits of [(said, each) => said.point !== undefined && each.readings.some(one => one.read.point === said.point), (said, each) => itemKey(said.risk) === itemKey(each.read.risk) || each.readings.some(one => sameMatter(one.read, said, split))]) {
-    for (const each of matters.filter(one => one.at === node && !spoken.has(one.read))) {
-      const index = free.findIndex(said => fits(said, each));
-      if (index === -1) continue;
-      spoken.add(each.read);
-      free.splice(index, 1);
+  const said = out.map(pointOf).filter(read => read !== null);
+  for (const { risk } of held.filter(each => each.node === node && isToSettle(each.risk) && (isHarm(each.risk.harm) || each.risk.left === 'choice'))) {
+    const same = said.findIndex(each => each.point !== undefined && each.point === risk.point);
+    const at = same !== -1 ? same : said.findIndex(each => itemKey(each.risk) === itemKey(risk.risk));
+    if (at !== -1) said.splice(at, 1);
+    else if (findingOf(risk.point, findings)?.fixed !== true) {
+      notes.push(`node_summaries.${node}.risks no longer lists "${clipWords(risk.risk, QUOTED)}", which is ${isHarm(risk.harm) ? `marked harm ${risk.harm}` : 'left as a choice'}, and nothing says what became of it. Where it still stands, send it again`);
     }
-  }
-  for (const { read, item, at, harm, choice, no_choice: reason } of matters) {
-    if (at !== node || !isPending({ read }) || !(isHarm(harm) || choice) || spoken.has(read)) continue;
-    const finding = findingOf(read.point, findings);
-    const kept = { ...(isPlainObject(item) ? item : { risk: read.risk, tag: read.tag }), ...(harm === undefined ? {} : { harm }), ...(reason === undefined ? {} : { no_choice: reason }) };
-    if (finding?.fixed === true) {
-      const { left: _left, holds: _holds, why: _why, cause: _cause, step: _step, option: _option, note: _note, ...rest } = kept;
-      out.push({ ...rest, tag: 'resolved', proof: fixedBy(finding) });
-      continue;
-    }
-    notes.push(`kept the point "${clipWords(read.risk, QUOTED)}" in node_summaries.${node}.risks, which this write left out: it is ${isHarm(harm) ? `marked harm ${harm}` : 'left as a choice'}, `
-      + `so it leaves the list only as resolved with proof${choice ? ' and no_choice' : ''} or by a person: their answer, or a risk they accepted`);
-    out.push(kept);
   }
   return out;
 }
@@ -324,8 +321,8 @@ export function settledWords({ proof, answered, no_choice: reason }, step = answ
   return words === '' || reason === undefined ? words : `${words}; no choice of yours: ${reason}`;
 }
 
-/** Whether the point `item` stays on the list until a proof or a person settles it. */
-export const isGuarded = item => { const read = pointOf(item); return read !== null && (isHarm(read.harm) || read.left === 'choice'); };
+/** Whether the point `item` is marked with a harm or left as a person's choice. */
+export const isMarked = item => { const read = pointOf(item); return read !== null && (isHarm(read.harm) || read.left === 'choice'); };
 
 /** The keys a point goes on with, to a parent run or a request. */
 export const marksOfPoint = risk => Object.fromEntries(RISK_MARK_KEYS.filter(key => risk[key] !== undefined).map(key => [key, risk[key]]));

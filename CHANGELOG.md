@@ -1147,23 +1147,19 @@ in flight.
 - **Fewer open points at a checkpoint.** Before its question, a step is now told to settle what it can itself, in two
   rounds at most, and to say why each remaining point is left: tried twice, needs your permission, is a choice, or can
   only be seen later. The question counts the points settled with a proof, and More details shows the proof in the step's
-  words. This rests on the session following the instruction, and the engine does not check that a proof is true. A point
-  marked as able to harm somebody, or left as a choice, stays on the list until it has a proof, your recorded answer or
-  your acceptance to a question that names it, or the check records its issue as fixed; a choice settled with a proof
-  also says why it was none. A point you already answered goes away only when the engine finds that answer in the run.
-  The gravest harm recorded for a point counts, and such a point still open in a sub-run comes back to the run that started it.
+  words. This rests on the session following the instruction, and the engine does not check that a proof is true. A step
+  may also mark what a point could do to somebody. The mark is recorded and shown to a driver, and it does not hold the
+  point on the list: when a later step says something else of it, or a step that runs again leaves it out, it can be gone
+  from the question as before. The session is then told; you are not. A marked point still open in a sub-run comes back
+  to the run that started it.
+- **A point you already answered is counted as answered only when the engine finds your answer in the run**: at the step
+  named, given by you, still your latest, one of the options offered, and to a question that names the point. Otherwise
+  the point is recorded as open. A point left as your choice is never settled by the run itself, unless the step says
+  why it was no choice.
 - **What you type can settle a choice, never a point that could harm somebody.** When a point is left as your choice and
   the step says that it could harm nobody, your own words settle it once the step has acted on them and says so; it is
   then counted as already answered, with your words under More details. The step is told not to do that for a question
-  back or a "later", which the engine cannot tell apart. A point with a harm stays open, and the step is told to ask again with options.
-- **A point raised again is open again.** After you sent a step back, or a step was written again, a point it raised once
-  more could stay hidden behind what a later step had recorded before: settled, or accepted by you. The point is now open
-  in the question, on the dashboard and at the close until it is settled anew. An acceptance you gave before counts no
-  longer, since you never saw the point as it is now; the same proof sent again is taken, with a note to the session. A
-  point an earlier step fixed after you sent it back stays settled when the later step says nothing of it. A second check
-  reads the newest word on a point too, also where a later step worded it differently under the same name.
-- **Two points in the same words are two.** When one step found the same thing in two places, settling or accepting one
-  could take the other off the list. Each is now shown and settled on its own.
+  back, which the engine cannot tell apart. For a point with a harm the step is told to ask again with options.
 - **The browser checks may fix a small fault themselves.** They are told to do so only in a file the run changed, and
   never for a fault about access, data, money or a promise. The project's tests for that file and the affected scenarios
   run again; when the tests cannot run, the point stays open. The question then counts the fixes no reviewer has read
@@ -1178,8 +1174,10 @@ in flight.
   it, or twice, and the closing message could leave it out. A risk now records the question you accepted it under. The
   close hands it over as "accepted and left as it is", and the dashboard labels it "accepted" and counts it apart from
   the open ones. An earlier open point is closed with it only when the step names that point; a step that left the name
-  out is told so, and until it is named the point stays open. One answer accepts one risk, and a point that could harm
-  somebody only when the question named it. Runs finished before this version stay as they are.
+  out is told so, and until it is named the point is listed as open. One answer accepts one risk, and a point marked as
+  able to harm somebody only when the question named it. When you send the step back, or another step raises the risk in
+  new words, the acceptance is over: the risk is open again, and the session is told to ask you where it is still to be left.
+  Runs finished before this version stay as they are.
 - **What you type accepts a risk only when it says nothing else**, such as "accept", "accept it" or "accept the risk".
   "Accept the fix" or "accept, but only after the release" leaves the risk open, and the step is told to ask again with
   the option. An answer that a driver's coordinator gave for you never accepts a risk, nor does one whose record does
@@ -1193,8 +1191,7 @@ in flight.
   `proof`, `answered` and `no_choice`, and a settled point may carry `settled_by`. A checkpoint may carry
   `unreviewed_fixes`, with `count` and, where known, `files`. `harm` and `left` are words a reader may not know yet:
   later versions may add values. A `tradeoff` risk of a step's summary may carry `accepted`, the id of the question of
-  that step whose answer accepted it. A risk may also carry `said_after`, the steps whose word on the point came before
-  this one, and `raised_at`, when the point was last raised; neither is on a checkpoint or a request. Added only; a run that uses none of this sends what it sent before.
+  that step whose answer accepted it. Added only; a run that uses none of this sends what it sent before.
 
 ### Breaking changes
 

@@ -5,9 +5,10 @@ import path from 'node:path';
 
 import { ENGINE_DIR, FIXTURES, OPERATOR, freeze, readState, scratch, verb, write } from '../helpers.mjs';
 
-// A point marked with a harm, or left as a person's choice, leaves the open
-// list only with proof, with a person's answer found where the step says it
-// stands, or with a risk they accepted. A point without a mark goes as it did.
+// What a step says of a point is judged in the write that sends it: an answer
+// is found or the point is open, a choice is a person's, and an accepted risk
+// needs a question that names it. A harm is recorded and shown and holds
+// nothing: a point that leaves the list without proof is told to the session.
 
 const REVISE = path.join(FIXTURES, 'definitions/revise.yml');
 const WRONG = { risk: 'The count is wrong after a search', tag: 'open', change: 'count again', harm: 'fault' };
@@ -44,10 +45,7 @@ const kept = (run, note, id = 'draft') => {
 
 test('a marked point resolved with proof is settled, with its marks and proof on the record', t => {
   const run = again(closed(t, [{ ...WRONG, settled_by: 'ai' }]), [{ risk: WRONG.risk, tag: 'resolved', proof: PROOF }]);
-  assert.deepEqual(risksOf(run).map(({ point: _point, raised_at: _at, ...rest }) => rest), [{ risk: WRONG.risk, tag: 'resolved', proof: PROOF, harm: 'fault', settled_by: 'ai' }]);
-  // Sent once more without its proof, it keeps it.
-  again(run, [{ risk: WRONG.risk, tag: 'resolved' }]);
-  assert.equal(risksOf(run)[0].proof, PROOF);
+  assert.deepEqual(risksOf(run).map(({ point: _point, ...rest }) => rest), [{ risk: WRONG.risk, tag: 'resolved', proof: PROOF, harm: 'fault', settled_by: 'ai' }]);
 });
 
 test('a mark on no list, a long or two-line proof and a mark on the wrong tag are dropped with a note, and the point stays', t => {
@@ -70,66 +68,48 @@ test('a mark on no list, a long or two-line proof and a mark on the wrong tag ar
   }
 });
 
-test('a marked point a later write leaves out stays open, with a note', t => {
+test('a marked point a later write leaves out is off the list, and the session is told', t => {
   for (const risks of [[{ risk: 'Another one', tag: 'open' }], [], null]) {
     const run = again(closed(t, [WRONG]), risks);
-    kept(run, `kept the point "${WRONG.risk}" in node_summaries.draft.risks, which this write left out: it is marked harm fault, so it leaves the list only as resolved with proof or by a person: their answer, or a risk they accepted`);
+    assert.equal(risksOf(run).some(risk => risk.risk === WRONG.risk), false);
+    assert.ok(run.said.includes(`node_summaries.draft.risks no longer lists "${WRONG.risk}", which is marked harm fault, and nothing says what became of it. Where it still stands, send it again`), run.said);
   }
 });
 
-test('a marked point sent under another tag without proof stays open, as text too', t => {
+test('a marked point sent under another tag without proof lands as sent, with its harm and a note, from its own step and a later one', t => {
   for (const tag of ['resolved', 'tradeoff', 'followup']) {
-    kept(again(closed(t, [WRONG]), [{ risk: WRONG.risk, tag }]), `kept node_summaries.draft.risks[0] open: it is marked harm fault and was sent as ${tag} without proof. Send it resolved with proof, one line on what shows it is settled`);
-  }
-  kept(again(closed(t, [WRONG]), [`resolved: ${WRONG.risk}`]));
-});
-
-test('a later step cannot take it off the list either, by its name or in its words', t => {
-  for (const tag of ['resolved', 'tradeoff', 'followup']) {
-    kept(later(closed(t, [WRONG]), [{ risk: WRONG.risk, tag }]), 'node_summaries.review.risks[0] open', 'review');
-    const run = closed(t, [WRONG]);
-    const [{ point }] = risksOf(run);
-    assert.match(point, NAME);
-    later(run, [{ risk: 'The count after a search is off', tag, point }]);
-    assert.deepEqual(risksOf(run, 'review').map(({ tag: now, harm }) => [now, harm]), [['open', 'fault']]);
+    for (const [send, id] of [[again, 'draft'], [later, 'review']]) {
+      const run = send(closed(t, [WRONG]), [{ risk: WRONG.risk, tag }]);
+      assert.deepEqual(risksOf(run, id).map(risk => [risk.tag, risk.harm]), [[tag, 'fault']]);
+      assert.ok(run.said.includes(`node_summaries.${id}.risks[0] is marked harm fault and was sent as ${tag} without proof: it is no longer listed as open, and nothing shows that it is settled`), run.said);
+    }
   }
   const run = later(closed(t, [WRONG]), [{ risk: WRONG.risk, tag: 'resolved', proof: PROOF }]);
   assert.deepEqual(risksOf(run, 'review').map(({ tag, harm, proof }) => [tag, harm, proof]), [['resolved', 'fault', PROOF]]);
+  assert.equal(run.said.includes('without proof'), false);
 });
 
-test('a later write does not lift the mark', t => {
-  const said = 'kept harm fault on node_summaries.draft.risks[0]: a later write does not lift it';
-  kept(again(closed(t, [WRONG]), [{ ...WRONG, harm: 'none' }]), said);
+test('the gravest harm said of a point is the one recorded', t => {
+  const run = again(closed(t, [WRONG]), [{ ...WRONG, harm: 'none' }]);
+  kept(run, 'recorded harm fault on node_summaries.draft.risks[0], the gravest said of the point, not none');
   const { harm: _harm, ...plain } = WRONG;
   assert.equal(kept(again(closed(t, [WRONG]), [plain])).harm, 'fault');
   assert.equal(risksOf(again(closed(t, [WRONG]), [{ ...WRONG, harm: 'data' }]))[0].harm, 'data');
 });
 
+test('a marked issue the check fixed is proved by that record, and left out it is not missed', t => {
+  const issue = { id: 3, severity: 'warning', description: WRONG.risk, fixed: false };
+  const start = () => closed(t, [{ ...WRONG, point: 'finding-3' }], {}, { verification_context: { issues_found: [issue] } });
+  const fixed = { verification_context: { issues_found: [{ ...issue, fixed: true }] } };
+  const run = start();
+  ok(write(run, { ...fixed, ...summaries('draft', [{ risk: WRONG.risk, tag: 'resolved', point: 'finding-3' }]) }));
+  assert.equal(risksOf(run)[0].proof, 'the check recorded issue 3 as fixed');
+  assert.equal(ok(write(start(), { ...fixed, ...summaries('draft', []) })).includes('no longer lists'), false);
+});
+
 test('sent open and resolved in one write it is open once', t => {
   kept(again(closed(t, [WRONG]), [WRONG, { risk: WRONG.risk, tag: 'resolved' }]));
   kept(again(closed(t, [WRONG]), [WRONG, { risk: WRONG.risk, tag: 'resolved', proof: PROOF }]), 'this write sends it both open and resolved');
-});
-
-test('in other words without its name both are listed', t => {
-  const run = again(closed(t, [WRONG]), [{ risk: 'Searching breaks the number', tag: 'open' }]);
-  assert.deepEqual(risksOf(run).map(risk => risk.risk), ['Searching breaks the number', WRONG.risk]);
-});
-
-test('a marked point left for a later step is not settled there without proof', t => {
-  const run = closed(t, [{ ...WRONG, tag: 'later', step: 'review' }]);
-  assert.equal(risksOf(run)[0].harm, 'fault');
-  kept(later(run, [{ risk: WRONG.risk, tag: 'resolved' }]), 'without proof', 'review');
-});
-
-test('a marked issue the check fixed is settled by that record, and one it left open is not', t => {
-  const issue = { id: 3, severity: 'warning', description: WRONG.risk, fixed: false };
-  for (const fixed of [true, false]) {
-    const run = closed(t, [{ ...WRONG, point: 'finding-3' }], {}, { verification_context: { issues_found: [issue] } });
-    run.said = ok(write(run, { verification_context: { issues_found: [{ ...issue, fixed }] }, ...summaries('draft', []) }));
-    const [risk] = risksOf(run);
-    assert.equal(risk.tag, fixed ? 'resolved' : 'open');
-    assert.equal(risk.proof, fixed ? 'the check recorded issue 3 as fixed' : undefined);
-  }
 });
 
 test('an unmarked point, or one marked none, goes as it always did', t => {
@@ -151,12 +131,15 @@ test('a point left as a choice is not settled by the run, unless a new reading s
   const open = again(closed(t, [choice]), [{ risk: choice.risk, tag: 'resolved', proof }]);
   assert.deepEqual(risksOf(open).map(({ tag, left }) => [tag, left]), [['open', 'choice']]);
   assert.ok(open.said.includes('it was left as a choice, which the run never settles'), open.said);
-  // Another reason alone does not lift it, nor does leaving it out.
+  // Another reason alone does not lift it; left out it is gone, and the session is told.
   assert.equal(risksOf(again(closed(t, [choice]), [{ ...choice, left: 'tried' }]))[0].left, 'choice');
-  assert.equal(risksOf(again(closed(t, [choice]), []))[0].left, 'choice');
+  const gone = again(closed(t, [choice]), []);
+  assert.deepEqual(risksOf(gone), []);
+  assert.ok(gone.said.includes('which is left as a choice, and nothing says what became of it'), gone.said);
+  for (const tag of ['resolved', 'tradeoff', 'followup']) assert.deepEqual(risksOf(later(closed(t, [choice]), [{ risk: choice.risk, tag }]), 'review').map(risk => [risk.tag, risk.left]), [['open', 'choice']], tag);
   const reason = 'the specification already lists them, in section 3';
   const run = again(closed(t, [choice]), [{ risk: choice.risk, tag: 'resolved', proof, no_choice: reason }]);
-  assert.deepEqual(risksOf(run).map(({ point: _point, raised_at: _at, ...rest }) => rest), [{ risk: choice.risk, tag: 'resolved', proof, no_choice: reason }]);
+  assert.deepEqual(risksOf(run).map(({ point: _point, ...rest }) => rest), [{ risk: choice.risk, tag: 'resolved', proof, no_choice: reason }]);
   // Said first on an open reading, the reason stays with the point.
   const two = again(again(closed(t, [choice]), [{ ...choice, left: 'tried', no_choice: reason }]), [{ risk: choice.risk, tag: 'resolved', proof }]);
   assert.deepEqual(risksOf(two).map(({ tag, no_choice }) => [tag, no_choice]), [['resolved', reason]]);
@@ -194,12 +177,24 @@ test('an answer that is not found, not the person\'s, taken back or about someth
   ];
   for (const [decisions, answered, why] of cases) {
     const run = again(closed(t, [DRAFTS], { decisions }), [{ risk: DRAFTS.risk, tag: 'resolved', answered }]);
-    assert.ok(run.said.includes(`kept node_summaries.draft.risks[0] open: ${why}`), `${why}\n${run.said}`);
+    assert.ok(run.said.includes(`recorded node_summaries.draft.risks[0] as open: ${why}`), `${why}\n${run.said}`);
     assert.deepEqual(risksOf(run).map(risk => [risk.tag, risk.harm]), [['open', 'data']]);
   }
   // An unmarked point stays too: what it rests on was not found.
   const plain = again(closed(t, [{ risk: DRAFTS.risk, tag: 'open' }], { decisions: [ANSWER] }), [{ risk: DRAFTS.risk, tag: 'resolved', answered: { ...FOUND, step: 'review' } }]);
   assert.equal(risksOf(plain)[0].tag, 'open');
+});
+
+test('an answer is looked for each time the point is sent: one taken back since settles nothing', t => {
+  const claim = [{ risk: DRAFTS.risk, tag: 'resolved', answered: FOUND }];
+  const run = again(closed(t, [DRAFTS], { decisions: [ANSWER] }), claim);
+  again(run, [{ risk: DRAFTS.risk, tag: 'resolved' }]);
+  assert.equal(risksOf(run)[0].answered.answer, FOUND.answer, 'sent without it, it keeps it');
+  const back = { ...ANSWER, decision: 'Export them', answer: 'Export them', as_recommended: false, round: 2 };
+  for (const risks of [claim, [{ risk: DRAFTS.risk, tag: 'resolved' }]]) {
+    const late = again(again(closed(t, [DRAFTS], { decisions: [ANSWER] }), claim), risks, { decisions: [ANSWER, back] });
+    assert.deepEqual(risksOf(late).map(risk => [risk.tag, risk.harm]), [['open', 'data']], late.said);
+  }
 });
 
 test('a step that closes is told which open points do not say why they are left or what harm they could do', t => {
@@ -306,11 +301,11 @@ nodes:
   assert.equal(question.includes('Nobody costed it'), false);
 });
 
-test('a later step is told what a point could do and why it is left, and that it needs a proof or an answer', t => {
+test('a later step is told what a point could do and why it is left, and what sending it settled does', t => {
   const told = run => { const got = verb(['prior-context', `--state=${run.state}`, '--node=review']); assert.equal(got.code, 0, got.stderr); return got.stdout; };
   const marked = told(closed(t, [{ ...WRONG, left: 'tried' }]));
   assert.match(marked, /The count is wrong after a search.* — harm: fault — left: tried/);
-  assert.ok(marked.includes('comes off the list only as resolved with proof or by the person\'s recorded answer'));
+  assert.ok(marked.includes('A harm is no longer listed once a step sends the point settled, so send that only with `proof`'));
   assert.equal(told(closed(t, [{ risk: WRONG.risk, tag: 'open' }])).includes('harm'), false);
 });
 
@@ -358,7 +353,7 @@ test('marked points beyond those the question lists are in its count', t => {
   assert.ok(question.includes(`+${6 - listed} more`), question);
 });
 
-test('a checkpoint a coordinator answered settles no marked point: it stays open to the last approval and is said at the close', t => {
+test('a checkpoint a coordinator answered neither answers nor accepts a marked point: it is open at the last approval and said at the close', t => {
   const hub = { answered_by: 'hub', at: '2026-01-05T09:05:00Z', via: 'cockpit', actor: { kind: 'coordinator', id: 'hub' } };
   const point = { ...WRONG, left: 'tried' };
   const run = closed(t, [point], {}, { orchestrator: { driver: { kind: 'cockpit', cwd: '/work' } } });
@@ -371,7 +366,6 @@ test('a checkpoint a coordinator answered settles no marked point: it stays open
   const { risk } = WRONG;
   const publish = risks => { run.said = ok(write(run, { nodes: { publish: { status: 'completed' } }, ...summaries('publish', risks) })); };
   for (const claim of [
-    { risk, tag: 'resolved' },
     { risk, tag: 'resolved', answered: { step: 'review-approval', question_id: 'review-approval', answer: 'Publish' } },
     { risk, tag: 'tradeoff', accepted: 'review-approval' },
   ]) {

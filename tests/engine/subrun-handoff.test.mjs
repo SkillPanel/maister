@@ -574,7 +574,6 @@ test('a failed or a stopped child hands over no choice', t => {
 // told of it, and what they say comes back under the parent's name.
 
 /** `risks` without the time each was raised, which the writer puts on a marked one. */
-const timeless = risks => risks.map(({ raised_at: _at, ...risk }) => risk);
 
 const LEFT = { risk: 'Members already in the queue would lose their place.', tag: 'later', step: 'first', change: 'the first probe settles what they keep' };
 
@@ -633,7 +632,7 @@ test('a harmful point left for the sub-run and accepted there is accepted in the
   const question = 'probe-findings-places';
   const taken = { decision: 'Leave it', by: 'operator', question_id: question, question: `${LEFT.risk} — how should it be settled?`, answer: 'Accept the risk and list it', chosen: ['accept-risk'] };
   const accepted = childLeftAPoint(t, name => [{ risk: LEFT.risk, tag: 'tradeoff', point: name, accepted: question }], 'completed', undefined, { ...LEFT, harm: 'promise' }, [taken]);
-  assert.deepEqual(timeless(accepted.risks), [{ risk: LEFT.risk, tag: 'tradeoff', point: accepted.point, harm: 'promise', accepted: question }]);
+  assert.deepEqual(accepted.risks, [{ risk: LEFT.risk, tag: 'tradeoff', point: accepted.point, harm: 'promise', accepted: question }]);
   const claimed = childLeftAPoint(t, name => [{ risk: LEFT.risk, tag: 'tradeoff', point: name, accepted: question }], 'completed', 'leave-open', { ...LEFT, harm: 'promise' });
   assert.deepEqual(claimed.risks.map(risk => [risk.tag, risk.accepted, risk.harm]), [['open', undefined, 'promise']]);
 });
@@ -658,13 +657,13 @@ test('an open point comes back from the sub-run with what it holds up, and its q
   assert.deepEqual(readState(run).node_summaries.first.risks, risks);
 });
 
-test('a point marked with a harm comes back from the sub-run settled with its proof, and open without one', t => {
+test('a point marked with a harm comes back from the sub-run settled with its proof, and with its mark either way', t => {
   const left = { ...LEFT, harm: 'promise' };
   const proof = 'the queue test keeps every place';
   const settled = childLeftAPoint(t, name => [{ risk: LEFT.risk, tag: 'resolved', point: name, proof }], 'completed', undefined, left);
-  assert.deepEqual(timeless(settled.risks), [{ risk: LEFT.risk, tag: 'resolved', point: settled.point, proof, harm: 'promise' }]);
+  assert.deepEqual(settled.risks, [{ risk: LEFT.risk, tag: 'resolved', point: settled.point, proof, harm: 'promise' }]);
   const open = childLeftAPoint(t, name => [{ risk: LEFT.risk, tag: 'resolved', point: name }], 'completed', undefined, left);
-  assert.deepEqual(open.risks.map(({ tag, harm }) => [tag, harm]), [['open', 'promise']]);
+  assert.deepEqual(open.risks.map(({ tag, harm, proof: none }) => [tag, harm, none]), [['resolved', 'promise', undefined]]);
   // What the sub-run says of it itself, its reason to leave it included, comes along.
   const said = childLeftAPoint(t, name => [{ risk: LEFT.risk, tag: 'open', point: name, harm: 'data', left: 'permission' }], 'completed', 'leave-open', left);
   assert.deepEqual(said.risks.map(({ tag, harm, left: why }) => [tag, harm, why]), [['open', 'promise', 'permission']], 'the harm the parent recorded is not swapped for another');
@@ -684,11 +683,8 @@ test('a marked point of the sub-run\'s own that is still open comes back with it
     const adopted = handoff(run, 'first');
     assert.equal(adopted.code, 0, adopted.stdout + adopted.stderr);
     const { risks } = readState(run).node_summaries.first;
-    assert.deepEqual(timeless(risks).map(({ point: _point, ...risk }) => risk), [marked], status);
+    assert.deepEqual(risks.map(({ point: _point, ...risk }) => risk), [marked], status);
     assert.doesNotMatch(risks[0].point ?? '', /^finding-/, status);
-    // It is held there as any marked point is.
-    write(run, { node_summaries: { first: { risks: [] } } });
-    assert.deepEqual(readState(run).node_summaries.first.risks.map(risk => [risk.tag, risk.harm, risk.left]), [['open', 'data', 'choice']], status);
   }
 });
 

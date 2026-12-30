@@ -259,7 +259,7 @@ function render(summaries, background = false, held = new Map(), taskDir = '.', 
       out.push('', 'What follows a risk as `holds`, `why`, `settled_by` or `cause` says what it holds up, and is no part of its text either.');
     }
     if (entries.some(([, entry]) => listOf(entry.risks).some(item => markNote(item) !== ''))) {
-      out.push('', 'Nor is `harm`, what it could do to somebody, or `left`, why it is still open. One with a harm other than none, or left as a choice, comes off the list only as resolved with proof or by the person\'s recorded answer.');
+      out.push('', 'Nor is `harm`, what it could do to somebody, or `left`, why it is still open. A harm is no longer listed once a step sends the point settled, so send that only with `proof`; a choice is settled by the person\'s recorded answer.');
     }
   }
   out.push('');

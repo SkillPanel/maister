@@ -41,8 +41,7 @@ import path from 'node:path';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { projectRootOf, runFolders } from '../../../../lib/run-dirs.mjs';
 import { changedBetween, commitOf, dirtyPaths, findRepo, hasObject, isAncestor } from './git-tree.mjs';
-import { RISK_CARRIED_KEYS, itemKey, oneLine } from './items.mjs';
-import { pointsOfRun } from './point-readings.mjs';
+import { RISK_CARRIED_KEYS, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
 import { runChoices } from './open-choices.mjs';
 import { RUN_ENDED } from './resume-check.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
@@ -229,14 +228,20 @@ function leftOpen(doc, dir, definitionOf) {
   }
   const order = Object.keys(isPlainObject(doc.workflow?.nodes) ? doc.workflow.nodes : {});
   const from = order.indexOf(builderOf(doc, dir, definitionOf) ?? verifierOf(doc, dir, definitionOf));
-  // The newest reading of a point stands, by its name or its words, in the place it was first raised.
-  const open = pointsOfRun(doc).filter(({ read }) => read.tag === 'open' || read.tag === 'stop').map(({ read, readings }) => ({
-    read,
-    // What it holds up stands when the later reading says nothing of it.
-    held: Object.fromEntries(RISK_CARRIED_KEYS.map(key => [key, read[key] ?? readings.findLast(each => each.read[key] !== undefined)?.read[key]]).filter(([, value]) => value !== undefined)),
-    // One a later step says what it holds up is that step's to answer for, however early it was first raised.
-    at: order.indexOf((readings.findLast(each => each.read.holds !== undefined) ?? readings[0]).at),
-  }));
+  const latest = new Map();
+  order.forEach((id, index) => {
+    for (const item of listOf(doc.node_summaries?.[id]?.risks)) {
+      const read = riskOf(item);
+      if (read === null || read.ways || markedChoice(item) !== null) continue;
+      // The latest reading of a point stands, in the place it was first raised.
+      const key = itemKey(read.risk);
+      // What it holds up stands when the later reading says nothing of it.
+      const held = Object.fromEntries(RISK_CARRIED_KEYS.map(each => [each, read[each] ?? latest.get(key)?.held[each]]).filter(([, value]) => value !== undefined));
+      // One a later step says what it holds up is that step's to answer for, however early it was first raised.
+      latest.set(key, { read, held, at: read.holds === undefined ? latest.get(key)?.at ?? index : index });
+    }
+  });
+  const open = [...latest.values()].filter(({ read }) => read.tag === 'open' || read.tag === 'stop');
   for (const { read, held, at } of open) {
     if (at < from) continue;
     const name = typeof read.point === 'string' ? read.point : null;
