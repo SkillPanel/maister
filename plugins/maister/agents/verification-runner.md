@@ -352,7 +352,9 @@ message is exactly what it printed**, nothing else.
   judged by what they hold up. Look for a deadline in the finding, such as "before it ships" or
   "before the next release": that is `next`. The why is one of `not-seen` (nobody has seen it
   working), `customer`, `data`, `access`, `money`, `no-cause`, and a point that is no issue says
-  one. `settled_by` is `ai` or `person`. Points that one fix settles get the same cause, word for
+  one. `settled_by` is `ai` or `person`. `harm` says what the point could do to somebody (`fault`, `access`,
+  `data`, `money`, `promise` or `none`) and `left` why it is still open: `tried` for an issue the loop
+  could not close, `permission`, `choice` or `waits`, seen only later. Points that one fix settles get the same cause, word for
   word. An issue whose risk a person accepted in this step is
   `{finding: 4, accepted: verification-findings-<id>}`, the id of the question they answered, one entry
   for each issue that answer covers; a critical one only where that question names it, by its whole title. The

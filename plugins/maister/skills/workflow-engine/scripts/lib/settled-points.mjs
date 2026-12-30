@@ -13,7 +13,7 @@
  * Nothing here can tell whether a proof is true, whether a mark is right or
  * whether an answer was carried out, and no text says otherwise.
  */
-import { FINDING_ASK, LEFT_WORDS, PROOF_MAX, RISK_HARMS, RISK_LEFTS, RISK_MARK_KEYS, answeredByHost, clipWords, compareStamps, isChangeRecord, isEarlierAnswer, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
+import { FINDING_ASK, PROOF_MAX, RISK_HARMS, RISK_LEFTS, RISK_MARK_KEYS, answeredByHost, clipWords, compareStamps, isChangeRecord, isEarlierAnswer, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
 import { acceptance, byPerson, holdsPhrase, tookOption } from './open-points.mjs';
 import { frozenIds } from './question-triage.mjs';
 import { findingOf } from './risk-weight.mjs';
@@ -251,8 +251,15 @@ export function unsaidNote(risks, node) {
   return said.length ? `open points of node_summaries.${node}.risks: ${said.join('; ')}` : null;
 }
 
-/** Why an open point is left, as a reader is told it, or ''. */
-export const leftWords = risk => LEFT_WORDS[risk.left] ?? '';
+/** What settled the resolved risk `risk`, as a reader is told it, or ''. `step` is the title of the step that holds the answer. */
+export function settledWords({ proof, answered, no_choice: reason }, step = answered?.step_title) {
+  const words = answered === undefined ? (proof === undefined ? '' : `settled: ${proof}`)
+    : `you answered "${answered.answer}"${answered.question === undefined ? '' : ` to "${answered.question}"`}${step === undefined ? '' : ` (${step})`}`;
+  return words === '' || reason === undefined ? words : `${words}; no choice of yours: ${reason}`;
+}
+
+/** Whether the point `item` stays on the list until a proof or a person settles it. */
+export const isGuarded = item => { const read = pointOf(item); return read !== null && (isHarm(read.harm) || read.left === 'choice'); };
 
 /** The keys a point goes on with, to a parent run or a request. */
 export const marksOfPoint = risk => Object.fromEntries(RISK_MARK_KEYS.filter(key => risk[key] !== undefined).map(key => [key, risk[key]]));

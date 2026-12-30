@@ -53,8 +53,7 @@ step that asks. Three things are never one:
 
 **A fix is not a decision.** What a phase changed without asking — a verification fix, a
 spec-audit fix, a trim to a guide — goes in `fixes_applied`, each as `{finding, change}`: what
-was wrong and what changed, a few words each. It never also goes in `decisions`: the run settled
-nothing by it, and the gate lists it under "Fixed by the run", apart from what was decided.
+was wrong and what changed. It never also goes in `decisions`; the gate lists it under "Fixed by the run", apart from what was decided.
 A spec-audit fix that changed a requirement of the specification also carries `requirement`: its
 id, or a list of ids, each spelled as the requirements table's Id cell spells it. The specification's
 page marks those requirements "changed by the audit" once the audit's step has completed; a fix that
@@ -66,35 +65,37 @@ changed none leaves the key out.
 `change` naming what would change (a revise at the gate offers it); `tradeoff` for a consequence
 of a choice already made; `followup` for work outside this run; `stop` when the user should stop
 here (it makes Stop the recommended answer at the next gate); `resolved` for one a later phase
-settled; `later` for one a later step of this run settles, which asks nothing of the person now.
-A finding is neither a decision nor a risk: it belongs in `summary` and `headline`.
+settled; `later` for one a later step of this run settles.
+A finding is no risk: it belongs in `summary`.
 
 **A `later` risk names the step that settles it**: `{risk, tag: later, step: <that step's id>}`,
 its `change` saying what that step does about it. The id is one of the brief's `later steps:`
-line. The person is not asked to weigh it, so the writer keeps an item naming no
-step of this run that runs after this one as `open`,
-with a `note:` line. Work settled after the run is a `followup`. **That step says what became of it**: its brief
+line; an item naming no such step is kept `open`, with a `note:` line. **That step says what became of it**: its brief
 lists each as `left for this step:`, or `left for this run:` in a sub-run, and it sends the item
 again under its `point`, mostly `resolved`. One nobody spoke to turns `open` at the
 next gate.
 
 **A `later` risk may take the place of an earlier step's `open` one** of the same stretch. Send that item's `point` name,
-tagged `later` with its `step` and its own `change`: the checkpoint shows one. The later step's reading of one `point` stands, whatever its tag, as
-for the same words with no name. Reworded without it, both are shown.
+tagged `later` with its `step` and its own `change`: the checkpoint shows one. The later step's reading of one `point` stands, whatever its tag.
+Reworded without the name, both are shown.
 
 **An `open` risk may name the answer that settles it now**: `option`, the id of the option of
 the gate after this step that settles it, and `note`, the note that option would send, written
-as the person would send it. A revise suggests the `note`, else the risk's first sentence with its `change`: keep either to 280 characters. The writer drops an `option` no checkpoint
-after the step offers, with a `note:` line. The ids are on the brief's `feeds:` line.
+as the person would send it. A revise suggests the `note`, else the risk's first sentence with its `change`: keep either to 280 characters. The ids are on the brief's `feeds:` line.
 
 **An `open` risk may say what it holds up**, each key optional: `holds`, `now` (settle it before this
 answer) or `next` (before what comes after it); `why`, `not-seen`, `customer`,
 `data`, `access`, `money` or `no-cause`; `settled_by`, `ai` or `person`; `cause`, a few words, the same on
 every risk one fix settles. A finding of the check is named `point: finding-<number>`. A risk naming none
-needs a `why` for its `holds`. What breaks this is dropped with a `note:`, and the risk stays.
+needs a `why` for its `holds`. What breaks this is dropped with a `note:`.
 
-**A resolved risk keeps its entry**: when a later phase settles a risk recorded earlier, it sets
-that entry's `tag` to `resolved` (an older string entry is prefixed `resolved:` instead), and the dashboard strikes it.
+**Say too** its `harm`, what it could do to somebody (`fault`, `access`, `data`, `money`, `promise`, `none`), and
+in `left` why it is open (`tried`, `permission`, `choice`, `waits`). A `resolved` risk carries `proof`, or
+`answered: {step, question_id, answer}` for a person's recorded answer: ask about a point under its `point`
+name. One with a harm or left as a `choice` stays open without either; a choice's proof needs `no_choice`, why it was none.
+
+**A resolved risk keeps its entry**: a later phase that settles it sets its `tag` to
+`resolved` (an older string entry is prefixed `resolved:`), and the dashboard strikes it.
 
 ## Replies to a change
 
@@ -114,8 +115,7 @@ its entry. `decisions` and `risks` entries are copied **verbatim** from its Key 
 Open Questions / Risks blocks. A risk
 written as `<risk> → <what would change>` keeps the part after the `→` as its `change`.
 
-**A lifted risk is tagged by who settles it**, never `open` because it was listed. Each line
-is copied as written; its tag is the step's to decide, by § *What a risk is*:
+**A lifted risk is tagged by who settles it**, never `open` because it was listed. Its tag is the step's to decide, by § *What a risk is*:
 
 - the person, at the gate after this step — a choice still theirs, or something they can still
   change: `open`, with the `option` and `note` when the step knows them;

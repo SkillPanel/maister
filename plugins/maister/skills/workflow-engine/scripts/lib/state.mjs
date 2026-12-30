@@ -1368,6 +1368,7 @@ function browserChecksOf(state, text, steps, warnings) {
     for (const node of steps) {
       const error = recordBrowserChecks({
         runDir, projectRoot: projectRootOf(runDir), node, started: doc.workflow.nodes[node].started, base: typeof recorded === 'string' ? recorded : null,
+        fixes: Array.isArray(doc.node_summaries?.[node]?.fixes_applied) ? doc.node_summaries[node].fixes_applied.length : 0,
       });
       if (error !== null) warnings.push({ file: BROWSER_TREE, code: BROWSER_UNRECORDED, message: error });
     }

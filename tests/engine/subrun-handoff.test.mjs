@@ -576,9 +576,9 @@ test('a failed or a stopped child hands over no choice', t => {
 const LEFT = { risk: 'Members already in the queue would lose their place.', tag: 'later', step: 'first', change: 'the first probe settles what they keep' };
 
 /** A parent whose intake left `LEFT` for the first sub-run, its child started and closed with `risks` on the probe. */
-function childLeftAPoint(t, risks, status = 'completed', answer = undefined) {
+function childLeftAPoint(t, risks, status = 'completed', answer = undefined, left = LEFT) {
   const run = parent(t);
-  write(run, { node_summaries: { intake: { risks: [LEFT] } } });
+  write(run, { node_summaries: { intake: { risks: [left] } } });
   const point = readState(run).node_summaries.intake.risks[0].point;
   const started = handoff(run, 'first');
   assert.equal(started.code, 0, started.stdout + started.stderr);
@@ -627,6 +627,18 @@ test('an open point comes back from the sub-run with what it holds up, and its q
   const again = write(run, { node_summaries: { first: { risks } } });
   assert.doesNotMatch(again.stdout + again.stderr, /dropped/);
   assert.deepEqual(readState(run).node_summaries.first.risks, risks);
+});
+
+test('a point marked with a harm comes back from the sub-run settled with its proof, and open without one', t => {
+  const left = { ...LEFT, harm: 'promise' };
+  const proof = 'the queue test keeps every place';
+  const settled = childLeftAPoint(t, name => [{ risk: LEFT.risk, tag: 'resolved', point: name, proof }], 'completed', undefined, left);
+  assert.deepEqual(settled.risks, [{ risk: LEFT.risk, tag: 'resolved', point: settled.point, proof, harm: 'promise' }]);
+  const open = childLeftAPoint(t, name => [{ risk: LEFT.risk, tag: 'resolved', point: name }], 'completed', undefined, left);
+  assert.deepEqual(open.risks.map(({ tag, harm }) => [tag, harm]), [['open', 'promise']]);
+  // What the sub-run says of it itself, its reason to leave it included, comes along.
+  const said = childLeftAPoint(t, name => [{ risk: LEFT.risk, tag: 'open', point: name, harm: 'data', left: 'permission' }], 'completed', 'leave-open', left);
+  assert.deepEqual(said.risks.map(({ tag, harm, left: why }) => [tag, harm, why]), [['open', 'data', 'permission']]);
 });
 
 test('an issue of the sub-run\'s own check keeps what it holds up, and never its number', t => {

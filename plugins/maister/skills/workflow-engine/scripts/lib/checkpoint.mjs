@@ -48,7 +48,8 @@ import { CODEX_ASK, OPENCODE_ASK, REQUEST_SUGGESTION, keysOf } from './interface
 import { secondCheckDetails } from './second-check-shown.mjs';
 import { answerPatch, classWords, creditOf, hostLabel, leaningSentence, questionShown, riskText, withDetail } from './items.mjs';
 import { choiceHeader, outcomeOf, wordsHeader } from './display.mjs';
-import { SAME_FIX, firstAmong, fixGroups, markedAmong, marksOf, pointLines, weightOpening } from './risk-weight.mjs';
+import { settledWords } from './settled-points.mjs';
+import { SAME_FIX, firstAmong, fixGroups, leftWords, markedAmong, marksOf, pointLines, weightOpening } from './risk-weight.mjs';
 
 /**
  * Most characters of a question on the picker with descriptions. Claude Code
@@ -559,6 +560,26 @@ function laterLine(checkpoint) {
   return count ? `${count} ${LATER_HEADING.toLowerCase()}, under More details.` : '';
 }
 
+/**
+ * What was settled before the question and what nobody has reviewed, a line
+ * each, none when there is none: the points the run settled with a proof, those
+ * the person had answered already, and the fixes no reviewer has read
+ * (`unreviewed_fixes`). A settled point without a proof is only listed under
+ * More details, as it always was.
+ */
+function settledLines(checkpoint) {
+  const settled = (checkpoint.risks?.resolved ?? []).filter(risk => risk.proof !== undefined && risk.answered === undefined).length;
+  const answered = (checkpoint.risks?.resolved ?? []).filter(risk => risk.answered !== undefined).length;
+  const { count = 0, files } = checkpoint.unreviewed_fixes ?? {};
+  const changed = files ? `${files} ${files === 1 ? 'file' : 'files'}` : '';
+  return [
+    ...(!count && changed ? [`Changes in ${changed} no reviewer has read.`] : []),
+    ...(count ? [`${count} ${count === 1 ? 'fix' : 'fixes'} no reviewer has read${changed ? `, in ${changed}` : ''}.`] : []),
+    ...(settled ? [`${settled} ${settled === 1 ? 'point' : 'points'} settled by the run, under More details.`] : []),
+    ...(answered ? [`${answered} ${answered === 1 ? 'point' : 'points'} you already answered, under More details.`] : []),
+  ];
+}
+
 /** The most items a glance lists of what it only tells: the choices gone past, and those that could not be asked. */
 const TOLD_CAP = 3;
 
@@ -658,7 +679,7 @@ function toldLines({ heading, counted, items }, shown) {
  *
  * A line's reply that does not stand (`alsoWords`) is the first thing to go: to a pointer, then altogether.
  *
- * The owed-suite line, the counts of what was gone past and of what a later step handles and the count of
+ * The owed-suite line, the counts of what was gone past, of what a later step handles and of what was settled (`settledLines`) and the count of
  * a change's lines are never
  * given up, and no item gives way to them: the limits grow by their room.
  *
@@ -688,6 +709,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   const choices = choicesLine(checkpoint);
   const hosted = hostLine(checkpoint);
   const handled = laterLine(checkpoint);
+  const settled = settledLines(checkpoint);
   const found = foundOf(checkpoint);
   const stories = storiesOf(checkpoint);
   // The full suite owed to the project's CI, or no tests to run: a line of its own under *Next*, never cut.
@@ -749,6 +771,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     out.push(...waiting);
     told.forEach((each, index) => out.push(...toldLines(each, view.told[index])));
     if (handled) out.push(handled);
+    out.push(...settled);
     if (earlier.length && view.earlier >= 0) out.push(...earlierLines(earlier, view.earlier, view.also));
     if (view.fixes > 0) {
       const rest = fixes.length - view.fixes;
@@ -773,7 +796,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   // The owed-suite line and the counts of what was gone past and of what a later step handles are added
   // to what the glance holds, never traded for an item of it: the limits grow
   // by the room they take, a line each, short of what the question may hold.
-  const added = [...checked, owed, past, handled, ...told.map(each => each.counted), changes, news.length ? UPDATED_HEADING : ''].filter(Boolean);
+  const added = [...checked, owed, past, handled, ...settled, ...told.map(each => each.counted), changes, news.length ? UPDATED_HEADING : ''].filter(Boolean);
   const most = lines + added.length;
   const room = Math.min(budget + added.reduce((sum, line) => sum + line.length + 1, 0), Math.max(budget, cap));
   const fits = () => out.length <= most && size() <= room;
@@ -1646,7 +1669,7 @@ export function detailBlocks(checkpoint, also = ALSO.words) {
     if (notes.length) push('unmatched', ['**Not matched or not checked**', ...notes.map(text => `- ${text}`)].join('\n'));
     if (unread.length) push('left_out', ['**Changed files that were not read**', ...unread.map(text => `- ${text}`)].join('\n'));
   }
-  const riskLine = (risk, text = risk.risk, change = risk.change) => `- ${risk.ways ? riskText(risk) : text}${change ? ` → ${change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}${risk.shows ? ` — ${risk.shows}` : ''}${risk.went_past ? ' (you already saw this one at an earlier checkpoint)' : ''}`;
+  const riskLine = (risk, text = risk.risk, change = risk.change) => `- ${risk.ways ? riskText(risk) : text}${change ? ` → ${change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}${risk.shows ? ` — ${risk.shows}` : ''}${leftWords(risk) ? ` — ${leftWords(risk)}` : ''}${settledWords(risk) ? ` — ${settledWords(risk)}` : ''}${risk.went_past ? ' (you already saw this one at an earlier checkpoint)' : ''}`;
   // What is new comes first, then what the person already went past.
   const all = openRisks(checkpoint);
   const groups = [all.filter(risk => !risk.went_past), all.filter(risk => risk.went_past)].flatMap(fixGroups);

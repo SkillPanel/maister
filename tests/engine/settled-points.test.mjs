@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 
-import { FIXTURES, OPERATOR, freeze, readState, scratch, write } from '../helpers.mjs';
+import { ENGINE_DIR, FIXTURES, OPERATOR, freeze, readState, scratch, verb, write } from '../helpers.mjs';
 
 // A point marked with a harm, or left as a person's choice, leaves the open
 // list only with proof, with a person's answer found where the step says it
@@ -205,4 +206,120 @@ test('a step that closes is told which open points do not say why they are left 
   const run = closed(t, [WRONG, { risk: 'The wording differs', tag: 'open', left: 'choice' }]);
   assert.ok(run.said.includes('note: open points of node_summaries.draft.risks: 1 of 2 do not say why they are left: add left, one of tried, permission, choice, waits; 1 of 2 do not say what harm they could do: add harm, one of fault, access, data, money, promise, none'), run.said);
   assert.equal(closed(t, [{ ...WRONG, left: 'tried' }]).said.includes('do not say'), false);
+});
+
+// ---------------------------------------------------------------------------
+// what a reader is told
+// ---------------------------------------------------------------------------
+
+const out = (run, ...flags) => { const got = verb(['gate-brief', `--state=${run.state}`, '--node=review-approval', ...flags]); assert.equal(got.code, 0, got.stderr); return got.stdout; };
+const asked = (run, profile = 'rich') => JSON.parse(out(run, '--json', `--picker=${profile}`)).question;
+const linesOf = question => question.split('\n');
+
+test('the question counts the points settled with a proof and those answered before, and lists neither', t => {
+  const decisions = [ANSWER];
+  const run = later(closed(t, [WRONG, { risk: 'The reader loses its place', tag: 'open', harm: 'fault' }, DRAFTS], { decisions }), [
+    { risk: WRONG.risk, tag: 'resolved', proof: PROOF },
+    { risk: 'The reader loses its place', tag: 'resolved', proof: 'seen on a phone' },
+    { risk: DRAFTS.risk, tag: 'resolved', answered: FOUND },
+    { risk: 'The old import was still called', tag: 'resolved', change: 'Removed' },
+  ]);
+  for (const profile of ['rich', 'plain']) {
+    const lines = linesOf(asked(run, profile));
+    assert.ok(lines.includes('2 points settled by the run, under More details.'), lines.join('\n'));
+    assert.ok(lines.includes('1 point you already answered, under More details.'));
+    assert.equal(lines.some(line => line.includes(PROOF) || line.startsWith('Open risks')), false);
+  }
+  const details = out(run, '--ask', '--details');
+  const settled = details.slice(details.indexOf('**Settled**')).split('\\n').join('\n');
+  assert.ok(settled.includes(`- ${WRONG.risk} — settled: ${PROOF}`), settled);
+  assert.ok(details.replaceAll('\\"', '"').includes('- Should drafts be exported — you answered "Leave them out" to "Should drafts be exported?" (Draft)'), details);
+  assert.match(settled, /→ Removed(\n|\\n|"|$)/);
+  const { resolved } = JSON.parse(out(run, '--checkpoint')).risks;
+  assert.deepEqual(resolved.map(({ proof, answered, harm }) => [proof, answered?.answer, harm]), [[PROOF, undefined, 'fault'], ['seen on a phone', undefined, 'fault'], [undefined, 'Leave them out', 'data'], [undefined, undefined, undefined]]);
+  assert.ok(out(run).includes(`${WRONG.risk} — settled: ${PROOF}`));
+});
+
+test('why a point is left stands under More details, in the text brief and in the request, and not in the question', t => {
+  const words = { tried: 'tried twice', permission: 'needs your permission', choice: 'is a choice', waits: 'can only be seen later' };
+  for (const [left, said] of Object.entries(words)) {
+    const run = later(closed(t, [{ risk: 'The count is wrong', tag: 'open', left, harm: 'fault' }]));
+    assert.equal(asked(run).includes(said), false);
+    assert.ok(asked(run).includes('- The count is wrong'));
+    assert.ok(out(run, '--ask', '--details').includes(`- The count is wrong — ${said}`), left);
+    assert.ok(out(run).includes(`The count is wrong — ${said}`));
+    assert.ok(out(run, '--oneline').includes(`The count is wrong — ${said}`));
+    const [point] = JSON.parse(out(run, '--checkpoint')).risks.open;
+    assert.deepEqual([point.left, point.harm], [left, 'fault']);
+  }
+});
+
+test('the marks change neither order, nor count, nor recommendation, nor the question', t => {
+  const three = marks => ['One is off', 'Two is off', 'Three is off'].map((risk, index) => ({ risk, tag: 'open', ...(index === 1 ? marks : {}) }));
+  const plain = later(closed(t, three({})));
+  const marked = later(closed(t, three({ harm: 'money', left: 'tried', settled_by: 'ai' })));
+  assert.equal(asked(marked), asked(plain));
+  const read = run => { const { recommended, risks, options } = JSON.parse(out(run, '--checkpoint')); return { recommended, order: risks.open.map(each => each.risk), options }; };
+  assert.deepEqual(read(marked), read(plain));
+});
+
+test('a full question keeps both counts within its limit', t => {
+  const long = index => `Point ${index} ${'of the long list that takes a great deal of the room there is in a question '.repeat(5)}`.trim();
+  const run = later(closed(t, [WRONG, DRAFTS, ...[1, 2, 3, 4, 5].map(index => ({ risk: long(index), tag: 'open', harm: 'fault' }))], { decisions: [ANSWER] }), [
+    { risk: WRONG.risk, tag: 'resolved', proof: PROOF }, { risk: DRAFTS.risk, tag: 'resolved', answered: FOUND },
+  ], { headline: 'Reviewed.', summary: `Reviewed. ${'It was read line by line and compared with the outline. '.repeat(30)}` });
+  const question = asked(run);
+  assert.ok(question.length <= 1800, String(question.length));
+  assert.ok(linesOf(question).includes('1 point settled by the run, under More details.'), question);
+  assert.ok(linesOf(question).includes('1 point you already answered, under More details.'));
+  assert.match(question, /\+\d more|Open risks: 5/);
+});
+
+test('a marked point of the step whose decision areas were asked is still listed; an unmarked one is not', t => {
+  const run = scratch(t);
+  const file = path.join(run.root, 'areas.yml');
+  fs.writeFileSync(file, `name: areas
+version: 1
+description: "Writes ways, asks them."
+nodes:
+  ways:
+    uses: direct:ways
+    needs: []
+    outputs:
+      artifacts: {decision_areas: outputs/areas.json}
+  choosing:
+    uses: direct:choosing
+    needs: [ways]
+    with: {decision_areas: "\${ways.artifacts.decision_areas}"}
+  review-approval:
+    type: gate
+    needs: [choosing]
+    ask: "Go on?"
+    options: {go-on: continue, halt: stop}
+`);
+  fs.writeFileSync(path.join(run.root, 'areas.md'), '# Areas\n\nTwo steps.\n\n## `ways`\n\nWrite.\n\n## `choosing`\n\nAsk.\n');
+  freeze(run, { definition: file });
+  ok(write(run, { nodes: { ways: { status: 'completed' } }, ...summaries('ways', [{ risk: 'Nobody costed it', tag: 'open' }, { risk: 'Old links break', tag: 'open', harm: 'promise' }]) }));
+  ok(write(run, { nodes: { choosing: { status: 'completed' } }, ...summaries('choosing') }));
+  const question = asked(run);
+  assert.ok(question.includes('- Old links break'), question);
+  assert.equal(question.includes('Nobody costed it'), false);
+});
+
+test('a later step is told what a point could do and why it is left, and that it needs a proof or an answer', t => {
+  const told = run => { const got = verb(['prior-context', `--state=${run.state}`, '--node=review']); assert.equal(got.code, 0, got.stderr); return got.stdout; };
+  const marked = told(closed(t, [{ ...WRONG, left: 'tried' }]));
+  assert.match(marked, /The count is wrong after a search.* — harm: fault — left: tried/);
+  assert.ok(marked.includes('comes off the list only as resolved with proof or by the person\'s recorded answer'));
+  assert.equal(told(closed(t, [{ risk: WRONG.risk, tag: 'open' }])).includes('harm'), false);
+});
+
+test('the texts a step reads name every mark the engine takes, and promise no more than it checks', () => {
+  const read = file => fs.readFileSync(path.join(ENGINE_DIR, file), 'utf8').replace(/\s+/g, ' ');
+  const [row, contract, guide] = ['references/node-conventions.md', 'references/node-summaries.md', 'workflows/development.md'].map(read);
+  for (const word of ['tried', 'permission', 'choice', 'waits']) for (const text of [row, contract]) assert.ok(text.includes(`\`${word}\``), word);
+  for (const word of ['fault', 'access', 'data', 'money', 'promise', 'none']) assert.ok(contract.includes(`\`${word}\``), word);
+  assert.ok(row.includes('two rounds at most') && row.includes('Never widen rights, change the approved scope, or weaken or skip a test for it.'));
+  assert.ok(guide.includes('unless it is about access, data, money or a promise'));
+  assert.ok(guide.includes('When the tests cannot run, or for any other fault, the risk stays `open` with its option'));
 });

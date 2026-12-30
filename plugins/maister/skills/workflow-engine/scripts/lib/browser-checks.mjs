@@ -21,6 +21,12 @@
  *   snapshot_objects  only when the repository refused the objects: the
  *                     folder they were written to
  *
+ *   reviewed          the tree the last review brief was built on, or null
+ *   unreviewed        `{fixes, files}`: how many fixes the step lists since that
+ *                     review, those of earlier rounds included, and how many
+ *                     files differ from the tree the review read; `files` is
+ *                     left out when that could not be measured
+ *
  * It is a file and no key of the state, as the review briefs' trees are, so a
  * revise that resets the step leaves it. A run whose checks ended before the
  * record existed has none.
@@ -32,8 +38,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { stamp } from '../../../../lib/canonical.mjs';
-import { commitOf, findRepo, snapshot } from './git-tree.mjs';
-import { SNAPSHOT_OBJECTS, VERIFICATION, readJson, writeJson } from './review-brief.mjs';
+import { changedBetween, commitOf, findRepo, hasObject, snapshot } from './git-tree.mjs';
+import { SNAPSHOT_OBJECTS, VERIFICATION, briefCycles, objectsOf, readJson, writeJson } from './review-brief.mjs';
 import { isPlainObject } from './state-read.mjs';
 
 /** The browser report's name, and the record's, in the run's verification folder. */
@@ -60,16 +66,17 @@ export function readBrowserChecks(runDir) {
  * Record the working tree for `node`, whose attempt began at `started`. Nothing
  * is recorded when the report was not written in this attempt — a session with
  * no browser tool completes the step and leaves the earlier report, whose point
- * then stands — or when the project is in no git repository. Returns null, or
- * the reason the tree could not be taken.
+ * then stands — or when the project is in no git repository. `fixes` is how many
+ * the step lists. Returns null, or the reason the tree could not be taken.
  */
-export function recordBrowserChecks({ runDir, projectRoot, node, started, base = null }) {
+export function recordBrowserChecks({ runDir, projectRoot, node, started, base = null, fixes = 0 }) {
   const written = fs.statSync(path.join(runDir, browserReport()), { throwIfNoEntry: false });
   if (!written || written.mtimeMs < Date.parse(started)) return null;
   const found = findRepo(projectRoot);
   if (!found.ok && found.cause !== 'git-unavailable') return null;
   const record = { recorded_at: stamp(), node, base: null, snapshot: null };
   const error = found.ok ? takeTree(record, found.repo, base, path.join(runDir, VERIFICATION, SNAPSHOT_OBJECTS)) : found.error;
+  takeUnreviewed(record, { runDir, repo: found.ok ? found.repo : null, fixes });
   writeJson(path.join(runDir, browserRecord()), record);
   return error;
 }
@@ -83,4 +90,36 @@ function takeTree(record, repo, base, fallback) {
   record.snapshot = taken.tree;
   if (taken.objects) record.snapshot_objects = taken.objects;
   return null;
+}
+
+/** `record` with what no reviewer has read since the last review brief; as it is when the run has none. */
+function takeUnreviewed(record, { runDir, repo, fixes }) {
+  const dir = path.join(runDir, VERIFICATION);
+  const cycle = Math.max(0, ...briefCycles(dir));
+  const brief = cycle === 0 ? null : readJson(path.join(dir, `review-brief-${cycle}.json`));
+  if (!isPlainObject(brief)) return;
+  record.reviewed = typeof brief.snapshot === 'string' ? brief.snapshot : null;
+  const before = readBrowserChecks(runDir);
+  // An earlier round's fixes are still unread while no review came between.
+  const earlier = record.reviewed !== null && before?.reviewed === record.reviewed ? Number(before.unreviewed?.fixes) || 0 : 0;
+  record.unreviewed = { fixes: fixes + earlier };
+  if (repo === null || record.reviewed === null || record.snapshot === null) return;
+  const objects = objectsOf(record) ?? objectsOf(brief);
+  if (!hasObject(repo, record.reviewed, objects)) return;
+  const changed = changedBetween(repo, record.reviewed, record.snapshot, objects);
+  if (changed.ok) record.unreviewed.files = changed.changed.length;
+}
+
+/**
+ * The fixes of the step `node` no reviewer has read, `{count, files?}`, or null
+ * for none: from the record of the attempt that began at `started`, or, where
+ * that attempt left none, the `listed` ones. A step that settled a point with a
+ * proof (`settled`) and lists no fix still says that files changed, with a
+ * count of 0.
+ */
+export function unreviewedFixes({ runDir, node, started, listed, settled }) {
+  const record = readBrowserChecks(runDir);
+  const own = record?.node === node && isPlainObject(record.unreviewed) && Date.parse(record.recorded_at) >= Date.parse(started) ? record.unreviewed : null;
+  const count = own === null ? listed : Number(own.fixes) || 0;
+  return count === 0 && !(settled && own?.files) ? null : { count, ...(own?.files ? { files: own.files } : {}) };
 }

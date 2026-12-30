@@ -321,7 +321,7 @@ test('a fix is measured from the checks with no review of it, and shared or unna
 test('each round of checks moves the point, and one that wrote no report leaves it', t => {
   const run = checked(t);
   const first = recordOf(run);
-  assert.deepEqual(Object.keys(first), ['recorded_at', 'node', 'base', 'snapshot']);
+  assert.deepEqual(Object.keys(first), ['recorded_at', 'node', 'base', 'snapshot', 'reviewed', 'unreviewed']);
   assert.equal(first.node, 'e2e-verification');
   sendBack(run, 'revise-browser-checks');
   put(run, 'src/label.js', 'second\n');
@@ -455,4 +455,69 @@ test('the verifier takes the list as settled, and its report template writes the
     scenarios: [{ number: '1', title: 'Login', result: 'blocked', files: ['/login', 'src/login.js'] }],
     shared: ['src/router.js'],
   });
+});
+
+// ---------------------------------------------------------------------------
+// what no reviewer has read
+// ---------------------------------------------------------------------------
+
+/** The browser checks' step closed again with `summary`, after `edits`. */
+function closedWith(run, edits, summary) {
+  write(run, { nodes: { 'e2e-verification': { status: 'running' }, 'verification-options': { values: { user_docs_enabled: true } } } });
+  for (const [file, text] of Object.entries(edits)) put(run, file, text);
+  fs.writeFileSync(path.join(run.dir, REPORT), reportText(SCENARIOS));
+  const said = write(run, { nodes: { 'e2e-verification': { status: 'completed' } }, node_summaries: { 'e2e-verification': { summary: 'Checked.', headline: 'Checked.', ...summary } } });
+  assert.equal(said.code, 0, said.stderr);
+  return said;
+}
+const atCheckpoint = run => {
+  const read = flags => {
+    const { code, stdout, stderr } = verb(['gate-brief', `--state=${run.state}`, '--node=e2e-approval', ...flags]);
+    assert.equal(code, 0, stderr);
+    return JSON.parse(stdout);
+  };
+  return { question: read(['--json', '--picker=rich']).question, unread: read(['--checkpoint']).unreviewed_fixes };
+};
+const FIX = { finding: 'The label is cut', change: 'widened it' };
+const SETTLED = { risk: 'The label is cut', tag: 'resolved', harm: 'fault', proof: 'label.test.js passes; no reviewer has read this fix' };
+
+test('the question counts the fixes no reviewer has read, with the files that differ from what the review read', t => {
+  const run = checked(t);
+  sendBack(run, 'revise-browser-checks');
+  closedWith(run, { 'src/label.js': 'wider\n' }, { fixes_applied: [FIX], risks: [SETTLED] });
+  const one = atCheckpoint(run);
+  assert.ok(one.question.split('\n').includes('1 fix no reviewer has read, in 1 file.'), one.question);
+  assert.deepEqual(one.unread, { count: 1, files: 1 });
+  // A second round adds to them while no review came between.
+  sendBack(run, 'revise-browser-checks');
+  closedWith(run, { 'src/table.js': 'wider\n' }, { fixes_applied: [{ finding: 'The table is cut', change: 'widened it' }], risks: [] });
+  assert.deepEqual(atCheckpoint(run).unread, { count: 2, files: 2 });
+  // A review of them ends the count.
+  sendBack(run);
+  reviewed(run);
+  write(run, delegating({ nodes: { verification: { status: 'completed' }, 'verification-approval': { status: 'completed' } } }, run));
+  write(run, { node_summaries: { 'verification-approval': { decisions: [{ option: 'continue-to-browser-checks' }] } } });
+  closedWith(run, {}, { fixes_applied: [], risks: [] });
+  assert.deepEqual([atCheckpoint(run).unread, /no reviewer/.test(atCheckpoint(run).question)], [undefined, false]);
+});
+
+test('changed files with no fix listed are said beside a settled point, and an edit alone is not', t => {
+  const run = checked(t);
+  sendBack(run, 'revise-browser-checks');
+  closedWith(run, { 'src/label.js': 'wider\n' }, { risks: [SETTLED] });
+  assert.ok(atCheckpoint(run).question.split('\n').includes('Changes in 1 file no reviewer has read.'));
+  const plain = checked(t);
+  sendBack(plain, 'revise-browser-checks');
+  closedWith(plain, { 'src/label.js': 'wider\n' }, {});
+  assert.equal(atCheckpoint(plain).unread, undefined);
+});
+
+test('the browser checks settle no point about access, data, money or a promise with a proof', t => {
+  for (const harm of ['access', 'data', 'money', 'promise']) {
+    const run = checked(t);
+    sendBack(run, 'revise-browser-checks');
+    const { stdout, stderr } = closedWith(run, {}, { risks: [{ ...SETTLED, harm }] });
+    assert.ok((stdout + stderr).includes(`it is marked harm ${harm}, which the browser checks do not settle; leave it open with its option`), stdout + stderr);
+    assert.match(fs.readFileSync(run.state, 'utf8'), new RegExp(`tag: open[^]*?harm: ${harm}|harm: ${harm}[^]*?tag: open`));
+  }
 });

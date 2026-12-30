@@ -504,6 +504,7 @@ export const CHECKPOINT_RISK = {
   change: optionalText,
   node: text,
   point: optionalText,
+  harm: optionalText,
 };
 
 /** What an open point holds up, as a step writes it and a checkpoint carries it (`risk-weight.mjs`). */
@@ -521,6 +522,26 @@ export const WEIGHT_NOTES = {
   settled_by: 'Who can settle it: ai or person.',
   cause: 'The same name on every point one fix settles. Sent in words, named by the engine.',
   point: 'The point\'s name across the run. finding-<number> names a finding of the run\'s check.',
+};
+
+/** What a point says of itself beside its weight (`settled-points.mjs`). `harm` and `left` are words, with no closed list: one may be added. */
+const HARM = { harm: optionalText };
+const LEFT = { left: optionalText, no_choice: optionalText };
+const SETTLED = {
+  settled_by: WEIGHT.settled_by,
+  proof: optionalText,
+  no_choice: optionalText,
+  answered: { type: 'object', required: false, keys: { step: text, question_id: text, answer: text, question: optionalText, step_title: optionalText } },
+};
+
+/** What each of those keys says, as the interface file says it. */
+export const MARK_NOTES = {
+  harm: 'What the point could do to somebody, as its step says: fault, access, data, money, promise or none. Absent: nobody said. A later version may add a word: show one you do not know as it stands.',
+  left: 'Why the point is still open, as its step says: tried (two rounds failed), permission, choice or waits (it can only be seen later). Absent: nobody said. A later version may add a word: show one you do not know as it stands.',
+  proof: 'What shows the point is settled, in the step\'s words. The engine checks that it is there, not that it is true.',
+  answered: 'The person\'s recorded answer that settles the point. The engine found it at that step, under that question.',
+  no_choice: 'Why a point once left as the person\'s choice was none, in the step\'s words.',
+  unreviewed_fixes: 'Fixes the browser checks made after the last review: count, as the step lists them, and files, how many files differ from what the review read, absent when that is not known. A count of 0 with files: files changed, and the step lists no fix.',
 };
 
 /**
@@ -543,6 +564,8 @@ export const CHECKPOINT_OPEN_RISK = {
   left_open: { ...optionalFlag, values: [true] },
   leaning,
   ...WEIGHT,
+  ...HARM,
+  ...LEFT,
   first: optionalText,
   found: { type: 'string', required: false, values: ['still_there', 'could_not_tell'] },
   shows: optionalText,
@@ -559,7 +582,11 @@ export const CHECKPOINT_LATER_RISK = {
   ...CHECKPOINT_RISK,
   step: text,
   step_title: text,
+  no_choice: optionalText,
 };
+
+/** A settled risk: beside those keys, what settled it. */
+export const CHECKPOINT_SETTLED_RISK = { ...CHECKPOINT_RISK, ...SETTLED };
 
 const risksOf = keys => ({ type: 'array', required: true, items: { type: 'object', keys } });
 
@@ -569,7 +596,7 @@ export const CHECKPOINT_RISKS = {
   tradeoff: risksOf(CHECKPOINT_RISK),
   followup: risksOf(CHECKPOINT_RISK),
   stop: risksOf(CHECKPOINT_RISK),
-  resolved: risksOf(CHECKPOINT_RISK),
+  resolved: risksOf(CHECKPOINT_SETTLED_RISK),
   later: risksOf(CHECKPOINT_LATER_RISK),
 };
 
@@ -596,6 +623,9 @@ export const SUMMARY_RISK = {
   answer: optionalText,
   left_open: optionalFlag,
   ...WEIGHT,
+  ...HARM,
+  ...LEFT,
+  ...SETTLED,
 };
 
 /** What an answer to a choice contradicts in finished work: why, and the gate's revise that runs it again when it offers one. */
@@ -703,6 +733,7 @@ export const CHECKPOINT_KEYS = {
     more_artifacts: paths(false),
     closed: { type: 'array', required: true },
     fixes: { type: 'array', required: true },
+    unreviewed_fixes: { type: 'object', required: false, keys: { count: { type: 'integer', required: true }, files: { type: 'integer', required: false } } },
     held: { type: 'array', required: false },
     decisions: { type: 'object', required: true },
     risks: { type: 'object', required: true, keys: CHECKPOINT_RISKS },

@@ -875,6 +875,12 @@ on a re-run too: the writer brings the verification's `requirement_results` up t
 date from it, so a requirement the browser found unmet no longer reads as met
 (the engine's `references/node-summaries.md` § *The requirements a step checked*).
 
+**A fault in a file this run changed may be fixed here**, in two rounds at most, unless it is about
+access, data, money or a promise. Fix it, run the project's tests for that file and have the delegate
+drive the affected scenarios again, named by number. When both pass, the risk is `resolved`, its `proof`
+ending "no reviewer has read this fix", and the fix goes in `fixes_applied`; the checkpoint counts it.
+When the tests cannot run, or for any other fault, the risk stays `open` with its option, as above.
+
 When the result's `must_fix` names any finding, the change is not ready:
 `recommends` is `{option: fix-browser-findings, reason}`, the reason counting
 them ("Two findings must be fixed before merge"), and the gate recommends
