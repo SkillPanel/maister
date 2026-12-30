@@ -18,7 +18,9 @@
  * machine is up for less time than the lock says it was: it was restarted, and
  * the process id may be another's by now. No clock is compared for that, so
  * neither a clock set anew nor a sleep makes a live lock look dead. A live
- * process keeps its lock however old it is. Another machine's or container's
+ * process keeps its lock however old it is. A sandbox may refuse to tell the
+ * uptime: a restart can't be told then, so a lock whose process id is in use
+ * goes by its age too. Another machine's or container's
  * process cannot be asked, nor one whose lock cannot be read, so only age tells
  * (`FOREIGN_MS`), and a writer checks that the lock is still its own right
  * before it renames (`assertHeld`).
@@ -176,7 +178,7 @@ function removeFolder(folder, first) {
  */
 function acquire(lock, wait) {
   const token = crypto.randomBytes(8).toString('hex');
-  const text = `${JSON.stringify({ pid: process.pid, machine: machine(), uptime: Math.floor(os.uptime()), token })}\n`;
+  const text = `${JSON.stringify({ pid: process.pid, machine: machine(), uptime: uptimeNow(), token })}\n`;
   const start = performance.now();
   let deleting = null;
   for (;;) {
@@ -245,7 +247,7 @@ function readLock(lock) {
   const age = Date.now() - stat.mtimeMs;
   try {
     const { pid, machine: on, uptime, token } = JSON.parse(text);
-    if (Number.isInteger(pid) && pid > 0 && typeof on === 'string' && Number.isFinite(uptime) && /^[0-9a-f]{16}$/.test(token)) return { pid, machine: on, uptime, token, age };
+    if (Number.isInteger(pid) && pid > 0 && typeof on === 'string' && (uptime === null || Number.isFinite(uptime)) && /^[0-9a-f]{16}$/.test(token)) return { pid, machine: on, uptime, token, age };
   } catch {
     // Not written whole.
   }
@@ -255,13 +257,24 @@ function readLock(lock) {
 /** Whether the command that made this lock is gone; see the head of this file. */
 function isDead(owner) {
   if (owner.machine !== machine()) return owner.age > FOREIGN_MS;
-  if (os.uptime() < owner.uptime - UPTIME_SLACK) return true;
+  const uptime = uptimeNow();
+  const told = uptime !== null && owner.uptime !== null;
+  if (told && uptime < owner.uptime - UPTIME_SLACK) return true;
   try {
     process.kill(owner.pid, 0);
-    return false;
   } catch (err) {
     // Any other answer, EPERM above all, is a process that is there.
-    return err.code === 'ESRCH';
+    if (err.code === 'ESRCH') return true;
+  }
+  return !told && owner.age > FOREIGN_MS;
+}
+
+/** How long this machine has been up, in whole seconds, or null where a sandbox refuses to say. */
+function uptimeNow() {
+  try {
+    return Math.floor(os.uptime());
+  } catch {
+    return null;
   }
 }
 

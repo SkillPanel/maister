@@ -225,6 +225,31 @@ test('only a lower uptime tells a restart: the process id may be another\'s by n
   }
 });
 
+test('where a sandbox refuses to tell the uptime, a write lands, and a lock is known by its process and its age', async t => {
+  const run = frozen(t);
+  const refuses = path.join(run.dir, 'no-uptime.mjs');
+  fs.writeFileSync(refuses, "import os from 'node:os';\nos.uptime = () => { throw Object.assign(new Error('uv_uptime returned EPERM'), { code: 'ERR_SYSTEM_ERROR' }); };\n");
+  const env = { ...QUICK, NODE_OPTIONS: `--import=${pathToFileURL(refuses).href}` };
+  const patch = { orchestrator: { options: { sandboxed: true } } };
+  const landed = await send(run, patch, { env });
+  assert.equal(landed.code, 0, landed.stderr);
+  assert.deepEqual(leftovers(run), []);
+  // Its own kind of lock, and one of a command that could tell.
+  for (const uptime of [null, Math.floor(os.uptime()) + 3600]) {
+    leave(run, { uptime });
+    assert.match((await send(run, patch, { env })).stderr, /^state-locked: /, `${uptime}, live`);
+    leave(run, { uptime }, { age: 11 * MINUTE });
+    assert.equal((await send(run, patch, { env })).code, 0, `${uptime}, old`);
+    leave(run, { uptime, pid: gonePid() });
+    assert.equal((await send(run, patch, { env })).code, 0, `${uptime}, gone`);
+  }
+  // And read by a command outside the sandbox.
+  leave(run, { uptime: null });
+  assert.match((await send(run, patch, { env: QUICK })).stderr, /^state-locked: /);
+  leave(run, { uptime: null }, { age: 11 * MINUTE });
+  assert.equal((await send(run, patch, { env: QUICK })).code, 0);
+});
+
 test('a lock of another machine, or one that says nothing, is taken only by its age', async t => {
   const run = frozen(t);
   for (const [text, words] of [[null, /^state-locked: a command on another machine or in a container has been/], ['', /^state-locked: another command has been/]]) {
