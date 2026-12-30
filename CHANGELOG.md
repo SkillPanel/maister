@@ -1070,6 +1070,21 @@ in flight.
 - **The last answer is the last by the clock.** Times were compared as text, so an answer taken back at 08:45-02:00 lost
   against one given at 09:30Z. They are now compared as moments. A time that cannot be read counts as earlier than any
   that can.
+- **A finished change can be checked again with one command.** After a run ended you install the missing package or fix
+  something by hand, and until now nothing told you what that settled. `/maister:second-check <task folder>` checks that
+  run's change once more, in a short run of its own that ends in one checkpoint. It names the commit and the uncommitted
+  files it looked at, says whether the files the first check covered are still the same, and lists each point that run
+  left open as gone, still there or could not tell, beside what is new. A point counts as gone only with what was run or
+  read to see it, and one without an answer as could not tell; whether it really is gone is the check's judgement. It
+  reads the files the first check covered and those the open points name, and says how many other changed files it left
+  out. The first run's folder stays as it was. That nothing in the project is changed rests on the check's
+  instructions. To have a point fixed, start `/maister:quick-dev` and name it. A run that has not ended, one that checked
+  no code change, and a second check while another of the same run is open are refused in one sentence. When git no
+  longer has what the first check saw, it says so instead of guessing.
+- **For drivers: a second check in interface 4.8.** The built-in `second-check` takes one input, `run`, the first run's
+  task folder from the project root. The state carries `task.second_check`, and the checking step's summary and the
+  checkpoint carry `second_check`, with the points and their answers. An open risk of the checkpoint may carry `first`,
+  `answer` and `shows`. Keys added only; any other run sends what it sent before.
 
 ### Breaking changes
 

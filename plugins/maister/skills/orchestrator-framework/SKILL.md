@@ -49,8 +49,8 @@ All orchestrators follow these principles:
 
 ## Orchestrators Using This Framework
 
-- `development` (bug fixes, enhancements, features), `performance`, `migration`, `research` and
-  `product-design` — through the workflow engine, which runs each one's definition and cites this
+- `development` (bug fixes, enhancements, features), `performance`, `migration`, `research`,
+  `product-design` and `second-check` — through the workflow engine, which runs each one's definition and cites this
   framework from its node prose
 
 Library consumers — not orchestrators themselves, but they read and write the same state and artifacts:

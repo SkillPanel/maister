@@ -261,7 +261,7 @@ as `Implement only phase 1`.
 
 ## Where next
 
-- [Workflows](workflows.md): the six built-in workflows, their steps and checkpoints.
+- [Workflows](workflows.md): the seven built-in workflows, their steps and checkpoints.
 - [Commands](commands.md): every command and flag.
 - [Configuration](configuration.md): `.maister/config.yml`, task directories, subagent models,
   browser tools.

@@ -1,6 +1,6 @@
 # Workflows
 
-For people choosing and running one of Maister's six built-in workflows: when to use each, its
+For people choosing and running one of Maister's seven built-in workflows: when to use each, its
 steps and checkpoints, what it leaves behind, and how to resume it.
 
 | Workflow | Use it to |
@@ -11,6 +11,7 @@ steps and checkpoints, what it leaves behind, and how to resume it.
 | [Research](#research) | Answer a question from the code, the docs and the web, optionally through to a design |
 | [Product design](#product-design) | Decide what to build before building it |
 | [Mockup studio](#mockup-studio) | Draw one new version of a set of UI mockups |
+| [Second check](#second-check) | Check a finished run's change again |
 
 Not sure which one fits? `/maister:work "<task>"` reads the task and proposes a workflow.
 
@@ -458,6 +459,48 @@ outside a development or product-design run, or to iterate on a set you already 
 
 Versions, the shell, the grounding pack and the HTML and ASCII formats, and the written scope the studio can write for one turn, are covered in
 [Mockups](mockups.md).
+
+---
+
+## Second check
+
+After a run ended you install the missing package, or fix something by hand. `/maister:second-check`
+then checks that run's change once more and tells you which of its open points are gone.
+
+```
+/maister:second-check .maister/tasks/development/2026-01-12-profile-page
+```
+
+It is a short run of its own, with one step and one checkpoint, and it changes nothing: it fixes no
+point and leaves the first run's folder as it was. That nothing in the project is changed rests on
+the instructions the check works by; the first run's points, and that each gets an answer, are kept
+by the engine.
+
+**What the checkpoint says:**
+
+- **What was checked:** the run, the commit, and the files not committed then.
+- **Whether the change moved on since.** The files the first check covered are compared by content,
+  so a later commit of the same files counts as the same. It reads "it can't be told what the first
+  run ended on" when git no longer has what that check saw, which is common for an older run.
+- **Each open point:** gone, still there, or could not tell. A point is gone only when the check says
+  what it ran or read to see that. One it did not answer counts as could not tell. Whether a point
+  really is gone is the check's judgement.
+- **What is new.**
+
+**Which points.** The findings the first run's last check left open, and the risks recorded from the
+building step on. Earlier open points and choices you left open are only counted.
+
+**Which files.** Those the first check covered and those the open points name, read as they are now.
+On a main branch other people's work since the run started is left out, and one line says how many
+changed files were not read.
+
+A critical point still open stands first, and closing the check is then not recommended. To have a
+point fixed, start `/maister:quick-dev` and name the point. To check once more, run the same command
+again. Given an unfinished second check, the command goes on with that one.
+
+It refuses a run that has not ended, one that never checked a code change, and a second check beside
+one that is still open; one open in another checkout is not seen. Give a run in the checkout that
+holds its folder, with the change checked out.
 
 ---
 

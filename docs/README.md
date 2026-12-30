@@ -7,7 +7,7 @@ For everyone who uses Maister: find the page for what you want to do. The [READM
 | Page | What it covers |
 |---|---|
 | [Getting started](getting-started.md) | Your first project and your first run, from `/maister:init` to a finished task: checkpoints, sending work back, resuming |
-| [Workflows](workflows.md) | The six built-in workflows: when to use each, its steps and checkpoints, what it leaves behind |
+| [Workflows](workflows.md) | The seven built-in workflows: when to use each, its steps and checkpoints, what it leaves behind |
 | [Command reference](commands.md) | Every command, its arguments and its flags |
 
 ## Using it day to day
