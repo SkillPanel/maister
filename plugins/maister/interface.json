@@ -1848,6 +1848,10 @@
                       "could_not_tell"
                     ]
                   },
+                  "harm": {
+                    "required": false,
+                    "type": "string"
+                  },
                   "holds": {
                     "required": false,
                     "type": "string",
@@ -4485,7 +4489,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "4.10",
+  "interface_version": "4.11",
   "mcp": {
     "servers": [],
     "tools": [
@@ -7071,6 +7075,10 @@
                       "still_there",
                       "could_not_tell"
                     ]
+                  },
+                  "harm": {
+                    "required": false,
+                    "type": "string"
                   },
                   "holds": {
                     "required": false,

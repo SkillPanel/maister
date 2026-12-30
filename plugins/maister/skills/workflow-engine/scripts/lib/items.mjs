@@ -117,6 +117,8 @@ export const RISK_SETTLERS = ['ai', 'person'];
 
 /** The keys an open point says what it holds up by (`risk-weight.mjs`); `cause` is a name the writer gives. */
 export const RISK_WEIGHT_KEYS = ['holds', 'why', 'settled_by', 'cause'];
+/** What a second check takes over with a point of the first run: what it holds up, and the harm it could do. */
+export const RISK_CARRIED_KEYS = [...RISK_WEIGHT_KEYS, 'harm'];
 
 /** The values each key with a closed list takes. */
 export const RISK_WEIGHT_VALUES = { holds: RISK_HOLDS, why: RISK_WHYS, settled_by: RISK_SETTLERS };

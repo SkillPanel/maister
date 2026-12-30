@@ -106,6 +106,11 @@ function mattersOf(doc, summaries, node) {
 /** Whether the newest reading of `matter` leaves it to be settled. */
 const isPending = matter => ['open', 'later', 'stop'].includes(matter.read.tag);
 
+/** The points the run ends with that are still to be settled and say what harm they could do or why they are left, each `{...read, harm?, left?}` in its newest reading. */
+export const markedAtClose = doc => mattersOf(doc, isPlainObject(doc.node_summaries) ? doc.node_summaries : {}, null)
+  .filter(matter => isPending(matter) && (isHarm(matter.harm) || matter.read.left !== undefined))
+  .map(({ read, harm }) => ({ ...read, ...(harm === undefined ? {} : { harm }) }));
+
 /** The words of the question of the answer `item`, as they compare. */
 function askedWords(item) {
   const asked = oneLine(item.question);
@@ -234,7 +239,7 @@ export function guarded(risks, { doc, node, before, summary, findings, browser =
       continue;
     }
     notes.push(`kept the point "${clipWords(read.risk, QUOTED)}" in node_summaries.${node}.risks, which this write left out: it is ${isHarm(harm) ? `marked harm ${harm}` : 'left as a choice'}, `
-      + `so it leaves the list only as resolved with proof${choice ? ' and no_choice' : ''} or with a person's answer`);
+      + `so it leaves the list only as resolved with proof${choice ? ' and no_choice' : ''} or by a person: their answer, or a risk they accepted`);
     out.push(kept);
   }
   return out;

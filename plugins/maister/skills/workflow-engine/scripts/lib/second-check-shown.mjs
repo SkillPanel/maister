@@ -9,7 +9,7 @@
  * renderers can import it.
  */
 
-import { RISK_WEIGHT_KEYS, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
+import { RISK_CARRIED_KEYS, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
 import { inOrder } from './risk-weight.mjs';
 import { isPlainObject } from './state-read.mjs';
 
@@ -125,7 +125,7 @@ export function withFirstPoints(closing, doc) {
   const sayOf = point => {
     const title = issues.get(`finding-${point.finding}`)?.description;
     const same = mine.filter(risk => risk.point === point.id || risk.point === `finding-${point.finding}` || [point.risk, title].filter(Boolean).some(words => itemKey(words) === itemKey(risk.risk)));
-    return Object.assign({}, ...same.map(risk => Object.fromEntries(RISK_WEIGHT_KEYS.filter(key => risk[key] !== undefined).map(key => [key, risk[key]]))));
+    return Object.assign({}, ...same.map(risk => Object.fromEntries([...RISK_CARRIED_KEYS, 'left'].filter(key => risk[key] !== undefined).map(key => [key, risk[key]]))));
   };
   const named = new Set(left.flatMap(point => [point.id, `finding-${point.finding}`]));
   const words = new Set(left.flatMap(point => [point.risk, issues.get(`finding-${point.finding}`)?.description]).filter(Boolean).map(itemKey));
@@ -133,7 +133,7 @@ export function withFirstPoints(closing, doc) {
     risk: `${OPENINGS[point.found]}${point.risk}`,
     tag: 'open',
     ...(point.change ? { change: point.change } : {}),
-    ...Object.fromEntries(RISK_WEIGHT_KEYS.filter(key => point[key] !== undefined).map(key => [key, point[key]])),
+    ...Object.fromEntries(RISK_CARRIED_KEYS.filter(key => point[key] !== undefined).map(key => [key, point[key]])),
     // A cause is a word of the run that recorded it: the same word of two runs is two causes.
     ...(point.cause ? { cause: `${point.run ?? linkOf(doc).run}: ${point.cause}` } : {}),
     ...sayOf(point),

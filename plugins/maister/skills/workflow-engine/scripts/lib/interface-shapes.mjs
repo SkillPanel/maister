@@ -690,6 +690,7 @@ export const SECOND_CHECK_POINT = {
   severity: optionalText,
   file: optionalText,
   ...WEIGHT,
+  ...HARM,
   found: { type: 'string', required: true, values: POINT_ANSWERS },
   evidence: { type: 'object', required: false, keys: { ran: optionalText, read: optionalText, shows: optionalText } },
   reason: optionalText,

@@ -651,3 +651,12 @@ test('the page says in one line after its placeholder that it needs a script, na
   assert.ok(html.indexOf(line) > html.indexOf('/* /family:styles */'), 'outside the family markers');
   assert.equal(html.match(/<script\b/g).length, 1);
 });
+
+test('a risk says why it is left or what settled it behind its words, and one that says neither reads as before', () => {
+  const data = going();
+  data.phases[2].risks = [{ risk: 'The count is off', tag: 'open', change: 'count again', said: 'tried twice' }, { risk: 'The label is cut', tag: 'resolved', said: 'settled: <seen>' }, { risk: 'Slow', tag: 'open' }];
+  const card = page().risksCard(data);
+  assert.ok(card.includes('→ count again</span> <span class="dim">— tried twice</span>'), card);
+  assert.ok(card.includes('<span class="dim">— settled: &lt;seen&gt;</span>'));
+  assert.match(card, /Slow<\/div>/);
+});

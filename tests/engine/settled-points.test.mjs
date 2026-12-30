@@ -73,7 +73,7 @@ test('a mark on no list, a long or two-line proof and a mark on the wrong tag ar
 test('a marked point a later write leaves out stays open, with a note', t => {
   for (const risks of [[{ risk: 'Another one', tag: 'open' }], [], null]) {
     const run = again(closed(t, [WRONG]), risks);
-    kept(run, `kept the point "${WRONG.risk}" in node_summaries.draft.risks, which this write left out: it is marked harm fault, so it leaves the list only as resolved with proof or with a person's answer`);
+    kept(run, `kept the point "${WRONG.risk}" in node_summaries.draft.risks, which this write left out: it is marked harm fault, so it leaves the list only as resolved with proof or by a person: their answer, or a risk they accepted`);
   }
 });
 

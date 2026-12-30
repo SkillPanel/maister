@@ -576,7 +576,7 @@ test('a failed or a stopped child hands over no choice', t => {
 const LEFT = { risk: 'Members already in the queue would lose their place.', tag: 'later', step: 'first', change: 'the first probe settles what they keep' };
 
 /** A parent whose intake left `LEFT` for the first sub-run, its child started and closed with `risks` on the probe. */
-function childLeftAPoint(t, risks, status = 'completed', answer = undefined, left = LEFT) {
+function childLeftAPoint(t, risks, status = 'completed', answer = undefined, left = LEFT, decisions = undefined) {
   const run = parent(t);
   write(run, { node_summaries: { intake: { risks: [left] } } });
   const point = readState(run).node_summaries.intake.risks[0].point;
@@ -584,7 +584,7 @@ function childLeftAPoint(t, risks, status = 'completed', answer = undefined, lef
   assert.equal(started.code, 0, started.stdout + started.stderr);
   const child = childOf(run, 'first');
   const brief = verb(['node-brief', `--state=${child.state}`, '--node=probe']).stdout;
-  write(child, { nodes: { probe: { status: 'running' } }, node_summaries: { probe: { risks: risks(point) } } });
+  write(child, { nodes: { probe: { status: 'running' } }, node_summaries: { probe: { risks: risks(point), ...(decisions === undefined ? {} : { decisions }) } } });
   finish(child, { status, ...(answer === undefined ? {} : { answer }) });
   const adopted = handoff(run, 'first');
   assert.equal(adopted.code, 0, adopted.stdout + adopted.stderr);
@@ -624,6 +624,15 @@ test('a risk accepted in the sub-run is accepted in the parent, once, under the 
   // A later write of the step keeps what the hand-off brought, and makes up none.
   write(run, { node_summaries: { first: { risks: [{ risk: 'The old queue stays', tag: 'tradeoff', accepted: question }, { risk: 'Another', tag: 'tradeoff', accepted: question }] } } });
   assert.deepEqual(readState(run).node_summaries.first.risks.map(risk => [risk.tag, risk.accepted]), [['tradeoff', question], ['open', undefined]]);
+});
+
+test('a harmful point left for the sub-run and accepted there is accepted in the parent, and only by that answer', t => {
+  const question = 'probe-findings-places';
+  const taken = { decision: 'Leave it', by: 'operator', question_id: question, question: `${LEFT.risk} — how should it be settled?`, answer: 'Accept the risk and list it', chosen: ['accept-risk'] };
+  const accepted = childLeftAPoint(t, name => [{ risk: LEFT.risk, tag: 'tradeoff', point: name, accepted: question }], 'completed', undefined, { ...LEFT, harm: 'promise' }, [taken]);
+  assert.deepEqual(accepted.risks, [{ risk: LEFT.risk, tag: 'tradeoff', point: accepted.point, harm: 'promise', accepted: question }]);
+  const claimed = childLeftAPoint(t, name => [{ risk: LEFT.risk, tag: 'tradeoff', point: name, accepted: question }], 'completed', 'leave-open', { ...LEFT, harm: 'promise' });
+  assert.deepEqual(claimed.risks.map(risk => [risk.tag, risk.accepted, risk.harm]), [['open', undefined, 'promise']]);
 });
 
 test('an open point comes back from the sub-run with what it holds up, and its question opens with it', t => {

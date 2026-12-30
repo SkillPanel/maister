@@ -709,3 +709,13 @@ test('a second check with nothing left open, and a run that is none, close as be
   const first = verb(['run-complete', `--state=${firstRun(t).state}`]);
   assert.doesNotMatch(first.stderr, /say under/);
 });
+
+test('a point of the first run keeps the harm it could do, at the checkpoint and for the next check', t => {
+  const run = started(firstRun(t, { risks: [{ risk: 'Old links break', tag: 'open', harm: 'promise', left: 'tried' }], issues: [] }));
+  brief(run);
+  check(run, [{ id: 'first-1', found: 'still_there', evidence: { read: 'src/export.mjs:1', shows: 'no redirect' } }]);
+  close(run);
+  assert.deepEqual(readState(run).node_summaries.verification.second_check.points.map(point => point.harm), ['promise']);
+  const [point] = JSON.parse(gate(run, '--checkpoint')).risks.open;
+  assert.deepEqual([point.harm, point.left], ['promise', undefined], 'why the first run left it is that run\'s to say');
+});

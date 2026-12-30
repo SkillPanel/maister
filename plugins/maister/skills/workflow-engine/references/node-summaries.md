@@ -93,6 +93,7 @@ needs a `why` for its `holds`. What breaks this is dropped with a `note:`.
 in `left` why it is open (`tried`, `permission`, `choice`, `waits`). A `resolved` risk carries `proof`, or
 `answered: {step, question_id, answer}` for a person's recorded answer: ask about a point under its `point`
 name. One with a harm or left as a `choice` stays open without either; a choice's proof needs `no_choice`, why it was none.
+`answered` is an answer that settles the point; a risk they chose to live with is a `tradeoff` with `accepted`.
 
 **A resolved risk keeps its entry**: a later phase that settles it sets its `tag` to
 `resolved` (an older string entry is prefixed `resolved:`), and the dashboard strikes it.

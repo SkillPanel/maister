@@ -203,3 +203,63 @@ test('a step\'s risks leave out the point a later step recorded as accepted, and
   delete plain.node_summaries.audit.risks[0].accepted;
   assert.equal(withAcceptance(plain)('spec', plain.node_summaries.spec.risks), plain.node_summaries.spec.risks);
 });
+
+// --- points that say what harm they could do -------------------------------
+
+const HARMFUL = { ...OPEN, harm: 'data', left: 'tried' };
+/** As `reviewing`, the first step's first point marked `HARMFUL`. */
+function marked(t, options) {
+  const run = reviewing(t, options);
+  ok(write(run, { node_summaries: { draft: { summary: 'Drafted.', risks: [HARMFUL, OTHER] } } }));
+  return run;
+}
+const reads = run => risksOf(run).map(({ tag, accepted, harm }) => [tag, accepted, harm]);
+
+test('a harmful point a person accepted leaves the list as accepted, and one whose acceptance is dropped stays open', t => {
+  const run = marked(t);
+  review(run, { risks: [{ ...OWN, point: pointOf(run), accepted: ID }] });
+  assert.deepEqual(reads(run), [['tradeoff', ID, 'data']]);
+  const close = ended(run);
+  assert.deepEqual(close, [`say under Done, in these words: accepted and left as it is: ${OWN.risk}`]);
+
+  const claims = [
+    [{ ...TAKEN, answer: 'Clear it', chosen: ['clear'] }],
+    [own('accept, but only after the release')],
+    [{ ...TAKEN, by: 'default' }],
+    [],
+  ];
+  for (const decisions of claims) {
+    const each = marked(t);
+    const said = review(each, { decisions, risks: [{ ...OWN, point: pointOf(each), accepted: ID }] });
+    assert.ok(said.includes(`dropped accepted "${ID}"`), said);
+    assert.deepEqual(reads(each), [['open', undefined, 'data']]);
+    assert.ok(ended(each).some(line => line.startsWith('say under Needs you') && line.includes(OWN.risk)));
+  }
+  // A trade-off that names no acceptance is no way out either.
+  const bare = marked(t);
+  review(bare, { decisions: [], risks: [{ ...OWN, point: pointOf(bare) }] });
+  assert.deepEqual(reads(bare), [['open', undefined, 'data']]);
+});
+
+test('an answer that names nobody, or a coordinator\'s, neither accepts a harmful point nor answers it', t => {
+  const question = OPEN.risk;
+  for (const actor of [undefined, { kind: 'coordinator', id: 'hub' }]) {
+    const answer = { ...DRIVEN, question, chosen: ['clear'], answer: 'Clear it', as_recommended: true, ...(actor === undefined ? {} : { actor }) };
+    const run = marked(t, { orchestrator: { driver: { kind: 'cockpit', cwd: '/tmp' } } });
+    const said = review(run, { decisions: [answer], risks: [{ risk: OPEN.risk, tag: 'resolved', point: pointOf(run), answered: { step: 'review', question_id: ID, answer: 'Clear it' } }] });
+    assert.ok(said.includes(`no person gave the answer under ${ID}`), said);
+    assert.deepEqual(reads(run), [['open', undefined, 'data']]);
+  }
+});
+
+test('the close names each marked point still open and why it is left, and the dashboard says the same and what settled one', t => {
+  const run = marked(t);
+  review(run, { decisions: [], risks: [{ risk: 'The label is cut', tag: 'resolved', harm: 'fault', proof: 'label.test.js passes' }, { risk: 'Which colour', tag: 'open', left: 'choice', holds: 'now', why: 'customer' }] });
+  const said = Object.fromEntries(readDashboard(run).phases.flatMap(phase => phase.risks ?? []).map(risk => [risk.risk, risk]));
+  assert.deepEqual([said[OPEN.risk].said, said[OTHER.risk].said, said['The label is cut'].said, said['Which colour'].said], ['tried twice', undefined, 'settled: label.test.js passes', 'is a choice']);
+  for (const risk of Object.values(said)) for (const key of ['harm', 'left', 'proof', 'answered', 'no_choice', 'settled_by']) assert.equal(Object.hasOwn(risk, key), false, key);
+  assert.deepEqual(ended(run), [
+    'say under Needs you, in these words: Settle first: Which colour (is a choice)',
+    `say under Needs you, in these words: ${OPEN.risk} → ${OPEN.change} (tried twice)`,
+  ]);
+});

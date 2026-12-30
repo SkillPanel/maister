@@ -492,7 +492,7 @@ function plural(n, one, many) { return n + " " + (n === 1 ? one : (many || one +
 /* Risks and decisions arrive typed ({risk, tag, change}, {decision, by}); a data
    file projected before they were is still read, as plain strings. */
 function riskOf(r) {
-  if (r && typeof r === "object") return { risk: r.risk || "", tag: r.tag || "open", change: r.change || null, step: r.step_title || r.step || null, accepted: r.tag === "tradeoff" && !!r.accepted, holds: (r.tag || "open") === "open" ? r.holds || null : null };
+  if (r && typeof r === "object") return { risk: r.risk || "", tag: r.tag || "open", change: r.change || null, step: r.step_title || r.step || null, accepted: r.tag === "tradeoff" && !!r.accepted, said: r.said || null, holds: (r.tag || "open") === "open" ? r.holds || null : null };
   const text = String(r);
   return { risk: text, tag: (/^resolved:/i.test(text.trim()) || /\(resolved\b/i.test(text)) ? "resolved" : "open", change: null };
 }
@@ -518,7 +518,7 @@ function riskHtml(r) {
   /* A later item names the step of the run that settles it. */
   const label = (r.accepted ? "accepted" : TAG_LABEL[r.tag] || r.tag) + (r.tag === "later" && r.step ? ": " + r.step : "") + (HOLDS_LABEL[r.holds] ? " · " + HOLDS_LABEL[r.holds] : "");
   return '<span class="pill' + (TAG_TONE[r.tag] ? " " + TAG_TONE[r.tag] : "") + '">' + esc(label) + '</span> ' + esc(r.risk) +
-    (r.change ? ' <span class="dim">→ ' + esc(r.change) + '</span>' : "");
+    (r.change ? ' <span class="dim">→ ' + esc(r.change) + '</span>' : "") + (r.said ? ' <span class="dim">— ' + esc(r.said) + '</span>' : "");
 }
 /* A fix the run applied without asking, {finding, change} or a string: what was wrong → what changed. */
 function fixHtml(f) {
