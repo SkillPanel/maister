@@ -106,6 +106,21 @@ export function classWords(id) {
  */
 export const RISK_TAGS = ['open', 'tradeoff', 'followup', 'stop', 'resolved', 'later'];
 
+/** What an open point holds up: this answer, or what comes after it. */
+export const RISK_HOLDS = ['now', 'next'];
+
+/** Why an open point holds something up: nobody has seen it working, it reaches a customer, data, access or money, or its cause is unknown. */
+export const RISK_WHYS = ['not-seen', 'customer', 'data', 'access', 'money', 'no-cause'];
+
+/** Who can settle an open point. */
+export const RISK_SETTLERS = ['ai', 'person'];
+
+/** The keys an open point says what it holds up by (`risk-weight.mjs`); `cause` is a name the writer gives. */
+export const RISK_WEIGHT_KEYS = ['holds', 'why', 'settled_by', 'cause'];
+
+/** The values each key with a closed list takes. */
+export const RISK_WEIGHT_VALUES = { holds: RISK_HOLDS, why: RISK_WHYS, settled_by: RISK_SETTLERS };
+
 /** What an artifact is for: the document a phase produced, one to review beside it, evidence, or a log. */
 export const ARTIFACT_ROLES = ['primary', 'review', 'evidence', 'log'];
 
@@ -630,6 +645,12 @@ export function pointName(risk) {
   return nameOf('point', choiceKey(risk.risk), pointKey(risk));
 }
 
+/** The name of a cause sent in words, `cause-<words>-<hash>`: the same words, however spaced or cased, give the same one. */
+export function causeName(words) {
+  const key = choiceKey(words);
+  return nameOf('cause', key, key);
+}
+
 /** A choice's question as it is shown: ending in a question mark, added when the writer left it out. */
 export function questionShown(question) {
   return /[?？؟]["'’”)\]]*$/.test(question) ? question : `${question.replace(/[.:;,\s]+$/, '')}?`;
@@ -1021,6 +1042,8 @@ export function markedChoice(item) {
  * and `left_open` when the writer recorded them. A malformed one reads as the
  * ordinary risk it is. `leaning` is there when the writer gave one that can be used. A typed item that is no choice carries its `point`, the
  * open point's name (`pointName`), when it has one: for comparing, never shown.
+ * An open one that is no choice carries what it says of `RISK_WEIGHT_KEYS`, a
+ * value on no list left out.
  */
 export function riskOf(item) {
   const marked = markedChoice(item);
@@ -1053,7 +1076,13 @@ export function riskOf(item) {
     if (choice.leaning) held.leaning = choice.leaning;
     if (oneLine(item.answer) !== '') held.answer = oneLine(item.answer);
     if (item.left_open === true) held.left_open = true;
-  } else if (typeof item.point === 'string' && oneLine(item.point) !== '') held.point = oneLine(item.point);
+  } else {
+    if (typeof item.point === 'string' && oneLine(item.point) !== '') held.point = oneLine(item.point);
+    for (const key of tag === 'open' && marked === null ? RISK_WEIGHT_KEYS : []) {
+      const value = typeof item[key] === 'string' ? oneLine(item[key]) : '';
+      if (value !== '' && (RISK_WEIGHT_VALUES[key]?.includes(value) ?? true)) held[key] = value;
+    }
+  }
   return {
     risk: choice ? choice.question : risk, tag, change: change === '' ? null : change, ...(tag === 'later' ? { step } : {}), ...settling, ...held,
   };

@@ -68,7 +68,7 @@ test('review contract: the runner sends all three reviews with the brief alone, 
   assert.match(loop, /Nobody writes the reviewers a prompt for the change/);
   assert.doesNotMatch(loop, /review-prompts\.md/, 'no prompts file');
   assert.doesNotMatch(loop, /_enabled\b/, 'no review is switched off by an option');
-  assert.match(loop, /An `info` issue is listed in the report and never fixed, unless a person chooses its fix/);
+  assert.match(loop, /Any other `info` issue is listed in the report and never fixed, unless a person chooses its fix/);
 });
 
 test('review contract: reviewers review the range; nothing points them at a patch file, a matched standards list or a runner prompt', () => {

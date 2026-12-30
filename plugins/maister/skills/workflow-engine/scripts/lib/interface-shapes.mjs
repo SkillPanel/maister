@@ -24,6 +24,7 @@
 
 import { DOCS_ROOT } from '../../../../lib/standards-shapes.mjs';
 import { GATE_KINDS, HEADER_MAX } from './display.mjs';
+import { RISK_HOLDS, RISK_SETTLERS, RISK_WHYS } from './items.mjs';
 import { DEFAULT_PLAN, PLAN_OPTION } from './plan-path.mjs';
 
 /** The version every checkpoint carries, raised when its shape changes in a way a reader must know. */
@@ -505,15 +506,33 @@ export const CHECKPOINT_RISK = {
   point: optionalText,
 };
 
+/** What an open point holds up, as a step writes it and a checkpoint carries it (`risk-weight.mjs`). */
+const WEIGHT = {
+  holds: { type: 'string', required: false, values: RISK_HOLDS },
+  why: { type: 'string', required: false, values: RISK_WHYS },
+  settled_by: { type: 'string', required: false, values: RISK_SETTLERS },
+  cause: optionalText,
+};
+
+/** What each of those keys says, and what names a finding, as the interface file says it. */
+export const WEIGHT_NOTES = {
+  holds: 'What the point holds up: now, settle it before this answer; next, before what comes after it. Absent: nobody said.',
+  why: 'Why it holds something up: not-seen (nobody has seen it working), customer, data, access, money, no-cause.',
+  settled_by: 'Who can settle it: ai or person.',
+  cause: 'The same name on every point one fix settles. Sent in words, named by the engine.',
+  point: 'The point\'s name across the run. finding-<number> names a finding of the run\'s check.',
+};
+
 /**
  * A risk still open: beside those keys, the gate option that settles it and the
  * note it would send, when the step named them. An unanswered product choice is
  * one whose `risk` is its question, with its `ways` and its name in `choice`:
  * those two keys alone say an open point waits for an answer (`OPEN_NOTE`). A
  * choice the person went past has `left_open` and its name, and no `ways`
- * (`LEFT_OPEN_NOTE`). In a second check a point of the run it checks has its
- * name in this run in `first`, the `answer` it got and, in `shows`, what was run
- * or read for it; a new risk has none of the three.
+ * (`LEFT_OPEN_NOTE`). What it holds up is in `WEIGHT`'s keys, when its step said
+ * so; the list is in that order. In a second check a point of the run it checks
+ * has its name in this run in `first`, the `answer` it got and, in `shows`, what
+ * was run or read for it; a new risk has none of the three.
  */
 export const CHECKPOINT_OPEN_RISK = {
   ...CHECKPOINT_RISK,
@@ -523,6 +542,7 @@ export const CHECKPOINT_OPEN_RISK = {
   choice: optionalText,
   left_open: { ...optionalFlag, values: [true] },
   leaning,
+  ...WEIGHT,
   first: optionalText,
   answer: { type: 'string', required: false, values: ['still_there', 'could_not_tell'] },
   shows: optionalText,
@@ -575,6 +595,7 @@ export const SUMMARY_RISK = {
   leaning,
   answer: optionalText,
   left_open: optionalFlag,
+  ...WEIGHT,
 };
 
 /** What an answer to a choice contradicts in finished work: why, and the gate's revise that runs it again when it offers one. */
@@ -634,10 +655,7 @@ export const SECOND_CHECK_POINT = {
   change: optionalText,
   severity: optionalText,
   file: optionalText,
-  holds: optionalText,
-  why: optionalText,
-  settled_by: optionalText,
-  cause: optionalText,
+  ...WEIGHT,
   answer: { type: 'string', required: true, values: POINT_ANSWERS },
   evidence: { type: 'object', required: false, keys: { ran: optionalText, read: optionalText, shows: optionalText } },
   reason: optionalText,

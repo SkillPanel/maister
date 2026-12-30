@@ -1449,6 +1449,10 @@
                       "could_not_tell"
                     ]
                   },
+                  "cause": {
+                    "required": false,
+                    "type": "string"
+                  },
                   "change": {
                     "required": false,
                     "type": "string"
@@ -1460,6 +1464,14 @@
                   "first": {
                     "required": false,
                     "type": "string"
+                  },
+                  "holds": {
+                    "required": false,
+                    "type": "string",
+                    "values": [
+                      "now",
+                      "next"
+                    ]
                   },
                   "leaning": {
                     "keys": {
@@ -1506,6 +1518,14 @@
                     "required": true,
                     "type": "string"
                   },
+                  "settled_by": {
+                    "required": false,
+                    "type": "string",
+                    "values": [
+                      "ai",
+                      "person"
+                    ]
+                  },
                   "shows": {
                     "required": false,
                     "type": "string"
@@ -1530,6 +1550,18 @@
                     },
                     "required": false,
                     "type": "array"
+                  },
+                  "why": {
+                    "required": false,
+                    "type": "string",
+                    "values": [
+                      "not-seen",
+                      "customer",
+                      "data",
+                      "access",
+                      "money",
+                      "no-cause"
+                    ]
                   }
                 },
                 "type": "object"
@@ -1726,7 +1758,11 @@
                   },
                   "holds": {
                     "required": false,
-                    "type": "string"
+                    "type": "string",
+                    "values": [
+                      "now",
+                      "next"
+                    ]
                   },
                   "id": {
                     "required": true,
@@ -1750,7 +1786,11 @@
                   },
                   "settled_by": {
                     "required": false,
-                    "type": "string"
+                    "type": "string",
+                    "values": [
+                      "ai",
+                      "person"
+                    ]
                   },
                   "severity": {
                     "required": false,
@@ -1758,7 +1798,15 @@
                   },
                   "why": {
                     "required": false,
-                    "type": "string"
+                    "type": "string",
+                    "values": [
+                      "not-seen",
+                      "customer",
+                      "data",
+                      "access",
+                      "money",
+                      "no-cause"
+                    ]
                   }
                 },
                 "type": "object"
@@ -6441,6 +6489,10 @@
           "required": false,
           "type": "string"
         },
+        "cause": {
+          "required": false,
+          "type": "string"
+        },
         "change": {
           "required": false,
           "type": "string|null"
@@ -6448,6 +6500,14 @@
         "choice": {
           "required": false,
           "type": "string"
+        },
+        "holds": {
+          "required": false,
+          "type": "string",
+          "values": [
+            "now",
+            "next"
+          ]
         },
         "leaning": {
           "keys": {
@@ -6487,6 +6547,14 @@
           "required": true,
           "type": "string"
         },
+        "settled_by": {
+          "required": false,
+          "type": "string",
+          "values": [
+            "ai",
+            "person"
+          ]
+        },
         "step": {
           "required": false,
           "type": "string"
@@ -6515,7 +6583,26 @@
           },
           "required": false,
           "type": "array"
+        },
+        "why": {
+          "required": false,
+          "type": "string",
+          "values": [
+            "not-seen",
+            "customer",
+            "data",
+            "access",
+            "money",
+            "no-cause"
+          ]
         }
+      },
+      "notes": {
+        "cause": "The same name on every point one fix settles. Sent in words, named by the engine.",
+        "holds": "What the point holds up: now, settle it before this answer; next, before what comes after it. Absent: nobody said.",
+        "point": "The point's name across the run. finding-<number> names a finding of the run's check.",
+        "settled_by": "Who can settle it: ai or person.",
+        "why": "Why it holds something up: not-seen (nobody has seen it working), customer, data, access, money, no-cause."
       },
       "tags": [
         "open",
@@ -6789,7 +6876,11 @@
                   },
                   "holds": {
                     "required": false,
-                    "type": "string"
+                    "type": "string",
+                    "values": [
+                      "now",
+                      "next"
+                    ]
                   },
                   "id": {
                     "required": true,
@@ -6813,7 +6904,11 @@
                   },
                   "settled_by": {
                     "required": false,
-                    "type": "string"
+                    "type": "string",
+                    "values": [
+                      "ai",
+                      "person"
+                    ]
                   },
                   "severity": {
                     "required": false,
@@ -6821,7 +6916,15 @@
                   },
                   "why": {
                     "required": false,
-                    "type": "string"
+                    "type": "string",
+                    "values": [
+                      "not-seen",
+                      "customer",
+                      "data",
+                      "access",
+                      "money",
+                      "no-cause"
+                    ]
                   }
                 },
                 "type": "object"

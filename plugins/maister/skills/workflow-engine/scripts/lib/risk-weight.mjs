@@ -1,0 +1,129 @@
+/**
+ * What an open point holds up, for every place that lists open points: the
+ * writer that takes the four fields, the checkpoint, the dashboard and the
+ * context of later steps.
+ *
+ * A point says it in `holds`: `now`, settle it before this answer; `next`,
+ * before what comes after it. One that says nothing is unknown and is listed
+ * after those two. The fields order and join the lines a person reads; they
+ * change neither what is asked nor what is recommended, and no point is left
+ * out for what it says.
+ */
+import { RISK_HOLDS, RISK_WEIGHT_KEYS, RISK_WHYS, itemKey, markedChoice, riskOf } from './items.mjs';
+import { isPlainObject } from './state-read.mjs';
+
+/** A point's name when it names a finding of the run's check by its number. */
+const FINDING_NAME = /^finding-([1-9]\d*)$/;
+
+/** Whether `point` names a finding of the check rather than a point of the run. */
+export const namesFinding = point => typeof point === 'string' && FINDING_NAME.test(point);
+
+/** The findings the run's check recorded, by number. */
+export function findingsIn(doc) {
+  const issues = isPlainObject(doc?.verification_context) ? doc.verification_context.issues_found : null;
+  return new Map((Array.isArray(issues) ? issues : []).filter(issue => isPlainObject(issue) && Number.isInteger(issue.id)).map(issue => [issue.id, issue]));
+}
+
+/** The finding of `findings` that `point` names, or null. */
+export function findingOf(point, findings) {
+  return namesFinding(point) ? findings.get(Number(FINDING_NAME.exec(point)[1])) ?? null : null;
+}
+
+/**
+ * Why the open point `risk` may not say what its `holds` says, or null when it
+ * may: one that names no finding of `findings` has nothing behind it but its
+ * own words, so it says the reason.
+ */
+export function holdsFault(risk, findings) {
+  if (risk.holds === undefined || risk.why !== undefined || findingOf(risk.point, findings) !== null) return null;
+  return `it names no finding of the check, so it needs a why: ${RISK_WHYS.slice(0, -1).join(', ')} or ${RISK_WHYS.at(-1)}`;
+}
+
+/** `item` as an open point that may hold fields, read, or null: no choice, malformed or not, and no other tag. */
+function openPoint(item) {
+  const read = riskOf(item);
+  return read === null || read.tag !== 'open' || read.ways || markedChoice(item) !== null ? null : read;
+}
+
+/** The fields the read point `risk` carries. */
+export const weightOf = risk => Object.fromEntries(RISK_WEIGHT_KEYS.filter(key => risk[key] !== undefined).map(key => [key, risk[key]]));
+
+/** Where a point stands by what it holds up: a stop (`stops`) before all, an unknown one last. */
+const rankOf = point => (point.stops ? -1 : point.holds === undefined ? RISK_HOLDS.length : RISK_HOLDS.indexOf(point.holds));
+
+/**
+ * The stretch `closing` with every copy of an open point in the same words
+ * under the strongest fields any of them says, and its pooled `risks` in the
+ * order they are read. Itself when no open point says anything.
+ */
+export function weighed(closing) {
+  if (!closing) return closing;
+  const points = [...closing.entries.flatMap(entry => entry.risks), ...closing.risks].map(openPoint).filter(read => read !== null);
+  if (!points.some(read => RISK_WEIGHT_KEYS.some(key => read[key] !== undefined))) return closing;
+  const byText = new Map();
+  for (const read of points) {
+    const [key, own] = [itemKey(read.risk), weightOf(read)];
+    const held = byText.get(key) ?? {};
+    byText.set(key, rankOf(own) < rankOf(held) ? { ...held, ...own } : { ...own, ...held });
+  }
+  const under = item => {
+    const read = openPoint(item);
+    if (read === null) return item;
+    const fields = byText.get(itemKey(read.risk));
+    if (Object.keys(fields).length === 0) return item;
+    return { ...(isPlainObject(item) ? item : { risk: read.risk, tag: read.tag, ...(read.change === null ? {} : { change: read.change }) }), ...fields };
+  };
+  const risks = closing.risks.map(under);
+  const open = inOrder(risks.filter(item => openPoint(item) !== null));
+  return {
+    ...closing,
+    entries: closing.entries.map(entry => ({ ...entry, risks: entry.risks.map(under) })),
+    // An open point takes another open one's place; a stop, a trade-off or a choice keeps its own.
+    risks: risks.map(item => (openPoint(item) === null ? item : open.shift())),
+  };
+}
+
+/**
+ * Open points as the groups one fix settles each, the strongest first in each
+ * and the group with the strongest first: `now`, `next`, unknown. Points that
+ * say nothing keep the order they have.
+ */
+export function fixGroups(points) {
+  const groups = new Map();
+  points.forEach((point, index) => {
+    const key = point.cause ?? index;
+    groups.set(key, [...(groups.get(key) ?? []), point]);
+  });
+  return [...groups.values()].map(group => group.sort((a, b) => rankOf(a) - rankOf(b))).sort(([a], [b]) => rankOf(a) - rankOf(b));
+}
+
+/** Open points in the order they are read. */
+export const inOrder = points => fixGroups(points).flat();
+
+/** How the line of a point opens, by what it holds up; an unknown one opens with its own words. */
+const OPENINGS = { now: 'Settle first: ', next: 'Settle before the next step: ' };
+
+/** The opening of the line of `point`, or ''. */
+export const weightOpening = point => OPENINGS[point.holds] ?? '';
+
+/** The opening of a point listed below another that the same fix settles. */
+export const SAME_FIX = 'Same fix: ';
+
+/** What a point holds up as a driver's one line names it beside its tag, or ''. */
+export const heldWords = point => ({ now: ' (settle first)', next: ' (before the next step)' }[point.holds] ?? '');
+
+/** What a count of points not listed says of the `count` among them to be settled first, or ''. */
+export const firstAmong = count => (count > 0 ? `, ${count} to settle first,` : '');
+
+/**
+ * The lines a question lists `points` in, one for each fix: `{point, text,
+ * points, first}`, the point it names, its words, how many points it stands
+ * for and how many of those are to be settled first.
+ */
+export function pointLines(points) {
+  return fixGroups(points).map(group => {
+    const more = group.length - 1;
+    const joined = more === 0 ? '' : ` (${more} more ${more === 1 ? 'point has' : 'points have'} the same fix)`;
+    return { point: group[0], text: `${weightOpening(group[0])}${group[0].risk}${joined}`, points: group.length, first: group.filter(point => point.holds === 'now').length };
+  });
+}

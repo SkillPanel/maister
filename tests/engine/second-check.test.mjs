@@ -387,6 +387,10 @@ test('a critical point and one to settle first lead the open risks, and closing 
     close(run);
     const checkpoint = JSON.parse(gate(run, '--checkpoint'));
     assert.equal(checkpoint.risks.open[0].risk, 'Could not tell: Settle me');
+    assert.equal(checkpoint.risks.open[0].holds, 'now');
+    for (const profile of ['rich', 'plain']) {
+      assert.match(JSON.parse(gate(run, '--json', `--picker=${profile}`)).question, /Open risks[^\n]*\n- Settle first: Could not tell: Settle me/);
+    }
     assert.equal(checkpoint.recommended.option, null);
     assert.match(checkpoint.recommended.reason, /still open: Settle me/);
   }
@@ -400,6 +404,32 @@ test('a critical new finding leads too', t => {
   const checkpoint = JSON.parse(gate(run, '--checkpoint'));
   assert.equal(checkpoint.risks.open[0].risk, 'New: Data is lost');
   assert.equal(checkpoint.recommended.option, null);
+});
+
+test('a new risk to settle first leads as well, and a cause of one run joins no point of the other', t => {
+  const run = started(firstRun(t, { risks: [...RISKS, { risk: 'Old one', tag: 'open', holds: 'next', why: 'data', cause: 'timeout' }], issues: [] }));
+  brief(run);
+  check(run, []);
+  close(run, [{ risk: 'Fresh one', tag: 'open', holds: 'now', why: 'customer', cause: 'timeout' }]);
+  const { risks, recommended } = JSON.parse(gate(run, '--checkpoint'));
+  assert.deepEqual(risks.open.slice(0, 2).map(risk => risk.risk), ['New: Fresh one', 'Could not tell: Old one']);
+  assert.notEqual(risks.open[0].cause, risks.open[1].cause);
+  assert.doesNotMatch(JSON.parse(gate(run, '--json', '--picker=rich')).question, /same fix/);
+  assert.equal(recommended.option, null);
+  assert.match(recommended.reason, /a point to settle first is still open: Fresh one/);
+});
+
+test('a crowded second check counts the points to settle first that it does not list', t => {
+  const many = Array.from({ length: 12 }, (_, i) => ({ risk: `Settle number ${i + 1}`, tag: 'open', holds: 'now', why: 'data' }));
+  const run = started(firstRun(t, { risks: many, issues: [] }));
+  brief(run);
+  check(run, []);
+  close(run);
+  const { question } = JSON.parse(gate(run, '--json', '--picker=rich'));
+  const listed = question.split('\n').filter(line => line.startsWith('- Settle first: ')).length;
+  assert.ok(listed > 0 && listed < 12, question);
+  assert.match(question, new RegExp(`${12 - listed} to settle first`));
+  assert.ok(question.length <= 1800);
 });
 
 test('forty open points stay within the question\'s limit and none is lost', t => {

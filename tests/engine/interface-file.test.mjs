@@ -1009,7 +1009,7 @@ test('a risk item is declared: the checkpoint\'s groups with the later one, and 
   assert.deepEqual([risks.later.items.keys.step, risks.later.items.keys.step_title], [{ type: 'string', required: true }, { type: 'string', required: true }]);
   assert.deepEqual(INTERFACE.state.summary_risk.tags, ['open', 'tradeoff', 'followup', 'stop', 'resolved', 'later']);
   assert.deepEqual(INTERFACE.state.summary_risk.keys.step, { type: 'string', required: false });
-  assert.deepEqual(Object.keys(risks.open.items.keys).sort(), ['answer', 'change', 'choice', 'first', 'leaning', 'left_open', 'node', 'note', 'option', 'point', 'risk', 'shows', 'ways'], 'an open item may name the option that settles it and its note, the choice and ways it asks, that the person went past it, and which point of a first run it is');
+  assert.deepEqual(Object.keys(risks.open.items.keys).sort(), ['answer', 'cause', 'change', 'choice', 'first', 'holds', 'leaning', 'left_open', 'node', 'note', 'option', 'point', 'risk', 'settled_by', 'shows', 'ways', 'why'], 'an open item may name the option that settles it and its note, the choice and ways it asks, that the person went past it, and which point of a first run it is');
   assert.deepEqual([INTERFACE.state.summary_risk.keys.option, INTERFACE.state.summary_risk.keys.note], [{ type: 'string', required: false }, { type: 'string', required: false }]);
   for (const keys of [risks.open.items.keys, risks.resolved.items.keys, INTERFACE.state.summary_risk.keys]) assert.deepEqual(keys.point, { type: 'string', required: false }, 'an open point goes by one name');
 });

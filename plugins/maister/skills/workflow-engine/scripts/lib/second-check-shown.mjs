@@ -9,7 +9,8 @@
  * renderers can import it.
  */
 
-import { itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
+import { RISK_WEIGHT_KEYS, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
+import { inOrder } from './risk-weight.mjs';
 import { isPlainObject } from './state-read.mjs';
 
 /** Most file names a line names, and the room one may take. */
@@ -32,9 +33,6 @@ export function recordOf(doc) {
   const summaries = isPlainObject(doc?.node_summaries) ? Object.values(doc.node_summaries) : [];
   return summaries.find(each => isPlainObject(each) && isPlainObject(each.second_check))?.second_check ?? null;
 }
-
-/** The keys a point passes on from the risk it was recorded as, when it has them. */
-export const PASSED_ON = ['holds', 'why', 'settled_by', 'cause'];
 
 /** Whether a point comes before every other: critical, or one its run said to settle first. */
 export const isPressing = point => point.severity === 'critical' || point.holds === 'now';
@@ -100,9 +98,10 @@ const issuesOf = doc => new Map(listOf(doc.verification_context?.issues_found).f
 
 /**
  * The stretch `closing` with the open points of a second check: the first
- * run's that are not gone, then the new ones, those that press first. A new
- * risk that is one of the first run's points under another name is left out.
- * Itself for any other run.
+ * run's that are not gone, then the new ones, in the order `risk-weight.mjs`
+ * reads them. A critical point is drawn as one to settle first, whatever its
+ * run said of it. A new risk that is one of the first run's points under
+ * another name is left out. Itself for any other run.
  */
 export function withFirstPoints(closing, doc) {
   const record = linkOf(doc) === null ? null : recordOf(doc);
@@ -112,14 +111,14 @@ export function withFirstPoints(closing, doc) {
   const named = new Set(left.map(point => `finding-${point.finding}`));
   const words = new Set(left.flatMap(point => [point.risk, issues.get(`finding-${point.finding}`)?.description]).filter(Boolean).map(itemKey));
   const first = ['still_there', 'could_not_tell'].flatMap(answer => left.filter(point => point.answer === answer)).map(point => ({
-    pressing: isPressing(point) || issues.get(`finding-${point.finding}`)?.severity === 'critical',
-    item: {
-      risk: `${OPENINGS[point.answer]}${point.risk}`,
-      tag: 'open',
-      ...(point.change ? { change: point.change } : {}),
-      ...Object.fromEntries(PASSED_ON.filter(key => point[key] !== undefined).map(key => [key, point[key]])),
-      drawn: { first: point.id, answer: point.answer, ...(evidenceText(point) ? { shows: evidenceText(point) } : {}) },
-    },
+    risk: `${OPENINGS[point.answer]}${point.risk}`,
+    tag: 'open',
+    ...(point.change ? { change: point.change } : {}),
+    ...Object.fromEntries(RISK_WEIGHT_KEYS.filter(key => point[key] !== undefined).map(key => [key, point[key]])),
+    // A cause is a word of the run that recorded it: the same word of two runs is two causes.
+    ...(point.cause ? { cause: `${point.run ?? linkOf(doc).run}: ${point.cause}` } : {}),
+    ...(isPressing(point) || issues.get(`finding-${point.finding}`)?.severity === 'critical' ? { holds: 'now' } : {}),
+    drawn: { first: point.id, answer: point.answer, ...(evidenceText(point) ? { shows: evidenceText(point) } : {}) },
   }));
   const holder = closing.entries.find(entry => isPlainObject(doc.node_summaries?.[entry.id]?.second_check));
   if (holder === undefined) return closing;
@@ -129,12 +128,12 @@ export function withFirstPoints(closing, doc) {
     if (named.has(read.point) || words.has(itemKey(read.risk))) return [];
     const issue = issues.get(read.point) ?? [...issues.values()].find(each => itemKey(oneLine(each.description)) === itemKey(read.risk));
     return [{
-      pressing: issue?.severity === 'critical' || item.holds === 'now',
-      item: { ...(isPlainObject(item) ? item : { tag: 'open', ...(read.change ? { change: read.change } : {}) }), risk: `New: ${read.risk}` },
+      ...(isPlainObject(item) ? item : { tag: 'open', ...(read.change ? { change: read.change } : {}) }),
+      ...(issue?.severity === 'critical' ? { holds: 'now' } : {}),
+      risk: `New: ${read.risk}`,
     }];
   });
-  const all = [...first, ...fresh];
-  const open = [...all.filter(each => each.pressing), ...all.filter(each => !each.pressing)].map(each => each.item);
+  const open = inOrder([...first, ...fresh]);
   const risks = [...open, ...holder.risks.filter(item => !isOpen(item))];
   const entries = closing.entries.map(entry => (entry === holder ? { ...entry, risks } : entry));
   return { ...closing, entries, risks: [...risks, ...closing.risks.filter(item => !holder.risks.includes(item))] };
@@ -145,7 +144,8 @@ export function pressingOpen(doc) {
   const record = linkOf(doc) === null ? null : recordOf(doc);
   if (record === null) return null;
   const point = listOf(record.points).find(each => each.answer !== 'gone' && isPressing(each));
-  const issue = point ?? [...issuesOf(doc).values()].find(each => each.severity === 'critical' && each.fixed !== true);
+  const fresh = Object.values(doc.node_summaries).flatMap(each => listOf(each?.risks)).map(riskOf);
+  const issue = point ?? [...issuesOf(doc).values()].find(each => each.severity === 'critical' && each.fixed !== true) ?? fresh.find(risk => risk?.holds === 'now');
   if (issue === undefined) return null;
   const words = oneLine(issue.risk ?? issue.description).replace(/[.\s]+$/, '');
   return { reason: `${issue.severity === 'critical' ? 'a critical point is still open' : 'a point to settle first is still open'}: ${words}` };

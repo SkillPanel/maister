@@ -40,12 +40,12 @@ import path from 'node:path';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { projectRootOf, runFolders } from '../../../../lib/run-dirs.mjs';
 import { changedBetween, commitOf, dirtyPaths, findRepo, hasObject, isAncestor } from './git-tree.mjs';
-import { itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
+import { RISK_WEIGHT_KEYS, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
 import { runChoices } from './open-choices.mjs';
 import { RUN_ENDED } from './resume-check.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
 import { executorNodeOf, verifierNodeOf } from './dashboard.mjs';
-import { PASSED_ON, TITLE_CHARS, clip, isPressing, linkOf, recordOf } from './second-check-shown.mjs';
+import { TITLE_CHARS, clip, isPressing, linkOf, recordOf } from './second-check-shown.mjs';
 
 /** The built-in workflow that is a second check. */
 export const SECOND_CHECK = 'second-check';
@@ -232,18 +232,20 @@ function leftOpen(doc, dir, definitionOf) {
       if (read === null || read.ways || markedChoice(item) !== null) continue;
       // The latest reading of a point stands, in the place it was first raised.
       const key = itemKey(read.risk);
-      latest.set(key, { read, item, at: latest.get(key)?.at ?? index });
+      // What it holds up stands when the later reading says nothing of it.
+      const held = Object.fromEntries(RISK_WEIGHT_KEYS.map(each => [each, read[each] ?? latest.get(key)?.held[each]]).filter(([, value]) => value !== undefined));
+      latest.set(key, { read, held, at: latest.get(key)?.at ?? index });
     }
   });
   const open = [...latest.values()].filter(({ read }) => read.tag === 'open' || read.tag === 'stop');
-  for (const { read, item, at } of open) {
+  for (const { read, held, at } of open) {
     if (at < from) continue;
     const name = typeof read.point === 'string' ? read.point : null;
     points.push({
       ...(name === null ? {} : { point: name }),
       risk: read.risk,
       ...(read.change ? { change: read.change } : {}),
-      ...Object.fromEntries(PASSED_ON.filter(key => isPlainObject(item) && oneLine(item[key]) !== '').map(key => [key, oneLine(item[key])])),
+      ...held,
     });
   }
   return { points, earlier: open.filter(({ at }) => at < from).length, choices: runChoices(doc).filter(choice => choice.state !== 'answered').length };
