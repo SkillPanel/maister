@@ -8,6 +8,19 @@ in flight.
 
 ### What's new
 
+- **A risk that could harm somebody no longer leaves the list without a word.** A point marked as able to hurt
+  somebody's access, data, money or a promise, or as a fault, and a choice left to you, could drop off the checkpoint, the
+  dashboard and the closing message when a later step left it out, called it a follow-up or ran again. It now stays on all
+  three until a step says what shows it is settled, or you answer or accept it. A checkpoint lists it in full until you
+  have gone past it once, then counts it: "2 risks you already saw at an earlier checkpoint, 1 of them now in other
+  words, under More details." With a graver harm or another change it is listed in full again.
+  - *Closing one:* you can at any later question about it. "Accept the risk and list it" closes it as you read it, not
+    what a step adds afterwards. Another answer later opens it again, and so does sending back the step you accepted it
+    in. A question that only mentions the risk closes and opens nothing.
+  - *A checkpoint that passes by itself* is asked while such a risk of an earlier step was never shown to you, and says why.
+  - *Limits:* the marks come from the step or the check, so a risk nobody marked behaves as before, and a proof is recorded
+    and shown, not verified. The same matter raised under two names is listed twice. A run started earlier keeps such a
+    list from the first step that speaks of the risk.
 - **Questions on Codex 0.180 keep the explanation under each option.** That version lists only a newer question tool,
   which shows an option's name and nothing more, and keeps the full picker among the tools a session has to search for.
   Sessions often took the listed one. They are now told to look for the full picker first, which rests on the session
