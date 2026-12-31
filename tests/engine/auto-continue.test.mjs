@@ -669,5 +669,5 @@ test('a check that ended without its verdict, with an issue open, holds a listed
   const run = blind(t, [{ id: 1, severity: 'info', source: 'code_risk', description: 'The list is slow', fixable: true, risky: false, fixed: false }]);
   const out = brief(run, 'plan-approval');
   assert.doesNotMatch(out, /^decided:/m);
-  assert.match(out, /The project's config would continue, but plan left /);
+  assert.ok(out.includes("The project's config would continue, but the check ended without its verdict; it had recorded 1 open issue: The list is slow; the gate is asked as usual."), out);
 });
