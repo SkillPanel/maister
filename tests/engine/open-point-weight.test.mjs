@@ -157,6 +157,26 @@ test('three points with one cause take one line, opened by the strongest', t => 
   assert.deepEqual(told(asked(two)), ['Open risks:', '- Settle before the next step: Nobody has opened the page on a phone (1 more point has the same fix)']);
 });
 
+test('a line that stands for other points with one fix says how many of them could harm somebody and which are the person\'s choice', t => {
+  const cause = 'one fix';
+  const [harmful, choice, both, plain] = [{ harm: 'data' }, { harm: 'none', left: 'choice' }, { harm: 'access', left: 'choice' }, {}];
+  const rows = [
+    [[harmful], '(1 more point has the same fix, which could harm somebody)'],
+    [[choice], '(1 more point has the same fix, which is your choice)'],
+    [[both], '(1 more point has the same fix, which could harm somebody and is your choice)'],
+    [[harmful, plain], '(2 more points have the same fix, 1 could harm somebody)'],
+    [[both, harmful], '(2 more points have the same fix, both could harm somebody, 1 is your choice)'],
+    [[choice, choice, plain], '(3 more points have the same fix, 2 are your choice)'],
+    [[both, both, both], '(3 more points have the same fix, all could harm somebody, all are your choice)'],
+    [[plain], '(1 more point has the same fix)'],
+  ];
+  for (const [marks, words] of rows) {
+    // What the named point could do stands on its own line under More details, and is not counted here.
+    const run = atFirst(t, [{ ...LOSES, cause, harm: 'data' }, ...marks.map((mark, index) => ({ risk: `Point ${index + 1} differs`, tag: 'open', cause, ...mark }))]);
+    assert.deepEqual(told(asked(run)), ['Open risks:', `- Settle first: The export loses rows ${words}`]);
+  }
+});
+
 test('what the question has no line for is counted in points', t => {
   const cause = 'one fix';
   const next = ['One fails', 'Two fails', 'Three fails'].map(risk => ({ ...UNSEEN, risk }));

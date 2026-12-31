@@ -13,7 +13,8 @@ in flight.
   dashboard and the closing message when a later step left it out, called it a follow-up or ran again. It now stays on all
   three until a step says what shows it is settled, or you answer or accept it. A checkpoint lists such a risk before
   the harmless ones that are as pressing, up to three risks in all and as far as there is room, and counts the rest:
-  "+2 more, both could harm somebody, under More details." One you have gone past at a checkpoint is only counted from
+  "+2 more, both could harm somebody, under More details." A line that stands for other risks with the same fix says it
+  too: "(2 more points have the same fix, both could harm somebody, 1 is your choice)". One you have gone past at a checkpoint is only counted from
   then on: "2 risks you already saw at an earlier checkpoint, 1 of them now in other words, under More details." With a
   graver harm or another change it is listed again.
   - *Closing one:* you can at any later question about it. "Accept the risk and list it" closes it in the words you read,

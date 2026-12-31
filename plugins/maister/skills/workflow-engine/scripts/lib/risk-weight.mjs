@@ -131,21 +131,31 @@ export const heldWords = point => ({ now: ' (settle first)', next: ' (before the
 /** How many of `points` are to be settled first, how many before the next step, how many could harm somebody (`harm`), and how many there are (`all`). */
 export const marksOf = points => ({ ...Object.fromEntries(RISK_HOLDS.map(holds => [holds, points.filter(point => point?.holds === holds).length])), harm: points.filter(point => isHarm(point?.harm)).length, all: points.length });
 
-const harmAmong = ({ harm = 0, all }) => (harm === 0 ? [] : [`${harm < all ? harm : harm === 1 ? 'which' : harm === 2 ? 'both' : 'all'} could harm somebody`]);
+/** How many of `all` points `count` is, as a sentence opens with it. */
+const among = (count, all) => (count < all ? count : ['which', 'both'][count - 1] ?? 'all');
+const harmAmong = ({ harm = 0, all }) => (harm === 0 ? [] : [`${among(harm, all)} could harm somebody`]);
 
 /** What a count of points not listed says of the marked ones among them (`marksOf`), or ''. */
 export const markedAmong = ({ now, next, ...rest }) => [...(now > 0 ? [`${now} to settle first`] : []), ...(next > 0 ? [`${next} before the next step`] : []), ...harmAmong(rest)].map(words => `, ${words}`).join('');
 export const firstAmong = marks => (markedAmong(marks) === '' ? '' : `${markedAmong(marks)},`);
 
+/** What the points a line only counts could do, and whether the person is to choose one, as its count goes on; or ''. */
+function countedAmong(points) {
+  const { harm, all } = marksOf(points);
+  const choices = points.filter(point => point.left === 'choice').length;
+  if (all === 1 && harm === 1 && choices === 1) return ', which could harm somebody and is your choice';
+  return [...harmAmong({ harm, all }), ...(choices === 0 ? [] : [`${among(choices, all)} ${choices === 1 ? 'is' : 'are'} your choice`])].map(words => `, ${words}`).join('');
+}
+
 /**
  * The lines a question lists `points` in, one for each fix: `{point, text,
- * points, all}`, the point it names, its words, how many points it stands for
- * and those points.
+ * points, all}`, the point it names, its words with what the points it only
+ * counts could do, how many points it stands for and those points.
  */
 export function pointLines(points) {
   return fixGroups(points).map(group => {
     const more = group.length - 1;
-    const joined = more === 0 ? '' : ` (${more} more ${more === 1 ? 'point has' : 'points have'} the same fix)`;
+    const joined = more === 0 ? '' : ` (${more} more ${more === 1 ? 'point has' : 'points have'} the same fix${countedAmong(group.slice(1))})`;
     return { point: group[0], text: `${weightOpening(group[0])}${group[0].risk}${joined}`, points: group.length, all: group };
   });
 }
