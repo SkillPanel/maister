@@ -131,7 +131,7 @@ test('question limit: a line too long on its own goes whole, counted; Done, Next
   assert.ok(lines.some(line => line.startsWith('Done: ')));
   assert.ok(lines.includes(OWED));
   assert.ok(lines.some(line => line.startsWith('Next: ')));
-  assert.match(picker.question, /^\(\+\d+ more lines? under More details\)$/m, 'the lines that went are counted');
+  assert.match(picker.question, /^\(\+\d+ more lines? under More details: open risks, held for your approval\)$/m, 'the lines that went are counted');
   assertNoWordCut(picker.question);
 });
 
@@ -179,14 +179,27 @@ function assertHeld(question, label, { file = false, cut = true } = {}) {
   if (cut) assert.match(question, file ? REST : /under More details|"details" for the full brief/, `${label}: ${question}`);
 }
 
+/** What waits on the person and is not whole in `question` is named, the open risks first, by `where`, the line saying where the rest is. */
+function assertWaitingNamed(checkpoint, question, label, where) {
+  const texts = [['open risks', (checkpoint.risks?.open ?? []).map(risk => risk.risk)], ['held for your approval', (checkpoint.held ?? []).map(item => item.decision)]];
+  const lost = texts.filter(([, items]) => items.some(text => !question.includes(text))).map(([name]) => name);
+  if (lost.length === 0) return;
+  const lines = question.split('\n').map(line => line.toLowerCase());
+  const rest = where === undefined ? null : lines.find(line => where.test(line));
+  if (rest) assert.match(rest, /\.md: (?:open risks|open \(|open in full|held for your approval)/, `${label}: what waits is named first`);
+  for (const name of lost) assert.ok(lines.some(line => line.includes(name) && /more|under more details|rest /.test(line)) || (rest && name === 'open risks' && /: open (?:\(|in full)/.test(rest)), `${label}: ${name} went unnamed: ${question}`);
+}
+
 /** The four questions a checkpoint can ask, each drawn from `checkpoint`. */
 function assertEveryForm(checkpoint, label, cut) {
   const picker = richPicker(checkpoint);
   assertHeld(picker.question, `${label}, first question`, { cut });
   assert.ok(picker.question.includes(ASK), `${label}: the ask stands`);
+  assertWaitingNamed(checkpoint, picker.question, `${label}, first question`);
   const details = detailsPicker(checkpoint, picker, BRIEF);
   assertHeld(details.question, `${label}, More details`, { file: true, cut });
   assert.ok(details.question.endsWith(ASK), `${label}: the ask closes More details`);
+  assertWaitingNamed(checkpoint, details.question, `${label}, More details`, /^the rest .*\.md: /);
   const choices = [0, 1, 2].map(index => ({ choice: `choice-${index}`, question: `Which calendar opens first, ${index}?`, ways: [{ id: 'own', way: 'Their own' }, { id: 'team', way: 'The team\'s' }], leaning: { way: 'own', reason: words('why-', 60) } }));
   const choice = choicePicker(checkpoint, 'rich', { choices, past: 'past', explained: 'explained', explanation: words('because-', 300) });
   assertHeld(choice.question, `${label}, open choice`, { cut });

@@ -94,10 +94,10 @@ in flight.
   skips, where the first question listed them, so that at least one risk has room. It also says how many more risks
   the brief's file holds, which it left out when it had cut the list. Risks and answers long enough to fill the question can still
   push the last risk out.
-- **No question is too long to be asked.** With many answers, notes and risks at once, More details could pass the length
-  Claude Code takes, and the question was refused. Every checkpoint and decision question now stays within it whatever
-  its parts hold: counts and lists nothing waits on go first, the open risks last, and the question names what is missing
-  and the file that has all of it.
+- **No question is too long to be asked.** With many answers, notes and risks at once, More details could pass the
+  length Claude Code takes, and the question was refused. Every checkpoint and decision question now stays within it
+  whatever its parts hold: counts and lists nothing waits on go first, the open risks last, and More details names what
+  is missing, open risks and what is held for your approval first, and the file that has all of it.
 - **Development's next steps put the review of the diff before the commit.** The closing message listed the commit first.
 - **Documents are told to say "chosen by a person" instead of "your answer".** A report or a brief said "you" for
   whoever chose, though others read it too. Every writer is now told to use the neutral words, no name, and to
@@ -1156,8 +1156,7 @@ in flight.
   may also mark what a point could do to somebody. The mark is recorded, and it does not hold the point on the list: when
   a later step says something else of it, or a step that runs again leaves it out, it can be gone from the question as
   before, and only the session is told. A marked point still open in a sub-run comes back to the run that started it.
-  An item a step says only repeats another point is not counted as settled: More details lists it as the same point. The
-  status panel says how many risks earlier checkpoints left open, where it could say there were none.
+  The status panel says how many risks earlier checkpoints left open, where it could say there were none.
 - **A point you already answered is counted as answered only when the engine finds your answer in the run**: at the step
   named, given by you, still your latest, one of the options offered, and to a question that names the point. Otherwise
   the point is recorded as open. Words you type settle only a point left as your choice that the step says could harm
@@ -1181,10 +1180,10 @@ in flight.
   until then the dashboard still shows it as open, and so does the question when the words differ. One answer accepts one
   risk, or each one its question names, and a point marked as able to harm somebody only when the question named it. When
   you send the step back, or another step raises the risk in new words, the acceptance is over: the risk is open again
-  and the session is told to ask you again. After a send-back the next question also says so itself, naming the question
-  you had answered, for as long as something that answer can have covered is open. Your answer after a send-back counts
-  when its time is later or its question is in other words; where nothing tells it from the old one, the session is told
-  to ask again under a new id. Runs finished before this version stay as they are.
+  and the session is told to ask you again. After a send-back the next question also names the risk itself, when the
+  question you had answered named it, it is still open and you have given no answer since that could be about it. Your
+  answer after a send-back counts when its time is later or its question is in other words; where nothing tells it from
+  the old one, the session is told to ask again under a new id. Runs finished before this version stay as they are.
 - **What you type accepts a risk only when it says nothing else**, such as "accept", "accept it" or "accept the risk".
   "Accept the fix" or "accept, but only after the release" leaves the risk open, and the step is told to ask again with
   the option. An acceptance typed in a checkpoint's note now counts as yours, where its record could leave out who gave it.

@@ -24,7 +24,7 @@ node_summaries:
                          #   draws (references/writing-state.md § A missing page), null when absent
 ```
 
-`decisions`, `risks` and `artifacts` feed the dashboard and every later step's `prior-context`; empty lists are fine.
+Empty lists are fine.
 
 ## Who settled a decision
 
@@ -92,8 +92,7 @@ needs a `why` for its `holds`. What breaks this is dropped with a `note:`.
 **Say too** its `harm`, what it could do to somebody (`fault`, `access`, `data`, `money`, `promise`, `none`), and
 in `left` why it is open (`tried`, `permission`, `choice`, `waits`). A `resolved` risk carries `proof`, or
 `answered: {step, question_id, answer}` for a person's option, its question naming the point by `point` or words. Only a person settles a `choice`: its proof needs `no_choice`, why it was none.
-An item that repeats another point settles nothing: leave it out, or send it `resolved` with
-`proof: "same as <that point's name>"` (`same as finding-2`), which counts it nowhere.
+Leave out an item that repeats another point: it isn't settled.
 One with a `harm` left out or sent settled without proof is off the list; only you are told.
 Typed words settle only a `choice` with `harm: none`: send `answered` once acted on, never for a question.
 A risk they live with is a `tradeoff` with `accepted`, one per answer, whose question names a marked one.

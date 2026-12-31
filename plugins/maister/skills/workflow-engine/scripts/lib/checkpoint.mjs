@@ -107,9 +107,6 @@ const LATER_HEADING = 'Handled by a later step';
 /** How the recommended option's description closes: the reason the closing step gave for it. */
 export const WHY_RECOMMENDED = 'Why recommended: ';
 
-/** How the change of a settled item opens that only repeats another point. */
-export const SAME_POINT = 'the same point as ';
-
 /** How a risk that recommends stopping opens, wherever risks are listed. */
 const STOP_MARK = 'Recommends stopping: ';
 
@@ -1192,14 +1189,14 @@ function askedCount(checkpoint) {
 }
 
 /** The order the other blocks give way in when the room runs short; the closed steps' summaries go oldest first. */
-const DETAILS_GIVE_WAY = ['left_out', 'gone', 'unmatched', 'no_tests', 'repeats', 'settled', 'followup', 'tradeoff', 'later', 'hosted', 'decided', 'fixed', 'earlier', 'choices', 'closed'];
+const DETAILS_GIVE_WAY = ['left_out', 'gone', 'unmatched', 'no_tests', 'settled', 'followup', 'tradeoff', 'later', 'hosted', 'decided', 'fixed', 'earlier', 'choices', 'closed'];
 
 /**
  * What goes last, whole and in this order, from a details question everything above left too long, whatever the first
  * asking showed: the counts and lists nothing waits on, what the check says of itself, the files, then what going on
  * approves, and the open risks after all of it.
  */
-const DETAILS_LAST = [...['left_out', 'gone', 'unmatched', 'no_tests', 'repeats', 'settled', 'followup', 'tradeoff', 'later', 'hosted', 'decided', 'fixed', 'choices'],
+const DETAILS_LAST = [...['left_out', 'gone', 'unmatched', 'no_tests', 'settled', 'followup', 'tradeoff', 'later', 'hosted', 'decided', 'fixed', 'choices'],
   'passed', 'unasked', 'unread', 'earlier', 'updated', 'closed', 'second', 'files', 'check_notes', 'picked', 'stories', 'held', 'asked', 'open'];
 
 /** How the file line names a block whose own first words are no name. */
@@ -1375,19 +1372,25 @@ function drawDetails(checkpoint, picker, briefPath) {
   const cutOf = block => {
     return `${block.name} (${block.cut} more${sayFirst && block.marked ? markedAmong(marksOf(block.marked.slice(block.lines.length - 1))) : ''})`;
   };
-  const named = () => (namesTold ? [
-    ...blocks.filter(block => block.gone && DETAILS_TOLD.includes(block.kind)).map(block => block.name),
-    ...blocks.filter(block => block.cut && DETAILS_TRIMMED.includes(block.kind)).map(cutOf),
-    'and everything else the steps recorded',
-  ] : [...blocks.filter(block => block.gone || block.cut || block.asFirst).map(block => {
-    if (block.gone) return block.name;
+  const nameLost = block => {
+    if (block.gone) return block.kind === 'open' ? 'Open risks' : block.name;
     if (block.asFirst) return `${block.name} in full`;
     return block.kind === 'done' ? 'the rest of Done' : cutOf(block);
-  }), ...(alsoInFile ? ['what else later steps said of a change'] : [])]);
+  };
+  // What waits on the person is named before anything else that is missing, however short the line is said.
+  const waits = block => ['open', 'held'].includes(block.kind);
+  const lost = () => blocks.filter(block => block.gone || block.cut || block.asFirst);
+  const waiting = () => lost().filter(waits).sort((a, b) => b.kind.localeCompare(a.kind)).map(nameLost);
+  const named = () => (namesTold ? [
+    ...waiting(),
+    ...blocks.filter(block => block.gone && DETAILS_TOLD.includes(block.kind)).map(block => block.name),
+    ...blocks.filter(block => block.cut && !waits(block) && DETAILS_TRIMMED.includes(block.kind)).map(cutOf),
+    'and everything else the steps recorded',
+  ] : [...waiting(), ...lost().filter(block => !waits(block)).map(nameLost), ...(alsoInFile ? ['what else later steps said of a change'] : [])]);
   const textOf = () => {
     const lines = blocks.filter(block => !block.gone).flatMap(block => block.lines);
     const gave = named();
-    if (briefly) lines.push(`The rest is in ${briefPath.split('/').slice(-2).join('/')}: ${told.map(block => block.name).join(', ')} and more.`);
+    if (briefly) lines.push(`The rest is in ${briefPath.split('/').slice(-2).join('/')}: ${[...waiting(), ...told.map(block => block.name)].join(', ')} and more.`);
     else if (gave.length) lines.push(restLine('brief', briefPath, gave));
     return [...lines, closing].join('\n');
   };
@@ -1545,7 +1548,7 @@ function drawDetails(checkpoint, picker, briefPath) {
     alsoInFile = true;
     if (over()) alsoInFile = false;
   }
-  const question = over() ? cutTo(blocks.filter(block => !block.gone).flatMap(block => block.lines).join('\n'), closing, restLine('brief', briefPath, ['everything else'])) : textOf();
+  const question = over() ? cutTo(blocks.filter(block => !block.gone).flatMap(block => block.lines).join('\n'), closing, restLine('brief', briefPath, [...waiting(), 'everything else'])) : textOf();
   return { question, options, dropped: named() };
 
   /** Whether `change`, tried on `each` of the blocks, keeps the question within the limit; it is undone when not. */
@@ -1722,10 +1725,7 @@ export function detailBlocks(checkpoint, also = ALSO.words) {
   }
   if (risks.tradeoff?.length) push('tradeoff', ['**Trade-offs accepted**', ...risks.tradeoff.map(risk => riskLine(risk))].join('\n'));
   if (risks.followup?.length) push('followup', ['**Follow-ups**', ...risks.followup.map(risk => riskLine(risk))].join('\n'));
-  const repeats = (risks.resolved ?? []).filter(risk => risk.change?.startsWith(SAME_POINT));
-  const settled = (risks.resolved ?? []).filter(risk => !repeats.includes(risk));
-  if (settled.length) push('settled', ['**Settled**', ...settled.map(risk => riskLine(risk))].join('\n'));
-  if (repeats.length) push('repeats', ['**Listed twice**', ...repeats.map(risk => riskLine(risk))].join('\n'));
+  if (risks.resolved?.length) push('settled', ['**Settled**', ...risks.resolved.map(risk => riskLine(risk))].join('\n'));
   if (checkpoint.review?.length) {
     push('files', ['**Files**', ...checkpoint.review.map(each => `- ${each.path}${each.label ? ` — ${each.label}` : ''}${each.html ? ` (HTML: ${each.html})` : ''}`)].join('\n'));
   }
@@ -1980,8 +1980,27 @@ export function richPicker(checkpoint, { also = '' } = {}) {
  * than the room, is cut at a word, `rest` says where all of it is, and `closing`, the ask, stays whole up to
  * `CLOSING_MAX`.
  */
-export function heldToLimit(question, closing, rest = SENTENCE_CUT) {
-  return question.length <= QUESTION_MAX ? question : cutTo(question.slice(0, question.length - closing.length).trimEnd(), closing, rest);
+export function heldToLimit(question, closing, rest = null) {
+  if (question.length <= QUESTION_MAX) return question;
+  const lines = question.slice(0, question.length - closing.length).trimEnd().split('\n');
+  // A line that counts what went already says more of the rest than the plain pointer.
+  const counted = lines.findIndex(line => /^\(\+\d+ more lines? under More details/.test(line));
+  const said = counted === -1 ? [] : lines.splice(counted, 1);
+  const cut = with_ => cutTo(lines.join('\n'), closing, with_);
+  const plain = rest ?? said[0] ?? SENTENCE_CUT;
+  const lost = rest === null ? lostFirst(lines, cut(plain).split('\n')) : '';
+  return cut(lost === '' || said.length ? plain : SENTENCE_CUT.replace('.)', `${lost}.)`));
+}
+
+/** What waits on the person and is in `lines` but not whole in `kept`, as a pointer names it: `: open risks, held for your approval`. */
+function lostFirst(lines, kept) {
+  const lost = ['Open risks', HELD_HEADING].filter(name => {
+    const at = lines.findIndex(line => line.startsWith(name));
+    if (at === -1) return false;
+    const end = lines.findIndex((line, index) => index > at && !line.startsWith('- '));
+    return lines.slice(at, end === -1 ? undefined : end).some(line => !kept.includes(line));
+  });
+  return lost.length ? `: ${lost.map(lowered).join(', ')}` : '';
 }
 
 /** `head` cut to the room `rest` and `closing` leave it. */
@@ -2010,7 +2029,7 @@ function fittedQuestion(checkpoint, room, least = null) {
   const kept = line => line.startsWith('Done: ') || line.startsWith('Next') || line.startsWith(CHOSE) || (line !== '' && line === suiteLine(checkpoint)) || (checkpoint.check_notes ?? []).includes(line) || told.includes(line);
   const out = [...lines];
   let gone = 0;
-  const pointer = () => `(+${gone} more ${gone === 1 ? 'line' : 'lines'} under More details)`;
+  const pointer = () => `(+${gone} more ${gone === 1 ? 'line' : 'lines'} under More details${lostFirst(lines, out)})`;
   for (let at = out.length - 1; at >= 0 && size(gone ? [...out, pointer()] : out) > room; at -= 1) {
     if (kept(out[at])) continue;
     out.splice(at, 1);

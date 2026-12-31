@@ -593,43 +593,57 @@ function sentBack(t, decision, issues) {
   ok(write(run, { verification_context: { node: 'review', cycle: 2, issues_found: issues } }));
   return run;
 }
-const ENDED = 'Your answer to "How many may wait" accepted a risk before the step was sent back. It no longer counts: what is still open of it needs your answer again.';
+const ENDED = 'Before the step was sent back you accepted: Finding number 1. That answer no longer counts: it is open again and needs your answer.';
+const NAMED = answered(ASKED, 'Finding number 1', TAKEN, { at: FIRST });
 
-test('an acceptance given before the step was sent back is refused in a verdict, and the next question asks for it again', t => {
-  const issues = [issue(1), issue(4)];
-  const run = sentBack(t, answered(ASKED, 'How many may wait', TAKEN, { at: FIRST }), issues);
+test('an acceptance given before the step was sent back is refused in a verdict, and the next question names the issue it was for', t => {
+  const run = sentBack(t, answered(ASKED, 'Finding number 1; Finding number 4', TAKEN, { at: FIRST }), [issue(1), issue(4)]);
   const refused = run.verdict([{ finding: 1, accepted: ASKED }, { finding: 4, accepted: ASKED }]);
   assert.equal(refused.code, 1);
   assert.match(refused.stderr, /the answer under draft-findings-key-check accepted a risk before the step was sent back, so it accepts nothing now: say what issue 1 holds up instead/);
-  ok(run.verdict([{ finding: 1, holds: 'next', why: 'customer' }, { finding: 4, holds: null }]));
+  ok(write(run, { verification_context: { node: 'review', cycle: 2, issues_found: [issue(1), issue(4, { fixed: true }), issue(9)] } }));
+  ok(run.verdict([{ finding: 1, holds: 'next', why: 'customer' }, { finding: 9, holds: null }]));
   const said = run.end({ risks: [] });
-  assert.ok(said.includes('Ask the person about that risk now, before the checkpoint, under a new id'), said);
-  assert.deepEqual(run.risks(), [['finding-1', 'open'], ['finding-4', 'open']]);
+  assert.ok(said.includes(`${ENDED} Ask the person now, before the checkpoint, under a new id`), said);
   everyForm(run, ENDED);
+  everyForm(run, 'You made 1 choice', false);
   everyForm(run, 'Also listed as accepted', false);
-  // Each issue is listed once, as open.
-  const { question } = JSON.parse(run.gate('--json', '--picker=rich'));
-  assert.equal(question.split('Finding number 1').length, 2, question);
 });
 
-test('the reminder goes once the risk is accepted anew, or fixed', t => {
-  const old = answered(ASKED, 'How many may wait', TAKEN, { at: FIRST });
-  const anew = sentBack(t, old, [issue(1)]);
-  answers(anew, answered('draft-findings-again', 'Finding number 1', TAKEN, { at: LATER }));
-  ok(anew.verdict([{ finding: 1, accepted: 'draft-findings-again' }]));
-  anew.end({ risks: [] });
-  everyForm(anew, 'no longer counts', false);
-
-  const fixed = sentBack(t, old, [issue(1), issue(4)]);
-  ok(write(fixed, { verification_context: { node: 'review', cycle: 2, issues_found: [issue(1, { fixed: true }), issue(4, { fixed: true })] } }));
-  fixed.end({ risks: [] });
-  everyForm(fixed, 'no longer counts', false);
+test('an ended acceptance is told only of an issue its question names, still open and not answered again', t => {
+  const quiet = (label, decision, issues, { again = [], points, found = issues }) => {
+    const run = sentBack(t, decision, issues);
+    if (again.length) answers(run, ...again);
+    ok(write(run, { verification_context: { node: 'review', cycle: 2, issues_found: found } }));
+    ok(run.verdict(points));
+    const said = run.end({ risks: [] });
+    assert.ok(!said.includes('no longer counts'), `${label}: ${said}`);
+    everyForm(run, 'no longer counts', false);
+    return run;
+  };
+  const group = answered(ASKED, 'How many may wait', TAKEN, { at: FIRST });
+  const both = [issue(1), issue(4)];
+  const fixed = both.map(({ id }) => issue(id, { fixed: true }));
+  const open = [{ finding: 1, holds: null }];
+  quiet('a group accepted again', group, both, { again: [answered('draft-findings-again', 'May these wait', TAKEN, { at: LATER })], points: both.map(({ id }) => ({ finding: id, accepted: 'draft-findings-again' })) });
+  quiet('a named issue in a group answered again', NAMED, [issue(1)], { again: [answered('draft-findings-again', 'May these wait', 'Fix it later', { at: LATER })], points: open });
+  quiet('all it covered fixed, another found', group, both, { found: [...fixed, issue(9)], points: [{ finding: 9, holds: null }] });
+  quiet('the named one fixed, another found', NAMED, [issue(1)], { found: [issue(1, { fixed: true }), issue(9)], points: [{ finding: 9, holds: null }] });
+  quiet('answered again with another option', NAMED, [issue(1)], { again: [answered('draft-findings-again', 'Finding number 1', 'Fix it later', { at: LATER })], points: open });
+  // A question that names no issue leaves unsure what it covered: the issue stands among the open risks alone.
+  const run = quiet('unsure', group, [issue(1)], { points: open });
+  assert.deepEqual(run.risks(), [['finding-1', 'open']]);
 });
 
-test('a question that named its issue is recalled for that issue alone', t => {
-  const run = sentBack(t, answered(ASKED, 'Finding number 1; Finding number 4', TAKEN, { at: FIRST }), [issue(1), issue(4)]);
-  ok(write(run, { verification_context: { node: 'review', cycle: 2, issues_found: [issue(1, { fixed: true }), issue(4, { fixed: true }), issue(9)] } }));
-  ok(run.verdict([{ finding: 9, holds: null }]));
-  run.end({ risks: [] });
-  everyForm(run, 'no longer counts', false);
+test('an answer recorded without its attempt belongs to the one it was given in, by its time', t => {
+  for (const [given, code] of [['2099-01-01T00:00:00Z', 0], ['2001-01-01T00:00:00Z', 1]]) {
+    const run = sentBack(t, NAMED, [issue(1)]);
+    const file = run.state;
+    // As a run the version before wrote holds it: the same id, a later time, no attempt.
+    const text = fs.readFileSync(file, 'utf8');
+    const [held] = text.match(/^( +)- decision: Accept the risk and list it\n(?:\1  .*\n)+/m);
+    fs.writeFileSync(file, text.replace(held, held + held.replace(FIRST, given)));
+    const taken = run.verdict([{ finding: 1, accepted: ASKED }]);
+    assert.equal(taken.code, code, `${given}: ${taken.stderr}`);
+  }
 });

@@ -304,7 +304,7 @@ export function runnerResult({ state, node, document, runner = VERIFICATION }) {
   }
   // Asked for here, where the check can still say it, and never of a result read back.
   const points = implementation || document.result !== 'verdict' ? null
-    : pointsFault(document.open_points, { findings: findingsIn(run.doc), summary: run.doc.node_summaries?.[node], attempt: run.attempt });
+    : pointsFault(document.open_points, { findings: findingsIn(run.doc), summary: run.doc.node_summaries?.[node], step: run.doc.workflow.nodes[node] });
   if (points !== null) {
     return refuse('runner-result-invalid',
       `the result in the patch file breaks the ${runner} runner's result shape at ${points.at}: ${points.why}. Nothing was written. `

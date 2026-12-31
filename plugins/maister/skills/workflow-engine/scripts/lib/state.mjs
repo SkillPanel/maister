@@ -103,8 +103,8 @@ import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, noteSource, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { findingOf, findingsIn, holdsFault, namesFinding } from './risk-weight.mjs';
-import { acceptance, acceptances, byPerson, checkNotes, endedAcceptance, namedPoints, openPointsOf } from './open-points.mjs';
-import { isToSettle, judged as judgedPoints, namesPoint, openAgain, pointOf, readings, sameMatter, sentMarks, unsaidNote, repeated, REPEAT_FORM } from './settled-points.mjs';
+import { acceptance, acceptances, byPerson, checkNotes, endedAcceptance, isNow, namedPoints, openPointsOf } from './open-points.mjs';
+import { isToSettle, judged as judgedPoints, namesPoint, openAgain, pointOf, readings, sameMatter, sentMarks, unsaidNote } from './settled-points.mjs';
 import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements, wordsLine } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
@@ -6355,10 +6355,10 @@ function nameFixes(doc, patch, notes) {
 }
 
 /** The question a person accepted the issue of a check's `point` under, by a plain acceptance that stands, or undefined. */
-function acceptedUnder({ finding, accepted: cited }, { summary, findings, attempt, answers }) {
+function acceptedUnder({ finding, accepted: cited }, { summary, findings, step, answers }) {
   const issue = finding === undefined ? undefined : findings.get(finding);
   if (issue === undefined || issue.fixed === true) return undefined;
-  const found = [...(cited === undefined ? [] : [acceptance(issue, { summary, findings, attempt, cited })]), acceptance(issue, { summary, findings, attempt })].find(({ stands }) => stands);
+  const found = [...(cited === undefined ? [] : [acceptance(issue, { summary, findings, step, cited })]), acceptance(issue, { summary, findings, step })].find(({ stands }) => stands);
   const question = found?.item.question_id;
   return answers.get(question)?.accepts ? question : undefined;
 }
@@ -6427,12 +6427,12 @@ function takeAccepted(doc, patch, { before, adopts }, runDir, changed, notes, he
     } else {
       // One given in an earlier attempt of the step accepts nothing in this one.
       const given = [...acceptances(summary)];
-      const answers = new Map(given.filter(([, { item }]) => (attemptNumber(item) ?? 1) === attemptOf(nodes[id])));
+      const answers = new Map(given.filter(([, { item }]) => isNow(item, nodes[id])));
       const earlier = new Set(given.filter(([question, { accepts }]) => accepts && !answers.has(question)).map(([question]) => question));
       const accepts = question => answers.get(question)?.accepts === true;
       const findings = id === check.node ? check.findings : new Map();
       const points = id === check.node ? checkedPoints(typed, patch, id, runDir) : [];
-      const under = new Map([...findings.keys()].map(number => [number, acceptedUnder(points.find(point => point.finding === number) ?? { finding: number }, { summary, findings, attempt: attemptOf(nodes[id]), answers })]));
+      const under = new Map([...findings.keys()].map(number => [number, acceptedUnder(points.find(point => point.finding === number) ?? { finding: number }, { summary, findings, step: nodes[id], answers })]));
       // An issue nobody accepted may be the one an answer was about: such an answer speaks for no other risk.
       const unsettled = [...findings.values()].some(issue => issue.fixed !== true && under.get(issue.id) === undefined);
       const settling = new Set([...under.values()].filter(Boolean));
@@ -6490,8 +6490,8 @@ function takeAccepted(doc, patch, { before, adopts }, runDir, changed, notes, he
           notes.push(`added to ${id}'s items the risk a person accepted under ${question}, "${title}", which none of its risks names. Where one of the step's own items is that risk, `
             + `send node_summaries.${id}.risks again with "accepted": "${question}" on that item, or the person is shown it twice`);
         }
-        const ended = before[id] === 'completed' ? null : endedAcceptance({ ...summary, risks }, { attempt: attemptOf(nodes[id]), findings });
-        if (ended !== null) notes.push(`the checkpoint after ${id} says: ${ended} Ask the person about that risk now, before the checkpoint, under a new id`);
+        const ended = before[id] === 'completed' ? null : endedAcceptance({ ...summary, risks }, { step: nodes[id], findings });
+        if (ended !== null) notes.push(`the checkpoint after ${id} says: ${ended.text} Ask the person now, before the checkpoint, under a new id`);
         const unnamed = risks.map(riskOf).filter(read => read?.accepted !== undefined && read.point === undefined);
         const elsewhere = unnamed.length ? openElsewhere({ ...typed, node_summaries: { ...typed.node_summaries, [id]: { ...summary, risks } } }, id) : [];
         if (elsewhere.length) {
@@ -6581,7 +6581,8 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
   const summaryPatch = patch.node_summaries?.[id];
   if (!closing && !(isPlainObject(summaryPatch) && (Object.hasOwn(summaryPatch, 'risks') || !Object.hasOwn(summary, 'risks')))) return;
   const sent = Array.isArray(summary.risks) ? summary.risks : oneLine(summary.risks) === '' ? [] : [summary.risks];
-  const attempt = attemptOf(typed.workflow.nodes[id]);
+  const step = typed.workflow.nodes[id];
+  const attempt = attemptOf(step);
   const points = checkedPoints(typed, patch, id, runDir);
   // Risks this write did not send, on a step run again, are the last attempt's:
   // of what this check speaks of, its word replaces theirs, and what it fixed is over.
@@ -6600,13 +6601,13 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
   const added = [];
   const answers = acceptances(summary);
   // The question each point was accepted under, for a risk that names the question and not the point.
-  const under = new Map(points.map(point => [point.name, acceptedUnder(point, { summary, findings, attempt, answers })]));
+  const under = new Map(points.map(point => [point.name, acceptedUnder(point, { summary, findings, step, answers })]));
   const only = question => [...under.values()].filter(each => each === question).length === 1;
   for (const { name, risk, change, mark, finding, accepted: cited } of points) {
     const issue = finding === undefined ? null : findings.get(finding);
     // An answer given after the check ended can have changed the acceptance it cites or taken it back.
-    const { stands, lost } = cited === undefined ? {} : acceptance(issue, { summary, findings, attempt, cited });
-    const taken = issue !== null && acceptance(issue, { summary, findings, attempt }).stands;
+    const { stands, lost } = cited === undefined ? {} : acceptance(issue, { summary, findings, step, cited });
+    const taken = issue !== null && acceptance(issue, { summary, findings, step }).stands;
     const accepted = cited !== undefined && (stands || taken);
     const own = risks.map((item, index) => ({ index, read: riskOf(item) })).filter(({ read }) => read !== null && !read.ways
       && (read.point === name || (!(namesFinding(read.point) && read.point !== name) && itemKey(read.risk) === itemKey(risk))
@@ -6615,9 +6616,7 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
       // The check leaves it open and says what it holds up: only a person's answer takes it off the list. One
       // that can wait for a later step of this run stays with that step.
       const critical = issue?.severity === 'critical';
-      const repeats = repeated(read, risks.map(riskOf));
-      const said = !critical && repeats?.tag === 'open' && (mark.holds !== 'now' || points.find(each => each.name === repeats.point)?.mark.holds === 'now');
-      const reopened = !said && read.tag !== 'open' && read.tag !== 'stop' && !accepted && !taken && (critical || lost !== undefined || mark.holds !== undefined)
+      const reopened = read.tag !== 'open' && read.tag !== 'stop' && !accepted && !taken && (critical || lost !== undefined || mark.holds !== undefined)
         && (read.tag !== 'later' || critical || mark.holds === 'now');
       if (reopened) notes.push(`"${risk}" (${name}) is open on ${id}, not ${read.tag}: ${lost !== undefined ? lost
         : `the check leaves it open${critical ? ' and it is critical' : ' and says what it holds up'}, and no recorded answer of a person accepts it by name`}`);
@@ -6635,7 +6634,7 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
   const weighted = sentWeights(risks, id, () => typed, findings, notes);
   if (added.length) {
     notes.push(`added to ${id}'s items ${added.length === 1 ? 'the point' : 'the points'} ${added.join(', ')}, which the check named and none of the step's risks does. `
-      + `Where one of the step's own items is the same point, send node_summaries.${id}.risks again with that item under the name in brackets as its point, or the person is shown it twice. ${REPEAT_FORM}`);
+      + `Where one of the step's own items is the same point, send node_summaries.${id}.risks again with that item under the name in brackets as its point, or the person is shown it twice`);
   }
   if (closing) {
     const open = weighted.map(item => ({ read: riskOf(item), marked: markedChoice(item) })).filter(({ read, marked }) => read !== null && read.tag === 'open' && !read.ways && marked === null);
@@ -6655,7 +6654,7 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
   const fresh = closing || !Object.hasOwn(summary, 'risks');
   const { cycle, attempt: checked } = isPlainObject(typed.verification_context) ? typed.verification_context : {};
   const told = !fresh ? summary.check_notes ?? []
-    : checked !== undefined && Number(checked) !== attempt ? [] : checkNotes({ runDir, node: id, attempt, cycle, findings, summary });
+    : checked !== undefined && Number(checked) !== attempt ? [] : checkNotes({ runDir, node: id, step, cycle, findings, summary });
   if (fresh) notes.push(...told.map(each => `the checkpoint after ${id} says: ${each.text}`));
   if (JSON.stringify(weighted) === JSON.stringify(sent) && JSON.stringify(told) === JSON.stringify(summary.check_notes ?? [])) return;
   const { check_notes: _was, ...rest } = structuredClone(summary);

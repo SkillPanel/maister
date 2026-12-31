@@ -17,7 +17,7 @@
  * Nothing here can tell whether a proof is true, whether a mark is right or
  * whether an answer was carried out, and no text says otherwise.
  */
-import { FINDING_ASK, PROOF_MAX, RISK_HARMS, RISK_LEFTS, RISK_MARK_KEYS, answeredByHost, attemptNumber, clipWords, compareStamps, isChangeRecord, isEarlierAnswer, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
+import { FINDING_ASK, PROOF_MAX, RISK_HARMS, RISK_LEFTS, RISK_MARK_KEYS, answeredByHost, clipWords, compareStamps, isChangeRecord, isEarlierAnswer, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
 import { acceptance, byPerson, holdsPhrase, namesNumber, tookOption } from './open-points.mjs';
 import { findingOf, namesFinding } from './risk-weight.mjs';
 import { isPlainObject } from './state-read.mjs';
@@ -37,20 +37,6 @@ export function pointOf(item) {
 
 /** Whether two risks are one matter, by the name or by the words. */
 export const sameMatter = (one, other) => (one.point !== undefined && one.point === other.point) || (itemKey(one.risk) !== '' && itemKey(one.risk) === itemKey(other.risk));
-
-/** How a step says that a resolved item only repeats another point: a proof that is that point's name and nothing else. */
-const REPEATS = /^same as ([a-z0-9][a-z0-9-]*)\.?$/i;
-export const REPEAT_FORM = 'One that repeats another point is sent resolved with "proof": "same as <that point\'s name>", and is not counted as settled';
-
-/** The name of the point the risk `read` says it repeats, or null. */
-export const repeatOf = read => (read?.tag === 'resolved' ? REPEATS.exec(read.proof ?? '')?.[1].toLowerCase() ?? null : null);
-
-/** The one of `reads` that `read` repeats: null when it repeats none, names none of them, or names one that is a repeat itself. */
-export function repeated(read, reads) {
-  const name = repeatOf(read);
-  const other = name === null ? undefined : reads.findLast(each => each?.point === name);
-  return other === undefined || repeatOf(other) !== null || other.point === read.point ? null : other;
-}
 
 /** What a check of a page finds is fixed by the review loop, never by the step itself, when it could do one of these. */
 const NEVER_FIXED_HERE = ['access', 'data', 'money', 'promise'];
@@ -289,13 +275,8 @@ export function judged(risks, { doc, node, before, now = before, summary, findin
       return back(`the question ${read.accepted} does not name it, and it is ${isHarm(harm) ? `marked harm ${harm}` : 'left as a choice'}. Ask again with the point's words in the question`
         + `${point.point === undefined ? '' : `, or under the id ${node}-findings-${point.point}`}`);
     }
-    if (finding !== null && finding.fixed !== true && acceptance(finding, { summary, findings, attempt: attemptNumber(doc.workflow?.nodes?.[node]) ?? 1 }).stands) return kept();
+    if (finding !== null && finding.fixed !== true && acceptance(finding, { summary, findings, step: doc.workflow?.nodes?.[node] }).stands) return kept();
     if (read.tag === 'resolved' && read.proof === undefined && (isHarm(harm) || choice) && finding?.fixed === true) return kept({ proof: fixedBy(finding) });
-    if (repeatOf(read) !== null) {
-      const other = repeated(read, [...points, ...sent.map(each => each.read)]);
-      if (other === null) return back(`its proof says it is the same as ${repeatOf(read)}, which is no other point of the run, or one that only repeats another itself`);
-      return strength(harm) > Math.max(1, strength(other.harm)) ? back(`it repeats ${other.point}, which is not marked harm ${harm}. Mark that one so, or leave this one open`) : kept();
-    }
     if (choice) {
       return back(read.tag === 'resolved' && read.proof !== undefined ? 'it was left as a choice, which the run never settles. A person answers it, or no_choice says beside its proof why it was none'
         : `it was left as a choice and was sent as ${read.tag}, and no person's answer settles it`);

@@ -125,7 +125,6 @@ import { isPlainObject, parse } from './state-read.mjs';
 import { assertRequirementResults, isSuiteRule, isSuiteSearch, projectRootOf, warningsOf, writeState } from './state.mjs';
 import { findRepo, parseHunks, patch } from './git-tree.mjs';
 import { readMarkdown } from './markdown.mjs';
-import { attemptNumber } from './items.mjs';
 import { acceptance } from './open-points.mjs';
 import { MERGE_SAYS, clusterOf, rangeOf, reportedBefore, sameSpot, toldBy } from './same-fault.mjs';
 import { answered, firstRunDir } from './second-check.mjs';
@@ -755,7 +754,7 @@ function fold(findings) {
 function acceptedBefore(issue, earlier, doc) {
   const issues = new Map(earlier.map(each => [each.id, { ...each, description: each.title }]));
   return Object.entries(isPlainObject(doc?.node_summaries) ? doc.node_summaries : {})
-    .some(([id, summary]) => acceptance(issues.get(issue.id), { summary, findings: issues, attempt: attemptNumber(doc.workflow?.nodes?.[id]) ?? 1 }).stands);
+    .some(([id, summary]) => acceptance(issues.get(issue.id), { summary, findings: issues, step: doc.workflow?.nodes?.[id] }).stands);
 }
 
 /** Whether a location lies inside a fix diff: its path changed, and its lines meet a hunk when it names lines and the hunks are known. */
