@@ -55,6 +55,17 @@ test('a risk accepted under an earlier point\'s name is said once as accepted, a
   assert.equal(onPage(run).length, 2);
 });
 
+test('the close names every point that could harm somebody and counts only harmless ones', t => {
+  const run = reviewing(t);
+  const harmless = [1, 2, 3, 4].map(n => ({ risk: `Label ${n} is a guess`, tag: 'open', left: 'choice', harm: 'none', holds: 'next' }));
+  const harmful = [1, 2, 3].map(n => ({ risk: `Store ${n} can lose a loan`, tag: 'open', left: 'waits', harm: 'data', holds: 'later' }));
+  review(run, { risks: [...harmless, ...harmful], decisions: [] });
+  const said = ended(run).map(line => line.replace('say under Needs you, in these words: ', ''));
+  assert.deepEqual(harmful.map(({ risk }) => said.filter(line => line.includes(risk)).length), [1, 1, 1]);
+  assert.equal(said.length, 6, said.join('\n'));
+  assert.equal(said.at(-1), '2 more open points');
+});
+
 test('every form of the question and the driver\'s request agree with the close', t => {
   const run = reviewing(t);
   review(run, { risks: [{ ...OWN, point: pointOf(run), accepted: ID }] });
@@ -222,7 +233,7 @@ test('a harmful point a person accepted leaves the list as accepted, and one who
   review(run, { decisions: [NAMED], risks: [{ ...OWN, point: pointOf(run), accepted: ID }] });
   assert.deepEqual(reads(run), [['tradeoff', ID, 'data']]);
   const close = ended(run);
-  assert.deepEqual(close, [`say under Done, in these words: accepted and left as it is: ${OWN.risk}`]);
+  assert.deepEqual(close, [`say under Done, in these words: accepted and left as it is: ${OPEN.risk}`]);
 
   const claims = [
     [{ ...TAKEN, answer: 'Clear it', chosen: ['clear'] }],

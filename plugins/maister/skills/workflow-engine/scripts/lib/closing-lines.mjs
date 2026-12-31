@@ -16,10 +16,10 @@ import { itemKey, markedChoice, riskOf } from './items.mjs';
 import { asShown } from './point-record.mjs';
 import { inOrder, leftWords, weightOpening } from './risk-weight.mjs';
 import { clip, linkOf, recordOf, withFirstPoints } from './second-check-shown.mjs';
-import { markedAtClose, readings } from './settled-points.mjs';
+import { isHarm, markedAtClose, readings } from './settled-points.mjs';
 import { isPlainObject } from './state-read.mjs';
 
-/** The most open points the close lists one by one. */
+/** The most open points the close lists one by one, but for those that could harm somebody. */
 const POINTS_SHOWN = 5;
 /** The room of what a check ran or read for a point, and what it showed. */
 const SHOWS_CHARS = 240;
@@ -41,11 +41,14 @@ function openAtClose(doc) {
 export function openLines(doc, report = null) {
   const say = words => `say under Needs you, in these words: ${words}`;
   const open = openAtClose(doc);
-  const rest = open.slice(POINTS_SHOWN);
+  const inReport = report !== null && linkOf(doc) !== null;
+  // With no report to look in, a point that could harm somebody is never only counted.
+  const named = new Set((inReport ? open : [...open].sort((a, b) => isHarm(b.harm) - isHarm(a.harm))).slice(0, inReport ? POINTS_SHOWN : Math.max(POINTS_SHOWN, open.filter(point => isHarm(point.harm)).length)));
+  const rest = open.filter(point => !named.has(point));
   const first = rest.filter(point => point.holds === 'now').length;
   return [
-    ...open.slice(0, POINTS_SHOWN).map(point => say(`${weightOpening(point)}${point.risk}${point.change ? ` → ${point.change}` : ''}${point.shows ? ` — ${point.shows}` : ''}${leftWords(point) ? ` (${leftWords(point)})` : ''}`)),
-    ...(rest.length ? [say(`${rest.length} more open ${rest.length === 1 ? 'point' : 'points'}${first > 0 ? `, ${first} of them to settle first` : ''}${report === null || linkOf(doc) === null ? '' : `, in ${report}`}`)] : []),
+    ...open.filter(point => named.has(point)).map(point => say(`${weightOpening(point)}${point.risk}${point.change ? ` → ${point.change}` : ''}${point.shows ? ` — ${point.shows}` : ''}${leftWords(point) ? ` (${leftWords(point)})` : ''}`)),
+    ...(rest.length ? [say(`${rest.length} more open ${rest.length === 1 ? 'point' : 'points'}${first > 0 ? `, ${first} of them to settle first` : ''}${inReport ? `, in ${report}` : ''}`)] : []),
   ];
 }
 
