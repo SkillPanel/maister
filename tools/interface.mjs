@@ -153,6 +153,7 @@ export async function describe(root) {
   const state = await load('lib/state.mjs');
   const graph = await load('lib/graph.mjs');
   const items = await load('lib/items.mjs');
+  const record = await load('lib/point-record.mjs');
   const display = await load('lib/display.mjs');
   const stages = await load('lib/stages.mjs');
   const { CONTEXT_SHAPES } = await load('lib/context-shapes.mjs');
@@ -171,7 +172,7 @@ export async function describe(root) {
   return sorted({
     gate_request: { keys: declared(shapes.GATE_REQUEST), aliases: { ...shapes.REQUEST_ALIASES } },
     question_answer: { keys: declared(shapes.QUESTION_ANSWER) },
-    gate_answer: { keys: declared(shapes.GATE_ANSWER), note_limits: { ...shapes.NOTE_LIMITS } },
+    gate_answer: { keys: declared(shapes.GATE_ANSWER), note_limits: { ...shapes.NOTE_LIMITS }, unread_note: shapes.UNREAD_NOTE },
     gate_prepare: { list_keys: declared(shapes.GATE_PREPARE_LIST), call_keys: declared(shapes.GATE_PREPARE_CALL) },
     checkpoint: {
       version: shapes.CHECKPOINT_VERSION,
@@ -215,6 +216,7 @@ export async function describe(root) {
       },
       summary_change: { results: shapes.CHANGE_RESULTS, reason_max: shapes.CHANGE_REASON_MAX, keys: declared(shapes.SUMMARY_CHANGE_KEYS) },
       summary_risk: { tags: items.RISK_TAGS, keys: declared(shapes.SUMMARY_RISK), notes: { ...shapes.WEIGHT_NOTES, ...shapes.MARK_NOTES } },
+      points: { opens: record.OPENING, closes: record.CLOSING, changes_nothing: record.ASIDE, note: shapes.POINTS_NOTE },
       verification_suite: { runs: shapes.SUITE_RUNS, rule: { keys: declared(shapes.SUITE_RULE) }, search: { keys: declared(shapes.SUITE_SEARCH) } },
       implementation_plan: { ...shapes.PLAN_LOCATION },
       second_check: { task_key: 'second_check', keys: declared(shapes.SECOND_CHECK_LINK) },
@@ -987,7 +989,8 @@ function withoutVersion(document) {
 /**
  * The description as entries a change is judged on: every scalar as
  * `path=value`, every list member as `path[member]`. A path present before and
- * gone now, or holding another value, is a breaking change; a new one adds.
+ * gone now, or holding another value, is a breaking change; a new one adds, and
+ * so does another wording of what a point's mark means (`PROSE`).
  */
 function entries(value, prefix = '', out = new Map()) {
   if (Array.isArray(value)) {
@@ -1001,11 +1004,15 @@ function entries(value, prefix = '', out = new Map()) {
   return out;
 }
 
+/** The sentences that say what a point's marks mean: read by a person, never compared by a reader. */
+const PROSE = 'state.summary_risk.notes.';
+
 function compare(before, after) {
   const broken = [];
   const added = [];
   for (const [key, value] of before) {
-    if (!after.has(key) || after.get(key) !== value) broken.push(key);
+    if (!after.has(key)) broken.push(key);
+    else if (after.get(key) !== value) (key.startsWith(PROSE) ? added : broken).push(key);
   }
   for (const key of after.keys()) if (!before.has(key)) added.push(key);
   return { broken, added };

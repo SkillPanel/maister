@@ -234,6 +234,15 @@ test('a removed verb steps the major version; a removed state key is refused unt
   assert.equal(generated(root).state.schema_version, 2);
 });
 
+test('another wording of what a point\'s mark means steps the minor version, with the state schema version as it was', t => {
+  const root = treeCopy(t);
+  edit(engineFile(root, 'lib/interface-shapes.mjs'), 'What the point could do to somebody, as its step says', 'What the point could do to a person, as its step says');
+  const result = run(GENERATOR, ['--root', root]);
+  assert.equal(result.code, 0, result.stderr);
+  const [major, minor] = INTERFACE.interface_version.split('.').map(Number);
+  assert.equal(generated(root).interface_version, `${major}.${minor + 1}`);
+});
+
 // ---------------------------------------------------------------------------
 // what each workflow declares about itself
 // ---------------------------------------------------------------------------
@@ -629,8 +638,13 @@ test('the file declares an html sketch\'s version stylesheet and its transient d
   assert.deepEqual(studio.layout.versions.transient, LAYOUT.versions.transient, 'published from the layout the scripts use');
 });
 
-test('the file is at interface version 4.10, the request\'s opening, first risk and left-out line removed, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold, and the requirement results of a verification with their refusal, and a workflow\'s stages with the freeze\'s stage refusals, and the requirements a later step checked, and the line an option\'s gallery card shows, and the context keys with the brief entry keys, and the open choices of a checkpoint with the opening check, and the gate-answer verb with its refusal, and a summary\'s outcome title, and the option outcomes, the opening checkpoint\'s headline and reason, and the checkpoint subjects a definition\'s display block gives, and the files a gate request carries after its review list, and the refusal of a question\'s triage that is not an object, and the steps an edition prepares before they close, and where a run\'s plan is and what an implementation step\'s next move carries, and the lines of a change with the reply to each, and the name of an open point, and the questions a checkpoint asks first and again, and the state digest with the refusals of a write that waited too long or was based on an older state, and the lines of a change approved while not done, with another reply on record, and which way an open choice leans, and the answers a sub-run hands over, and the link, result and points of a second check, and the question a risk was accepted under, and the marks, the proof and the unread fixes', () => {
-  assert.equal(INTERFACE.interface_version, '4.10');
+test('the file is at interface version 4.11, the request\'s opening, first risk and left-out line removed, the gate checkpoint\'s grants removed and the request\'s ceiling added, and lists the rework request key, the question answer block and the two refusals that guard a change, a restyled carried mockup screen, the full suite a gate says is owed to CI, the suite results with the rule a scoped run followed, the mockup drawing agent, the draw-pages verb, the next and short flags, the handed-in ladder, the host block, the pack\'s references, the request key aliases, a screen\'s phone version, the gate-prepare verb, the main result display key, the git-unavailable refusals, a question\'s subject, the grounding plan and last build, the grounding pack\'s frame check, and the commit message check at a run\'s close, and the gates a definition continues by itself, the refusal of a run frozen in an undated folder, and the refusal of a gate answer block it cannot fold, and the requirement results of a verification with their refusal, and a workflow\'s stages with the freeze\'s stage refusals, and the requirements a later step checked, and the line an option\'s gallery card shows, and the context keys with the brief entry keys, and the open choices of a checkpoint with the opening check, and the gate-answer verb with its refusal, and a summary\'s outcome title, and the option outcomes, the opening checkpoint\'s headline and reason, and the checkpoint subjects a definition\'s display block gives, and the files a gate request carries after its review list, and the refusal of a question\'s triage that is not an object, and the steps an edition prepares before they close, and where a run\'s plan is and what an implementation step\'s next move carries, and the lines of a change with the reply to each, and the name of an open point, and the questions a checkpoint asks first and again, and the state digest with the refusals of a write that waited too long or was based on an older state, and the lines of a change approved while not done, with another reply on record, and which way an open choice leans, and the answers a sub-run hands over, and the link, result and points of a second check, and the question a risk was accepted under, and the marks, the proof and the unread fixes', () => {
+  assert.equal(INTERFACE.interface_version, '4.11');
+  assert.deepEqual(INTERFACE.gate_answer.keys.unread, { required: false, type: 'boolean' });
+  assert.match(INTERFACE.gate_answer.unread_note, /never accepts or answers one/);
+  const { points } = INTERFACE.state;
+  assert.deepEqual([points.opens, points.closes, points.changes_nothing], [['raised', 'reopened'], ['accepted', 'answered', 'settled'], ['said', 'answer', 'seen']]);
+  assert.match(points.note, /a point whose last word you do not know is open/);
   assert.deepEqual(INTERFACE.state.summary_risk.keys.accepted, { required: false, type: 'string' });
   assert.deepEqual(INTERFACE.engine.verbs['state-digest'].flags, ['state']);
   assert.ok(INTERFACE.engine.verbs['write-state'].flags.includes('based-on'));
@@ -1312,7 +1326,9 @@ test('the file publishes the rework request key, the question answer block and t
   // a request a driver builds itself. Allowed whether or not the committed
   // file still holds them.
   const removed = ['.checkpoint.keys.gate.grants', ...['opening', 'first_risk', 'left_out'].map(key => `.gate_request.keys.${key}`)];
-  assert.deepEqual(lost.filter(where => !removed.includes(where)), [], 'nothing else the committed file held is removed or changed');
+  // What a point's mark means may be said in other words; no reader compares them.
+  const reworded = where => where.startsWith('.state.summary_risk.notes.');
+  assert.deepEqual(lost.filter(where => !removed.includes(where) && !reworded(where)), [], 'nothing else the committed file held is removed or changed');
 });
 
 // ---------------------------------------------------------------------------

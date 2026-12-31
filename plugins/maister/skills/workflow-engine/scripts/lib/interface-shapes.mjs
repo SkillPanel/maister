@@ -427,7 +427,14 @@ export const GATE_ANSWER = {
   mark: { type: 'object', required: false, keys: GATE_MARK },
   picks: { type: 'object', required: false },
   ask_first: { type: 'array', required: false, items: { type: 'string' } },
+  unread: optionalFlag,
 };
+
+/** What a driver says with `unread` on an answer. */
+export const UNREAD_NOTE = 'true on an answer that was given with nobody reading its question, as by a standing setting. The approval counts as any other; the points its question listed do not count as read by a person, and it never accepts or answers one. Absent or false: a person read it; any other value is read as true.';
+
+/** How the state's `points` block is read: a list of entries by a point's name, each with what it `is`, its `node` and its `attempt`. */
+export const POINTS_NOTE = 'The record of each point marked with a harm or left as a person\'s choice, by its name. The engine alone writes it and only ever adds. The last entry that opens or closes says what the point is now; the others change nothing. Later versions may add words: a point whose last word you do not know is open. A run without the block is read from its summaries. The words and marks of a point are those of its last raised or said entry, its harm the gravest of all.';
 
 /** A change to a whole question set, as an answer block carries it: the person's note, nothing else. */
 export const QUESTION_ANSWER_REWORK = {
@@ -536,9 +543,9 @@ const SETTLED = {
 
 /** What each of those keys says, as the interface file says it. */
 export const MARK_NOTES = {
-  harm: 'What the point could do to somebody, as its step says: fault, access, data, money, promise or none. It is recorded and shown, and holds nothing: a later step can still take the point off the list. Absent: nobody said. A later version may add a word: show one you do not know as it stands.',
+  harm: 'What the point could do to somebody, as its step says: fault, access, data, money, promise or none. A point with one, other than none, stays open until a proof settles it or a person answers or accepts it (state.points). Absent: nobody said. A later version may add a word: show one you do not know as it stands.',
   left: 'Why the point is still open, as its step says: tried (two rounds failed), permission, choice or waits (it can only be seen later). Absent: nobody said. A later version may add a word: show one you do not know as it stands.',
-  proof: 'What shows the point is settled, in the step\'s words. The engine does not check that it is true, and a point sent as settled without one is taken all the same.',
+  proof: 'What shows the point is settled, in the step\'s words. The engine does not check that it is true. A point with a harm sent as settled without one stays open.',
   answered: 'The person\'s recorded answer that settles the point. The engine found it at that step, under that question.',
   no_choice: 'Why a point once left as the person\'s choice was none, in the step\'s words.',
   unreviewed_fixes: 'Fixes the browser checks made after the last review: count, as the step lists them, and files, how many files differ from what the review read, absent when that is not known. A count of 0 with files: files changed, and the step lists no fix.',

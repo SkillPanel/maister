@@ -26,11 +26,12 @@ reads them like any node's. A gate's values are the writer's alone: never send `
 
 **Who answered, and how much a person had to see, is recorded with the answer — by the writer.
 Send the answer only**: never compose provenance stamps, triage, settlement or approval items.
-- **Provenance.** An answer may carry `actor`, `on_behalf_of`, `policy`, `evidence` and
-  `override_of`; the writer copies each one supplied onto the answer's decision item, and a
+- **Provenance.** An answer may carry `actor`, `on_behalf_of`, `policy`, `evidence`,
+  `override_of` and `unread`; the writer copies each one supplied onto the answer's decision item, and a
   driven answer's from the request file's answer block. An answer given at the terminal gains
-  `actor: {kind: person, id: <answered_by>}`. The five keys are record-only: `prior-context`
-  never prints them.
+  `actor: {kind: person, id: <answered_by>}`. The six keys are record-only: `prior-context`
+  never prints them. `unread: true` says that nobody read the question, as when a standing setting approved it:
+  the approval counts, but the points it listed are not read by a person, and it accepts or answers none.
 - **The actor's role.** `actor` is `{kind, id}`, and `kind` names the role of whoever acted:
   `person` — a person answering for themselves, the kind a terminal answer gains — or
   `coordinator` — the cockpit's coordinator answering on a person's behalf, which names that
