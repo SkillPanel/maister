@@ -199,7 +199,7 @@ test('a point sent open and accepted in one write is open, but for a marked one 
     draft(run, [item]);
     const point = pointOf(run);
     const note = review(run, [{ ...item, point, change }, { risk: 'Lost invoices are left as they are', tag: 'tradeoff', point, accepted: ID }], { decisions: [TAKEN] });
-    assert.ok(note.includes(item === X ? 'it was sent as open with another change or a graver harm, so it stays open' : 'this write sends it both open and accepted'), note);
+    assert.ok(note.includes(item === X ? 'it is open with more than that question held: other words, another change or a graver harm. So it stays open' : 'this write sends it both open and accepted'), note);
     assert.deepEqual(checkpoint(run), OPEN_ONLY);
     assert.equal(onPage(run).some(([, tag]) => tag === 'accepted'), false);
     assert.equal(ended(run).includes('say under Done'), false);
