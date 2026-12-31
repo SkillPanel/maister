@@ -353,7 +353,8 @@ function plays(run, start, next, tick) {
     }
     // What each point hears of it: a proof of the earlier fault in new words is one of the fault that has its number now, unless the list says that one too.
     const heard = words.map(word => [word]);
-    if (numbers && slot > 1 && words[0] === 'v') heard.splice(0, 2, ['-'], [...(['-', 'e', 'm', 'p', 'q'].includes(words[1]) ? ['v'] : []), words[1]]);
+    // One recorded under a name of its own is named by it, whatever the number means now.
+    if (numbers && slot > 1 && words[0] === 'v' && !nameOf(both[0])?.startsWith('point-')) heard.splice(0, 2, ['-'], [...(['-', 'e', 'm', 'p', 'q'].includes(words[1]) ? ['v'] : []), words[1]]);
     both.forEach((point, at) => {
       const word = words[at];
       const name = nameOf(point);
