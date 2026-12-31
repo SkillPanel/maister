@@ -145,10 +145,13 @@ export function pointLines(points) {
 /** The room of a point's words in the reason nothing is recommended. */
 const REASON_CHARS = 120;
 
+/** The words of a point as the reason names it, cut at a word. */
+export const pointInReason = words => clipWords(oneLine(words).replace(/[.\s]+$/, ''), REASON_CHARS);
+
 /** Why no way on is recommended beside `risks`, `{word, reason}`: one of them is open and to be settled first; or null. */
 export function settleFirst(risks) {
   const point = risks.map(openPoint).find(read => read?.holds === 'now');
-  return point ? { word: 'settle-first', reason: `a point to settle first is still open: ${clipWords(oneLine(point.risk).replace(/[.\s]+$/, ''), REASON_CHARS)}` } : null;
+  return point ? { word: 'settle-first', reason: `a point to settle first is still open: ${pointInReason(point.risk)}` } : null;
 }
 
 /** What a recommended way on says of the open `points` marked for before the next step, or ''. */

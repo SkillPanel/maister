@@ -174,7 +174,7 @@ import { browserReport, unreviewedFixes } from './browser-checks.mjs';
 import { asShown, isRecorded, openBeside, seenBefore } from './point-record.mjs';
 import { RECORDED, isMarked, lastWords, sameMatter, settledWords } from './settled-points.mjs';
 import { acceptedBefore, byPerson, endedAcceptance } from './open-points.mjs';
-import { findingsIn, firstAmong, heldWords, leftWords, markedAmong, marksOf, inOrder, namesFinding, pointLines, settleFirst, weighed, weightOpening } from './risk-weight.mjs';
+import { findingsIn, firstAmong, heldWords, leftWords, markedAmong, marksOf, inOrder, leavesOpen, namesFinding, pointLines, settleFirst, weighed, weightOpening } from './risk-weight.mjs';
 import { autoContinued, configContinueLine, defaultContinueLine } from './workflow-config.mjs';
 import { CHECKBOX } from './dashboard.mjs';
 import { questionSets } from './driver.mjs';
@@ -514,7 +514,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const checkNotes = [...checkNotesOf(doc, [...passedUnread({ doc, recorded, byId, node }), ...checkedHere]),
     ...(forThem ? [{ kind: 'unread', text: `This checkpoint would pass by itself. It is asked because ${unread === 1 ? 'an open risk of an earlier step was' : `${unread} open risks of earlier steps were`} not shown to you yet.` }] : [])];
   const unfinished = ownNotes.find(each => each.kind === 'no_verdict');
-  const withheld = (unfinished === undefined ? null : { reason: unfinished.text }) ?? withheldContinue(doc, recorded, byId, closing) ?? pressingOpen(doc)
+  const withheld = (unfinished === undefined ? null : { word: 'unfinished', reason: unfinished.text }) ?? withheldContinue(doc, recorded, byId, closing) ?? pressingOpen(doc)
     // A step that advises going back answers for the point itself.
     ?? (advised === null ? settleFirst([...closing.risks, ...beside]) : null);
   const owed = owedSuite(doc, recorded, closing);
@@ -528,8 +528,8 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   closing = ledBySubject(closing, subject);
   const kept = keptSteps({ gateNode, subject, ids, byId });
   // What a gate the run would continue by itself reads before it is
-  // continued (node-brief): the option recommended and its effect, whether the
-  // recommendation is withheld or a closing node recorded a stop risk, how many
+  // continued (node-brief): the option recommended and its effect, why the
+  // recommendation is withheld, whether a closing node recorded a stop risk, how many
   // risks it left open, how many product choices wait for an answer, how many
   // answers it took by default with nobody asked, how many choices are held for
   // a person, whether the definition still proves, and the `Review:` line the
@@ -545,7 +545,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         // with several continues passes by itself only on such a continue.
         recommendedByStep: preferred?.byStep === true && preferred.option === recommended,
         effect: chosen === null ? null : isPlainObject(chosen) ? chosen.effect : chosen,
-        withheld: leaning.withheld !== null && recommended === null,
+        withheld: recommended === null ? leaning.withheld : null,
         stop: closing.risks.some(isStopRisk),
         open: closing.risks.filter(item => riskOf(item)?.tag === 'open').length,
         unread,
@@ -1093,8 +1093,9 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
     }),
   };
 
-  // Its own recommendation stands unless a product choice is open or a pick
-  // contradicts finished work, where the rules of any gate's are followed.
+  // Its own recommendation stands unless a point to settle first or a product
+  // choice is open, or a pick contradicts finished work, where the rules of any gate's are followed.
+  const pressing = settleFirst(closing.risks);
   const choices = choicesAt(doc, HELD_APPROVAL, byId);
   const unasked = unaskedExplained({ doc, node: HELD_APPROVAL, choices, explanations });
   if (unasked !== null) return refuse('state-choice-unknown', unasked, warnings);
@@ -1102,7 +1103,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
     option: derived.recommended,
     reason: `${heldQuestions(open)} ${open.length === 1 ? 'has' : 'have'} no choice yet: revise ${open.length === 1 ? 'its step' : 'their steps'} with the choice in your note`,
   } : null;
-  const leaning = leaningOf({ choices, picks, revisions, settling, advised: null, withheld: null });
+  const leaning = leaningOf({ choices, picks, revisions, settling, advised: null, withheld: pressing });
   const led = leaning.settling === null && (leaning.advised !== null || leaning.withheld !== null);
   const recommended = asking === 'past' && choices.length ? null : led ? recommend(options, closing.risks, null, leaning.advised, leaning.withheld) : derived.recommended;
 
@@ -1124,7 +1125,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
     ...built,
     header: HELD_HEADER,
     progress: { ...built.progress, checkpoint: gates, checkpoints_max: gates },
-    recommended: { option: recommended, reason },
+    recommended: { ...built.recommended, option: recommended, reason },
     options: built.options.map(option => (option.effect === 'stop' ? { ...option, consequence: HELD_STOP, not_run: { next: null, remaining: 0 } } : option)),
   };
 
@@ -1176,7 +1177,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
     return richPicker({ ...each, options: each.options.filter(option => option.effect !== 'revise' || listed.includes(option)) }, { also: alsoOffered(rest) });
   };
   // The closing checkpoint reads no step's advice and never passes by itself.
-  const asked = askedOf({ checkpoint: read, choices, picks, asking, explanation, picker, state, shape, header: picker === 'plain' ? HELD_HEADER : HELD_CHIP, warnings });
+  const asked = askedOf({ checkpoint: read, choices, picks, asking, explanation, picker, state, withheld: pressing, shape, header: picker === 'plain' ? HELD_HEADER : HELD_CHIP, warnings });
   return {
     ok: true,
     picker: asked,
@@ -2783,8 +2784,10 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     : revisions.options.filter(each => !Object.hasOwn(options, each.id)).map(each => [each.id, { effect: 'revise', reruns: each.reruns }]);
   const heldLabels = new Set(extra.map(([id]) => id));
   const all = isPlainObject(options) ? [...Object.entries(options), ...extra] : [];
+  const effectOf = option => (isPlainObject(option) ? option.effect : option);
+  const onward = all.some(([id, option]) => id === recommended && effectOf(option) === 'continue');
   const listed = all.flatMap(([id, option]) => {
-    const effect = isPlainObject(option) ? option.effect : option;
+    const effect = effectOf(option);
     const label = heldLabels.has(id) ? heldApprovalLabel(id, each => lowered(title(each))) : labelOf(labels, node, id);
     const base = { id, label, effect, recommended: id === recommended };
     if (effect === 'continue') {
@@ -2796,7 +2799,9 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
       // What the answer leads to, never the step that runs next: the
       // definition's sentence, else the default for where the run then stands.
       const outcome = optionOutcome(display, node, id, 'continue', { end: own?.end === true, waiting: Boolean(own?.waiting?.length), parent: parent?.name ?? null });
-      let consequence = outcome;
+      // Beside a recommended way on, each says what it leaves for before the next step.
+      const leaves = onward ? leavesOpen(risks.open) : '';
+      let consequence = leaves ? `${sentenceOf(outcome)} ${leaves}` : outcome;
       // The reason a closing node recommended this continue rides on the
       // option, so either picker shows why it is the one marked.
       const why = base.recommended && preferred?.option === id ? preferred.reason : null;
@@ -2846,6 +2851,8 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
   }
 
   const stopping = risks.stop.length > 0 && listed.some(option => option.recommended && option.effect === 'stop');
+  // Why none is marked, as a word a driver routes by (`WITHHELD`).
+  const kept = withheld !== null && recommended === null ? { withheld: withheld.word } : {};
   let reason = null;
   if (stopping) reason = risks.stop[0].risk;
   else if (withheld !== null && recommended === null) reason = withheld.reason;
@@ -2863,6 +2870,8 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     const way = chosen?.next ?? next;
     const onto = way?.end && !parent ? 'finishing the run' : 'going on';
     if (unreported) reason = openingOf(display, node)?.reason ?? null;
+    // One marked for before the next step is never said not to block it.
+    else if (leavesOpen(risks.open) !== '') reason = risks.open.length === 1 ? 'the open item can wait until after this answer' : `none of the ${risks.open.length} open items has to be settled before this answer`;
     else if (risks.open.length === 1) reason = `the open item does not block ${onto}`;
     else if (risks.open.length) reason = `none of the ${risks.open.length} open items blocks ${onto}`;
     else if (way?.title) reason = `nothing open blocks ${onto}`;
@@ -2903,7 +2912,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     ...askedKeys(askedAt(doc, node)),
     // What became of the lines approved at an earlier checkpoint while not done, said at this one alone.
     ...earlierKey(earlierAt(doc, node, buildSteps(graph ?? { nodes: [...byId.values()] }))),
-    recommended: { option: recommended, reason },
+    recommended: { option: recommended, reason, ...kept },
     // A suite the project's rule kept out of local runs is owed to its CI: one
     // sentence of its own, which every form draws on a line no cut reaches.
     ...(owed === null ? {} : { owed_suite: owedSentence(owed) }),
@@ -4248,14 +4257,14 @@ function leaningOf({ choices, picks, revisions, settling, advised, withheld }) {
   if (choices.length) {
     const reason = choices.length === 1 ? `a product choice is still open: ${questionShown(choices[0].question)}`
       : `${choices.length} product choices are still open`;
-    return { settling: null, advised: null, withheld: { reason } };
+    return { settling: null, advised: null, withheld: { word: 'choice', reason } };
   }
   const redos = picks.filter(pick => isPlainObject(pick.redo)).map(pick => pick.redo);
   if (!redos.length) return { settling, advised, withheld };
   const offered = revisions.spent ? [] : revisions.options.map(each => each.id);
   const first = redos.find(redo => offered.includes(redo.option));
   return first ? { settling, advised: { option: first.option, reason: first.because }, withheld: null }
-    : { settling, advised: null, withheld: { reason: redos[0].because } };
+    : { settling, advised: null, withheld: { word: 'rework', reason: redos[0].because } };
 }
 
 /** The note ready for the revise `option`, one for each of `picks` that says finished work needs it run again. */
@@ -4494,15 +4503,15 @@ function withheldContinue(doc, recorded, byId, closing) {
     let run = own && SUITE_RUNS.includes(context.suite_run) ? context.suite_run : null;
     if (run === 'scoped_by_rule' && !isSuiteRule(context.suite_rule)) run = 'not_run';
     if (run === 'no_test_command' && !isSuiteSearch(context.suite_search)) run = 'not_run';
-    if (run === 'not_run') return { reason: 'the full test suite did not run in verification; run it, or choose knowing nothing ran it' };
-    if (run === null) return { reason: 'whether the full test suite ran in verification is not recorded; check it before going on' };
+    if (run === 'not_run') return { word: 'suite', reason: 'the full test suite did not run in verification; run it, or choose knowing nothing ran it' };
+    if (run === null) return { word: 'suite', reason: 'whether the full test suite ran in verification is not recorded; check it before going on' };
   }
   const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
   for (const id of ids) {
     const named = Object.hasOwn(summaries, id) && isPlainObject(summaries[id]) ? summaries[id].recommends : null;
     if (!isPlainObject(named) || named.option !== null) continue;
     // One whose reason an answer dropped (`dropAnsweredReasons`) still recommends nothing.
-    return { reason: typeof named.reason === 'string' && named.reason.trim() !== '' ? scalarText(named.reason) : JUDGED_BEFORE };
+    return { word: 'step', reason: typeof named.reason === 'string' && named.reason.trim() !== '' ? scalarText(named.reason) : JUDGED_BEFORE };
   }
   return null;
 }

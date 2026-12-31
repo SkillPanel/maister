@@ -394,7 +394,8 @@ passes by itself or the run that started this one already approved the problem.
   `workflows.product-design.ask`.
 - **Direction** — the checkpoint after the directions are drawn. It asks "Which direction should the
   brief build on?" The directions come first, recommended first with its reason beside it, then the
-  others, the newest first. Each row does one thing:
+  others, the newest first. While a point to settle first is open none is recommended, and the question
+  says why. Each row does one thing:
   - **A direction's title** records it as the chosen direction. The rule cards and the final screens
     build on it.
   - **`Make <title> clickable`**, with the direction's title, draws a clickable version of that
@@ -501,6 +502,9 @@ is then gone only after something was run.
 A critical point still open stands first, and closing the check is then not recommended. To have a
 point fixed, start `/maister:quick-dev` and name the point. To check once more, run the same command
 again. Given an unfinished second check, the command goes on with that one.
+
+A run whose check finished without recording its result can be checked too. The checkpoint then says
+that nothing is known of what that first check said, or that it recorded only the issues it found.
 
 It refuses a run that has not ended, one that never checked a code change, and a second check beside
 one that is still open; one open in another checkout is not seen. Give a run in the checkout that

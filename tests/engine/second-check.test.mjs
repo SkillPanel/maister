@@ -174,6 +174,89 @@ for (const [code, sentence, arrange, options = {}] of refusals) {
   });
 }
 
+/** What the first run's record says of its check, put in place of its result. */
+const checkedAs = (first, context) => fs.writeFileSync(first.state, fs.readFileSync(first.state, 'utf8').replace(/verification_context:\n[\s\S]*$/, context));
+const NO_RESULT = 'The first run recorded no result of its check, so nothing is known of what that check said';
+
+test('a run whose completed check recorded no result is checked, and that is said at the start and wherever the check is shown', t => {
+  for (const status of ['', '  last_status: null\n']) {
+    const first = firstRun(t, { risks: [] });
+    checkedAs(first, `verification_context:\n  node: verification\n${status}`);
+    const { run, result } = start(first);
+    assert.equal(result.code, 0, result.stderr);
+    assert.ok(`${result.stdout}${result.stderr}`.includes(NO_RESULT), result.stderr);
+    brief(run);
+    check(run, []);
+    close(run);
+    assert.equal(recorded(run).no_first_result, true);
+    const { lines } = JSON.parse(gate(run, '--checkpoint')).second_check;
+    assert.equal(lines[1], `${NO_RESULT}.`);
+    assert.equal(lines.at(-1), 'It has no open points on record.');
+    for (const profile of ['rich', 'plain']) assert.ok(JSON.parse(gate(run, '--json', `--picker=${profile}`)).question.includes(`${NO_RESULT}.`), profile);
+    assert.ok(JSON.stringify(readDashboard(run)).includes(NO_RESULT));
+  }
+});
+
+test('a first check that recorded no result but its issues is said to have recorded those, open or fixed', t => {
+  for (const [issues, said] of [[ISSUES.slice(0, 1), 'only the issue it found'], [[{ ...ISSUES[0], fixed: true }, { ...ISSUES[0], id: 2, fixed: true }], 'only the 2 issues it found']]) {
+    const first = firstRun(t, { risks: [], issues });
+    fs.writeFileSync(first.state, fs.readFileSync(first.state, 'utf8').replace(/^ {2}last_status:.*\n/m, ''));
+    const { run, result } = start(first);
+    assert.equal(result.code, 0, result.stderr);
+    const line = `The first run recorded no result of its check, ${said}`;
+    assert.ok(`${result.stdout}${result.stderr}`.includes(line), result.stderr);
+    brief(run);
+    check(run, []);
+    close(run);
+    assert.equal(recorded(run).first_issues, issues.length);
+    assert.equal(JSON.parse(gate(run, '--checkpoint')).second_check.lines[1], `${line}.`);
+    assert.doesNotMatch(gate(run, '--checkpoint'), /nothing is known/);
+  }
+});
+
+test('the guide has the session say in its first message that the first run recorded no result', () => {
+  const guide = fs.readFileSync(path.join(ENGINE_DIR, '../second-check/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(guide.includes("When its `note:` says the first run recorded no result of its check, tell the person so in your first message, in the note's words."));
+});
+
+test('a long point leaves the closing option its words that closing is not recommended', t => {
+  const risk = `When the export times out half way the rows written so far are kept${', the rest is dropped without a word'.repeat(4)}`;
+  const run = started(firstRun(t, { risks: [{ risk, tag: 'open', holds: 'now', why: 'data' }], issues: [] }));
+  brief(run);
+  check(run, []);
+  close(run);
+  const [option] = JSON.parse(gate(run, '--json', '--picker=rich')).options;
+  assert.match(option.description, /Not recommended: A point to settle first is still open: When the export times out/);
+  assert.ok(option.description.length <= 300);
+});
+
+test('a run that recorded a result says nothing of a missing one', t => {
+  const first = firstRun(t);
+  const { run, result } = start(first);
+  assert.doesNotMatch(`${result.stdout}${result.stderr}`, /recorded no result/);
+  brief(run);
+  check(run, []);
+  close(run);
+  assert.equal(Object.hasOwn(recorded(run), 'no_first_result'), false);
+  assert.doesNotMatch(gate(run, '--checkpoint'), /recorded no result/);
+});
+
+for (const [name, context, options] of [
+  ['no step is named', 'verification_context:\n  issues_found: []\n', {}],
+  ['the named step is none of the run\'s', 'verification_context:\n  node: elsewhere\n', {}],
+  ['the named step is not completed', 'verification_context:\n  node: resolution\n', {}],
+  ['there is no record of a check', '', {}],
+]) {
+  test(`without a result the start is still refused where ${name}`, t => {
+    const first = firstRun(t, options);
+    checkedAs(first, context);
+    const { run, result } = start(first);
+    assert.notEqual(result.code, 0);
+    assert.ok(result.stderr.includes('"Report export" holds no finished check of a code change, so there is nothing to check again. Nothing was started.'), result.stderr);
+    assert.equal(fs.existsSync(run.state), false);
+  });
+}
+
 test('a run of another checkout is refused with the place to start from', t => {
   const [here, there] = [firstRun(t), firstRun(t)];
   const { result } = start(here, { given: there.dir });
@@ -360,6 +443,7 @@ test('when git cannot list the changed files the question says so with its reaso
   const { recommended } = JSON.parse(gate(run, '--checkpoint'));
   assert.equal(recommended.option, null);
   assert.match(recommended.reason, /git could not list the changed files/);
+  assert.equal(recommended.withheld, 'unlisted');
 });
 
 test('uncommitted files git could not tell are never called none', () => {
@@ -563,6 +647,7 @@ test('a critical point and one to settle first lead the open risks, and closing 
     }
     assert.equal(checkpoint.recommended.option, null);
     assert.match(checkpoint.recommended.reason, /still open: Settle me/);
+    assert.equal(checkpoint.recommended.withheld, 'settle-first');
   }
 });
 
@@ -722,7 +807,7 @@ function ended(run, option = 'close-check', status = 'completed') {
 }
 const saidOpen = text => text.split('\n').filter(line => line.startsWith('say under Needs you, in these words: ')).map(line => line.slice('say under Needs you, in these words: '.length));
 
-test('the close names each point still open as the checkpoint did, a critical one first, with what the check found of an old one', t => {
+test('the close names each point still open as the checkpoint did, a critical one first, and what to do about it', t => {
   const run = started(firstRun(t, { issues: [] }));
   brief(run);
   check(run, [
@@ -734,10 +819,20 @@ test('the close names each point still open as the checkpoint did, a critical on
   const said = saidOpen(ended(run));
   assert.deepEqual(said, [
     'Settle first: New: Data is lost → write it first',
-    'Still there: A failed export leaves an empty file behind → remove the file on failure — read src/export.mjs:1: the limit is switched off, not decided',
+    'Still there: A failed export leaves an empty file behind → remove the file on failure',
   ]);
   assert.equal(said.length, shown.length);
   shown.forEach((risk, index) => assert.ok(said[index].includes(risk.risk), said[index]));
+});
+
+test('how a point was checked stays out of the closing message and under More details, and a choice is called yours', t => {
+  const shows = `the files are still uncommitted, ${'and nothing says who made the edits, '.repeat(7)}as before`;
+  const run = started(firstRun(t, { risks: [{ risk: 'Nobody knows who edited the files', tag: 'open', change: 'read the whole diff', holds: 'next', why: 'no-cause' }], issues: [] }));
+  brief(run);
+  check(run, [{ id: 'first-1', found: 'still_there', evidence: { ran: 'git diff 40659b6 -- src', shows } }]);
+  close(run, [{ risk: 'Nobody knows who edited the files', tag: 'open', point: 'first-1', left: 'choice' }]);
+  assert.match(gate(run, '--ask', '--details'), /ran git diff 40659b6 -- src: the files are still uncommitted/);
+  assert.deepEqual(saidOpen(ended(run)), ['Settle before the next step: Still there: Nobody knows who edited the files → read the whole diff (your choice)']);
 });
 
 test('a check stopped at its checkpoint names them too', t => {

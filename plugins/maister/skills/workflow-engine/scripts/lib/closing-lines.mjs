@@ -15,14 +15,15 @@
 import { itemKey, markedChoice, riskOf } from './items.mjs';
 import { asShown } from './point-record.mjs';
 import { inOrder, leftWords, weightOpening } from './risk-weight.mjs';
-import { clip, linkOf, recordOf, withFirstPoints } from './second-check-shown.mjs';
+import { linkOf, recordOf, withFirstPoints } from './second-check-shown.mjs';
 import { isHarm, markedAtClose, readings } from './settled-points.mjs';
 import { isPlainObject } from './state-read.mjs';
 
 /** The most open points the close lists one by one, but for those that could harm somebody. */
 const POINTS_SHOWN = 5;
-/** The room of what a check ran or read for a point, and what it showed. */
-const SHOWS_CHARS = 240;
+
+/** Why a point is left, to somebody about to act on it: a choice is theirs. */
+const leftAtClose = point => (point.left === 'choice' ? 'your choice' : leftWords(point));
 
 const summariesOf = doc => (isPlainObject(doc?.node_summaries) ? doc.node_summaries : {});
 const risksIn = (doc, id) => (Array.isArray(summariesOf(doc)[id]?.risks) ? summariesOf(doc)[id].risks : []);
@@ -33,11 +34,10 @@ function openAtClose(doc) {
   const id = Object.keys(summariesOf(doc)).find(each => isPlainObject(summariesOf(doc)[each]?.second_check));
   const risks = risksIn(doc, id);
   return withFirstPoints({ id, entries: [{ id, risks }], risks }, doc).entries[0].risks
-    .filter(item => riskOf(item)?.tag === 'open' && markedChoice(item) === null)
-    .map(item => ({ ...riskOf(item), ...(item.drawn?.shows ? { shows: clip(item.drawn.shows, SHOWS_CHARS) } : {}) }));
+    .filter(item => riskOf(item)?.tag === 'open' && markedChoice(item) === null).map(riskOf);
 }
 
-/** The lines for the wrap-up: each of those points in the words of its checkpoint, why it is left behind it, what to settle first ahead; `report` is the check's report, which holds every one. */
+/** The lines for the wrap-up: each of those points in the words of its checkpoint, what to do about it and why it is left behind it, what to settle first ahead, and never how it was checked; `report` is the check's report, which holds every one. */
 export function openLines(doc, report = null) {
   const say = words => `say under Needs you, in these words: ${words}`;
   const open = openAtClose(doc);
@@ -47,7 +47,7 @@ export function openLines(doc, report = null) {
   const rest = open.filter(point => !named.has(point));
   const first = rest.filter(point => point.holds === 'now').length;
   return [
-    ...open.filter(point => named.has(point)).map(point => say(`${weightOpening(point)}${point.risk}${point.change ? ` → ${point.change}` : ''}${point.shows ? ` — ${point.shows}` : ''}${leftWords(point) ? ` (${leftWords(point)})` : ''}`)),
+    ...open.filter(point => named.has(point)).map(point => say(`${weightOpening(point)}${point.risk}${point.change ? ` → ${point.change}` : ''}${leftAtClose(point) ? ` (${leftAtClose(point)})` : ''}`)),
     ...(rest.length ? [say(`${rest.length} more open ${rest.length === 1 ? 'point' : 'points'}${first > 0 ? `, ${first} of them to settle first` : ''}${inReport ? `, in ${report}` : ''}`)] : []),
   ];
 }

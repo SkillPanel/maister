@@ -2371,3 +2371,38 @@ test('a driven request carries a person_act option as a plain option, and refuse
   assert.notEqual(refusedBrief.code, 0);
   assert.match(refusedBrief.stdout + refusedBrief.stderr, /never recommended/);
 });
+
+test('the last approval recommends nothing over a point to settle first, says why on every host, and recommends finishing without one', t => {
+  const at = risks => {
+    const run = heldClosing(t);
+    ok(QUESTIONS.engine, run, { node_summaries: { tidy: { summary: 'Tidied.', risks } } });
+    return run;
+  };
+  const json = (run, ...flags) => { const out = heldBrief(run, ...flags); assert.equal(out.code, 0, out.stderr); return JSON.parse(out.stdout); };
+  const loses = { risk: 'The export loses rows', tag: 'open', holds: 'now', why: 'data' };
+  const run = at([loses]);
+  const reason = 'a point to settle first is still open: The export loses rows';
+  const checkpoint = json(run, '--checkpoint');
+  assert.deepEqual(checkpoint.recommended, { option: null, reason, withheld: 'settle-first' });
+  assert.ok(checkpoint.options.every(option => !option.recommended));
+  const rich = json(run, '--json', '--picker=rich');
+  assert.doesNotMatch(JSON.stringify(rich.options.map(option => option.label)), /Recommended/);
+  assert.match(rich.options[0].description, /Not recommended: A point to settle first is still open: The export loses rows\./);
+  assert.ok(json(run, '--json', '--picker=plain').question.includes(`No option is recommended: ${reason.replace(/^a/, 'A')}.`));
+  const calm = json(at([{ ...loses, holds: 'next' }]), '--checkpoint').recommended;
+  assert.deepEqual([calm.option, calm.withheld], ['continue', undefined]);
+});
+
+test('the last approval withholds its recommendation for a harmful point of a step before an earlier checkpoint, though its step no longer lists it', t => {
+  const run = heldClosing(t);
+  const say = risks => ok(QUESTIONS.engine, run, { node_summaries: { outline: { summary: 'Outlined the work.', risks } } });
+  const read = () => { const out = heldBrief(run, '--checkpoint'); assert.equal(out.code, 0, out.stderr); return JSON.parse(out.stdout); };
+  assert.equal(read().recommended.option, 'continue');
+  say([{ risk: 'The export loses rows', tag: 'open', holds: 'now', why: 'data', harm: 'data' }]);
+  say([]);
+  const open = read();
+  assert.deepEqual(open.risks.open.map(risk => risk.risk), ['The export loses rows']);
+  assert.deepEqual(open.recommended, { option: null, reason: 'a point to settle first is still open: The export loses rows', withheld: 'settle-first' });
+  say([{ risk: 'The export loses rows', tag: 'resolved', proof: 'export.test.mjs keeps all 40 rows' }]);
+  assert.equal(read().recommended.option, 'continue');
+});

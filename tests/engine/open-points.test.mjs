@@ -438,7 +438,8 @@ test('a check that ended without its verdict says so in every form with what it 
   const run = reviewing(t, issues);
   assert.match(run.end({}), /the checkpoint after review says: The check ended without its verdict/);
   everyForm(run, line);
-  assert.equal(JSON.parse(run.gate('--checkpoint')).recommended.option, null);
+  const { option, withheld } = JSON.parse(run.gate('--checkpoint')).recommended;
+  assert.deepEqual([option, withheld], [null, 'unfinished']);
   // A later word on the step keeps it, and a patch cannot set it.
   ok(write(run, { node_summaries: { review: { headline: 'All fine.', check_notes: [] } } }));
   everyForm(run, line);

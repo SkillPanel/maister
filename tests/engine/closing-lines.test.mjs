@@ -273,7 +273,7 @@ test('the close names each marked point still open and why it is left, and the d
   assert.deepEqual([said[OPEN.risk].said, said[OTHER.risk].said, said['The label is cut'].said, said['Which colour'].said], ['tried twice', undefined, 'settled: label.test.js passes', 'is a choice']);
   for (const risk of Object.values(said)) for (const key of ['harm', 'left', 'proof', 'answered', 'no_choice', 'settled_by']) assert.equal(Object.hasOwn(risk, key), false, key);
   assert.deepEqual(ended(run), [
-    'say under Needs you, in these words: Settle first: Which colour (is a choice)',
+    'say under Needs you, in these words: Settle first: Which colour (your choice)',
     `say under Needs you, in these words: ${OPEN.risk} → ${OPEN.change} (tried twice)`,
   ]);
 });

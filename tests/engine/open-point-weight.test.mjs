@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 
-import { detailsPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+import { detailsPicker, richPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { FIXTURES, OPERATOR, ROOT, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
 
 // An open point may say what it holds up. The checkpoint lists what must be
@@ -386,19 +386,101 @@ test('a driver reads every point singly, in the same order, with the fields and 
   assert.doesNotMatch(JSON.stringify(request), /"stops"|went_past/);
 });
 
-test('while a point to settle first is open no way on is recommended, and the reason names it', t => {
-  const checkpoint = json(atFirst(t, [HOOK, UNSEEN, LOSES]), '--checkpoint');
-  assert.deepEqual(checkpoint.recommended, { option: null, reason: 'a point to settle first is still open: The export loses rows' });
-  assert.ok(checkpoint.options.every(option => !option.recommended));
+const bared = risks => risks.map(({ holds: _holds, why: _why, ...rest }) => rest);
+const optionsOf = checkpoint => Object.fromEntries(checkpoint.options.map(option => [option.id, option]));
+
+test('a point for before the next step leaves the recommendation, and the way on says it stays open', t => {
+  const risks = [HOOK, PLAIN, UNSEEN, INITIALS];
+  const [one, two] = [atFirst(t, risks), atFirst(t, bared(risks))].map(run => json(run, '--checkpoint'));
+  assert.equal(one.recommended.option, two.recommended.option);
+  assert.equal(one.recommended.reason, 'none of the 4 open items has to be settled before this answer');
+  assert.equal(two.recommended.reason, 'none of the 4 open items blocks going on');
+  const [marked, bare] = [optionsOf(one), optionsOf(two)];
+  assert.equal(marked['publish-draft'].consequence, `${bare['publish-draft'].consequence} Leaves open 2 points to settle before the next step.`);
+  for (const id of Object.keys(bare).filter(each => each !== 'publish-draft')) assert.deepEqual(marked[id], bare[id], id);
+  assert.equal(one.risks.open.length, two.risks.open.length);
 });
 
-test('but for a point to settle first, the fields change neither what is recommended, nor why, nor what a revise offers, nor the counts', t => {
-  const risks = [HOOK, PLAIN, UNSEEN, INITIALS];
-  const bare = risks.map(({ holds: _holds, why: _why, ...rest }) => rest);
-  const [one, two] = [atFirst(t, risks), atFirst(t, bare)].map(run => json(run, '--checkpoint'));
-  assert.deepEqual([one.recommended, one.options.map(option => [option.id, option.recommended, option.consequence, option.suggestions])],
-    [two.recommended, two.options.map(option => [option.id, option.recommended, option.consequence, option.suggestions])]);
-  assert.equal(one.risks.open.length, two.risks.open.length);
+test('every form of the question says so on the way on, and none does without such a point', t => {
+  const LEAVES = 'Leaves open 1 point to settle before the next step.';
+  const [run, bare] = [atFirst(t, [UNSEEN, PLAIN]), atFirst(t, [PLAIN])];
+  const wayOn = (each, profile) => JSON.parse(out(each, 'review-approval', '--json', `--picker=${profile}`)).options.find(option => option.id === 'publish-draft');
+  assert.ok(wayOn(run, 'rich').description.includes(LEAVES), wayOn(run, 'rich').description);
+  assert.ok(wayOn(run, 'plain').label.includes(` — ${LEAVES}`), wayOn(run, 'plain').label);
+  for (const profile of ['rich', 'plain']) {
+    assert.match(wayOn(run, profile).label, /\(Recommended\)$/);
+    assert.doesNotMatch(JSON.stringify(wayOn(bare, profile)), /Leaves open/);
+  }
+});
+
+test('while a point to settle first is open no way on is recommended, and the way on says why', t => {
+  const checkpoint = json(atFirst(t, [HOOK, UNSEEN, LOSES]), '--checkpoint');
+  assert.deepEqual(checkpoint.recommended, { option: null, reason: 'a point to settle first is still open: The export loses rows', withheld: 'settle-first' });
+  assert.ok(checkpoint.options.every(option => !option.recommended));
+  assert.match(optionsOf(checkpoint)['publish-draft'].consequence, / Not recommended: A point to settle first is still open: The export loses rows\.$/);
+  assert.doesNotMatch(JSON.stringify(checkpoint.options), /Leaves open/);
+  assert.equal(json(atFirst(t, [HOOK, { ...LOSES, tag: 'resolved' }]), '--checkpoint').recommended.option, 'publish-draft');
+});
+
+test('a long point to settle first is cut between two words where it is the reason', t => {
+  const { reason } = json(atFirst(t, [{ ...LOSES, risk: `The export loses ${'many rows '.repeat(30)}` }]), '--checkpoint').recommended;
+  assert.match(reason, /^a point to settle first is still open: The export loses (many rows )*(many|many rows)…$/);
+  assert.ok(reason.length < 170, reason);
+});
+
+test('beside a point to settle first a recommended stop stays, and so does a step\'s advice to go back', t => {
+  const stopped = json(atFirst(t, [LOSES, { risk: 'The licence forbids it', tag: 'stop' }]), '--checkpoint');
+  assert.equal(optionsOf(stopped)[stopped.recommended.option].effect, 'stop');
+  const run = closed(t, [LOSES]);
+  ok(write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.', recommends: { option: 'send-back', reason: 'The export has to keep its rows.' } } } }));
+  assert.deepEqual(json(run, '--checkpoint').recommended, { option: 'send-back', reason: 'The export has to keep its rows.' });
+});
+
+test('a picker of labels alone, and the ready call, say why nothing is recommended, with the point\'s name, also at a later checkpoint', t => {
+  const says = 'No option is recommended: A point to settle first is still open: The export loses rows.';
+  const run = atFirst(t, [LOSES]);
+  const plain = (each, node) => asked(each, node, 'plain').split('\n').slice(-2);
+  assert.deepEqual(plain(run, 'review-approval'), [says, 'Review complete. Publish the draft?']);
+  assert.ok(json(run, '--ask').message.includes(says));
+  assert.equal(details(run).split(says).length, 2, 'once under More details');
+  atLast(run, [LOSES]);
+  assert.deepEqual(plain(run, 'final-approval'), [says, 'Published. Close the run?']);
+  assert.doesNotMatch(asked(atFirst(t, [UNSEEN]), 'review-approval', 'plain'), /No option is recommended/);
+});
+
+test('why nothing is recommended stays in the option however long its outcome is: the point gives way', t => {
+  const run = atFirst(t, [{ ...LOSES, risk: `The export ${'loses many rows '.repeat(12)}` }]);
+  const description = () => JSON.parse(out(run, 'review-approval', '--json', '--picker=rich')).options.find(option => option.id === 'publish-draft').description;
+  assert.match(description(), /Not recommended: A point to settle first is still open: The export loses/);
+  const checkpoint = json(run, '--checkpoint');
+  for (const outcome of ['Publishes the draft. ', `Publishes the draft for everybody who reads the site${', in each of its languages'.repeat(5)}. `, 'Publishes the draft. '.repeat(20)]) {
+    const why = ` Not recommended: ${checkpoint.recommended.reason.replace(/^a/, 'A')}.`;
+    const options = checkpoint.options.map(option => (option.id === 'publish-draft' ? { ...option, consequence: `${outcome.trim()}${why} Approves 1 held choice.` } : option));
+    const shown = richPicker({ ...checkpoint, options }).options.find(option => option.id === 'publish-draft').description;
+    assert.ok(shown.length <= 300, shown);
+    assert.match(shown, /^Publishes the draft/);
+    assert.match(shown, /Not recommended: A point to settle first is still open: The export loses many/);
+  }
+});
+
+test('a reason of several sentences for recommending nothing is cut after a whole one', t => {
+  const run = closed(t, []);
+  const reason = `One line of the task is not confirmed: how fast the list opens with a year of entries in it. ${'The browser checks would not show it either, since they run on ten entries. '.repeat(4)}`.trim();
+  ok(write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.', recommends: { option: null, reason } } } }));
+  const { description } = JSON.parse(out(run, 'review-approval', '--json', '--picker=rich')).options.find(option => option.id === 'publish-draft');
+  assert.match(description, /Not recommended: One line of the task .*[.] [(]The rest is under More details[.][)]$/);
+  assert.ok(description.length <= 300);
+});
+
+test('a step\'s own long reason stays whole on the way on: the count of points left gives way', t => {
+  const reason = 'The review read every changed file and ran the export against the three sample projects, and all of them kept their rows, so publishing now is the safest next move and nothing speaks against it.';
+  const shown = risks => {
+    const run = closed(t, risks);
+    ok(write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.', recommends: { option: 'publish-draft', reason } } } }));
+    return JSON.parse(out(run, 'review-approval', '--json', '--picker=rich')).options.find(option => option.id === 'publish-draft').description;
+  };
+  assert.ok(shown([UNSEEN]).includes(reason), shown([UNSEEN]));
+  assert.equal(shown([UNSEEN]), shown([PLAIN]));
 });
 
 test('a later step is told what a point holds up, after its name', t => {

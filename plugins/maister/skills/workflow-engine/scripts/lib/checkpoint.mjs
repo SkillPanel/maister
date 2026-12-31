@@ -49,7 +49,7 @@ import { secondCheckDetails } from './second-check-shown.mjs';
 import { answerPatch, classWords, creditOf, hostLabel, leaningSentence, questionShown, riskText, withDetail } from './items.mjs';
 import { choiceHeader, outcomeOf, wordsHeader } from './display.mjs';
 import { settledWords } from './settled-points.mjs';
-import { SAME_FIX, firstAmong, fixGroups, leftWords, markedAmong, marksOf, pointLines, weightOpening } from './risk-weight.mjs';
+import { SAME_FIX, firstAmong, fixGroups, leavesOpen, leftWords, markedAmong, marksOf, pointLines, weightOpening } from './risk-weight.mjs';
 
 /**
  * Most characters of a question on the picker with descriptions. Claude Code
@@ -2082,7 +2082,7 @@ function fittedQuestion(checkpoint, room, least = null) {
 function describedText(checkpoint, option) {
   let sentences;
   if (option.effect === 'continue') {
-    sentences = [option.consequence ? sentenceOf(option.consequence) : ''];
+    sentences = [option.consequence ? wayOnFitted(checkpoint, sentenceOf(option.consequence)) : ''];
     const reason = option.recommended && typeof option.reason === 'string' ? option.reason.trim() : '';
     // A consequence that already carries the reason is not followed by it again.
     const carried = reason && String(option.consequence ?? '').toLowerCase().includes(reason.replace(/[.!?]+$/, '').toLowerCase());
@@ -2094,6 +2094,26 @@ function describedText(checkpoint, option) {
     sentences = stopSentences(checkpoint, option);
   }
   return sentencesFitted(sentences.filter(Boolean), DESCRIPTION_MAX);
+}
+
+/** The least a description keeps of why nothing is recommended, its opening words and the start of the point. */
+const WHY_NOT_MIN = 120;
+
+/**
+ * A way on's `consequence` with no room for all of it: the count of points left
+ * for later goes first, so the step's reason stays whole. Why nothing is
+ * recommended is never what goes: what follows it does, then its later
+ * sentences or the end of the point it names, then the end of what choosing the way does.
+ */
+function wayOnFitted(checkpoint, consequence) {
+  if (consequence.length <= DESCRIPTION_MAX) return consequence;
+  const leaves = leavesBeside(checkpoint);
+  const text = leaves === '' ? consequence : consequence.replace(` ${leaves}`, '');
+  const why = checkpoint.recommended?.withheld ? notRecommendedFor(checkpoint.recommended.reason) : '';
+  const at = why === '' ? -1 : text.indexOf(why);
+  if (at < 0) return text;
+  const said = sentencesWithin(why, Math.max(DESCRIPTION_MAX - at, WHY_NOT_MIN));
+  return `${sentencesWithin(text.slice(0, at), DESCRIPTION_MAX - said.length)}${said}`;
 }
 
 /**
@@ -2119,7 +2139,7 @@ function sentencesFitted(sentences, max) {
  */
 export function plainPicker(checkpoint) {
   const shown = shownOf(checkpoint);
-  const question = [...glance(shown, { companion: 'name', lines: Infinity, budget: Infinity }), shown.ask].join('\n');
+  const question = [...glance(shown, { companion: 'name', lines: Infinity, budget: Infinity }), ...[nothingRecommended(shown)].filter(Boolean), shown.ask].join('\n');
   const options = ordered(shown).map(option => ({
     id: option.id,
     label: markedLabel(plainTitle(shown, option), option.recommended),
@@ -2689,11 +2709,25 @@ function capitalized(text) {
   return CODE_WORD.test(first) ? text : text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** What every way on says beside a recommended one: the points it leaves for before the next step; '' beside any other. */
+const leavesBeside = ({ options, risks }) => (options.some(each => each.recommended && each.effect === 'continue') ? leavesOpen(risks?.open ?? []) : '');
+
+/** The most of that reason a question with rows of its own to name keeps: the rows are said after it. */
+const WHY_NOT_MAX = 200;
+
+/** Why the checkpoint recommends nothing, as the line above its ask where no option's description says it; '' where one is recommended. */
+function nothingRecommended({ recommended }, max = Infinity) {
+  if (!recommended?.withheld) return '';
+  return `No option is recommended: ${sentencesWithin(sentenceOf(recommended.reason), max)}`;
+}
+
 /** An option's title on a labels-only picker: its label and, after a dash, what it does. */
 function plainTitle(checkpoint, option) {
   if (option.effect === 'continue') {
     const label = approvingLabel(checkpoint, option);
-    return option.reason ? `${label} — ${reasonText(option.reason)}` : label;
+    // What a recommended way on leaves for before the next step stands ahead of why.
+    const said = [leavesBeside(checkpoint), option.reason ? reasonText(option.reason) : ''].filter(Boolean).join(' ');
+    return said ? `${label} — ${said}` : label;
   }
   // A revise says what it leads to, in its outcome's own words.
   if (option.effect === 'revise') return `${option.label} — ${option.outcome ?? OUTCOMES.revise}`;
@@ -2984,15 +3018,18 @@ export function directionPicker(checkpoint, profile, texts) {
   // A revise back past a skipped checkpoint keeps a row too, unless it is the one kept already.
   const reopening = others.filter(option => option !== kept && option.effect === 'revise' && (texts.reopens ?? []).includes(option.id));
   const stop = others.find(option => option.effect === 'stop') ?? null;
-  const list = shown.directions.list;
   const marked = marking?.recommended === true;
+  // Where nothing is recommended the question says why, and no row argues for its direction.
+  const nothing = nothingRecommended(shown, WHY_NOT_MAX);
+  const list = nothing === '' ? shown.directions.list : shown.directions.list.map(({ reason: _reason, ...each }) => each);
+  const leaves = leavesBeside(shown);
   const titles = rowTitles(list, [...shown.options.map(option => option.label), DETAILS_LABEL], texts.clickable);
 
   const directionRow = direction => ({
     id: `${roles.mark}/${direction.id}`,
     option: roles.mark,
-    label: markedLabel(rich ? titles.get(direction.id) : `${titles.get(direction.id)} — ${plainLine(direction)}`, marked && direction.recommended === true),
-    ...(rich ? { description: directionText(direction) } : { title: titles.get(direction.id), line: plainLine(direction) }),
+    label: markedLabel(rich ? titles.get(direction.id) : `${titles.get(direction.id)} — ${plainLine(direction, leaves)}`, marked && direction.recommended === true),
+    ...(rich ? { description: directionText(direction, leaves) } : { title: titles.get(direction.id), line: plainLine(direction, leaves) }),
     recommended: marked && direction.recommended === true,
     mark: { version: block.version, direction: direction.id },
   });
@@ -3039,7 +3076,7 @@ export function directionPicker(checkpoint, profile, texts) {
       detailsRow,
       ...moreRow,
     ];
-    const question = [...glance(shown, { companion: 'name', lines: Infinity, budget: Infinity }), ...(remarked ? [remarked] : []), shown.ask, ...lines].join('\n');
+    const question = [...glance(shown, { companion: 'name', lines: Infinity, budget: Infinity }), ...(remarked ? [remarked] : []), ...(nothing ? [nothing] : []), shown.ask, ...lines].join('\n');
     return { question, options: rows, details: 'option', directions: data };
   }
 
@@ -3068,7 +3105,7 @@ export function directionPicker(checkpoint, profile, texts) {
     ...unlistedOwn.map(option => ({ label: option.label, option: option.id, effect: option.effect })),
   ];
   const named = data.named.length ? `${NAMED_OPEN} ${data.named.map(each => each.label).join(', ')}${NAMED_CLOSE}` : '';
-  const closing = [remarked, shown.ask, details ? '' : DETAILS_TYPED, named, ...lines].filter(Boolean).join(' ');
+  const closing = [nothing, [remarked, shown.ask, details ? '' : DETAILS_TYPED, named, ...lines].filter(Boolean).join(' ')].filter(Boolean).join('\n');
   const question = heldToLimit([...fittedQuestion(shown, QUESTION_MAX - closing.length - 1), closing].join('\n'), closing);
   return { question, options: rows, details: details ? 'option' : 'typed', directions: data };
 }
@@ -3125,12 +3162,12 @@ function whyRecommended(direction) {
     ? `${WHY_RECOMMENDED}${sentenceOf(direction.reason)}` : '';
 }
 
-/** A direction's line on the labels-only picker, how many screens it was drawn as, then the recommended one's reason. */
-function plainLine(direction) {
+/** A direction's line on the labels-only picker, how many screens it was drawn as, what going on `leaves` open, then the recommended one's reason. */
+function plainLine(direction, leaves = '') {
   const why = whyRecommended(direction);
   const count = direction.screens?.length ?? 0;
   const drawn = count ? `${count} ${count === 1 ? 'screen' : 'screens'}.` : '';
-  return why === '' && drawn === '' ? direction.line : [sentenceOf(direction.line), drawn, why].filter(Boolean).join(' ');
+  return why === '' && drawn === '' && leaves === '' ? direction.line : [sentenceOf(direction.line), drawn, leaves, why].filter(Boolean).join(' ');
 }
 
 /** The room a recommended direction's own words keep in its description, however long its reason runs. */
@@ -3140,12 +3177,15 @@ const DIRECTION_WORDS = 100;
  * A direction's description on the picker with descriptions: its line, how
  * many screens it was drawn as, then the recommended one's reason. The line
  * gives way to the other two, whole sentences first, so every drawn
- * direction's row has its count.
+ * direction's row has its count. What going on `leaves` open stands ahead of
+ * the reason, and only where nothing else has to give way for it.
  */
-function directionText(direction) {
+function directionText(direction, leaves = '') {
   const reason = whyRecommended(direction);
   const count = direction.screens?.length ?? 0;
   const drawn = count ? `${count} ${count === 1 ? 'screen' : 'screens'}.` : '';
+  const whole = [sentenceOf(direction.line), drawn, leaves, reason].filter(Boolean).join(' ');
+  if (leaves !== '' && whole.length <= DESCRIPTION_MAX) return whole;
   if (reason !== '') {
     const kept = drawn ? drawn.length + 1 : 0;
     const why = clip(reason, DESCRIPTION_MAX - DIRECTION_WORDS - 1 - kept);

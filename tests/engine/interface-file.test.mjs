@@ -645,6 +645,10 @@ test('the file is at interface version 4.11, the request\'s opening, first risk 
   const { points } = INTERFACE.state;
   assert.deepEqual([points.opens, points.closes, points.changes_nothing], [['raised', 'reopened'], ['accepted', 'answered', 'settled'], ['said', 'answer', 'seen']]);
   assert.match(points.note, /a point whose last word you do not know is open/);
+  const { withheld_note: withheldNote, keys: { gate: { recommended } } } = INTERFACE.checkpoint;
+  assert.deepEqual(recommended.keys.withheld, { required: false, type: 'string', values: ['settle-first', 'suite', 'unfinished', 'choice', 'step', 'unlisted', 'rework'] });
+  for (const word of recommended.keys.withheld.values) assert.ok(withheldNote.includes(`${word}, `), word);
+  assert.match(withheldNote, /A later version may add a word/);
   assert.deepEqual(INTERFACE.state.summary_risk.keys.accepted, { required: false, type: 'string' });
   assert.deepEqual(INTERFACE.engine.verbs['state-digest'].flags, ['state']);
   assert.ok(INTERFACE.engine.verbs['write-state'].flags.includes('based-on'));
