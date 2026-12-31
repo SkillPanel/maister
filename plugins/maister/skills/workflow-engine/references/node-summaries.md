@@ -91,10 +91,10 @@ needs a `why` for its `holds`. What breaks this is dropped with a `note:`.
 
 **Say too** its `harm`, what it could do to somebody (`fault`, `access`, `data`, `money`, `promise`, `none`), and
 in `left` why it is open (`tried`, `permission`, `choice`, `waits`). A `resolved` risk carries `proof`, or
-`answered: {step, question_id, answer}` for a person's option, its question asked under the point's name or opening with its words: one that only quotes them is about something else. Only a person settles a `choice`, or a `proof` with `no_choice` beside it, why it was none.
+`answered: {step, question_id, answer}` for a person's option, its question asked under the point's name or opening with its words, not only quoting them. A `choice` is settled by a person, or by a `proof` with `no_choice`, why it was none.
 Leave out an item that repeats another point: it isn't settled.
-One with a `harm` stays open, in every later question too, until a proof settles it or the person answers or accepts it.
-They can close it at any later checkpoint: ask the question the `note:` prints, under its id, with the point named.
+One with a `harm` stays open, in every later question, until proof, answer or acceptance.
+To let the person close it, ask the question the `note:` prints, under its id.
 Typed words settle only a `choice` with `harm: none`: send `answered` once acted on, never for a question.
 A risk they live with is a `tradeoff` with `accepted`, one per answer, whose question names a marked one.
 

@@ -386,8 +386,14 @@ test('a driver reads every point singly, in the same order, with the fields and 
   assert.doesNotMatch(JSON.stringify(request), /"stops"|went_past/);
 });
 
-test('the fields change neither what is recommended, nor why, nor what a revise offers, nor the counts', t => {
-  const risks = [HOOK, PLAIN, UNSEEN, LOSES, INITIALS];
+test('while a point to settle first is open no way on is recommended, and the reason names it', t => {
+  const checkpoint = json(atFirst(t, [HOOK, UNSEEN, LOSES]), '--checkpoint');
+  assert.deepEqual(checkpoint.recommended, { option: null, reason: 'a point to settle first is still open: The export loses rows' });
+  assert.ok(checkpoint.options.every(option => !option.recommended));
+});
+
+test('but for a point to settle first, the fields change neither what is recommended, nor why, nor what a revise offers, nor the counts', t => {
+  const risks = [HOOK, PLAIN, UNSEEN, INITIALS];
   const bare = risks.map(({ holds: _holds, why: _why, ...rest }) => rest);
   const [one, two] = [atFirst(t, risks), atFirst(t, bare)].map(run => json(run, '--checkpoint'));
   assert.deepEqual([one.recommended, one.options.map(option => [option.id, option.recommended, option.consequence, option.suggestions])],
