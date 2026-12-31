@@ -265,15 +265,15 @@ What a gate asks is built by the engine, never written by hand. The engine reads
 - **`gate-brief-questions-invalid`**: the set itself is wrong — empty, an id missing or used
   twice, a question with fewer than two options, an option without a label, an option with the
   id `other` (reserved for an answer in the operator's own words), two recommended in a single choice, a `default` naming no option, or a key the set does not have. The message
-  names the question and the field. Nothing is written. Correct the question set in the patch
-  file and run the verb again. It also refuses a set lacking an id the classing write left to
+  names the question and the field. Nothing is written. Correct the set and run the verb
+  again. It also refuses a set lacking an id the classing write left to
   ask: send the same set the writer classed.
 - **`gate-brief-nothing-to-ask`**: the writer settled every question in the set (`references/in-node-questions.md` § *When the policy
   classes a question*). Nothing was written or asked. Carry on with the node: the
   settled answers are on its summary.
 - **`gate-brief-nothing-held`**: `--node=held-approval` in a form other than the plain one, and
-  nothing is held for approval. Nothing was written. The plain brief is no refusal here: it prints
-  one line, exit 0, saying nothing is held and the run closes as usual. Either way, write the
+  nothing is held for approval. Nothing was written. The plain brief says so in one line, exit 0,
+  and is no refusal. Either way, write the
   closing patch, publish the close-out when the run is dispatched, and run `run-complete`.
 - **`gate-brief-no-graph`**: the definition cannot be read, so the gate has no options to offer,
   and no node before it carries a summary. No write fixes the brief. Ask the gate with its `ask:` alone and its own
@@ -300,10 +300,10 @@ What a gate asks is built by the engine, never written by hand. The engine reads
 
 **The checkpoint covers the whole stretch the gate closes**: every node the gate needs and every
 other node back to the previous gate that recorded a summary, an overlay's included, their
-decisions and risks pooled and tagged with the node that recorded them. A `stop` risk from any
+decisions and risks pooled and tagged with the node that recorded them. Open risks with a `harm` of earlier nodes join them. A `stop` risk from any
 of them makes the stop option the recommended one. One exception: when a node the gate needs
-asked the decision areas of a node behind it, that node's `open` risks are left out. They predate
-the answers; the asking node's own risks say what is still open. A summary further back never stands in for
+asked the decision areas of a node behind it, that node's `open` risks are left out, since they predate
+the answers. A summary further back never stands in for
 the closing node's own, and neither does a skipped node: without one, the brief is refused
 `gate-brief-no-summary` — unless a held choice is why the gate is asked (`references/in-node-questions.md` § *When the policy classes a question*), when
 its *Done* reads `Skipped.` and the held choices lead.
@@ -314,11 +314,10 @@ alone, with a *Done* line and a reason only where `display.opening_checkpoints` 
 
 **Every checkpoint says what it recommends and why.** `recommended` is `{option, reason}` on every
 checkpoint the verb builds, the reason one line: the closing step's own when its `recommends`
-named the option — that reason also rides on the option, as `reason` — else generated from what
-is open and where the option leads, else none at a checkpoint that closes no step. The request marks that option alone. A checkpoint
-that marks none withholds its continue (*`recommends`*, above), and it carries
-the reason. One with an open point to settle first (`holds: now`) marks none either, unless a step
-advises a revise or a `stop` risk the stop. Points for `next` leave the mark, and each continue says how many stay open. The question says why none is marked: on the continue, or ahead of the ask where options carry no description or are directions. Beside the reason, `recommended.withheld` gives a driver one word for why none is marked.
+named the option (it rides on the option too, as `reason`), else generated from what
+is open and where the option leads, else none where no step is closed. The request marks that option alone. One that marks none withholds
+its continue (*`recommends`*, above) or has an open point to settle first (`holds: now`) with no revise or stop advised.
+The question says why, and `recommended.withheld` in one word for a driver.
 
 **What the checkpoint shows is the verb's to compose.** The one-line ask (`<what finished> Ready
 to go on?`, about the work approved, never where the run goes), the glance the question
