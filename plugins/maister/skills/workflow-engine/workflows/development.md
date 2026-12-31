@@ -818,8 +818,9 @@ note names as fixes the person chose — none is asked about, a risky one
 included — then re-checks the fix alone, the tests and the reviews it concerns
 over the fix diff, with a fresh attempt's budget of re-checks; a fix that is
 large or reaches beyond the files it was handed is verified in full instead
-(`node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § Where to start'`). A finding the person accepted stays accepted unless the note
-reopens it. Say in the summary what the note's fixes changed, and which
+(`node ${CLAUDE_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § Where to start'`). An acceptance the person gave
+before the step was sent back has ended with it: a finding still open is open again, and is asked about
+under a new question id. Say in the summary what the note's fixes changed, and which
 reviews re-ran and why.
 
 **Budget.** Fix the failing tests and re-run, three times over, before asking
@@ -1052,8 +1053,8 @@ than retried.
    offered: the run's folder goes into the change's commit, and its state has
    to read finished there. In a driven run the driver's rule on committing the
    run's files wins (`references/gates.md` § *Ending a dispatched run*).
-7. **Guide the next steps**, which for this workflow are its own four: a commit
-   message covering the change; a review of the diff; a pull request; and
+7. **Guide the next steps**, which for this workflow are its own four: a review of
+   the diff; a commit, with a message covering the change; a pull request; and
    deployment as the project's own process has it. Suggest a fresh session for
    whatever comes next. **Write the commit message to `commit-message.txt` in
    the task directory** and name the file; never print the message itself. The
@@ -1066,11 +1067,11 @@ than retried.
    attribution line.
 
 **Close for whoever reads the end** (the engine skill's run-end rule).
-**Next** holds every one of step 7's next steps, a line each: commit first, the
-change together with the run's folder when the project commits its task folders
+**Next** holds every one of step 7's next steps, a line each: the review of the
+diff first, then the commit, the change together with the run's folder when the project commits its task folders
 and the driver's rule of step 6 allows it, as
-`git commit -F <the message file's path>`, then the rest of this workflow's own
-four, then the fresh-session suggestion, none dropped or merged. When step 5 recorded its
+`git commit -F <the message file's path>`, then the pull request and
+the deployment, then the fresh-session suggestion, none dropped or merged. When step 5 recorded its
 "Mockup references out of date" line, **Done** holds that line word for word;
 **Next** gets no step for it.
 

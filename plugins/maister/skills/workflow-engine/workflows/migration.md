@@ -423,8 +423,9 @@ loop applies what it names as fixes the person chose, none asked about, a risky
 one included, then re-checks. The one exception is a data integrity issue: a
 note that asks to fix one is not applied, the issue stays held under
 `hold: data-integrity`, and the summary says so. Ask again only what the note
-reopened or added; a finding the person accepted stays accepted unless the note
-reopens it. Say in the summary what the note's fixes changed.
+reopened or added; an acceptance the person gave before the step was sent back
+has ended with it, so a finding still open is asked about again, under
+a new question id. Say in the summary what the note's fixes changed.
 
 **Budget.** None: the loop's two re-checks are its limit, and re-driving a node
 that halts on data integrity would re-run the thing it refused.

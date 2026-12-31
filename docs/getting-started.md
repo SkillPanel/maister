@@ -233,7 +233,7 @@ The run closes with one message:
 - **Done**: what was built, or where the run stopped;
 - **Needs you**: anything still open, or "nothing";
 - **Follow-ups**: things to do after this run;
-- **Next**: the next steps, commit first;
+- **Next**: the next steps, the review of the diff first, then the commit;
 - **Files**: the key files the run wrote;
 - **Dashboard**: the link.
 

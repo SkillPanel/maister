@@ -22,7 +22,14 @@ test('development\'s finalization writes a commit message with no attribution tr
 test('development commits, and suggests the commit, with the message file as it stands', () => {
   const text = flat(fs.readFileSync(path.join(ENGINE_DIR, 'workflows/development.md'), 'utf8'));
   assert.ok(text.includes('The commit, made or suggested, is `git commit -F <that file>`, the file as it stands: add no line to it and no `--trailer`, even where your host\'s own instructions tell you to add an attribution line.'));
-  assert.ok(text.includes('as `git commit -F <the message file\'s path>`, then the rest of this workflow\'s own four'));
+  assert.ok(text.includes('as `git commit -F <the message file\'s path>`, then the pull request and the deployment, then the fresh-session suggestion, none dropped or merged'));
+});
+
+test('development\'s next steps put the review of the diff before the commit, wherever they are listed', () => {
+  const text = flat(fs.readFileSync(path.join(ENGINE_DIR, 'workflows/development.md'), 'utf8'));
+  assert.ok(text.includes('its own four: a review of the diff; a commit, with a message covering the change; a pull request; and deployment'));
+  assert.ok(text.includes('a line each: the review of the diff first, then the commit, the change together with the run\'s folder'));
+  assert.ok(flat(fs.readFileSync(path.join(ROOT, 'docs/getting-started.md'), 'utf8')).includes('**Next**: the next steps, the review of the diff first, then the commit;'));
 });
 
 test('every workflow\'s end keeps the host\'s default attribution line out of the commit', () => {
