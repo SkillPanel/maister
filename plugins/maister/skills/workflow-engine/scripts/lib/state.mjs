@@ -5912,8 +5912,11 @@ function sentPoints(risks, node, typedNow, findings, notes, warnings, runDir = n
     const at = `node_summaries.${node}.risks[${index}]`;
     known ??= recordedPoints(typedNow(), runDir === null ? [] : [...leftByParent(typedNow(), runDir), ...checkedPoints(typedNow(), null, node, runDir).filter(each => each.finding === undefined).map(({ name, risk: words, change }) => ({ point: name, risk: words, change: change ?? null }))]);
     const own = () => {
-      if (read.tag === 'open') return { ...rest, point: known.byWords.get(pointKey(read)) ?? pointName(read) };
       const same = [...(known.byText.get(itemKey(read.risk)) ?? [])];
+      // Beside the item that accepts a point on the record, an open one in its words is that point, whatever its change.
+      const accepting = risks.map(riskOf).find(each => each?.accepted !== undefined && itemKey(each.risk) === itemKey(read.risk));
+      const taken = accepting && [accepting.point, ...(same.length === 1 ? same : [])].find(name => isRecorded(typedNow(), name));
+      if (read.tag === 'open') return { ...rest, point: known.byWords.get(pointKey(read)) ?? taken ?? pointName(read) };
       const point = same.length === 1 ? same[0] : read.tag === 'later' ? pointName(read) : null;
       return point === null ? rest : { ...rest, point };
     };
