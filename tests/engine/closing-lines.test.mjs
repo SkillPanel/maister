@@ -250,7 +250,7 @@ test('a harmful point a person accepted leaves the list as accepted, and one who
   }
   // A trade-off that names no acceptance lands as sent, and the point stays open: the session is told what to ask.
   const bare = marked(t);
-  assert.ok(review(bare, { decisions: [], risks: [{ ...OWN, point: pointOf(bare) }] }).includes('is marked harm data and was sent as tradeoff without proof, so it is still listed as open'));
+  assert.ok(review(bare, { decisions: [], risks: [{ ...OWN, point: pointOf(bare) }] }).includes('stays open: it could harm somebody, and nothing shows that it is settled'));
   assert.ok(ended(bare).some(line => line.startsWith('say under Needs you')));
   assert.deepEqual(reads(bare), [['tradeoff', undefined, 'data']]);
 });

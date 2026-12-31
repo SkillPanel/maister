@@ -23,6 +23,9 @@ import { writeState } from '../../plugins/maister/skills/workflow-engine/scripts
 // that it is open and the checkpoint does not say so. That can happen to a point
 // without a mark; one marked with a harm has a record and never leaves unsaid. A
 // point settled at an earlier checkpoint is not listed again.
+//
+// A question here holds the words of the point alone. Raised twice, a harmful one
+// has got another change since, which the question then leaves out: it stays open.
 
 const RISK = 'Deleting a customer drops their invoices';
 const STEPS = ['draft', 'review', 'publish'];
@@ -110,30 +113,30 @@ const GRIDS = {
   '2 steps, a harmful point, sent back': `
    | --  -r  -s  -a  -o  -e  r-  rr  rs  ra  ro  re  s-  sr  ss  sa  so  se
 -- | .   Oo  S   A       .   Oo  Oo  S   A       Oo  S   Oo  S   A       S
--r | Oo  Oo  S   A       Oo  Oo  Oo  S   A       Oo  S   Oo  S   S       S
+-r | Oo  Oo  S   A       Oo  Oo  Oo  S   Oo      Oo  S   Oo  S   S       S
 -s | S   Oo  S   A       .   Oo  Oo  S   A       Oo  S   Oo  S   A       S
 -a | Oo  Oo  S   A   Oo  .   Oo  Oo  S   A   Oo  Oo  Oo  Oo  S   A   Oo  S
-r- | Oo  Oo  S   A       Oo  Oo  Oo  S   A       Oo  S   Oo  S   S       S
-rr | Oo  Oo  S   A       Oo  Oo  Oo  S   A       Oo  S   Oo  S   S       S
-rs | S   Oo  S   S       S   Oo  Oo  S   A       Oo  S   Oo  S   S       S
-ra | Oo  Oo  S   A   Oo  Oo  Oo  Oo  S   A   Oo  Oo  S   Oo  S   S   S   S
+r- | Oo  Oo  S   A       Oo  Oo  Oo  S   Oo      Oo  S   Oo  S   S       S
+rr | Oo  Oo  S   Oo      Oo  Oo  Oo  S   Oo      Oo  S   Oo  S   S       S
+rs | S   Oo  S   S       S   Oo  Oo  S   Oo      Oo  S   Oo  S   S       S
+ra | Oo  Oo  S   A   Oo  Oo  Oo  Oo  S   Oo  Oo  Oo  S   Oo  S   S   S   S
 s- | S   Oo  S   A       S   Oo  Oo  S   A       Oo  S   Oo  S   A       S
-sr | Oo  Oo  S   A       Oo  Oo  Oo  S   A       Oo  S   Oo  S   S       S
+sr | Oo  Oo  S   A       Oo  Oo  Oo  S   Oo      Oo  S   Oo  S   S       S
 ss | S   Oo  S   A       S   Oo  Oo  S   A       Oo  S   Oo  S   A       S
 sa | Oo  Oo  S   A   Oo  S   Oo  Oo  S   A   Oo  Oo  Oo  Oo  S   A   Oo  S
 `,
   '2 steps, a harmful point, written again': `
    | --  -r  -s  -a  -o  -e  r-  rr  rs  ra  ro  re  s-  sr  ss  sa  so  se
 -- | .   Oo  S   A       .   Oo  Oo  S   A       Oo  S   Oo  S   A       S
--r | Oo  Oo  S   A       Oo  Oo  Oo  S   A       Oo  S   Oo  S   S       S
+-r | Oo  Oo  S   A       Oo  Oo  Oo  S   Oo      Oo  S   Oo  S   S       S
 -s | S   Oo  S   A       .   Oo  Oo  Oo  A       Oo  S   Oo  S   A       S
 -a | A   Oo  S   A   A   A   Oo  Oo  S   A   Oo  Oo  A   Oo  S   A   A   A
-r- | Oo  Oo  S   A       Oo  Oo  Oo  S   A       Oo  S   Oo  S   S       S
-rr | Oo  Oo  S   A       Oo  Oo  Oo  S   A       Oo  S   Oo  S   S       S
-rs | S   Oo  S   S       S   Oo  Oo  Oo  A       Oo  S   Oo  S   S       S
-ra | A   Oo  S   A   A   A   Oo  Oo  S   A   Oo  Oo  S   Oo  S   S   S   S
+r- | Oo  Oo  S   A       Oo  Oo  Oo  S   Oo      Oo  S   Oo  S   S       S
+rr | Oo  Oo  S   Oo      Oo  Oo  Oo  S   Oo      Oo  S   Oo  S   S       S
+rs | S   Oo  S   S       S   Oo  Oo  Oo  Oo      Oo  S   Oo  S   S       S
+ra | A   Oo  S   A   A   A   Oo  Oo  S   Oo  Oo  Oo  S   Oo  S   S   S   S
 s- | S   Oo  S   A       S   Oo  Oo  S   A       Oo  S   Oo  S   A       S
-sr | Oo  Oo  S   A       Oo  Oo  Oo  S   A       Oo  Oo  Oo  S   A       Oo
+sr | Oo  Oo  S   A       Oo  Oo  Oo  S   Oo      Oo  Oo  Oo  S   A       Oo
 ss | S   Oo  S   A       S   Oo  Oo  Oo  A       Oo  S   Oo  S   A       S
 sa | A   Oo  S   A   A   A   Oo  Oo  S   A   Oo  Oo  A   Oo  S   A   A   A
 `,
