@@ -68,7 +68,7 @@ test('the shared reader: the last decision with an option is the answer, whateve
 // ---------------------------------------------------------------------------
 
 /** The keys an answer's provenance is carried in; `grants` is never one of them. */
-const PROVENANCE = ['actor', 'on_behalf_of', 'policy', 'evidence', 'override_of'];
+const PROVENANCE = ['actor', 'on_behalf_of', 'policy', 'evidence', 'override_of', 'unread'];
 const PERSON = { kind: 'person', id: OPERATOR };
 const COCKPIT = { kind: 'cockpit', cwd: '/work', features: ['question-sets'] };
 
@@ -193,7 +193,7 @@ test('gate-revise copies provenance from its patch file, else from the folded an
   assert.deepEqual(pick(carried, PROVENANCE), { ...held, on_behalf_of: 'kim' }, 'the patch file wins key by key; no actor for a driven answer');
 });
 
-test('a question-set fold copies the five provenance keys and never grants', t => {
+test('a question-set fold copies the provenance keys and never grants', t => {
   const run = scratch(t);
   freeze(run, { orchestrator: { driver: COCKPIT } });
   write(run, { nodes: { analysis: { status: 'running' } } });
@@ -280,7 +280,7 @@ test('a re-sent in-node answer, sent without its attempt, keeps the held answer\
   assert.deepEqual(pick(stored[0], PROVENANCE), {}, 'the earlier attempt keeps only what it carried');
 });
 
-test('prior-context hides the five provenance keys, as it hides when and how an answer arrived', t => {
+test('prior-context hides the provenance keys, as it hides when and how an answer arrived', t => {
   const run = scratch(t);
   freeze(run);
   write(run, {

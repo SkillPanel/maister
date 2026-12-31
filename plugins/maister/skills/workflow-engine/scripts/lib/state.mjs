@@ -103,9 +103,9 @@ import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, noteSource, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { findingOf, findingsIn, holdsFault, namesFinding } from './risk-weight.mjs';
-import { asShown, isRecorded, recordPoints, recordedAs, sharesWord } from './point-record.mjs';
+import { asShown, isEarlierFault, isRecorded, openNamed, recordedWords, recordPoints, recordedAs } from './point-record.mjs';
 import { acceptance, acceptances, byPerson, checkNotes, endedAcceptance, isNow, namedPoints, openPointsOf } from './open-points.mjs';
-import { isToSettle, judged as judgedPoints, namesPoint, openAgain, pointOf, readings, sameMatter, sentMarks, unsaidNote } from './settled-points.mjs';
+import { isMarked, isToSettle, judged as judgedPoints, namesPoint, openAgain, pointOf, readings, sameMatter, sentMarks, unsaidNote } from './settled-points.mjs';
 import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements, wordsLine } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
@@ -5898,10 +5898,13 @@ function sentChoices(risks, node, held, typedNow, notes, writeWarnings = [], lea
  * (`sharesWord`) would hide a new problem behind an old one, or settle one
  * nobody settled: the item is then a point of its own, with a warning. The
  * engine sees only words, so a wrong name that shares one is taken as sent.
+ * A number that came back for another fault is that one's: beside it, the item
+ * that is the earlier fault, by the record, by the words or because it was sent
+ * without the number, is named apart.
  */
 function sentPoints(risks, node, typedNow, findings, notes, warnings, runDir = null) {
   let known = null;
-  return risks.map((item, index) => {
+  const named = risks.map((item, index) => {
     if (!isPlainObject(item)) return item;
     const { point: sentAs, ...rest } = item;
     const read = riskOf(rest);
@@ -5929,6 +5932,16 @@ function sentPoints(risks, node, typedNow, findings, notes, warnings, runDir = n
     warnings.push(`point-name-other:${node} — ${at}, "${clipWords(read.risk, QUOTED_DECISION)}", carries the name of the open point "${clipWords(wordings.at(-1), QUOTED_DECISION)}", `
       + 'and the two share no words: it is recorded as a point of its own. Send a point\'s name only with the same matter');
     return own();
+  });
+  const says = (item, finding) => itemKey(riskOf(item)?.risk ?? '') === itemKey(String(finding.description ?? ''));
+  const sentName = index => typeof risks[index]?.point === 'string' && oneLine(risks[index].point) !== '';
+  return named.map((item, index) => {
+    const finding = isPlainObject(item) ? findingOf(item.point, findings) : null;
+    const beside = finding === null || says(item, finding) ? [] : named.filter(each => each !== item && each?.point === item.point);
+    if (beside.length === 0) return item;
+    const { points = {}, verification_context: { cycle } = {} } = typedNow();
+    const other = isEarlierFault(points, riskOf(item), { findings, cycle }) ? beside[0] : beside.find(each => says(each, finding) || (!sentName(index) && sentName(named.indexOf(each))));
+    return other === undefined || !(isMarked(item) || isMarked(other)) ? item : { ...item, point: pointName(riskOf(item)) };
   });
 }
 
@@ -6018,6 +6031,17 @@ function recordedPoints(doc, left) {
     }
   }
   return { byName, byWords, byText };
+}
+
+/** Words of four letters or more that say nothing about the matter. */
+const COMMON_WORDS = new Set(('about after also because been before being both could does each even every from have having here into just like made make many more most must none only other over '
+  + 'same should since some still such than that their them then there these they this those very were what when where which while will with without would your').split(' '));
+
+/** Whether two wordings share a word that says something, by its first five letters; a text with no such word is given the benefit. */
+function sharesWord(one, other) {
+  const words = text => new Set((text.normalize('NFC').toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).filter(word => !COMMON_WORDS.has(word)).map(word => word.slice(0, 5)));
+  const [first, second] = [words(one), words(other)];
+  return first.size === 0 || second.size === 0 || [...first].some(word => second.has(word));
 }
 
 /**
@@ -6475,10 +6499,12 @@ function takeAccepted(doc, patch, { before, adopts }, runDir, changed, notes, he
           }
           // The step's own word on that risk stands: settled since, or still open.
           const own = risks.findIndex(each => pointOf(each) !== null && itemKey(pointOf(each).risk) === itemKey(title));
-          if (own !== -1 && isToSettle(pointOf(risks[own]))) {
+          // Of a marked point the record says what became of it.
+          const recorded = openNamed(typed, item).length > 0 || (own !== -1 && isMarked(risks[own]));
+          if (own !== -1 && !recorded && isToSettle(pointOf(risks[own]))) {
             notes.push(`a person accepted "${clipWords(title, QUOTED_DECISION)}" under ${question} on ${id}, and node_summaries.${id}.risks[${own}] says it is open, so it stays open. Where it is left as it is, send that item as a tradeoff with "accepted": "${question}"`);
           }
-          if (own !== -1 && pointOf(risks[own]).tag !== 'followup') continue;
+          if (recorded || (own !== -1 && pointOf(risks[own]).tag !== 'followup')) continue;
           risks.push({ risk: title, tag: 'tradeoff', accepted: question });
           notes.push(`added to ${id}'s items the risk a person accepted under ${question}, "${title}", which none of its risks names. Where one of the step's own items is that risk, `
             + `send node_summaries.${id}.risks again with "accepted": "${question}" on that item, or the person is shown it twice`);
@@ -6672,7 +6698,7 @@ function judgePoints(doc, patch, out, runDir, changed, notes, before) {
     const adopted = out.adopts === id;
     const artifacts = isPlainObject(declared) && isPlainObject(declared[id]) ? declared[id].outputs?.artifacts : null;
     const kept = judgedPoints(risks, {
-      doc: typed, node: id, before, now: typed.node_summaries, summary, findings: ownFindings(typed, patch.verification_context, id), adopted, subrun: nodes[id]?.kind === 'workflow', notes,
+      doc: typed, node: id, before, now: typed.node_summaries, summary, findings: ownFindings(typed, patch.verification_context, id), adopted, subrun: nodes[id]?.kind === 'workflow', wordings: read => recordedWords(typed, read), notes,
       browser: isPlainObject(artifacts) && Object.values(artifacts).includes(browserReport()),
     });
     const closing = !adopted && nodes[id]?.kind !== 'gate' && nodes[id]?.status === 'completed' && out.before[id] !== 'completed';
@@ -6692,10 +6718,10 @@ function judgePoints(doc, patch, out, runDir, changed, notes, before) {
  */
 function keepPoints(doc, patch, { before, adopts }, runDir, changed, notes, held, read) {
   const typed = typedOf(doc);
-  const { node, findings } = checkOf(typed, patch);
-  const closing = node !== null && typed.workflow?.nodes?.[node]?.status === 'completed' && before[node] !== 'completed';
+  const { node, findings, cycle } = checkOf(typed, patch);
+  const checking = node !== null && before[node] !== 'completed';
   const points = recordPoints(typed, { held, before, sent: patch.node_summaries, adopts, read, notes,
-    check: { node, findings, was: findingsIn(typed), points: closing ? checkedPoints(typed, patch, node, runDir) : [] } });
+    check: { node, findings, cycle, was: findingsIn(typed), points: checking ? checkedPoints(typed, patch, node, runDir) : [] } });
   if (points === null) return false;
   doc.set(['points'], block('points', points, 0));
   const now = typedOf(doc).points;

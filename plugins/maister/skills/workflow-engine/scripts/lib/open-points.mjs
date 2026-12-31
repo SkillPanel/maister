@@ -132,8 +132,8 @@ export function namedPoints(points, { findings, summary }) {
   });
 }
 
-/** Whether the record says a person gave the answer `item`: one a coordinator or an agent gave for them, or one that names nobody, is none. */
-export const byPerson = item => item.actor?.kind === 'person' && item.unread !== true;
+/** Whether the record says a person gave the answer `item`: one a coordinator or an agent gave for them, one that names nobody, or one given with nobody reading (`unread`), is none. */
+export const byPerson = item => item.actor?.kind === 'person' && [undefined, null, false].includes(item.unread);
 
 /** The words that accept a risk and say nothing else; the last is the option's own label. */
 const ACCEPTS = /^accept(?: it| the risk(?: and list it)?)?\.?$/i;

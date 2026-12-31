@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE_DIR, FIXTURES, freeze, lastLine, maskRoot, readDashboard, readState, run as runScript, scratch, sibling, snapshot, variantRoot, verb, write } from '../helpers.mjs';
+import { openLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/closing-lines.mjs';
 
 const AUTHORED = path.join(FIXTURES, 'subrun-handoff');
 const CHILD_SOURCE = '.maister/workflows/handoff-child.yml';
@@ -685,6 +686,25 @@ test('a marked point of the sub-run\'s own that is still open comes back with it
     const { risks } = readState(run).node_summaries.first;
     assert.deepEqual(risks.map(({ point: _point, ...risk }) => risk), [marked], status);
     assert.doesNotMatch(risks[0].point ?? '', /^finding-/, status);
+    // The parent's close names it, though the sub-run had no checkpoint after it.
+    assert.deepEqual(openLines(readState(run)).map(line => line.includes(marked.risk)), [true], status);
+    assert.deepEqual(Object.values(readState(run).points).map(entries => entries.at(-1).is), ['raised'], status);
+  }
+});
+
+test('a marked point a sub-run raised and then left out, or filed as less, still comes back open', t => {
+  const risk = 'Deleting a customer drops their invoices';
+  for (const later of [[], [{ risk, tag: 'followup' }]]) {
+    const run = parent(t);
+    handoff(run, 'first');
+    const child = childOf(run, 'first');
+    write(child, { nodes: { probe: { status: 'running' } }, node_summaries: { probe: { risks: [{ risk, tag: 'open', harm: 'data' }] } } });
+    write(child, { node_summaries: { probe: { risks: later } } });
+    finish(child, { answer: 'leave-open' });
+    const adopted = handoff(run, 'first');
+    assert.equal(adopted.code, 0, adopted.stdout + adopted.stderr);
+    assert.deepEqual(Object.values(readState(run).points ?? {}).map(entries => entries.map(entry => [entry.is, entry.risk, entry.harm])), [[['raised', risk, 'data']]], JSON.stringify(later));
+    assert.equal(openLines(readState(run)).length, 1);
   }
 });
 

@@ -215,9 +215,9 @@ export function answerFound(doc, answered, point, others = [], { ownWords = fals
  * steps as it leaves them, `summary` the step's own now, `findings` the check's
  * issues; `browser` is set for the step that checks the pages in a browser,
  * `subrun` for one that is a run of its own and `adopted` when the step takes
- * that run over, which judged its own.
+ * that run over, which judged its own. `wordings` gives the words a point has had.
  */
-export function judged(risks, { doc, node, before, now = before, summary, findings, browser = false, subrun = false, adopted = false, notes }) {
+export function judged(risks, { doc, node, before, now = before, summary, findings, browser = false, subrun = false, adopted = false, wordings = () => [], notes }) {
   const { [node]: _own, ...others } = now;
   const held = readings(doc, { ...others, ...(before[node] === undefined ? {} : { [node]: before[node] }) });
   const groups = byPoint(held);
@@ -262,7 +262,7 @@ export function judged(risks, { doc, node, before, now = before, summary, findin
     };
     const settler = known.findLast(each => each.risk.settled_by !== undefined)?.risk.settled_by;
     if (read.tag === 'resolved' && settler !== undefined && read.settled_by === undefined) marks.settled_by = settler;
-    const point = { ...read, point: read.point ?? known.at(-1)?.risk.point, earlier: known.map(each => each.risk.risk) };
+    const point = { ...read, point: read.point ?? known.at(-1)?.risk.point, earlier: [...known.map(each => each.risk.risk), ...wordings(read)] };
     const finding = findingOf(point.point, findings);
     // Sent once more without it, a settled point keeps the answer it had. The answer is looked for each time: it can have been taken back.
     const answered = read.answered ?? (read.tag === 'resolved' && read.proof === undefined ? mine?.answered : undefined);

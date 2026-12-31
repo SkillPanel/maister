@@ -14,6 +14,7 @@ function recorded({ choice = false } = {}) {
   let versions = 0;
   let ids = 0;
   let said = new Map();
+  const listed = new Set();
   const given = [];
   const mark = choice ? { left: 'choice' } : { harm: 'data' };
   const write = (sayings, answers = []) => {
@@ -29,22 +30,23 @@ function recorded({ choice = false } = {}) {
       const node = `step-${step}`;
       if (word === '-') return;
       if (word === 'p') { write([], [answer(node, false)]); return; }
-      const fresh = word === 'a' ? [answer(node, true)] : [];
+      const fresh = ['a', 'x', 'y'].includes(word) ? [answer(node, true)] : [];
       const item = {
         e: null,
         r: { risk: RISK, tag: 'open', change: 'the change', ...mark },
         n: { risk: `${RISK}, version ${word === 'n' ? ++versions : ''}`, tag: 'open', ...mark },
-        c: { risk: RISK, tag: 'open', change: `change ${word === 'c' ? ++versions : ''}`, ...mark },
+        c: { risk: RISK, tag: 'open', change: `change ${['c', 'x'].includes(word) ? ++versions : ''}`, ...mark },
         s: choice ? null : { risk: RISK, tag: 'resolved', proof: 'the test passes' },
         u: { risk: RISK, tag: 'resolved' },
         t: { risk: RISK, tag: 'tradeoff', ...mark },
         a: { risk: RISK, tag: 'tradeoff', accepted: fresh[0]?.question_id, ...mark },
         o: { risk: RISK, tag: 'tradeoff', ...mark },
         k: { risk: RISK, tag: 'resolved', answered: { step: node, question_id: given.findLast(each => each.node === node && !each.accepts)?.question_id ?? 'none', answer: 'x' } },
-      }[word];
+      }[{ x: 'c', y: 'r' }[word] ?? word];
       const key = JSON.stringify(item);
-      write(item === null ? [] : [{ node, attempt, read: riskOf({ ...item, point: 'p' }), anew: said.get(node) !== key, left: ['t', 'o'].includes(word) }], fresh);
+      write(item === null ? [] : [{ node, attempt, read: riskOf({ ...item, point: 'p' }), anew: said.get(node) !== key, first: !listed.has(node), left: ['t', 'o'].includes(word) }], fresh);
       said.set(node, key);
+      if (word === 'e') listed.delete(node); else listed.add(node);
     },
     sendBack() { attempt += 1; said = new Map(); write([]); },
     entries: () => points.p,
