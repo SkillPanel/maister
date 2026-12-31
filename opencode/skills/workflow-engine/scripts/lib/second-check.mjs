@@ -41,7 +41,7 @@ import path from 'node:path';
 import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { projectRootOf, runFolders } from '../../../../lib/run-dirs.mjs';
 import { changedBetween, commitOf, dirtyPaths, findRepo, hasObject, isAncestor } from './git-tree.mjs';
-import { RISK_WEIGHT_KEYS, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
+import { RISK_CARRIED_KEYS, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
 import { runChoices } from './open-choices.mjs';
 import { RUN_ENDED } from './resume-check.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
@@ -236,7 +236,7 @@ function leftOpen(doc, dir, definitionOf) {
       // The latest reading of a point stands, in the place it was first raised.
       const key = itemKey(read.risk);
       // What it holds up stands when the later reading says nothing of it.
-      const held = Object.fromEntries(RISK_WEIGHT_KEYS.map(each => [each, read[each] ?? latest.get(key)?.held[each]]).filter(([, value]) => value !== undefined));
+      const held = Object.fromEntries(RISK_CARRIED_KEYS.map(each => [each, read[each] ?? latest.get(key)?.held[each]]).filter(([, value]) => value !== undefined));
       // One a later step says what it holds up is that step's to answer for, however early it was first raised.
       latest.set(key, { read, held, at: read.holds === undefined ? latest.get(key)?.at ?? index : index });
     }
@@ -301,7 +301,7 @@ function pointsOf({ root, run, runDir, definitionOf }) {
     // What that check said an old point holds up is its latest word: it stands on the point itself.
     const saidOf = each => (each.found === 'gone' ? {} : Object.assign({}, ...left
       .filter(point => point.point === each.id || (Number.isInteger(each.finding) && point.point === `finding-${each.finding}`) || itemKey(point.risk) === itemKey(each.risk))
-      .map(point => Object.fromEntries(RISK_WEIGHT_KEYS.filter(key => point[key] !== undefined).map(key => [key, point[key]])))));
+      .map(point => Object.fromEntries(RISK_CARRIED_KEYS.filter(key => point[key] !== undefined).map(key => [key, point[key]])))));
     for (const point of own.points) {
       const answer = answered.find(each => each.run === undefined
         && ((point.point !== undefined && [each.point, ...listOf(each.also)].includes(point.point)) || itemKey(each.risk) === itemKey(point.risk)));

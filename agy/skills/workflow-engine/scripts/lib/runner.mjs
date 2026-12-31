@@ -175,14 +175,16 @@
  * `in-flight --state --node [--runner] --record | --agents | --ended` is the
  * loop's record of the agents it sends, `<folder>/in-flight.json`: `{node,
  * attempt, agents: {<id>: {output, session, host_pid?, dispatched, agent,
- * cycle?, kept?, ended?}}}`. `--record=<id>:<output>,…` is called before the
+ * cycle?, kept?, tree?, ended?}}}`. `--record=<id>:<output>,…` is called before the
  * agents are sent: it stamps each with the calling session (the host's session
  * id), the host's process when the host names it, and the clock,
  * verification's with its cycle, and deletes the output's stale copy,
  * so an output on disk always answers the latest dispatch. Verification
  * deletes only the same cycle's stale copy: a file an earlier cycle left is
  * kept, its size and mtime in the record's `kept`, and the output is written
- * once the file differs from it. `--agents=<id>:<agent
+ * once the file differs from it. The implementation's closing suite carries
+ * `tree`, the working files it is about to run on, which `review-brief`
+ * compares before a verification leaves the suite out. `--agents=<id>:<agent
  * id>,…` attaches the ids a host gave at launch; `--ended=<id>,…` marks agents
  * whose completion came without their output. An agent is still out while
  * its record names this session and, when both name one, this host process,
@@ -211,7 +213,8 @@ import path from 'node:path';
 import { isPlainObject, parse } from './state-read.mjs';
 import { COPILOT_REASON, attemptOf, frozenOnCopilot } from './state.mjs';
 import { questionSets, canAsk } from './driver.mjs';
-import { VERIFICATION, readJson, writeJson } from './review-brief.mjs';
+import { BUILD_SUITE_RESULTS, IN_FLIGHT_FILE, SNAPSHOT_OBJECTS, VERIFICATION, projectRootOfTask, readJson, writeJson } from './review-brief.mjs';
+import { commitOf, repoOf, snapshot } from './git-tree.mjs';
 import { namedPoints, openPointsOf, pointsFault, shapeFault } from './open-points.mjs';
 import { findingsIn } from './risk-weight.mjs';
 import { ACCEPT_OPTION } from './finding-brief.mjs';
@@ -276,8 +279,6 @@ const PERSON_ONLY = { version: 1, class: 'approve' };
 /** The suffix of a reviewing node's declared finding question id. */
 const FINDINGS_SUFFIX = '-findings';
 
-/** The record of the agents a loop sent and that have not reported, in its folder of the run. */
-export const IN_FLIGHT_FILE = 'in-flight.json';
 /** An agent's id in that record: a short slug, `group-3`, `review-code-risk`, `fix-2-1`. */
 const AGENT_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** The loop's own files, which no agent's output may name: a record clears its output. */
@@ -303,7 +304,7 @@ export function runnerResult({ state, node, document, runner = VERIFICATION }) {
   }
   // Asked for here, where the check can still say it, and never of a result read back.
   const points = implementation || document.result !== 'verdict' ? null
-    : pointsFault(document.open_points, { findings: findingsIn(run.doc), summary: run.doc.node_summaries?.[node] });
+    : pointsFault(document.open_points, { findings: findingsIn(run.doc), summary: run.doc.node_summaries?.[node], step: run.doc.workflow.nodes[node] });
   if (points !== null) {
     return refuse('runner-result-invalid',
       `the result in the patch file breaks the ${runner} runner's result shape at ${points.at}: ${points.why}. Nothing was written. `
@@ -965,12 +966,14 @@ export function inFlight({ state, node, runner = VERIFICATION, record = null, ag
     const pid = hostProcess();
     const cycle = runner === VERIFICATION ? run.cycle : null;
     const before = { ...recorded };
+    const tree = record.some(([, output]) => output === BUILD_SUITE_RESULTS) ? filesNow(run) : null;
     for (const [id, output] of record) {
       const kept = cycle === null ? null : keptFile(run.runDir, output, before, cycle);
       if (kept === null) fs.rmSync(path.resolve(run.runDir, output), { force: true });
       recorded[id] = {
         output, session, ...(pid === null ? {} : { host_pid: pid }), dispatched: stamp(), agent: null,
         ...(cycle === null ? {} : { cycle }), ...(kept === null ? {} : { kept }),
+        ...(tree === null || output !== BUILD_SUITE_RESULTS ? {} : { tree }),
       };
     }
   } else {
@@ -989,6 +992,20 @@ export function inFlight({ state, node, runner = VERIFICATION, record = null, ag
   const file = path.join(dir, IN_FLIGHT_FILE);
   writeJson(file, { node, attempt: run.attempt, agents: recorded });
   return { ok: true, file: relative(run.runDir, file), agents: recorded, errors: [], warnings: [] };
+}
+
+/**
+ * The project's files as they stand, as a git tree id, or null where git
+ * cannot say: no repository, no commit, or a snapshot that failed. Seeded from
+ * the run's start commit, as the review brief's own snapshot is.
+ */
+function filesNow({ doc, runDir }) {
+  const repo = repoOf(projectRootOfTask(runDir));
+  if (repo === null) return null;
+  const base = commitOf(repo, doc.task?.base_commit?.sha ?? 'HEAD') ?? commitOf(repo, 'HEAD');
+  if (base === null) return null;
+  const taken = snapshot(repo, base, { fallback: path.join(runDir, VERIFICATION, SNAPSHOT_OBJECTS) });
+  return taken.ok ? taken.tree : null;
 }
 
 /** Why an agent's output cannot be recorded, or null: it lies in the loop's folder and is none of its own files. */

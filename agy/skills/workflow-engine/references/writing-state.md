@@ -700,9 +700,12 @@ sections, in this order, and nothing else.
 - **Done:** the outcome in plain words — completed, stopped at a named checkpoint with the
   option taken, or failed at a named phase — then, when the run filed standard candidates, the
   lines `run-complete` prints below its pointer, every one as printed. A `say under` line it prints
-  gives the section and the words, here or under Follow-ups;
+  gives the section and the words, here, under Needs you or under Follow-ups;
 - **Needs you:** each `open` risk still open, one line each — what is open and where to take
-  it — or "nothing". Each choice still unanswered or left open goes here too, with its ways, and
+  it — or "nothing". Where `run-complete` prints `say under Needs you` lines, they are the open points
+  of a second check, or those that say what harm they could do or why they are left: give each as
+  printed, in that order, and write none of your own for them.
+  Each choice still unanswered or left open goes here too, with its ways, and
   where no checkpoint follows it stays recorded and is named here. Every `missing-artifact:` and `missing-companion:` line goes here too,
   restated as a file a named phase should have written and did not, and so does the warning that the
   last commit holds an unfinished copy of the run's state, with the file to commit again. Never ask a question
@@ -800,8 +803,8 @@ cycle's entry write.
 absence never reads as a run: `passed` — it ran and passed, by the
 project's own command or, where it names none, the one its test runner chose; `failed` — it ran and tests failed,
 the base's failures included (the verdict tells them apart); `skipped` — it did not run again
-because the implementation phase's full run passed and no fix has changed code since
-(`skip_test_suite`) — a run the project's rule scoped there is no full run and never stands in;
+because the implementation phase's full run passed (`skip_test_suite`) and the files are still
+the ones it ran on — a run the project's rule scoped there is no full run and never stands in;
 `scoped_by_rule` — a rule written in the project's standards or instructions file keeps the full
 suite out of local runs, the tests it names ran in its place, their failures count as any run's,
 and the full suite is owed to the project's CI on the pushed head, which the run neither pushes to

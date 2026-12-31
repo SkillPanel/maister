@@ -9,7 +9,7 @@
  * change neither what is asked nor what is recommended, and no point is left
  * out for what it says.
  */
-import { RISK_HOLDS, RISK_WEIGHT_KEYS, RISK_WHYS, itemKey, markedChoice, riskOf } from './items.mjs';
+import { LEFT_WORDS, RISK_HOLDS, RISK_WEIGHT_KEYS, RISK_WHYS, itemKey, markedChoice, riskOf } from './items.mjs';
 import { isPlainObject } from './state-read.mjs';
 
 /** A point's name when it names a finding of the run's check by its number. */
@@ -59,11 +59,16 @@ const rankOf = point => (point.stops ? -1 : point.holds === undefined ? RISK_HOL
 export function weighed(closing) {
   if (!closing) return closing;
   const points = [...closing.entries.flatMap(entry => entry.risks), ...closing.risks].map(openPoint).filter(read => read !== null);
-  if (!points.some(read => RISK_WEIGHT_KEYS.some(key => read[key] !== undefined))) return closing;
+  if (!points.some(read => [...RISK_WEIGHT_KEYS, 'harm', 'left'].some(key => read[key] !== undefined))) return closing;
   const byText = new Map();
   for (const read of points) {
     const [key, own] = [itemKey(read.risk), weightOf(read)];
     const held = byText.get(key) ?? {};
+    // The strongest word stands: any harm over none, and a choice over any other reason.
+    const harm = [held.harm, read.harm].find(each => each !== undefined && each !== 'none') ?? held.harm ?? read.harm;
+    const left = [held.left, read.left].includes('choice') ? 'choice' : held.left ?? read.left;
+    if (harm !== undefined) own.harm = held.harm = harm;
+    if (left !== undefined) own.left = held.left = left;
     byText.set(key, rankOf(own) < rankOf(held) ? { ...held, ...own } : { ...own, ...held });
   }
   const under = item => {
@@ -105,6 +110,9 @@ const OPENINGS = { now: 'Settle first: ', next: 'Settle before the next step: ' 
 
 /** The opening of the line of `point`, or ''. */
 export const weightOpening = point => OPENINGS[point.holds] ?? '';
+
+/** Why an open point is left, as a reader is told it, or ''. */
+export const leftWords = point => LEFT_WORDS[point.left] ?? '';
 
 /** The opening of a point listed below another that the same fix settles. */
 export const SAME_FIX = 'Same fix: ';

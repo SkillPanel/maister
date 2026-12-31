@@ -133,6 +133,12 @@ import { changedBetween, commitOf, defaultBranch, findRepo, generatedPaths, hasO
 /** The run's verification folder, where every file this verb writes lives. */
 export const VERIFICATION = 'verification';
 
+/** A loop's record of the agents it sends, in the loop's own folder. */
+export const IN_FLIGHT_FILE = 'in-flight.json';
+
+/** The results of the full suite the implementation closes with. */
+export const BUILD_SUITE_RESULTS = 'implementation/test-suite-results.md';
+
 /** The run's own object folder, under VERIFICATION, for snapshots the repository's store refused. */
 export const SNAPSHOT_OBJECTS = 'snapshot-objects';
 
@@ -200,7 +206,9 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
       return refuse('review-brief-no-brief',
         `there is no review brief${number === null ? '' : ` for cycle ${number}`} in ${dir} to refresh. Nothing was written. Build the cycle's brief first (the same call without --refresh)`);
     }
-    brief.tests = testsOf(doc, dir, number, brief.recheck?.kind ?? null, warnings, { refreshing: true });
+    // Whether this cycle may skip the suite was settled when its brief was built.
+    const allowed = brief.tests?.status === 'skipped';
+    brief.tests = testsOf(dir, number, warnings, { refreshing: true, onBuild: standsOnBuild(doc), passHolds: () => allowed });
     brief.checks = checksOf(dir, number);
     writeJson(file, brief);
     return { ok: true, file, cycle: number, errors: [], warnings };
@@ -341,7 +349,11 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
   brief.documents = Object.fromEntries(Object.entries(documentsOf(heldIn, heldState, planned)).map(([key, file]) => [key, from(file)]));
   brief.plan = planOf(heldIn, planned, warnings, { standalone: doc === null });
   if (brief.plan !== null) brief.plan.path = from(brief.plan.path);
-  brief.tests = testsOf(doc, dir, number, recheck, warnings, { refreshing: false });
+  brief.tests = testsOf(dir, number, warnings, {
+    refreshing: false,
+    onBuild: standsOnBuild(doc),
+    passHolds: () => recheck !== 'tests-only' && samePass(repo, runDir, brief),
+  });
   brief.checks = checksOf(dir, number);
   brief.profile = profileOf(doc, projectRoot, warnings);
 
@@ -722,27 +734,56 @@ function planOf(runDir, plan, warnings, { standalone }) {
  * with `scope`, the rule's file and text, on a run the project's rule
  * scoped, or `search`, why there was nothing to run and where it looked, in a
  * project with no test command, or `command_by_runner`, that the project
- * names no test command and the runner chose the one it ran — else skipped when the run's options skip the suite (except in a
- * tests-only re-check, which always runs it), else pending. The runner's own
+ * names no test command and the runner chose the one it ran — else skipped when `passHolds` says the
+ * implementation's full pass still counts (`samePass`; a tests-only re-check
+ * always runs the suite), else pending. The runner's own
  * result comes first: a skip stands only for a full run, so a runner that ran
  * the rule's scope in its place reports that, never a skip.
  */
-function testsOf(doc, dir, number, recheck, warnings, { refreshing }) {
+function testsOf(dir, number, warnings, { refreshing, onBuild, passHolds }) {
   const files = { results: TEST_RESULTS, findings: `${VERIFICATION}/${TEST_FINDINGS}` };
   const found = readJson(path.join(dir, TEST_FINDINGS));
   if (isPlainObject(found) && found.cycle === number && isPlainObject(found.tests)) {
-    const { status = null, passed = null, failed = null, errors = null, skipped = null, command = null, failed_on_base: onBase, scope, search } = found.tests;
+    const { status: said = null, passed = null, failed = null, errors = null, skipped = null, command = null, failed_on_base: onBase, scope, search } = found.tests;
+    // A skip on the build's pass counts only where the brief allowed it. Without
+    // the option the skip stands on the workflow's own proof, not judged here.
+    const status = said === 'skipped' && onBuild && !passHolds() ? 'not_run' : said;
+    if (status !== said) warnings.push(`review-brief-tests: ${VERIFICATION}/${TEST_FINDINGS} reports the suite skipped in cycle ${number}, whose brief asked for a run; it counts as not run`);
     const failedOnBase = Number.isInteger(onBase) && onBase >= 0 ? { failed_on_base: onBase } : {};
     const scoped = isSuiteRule(scope) ? { scope: { file: scope.file, rule: scope.rule } } : {};
     const searched = isSuiteSearch(search) ? { search: { reason: search.reason, looked_in: search.looked_in } } : {};
     const chosen = isRunnersCommand(found.tests) ? { command_by_runner: true } : {};
     return { status, passed, failed, errors, skipped, command, ...chosen, ...failedOnBase, ...scoped, ...searched, ...files };
   }
-  if (doc?.orchestrator?.options?.skip_test_suite === true && recheck !== 'tests-only') {
+  if (onBuild && passHolds()) {
     return { status: 'skipped', reason: 'the full suite passed during implementation' };
   }
   if (refreshing) warnings.push(`review-brief-tests: ${VERIFICATION}/${TEST_FINDINGS} holds no test result for cycle ${number}`);
   return { status: 'pending', ...files };
+}
+
+/** Whether the run asks its check to leave the suite out on the build's own full pass. */
+export function standsOnBuild(doc) {
+  return doc?.orchestrator?.options?.skip_test_suite === true;
+}
+
+/**
+ * Whether the files are the ones the implementation's suite ran on: the tree
+ * its record holds (`in-flight`, taken just before the suite was sent) against
+ * the brief's own. Unknown counts as changed, so the suite runs: no results
+ * file, a record with no tree, or a snapshot that failed. Neither tree shows
+ * an ignored file, a change inside a submodule, or a line ending git
+ * normalises.
+ */
+function samePass(repo, runDir, brief) {
+  const agents = readJson(path.join(runDir, 'implementation', IN_FLIGHT_FILE))?.agents;
+  const tree = Object.values(isPlainObject(agents) ? agents : {}).find(each => each?.output === BUILD_SUITE_RESULTS)?.tree;
+  if (typeof tree !== 'string' || brief.snapshot === null || !fs.existsSync(path.join(runDir, BUILD_SUITE_RESULTS))) return false;
+  if (tree === brief.snapshot) return true;
+  // Taken from another start commit, two trees may differ in the run's own folder alone.
+  const folder = path.join(runDir, VERIFICATION, SNAPSHOT_OBJECTS);
+  const between = changedBetween(repo, tree, brief.snapshot, fs.existsSync(folder) ? folder : null);
+  return between.ok && between.changed.length === 0;
 }
 
 /** The statuses a check may report. */

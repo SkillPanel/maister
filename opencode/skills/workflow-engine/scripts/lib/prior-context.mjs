@@ -258,6 +258,9 @@ function render(summaries, background = false, held = new Map(), taskDir = '.', 
     if (entries.some(([, entry]) => listOf(entry.risks).some(item => weightNote(item) !== ''))) {
       out.push('', 'What follows a risk as `holds`, `why`, `settled_by` or `cause` says what it holds up, and is no part of its text either.');
     }
+    if (entries.some(([, entry]) => listOf(entry.risks).some(item => markNote(item) !== ''))) {
+      out.push('', 'Nor is `harm`, what it could do to somebody, or `left`, why it is still open. A harm is no longer listed once a step sends the point settled, so send that only with `proof`; a choice is settled by the person\'s recorded answer.');
+    }
   }
   out.push('');
 
@@ -277,7 +280,7 @@ function render(summaries, background = false, held = new Map(), taskDir = '.', 
       out.push('');
     }
     const heldNote = item => (held.size > 0 && isPlainObject(item) && typeof item.question_id === 'string' ? held.get(approvalKey(key, item)) ?? '' : '');
-    for (const field of CONTRACT_LISTS) out.push(...section(field, listOf(entry[field]), true, heldNote, key, item => `${choiceNote(item)}${background ? '' : `${pointNote(item)}${weightNote(item)}`}`));
+    for (const field of CONTRACT_LISTS) out.push(...section(field, listOf(entry[field]), true, heldNote, key, item => `${choiceNote(item)}${background ? '' : `${pointNote(item)}${weightNote(item)}${markNote(item)}`}`));
     for (const [field, value] of Object.entries(entry)) {
       // A reply means something only beside the line it answers, which the revision section and the checkpoint carry.
       if (HEADING_FIELDS.has(field) || WRITER_FIELDS.has(field) || CONTRACT_LISTS.includes(field) || field === REPLIES) continue;
@@ -343,6 +346,12 @@ function pointNote(item) {
 function weightNote(item) {
   const risk = riskOf(item);
   return risk === null ? '' : Object.entries(weightOf(risk)).map(([key, value]) => ` — ${key}: ${value}`).join('');
+}
+
+/** What an open point says it could do to somebody, and why it is still open, as `weightNote` prints a mark; or ''. */
+function markNote(item) {
+  const risk = riskOf(item);
+  return risk === null || (risk.tag !== 'open' && risk.tag !== 'later') ? '' : ['harm', 'left'].filter(key => risk[key] !== undefined).map(key => ` — ${key}: ${risk[key]}`).join('');
 }
 
 /** The note of the latest revise applied at the checkpoint that holds a pick, given after it, or null. */

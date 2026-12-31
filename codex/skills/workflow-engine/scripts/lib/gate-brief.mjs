@@ -166,11 +166,14 @@ import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, areasNeedOf, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, markingContinueOf, nodeKindIn, resolve, reviseStretch, skipGuardAsks, turnOptionsOf } from './graph.mjs';
 import { displayOf, gateKindOf, headerOf, humanize, labelOf, openingOf, partAskOf, plainAskOf, revisedAskOf, subjectRefOf, titleOf } from './display.mjs';
 import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, isSuiteSearch, companionsOfRun, definitionPathOf, documentsOfRun, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
-import { NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, openChoiceHeader, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker, storiesOf } from './checkpoint.mjs';
+import { BEFORE_SENT_BACK, NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, openChoiceHeader, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker, storiesOf } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, RISK_HOLDS, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, itemKey, pointKey, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
-import { firstAmong, heldWords, markedAmong, marksOf, inOrder, namesFinding, pointLines, weighed, weightOpening } from './risk-weight.mjs';
+import { browserReport, unreviewedFixes } from './browser-checks.mjs';
+import { isMarked, lastWords, sameMatter, settledWords } from './settled-points.mjs';
+import { acceptedBefore, endedAcceptance } from './open-points.mjs';
+import { findingsIn, firstAmong, heldWords, leftWords, markedAmong, marksOf, inOrder, namesFinding, pointLines, weighed, weightOpening } from './risk-weight.mjs';
 import { autoContinued, configContinueLine, defaultContinueLine } from './workflow-config.mjs';
 import { CHECKBOX } from './dashboard.mjs';
 import { questionSets } from './driver.mjs';
@@ -623,7 +626,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   // panel is display only, so one that cannot be built costs the brief nothing.
   let panel = null;
   try {
-    panel = panelFor(node, drawnFrom(checkpointOf()), runDir, Object.hasOwn(titles ?? {}, node) ? titles[node] : null);
+    panel = panelFor(node, drawnFrom(checkpointOf()), runDir, Object.hasOwn(titles ?? {}, node) ? titles[node] : null, earlierOpen(doc, recorded, closing));
   } catch {
     panel = null;
   }
@@ -2650,13 +2653,13 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     return true;
   };
   let asRecommended = true;
-  const choose = (decision, node) => {
+  const choose = (decision, node, before = false) => {
     // Who answered, by kind: the provenance an answer carries, `unknown` without one.
     const actorKind = typeof decision.actor?.kind === 'string' ? decision.actor.kind : 'unknown';
     decisions.operator.count++;
     decisions.operator.actors[actorKind] = (decisions.operator.actors[actorKind] ?? 0) + 1;
     if (decision.as_recommended === false) {
-      decisions.operator.not_recommended.push(compact({
+      decisions.operator.not_recommended.push({ ...compact({
         decision: decision.decision,
         question: decision.question,
         answer: decision.answer,
@@ -2665,7 +2668,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
         on_behalf_of: decision.on_behalf_of,
         actor_kind: actorKind,
         node,
-      }));
+      }), ...(before ? { [BEFORE_SENT_BACK]: true } : {}) });
     } else if (decision.as_recommended !== true) asRecommended = false;
   };
   for (const { gate, choice } of marksBefore({ doc, runDir, ids, recorded, byId, graph })) choose(choice, gate);
@@ -2675,7 +2678,10 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
       if (!fix || !once('fix', fixText(fix))) continue;
       fixes.push(compact({ finding: fix.finding, change: fix.change, node: entry.id }));
     }
+    // An acceptance the send-back ended is said on a line of its own, and is no choice that stands.
+    const ended = endedIn(doc, entry.id)?.under ?? [];
     for (const item of entry.decisions) {
+      if (ended.some(each => each.question_id === item?.question_id && each.at === item.at)) continue;
       // A held choice is listed under `held`, never counted as a default.
       if (isHeld(item)) continue;
       const decision = decisionOf(item);
@@ -2686,7 +2692,9 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
       const unsaid = once('decision', decision.decision);
       if (asked === null ? !unsaid : !once('choice', `${asked}: ${decision.decision}`)) continue;
       if (decision.by === 'operator') {
-        choose(decision, entry.id);
+        // Given again since in the same words, it is listed once, as the answer that stands.
+        const same = entry.decisions.filter(each => each?.question_id === item.question_id && each.decision === item.decision);
+        choose(decision, entry.id, same.every(each => acceptedBefore(each, doc.workflow?.nodes?.[entry.id])));
         continue;
       }
       if (isHostAnswer(item)) {
@@ -2732,12 +2740,16 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
         node: entry.id,
         point: risk.point,
         ...(risk.tag === 'later' ? { step: risk.step, step_title: title(risk.step) } : {}),
-        ...(risk.tag === 'open' ? { option: risk.option, note: risk.note, holds: risk.holds, why: risk.why, settled_by: risk.settled_by, cause: risk.cause } : {}),
+        ...(risk.tag === 'open' ? { option: risk.option, note: risk.note, holds: risk.holds, why: risk.why, settled_by: risk.settled_by, cause: risk.cause, left: risk.left } : {}),
+        harm: risk.harm,
+        no_choice: risk.no_choice,
+        ...(risk.tag === 'resolved' ? { settled_by: risk.settled_by, proof: risk.proof, answered: answeredAs(risk.answered, titles) } : {}),
         // A point of the run a second check checks again: its name in this run and the answer.
         ...(isPlainObject(item.drawn) ? item.drawn : {}),
       }));
     }
   }
+  const unreviewed = unreviewedAt({ doc, runDir, recorded, byId, entries: closing.entries });
   // Read by what each holds up; as recorded while none says it.
   risks.open = inOrder(risks.open);
   if (!decisions.operator.count) delete decisions.operator.actors;
@@ -2869,6 +2881,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     ...(second === null ? {} : { second_check: second }),
     ...(checkNotes.length ? { check_notes: checkNotes.map(each => each.text) } : {}),
     fixes,
+    ...(unreviewed === null ? {} : { unreviewed_fixes: unreviewed }),
     ...(held.length ? { held } : {}),
     decisions,
     risks,
@@ -2889,6 +2902,28 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     run: { dir: runDir, dashboard: hasViewer(doc, runDir) ? path.join(runDir, 'dashboard.html') : null },
     truncated,
   };
+}
+
+/** The person's recorded answer that settled a point, with the title of the step that holds it when this run has that step. */
+function answeredAs(answered, titles) {
+  if (answered === undefined) return undefined;
+  return { ...answered, ...(Object.hasOwn(titles ?? {}, answered.step) ? { step_title: titles[answered.step] } : {}) };
+}
+
+/**
+ * The fixes no reviewer has read, of the browser checks this checkpoint closes
+ * (`unreviewedFixes`), or null. A step that left no record of them counts what
+ * it lists only when it settled a point with a proof, so a run from before the
+ * record reads as it did.
+ */
+function unreviewedAt({ doc, runDir, recorded, byId, entries }) {
+  for (const { id, fixes = [], risks = [] } of entries) {
+    const artifacts = byId.get(id)?.outputs?.artifacts;
+    if (!isPlainObject(artifacts) || !Object.values(artifacts).includes(browserReport())) continue;
+    const settled = risks.map(riskOf).some(risk => risk?.proof !== undefined);
+    return unreviewedFixes({ runDir, node: id, started: entryOf(recorded, id).started, listed: settled ? fixes.length : 0, changed: settled || fixes.length > 0 });
+  }
+  return null;
 }
 
 /** The lines `earlierAt` gives as the key a checkpoint and a request carry; none for an empty list. */
@@ -2970,13 +3005,20 @@ function policyReading(doc, workflowName, node, options) {
  * URL, so a reader links a file without resolving a path of its own. `title`
  * is the gate's own, null when the definition gives it none.
  */
-function panelFor(node, checkpoint, runDir, title = null) {
-  const panel = panelOf(checkpoint, title);
+function panelFor(node, checkpoint, runDir, title = null, earlier = 0) {
+  const panel = panelOf(checkpoint, title, earlier);
   const parts = panel.parts.map(part => (part.key !== 'review' ? part : {
     ...part,
     files: part.files.map(file => ({ ...file, href: pathToFileURL(path.join(runDir, file.path)).href })),
   }));
   return { node, header: checkpoint.header, ...panel, parts, run_dir: runDir };
+}
+
+/** How many points steps before those `closing` holds left open, as last said: none a step of it speaks of, whatever it says, and none of a step waiting to run again. */
+function earlierOpen(doc, recorded, closing) {
+  const here = closing.entries.flatMap(entry => entry.risks).map(riskOf).filter(risk => risk !== null);
+  const own = new Set(closing.entries.map(entry => entry.id));
+  return lastWords(doc).filter(({ node, risk }) => risk.tag === 'open' && !own.has(node) && entryOf(recorded, node).status === 'completed' && !here.some(each => sameMatter(each, risk))).length;
 }
 
 /**
@@ -3254,7 +3296,7 @@ export function closingCandidates(recorded, byId, gate) {
  * With `byId`, the resolved graph's nodes, a direct node that ran and asked the
  * decision areas of a node behind it speaks for what is still open: it writes
  * its risks after the answers, so the producer's `open` risks, written before
- * any answer, are not pooled. Its trade-offs, follow-ups, stops and settled
+ * any answer, are not pooled, but for one marked with a harm or left as a choice (`isMarked`). Its trade-offs, follow-ups, stops and settled
  * items are.
  *
  * A matter two of them record under one name, or in the same words, one as
@@ -3274,7 +3316,7 @@ function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = f
   if (!lead) return null;
   const asked = new Set(closing.filter(entry => !entry.skipped).map(entry => areasProducer(byId?.get(entry.id))).filter(Boolean));
   const answered = entry => (asked.has(entry.id)
-    ? { ...entry, risks: entry.risks.filter(item => riskOf(item)?.tag !== 'open') } : entry);
+    ? { ...entry, risks: entry.risks.filter(item => riskOf(item)?.tag !== 'open' || isMarked(item)) } : entry);
   const entries = latestReading([...closing, ...sorted(stretch).map(id => summaryOf(sources, id)).filter(Boolean).map(due).map(answered)], recorded);
   if (entries.length === 1) return closingOf(lead);
   return {
@@ -4352,11 +4394,16 @@ function passedUnread({ doc, recorded, byId, node }) {
   return ids;
 }
 
-/** What the checks of the steps `ids` left behind, as the state writer recorded it, each text once: `[{kind, text}]`. */
+/** What the send-back of step `id` opened again (`endedAcceptance`). */
+const endedIn = (doc, id) => endedAcceptance(doc.node_summaries?.[id], { step: doc.workflow?.nodes?.[id], findings: doc.verification_context?.node === id ? findingsIn(doc) : new Map() });
+
+/** What the checks of the steps `ids` left behind, as the state writer recorded it, and the line on what a send-back opened again (`endedAcceptance`), each text once: `[{kind, text}]`. */
 function checkNotesOf(doc, ids) {
   const notes = [...new Set(ids)].flatMap(id => {
-    const left = doc.node_summaries?.[id]?.check_notes;
-    return Array.isArray(left) ? left.filter(each => isPlainObject(each) && typeof each.text === 'string') : [];
+    const summary = doc.node_summaries?.[id];
+    const left = Array.isArray(summary?.check_notes) ? summary.check_notes.filter(each => isPlainObject(each) && typeof each.text === 'string') : [];
+    const ended = endedIn(doc, id);
+    return ended === null ? left : [...left, { kind: 'accepted', text: ended.text }];
   });
   return notes.filter((each, index) => notes.findIndex(other => other.text === each.text) === index);
 }
@@ -4621,6 +4668,9 @@ function toWholeSentence(text, max) {
   return `${(word > 0 ? room.slice(0, word) : room).trimEnd()}…`;
 }
 
+/** Why a point is left, or what settled it, after its words; '' for one that says neither. */
+const besideRisk = risk => [leftWords(risk), settledWords(risk)].filter(words => words !== '').map(words => ` — ${words}`).join('');
+
 /**
  * How each form draws and trims. The driven form is the shape a driver reads:
  * every list item whole, the stop risk moved first only when trimming starts,
@@ -4641,7 +4691,7 @@ const DRIVEN = {
   held: entry => `${entry.class ? `${classWords(entry.class)}: ` : ''}${entry.question_id} → ${entry.decision}${entry.step ? ` — ${lowered(entry.step)}` : ''}`,
   risk: item => {
     const risk = riskOf(item);
-    return risk ? `${riskTagText(risk)}${heldWords(risk)}: ${riskText(risk)}` : '';
+    return risk ? `${riskTagText(risk)}${heldWords(risk)}: ${riskText(risk)}${besideRisk(risk)}` : '';
   },
   fix: item => {
     const fix = fixOf(item);
@@ -4665,7 +4715,7 @@ const READABLE = {
   risk: item => {
     const text = headlineOf(item);
     const risk = text === '' ? null : riskOf(item);
-    return risk?.tag === 'later' ? `${text} (${riskTagText(risk)})` : `${risk === null ? '' : weightOpening(risk)}${text}`;
+    return risk?.tag === 'later' ? `${text} (${riskTagText(risk)})` : `${risk === null ? '' : weightOpening(risk)}${text}${risk === null ? '' : besideRisk(risk)}`;
   },
   fix: item => {
     const fix = fixOf(item);

@@ -525,7 +525,9 @@ changed what its `headline` or `summary` says, send both corrected in this same
 write, under `specification`. This entry's `headline` names what the specification
 settles, then the audit's final verdict and what is left ("The spec adds tag filtering to list()
 and CSV export; the audit passes it after three fixes, with one concern left,
-not blocking a plan"). In
+not blocking a plan"). What is left counts the audit's findings alone. While the
+specification's entry holds an `open` risk, neither the `headline` nor the reason of
+`recommends` says that nothing is open or left. In
 `summary`, the verdict, the issue counts by severity, how many were fixed and
 the findings still open in plain words; when no re-audit ran, say that the
 report still lists the findings the run fixed. In `decisions`, only a point the
@@ -557,9 +559,10 @@ planner with the specification's rule: the groups build against the interfaces
 and contracts it names and never redesign them, and a step that cannot follow it
 is raised as an `open` risk in this node's summary.
 
-**Summary.** The `headline` says what the plan builds, in the reader's words,
-never how many parts it has ("Readers can renew a loan once, at the desk or on
-their page"). In `summary`, how many task groups, steps and waves, the groups in
+**Summary.** The `headline` opens with "The plan" and says what it will build,
+since it is shown after "Done:" and nothing is built yet, in the reader's words,
+never how many parts it has ("The plan lets readers renew a loan once, at the
+desk or on their page"). In `summary`, how many task groups, steps and waves, the groups in
 a line each and the estimated complexity.
 In `decisions`, the key ordering and dependency choices, `by: run`. In `risks`,
 a cost accepted on purpose, such as a group that must run alone, as a
@@ -667,8 +670,8 @@ browser checks are decided at `verification-approval`, not here.
 **Asks.** One question, the user guide — on or off. Its text carries the
 verification plan in a few lines: what always runs, and exactly when the test
 suite runs: it already passed during implementation, so the first verification
-pass runs only the other checks, and the suite runs again on every pass after a
-fix changes code — "Test suite: passed in implementation (40 of 40); runs again
+pass runs only the other checks, unless a file changed after that pass, when the
+suite runs again, and it runs again on every pass after a fix changes code — "Test suite: passed in implementation (40 of 40); runs again
 after any fix". One line says the browser checks are decided when verification
 is approved, and one line, from the implementation's headline, what landed
 ("All four task groups landed"): the implementation approval before this
@@ -815,8 +818,9 @@ note names as fixes the person chose — none is asked about, a risky one
 included — then re-checks the fix alone, the tests and the reviews it concerns
 over the fix diff, with a fresh attempt's budget of re-checks; a fix that is
 large or reaches beyond the files it was handed is verified in full instead
-(`node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § Where to start'`). A finding the person accepted stays accepted unless the note
-reopens it. Say in the summary what the note's fixes changed, and which
+(`node ${MAISTER_PLUGIN_ROOT}/skills/workflow-engine/scripts/workflow.mjs reference --at='agents/verification-runner.md § Where to start'`). An acceptance the person gave
+before the step was sent back has ended with it: a finding still open is open again, and is asked about
+under a new question id. Say in the summary what the note's fixes changed, and which
 reviews re-ran and why.
 
 **Budget.** Fix the failing tests and re-run, three times over, before asking
@@ -874,6 +878,12 @@ Send the result's `requirements` as `requirements_checked`, in the same write an
 on a re-run too: the writer brings the verification's `requirement_results` up to
 date from it, so a requirement the browser found unmet no longer reads as met
 (the engine's `references/node-summaries.md` § *The requirements a step checked*).
+
+**A fault in a file this run changed may be fixed here**, in two rounds at most, unless it is about
+access, data, money or a promise. Fix it, run the project's tests for that file and have the delegate
+drive the affected scenarios again, named by number. When both pass, the risk is `resolved`, its `proof`
+ending "no reviewer has read this fix", and the fix goes in `fixes_applied`; the checkpoint counts it.
+When the tests cannot run, or for any other fault, the risk stays `open` with its option, as above.
 
 When the result's `must_fix` names any finding, the change is not ready:
 `recommends` is `{option: fix-browser-findings, reason}`, the reason counting
@@ -977,7 +987,9 @@ than retried.
    the run ends. The executive summary: what was built, which task groups
    landed, the verification verdict with any issues left open, and the risk
    level the gap analysis recorded; the explainer, when written, is named first
-   as the one page to read before merging.
+   as the one page to read before merging. The `headline` says "no open issues" only
+   of the check's findings, in words that say so ("the check left no issue open"),
+   never of the run while a risk is still open.
 3. **Tick the roadmap** when the project keeps one at
    `.maister/docs/project/roadmap.md`: mark done the items this run completed,
    matched against the specification, and say which, or that none matched. A
@@ -1041,8 +1053,8 @@ than retried.
    offered: the run's folder goes into the change's commit, and its state has
    to read finished there. In a driven run the driver's rule on committing the
    run's files wins (`references/gates.md` § *Ending a dispatched run*).
-7. **Guide the next steps**, which for this workflow are its own four: a commit
-   message covering the change; a review of the diff; a pull request; and
+7. **Guide the next steps**, which for this workflow are its own four: a review of
+   the diff; a commit, with a message covering the change; a pull request; and
    deployment as the project's own process has it. Suggest a fresh session for
    whatever comes next. **Write the commit message to `commit-message.txt` in
    the task directory** and name the file; never print the message itself. The
@@ -1055,11 +1067,11 @@ than retried.
    attribution line.
 
 **Close for whoever reads the end** (the engine skill's run-end rule).
-**Next** holds every one of step 7's next steps, a line each: commit first, the
-change together with the run's folder when the project commits its task folders
+**Next** holds every one of step 7's next steps, a line each: the review of the
+diff first, then the commit, the change together with the run's folder when the project commits its task folders
 and the driver's rule of step 6 allows it, as
-`git commit -F <the message file's path>`, then the rest of this workflow's own
-four, then the fresh-session suggestion, none dropped or merged. When step 5 recorded its
+`git commit -F <the message file's path>`, then the pull request and
+the deployment, then the fresh-session suggestion, none dropped or merged. When step 5 recorded its
 "Mockup references out of date" line, **Done** holds that line word for word;
 **Next** gets no step for it.
 

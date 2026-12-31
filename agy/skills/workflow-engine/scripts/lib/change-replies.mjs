@@ -435,6 +435,19 @@ export function isChangeTime(doc, node, at) {
   return answeringChanges(doc, node).some(change => change.revise?.at === at);
 }
 
+/**
+ * The recorded change of the note `item`, a named answer sent on `node`, was
+ * taken from, or undefined: the latest one the same person asked for whose note
+ * gives the answer (`saidIn`), at the item's own time where it carries one. How
+ * that change was given, and by whom, is how the answer was.
+ */
+export function noteSource(doc, node, item) {
+  const { name } = choiceOf(knownChoices(doc), item);
+  const ways = name === undefined ? undefined : choiceCalled(doc, name)?.ways;
+  return answeringChanges(doc, node).findLast(({ note, revise }) => revise.answered_by === item.answered_by
+    && [null, revise.at ?? null].includes(item.at ?? null) && saidIn(note, item.answer, ways))?.revise;
+}
+
 /** Whether the note of a change `node` works on gives `item`'s answer (`saidIn`), whatever else the item carries. */
 export function noteGives(doc, node, item) {
   const { name } = choiceOf(knownChoices(doc), item);

@@ -48,7 +48,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse, isPlainObject } from './state-read.mjs';
-import { answerVia, attemptOf, drivenAnswerOf, explainerState, operatorName, writeState } from './state.mjs';
+import { UNKNOWN_GIVER, answerVia, attemptOf, drivenAnswerOf, explainerState, givenInDriver, operatorName, writeState } from './state.mjs';
 import { withStateLock } from './state-lock.mjs';
 import { downstreamOf, reviseStretch } from './graph.mjs';
 import { atClose, heldApprovalBefore } from './gate-brief.mjs';
@@ -266,7 +266,7 @@ function noteOf(input, fallback = null) {
  * Otherwise, who answered: the name the patch carried, the one the driven fold recorded, or — an answer given in
  * session — the operator's own, stamped the way the writer stamps every answer
  * that arrives without one. How it reached the run: the via the caller sent or
- * the fold recorded, else, for an answer given in session, the writer's own
+ * the fold recorded, else, for an answer given in session, one the patch names a person for at the terminal included, the writer's own
  * default (`answerVia`) — `dispatch` in a dispatched run, `cockpit` under a
  * cockpit driving the run directly, `terminal` otherwise. Provenance: each key the patch file carries, else the folded
  * answer's; a `grants` an older driver's answer may still carry is dropped. An answer given at this terminal is then
@@ -290,11 +290,18 @@ function decisionOf({ doc, state, node, decisions, answer, folded, latest, optio
     : (folded && named(latest.answered_by) ? latest.answered_by : null));
   const sent = driven.via ?? (typeof answer.via === 'string' && answer.via.trim() !== '' ? answer.via.trim()
     : (folded && typeof latest.via === 'string' ? latest.via : null));
-  const via = sent ?? (carried === null ? answerVia(doc) : null);
-  const provenance = withProvenance(provenanceOf(answer), folded ? latest : null);
+  // A name the caller gives at the terminal is that person's, there; one a driver's answer or an earlier record holds says no more than it says, and where several files could hold it nobody is credited.
+  const file = givenInDriver(path.dirname(path.resolve(state)), node, { ...answer, option }, decisions);
+  const unknown = driven.answered_by === undefined && file !== undefined;
+  const here = !unknown && (carried === null || (driven.answered_by === undefined && named(answer.answered_by) && answerVia(doc) === 'terminal'
+    && Object.keys(provenanceOf(answer)).every(key => !['actor', 'on_behalf_of'].includes(key))));
+  const via = sent ?? (here ? answerVia(doc) : null);
+  const { actor: _claimed, on_behalf_of: _claimedFor, ...besides } = provenanceOf(answer);
+  const provenance = file === undefined ? withProvenance(provenanceOf(answer), folded ? latest : null)
+    : file.doubt ? besides : { ...besides, ...provenanceOf(file) };
   const decision = withPersonActor({
     option,
-    answered_by: carried ?? operatorName(path.dirname(state)),
+    answered_by: carried ?? (unknown ? UNKNOWN_GIVER : operatorName(path.dirname(state))),
     ...(via === null ? {} : { via }),
     at: driven.at ?? answer.at ?? (folded && typeof latest.at === 'string' ? latest.at : canonical.stamp()),
     attempt,

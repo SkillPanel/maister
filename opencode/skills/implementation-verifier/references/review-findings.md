@@ -127,7 +127,7 @@ profile by two sides, so no item is ever graded in opposite directions:
 ## The findings file
 
 Beside your markdown report, always write `verification/<stem>-findings.json`, even when you
-found nothing, with `cycle` and `mode` copied from the brief:
+found nothing, with `cycle` and `mode` copied from the brief, or `1` and `full` when there is none:
 
 | Reviewer | Stem |
 |---|---|
@@ -154,8 +154,8 @@ found nothing, with `cycle` and `mode` copied from the brief:
   for what it does to this change.
 - **`category`** is one of `delivery` (built as specified: requirements, stories, plan), `docs`,
   `tests`, `correctness`, `security`, `resilience`, `performance`, `simplicity` or `standards`.
-  The merge folds two reviewers' findings only within one family: delivery/docs/tests,
-  correctness/security/resilience/performance, simplicity, or standards.
+  The merge reads the words too, so name the fault itself in the title, and the file and line of
+  every other place it shows in the evidence (`src/report.mjs:7`).
 - **`location`** gives the path as `changed` spells it, with the line range when the finding has
   one. Leave it out (`null`) for a finding with no place, such as a story nobody can reach.
 - **`fixable`** is `true` for a change contained in the item: a lint error, a missing guard, a
@@ -303,10 +303,13 @@ findings file:
 ## What the merge does with it
 
 For orientation only; the verifier runs it.
-- **Duplicates fold.** Findings from two reviewers on one path, within ten lines and in one family,
-  become one finding. It takes the highest severity, with `severity_disagreement` when the
-  reviewers differ.
-- **Issue numbers stay stable** across cycles. A new finding takes the next unused number.
+- **Duplicates fold.** Two reviewers' findings become one only when their place and their words both
+  say it is one fault; when that is not sure, both stay. The joined finding takes the highest
+  severity, with `severity_disagreement` when the reviewers differ, and keeps each reviewer's title,
+  place and fix in its evidence.
+- **Issue numbers stay stable** across cycles. A new finding takes the next unused number, and never
+  that of a different fault beside it. Where a person accepted the risk of one of the same kind at
+  its place, its evidence says so.
 - **Outside the change.** A finding marked `outside_change` counts only when it is `critical`; any
   other goes to `out_of_scope`, reported and never counted.
 - **On the base too.** A finding marked `fails_on_base` goes to `out_of_scope` at any severity:

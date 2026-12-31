@@ -54,4 +54,4 @@ A form of one property, `"type": "string"`, a choice of its options: `oneOf` ent
 
 **Step 6 — The built-in review.** Only when the review was chosen: read `<plugin root>/skills/standards-update/SKILL.md` and follow it (the skill `maister:standards-update`) with `--built-in --add-groups="<the ids Step 1 passed>" --signals="<the ids Step 1 passed>"`, and `--monorepo` when Step 1 passed it. It asks its own questions and writes through docs-operator. After it completes, one line: what it applied and kept, as it gave them, never a recount.
 
----
+End with the closing line below, whether or not the review ran.

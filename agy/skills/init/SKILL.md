@@ -150,12 +150,20 @@ The standards-discover skill handles its own user interaction (presenting findin
 
 Discovery offers a local test scope rule when it sees a slow or CI-only suite (its documentation and external scanners say how it tells); the summary names that offer when it was made.
 
-After completion, display a brief summary of how many findings were discovered and applied — the counts standards discovery closed with, as it gave them, never a recount — and name every contradiction with a starter standard: the rule that now holds for each settled one, and both rules with their files for each one left unsettled.
+After completion, display a brief summary of how many findings were discovered and applied — the counts standards discovery closed with, as it gave them, never a recount — and name every contradiction with a starter standard: the rule that now holds for each settled one, and both rules with their files for each one left unsettled. End with the closing line below.
 ---
 
 ## UPDATE PATH: Bring an Existing Setup Up to Date
 
 This section is in its own file because this host loads at most 24,000 bytes of a skill: read `<plugin root>/skills/init/references/update-path-bring-an-existing-setup-up-to-date.md` now and follow it as this section, then go on below.
+
+## Closing Line
+
+Both paths end with this sentence, word for word:
+
+> Start your next piece of work in a new session: it costs less than going on in this one, which sends everything init read again with every call.
+
+---
 
 ## Error Handling Principles
 

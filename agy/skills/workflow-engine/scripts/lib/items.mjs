@@ -117,9 +117,28 @@ export const RISK_SETTLERS = ['ai', 'person'];
 
 /** The keys an open point says what it holds up by (`risk-weight.mjs`); `cause` is a name the writer gives. */
 export const RISK_WEIGHT_KEYS = ['holds', 'why', 'settled_by', 'cause'];
+/** What a second check takes over with a point of the first run: what it holds up, and the harm it could do. */
+export const RISK_CARRIED_KEYS = [...RISK_WEIGHT_KEYS, 'harm'];
 
 /** The values each key with a closed list takes. */
 export const RISK_WEIGHT_VALUES = { holds: RISK_HOLDS, why: RISK_WHYS, settled_by: RISK_SETTLERS };
+
+/** What a point could do to somebody, as its step says; `none` is an answer, a missing one is not. */
+export const RISK_HARMS = ['fault', 'access', 'data', 'money', 'promise', 'none'];
+
+/** Why a point is still open, and the words a reader sees for each. */
+export const LEFT_WORDS = { tried: 'tried twice', permission: 'needs your permission', choice: 'is a choice', waits: 'can only be seen later' };
+export const RISK_LEFTS = Object.keys(LEFT_WORDS);
+
+/**
+ * What a point says of itself beside its weight (`settled-points.mjs`): `harm`
+ * and `left`, what shows it is settled in `proof` or in the person's recorded
+ * answer `answered`, and in `no_choice` why it was no choice after all.
+ */
+export const RISK_MARK_KEYS = ['harm', 'left', 'proof', 'answered', 'no_choice'];
+
+/** The longest `proof` or `no_choice`: each is one line. */
+export const PROOF_MAX = 200;
 
 /** What an artifact is for: the document a phase produced, one to review beside it, evidence, or a log. */
 export const ARTIFACT_ROLES = ['primary', 'review', 'evidence', 'log'];
@@ -1032,6 +1051,24 @@ export function markedChoice(item) {
   return read === null ? null : { tag, ...read };
 }
 
+/** What the point `item`, tagged `tag`, says of itself in `RISK_MARK_KEYS`, and who could settle a settled one. */
+function marksOfRisk(item, tag) {
+  const said = {};
+  const take = (key, values) => {
+    const value = typeof item[key] === 'string' ? oneLine(item[key]) : '';
+    if (value !== '' && (values === null || values.includes(value))) said[key] = value;
+  };
+  take('harm', RISK_HARMS);
+  const ahead = tag === 'open' || tag === 'later';
+  if (ahead) take('left', RISK_LEFTS);
+  if (ahead || tag === 'resolved') take('no_choice', null);
+  if (tag !== 'resolved') return said;
+  take('proof', null);
+  if (isMap(item.answered) && ['step', 'question_id', 'answer'].every(key => typeof item.answered[key] === 'string' && oneLine(item.answered[key]) !== '')) said.answered = item.answered;
+  if (said.proof !== undefined || said.answered !== undefined) take('settled_by', RISK_SETTLERS);
+  return said;
+}
+
 /**
  * One risk item as `{risk, tag, change}`, or null when it holds no text. A
  * string's leading tag says what it is, and one with no tag reads `open`: that
@@ -1048,7 +1085,7 @@ export function markedChoice(item) {
  * ordinary risk it is. `leaning` is there when the writer gave one that can be used. A typed item that is no choice carries its `point`, the
  * open point's name (`pointName`), when it has one: for comparing, never shown.
  * An open one that is no choice carries what it says of `RISK_WEIGHT_KEYS`, a
- * value on no list left out.
+ * value on no list left out, and any that is no choice what `marksOfRisk` reads.
  */
 export function riskOf(item) {
   const marked = markedChoice(item);
@@ -1083,10 +1120,13 @@ export function riskOf(item) {
     if (item.left_open === true) held.left_open = true;
   } else {
     if (typeof item.point === 'string' && oneLine(item.point) !== '') held.point = oneLine(item.point);
+    // The question a person accepted this risk under, the state writer's to say.
+    if (tag === 'tradeoff' && typeof item.accepted === 'string' && oneLine(item.accepted) !== '') held.accepted = oneLine(item.accepted);
     for (const key of tag === 'open' && marked === null ? RISK_WEIGHT_KEYS : []) {
       const value = typeof item[key] === 'string' ? oneLine(item[key]) : '';
       if (value !== '' && (RISK_WEIGHT_VALUES[key]?.includes(value) ?? true)) held[key] = value;
     }
+    if (marked === null) Object.assign(held, marksOfRisk(item, tag));
   }
   return {
     risk: choice ? choice.question : risk, tag, change: change === '' ? null : change, ...(tag === 'later' ? { step } : {}), ...settling, ...held,

@@ -294,17 +294,25 @@ const programName = word => word.text.split(/[\\/]/).pop().replace(/\.exe$/i, ''
 /** The worse of two findings: a destructive command over a discard, either over none. */
 const worse = (a, b) => (a === 'destructive' || b === 'destructive' ? 'destructive' : a ?? b);
 
+/** The first command refused of each kind, for the message: the innermost one, from its program on. */
+const refused = {};
+function note(kind, said) {
+  if (kind !== null && refused[kind] === undefined) refused[kind] = said.replace(/\s+/g, ' ').trim();
+  return kind;
+}
+const spelled = words => words.slice(programAt(words)).map(word => word.text).join(' ');
+
 /**
  * What `text` does: `destructive` when it runs a command that throws work
  * away, `discard` when its worst is a git call discarding files' uncommitted
  * changes, null otherwise. `dir` is the folder it runs in.
  */
 function judge(text, dir, depth = 0) {
-  if (depth > MAX_DEPTH) return 'destructive';
+  if (depth > MAX_DEPTH) return note('destructive', text);
   const { commands, nested } = commandsOf(text);
   let found = null;
   for (const words of commands) {
-    found = worse(found, judgeCommand(words, dir, depth, text));
+    found = worse(found, note(judgeCommand(words, dir, depth, text), spelled(words)));
     if (found === 'destructive') return found;
   }
   for (const inner of nested) {
@@ -325,16 +333,22 @@ function afterWrapper(spec, words, i) {
   return i + (spec.operands ?? 0);
 }
 
-/** One simple command's finding, as `judge` gives it; `text` is the whole text it came from. */
-function judgeCommand(words, dir, depth, text) {
+/** The index of the program a simple command runs, past assignments, keywords and wrappers; its length with none. */
+function programAt(words) {
   let i = 0;
   for (;;) {
     while (i < words.length && (KEYWORDS.has(words[i].text) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i].text))) i++;
-    if (i >= words.length) return null;
+    if (i >= words.length) return words.length;
     const spec = Object.hasOwn(WRAPPERS, programName(words[i])) ? WRAPPERS[programName(words[i])] : null;
-    if (spec === null) break;
+    if (spec === null) return i;
     i = afterWrapper(spec, words, i + 1);
   }
+}
+
+/** One simple command's finding, as `judge` gives it; `text` is the whole text it came from. */
+function judgeCommand(words, dir, depth, text) {
+  const i = programAt(words);
+  if (i >= words.length) return null;
   const program = programName(words[i]);
   const rest = words.slice(i + 1);
   if (program === 'git') {
@@ -364,7 +378,7 @@ function judgeCommand(words, dir, depth, text) {
       if (!['-exec', '-execdir', '-ok', '-okdir'].includes(rest[j].text)) continue;
       const inner = [];
       for (j++; j < rest.length && rest[j].text !== ';' && rest[j].text !== '+'; j++) inner.push(rest[j]);
-      found = worse(found, depth >= MAX_DEPTH ? 'destructive' : judgeCommand(Object.assign(inner, { stdin: [] }), dir, depth + 1, text));
+      found = worse(found, note(depth >= MAX_DEPTH ? 'destructive' : judgeCommand(Object.assign(inner, { stdin: [] }), dir, depth + 1, text), spelled(inner)));
     }
     return found;
   }
@@ -394,7 +408,8 @@ function judgeCommand(words, dir, depth, text) {
       for (const body of words.stdin) found = worse(found, judge(body, dir, depth + 1));
       return found;
     }
-    return MENTIONS_DESTRUCTIVE.test(text) ? 'destructive' : null;
+    const mentioned = MENTIONS_DESTRUCTIVE.exec(text);
+    return mentioned === null ? null : note('destructive', mentioned[0]);
   }
   return null;
 }
@@ -549,7 +564,7 @@ function verdict(input) {
   if (command === null) return `maister guard: the hook input names no command to judge for ${who}`;
   const found = judge(command, callDir(input));
   if (found === null) return null;
-  const shown = Array.from(command).slice(0, 80).join('');
+  const shown = Array.from(refused[found] ?? command).slice(0, 80).join('');
   return `Destructive command blocked for ${who}: ${shown}${found === 'destructive' ? '' : DISCARD_HINT}`;
 }
 

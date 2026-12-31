@@ -151,9 +151,9 @@ reviewers' shared contract is
    results file — then dispatch `maister:test-suite-runner` — the only agent call
    in its message — with the task path, the brief and `verification/test-suite-results.md` as its
    results file. It runs the project's other checks (lint, format, typecheck, build) every time,
-   and the full suite unless `orchestrator.options.skip_test_suite` is true and
-   `implementation/test-suite-results.md` is on disk, the run that skip stands on (a re-check always
-   runs it), and for each failure only, whether the base fails it the same way; skipped, the suite's result is "not run in verification: the full suite passed during
+   and the full suite unless the brief's `tests.status` is `skipped`, which the engine sets only
+   while the files are the ones the implementation's full run ran on (without a brief, and in a
+   re-check, it always runs), and for each failure only, whether the base fails it the same way; skipped, the suite's result is "not run in verification: the full suite passed during
    the implementation phase". The suite runs as the project's rules set it, in a re-check too: the
    full suite unless they name a narrower local scope, which the suite runner follows and you
    never widen; a scoped run is reported as the full suite not run locally by the project's rule,
@@ -352,11 +352,14 @@ message is exactly what it printed**, nothing else.
   judged by what they hold up. Look for a deadline in the finding, such as "before it ships" or
   "before the next release": that is `next`. The why is one of `not-seen` (nobody has seen it
   working), `customer`, `data`, `access`, `money`, `no-cause`, and a point that is no issue says
-  one. `settled_by` is `ai` or `person`. Points that one fix settles get the same cause, word for
-  word. An issue whose risk a person accepted in this step is
+  one. `settled_by` is `ai` or `person`. `harm` says what the point could do to somebody (`fault`, `access`,
+  `data`, `money`, `promise` or `none`) and `left` why it is still open: `tried` for an issue the loop
+  could not close, `permission`, `choice` or `waits`, seen only later. Points that one fix settles get the same cause, word for
+  word. An issue whose risk a person accepted in this attempt of the step is
   `{finding: 4, accepted: verification-findings-<id>}`, the id of the question they answered, one entry
-  for each issue that answer covers; a critical one only where that question names it, by its whole title. The
-  latest answer about an issue stands, so one taken back since is open; a later one in the person's own
+  for each issue that answer covers; a critical one, or one with a `harm` or left as a `choice`, only where that question names it, by its whole title. The
+  latest answer about an issue stands, so one taken back since is open, and one given before the step was sent
+  back accepts nothing: say what the issue holds up, and no report calls it accepted; a later one in the person's own
   words is yours to read, and leaves a critical issue open. What you cannot tell is `holds: null`, never left out: the engine refuses a verdict that
   says nothing of an open issue, and names it. It puts the rest on the step's risks itself, so the
   report repeats none of it.

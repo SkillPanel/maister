@@ -74,7 +74,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { MORE_DETAILS_ID, QUESTION_MAX, RECOMMENDED_MARK, SENTENCE_CUT, markedLabel, restLine, sentencesWithin, unmarked, unrecommended, WHY_RECOMMENDED, sentenceOf } from './checkpoint.mjs';
+import { MORE_DETAILS_ID, QUESTION_MAX, RECOMMENDED_MARK, SENTENCE_CUT, heldToLimit, markedLabel, restLine, sentencesWithin, unmarked, unrecommended, WHY_RECOMMENDED, sentenceOf } from './checkpoint.mjs';
 import { QUESTION_ADDRESSEES } from './interface-shapes.mjs';
 import { QUESTION_ID, TECHNICAL_NOTE, subjectFault, subjectOf } from './question-set.mjs';
 import { distinctHeaders } from './display.mjs';
@@ -640,7 +640,8 @@ function questionLines(area, areas, { short = false, why = Infinity, chosen = nu
  * The `rich` profile's question, `tail` its closing lines, within
  * `QUESTION_MAX`: whole when it fits; else each alternative by its title
  * alone, its pro and con left to its description; else *Why* to the
- * sentences that fit. The area, its question and `tail` are never cut.
+ * sentences that fit. The area, its question and `tail` are cut only where they
+ * alone run past the limit (`heldToLimit`).
  */
 function fittedAreaQuestion(area, areas, tail, chosen = null) {
   const join = lines => [...lines, ...tail].join('\n');
@@ -649,7 +650,7 @@ function fittedAreaQuestion(area, areas, tail, chosen = null) {
   const short = join(questionLines(area, areas, { short: true, chosen }));
   if (short.length <= QUESTION_MAX) return short;
   const room = Math.max(0, area.why.length - (short.length - QUESTION_MAX));
-  return join(questionLines(area, areas, { short: true, why: room, chosen }));
+  return heldToLimit(join(questionLines(area, areas, { short: true, why: room, chosen })), tail.join('\n'));
 }
 
 /**
@@ -814,7 +815,7 @@ export function areaDetailsPicker(area, areas, first, added, briefPath, chosen =
   }
   if (over()) state.recommendation = false;
   while (over() && state.why > 0) state.why = Math.max(0, Math.min(state.why, area.why.length) - (textOf().length - QUESTION_MAX));
-  return { question: textOf(), options, dropped: named() };
+  return { question: heldToLimit(textOf(), unmarked(tail.join('\n')), restLine('write-up', briefPath, ['everything else'])), options, dropped: named() };
 }
 
 /**

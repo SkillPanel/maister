@@ -40,6 +40,7 @@ Call `invoke_subagent` with the `Model` `dispatch-model --host=agy` printed (lef
     Target: [the task directory, the base commit or branch, or the uncommitted changes]
     task_path: [the task directory, when there is one]
     report_path: [the task directory's verification/spec-conformance-review.md, else .maister/reviews/spec-conformance-review.md]
+    contract: [the absolute path of <plugin root>/skills/implementation-verifier/references/review-findings.md, the format of the findings file]
 ```
 
 **Wait for the subagent to complete**, then relay its summary: the report path and the counts by severity.

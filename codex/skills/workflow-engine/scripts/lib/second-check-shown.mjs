@@ -9,7 +9,7 @@
  * renderers can import it.
  */
 
-import { RISK_WEIGHT_KEYS, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
+import { RISK_CARRIED_KEYS, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
 import { inOrder } from './risk-weight.mjs';
 import { isPlainObject } from './state-read.mjs';
 
@@ -55,6 +55,12 @@ export function countsText(record) {
   return `${countOf(record, 'gone')} gone, ${countOf(record, 'still_there')} still there, ${countOf(record, 'could_not_tell')} could not be told`;
 }
 
+/** How many open points of the steps before the build the check only counted; '' with none. */
+export function earlierText(record) {
+  const count = Number(record?.not_checked?.earlier);
+  return count > 0 ? `${plural(count, 'open point')} of earlier steps ${count === 1 ? 'was' : 'were'} not checked.` : '';
+}
+
 /** What the lines say when git could not measure the change. */
 const UNLISTED = 'git could not list the changed files';
 
@@ -70,10 +76,11 @@ export function secondCheckLines(record, link) {
     ?? (record.unlisted === undefined ? "it can't be told what the first run ended on." : `${UNLISTED} (${record.unlisted}), so it can't be told which were read.`);
   const from = record.read_from === 'named' && record.unlisted === undefined ? ' What the first check covered is not on record, so this one read only the files its open points and work log name.' : '';
   const others = left > 0 ? ` ${left} other changed ${left === 1 ? 'file was' : 'files were'} not read; whose work that is can't be told.` : '';
+  const earlier = earlierText(record);
   return [
     `Checked: "${clip(oneLine(link?.title), TITLE_CHARS)}"${kind ? ` (${kind})` : ''}, ${at}, ${record.uncommitted_unknown ? "and it can't be told whether files are uncommitted." : dirty > 0 ? `with ${plural(dirty, 'uncommitted file')}: ${filesText(listOf(record.uncommitted), dirty)}.` : 'no uncommitted files.'}`,
     `Compared: ${compared}${from}${others}`,
-    listOf(record.points).length ? `Its open points: ${countsText(record)}.` : 'It left no open points.',
+    [listOf(record.points).length ? `Its open points: ${countsText(record)}.` : `It left no open points${earlier ? ' from the build on' : ''}.`, earlier].filter(Boolean).join(' '),
   ];
 }
 
@@ -89,14 +96,13 @@ export function secondCheckDetails(record) {
   const gone = listOf(record.points).filter(point => point.found === 'gone');
   const unread = listOf(record.not_read_files);
   const nameless = listOf(record.points).filter(point => point.point === undefined).length;
-  const { earlier = 0, choices = 0 } = isPlainObject(record.not_checked) ? record.not_checked : {};
-  const left = [earlier ? `${plural(earlier, 'point')} from before the change was built` : '', choices ? plural(choices, 'open choice') : ''].filter(Boolean);
+  const { choices = 0 } = isPlainObject(record.not_checked) ? record.not_checked : {};
   return {
     gone: gone.map(point => `${point.risk} — ${evidenceText(point)}`),
     notes: [
       ...(record.compared === 'changed' ? [IGNORED] : []),
       ...(nameless ? [`${plural(nameless, 'point')} ${nameless === 1 ? 'has' : 'have'} no name in the first run, so it can't be told whether ${nameless === 1 ? 'it' : 'one of them'} is also a numbered finding.`] : []),
-      ...(left.length ? [`${left.join(', and ')}, ${earlier + choices === 1 ? 'was' : 'were'} not checked.`] : []),
+      ...(choices ? [`${plural(choices, 'open choice')} ${choices === 1 ? 'was' : 'were'} not checked.`] : []),
     ],
     unread: unread.length ? [`${unread.join(', ')}${record.not_read > unread.length ? ` (+${record.not_read - unread.length} more)` : ''}`] : [],
   };
@@ -125,7 +131,7 @@ export function withFirstPoints(closing, doc) {
   const sayOf = point => {
     const title = issues.get(`finding-${point.finding}`)?.description;
     const same = mine.filter(risk => risk.point === point.id || risk.point === `finding-${point.finding}` || [point.risk, title].filter(Boolean).some(words => itemKey(words) === itemKey(risk.risk)));
-    return Object.assign({}, ...same.map(risk => Object.fromEntries(RISK_WEIGHT_KEYS.filter(key => risk[key] !== undefined).map(key => [key, risk[key]]))));
+    return Object.assign({}, ...same.map(risk => Object.fromEntries([...RISK_CARRIED_KEYS, 'left'].filter(key => risk[key] !== undefined).map(key => [key, risk[key]]))));
   };
   const named = new Set(left.flatMap(point => [point.id, `finding-${point.finding}`]));
   const words = new Set(left.flatMap(point => [point.risk, issues.get(`finding-${point.finding}`)?.description]).filter(Boolean).map(itemKey));
@@ -133,7 +139,7 @@ export function withFirstPoints(closing, doc) {
     risk: `${OPENINGS[point.found]}${point.risk}`,
     tag: 'open',
     ...(point.change ? { change: point.change } : {}),
-    ...Object.fromEntries(RISK_WEIGHT_KEYS.filter(key => point[key] !== undefined).map(key => [key, point[key]])),
+    ...Object.fromEntries(RISK_CARRIED_KEYS.filter(key => point[key] !== undefined).map(key => [key, point[key]])),
     // A cause is a word of the run that recorded it: the same word of two runs is two causes.
     ...(point.cause ? { cause: `${point.run ?? linkOf(doc).run}: ${point.cause}` } : {}),
     ...sayOf(point),

@@ -292,7 +292,7 @@ The standards-discover skill handles its own user interaction (presenting findin
 
 Discovery offers a local test scope rule when it sees a slow or CI-only suite (its documentation and external scanners say how it tells); the summary names that offer when it was made.
 
-After completion, display a brief summary of how many findings were discovered and applied — the counts standards discovery closed with, as it gave them, never a recount — and name every contradiction with a starter standard: the rule that now holds for each settled one, and both rules with their files for each one left unsettled.
+After completion, display a brief summary of how many findings were discovered and applied — the counts standards discovery closed with, as it gave them, never a recount — and name every contradiction with a starter standard: the rule that now holds for each settled one, and both rules with their files for each one left unsettled. End with the closing line below.
 ---
 
 ## UPDATE PATH: Bring an Existing Setup Up to Date
@@ -348,6 +348,14 @@ A form of one property, `"type": "string"`, a choice of its options: `oneOf` ent
 - That a run freezes the config and the profile when it starts, so a change reaches the next run
 
 **Step 6 — The built-in review.** Only when the review was chosen: read `<plugin root>/skills/standards-update/SKILL.md` and follow it (the skill `maister:standards-update`) with `--built-in --add-groups="<the ids Step 1 passed>" --signals="<the ids Step 1 passed>"`, and `--monorepo` when Step 1 passed it. It asks its own questions and writes through docs-operator. After it completes, one line: what it applied and kept, as it gave them, never a recount.
+
+End with the closing line below, whether or not the review ran.
+
+## Closing Line
+
+Both paths end with this sentence, word for word:
+
+> Start your next piece of work in a new session: it costs less than going on in this one, which sends everything init read again with every call.
 
 ---
 

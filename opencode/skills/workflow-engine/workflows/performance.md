@@ -231,7 +231,9 @@ written before this step: when a fix or a decision here changed what its
 `headline` or `summary` says, send both corrected in this same write, under
 `specification`. This entry's `headline` names what the specification plans, then the audit's final verdict, how many
 findings the run fixed and what it means for planning; the verdict, the counts by severity and how
-many were fixed in `summary`; each finding the audit settled as a `by: audit`
+many were fixed in `summary`. What is left counts the audit's findings alone. While the
+specification's entry holds an `open` risk, neither the `headline` nor the reason of
+`recommends` says that nothing is open or left. Each finding the audit settled as a `by: audit`
 decision. The risks follow that fix pass, step 6.
 
 **Budget.** None — an audit that returns is an audit, whatever its verdict; a
@@ -246,7 +248,8 @@ audit findings — hand it `verification/spec-audit.md` when it exists, since a
 project's overlay may disable the audit — and the performance analysis, and sequences the optimizations so
 that a change whose measurement depends on an earlier one lands after it.
 
-**Summary.** The `headline` — what the plan makes faster, in the reader's words,
+**Summary.** The `headline` opens with "The plan" and says what it will make
+faster, since it is shown after "Done:" and nothing is built yet, in the reader's words,
 never how many parts it has; how many task groups, steps and waves it carries in
 `summary`; the
 key dependencies between groups and the optimization sequence as `by: run`
@@ -320,7 +323,8 @@ risk, simplicity).
 
 **Writes.** `skip_test_suite` as an `orchestrator.options` key, true here — the
 full suite already passed during implementation, so the first verification pass
-runs only the other checks, and the fix loop in `verification` clears it the
+runs only the other checks, unless a file changed after that pass, when the suite
+runs again, and the fix loop in `verification` clears it the
 moment a fix changes code. It is false when `implementation/test-suite-results.md`
 opens with the full suite not run locally by the project's rule, or with the
 project having no tests to run: neither is a full run that stands.
@@ -405,9 +409,10 @@ loop applies what it names as fixes the person chose, none asked about, a risky
 one included, then re-checks the fix alone, the tests and the reviews it
 concerns over the fix diff, with a fresh attempt's budget of re-checks; a fix
 that is large or reaches beyond the files it was handed is verified in full
-instead. Ask again only what the note reopened or added; a finding
-the person accepted stays accepted unless the note reopens it. Say in the
-summary what the note's fixes changed.
+instead. Ask again only what the note reopened or added; an acceptance
+the person gave before the step was sent back has ended with it, so a finding still
+open is asked about again, under a new question id. Say in the summary
+what the note's fixes changed.
 
 **Budget.** Fix the failing tests and re-run before asking the operator how to
 proceed.
@@ -436,7 +441,9 @@ the run's candidates file, and always runs.
    by their `.html` pages where written. The executive summary: which
    bottlenecks were found, which optimizations landed, the verification verdict
    with any issues left open, and whether the ranking rested on profiling data
-   or on static analysis alone; the explainer, when written, is named first.
+   or on static analysis alone; the explainer, when written, is named first. The `headline` says
+   "no open issues" only of the check's findings, in words that say so ("the
+   check left no issue open"), never of the run while a risk is still open.
 3. **Tick the roadmap** when the project keeps one at
    `.maister/docs/project/roadmap.md`: mark done the items this run completed,
    matched against the specification, and say which, or that none matched. A

@@ -193,7 +193,8 @@ group leaves the system in a state the rollback plan can still undo. Rollback
 steps belong in the plan itself: when the agent returns, confirm that its
 groups carry them, and re-invoke with the constraint named when they do not.
 
-**Summary.** A `headline` saying what the plan moves and how it can be undone, in
+**Summary.** A `headline` that opens with "The plan" and says what it will move
+and how that can be undone, since it is shown after "Done:" and nothing is moved yet, in
 the reader's words, never how many parts it has; a `summary` of one labelled line each for how many task
 groups it carries, the total number of steps and whether rollback steps are
 included; the key dependencies between groups and the execution sequence as
@@ -358,10 +359,13 @@ default. A change a driver gives for the whole set that asks to fix such an issu
 applied: the issue stays `hold: data-integrity`, and this node says so in its summary. Under a terminal driver, ask one question naming the table, the check
 that failed and by how much, offering **"Stop and roll back (Recommended)"** —
 the run stops at the next checkpoint and the plan's rollback steps undo the
-migration — then **"Continue anyway: I accept the data risk"**. "Stop and roll
+migration — then **"Continue anyway: I accept the data risk"**, its option id
+`accept-risk`. The question's id is `issue-resolution-findings-<the issue's number>`, so
+the acceptance is recorded for that issue, and it carries
+`triage: {version: 1, class: approve}`. "Stop and roll
 back" writes a `stop` risk as "Stop here" does;
 the run never rolls anything back on its own. "Continue anyway" records the
-issue as a `tradeoff` risk, and the loop goes on. With question sets, the same
+issue as a `tradeoff` risk with that id in `accepted`, and the loop goes on. With question sets, the same
 question goes through a driver, as a follow-up round when an earlier request
 of this attempt already went out. Once the attempt's follow-up rounds are spent,
 and under any other driver, there is nobody to ask:
@@ -419,8 +423,9 @@ loop applies what it names as fixes the person chose, none asked about, a risky
 one included, then re-checks. The one exception is a data integrity issue: a
 note that asks to fix one is not applied, the issue stays held under
 `hold: data-integrity`, and the summary says so. Ask again only what the note
-reopened or added; a finding the person accepted stays accepted unless the note
-reopens it. Say in the summary what the note's fixes changed.
+reopened or added; an acceptance the person gave before the step was sent back
+has ended with it, so a finding still open is asked about again, under
+a new question id. Say in the summary what the note's fixes changed.
 
 **Budget.** None: the loop's two re-checks are its limit, and re-driving a node
 that halts on data integrity would re-run the thing it refused.
@@ -462,7 +467,9 @@ candidates file, and **always runs**.
    beyond the declarations is checked too (the engine's *Recording an outcome*).
 2. **Present the executive summary**: what was migrated and to what, the
    strategy used, the verification verdict with any issues left open, whether
-   the rollback procedure was tested and whether it is still available.
+   the rollback procedure was tested and whether it is still available. The `headline` says
+   "no open issues" only of the check's findings, in words that say so ("the
+   check left no issue open"), never of the run while a risk is still open.
 3. **Tick the roadmap** when the project keeps one at
    `.maister/docs/project/roadmap.md`: mark done the items this run completed,
    matched against the specification, and say which, or that none matched. A

@@ -1394,6 +1394,10 @@
                     "required": false,
                     "type": "string"
                   },
+                  "harm": {
+                    "required": false,
+                    "type": "string"
+                  },
                   "node": {
                     "required": true,
                     "type": "string"
@@ -1416,6 +1420,14 @@
               "items": {
                 "keys": {
                   "change": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "harm": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "no_choice": {
                     "required": false,
                     "type": "string"
                   },
@@ -1472,6 +1484,10 @@
                       "could_not_tell"
                     ]
                   },
+                  "harm": {
+                    "required": false,
+                    "type": "string"
+                  },
                   "holds": {
                     "required": false,
                     "type": "string",
@@ -1498,12 +1514,20 @@
                     "required": false,
                     "type": "object"
                   },
+                  "left": {
+                    "required": false,
+                    "type": "string"
+                  },
                   "left_open": {
                     "required": false,
                     "type": "boolean",
                     "values": [
                       true
                     ]
+                  },
+                  "no_choice": {
+                    "required": false,
+                    "type": "string"
                   },
                   "node": {
                     "required": true,
@@ -1579,7 +1603,41 @@
             "resolved": {
               "items": {
                 "keys": {
+                  "answered": {
+                    "keys": {
+                      "answer": {
+                        "required": true,
+                        "type": "string"
+                      },
+                      "question": {
+                        "required": false,
+                        "type": "string"
+                      },
+                      "question_id": {
+                        "required": true,
+                        "type": "string"
+                      },
+                      "step": {
+                        "required": true,
+                        "type": "string"
+                      },
+                      "step_title": {
+                        "required": false,
+                        "type": "string"
+                      }
+                    },
+                    "required": false,
+                    "type": "object"
+                  },
                   "change": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "harm": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "no_choice": {
                     "required": false,
                     "type": "string"
                   },
@@ -1591,9 +1649,21 @@
                     "required": false,
                     "type": "string"
                   },
+                  "proof": {
+                    "required": false,
+                    "type": "string"
+                  },
                   "risk": {
                     "required": true,
                     "type": "string"
+                  },
+                  "settled_by": {
+                    "required": false,
+                    "type": "string",
+                    "values": [
+                      "ai",
+                      "person"
+                    ]
                   }
                 },
                 "type": "object"
@@ -1605,6 +1675,10 @@
               "items": {
                 "keys": {
                   "change": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "harm": {
                     "required": false,
                     "type": "string"
                   },
@@ -1630,6 +1704,10 @@
               "items": {
                 "keys": {
                   "change": {
+                    "required": false,
+                    "type": "string"
+                  },
+                  "harm": {
                     "required": false,
                     "type": "string"
                   },
@@ -1770,6 +1848,10 @@
                       "could_not_tell"
                     ]
                   },
+                  "harm": {
+                    "required": false,
+                    "type": "string"
+                  },
                   "holds": {
                     "required": false,
                     "type": "string",
@@ -1887,6 +1969,20 @@
         "truncated": {
           "required": true,
           "type": "boolean"
+        },
+        "unreviewed_fixes": {
+          "keys": {
+            "count": {
+              "required": true,
+              "type": "integer"
+            },
+            "files": {
+              "required": false,
+              "type": "integer"
+            }
+          },
+          "required": false,
+          "type": "object"
         },
         "version": {
           "required": true,
@@ -4397,7 +4493,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "4.9",
+  "interface_version": "4.10",
   "mcp": {
     "servers": [],
     "tools": [
@@ -6515,9 +6611,39 @@
     },
     "summary_risk": {
       "keys": {
+        "accepted": {
+          "required": false,
+          "type": "string"
+        },
         "answer": {
           "required": false,
           "type": "string"
+        },
+        "answered": {
+          "keys": {
+            "answer": {
+              "required": true,
+              "type": "string"
+            },
+            "question": {
+              "required": false,
+              "type": "string"
+            },
+            "question_id": {
+              "required": true,
+              "type": "string"
+            },
+            "step": {
+              "required": true,
+              "type": "string"
+            },
+            "step_title": {
+              "required": false,
+              "type": "string"
+            }
+          },
+          "required": false,
+          "type": "object"
         },
         "cause": {
           "required": false,
@@ -6528,6 +6654,10 @@
           "type": "string|null"
         },
         "choice": {
+          "required": false,
+          "type": "string"
+        },
+        "harm": {
           "required": false,
           "type": "string"
         },
@@ -6557,9 +6687,17 @@
           "required": false,
           "type": "object"
         },
+        "left": {
+          "required": false,
+          "type": "string"
+        },
         "left_open": {
           "required": false,
           "type": "boolean"
+        },
+        "no_choice": {
+          "required": false,
+          "type": "string"
         },
         "note": {
           "required": false,
@@ -6570,6 +6708,10 @@
           "type": "string"
         },
         "point": {
+          "required": false,
+          "type": "string"
+        },
+        "proof": {
           "required": false,
           "type": "string"
         },
@@ -6628,10 +6770,16 @@
         }
       },
       "notes": {
+        "answered": "The person's recorded answer that settles the point. The engine found it at that step, under that question.",
         "cause": "The same name on every point one fix settles. Sent in words, named by the engine.",
+        "harm": "What the point could do to somebody, as its step says: fault, access, data, money, promise or none. It is recorded and shown, and holds nothing: a later step can still take the point off the list. Absent: nobody said. A later version may add a word: show one you do not know as it stands.",
         "holds": "What the point holds up: now, settle it before this answer; next, before what comes after it. Absent: nobody said.",
+        "left": "Why the point is still open, as its step says: tried (two rounds failed), permission, choice or waits (it can only be seen later). Absent: nobody said. A later version may add a word: show one you do not know as it stands.",
+        "no_choice": "Why a point once left as the person's choice was none, in the step's words.",
         "point": "The point's name across the run. finding-<number> names a finding of the run's check.",
+        "proof": "What shows the point is settled, in the step's words. The engine does not check that it is true, and a point sent as settled without one is taken all the same.",
         "settled_by": "Who can settle it: ai or person.",
+        "unreviewed_fixes": "Fixes the browser checks made after the last review: count, as the step lists them, and files, how many files differ from what the review read, absent when that is not known. A count of 0 with files: files changed, and the step lists no fix.",
         "why": "Why it holds something up: not-seen (nobody has seen it working), customer, data, access, money, no-cause."
       },
       "tags": [
@@ -6932,6 +7080,10 @@
                       "still_there",
                       "could_not_tell"
                     ]
+                  },
+                  "harm": {
+                    "required": false,
+                    "type": "string"
                   },
                   "holds": {
                     "required": false,

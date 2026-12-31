@@ -36,15 +36,21 @@
  *
  * The rules:
  *
- *   duplicates    findings of two reviewers in one cycle fold when they share
- *                 a path, their line ranges overlap or lie within ten lines,
- *                 and their categories are of one family; with no path, when
- *                 the family and the title agree. The fold takes the highest
- *                 severity and marks `severity_disagreement` when the
- *                 reviewers graded it differently; it is fixable only when
- *                 every reviewer says so, and risky when any does.
- *   ids           a finding matching one of the previous cycle's keeps its id,
- *                 one to one; any other takes the next unused number.
+ *   duplicates    findings of two reviewers in one cycle fold when their kind,
+ *                 their place and their words say they are one fault
+ *                 (`same-fault.mjs`); where that is not sure, both stay. The
+ *                 fold takes the highest severity and marks
+ *                 `severity_disagreement` when the reviewers graded it
+ *                 differently; it is fixable only when every reviewer says
+ *                 so, risky when any does, and operational when any files it
+ *                 so. Its evidence keeps each reviewer's title, grade, place
+ *                 and fix.
+ *   ids           a finding that reports one of the previous cycle's again
+ *                 (`reportedBefore`) keeps its id, one to one; any other takes
+ *                 the next unused number, and the one before it stays. When a
+ *                 person accepted the risk of one of the same kind at the same
+ *                 place that nobody reported again, the new one's evidence
+ *                 says so.
  *   not reported  a previous finding a reviewer did not report again in a
  *                 full review stays open, marked `not_reported`: reviewers are
  *                 not deterministic, so silence is not a fix. It is resolved
@@ -119,8 +125,10 @@ import { isPlainObject, parse } from './state-read.mjs';
 import { assertRequirementResults, isSuiteRule, isSuiteSearch, projectRootOf, warningsOf, writeState } from './state.mjs';
 import { findRepo, parseHunks, patch } from './git-tree.mjs';
 import { readMarkdown } from './markdown.mjs';
+import { acceptance } from './open-points.mjs';
+import { MERGE_SAYS, clusterOf, rangeOf, reportedBefore, sameSpot, toldBy } from './same-fault.mjs';
 import { answered, firstRunDir } from './second-check.mjs';
-import { MERGED_FILE, VERIFICATION, briefCycles, objectsOf, projectRootOfTask, readJson, writeJson } from './review-brief.mjs';
+import { MERGED_FILE, VERIFICATION, briefCycles, objectsOf, projectRootOfTask, readJson, standsOnBuild, writeJson } from './review-brief.mjs';
 
 /** The one severity scale, most severe first. */
 export const SEVERITIES = ['critical', 'warning', 'info'];
@@ -130,14 +138,6 @@ const SEVERITY_ALIASES = {
   blocker: 'critical', error: 'critical',
   high: 'warning', medium: 'warning', concern: 'warning', major: 'warning',
   low: 'info', minor: 'info', 'nice-to-have': 'info',
-};
-
-/** Categories that describe one kind of defect, so two reviewers' findings of a family can be one. */
-const FAMILIES = {
-  delivery: 'delivery', docs: 'delivery', tests: 'delivery',
-  correctness: 'code', security: 'code', resilience: 'code', performance: 'code',
-  simplicity: 'simplicity',
-  standards: 'standards',
 };
 
 /** Each reviewer's file stem, and the `source` today's `issues_found` names it by. */
@@ -159,9 +159,6 @@ const REVIEWER_FILE = /^([a-z0-9]+(?:-[a-z0-9]+)*)-findings\.json$/;
  * resolution. They are skipped without a word.
  */
 const NOT_REVIEWERS = new Set(['verification', 'spec-audit', 'issue-resolution']);
-
-/** How far apart two findings' lines may lie and still be one defect. */
-const NEAR_LINES = 10;
 
 const TEST_SUITE = 'test-suite';
 
@@ -236,18 +233,21 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
   }
 
   const merged = fold(reported);
+  const earlier = prior.filter(old => old.status !== 'resolved').map(clone);
   const next = { id: prior.reduce((max, finding) => Math.max(max, Number.isInteger(finding.id) ? finding.id : 0), 0) };
   const used = new Set();
+  const added = [];
   // A re-check's new finding is new by definition: its reviewer was handed
   // the issues being re-checked and answered them apart, so it never takes
   // one of their ids.
   const rechecked = new Set([...answers.keys(), ...listOf(recheck?.issues).map(issue => issue?.id)]);
   for (const { recheck_new: fresh, ...finding } of merged) {
-    const match = prior.find(old => !used.has(old.id) && !(fresh && rechecked.has(old.id)) && same(finding, old));
+    const match = reportedBefore(finding, prior.filter(old => !used.has(old.id) && !(fresh && rechecked.has(old.id))));
     if (match) {
       used.add(match.id);
       Object.assign(match, finding, {
         id: match.id,
+        evidence: [...finding.evidence, ...listOf(match.evidence).filter(line => String(line).startsWith(MERGE_SAYS))],
         first_cycle: match.first_cycle ?? number,
         last_cycle: number,
         status: 'open',
@@ -258,10 +258,17 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
       delete match.note;
     } else {
       next.id += 1;
-      prior.push({ id: next.id, ...finding, status: 'open', fixed: false, first_cycle: number, last_cycle: number, history: [] });
+      added.push({ id: next.id, ...finding, status: 'open', fixed: false, first_cycle: number, last_cycle: number, history: [] });
       used.add(next.id);
     }
   }
+  // Only once every finding has its number is it known which accepted issue nobody reported again.
+  for (const finding of added) {
+    const accepted = earlier.find(old => !used.has(old.id) && !answers.has(old.id) && sameSpot(finding, old) && acceptedBefore(old, earlier, run.doc));
+    if (accepted === undefined) continue;
+    finding.evidence.push(`${MERGE_SAYS}a person accepted the risk of issue ${accepted.id} here before: "${accepted.title}". The words differ too much to tell whether this is the same fault.`);
+  }
+  prior.push(...added);
 
   // Previous findings this cycle did not report again.
   const ranFull = new Set(thisCycle.filter(file => file.doc.mode !== 'recheck').map(file => file.stem));
@@ -298,7 +305,7 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
   }
   const failures = failuresOf(brief, outOfScope.filter(each => each.reviewer === TEST_SUITE && each.reason === ON_BASE));
   if (recheck !== null) {
-    const suiteTests = thisCycle.find(file => file.stem === TEST_SUITE)?.doc.tests ?? brief?.tests;
+    const suiteTests = suiteTestsOf(thisCycle, brief, run.doc);
     const suite = suiteTests?.status ?? null;
     const suitePassed = suite === 'passed' || (failures?.suite_ran === true && failures.introduced.tests === 0);
     for (const issue of listOf(recheck.issues)) {
@@ -337,7 +344,7 @@ export function findingsMerge({ state = null, taskPath = null, cycle = null }) {
   const file = path.join(dir, 'findings.json');
   writeJson(file, document);
   const issuesFound = projection(findings);
-  const tests = thisCycle.find(file => file.stem === TEST_SUITE)?.doc.tests ?? brief?.tests;
+  const tests = suiteTestsOf(thisCycle, brief, run.doc);
   const suiteRun = suiteRunOf(tests);
   const suiteRule = suiteRun === 'scoped_by_rule' ? suiteRuleOf(tests) : null;
   const suiteSearch = suiteRun === 'no_test_command' ? suiteSearchOf(tests) : null;
@@ -442,6 +449,17 @@ function groupsOf(runDir) {
 /** Markdown text without the marks of bold, emphasis and inline code around it. */
 function unmarked(text) {
   return text.replace(/[`*]/g, '').trim();
+}
+
+/**
+ * The cycle's `tests` block: the test suite's own, else the brief's. One that
+ * says the suite was skipped on the build's pass (`standsOnBuild`) where the
+ * brief asked for a run is read as not run.
+ */
+function suiteTestsOf(thisCycle, brief, doc) {
+  const own = thisCycle.find(file => file.stem === TEST_SUITE)?.doc.tests;
+  if (own?.status === 'skipped' && standsOnBuild(doc) && isPlainObject(brief?.tests) && brief.tests.status !== 'skipped') return { ...own, status: 'not_run' };
+  return own ?? brief?.tests;
 }
 
 /**
@@ -712,14 +730,16 @@ function fold(findings) {
   const clusters = [];
   for (const finding of [...findings].sort(rank)) {
     const reviewer = finding.sources[0].reviewer;
-    const home = clusters.find(cluster => same(finding, cluster) && !cluster.sources.some(source => source.reviewer === reviewer));
+    const home = clusterOf(finding, clusters.filter(cluster => !cluster.sources.some(source => source.reviewer === reviewer)), findings);
     if (home === undefined) {
-      clusters.push({ ...finding, severities: new Set([finding.severity]) });
+      clusters.push({ ...finding, evidence: [...finding.evidence], severities: new Set([finding.severity]), first: finding });
       continue;
     }
     if (home.outside_change && !finding.outside_change) delete home.outside_change;
     home.severities.add(finding.severity);
-    home.evidence.push(...finding.evidence);
+    home.evidence.push(toldBy(finding, home));
+    // Filed as another kind, a minor operational fault would drop off the open risks (`carriedRisks`).
+    if (OPERATIONAL.has(finding.category) && !OPERATIONAL.has(home.category)) home.category = finding.category;
     home.sources.push(...finding.sources);
     home.refs = [...new Set([...home.refs, ...finding.refs])];
     home.fixable = home.fixable && finding.fixable;
@@ -727,34 +747,14 @@ function fold(findings) {
     home.risky = home.risky || finding.risky;
     if (!home.suggestion) home.suggestion = finding.suggestion;
   }
-  return clusters.map(({ severities, ...cluster }) => (severities.size > 1 ? { ...cluster, severity_disagreement: true } : cluster));
+  return clusters.map(({ severities, first: _first, ...cluster }) => (severities.size > 1 ? { ...cluster, severity_disagreement: true } : cluster));
 }
 
-/** Whether two findings describe one defect: one family, and one place or one title. */
-function same(a, b) {
-  if (familyOf(a.category) !== familyOf(b.category)) return false;
-  const pa = a.location?.path ?? null;
-  const pb = b.location?.path ?? null;
-  if (pa === null && pb === null) return titleKey(a.title) === titleKey(b.title);
-  if (pa !== pb) return false;
-  if (!Number.isInteger(a.location.line) || !Number.isInteger(b.location.line)) return titleKey(a.title) === titleKey(b.title);
-  const [aStart, aEnd] = rangeOf(a.location);
-  const [bStart, bEnd] = rangeOf(b.location);
-  return Math.max(aStart, bStart) - Math.min(aEnd, bEnd) <= NEAR_LINES;
-}
-
-function familyOf(category) {
-  return FAMILIES[category] ?? category;
-}
-
-function titleKey(title) {
-  return String(title).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-}
-
-function rangeOf(location) {
-  const start = location.line;
-  const end = Number.isInteger(location.end_line) && location.end_line >= start ? location.end_line : start;
-  return [start, end];
+/** Whether a person's answer accepts the risk of `issue`, one of the `earlier` findings, in the attempt its step is on. */
+function acceptedBefore(issue, earlier, doc) {
+  const issues = new Map(earlier.map(each => [each.id, { ...each, description: each.title }]));
+  return Object.entries(isPlainObject(doc?.node_summaries) ? doc.node_summaries : {})
+    .some(([id, summary]) => acceptance(issues.get(issue.id), { summary, findings: issues, step: doc.workflow?.nodes?.[id] }).stands);
 }
 
 /** Whether a location lies inside a fix diff: its path changed, and its lines meet a hunk when it names lines and the hunks are known. */

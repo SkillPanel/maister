@@ -492,7 +492,7 @@ function plural(n, one, many) { return n + " " + (n === 1 ? one : (many || one +
 /* Risks and decisions arrive typed ({risk, tag, change}, {decision, by}); a data
    file projected before they were is still read, as plain strings. */
 function riskOf(r) {
-  if (r && typeof r === "object") return { risk: r.risk || "", tag: r.tag || "open", change: r.change || null, step: r.step_title || r.step || null, holds: (r.tag || "open") === "open" ? r.holds || null : null };
+  if (r && typeof r === "object") return { risk: r.risk || "", tag: r.tag || "open", change: r.change || null, step: r.step_title || r.step || null, accepted: r.tag === "tradeoff" && !!r.accepted, said: r.said || null, holds: (r.tag || "open") === "open" ? r.holds || null : null };
   const text = String(r);
   return { risk: text, tag: (/^resolved:/i.test(text.trim()) || /\(resolved\b/i.test(text)) ? "resolved" : "open", change: null };
 }
@@ -516,9 +516,9 @@ function byTag(risks) {
 }
 function riskHtml(r) {
   /* A later item names the step of the run that settles it. */
-  const label = (TAG_LABEL[r.tag] || r.tag) + (r.tag === "later" && r.step ? ": " + r.step : "") + (HOLDS_LABEL[r.holds] ? " · " + HOLDS_LABEL[r.holds] : "");
+  const label = (r.accepted ? "accepted" : TAG_LABEL[r.tag] || r.tag) + (r.tag === "later" && r.step ? ": " + r.step : "") + (HOLDS_LABEL[r.holds] ? " · " + HOLDS_LABEL[r.holds] : "");
   return '<span class="pill' + (TAG_TONE[r.tag] ? " " + TAG_TONE[r.tag] : "") + '">' + esc(label) + '</span> ' + esc(r.risk) +
-    (r.change ? ' <span class="dim">→ ' + esc(r.change) + '</span>' : "");
+    (r.change ? ' <span class="dim">→ ' + esc(r.change) + '</span>' : "") + (r.said ? ' <span class="dim">— ' + esc(r.said) + '</span>' : "");
 }
 /* A fix the run applied without asking, {finding, change} or a string: what was wrong → what changed. */
 function fixHtml(f) {
@@ -1251,18 +1251,27 @@ function decisionsCard(d) {
     (counted.length ? '<span class="t-meta fs-r">' + counted.length + ' — ' + byYou + ' by you</span>' : "") + '</div>' + body + '</div>';
 }
 
+/* What is open, then what is only noted, each kind by its own name: a trade-off or a follow-up is not an open question. */
+const NOTED = [["tradeoff", "trade-off", "trade-offs"], ["followup", "follow-up", "follow-ups"], ["later", "for later", "for later"]];
+function riskCounts(risks) {
+  const accepted = risks.filter(r => r.accepted).length;
+  const left = tag => risks.filter(r => r.tag === tag && !r.accepted).length;
+  const noted = NOTED.map(([tag, one, more]) => [left(tag), one, more]).filter(([n]) => n);
+  const open = risks.length - accepted - left("resolved") - noted.reduce((sum, [n]) => sum + n, 0);
+  return [open + " open", ...noted.map(([n, one, more]) => n + " " + (n === 1 ? one : more)), left("resolved") + " resolved", ...(accepted ? [accepted + " accepted"] : [])].join(" · ");
+}
+
 function risksCard(d) {
   const phases = phasesOf(d);
   const all = [];
   for (const ph of phases) for (const r of list(ph.risks)) all.push({ ph, x: riskOf(r), order: all.length });
   if (!all.length) return "";
-  const resolved = all.filter(item => item.x.tag === "resolved").length;
   const ranked = all.slice().sort((a, b) => riskRank(a.x, b.x) || (a.order - b.order));
   const shown = ranked.slice(0, SHOWN).sort((a, b) => a.order - b.order);
   const rest = ranked.slice(SHOWN);
   const line = r => '<div class="db-line t-body' + (r.tag === "resolved" ? " dim" : "") + '">' + riskHtml(r) + '</div>';
   return '<div class="card db-risks"><div class="fs-hd"><span class="over">Open questions and risks</span><span class="t-meta fs-r">' +
-    (all.length - resolved) + ' open · ' + resolved + ' resolved</span></div>' +
+    riskCounts(all.map(item => item.x)) + '</span></div>' +
     byPhase(shown, line) + (rest.length ? fold(esc(rest.length + " more, stop and open first"), "", byPhase(rest, line), "db-more") : "") + '</div>';
 }
 
