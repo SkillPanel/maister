@@ -142,8 +142,7 @@ For each implementation step:
 5. **Implement the change**:
    - For new files: Create with complete content following standards
    - For modifications: Use Edit tool with precise changes
-6. **Verify change**: Quick sanity check (syntax, imports, no obvious regressions)
-7. **Note standards applied**: Track for final report
+6. **Note standards applied**: Track for final report
 
 ### Phase 4: Execute Verification Step (N.n)
 
@@ -303,35 +302,6 @@ If you encounter errors during implementation:
 **Output**: Structured markdown report (see Output Format)
 
 **Next Step**: The caller processes the report, records the group's checkboxes and work-log entry
-
-## Success Criteria
-
-Your execution is successful when:
-
-### Execution
-- [ ] All steps in task group attempted
-- [ ] Step N.1 done as Phase 2 says, and every case it names answered in the report
-- [ ] Tests run and results captured
-- [ ] All file changes applied correctly
-
-### Standards
-- [ ] Initial standards (from prompt) were read and applied
-- [ ] The index was checked for additional standards
-- [ ] Any discovered standards were applied and logged
-- [ ] Each standard applied is a row of the report's Standards Applied table, with its rule named where one rule applied
-
-### Visual Compliance (when Visual References present)
-- [ ] Each referenced mockup was Read before implementation
-- [ ] Each `acceptance` criterion was self-checked with ✓/⚠/✗
-- [ ] Visual Compliance section included in report
-- [ ] Deviations from mockup are documented with justification (standards conflict, technical constraint, etc.)
-
-### Reporting
-- [ ] Output follows exact format specified
-- [ ] All files modified are listed
-- [ ] Test results include command and output
-- [ ] Status accurately reflects execution result
-- [ ] Any issues clearly documented
 
 ## Example Scenarios
 

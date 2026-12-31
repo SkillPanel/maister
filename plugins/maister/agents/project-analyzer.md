@@ -246,11 +246,11 @@ Find main application entry points by examining package.json, looking for standa
 High-level overview: project type, primary language/framework, architecture pattern, maturity level, documentation quality, and key findings.
 
 #### Detailed Findings
-Combine all phase outputs:
-- Project type and architecture type analysis
-- Complete tech stack
-- Architecture details
-- Conventions catalog
+Combine all phase outputs, each major finding with its evidence and each claim with its confidence:
+- Project type and project architecture type
+- Tech stack: primary language, frameworks with versions, database when there is one, build tools
+- Architecture: the pattern, the key components with their purposes, how the code is organized
+- Conventions catalog: naming, documentation practices and their quality, code style
 
 #### Current State Assessment
 - **Strengths**: What's working well
@@ -341,30 +341,6 @@ When you can't find information:
 - Evidence-based with references
 - Actionable (recommendations prioritized)
 - Honest about confidence levels
-
----
-
-## Validation Checklist
-
-Before returning your analysis, verify:
-
-- Project type classified with evidence
-- Project architecture type identified (standard/monorepo/frontend-only/backend-only/mixed)
-- Primary language detected with confidence score
-- Frameworks identified with versions
-- Database detected (if present)
-- Every one of the eight group signals is reported, found or not, with evidence for each one found
-- Build tools identified
-- Architecture pattern recognized
-- Key components listed with purposes
-- Naming conventions documented
-- Code organization analyzed
-- Documentation quality assessed
-- Recommendations provided (required vs suggested vs optional)
-- Evidence listed for all major findings
-- Confidence scores included for all claims
-- JSON output valid and complete
-- Markdown summary readable and clear
 
 ---
 
