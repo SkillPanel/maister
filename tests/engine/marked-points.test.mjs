@@ -11,6 +11,7 @@ import { openInSubrun } from '../../plugins/maister/skills/workflow-engine/scrip
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
 import { writeState } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 import { HARM_WORDS, model, play, rows } from './point-model.mjs';
+import { steppedClock } from './stepped-clock.mjs';
 
 // A point marked with a harm is in the question, on the dashboard, in the
 // closing lines and handed to a parent run for as long as it is open, and in
@@ -88,8 +89,13 @@ function said(play, word, step, given) {
   return ['a', 'w', 'z', 'x', 'y', 'p', 'q'].includes(word) ? { ...sent, decisions: [...held, given[step]] } : sent;
 }
 
-/** Plays every `every`th row from the `from`th with real writes and looks at every display; `POINT_ROWS=all` plays all. */
-function search(t, sent, from, every) {
+/**
+ * Plays every `every`th row from the `from`th with real writes and looks at
+ * every display; `POINT_ROWS=all` plays all. `apart` is the time between two
+ * words, in milliseconds: with none, all answers bear one time.
+ */
+function search(t, sent, from, every, apart) {
+  const wait = steppedClock(t);
   const run = begun(t);
   const start = fs.readFileSync(run.run.state, 'utf8');
   let index = 0;
@@ -99,20 +105,26 @@ function search(t, sent, from, every) {
     fs.writeFileSync(run.run.state, start);
     const given = { count: 0 };
     row.forEach((word, at) => {
+      wait(apart);
       if (sent && at === 2) run.sendBack();
       const summary = said(run, word, STEPS[at % 2], given);
       if (summary !== null || run.doc().workflow.nodes[STEPS[at % 2]].status !== 'completed') run.says(STEPS[at % 2], summary ?? {});
     });
-    const state = play(model(), row, 2, sent);
-    const want = state === 'open';
+    const rule = model({ spaced: apart > 0 });
+    const state = play(rule, row, 2, sent);
+    // A point nobody marked is in the question and on the dashboard alone, there as each step left it.
+    const plain = rule.plain();
+    const wanted = state === 'none' ? { checkpoint: plain.open, question: plain.open, dashboard: plain.listed } : {};
     for (const [display, open] of Object.entries(shownOpen(run))) {
-      assert.equal(open, want, `${row.join('')}, ${sent ? 'sent back' : 'written again'}: the point is ${state}, and the ${display} ${open ? 'shows it as open' : 'does not list it'}`);
+      assert.equal(open, wanted[display] ?? state === 'open', `${row.join('')}, ${sent ? 'sent back' : 'written again'}, ${apart} ms apart: the point is ${state}, and the ${display} ${open ? 'shows it as open' : 'does not list it'}`);
     }
   }
 }
 
-test('every display shows a harmful point for as long as it is open, over rows sent back', t => search(t, true, 3, 331));
-test('every display shows a harmful point for as long as it is open, over rows written again', t => search(t, false, 41, 331));
+for (const [apart, times] of [[0, 'all in one moment'], [1000, 'a second apart']]) {
+  test(`every display shows a harmful point for as long as it is open, over rows sent back, ${times}`, t => search(t, true, 3, 331, apart));
+  test(`every display shows a harmful point for as long as it is open, over rows written again, ${times}`, t => search(t, false, 41, 331, apart));
+}
 
 // ---------------------------------------------------------------------------
 // named rows, over two checkpoints

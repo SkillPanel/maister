@@ -21,6 +21,12 @@
  * it does when the accepting item itself says another change. New words on that
  * item are not accepted: they open the point when a step says them later.
  *
+ * A point nobody has marked yet is on no record, and `none` here. A step that
+ * settles it by its own answer, after another step got another answer to the
+ * same question, leaves it open: the person's latest answer is another one. The
+ * times of the answers alone tell which came later, so two of one moment count
+ * as in no order (`spaced`).
+ *
  * One word of one step on the point:
  *
  *   -  says nothing of it              s  settles it, with a proof
@@ -38,9 +44,13 @@
 export const HARM_WORDS = ['-', 'e', 'r', 'n', 'c', 's', 'u', 't', 'a', 'o', 'p', 'x', 'y', 'w', 'z', 'q', 'k'];
 export const CHOICE_WORDS = ['-', 'r', 'n', 'c', 's', 'a', 'p', 'k', 'x', 'y', 'w', 'z', 'q'];
 
-/** A run of the model: `say(step, word)`, `found()`, `sendBack()`, and `state()`, one of `none`, `open`, `settled`, `accepted`, `answered`. */
-export function model({ choice = false } = {}) {
+/** A run of the model: `say(step, word)`, `found()`, `sendBack()`, and `state()`, one of `none`, `open`, `settled`, `accepted`, `answered`; `plain()` says of a point nobody has marked whether the run lists it as `open`, and whether a step's own list still does (`listed`). `spaced` when each word is said at a time of its own. */
+export function model({ choice = false, spaced = false } = {}) {
   let point = null;
+  // The other answers in the order they were given, and the steps whose settling of an unmarked point one of them overtook.
+  const others = [];
+  const overtaken = new Set();
+  let plainOpen = false;
   let versions = 0;
   // What a person last answered in each step otherwise than by accepting, and how often: settling the point by a newer answer is a new thing to say.
   const given = new Map();
@@ -84,6 +94,10 @@ export function model({ choice = false } = {}) {
       if (!answers) said.set(step, saying);
       if (repeated && !accepts && !answers) return;
       const text = word === 'q' ? `other ${++versions}` : 'fix';
+      if (point === null && ['k', 's', 'u'].includes(word) && (word !== 'k' || given.has(step))) {
+        plainOpen = word === 'k' && spaced && others.slice(others.findLastIndex(each => each.step === step) + 1).some(each => each.text !== given.get(step).text);
+        overtaken[plainOpen ? 'add' : 'delete'](step);
+      }
       const first = point === null ? step : null;
       if (first !== null && answers) early.set(step, text);
       let worse = false;
@@ -119,6 +133,7 @@ export function model({ choice = false } = {}) {
         point.last = 'accept';
       }
       if (answers) {
+        others.push({ step, text });
         given.set(step, { text, asked, count: (given.get(step)?.count ?? 0) + 1 });
         if (point !== null) {
           point.answers.add(step);
@@ -139,6 +154,7 @@ export function model({ choice = false } = {}) {
       early = new Map();
       point?.accepted.clear();
     },
+    plain: () => ({ open: plainOpen, listed: overtaken.size > 0 }),
     state: () => (point === null ? 'none' : point.settled ? 'settled' : point.answered !== null ? 'answered' : point.accepted.size > 0 ? 'accepted' : 'open'),
   };
 }

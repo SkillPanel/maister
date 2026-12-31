@@ -10,6 +10,7 @@ import { gateRevise } from '../../plugins/maister/skills/workflow-engine/scripts
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
 import { writeState } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 import { model } from './point-model.mjs';
+import { steppedClock } from './stepped-clock.mjs';
 
 // Calls that could close a point nobody closed, or keep one open that a person
 // did: what the engine itself changes in a step's list, a check's verdict and
@@ -293,8 +294,8 @@ function seeded(seed) {
 
 const WORDS = ['-', 'e', 'r', 'n', 'c', 's', 'u', 't', 'a', 'p', 'x', 'y', 'w', 'z', 'q', 'k'];
 
-/** Plays one random run of two points; in half of them the second takes over the first one's number after the first attempt. */
-function plays(run, start, next) {
+/** Plays one random run of two points; in half of them the second takes over the first one's number after the first attempt. `tick` is called before each step speaks. */
+function plays(run, start, next, tick) {
   fs.writeFileSync(run.run.state, start);
   run.verdict([]);
   const pick = list => list[Math.floor(next() * list.length)];
@@ -306,6 +307,7 @@ function plays(run, start, next) {
   let ids = 0;
   for (let slot = 0; slot < 4; slot += 1) {
     const step = ['draft', 'review'][slot % 2];
+    tick();
     if (sent && slot === 2) {
       run.sendBack();
       both.forEach(point => point.rule.sendBack());
@@ -668,9 +670,12 @@ test('a check that fixed a choice closes it only once a person said what to do',
   }
 });
 
-test('two points and what the engine adds beside them: the record says what the rule says', t => {
-  const run = begun(t);
-  const start = fs.readFileSync(run.run.state, 'utf8');
-  const next = seeded(Number(process.env.POINT_SEED ?? 47));
-  for (let count = 0; count < (process.env.POINT_ROWS === 'all' ? 600 : 24); count += 1) plays(run, start, next);
-});
+for (const [apart, times] of [[0, 'all in one moment'], [1000, 'a second apart']]) {
+  test(`two points and what the engine adds beside them, ${times}: the record says what the rule says`, t => {
+    const wait = steppedClock(t);
+    const run = begun(t);
+    const start = fs.readFileSync(run.run.state, 'utf8');
+    const next = seeded(Number(process.env.POINT_SEED ?? 47));
+    for (let count = 0; count < (process.env.POINT_ROWS === 'all' ? 600 : 24); count += 1) plays(run, start, next, () => wait(apart));
+  });
+}
