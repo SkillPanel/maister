@@ -705,10 +705,12 @@ export const SECOND_CHECK_POINT = {
  * counted; and the points. File lists hold the first twenty names. `unlisted`,
  * git's reason, stands in place of the read counts when it could not list the
  * changed files; `uncommitted_unknown` says it could not tell the
- * uncommitted ones either, so their count of 0 means nothing.
+ * uncommitted ones either, so their count of 0 means nothing. `no_first_result`
+ * says the first run recorded no result of its check.
  */
 export const SECOND_CHECK_RESULT = {
   run: text,
+  no_first_result: { ...optionalFlag, values: [true] },
   commit: { type: 'string|null', required: true },
   uncommitted: paths(true),
   uncommitted_count: { type: 'integer', required: true },

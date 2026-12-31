@@ -174,6 +174,56 @@ for (const [code, sentence, arrange, options = {}] of refusals) {
   });
 }
 
+/** What the first run's record says of its check, put in place of its result. */
+const checkedAs = (first, context) => fs.writeFileSync(first.state, fs.readFileSync(first.state, 'utf8').replace(/verification_context:\n[\s\S]*$/, context));
+const NO_RESULT = 'The first run recorded no result of its check, so nothing is known of what that check said';
+
+test('a run whose completed check recorded no result is checked, and that is said at the start and wherever the check is shown', t => {
+  for (const status of ['', '  last_status: null\n']) {
+    const first = firstRun(t, { risks: [] });
+    checkedAs(first, `verification_context:\n  node: verification\n${status}`);
+    const { run, result } = start(first);
+    assert.equal(result.code, 0, result.stderr);
+    assert.ok(`${result.stdout}${result.stderr}`.includes(NO_RESULT), result.stderr);
+    brief(run);
+    check(run, []);
+    close(run);
+    assert.equal(recorded(run).no_first_result, true);
+    const { lines } = JSON.parse(gate(run, '--checkpoint')).second_check;
+    assert.equal(lines[1], `${NO_RESULT}.`);
+    assert.equal(lines.at(-1), 'It has no open points on record.');
+    for (const profile of ['rich', 'plain']) assert.ok(JSON.parse(gate(run, '--json', `--picker=${profile}`)).question.includes(`${NO_RESULT}.`), profile);
+    assert.ok(JSON.stringify(readDashboard(run)).includes(NO_RESULT));
+  }
+});
+
+test('a run that recorded a result says nothing of a missing one', t => {
+  const first = firstRun(t);
+  const { run, result } = start(first);
+  assert.doesNotMatch(`${result.stdout}${result.stderr}`, /recorded no result/);
+  brief(run);
+  check(run, []);
+  close(run);
+  assert.equal(Object.hasOwn(recorded(run), 'no_first_result'), false);
+  assert.doesNotMatch(gate(run, '--checkpoint'), /recorded no result/);
+});
+
+for (const [name, context, options] of [
+  ['no step is named', 'verification_context:\n  issues_found: []\n', {}],
+  ['the named step is none of the run\'s', 'verification_context:\n  node: elsewhere\n', {}],
+  ['the named step is not completed', 'verification_context:\n  node: resolution\n', {}],
+  ['there is no record of a check', '', {}],
+]) {
+  test(`without a result the start is still refused where ${name}`, t => {
+    const first = firstRun(t, options);
+    checkedAs(first, context);
+    const { run, result } = start(first);
+    assert.notEqual(result.code, 0);
+    assert.ok(result.stderr.includes('"Report export" holds no finished check of a code change, so there is nothing to check again. Nothing was started.'), result.stderr);
+    assert.equal(fs.existsSync(run.state), false);
+  });
+}
+
 test('a run of another checkout is refused with the place to start from', t => {
   const [here, there] = [firstRun(t), firstRun(t)];
   const { result } = start(here, { given: there.dir });

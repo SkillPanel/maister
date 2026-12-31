@@ -502,6 +502,9 @@ A critical point still open stands first, and closing the check is then not reco
 point fixed, start `/maister:quick-dev` and name the point. To check once more, run the same command
 again. Given an unfinished second check, the command goes on with that one.
 
+A run whose check finished without recording its result can be checked too. The checkpoint then says
+that nothing is known of what that first check said.
+
 It refuses a run that has not ended, one that never checked a code change, and a second check beside
 one that is still open; one open in another checkout is not seen. Give a run in the checkout that
 holds its folder, with the change checked out.

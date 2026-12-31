@@ -1770,6 +1770,13 @@
               "required": true,
               "type": "array"
             },
+            "no_first_result": {
+              "required": false,
+              "type": "boolean",
+              "values": [
+                true
+              ]
+            },
             "not_checked": {
               "keys": {
                 "choices": {
@@ -4489,7 +4496,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "4.10",
+  "interface_version": "4.11",
   "mcp": {
     "servers": [],
     "tools": [
@@ -6996,6 +7003,13 @@
                 "same",
                 "changed",
                 "unknown"
+              ]
+            },
+            "no_first_result": {
+              "required": false,
+              "type": "boolean",
+              "values": [
+                true
               ]
             },
             "not_checked": {
