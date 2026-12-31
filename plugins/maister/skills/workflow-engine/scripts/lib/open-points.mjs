@@ -135,8 +135,8 @@ export function namedPoints(points, { findings, summary }) {
 /** Whether the record says a person gave the answer `item`: one a coordinator or an agent gave for them, one that names nobody, or one given with nobody reading (`unread`), is none. */
 export const byPerson = item => item.actor?.kind === 'person' && [undefined, null, false].includes(item.unread);
 
-/** The words that accept a risk and say nothing else; the last is the option's own label. */
-const ACCEPTS = /^accept(?: it| the risk(?: and list it)?)?\.?$/i;
+/** The words that accept a risk and say nothing else; the last is the option's own label, with or without the mark a recommended one is shown with. */
+const ACCEPTS = /^accept(?: it| the risk(?: and list it)?)?\.?(?:\s*\(recommended\))*$/i;
 
 /** Whether the answer `item` took the option that accepts a risk or, where no option is recorded, is nothing but the acceptance. */
 export const saysAccept = item => (Array.isArray(item.chosen) && item.chosen.length > 0 ? item.chosen.includes('accept-risk') : ACCEPTS.test(oneLine(String(item.answer ?? item.decision ?? ''))));

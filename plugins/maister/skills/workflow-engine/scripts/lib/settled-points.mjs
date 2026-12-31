@@ -17,7 +17,7 @@
  * whether an answer was carried out, and no text says otherwise.
  */
 import { FINDING_ASK, PROOF_MAX, RISK_HARMS, RISK_LEFTS, RISK_MARK_KEYS, answeredByHost, clipWords, compareStamps, isChangeRecord, isEarlierAnswer, itemKey, markedChoice, oneLine, pointName, riskOf } from './items.mjs';
-import { acceptance, byPerson, holdsPhrase, namesNumber, tookOption } from './open-points.mjs';
+import { acceptance, byPerson, holdsPhrase, isNow, namesNumber, saysAccept, tookOption } from './open-points.mjs';
 import { findingOf, namesFinding } from './risk-weight.mjs';
 import { isPlainObject } from './state-read.mjs';
 
@@ -181,7 +181,8 @@ function holdsWords(asked, words, others) {
 /** The question that lets a person close the point `name` of words `risk` from step `node`, word for word. */
 export const askAbout = (name, risk, node) => `ask the person "${risk}${FINDING_ASK}" under the id ${node}-findings-${name}, with accept-risk among its options`;
 
-const givenAs = item => itemKey(oneLine(item.answer ?? item.decision));
+/** What the answer `item` said, without the mark a recommended option is shown with. */
+const givenAs = item => itemKey(oneLine(item.answer ?? item.decision).replace(/(?:\s*\(recommended\))+$/i, ''));
 
 /**
  * What the recorded answer `answered` points to: `{item}`, or `{why}` when it
@@ -202,7 +203,13 @@ export function answerFound(doc, answered, point, others = [], { ownWords = fals
   const asked = askedWords(item);
   const since = Object.values(summaries).flatMap(entry => listOf(entry?.decisions)).filter(each => isPlainObject(each) && each !== item && !isChangeRecord(each)
     && givenAs(each) !== givenAs(item) && (under.includes(each) || (asked !== '' && askedWords(each) === asked)));
-  const isLater = each => (item.at !== undefined && each.at !== undefined ? compareStamps(each.at, item.at) > 0 : under.indexOf(each) > under.indexOf(item));
+  // Two of one moment, or one this write records and has not stamped yet, stand in the order their step recorded them.
+  const isLater = each => {
+    const byTime = item.at !== undefined && each.at !== undefined ? compareStamps(each.at, item.at) : 0;
+    if (byTime !== 0) return byTime > 0;
+    return decisions.includes(each) ? decisions.indexOf(each) > decisions.indexOf(item) : each.at === undefined && item.at !== undefined;
+  };
+  if (saysAccept(item) && !isNow(item, doc.workflow?.nodes?.[step])) return { why: `the acceptance under ${id} is an earlier attempt's` };
   if (isEarlierAnswer(item, decisions) || since.some(isLater)) return { why: `${id} was answered again later` };
   if (!namesPoint(item, point, others, numbered)) return { why: `the question ${id} does not name this point` };
   if (!ownWords && !tookOption(item)) return { why: `nothing records the answer under ${id} as one of the options it offered. Ask it again with options${unsaid ? ', or say harm: none on the point where it could harm nobody' : ''}` };

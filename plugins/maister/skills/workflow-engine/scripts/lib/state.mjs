@@ -105,7 +105,7 @@ import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { findingOf, findingsIn, holdsFault, namesFinding } from './risk-weight.mjs';
 import { asShown, isEarlierFault, isRecorded, openNamed, recordedWords, recordPoints, recordedAs } from './point-record.mjs';
 import { acceptance, acceptances, byPerson, checkNotes, endedAcceptance, isNow, namedPoints, openPointsOf } from './open-points.mjs';
-import { askAbout, isMarked, isToSettle, judged as judgedPoints, namesPoint, openAgain, pointOf, readings, sameMatter, sentMarks, unsaidNote } from './settled-points.mjs';
+import { askAbout, isMarked, isToSettle, judged as judgedPoints, namesPoint, openAgain, pointOf, readings, sameMatter, sentMarks, stronger, unsaidNote } from './settled-points.mjs';
 import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements, wordsLine } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
@@ -6646,7 +6646,7 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
         : `the check leaves it open${critical ? ' and it is critical' : ' and says what it holds up'}, and no recorded answer of a person accepts it by name`}`);
       if ((read.tag !== 'open' && !reopened) || markedChoice(risks[index]) !== null) continue;
       const item = isPlainObject(risks[index]) ? Object.fromEntries(Object.entries(risks[index]).filter(([key]) => !(reopened && ['step', 'proof', 'answered', 'no_choice'].includes(key)))) : { risk: read.risk, tag: read.tag, ...(read.change === null ? {} : { change: read.change }) };
-      risks[index] = { ...item, ...(reopened ? { tag: 'open' } : {}), ...(finding === undefined && item.point ? {} : { point: name }), ...mark };
+      risks[index] = { ...item, ...(reopened ? { tag: 'open' } : {}), ...(finding === undefined && item.point ? {} : { point: name }), ...mark, ...(mark.harm === undefined ? {} : { harm: stronger(read.harm, mark.harm) }) };
     }
     // A trade-off that names only its question gets the point's name; an earlier point's name stays.
     for (const { index, read } of own) if (read.accepted !== undefined && read.point === undefined) risks[index] = { ...risks[index], point: name };
