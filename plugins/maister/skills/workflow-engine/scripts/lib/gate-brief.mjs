@@ -166,13 +166,13 @@ import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, areasNeedOf, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, markingContinueOf, nodeKindIn, resolve, reviseStretch, skipGuardAsks, turnOptionsOf } from './graph.mjs';
 import { displayOf, gateKindOf, headerOf, humanize, labelOf, openingOf, partAskOf, plainAskOf, revisedAskOf, subjectRefOf, titleOf } from './display.mjs';
 import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, isSuiteSearch, companionsOfRun, definitionPathOf, documentsOfRun, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
-import { NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, openChoiceHeader, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker, storiesOf } from './checkpoint.mjs';
+import { BEFORE_SENT_BACK, NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, openChoiceHeader, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker, storiesOf } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, RISK_HOLDS, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, itemKey, pointKey, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
 import { browserReport, unreviewedFixes } from './browser-checks.mjs';
 import { isMarked, lastWords, sameMatter, settledWords } from './settled-points.mjs';
-import { endedAcceptance } from './open-points.mjs';
+import { acceptedBefore, endedAcceptance } from './open-points.mjs';
 import { findingsIn, firstAmong, heldWords, leftWords, markedAmong, marksOf, inOrder, namesFinding, pointLines, weighed, weightOpening } from './risk-weight.mjs';
 import { autoContinued, configContinueLine, defaultContinueLine } from './workflow-config.mjs';
 import { CHECKBOX } from './dashboard.mjs';
@@ -2653,13 +2653,13 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     return true;
   };
   let asRecommended = true;
-  const choose = (decision, node) => {
+  const choose = (decision, node, before = false) => {
     // Who answered, by kind: the provenance an answer carries, `unknown` without one.
     const actorKind = typeof decision.actor?.kind === 'string' ? decision.actor.kind : 'unknown';
     decisions.operator.count++;
     decisions.operator.actors[actorKind] = (decisions.operator.actors[actorKind] ?? 0) + 1;
     if (decision.as_recommended === false) {
-      decisions.operator.not_recommended.push(compact({
+      decisions.operator.not_recommended.push({ ...compact({
         decision: decision.decision,
         question: decision.question,
         answer: decision.answer,
@@ -2668,7 +2668,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
         on_behalf_of: decision.on_behalf_of,
         actor_kind: actorKind,
         node,
-      }));
+      }), ...(before ? { [BEFORE_SENT_BACK]: true } : {}) });
     } else if (decision.as_recommended !== true) asRecommended = false;
   };
   for (const { gate, choice } of marksBefore({ doc, runDir, ids, recorded, byId, graph })) choose(choice, gate);
@@ -2692,7 +2692,9 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
       const unsaid = once('decision', decision.decision);
       if (asked === null ? !unsaid : !once('choice', `${asked}: ${decision.decision}`)) continue;
       if (decision.by === 'operator') {
-        choose(decision, entry.id);
+        // Given again since in the same words, it is listed once, as the answer that stands.
+        const same = entry.decisions.filter(each => each?.question_id === item.question_id && each.decision === item.decision);
+        choose(decision, entry.id, same.every(each => acceptedBefore(each, doc.workflow?.nodes?.[entry.id])));
         continue;
       }
       if (isHostAnswer(item)) {

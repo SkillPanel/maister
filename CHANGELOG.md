@@ -1181,9 +1181,10 @@ in flight.
   risk, or each one its question names, and a point marked as able to harm somebody only when the question named it. When
   you send the step back, or another step raises the risk in new words, the acceptance is over: the risk is open again
   and the session is told to ask you again. After a send-back the next question also names the risk itself, when the
-  question you had answered named it, it is still open and you have given no answer since that could be about it. Your
-  answer after a send-back counts when its time is later or its question is in other words; where nothing tells it from
-  the old one, the session is told to ask again under a new id. Runs finished before this version stay as they are.
+  question you had answered named it, it is still open and you have given no answer since that could be about it. Where
+  your choices are listed, such an answer is marked "(before the step was sent back)". Your answer after a send-back
+  counts when its time is later or its question is in other words; where nothing tells it from the old one, the session
+  is told to ask again under a new id. Runs finished before this version stay as they are.
 - **What you type accepts a risk only when it says nothing else**, such as "accept", "accept it" or "accept the risk".
   "Accept the fix" or "accept, but only after the release" leaves the risk open, and the step is told to ask again with
   the option. An acceptance typed in a checkpoint's note now counts as yours, where its record could leave out who gave it.

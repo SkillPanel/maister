@@ -266,13 +266,13 @@ export function acceptances(summary) {
 
 /**
  * Whether the answer `item` was given in the attempt its step's entry `step` is
- * on: as it says itself, else by its time, since one recorded with no attempt
- * after that attempt started is of it. With neither it is of the first.
+ * on. One recorded without an attempt is of the first, whatever its time: a
+ * time typed by hand can be ahead of the clock.
  */
-export function isNow(item, step) {
-  const attempt = attemptNumber(step) ?? 1;
-  return (attemptNumber(item) ?? (step?.started && compareStamps(item.at, step.started) > 0 ? attempt : 1)) === attempt;
-}
+export const isNow = (item, step) => (attemptNumber(item) ?? 1) === (attemptNumber(step) ?? 1);
+
+/** Whether the decision `item` of the step `step` accepted a risk before that step was sent back. */
+export const acceptedBefore = (item, step) => typeof item?.question_id === 'string' && isAccepting(item) && !isNow(item, step);
 
 /**
  * What a person is told of the issues and risks they accepted in a step before

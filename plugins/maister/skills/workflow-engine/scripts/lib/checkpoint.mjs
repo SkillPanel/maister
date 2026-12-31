@@ -480,6 +480,12 @@ export function sentencesWithin(text, max) {
   return `${kept} ${SENTENCE_CUT}`;
 }
 
+/** Marks a choice of the user's that accepted a risk before its step was sent back: a symbol, so no request carries it. */
+export const BEFORE_SENT_BACK = Symbol('before the step was sent back');
+
+/** `text`, the answer of `choice`, with the label of one given before its step was sent back. */
+const choiceText = (choice, text) => (choice[BEFORE_SENT_BACK] ? `${text.replace(/\.$/, '')} (before the step was sent back)` : text);
+
 /**
  * The user's own choices in one line: how many, and the ones that differ from
  * the recommendation, at most `DIFFERS_CAP` of them named. '' when the user
@@ -492,7 +498,7 @@ export function choicesLine(checkpoint) {
   const made = `You made ${count} ${count === 1 ? 'choice' : 'choices'}`;
   const differs = operator.not_recommended ?? [];
   if (!differs.length) return operator.all_recommended === false ? `${made}.` : `${made}, all as recommended.`;
-  const named = differs.slice(0, DIFFERS_CAP).map(each => each.decision).join('; ');
+  const named = differs.slice(0, DIFFERS_CAP).map(each => choiceText(each, each.decision)).join('; ');
   const verb = differs.length === 1 ? 'differs' : 'differ';
   return `${made}; ${differs.length} ${verb} from the recommendation: ${named.replace(/\.$/, '')}.`;
 }
@@ -1690,7 +1696,7 @@ export function detailBlocks(checkpoint, also = ALSO.words) {
   const choices = choicesLine(checkpoint);
   if (choices) {
     const differs = checkpoint.decisions.operator.not_recommended ?? [];
-    push('choices', ['**Your choices**', choices, ...differs.map(each => `- ${each.question ? `${each.question}: ` : ''}${each.answer ?? each.decision}${each.recommended ? ` (recommended: ${each.recommended})` : ''}`)].join('\n'));
+    push('choices', ['**Your choices**', choices, ...differs.map(each => `- ${each.question ? `${each.question}: ` : ''}${choiceText(each, each.answer ?? each.decision)}${each.recommended ? ` (recommended: ${each.recommended})` : ''}`)].join('\n'));
   }
   const risks = checkpoint.risks ?? {};
   // An open item that names the option settling it says so by the option's label.
@@ -2653,11 +2659,11 @@ export function unmarked(text) {
   return text.replace(CODE_SPAN, (span, ticks, code) => code.replace(/^ ([^]*[^ ][^]*) $/, '$1'));
 }
 
-/** `value` with every string in it `unmarked`; ids and paths carry no backticks, so they pass as they are. */
+/** `value` with every string in it `unmarked`; ids and paths carry no backticks, so they pass as they are, as does a mark kept under a symbol. */
 function unmarkedAll(value) {
   if (typeof value === 'string') return unmarked(value);
   if (Array.isArray(value)) return value.map(unmarkedAll);
-  if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, field]) => [key, unmarkedAll(field)]));
+  if (value !== null && typeof value === 'object') return { ...value, ...Object.fromEntries(Object.entries(value).map(([key, field]) => [key, unmarkedAll(field)])) };
   return value;
 }
 

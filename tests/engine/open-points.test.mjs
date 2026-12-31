@@ -635,15 +635,47 @@ test('an ended acceptance is told only of an issue its question names, still ope
   assert.deepEqual(run.risks(), [['finding-1', 'open']]);
 });
 
-test('an answer recorded without its attempt belongs to the one it was given in, by its time', t => {
-  for (const [given, code] of [['2099-01-01T00:00:00Z', 0], ['2001-01-01T00:00:00Z', 1]]) {
-    const run = sentBack(t, NAMED, [issue(1)]);
-    const file = run.state;
-    // As a run the version before wrote holds it: the same id, a later time, no attempt.
-    const text = fs.readFileSync(file, 'utf8');
-    const [held] = text.match(/^( +)- decision: Accept the risk and list it\n(?:\1  .*\n)+/m);
-    fs.writeFileSync(file, text.replace(held, held + held.replace(FIRST, given)));
-    const taken = run.verdict([{ finding: 1, accepted: ASKED }]);
-    assert.equal(taken.code, code, `${given}: ${taken.stderr}`);
+test('an answer recorded without its attempt is of the first, also with a time ahead of the clock', t => {
+  const run = sentBack(t, answered(ASKED, 'Finding number 1', TAKEN, { at: '2099-01-01T00:00:00Z' }), [issue(1)]);
+  const refused = run.verdict([{ finding: 1, accepted: ASKED }]);
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /accepted a risk before the step was sent back, so it accepts nothing now/);
+  ok(run.verdict([{ finding: 1, holds: null }]));
+  run.end({ risks: [] });
+  assert.deepEqual(run.risks(), [['finding-1', 'open']]);
+  everyForm(run, ENDED);
+});
+
+test('a choice that accepted a risk before the step was sent back says so wherever the choices are listed, and one of the attempt now does not', t => {
+  const LABEL = '(before the step was sent back)';
+  const own = { recommended: 'Remove the limit', as_recommended: false, decision: 'The limit stays and is listed as an accepted tradeoff.' };
+  const group = answered(ASKED, 'Should only three members wait', TAKEN, { at: FIRST, ...own });
+  const run = sentBack(t, group, [issue(1)]);
+  ok(run.verdict([{ finding: 1, holds: null }]));
+  run.end({ risks: [] });
+  const line = `1 differs from the recommendation: The limit stays and is listed as an accepted tradeoff ${LABEL}.`;
+  for (const profile of ['rich', 'plain']) {
+    const said = JSON.parse(run.gate('--json', `--picker=${profile}`));
+    assert.ok(said.question.includes(`You made 1 choice; ${line}`), said.question);
+    assert.ok(said.question.length <= 1800);
+    assert.ok(said.more_details.includes(`${TAKEN} ${LABEL} (recommended: Remove the limit)`), said.more_details);
   }
+  // The checkpoint a driver's request carries holds the answer as recorded.
+  assert.deepEqual(JSON.parse(run.gate('--checkpoint')).decisions.operator.not_recommended.map(each => [each.decision, each.answer]), [[own.decision, TAKEN]]);
+  assert.ok(!run.gate('--checkpoint').includes(LABEL));
+
+  // Accepted again in the same words, it is listed once, as the answer of the attempt now.
+  const again = sentBack(t, group, [issue(1)]);
+  answers(again, { ...group, at: LATER });
+  ok(again.verdict([{ finding: 1, accepted: ASKED }]));
+  again.end({ risks: [] });
+  assert.match(JSON.parse(again.gate('--json')).question, /You made 1 choice; .* listed as an accepted tradeoff\.$/m);
+  everyForm(again, LABEL, false);
+
+  const now = reviewing(t, [issue(1)]);
+  answers(now, group);
+  ok(now.verdict([{ finding: 1, accepted: ASKED }]));
+  now.end({ risks: [] });
+  assert.match(JSON.parse(now.gate('--json')).question, /listed as an accepted tradeoff\.$/m);
+  everyForm(now, LABEL, false);
 });
