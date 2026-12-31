@@ -1217,6 +1217,17 @@ in flight.
   same, its entry says what you accepted there. The three review commands now hand the reviewer the format of its
   findings file.
 
+- **A second check also takes a finished run whose check recorded no result.** It was refused, as if nothing had been
+  checked. The start and the checkpoint now say that nothing is known of what that first check said.
+- **A second check's closing message says what is open and what to do about it.** It also printed how each point had been
+  checked, cut in the middle of a word. That stays under More details, and the check is told to put it in its report.
+- **A point marked to settle no longer stands beside a recommended Continue without a word.** While one to "Settle first" is
+  open, no way on is recommended and the reason is given, unless a step advises going back or stopping. With one to
+  "Settle before the next step", Continue says how many such points it leaves open.
+- **For drivers: interface 4.11.** A second check's result may carry `no_first_result: true`, when the first run
+  recorded no result of its check. Added only. A checkpoint with an open point whose `holds` is `now` can now carry
+  `recommended: {option: null, reason}`.
+
 ### Breaking changes
 
 - **Product design's scope options `brief-with-screens` and `brief-with-spec` are gone.** A driver
