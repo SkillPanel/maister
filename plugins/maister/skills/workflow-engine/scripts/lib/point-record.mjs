@@ -383,7 +383,7 @@ export function recordPoints(typed, { held, before, sent = {}, adopts, check, re
   });
   // A marked point an older version left in a summary alone is recorded before a write that speaks of it, or sends its step's list anew.
   const rewritten = node => JSON.stringify(listOf(summaries[node]?.risks)) !== JSON.stringify(listOf(held[node]?.risks));
-  const sayings = [...lastWords({ ...typed, node_summaries: held })
+  const sayings = [...lastWords({ ...typed, node_summaries: held }, (one, other) => areApart(typed, one, other))
     .filter(({ node, risk, harm }) => isToSettle(risk) && (isHarm(harm) || risk.left === 'choice') && recordedAs(points, risk, [], known) === undefined && (rewritten(node) || spoken.some(each => sameMatter(each.read, risk))))
     .map(({ node, risk, harm }) => ({ node, attempt: attemptOf(nodes[node]), anew: true, first: false, heard: true, read: { ...risk, ...(harm === undefined ? {} : { harm }) } })), ...spoken];
   if (Object.keys(points).length === 0 && !sayings.some(({ read: each, left }) => (isToSettle(each) || left || each.accepted !== undefined) && (isHarm(each.harm) || each.left === 'choice'))) return null;

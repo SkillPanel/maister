@@ -144,8 +144,8 @@ export function openAgain(item, all) {
 /** The strongest harm a group of readings says. */
 const harmOf = group => group.reduce((harm, { risk }) => stronger(harm, risk.harm), undefined);
 
-/** What the run last said of each of its points, `{node, item, risk, harm}`: the word of the step that finished last. */
-export const lastWords = doc => byPoint(readings(doc)).map(group => ({ ...group.at(-1), harm: harmOf(group) }));
+/** What the run last said of each of its points, `{node, item, risk, harm}`: the word of the step that finished last. `apart` tells two faults that had one number (`judged`). */
+export const lastWords = (doc, apart = () => false) => byPoint(readings(doc)).map(group => ({ ...group.at(-1), harm: harmOf(group.filter(each => !apart(group.at(-1).risk, each.risk))) }));
 
 /** The points the run ends with that are still to be settled and say what harm they could do or why they are left, each `{...risk, harm?, left?}` as last said. */
 export const markedAtClose = doc => lastWords(doc)

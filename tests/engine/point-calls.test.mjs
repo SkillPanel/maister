@@ -336,7 +336,11 @@ function plays(run, start, next, tick) {
       both.forEach(point => point.rule.sendBack());
     }
     const holder = numbers ? both[slot < 2 ? 0 : 1] : null;
-    if (numbers && slot % 2 === 0) run.found([issue(1, holder.text)]);
+    if (numbers && slot % 2 === 0) {
+      // What the check said of the number was said of the fault that had it then.
+      run.verdict([]);
+      run.found([issue(1, holder.text)]);
+    }
     const [risks, decisions, words] = [[], [], []];
     let listed = false;
     for (const point of both) {
@@ -348,7 +352,8 @@ function plays(run, start, next, tick) {
       words.push(numbers && point === both[0] && (slot > 1 ? ['n', 'w'] : ['w']).includes(word) ? (word === 'w' && slot < 2 ? 'a' : 'r') : word);
     }
     // What each point hears of it: a proof of the earlier fault in new words is one of the fault that has its number now, unless the list says that one too.
-    const heard = numbers && slot > 1 && words[0] === 'v' ? ['-', words[1] === '-' ? 'v' : words[1]] : words;
+    const heard = words.map(word => [word]);
+    if (numbers && slot > 1 && words[0] === 'v') heard.splice(0, 2, ['-'], [...(['-', 'e', 'm', 'p', 'q'].includes(words[1]) ? ['v'] : []), words[1]]);
     both.forEach((point, at) => {
       const word = words[at];
       const name = nameOf(point);
@@ -394,7 +399,7 @@ function plays(run, start, next, tick) {
     const told = [split ? run.says(step, { risks }, context) : '', run.says(step, { ...(listed ? { risks } : {}), ...(decisions.length ? { decisions: [...held, ...decisions] } : {}) }, split ? undefined : context)];
     asksOnce(run, told[1], log.join(' | '));
     both.forEach((point, at) => {
-      point.rule.say(slot % 2, heard[at]);
+      heard[at].forEach(word => point.rule.say(slot % 2, word));
       const name = nameOf(point);
       const now = name === undefined ? 'none' : pointNow(run.doc().points[name]).open ? 'open' : 'closed';
       // Of a choice no step has listed as open the rule says nothing.
@@ -772,6 +777,22 @@ test('a proof in new words settles nothing beside the fault that has its number 
     assert.ok(run.open().includes(other.risk), String(point));
     assert.equal(pointNow(run.doc().points['finding-1-2']).harm, 'access', 'nor has it the harm of the earlier fault');
     assert.ok(openLines(run.doc()).some(line => line.includes(other.risk)), String(point));
+  }
+});
+
+test('a fault the check calls harmless takes no harm from the one that had its number before, also when the list is sent again', t => {
+  const run = begun(t);
+  run.found([issue(1, X)]);
+  run.says('draft', { risks: [{ ...OPEN, point: 'finding-1' }] });
+  run.says('review', {});
+  run.sendBack();
+  run.found([issue(1, NOTES)]);
+  run.says('draft', { risks: [{ ...PROOF, point: 'finding-1' }] });
+  run.starts('review');
+  run.verdict([{ finding: 1, holds: null, harm: 'none' }]);
+  for (let count = 0; count < 2; count += 1) {
+    run.says('review', { risks: [] });
+    assert.deepEqual(run.state(), { 'finding-1': 'settled' });
   }
 });
 
