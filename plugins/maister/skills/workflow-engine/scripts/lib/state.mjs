@@ -105,7 +105,7 @@ import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { findingOf, findingsIn, holdsFault, namesFinding } from './risk-weight.mjs';
 import { asShown, isEarlierFault, isRecorded, openNamed, recordedWords, recordPoints, recordedAs } from './point-record.mjs';
 import { acceptance, acceptances, byPerson, checkNotes, endedAcceptance, isNow, namedPoints, openPointsOf } from './open-points.mjs';
-import { isMarked, isToSettle, judged as judgedPoints, namesPoint, openAgain, pointOf, readings, sameMatter, sentMarks, unsaidNote } from './settled-points.mjs';
+import { askAbout, isMarked, isToSettle, judged as judgedPoints, namesPoint, openAgain, pointOf, readings, sameMatter, sentMarks, unsaidNote } from './settled-points.mjs';
 import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
 import { checkLine, chosenLine, choicesAt, closedSteps, correctLine, documentsToCorrect, explainLines, isChoiceItem, isChoicesAnswer, isLeftOpen, isPick, knownChoices, knownName, markedUnasked, picksAt, rebuildLine, runChoices, settlements, wordsLine } from './open-choices.mjs';
 import { placedArtifacts, whereOf } from './artifact-paths.mjs';
@@ -6513,10 +6513,15 @@ function takeAccepted(doc, patch, { before, adopts }, runDir, changed, notes, he
         if (ended !== null) notes.push(`the checkpoint after ${id} says: ${ended.text} Ask the person now, before the checkpoint, under a new id`);
         const unnamed = risks.map(riskOf).filter(read => read?.accepted !== undefined && read.point === undefined);
         const elsewhere = unnamed.length ? openElsewhere({ ...typed, node_summaries: { ...typed.node_summaries, [id]: { ...summary, risks } } }, id) : [];
-        if (elsewhere.length) {
-          notes.push(`still open from earlier steps: ${elsewhere.slice(0, EARLIER_NAMED).map(read => `"${clipWords(read.risk, QUOTED_DECISION)}" (${read.point})`).join(', ')}${elsewhere.length > EARLIER_NAMED ? ` and ${elsewhere.length - EARLIER_NAMED} more` : ''}. `
-            + `Where one of them is the risk accepted under ${[...new Set(unnamed.map(read => read.accepted))].join(' or ')}, send node_summaries.${id}.risks again with that name as the accepted item's point, or it is still shown as open`);
+        const [marked, plain] = [elsewhere.filter(read => isRecorded(typed, read.point)), elsewhere.filter(read => !isRecorded(typed, read.point))];
+        const listed = reads => `${reads.slice(0, EARLIER_NAMED).map(read => `"${clipWords(read.risk, QUOTED_DECISION)}" (${read.point})`).join(', ')}${reads.length > EARLIER_NAMED ? ` and ${reads.length - EARLIER_NAMED} more` : ''}`;
+        const questions = [...new Set(unnamed.map(read => read.accepted))].join(' or ');
+        if (plain.length) {
+          notes.push(`still open from earlier steps: ${listed(plain)}. `
+            + `Where one of them is the risk accepted under ${questions}, send node_summaries.${id}.risks again with that name as the accepted item's point, or it is still shown as open`);
         }
+        // Only a question that names a marked point closes it.
+        if (marked.length) notes.push(`the question under ${questions} names none of these points, so they stay open: ${listed(marked)}. To close one, ${askAbout(marked[0].point, marked[0].risk, id)}`);
       }
     }
     if (JSON.stringify(risks) === JSON.stringify(sent)) continue;

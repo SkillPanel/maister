@@ -253,7 +253,8 @@ export function judged(risks, { doc, node, before, now = before, summary, findin
       return kept();
     }
     if (beside.some(isToSettle) && (isHarm(harm) || choice || read.accepted !== undefined)) {
-      notes.push(`recorded the point of ${at} as open: this write sends it both open and ${read.accepted === undefined ? read.tag : 'accepted'}`);
+      // Of an accepted marked point the record says what the answer closed.
+      if (read.accepted === undefined || !(isHarm(harm) || choice)) notes.push(`recorded the point of ${at} as open: this write sends it both open and ${read.accepted === undefined ? read.tag : 'accepted'}`);
       return [];
     }
     const back = why => {

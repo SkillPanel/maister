@@ -250,6 +250,18 @@ test('a question that names two points answers each, whether or not the step sen
   }
 });
 
+test('an acceptance that names no marked point closes none, and the session is told the question that would', t => {
+  const run = begun(t);
+  run.says('draft', { risks: [OPEN] });
+  const [point] = Object.keys(run.doc().points);
+  const told = run.says('review', { decisions: [answer('review-findings-1', 'Is that fine?')] });
+  const [, question, id] = told.match(/names none of these points, so they stay open: .*To close one, ask the person "([^"]+)" under the id (\S+), with accept-risk among its options/) ?? assert.fail(told);
+  assert.equal(id, `review-findings-${point}`);
+  assert.deepEqual(run.open(), [X]);
+  run.says('review', { decisions: [answer(id, question)] });
+  assert.deepEqual(run.open(), []);
+});
+
 test('an answer to the words a choice had before still answers it', t => {
   const choice = { risk: 'Archived rules are listed', tag: 'open', left: 'choice', harm: 'none' };
   const run = begun(t);

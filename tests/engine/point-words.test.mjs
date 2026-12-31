@@ -60,7 +60,8 @@ test('an acceptance is over when its step is sent back: the point is open, and t
     assert.deepEqual(onPage(run), [['review', 'accepted']]);
     const said = ok(verb(['gate-revise', `--state=${run.state}`, '--node=review-approval', '--option=send-back'], { note: 'Try again' }));
     assert.ok(said.includes(`review was sent back, so the acceptance under ${ID} is an earlier attempt's`), said);
-    assert.deepEqual(onPage(run), [['draft', 'open'], ['review', 'open']]);
+    // A marked point stands once, at the step that spoke of it last as open.
+    assert.deepEqual(onPage(run), item === X ? [['draft', 'open']] : [['draft', 'open'], ['review', 'open']]);
     ok(write(run, { nodes: { draft: { status: 'running' } } }));
     draft(run, [item]);
     const old = readState(run).node_summaries.review.decisions;
@@ -101,7 +102,7 @@ test('the engine puts no old acceptance back over a point another step has raise
       const note = review(run, risks);
       assert.ok(note.includes(`under ${ID} on review, and draft lists it as open and may have raised it since, so it is not taken for accepted`), note);
       assert.equal(risksOf(run, 'review').some(risk => risk.accepted), false);
-      assert.ok(onPage(run).some(([id, tag]) => id === 'draft' && tag === 'open'));
+      assert.ok(onPage(run).some(([id, tag]) => (item === X || id === 'draft') && tag === 'open'));
       if (risks !== last[2]) assert.deepEqual(checkpoint(run).open, [RISK]);
       assert.equal(ended(run).includes('say under Done'), false);
     }
@@ -156,17 +157,23 @@ test('after a send-back an acceptance under the same id counts when it is later 
 });
 
 test('an acceptance that does not take the name of an open point it shares its words with is told so, and named it is shown once', t => {
-  const run = started(t);
-  draft(run, [X]);
-  ok(write(run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' }, review: { status: 'running' } }, node_summaries: { review: { risks: [X] } } }));
-  ok(write(run, { node_summaries: { review: { decisions: [TAKEN] } } }));
   const claim = { risk: RISK, tag: 'tradeoff', accepted: ID };
-  const note = review(run, [claim]);
-  const point = pointOf(run);
+  const claimed = item => {
+    const run = started(t);
+    draft(run, [item]);
+    ok(write(run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' }, review: { status: 'running' } }, node_summaries: { review: { risks: [item] } } }));
+    ok(write(run, { node_summaries: { review: { decisions: [TAKEN] } } }));
+    return { run, note: review(run, [claim]), point: pointOf(run) };
+  };
+  const { run, note, point } = claimed(PLAIN);
   assert.ok(note.includes(`still open from earlier steps: "${RISK}" (${point})`), note);
   assert.ok(note.includes('or it is still shown as open'), note);
   review(run, [{ ...claim, point }]);
   assert.deepEqual(onPage(run), [['review', 'accepted']]);
+  // The question names a marked point by its words: nothing is left to say.
+  const marked = claimed(X);
+  assert.equal(marked.note.includes('still open from earlier steps'), false, marked.note);
+  assert.deepEqual(onPage(marked.run), [['review', 'accepted']]);
 });
 
 test('the items of one first write are judged against each other: open and marked wins', t => {
@@ -186,17 +193,22 @@ test('the items of one first write are judged against each other: open and marke
   assert.deepEqual(tags(plain, 'draft'), [['open', undefined], ['resolved', undefined]]);
 });
 
-test('a point sent open and accepted in one write is open, marked or not', t => {
-  for (const item of [X, PLAIN]) {
+test('a point sent open and accepted in one write is open, but for a marked one in the words and with the change that were known', t => {
+  for (const [item, change] of [[X, 'now payments go too'], [PLAIN, PLAIN.change]]) {
     const run = started(t);
     draft(run, [item]);
     const point = pointOf(run);
-    const note = review(run, [{ ...item, point }, { risk: 'Lost invoices are left as they are', tag: 'tradeoff', point, accepted: ID }], { decisions: [TAKEN] });
-    assert.ok(note.includes('this write sends it both open and accepted'), note);
+    const note = review(run, [{ ...item, point, change }, { risk: 'Lost invoices are left as they are', tag: 'tradeoff', point, accepted: ID }], { decisions: [TAKEN] });
+    assert.ok(note.includes(item === X ? 'it was sent as open with another change or a graver harm, so it stays open' : 'this write sends it both open and accepted'), note);
     assert.deepEqual(checkpoint(run), OPEN_ONLY);
     assert.equal(onPage(run).some(([, tag]) => tag === 'accepted'), false);
     assert.equal(ended(run).includes('say under Done'), false);
   }
+  const known = started(t);
+  draft(known, [X]);
+  const note = review(known, [X, { risk: RISK, tag: 'tradeoff', accepted: ID }], { decisions: [TAKEN] });
+  assert.equal(note.includes('so it stays open') || note.includes('both open and accepted'), false, note);
+  assert.deepEqual(checkpoint(known), { open: [], tradeoff: [RISK], resolved: [] });
 });
 
 test('a checkpoint\'s own answer accepts no marked point its question does not name', t => {
