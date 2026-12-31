@@ -161,9 +161,8 @@ test('two names in one list are two points in the same words, and one name is on
 });
 
 test('an issue number used again for another fault is a point of its own', () => {
-  const sharesWord = (one, other) => one.split(' ').some(word => other.split(' ').includes(word));
-  const first = withEntries({}, { sayings: [raise({ harm: 'data', point: 'finding-1' })], sharesWord });
-  const second = withEntries(first, { sayings: [raise({ risk: 'Admins read private notes', point: 'finding-1', harm: 'access' })], sharesWord });
+  const first = withEntries({}, { sayings: [raise({ harm: 'data', point: 'finding-1' })] });
+  const second = withEntries(first, { sayings: [raise({ risk: 'Admins read private notes', point: 'finding-1', harm: 'access' })] });
   assert.deepEqual(Object.keys(second), ['finding-1', 'finding-1-2']);
   assert.ok(Object.values(second).every(isOpen));
 });

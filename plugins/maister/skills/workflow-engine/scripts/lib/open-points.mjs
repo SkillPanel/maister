@@ -133,13 +133,13 @@ export function namedPoints(points, { findings, summary }) {
 }
 
 /** Whether the record says a person gave the answer `item`: one a coordinator or an agent gave for them, or one that names nobody, is none. */
-export const byPerson = item => item.actor?.kind === 'person';
+export const byPerson = item => item.actor?.kind === 'person' && item.unread !== true;
 
 /** The words that accept a risk and say nothing else; the last is the option's own label. */
 const ACCEPTS = /^accept(?: it| the risk(?: and list it)?)?\.?$/i;
 
 /** Whether the answer `item` took the option that accepts a risk or, where no option is recorded, is nothing but the acceptance. */
-const saysAccept = item => (Array.isArray(item.chosen) && item.chosen.length > 0 ? item.chosen.includes('accept-risk') : ACCEPTS.test(oneLine(String(item.answer ?? item.decision ?? ''))));
+export const saysAccept = item => (Array.isArray(item.chosen) && item.chosen.length > 0 ? item.chosen.includes('accept-risk') : ACCEPTS.test(oneLine(String(item.answer ?? item.decision ?? ''))));
 
 /** Whether `item` is a person's answer that accepts the risk of what a findings question asked. */
 const isAccepting = item => item.question_id.includes('-findings-') && byPerson(item) && saysAccept(item);

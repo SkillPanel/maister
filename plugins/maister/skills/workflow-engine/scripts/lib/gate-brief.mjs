@@ -171,7 +171,8 @@ import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, RISK_HOLDS, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, itemKey, pointKey, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
 import { browserReport, unreviewedFixes } from './browser-checks.mjs';
-import { isMarked, lastWords, sameMatter, settledWords } from './settled-points.mjs';
+import { asShown, isRecorded, openBeside, seenBefore } from './point-record.mjs';
+import { RECORDED, isMarked, lastWords, sameMatter, settledWords } from './settled-points.mjs';
 import { acceptedBefore, endedAcceptance } from './open-points.mjs';
 import { findingsIn, firstAmong, heldWords, leftWords, markedAmong, marksOf, inOrder, namesFinding, pointLines, weighed, weightOpening } from './risk-weight.mjs';
 import { autoContinued, configContinueLine, defaultContinueLine } from './workflow-config.mjs';
@@ -3490,6 +3491,19 @@ function drawnRisks({ doc, runDir, gate, past, decisions }) {
     return ok ? new Set(picker.question.split('\n').filter(line => line.startsWith('- ')).map(line => itemKey(line.slice(2)))) : null;
   } catch {
     return null;
+  }
+}
+
+/** The names of the points on the record (`point-record.mjs`) the question of the checkpoint `gate` lists, those it only counts left out; none where it cannot be drawn. */
+export function listedAt({ doc, runDir, gate }) {
+  try {
+    const { ok, picker, checkpoint } = gateBrief({ state: path.join(runDir, 'orchestrator-state.yml'), doc, node: gate, form: 'json', picker: 'rich', choices: 'past', briefAnswered: true });
+    if (!ok) return [];
+    const drawn = new Set(picker.question.split('\n').filter(line => line.startsWith('- ')).map(line => itemKey(line.slice(2))));
+    return pointLines(checkpoint.risks.open.filter(risk => !risk.ways && !(isRecorded(doc, risk.point) && seenBefore(doc, risk.point, gate))))
+      .filter(line => drawn.has(itemKey(line.text))).map(line => line.point.point).filter(name => isRecorded(doc, name));
+  } catch {
+    return [];
   }
 }
 

@@ -103,6 +103,7 @@ import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, noteSource, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { findingOf, findingsIn, holdsFault, namesFinding } from './risk-weight.mjs';
+import { asShown, recordPoints, sharesWord } from './point-record.mjs';
 import { acceptance, acceptances, byPerson, checkNotes, endedAcceptance, isNow, namedPoints, openPointsOf } from './open-points.mjs';
 import { isToSettle, judged as judgedPoints, namesPoint, openAgain, pointOf, readings, sameMatter, sentMarks, unsaidNote } from './settled-points.mjs';
 import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
@@ -132,7 +133,7 @@ import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { shellPath } from '../../../../lib/shell-path.mjs';
 import { startProgram } from '../../../../lib/start-program.mjs';
 import { QUESTION_SETS, canAsk, driverFeatures, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
-import { atClose, dueNext, heldApprovalBefore, renderedLabels, reread, unmetNeeds, unreadGuard } from './gate-brief.mjs';
+import { atClose, dueNext, heldApprovalBefore, listedAt, renderedLabels, reread, unmetNeeds, unreadGuard } from './gate-brief.mjs';
 import { assertBasedOn } from './state-digest.mjs';
 import { assertHeld, lockTrouble, withStateLock } from './state-lock.mjs';
 // The display files, a projection of this write on the dashboard's terms. Like
@@ -523,7 +524,7 @@ const CONTEXT_SUFFIX = '_context';
  * derive a block that is already something else: its context writes would land
  * in the shared block every reader consults for a different purpose.
  */
-const RESERVED_KEYS = new Set(['orchestrator', 'task', 'workflow', 'node_summaries', ...TOP_LEVEL_BLOCKS]);
+const RESERVED_KEYS = new Set(['orchestrator', 'task', 'workflow', 'node_summaries', 'points', ...TOP_LEVEL_BLOCKS]);
 
 /** Built-in workflow name to context block, from before the block was derived. */
 const WORKFLOW_CONTEXT = {
@@ -2281,6 +2282,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   // Each answered gate's labels as the person was asked them, read from the
   // run before the patch lands: the answer is recorded under the one it chose.
   const shown = shownLabels(doc, answering, runDir);
+  const listed = listedPoints(doc, answering, runDir);
   if (patch.nodes) applyNodes(doc, patch.nodes, now, changed, ignored, graphOf, undeclared, regress, notes);
   if (regress !== null) clearClassed(doc, regress, changed);
   if (patch.nodes) warnSkippedAsked(patch.nodes, graphOf, writeWarnings, () => outstandingHeld(typedOf(doc)).length > 0);
@@ -2303,7 +2305,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   const builds = () => (buildIds ??= buildSteps(graphOf()));
   // What each summary this write sends held before it, for the times of its answers.
   const answeredAt = patch.node_summaries ? heldSummaries(doc) : {};
-  const heldBefore = patch.nodes || patch.node_summaries ? heldSummaries(doc) : {};
+  const heldBefore = patch.nodes || patch.node_summaries || patch.verification_context ? heldSummaries(doc) : {};
   if (patch.node_summaries) {
     const checked = requirementChecksOf(doc, patch.node_summaries, runDir, writeWarnings);
     applySummaries(doc, withStandards(withReplies(typedOf(doc), patch.node_summaries, writeWarnings, out.before, builds), runDir, notes, writeWarnings), patch.nodes, changed, runDir, graphOf, writeWarnings, { notes, policyNow, out, now, regress, check: patch.verification_context }, shown);
@@ -2342,6 +2344,7 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   if ((patch.nodes || patch.node_summaries) && runDir !== null) takeAccepted(doc, patch, out, runDir, changed, notes, heldBefore);
   // After the acceptances are judged: the answer that accepts a marked point has to name it.
   if ((patch.nodes || patch.node_summaries) && runDir !== null) judgePoints(doc, patch, out, runDir, changed, notes, heldBefore);
+  if ((patch.nodes || patch.node_summaries || patch.verification_context) && runDir !== null && keepPoints(doc, patch, out, runDir, changed, notes, heldBefore, listed)) intended.add('points');
   if (patch.nodes && runDir !== null && takeSubrunAnswers(doc, patch.nodes, out.before, runDir, changed, notes)) intended.add('node_summaries');
   if ((patch.node_summaries || patch.context) && runDir !== null) nameMarkedChoices(doc, patch, out.before, runDir, notes);
   // The document as it now stands, parsed once for the passes below and again
@@ -6008,23 +6011,13 @@ function recordedPoints(doc, left) {
     byText.set(itemKey(risk.risk), new Set([...(byText.get(itemKey(risk.risk)) ?? []), risk.point]));
   };
   left.filter(risk => risk.point).forEach(add);
+  for (const [point, entries] of Object.entries(doc.points ?? {})) entries.filter(each => each.risk).forEach(each => add({ risk: each.risk, change: each.change ?? null, point }));
   for (const entry of Object.values(isPlainObject(doc.node_summaries) ? doc.node_summaries : {})) {
     for (const risk of (Array.isArray(entry?.risks) ? entry.risks : []).map(riskOf)) {
       if (risk?.point) add(risk);
     }
   }
   return { byName, byWords, byText };
-}
-
-/** Words of four letters or more that say nothing about the matter. */
-const COMMON_WORDS = new Set(('about after also because been before being both could does each even every from have having here into just like made make many more most must none only other over '
-  + 'same should since some still such than that their them then there these they this those very were what when where which while will with without would your').split(' '));
-
-/** Whether two wordings share a word that says something, by its first five letters; a text with no such word is given the benefit. */
-function sharesWord(one, other) {
-  const words = text => new Set((text.normalize('NFC').toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).filter(word => !COMMON_WORDS.has(word)).map(word => word.slice(0, 5)));
-  const [first, second] = [words(one), words(other)];
-  return first.size === 0 || second.size === 0 || [...first].some(word => second.has(word));
 }
 
 /**
@@ -6554,7 +6547,7 @@ function raisedAnew(typed, patch, before, held) {
 
 /** The points steps other than `id` recorded and nobody has read as anything but open since. */
 function openElsewhere(typed, id) {
-  const reads = Object.entries(typed.node_summaries).flatMap(([node, entry]) => (Array.isArray(entry?.risks) ? entry.risks : []).map(item => ({ node, read: riskOf(item) }))).filter(({ read }) => read?.point && !read.ways);
+  const reads = Object.entries(asShown(typed).node_summaries).flatMap(([node, entry]) => (Array.isArray(entry?.risks) ? entry.risks : []).map(item => ({ node, read: riskOf(item) }))).filter(({ read }) => read?.point && !read.ways);
   const last = new Map(reads.filter(({ node, read }) => node !== id && read.tag === 'open').map(({ read }) => [read.point, read]));
   for (const { read } of reads) if (read.tag !== 'open') last.delete(read.point);
   return [...last.values()];
@@ -6690,6 +6683,35 @@ function judgePoints(doc, patch, out, runDir, changed, notes, before) {
     if (!changed.includes(`node_summaries.${id}`)) changed.push(`node_summaries.${id}`);
     typed.node_summaries[id] = { ...summary, risks: kept };
   }
+}
+
+/**
+ * Adds to the record of the marked points what this write says of them
+ * (`recordPoints`), once its items are judged; whether it did. The entries the
+ * run held stay as they are, or nothing is written.
+ */
+function keepPoints(doc, patch, { before, adopts }, runDir, changed, notes, held, read) {
+  const typed = typedOf(doc);
+  const { node, findings } = checkOf(typed, patch);
+  const closing = node !== null && typed.workflow?.nodes?.[node]?.status === 'completed' && before[node] !== 'completed';
+  const points = recordPoints(typed, { held, before, sent: patch.node_summaries, adopts, read, notes,
+    check: { node, findings, was: findingsIn(typed), points: closing ? checkedPoints(typed, patch, node, runDir) : [] } });
+  if (points === null) return false;
+  doc.set(['points'], block('points', points, 0));
+  const now = typedOf(doc).points;
+  if (Object.entries(typed.points ?? {}).some(([name, entries]) => !sameValue(now[name]?.slice(0, entries.length), entries))) {
+    throw new Refusal('state-candidate-unsound', 'this write would change what the run recorded of an open point before; nothing was written');
+  }
+  changed.push('points');
+  return true;
+}
+
+/** For each checkpoint of `answering` that is asked before this write, the points on the record its question listed (`listedAt`). */
+function listedPoints(doc, answering, runDir) {
+  if (answering.length === 0 || runDir === null || !doc.has('points')) return [];
+  const typed = typedOf(doc);
+  return answering.filter(id => id !== HELD_APPROVAL && typed.workflow?.nodes?.[id]?.kind === 'gate' && typed.workflow.nodes[id].status !== 'completed')
+    .map(gate => ({ gate, listed: listedAt({ doc: typed, runDir, gate }) }));
 }
 
 /**

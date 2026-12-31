@@ -26,6 +26,9 @@ const listOf = value => (Array.isArray(value) ? value : []);
 const list = values => `${values.slice(0, -1).join(', ')} or ${values.at(-1)}`;
 export const isHarm = harm => harm !== undefined && harm !== 'none';
 
+/** Marks an item a reader is given from a point's record (`asShown`): it is compared by its name alone, never by its words. */
+export const RECORDED = Symbol('recorded');
+
 /** Whether a risk read as `read` is still to be settled. */
 export const isToSettle = read => ['open', 'later', 'stop'].includes(read.tag);
 
@@ -121,9 +124,9 @@ function byPoint(all) {
   return groups;
 }
 
-function groupOf(groups, { node, risk }) {
+function groupOf(groups, { node, risk, item }) {
   const apart = each => risk.point !== undefined && each.risk.point !== undefined && risk.point !== each.risk.point
-    && (each.node === node || (namesFinding(risk.point) && namesFinding(each.risk.point)));
+    && (each.node === node || each.item?.[RECORDED] || item?.[RECORDED] || (namesFinding(risk.point) && namesFinding(each.risk.point)));
   return (risk.point === undefined ? undefined : groups.find(group => group.some(each => each.risk.point === risk.point)))
     ?? groups.find(group => group.some(each => sameMatter(each.risk, risk)) && !group.some(apart));
 }
@@ -175,6 +178,9 @@ function holdsWords(asked, words, others) {
   const longer = others.map(each => itemKey(each.risk)).filter(each => each.length > words.length && each.includes(words)).sort((a, b) => b.length - a.length);
   return holdsPhrase(longer.reduce((rest, each) => rest.replaceAll(each, '\n'), asked), words);
 }
+
+/** The question that lets a person close the point `name` of words `risk` from step `node`, word for word. */
+export const askAbout = (name, risk, node) => `ask the person "${risk}${FINDING_ASK}" under the id ${node}-findings-${name}, with accept-risk among its options`;
 
 const givenAs = item => itemKey(oneLine(item.answer ?? item.decision));
 
@@ -301,7 +307,7 @@ export function judged(risks, { doc, node, before, now = before, summary, findin
   return out;
 }
 
-const fixedBy = finding => `the check recorded issue ${finding.id} as fixed`;
+export const fixedBy = finding => `the check recorded issue ${finding.id} as fixed`;
 
 /** The note for the open points of a step that closes and do not say why they are left or what harm they could do, or null. */
 export function unsaidNote(risks, node) {
