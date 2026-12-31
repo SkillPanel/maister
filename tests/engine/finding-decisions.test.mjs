@@ -587,3 +587,46 @@ test('finding-brief: after a change the reopened findings whose ids open alike s
   assert.ok(checked.ok, JSON.stringify(checked.errors));
   assert.deepEqual(checked.set.questions.map(question => question.header), set.questions.map(question => question.header));
 });
+
+// ---------------------------------------------------------------------------
+// a finding that is an open point on the record
+// ---------------------------------------------------------------------------
+
+test('finding-brief: a finding whose open point got worse asks with all an answer needs, and closes it at once; any other keeps its title alone', t => {
+  const title = 'Listing loads every row';
+  const first = { risk: title, tag: 'open', harm: 'fault' };
+  for (const [name, writes, asked] of [
+    ['no point on the record', [], title],
+    ['a point as it was first raised', [first], title],
+    ['a first raise that holds a change', [{ ...first, change: 'page it' }], title],
+    ['another change', [first, { ...first, change: 'exports go too' }], `${title}; what would change: exports go too`],
+    ['a graver harm', [first, { ...first, harm: 'money' }], `${title}; it could cost somebody money`],
+    ['both', [first, { ...first, harm: 'money', change: 'exports go too' }], `${title}; what would change: exports go too; it could cost somebody money`],
+    ['a point in other words', [{ ...first, risk: 'The export has no limit' }], title],
+  ]) {
+    const run = reviewing(t);
+    for (const risk of writes) write(run, { node_summaries: { review: { risks: [risk] } } });
+    place(run, findingsList());
+    const set = printed(brief(run));
+    assert.deepEqual(checkSet(set, { node: 'review' }).errors ?? [], [], name);
+    const question = byId(set, 'review-findings-slow-listing');
+    assert.equal(question.question, `${asked} — how should it be settled?`, name);
+    assert.equal(byId(set, 'review-findings-empty-upload').question, 'Server crashes on an empty upload — how should it be settled?', name);
+    if (writes.length === 0 || writes[0].risk !== title) continue;
+    write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Done.', headline: 'Done.', risks: [], decisions: [
+      { decision: 'Leave it', by: 'operator', question_id: question.id, question: question.question, answer: ACCEPT_OPTION.label, chosen: ['accept-risk'] },
+    ] } } });
+    const [entries] = Object.values(readState(run).points);
+    assert.equal(entries.at(-1).is, 'accepted', name);
+  }
+});
+
+test('finding-brief: a finding that is a product choice keeps its title word for word, also where its open point got worse', t => {
+  const title = 'Listing loads every row';
+  const run = reviewing(t);
+  const choice = { risk: title, tag: 'open', ways: [{ way: 'Page the listing', brings: 'fifty rows a page' }, { way: 'Cap at a thousand', brings: 'a notice' }] };
+  write(run, { node_summaries: { review: { risks: [{ risk: title, tag: 'open', harm: 'fault' }] } } });
+  write(run, { node_summaries: { review: { risks: [{ risk: title, tag: 'open', harm: 'money' }, choice] } } });
+  place(run, findingsList());
+  assert.equal(byId(printed(brief(run)), 'review-findings-slow-listing').question, `${title} — how should it be settled?`);
+});

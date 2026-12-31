@@ -65,7 +65,7 @@ const ROWS = [
   ['rar-', false, 'accepted', 'a finished step that sends its list once more'],
   ['rsrs', false, 'settled', 'two finished steps that send their lists once more'],
   ['rsns', false, 'open', 'an old proof sent once more after new words'],
-  ['rz--', false, 'open', 'another change on the accepting item'],
+  ['rz--', false, 'accepted', 'another change on the accepting item, which says how it was left'],
   ['rwr-', false, 'accepted', 'new words on the accepting item, and the point again as it was'],
   ['rw-n', false, 'open', 'new words on the accepting item, and other words later'],
   ['rq-k-q', false, 'open', 'another answer than the one it was settled by'],

@@ -200,12 +200,14 @@ export function holdsAll(item, { words, changes, harm }, own = []) {
   return holdsTitle(item, words, own) && changes.every(change => holdsPhrase(asked, itemKey(change))) && (harm === undefined || asked.includes(HARM_ASKED[harm]));
 }
 
+/** All of `toRead` in one line, as a question about the point says it. */
+export const askedOf = ({ words, changes, harm }) => oneLine([words, ...changes.map((change, at) => `${at === 0 ? CHANGE_ASKED : ''}${change}`), ...(harm === undefined ? [] : [HARM_ASKED[harm]])].join('; '));
+
 /** The question that lets a person close the point `name` from step `node`, word for word: it holds all of `toRead` (`holdsAll`). Its id is none of `used`: an answer under one of those is no new one. */
-export function askAbout(name, { words, changes, harm }, node, used = []) {
+export function askAbout(name, all, node, used = []) {
   let id = `${node}-findings-${name}`;
   for (let count = 2; used.includes(id); count += 1) id = `${node}-${count}-findings-${name}`;
-  const asked = [words, ...changes.map((change, at) => `${at === 0 ? CHANGE_ASKED : ''}${change}`), ...(harm === undefined ? [] : [HARM_ASKED[harm]])].join('; ');
-  return `ask the person "${asked}${FINDING_ASK}" under the id ${id}, with accept-risk among its options`;
+  return `ask the person "${askedOf(all)}${FINDING_ASK}" under the id ${id}, with accept-risk among its options`;
 }
 
 /** The words `answer` as they compare, without the mark a recommended option is shown with. */

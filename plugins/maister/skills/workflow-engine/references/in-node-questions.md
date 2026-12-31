@@ -715,7 +715,9 @@ with `finding-brief`:
 
 A finding that is a product choice has the choice's question as its `title`, and a report that marks it
 (`Your choice:`) uses that title word for word, so the answer settles both. The verb adds "how should
-it be settled?" to the title it asks, which counts as no other wording.
+it be settled?" to the title it asks, which counts as no other wording. Where the title is an open
+point with a `harm` or left as a `choice` that got worse since the person last read of it, the question
+holds what got worse too, so one answer closes it: ask it as printed.
 
 `id` is kebab-case, unique, and short enough that `<node>-findings-<id>` keeps the question id rule
 (*When a question suspends*): at most 41 characters in all, so an id has at most 31 less the node id's

@@ -103,7 +103,7 @@ import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, noteSource, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { findingOf, findingsIn, holdsFault, namesFinding } from './risk-weight.mjs';
-import { areApart, asShown, isEarlierFault, isRecorded, openNamed, recordedWords, recordPoints, recordedAs, withOpenPoints } from './point-record.mjs';
+import { areApart, asShown, isEarlierFault, isRecorded, openNamed, presentWords, recordedWords, recordPoints, recordedAs, withOpenPoints } from './point-record.mjs';
 import { acceptance, acceptances, byPerson, checkNotes, endedAcceptance, isNow, namedPoints, openPointsOf } from './open-points.mjs';
 import { isMarked, isToSettle, judged as judgedPoints, namesPoint, openAgain, pointOf, readings, sameMatter, sentMarks, stronger, unsaidNote } from './settled-points.mjs';
 import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
@@ -5928,8 +5928,11 @@ function sentPoints(risks, node, typedNow, findings, notes, warnings, runDir = n
       notes?.push(`${at} names the point ${JSON.stringify(sent)}, which this run has not recorded; it is recorded ${stored.point ? `as ${stored.point}` : 'without one'}`);
       return stored;
     }
-    if (wordings.some(each => sharesWord(each, read.risk))) return { ...rest, point: sent };
-    warnings.push(`point-name-other:${node} — ${at}, "${clipWords(read.risk, QUOTED_DECISION)}", carries the name of the open point "${clipWords(wordings.at(-1), QUOTED_DECISION)}", `
+    // Once the number is another fault's, the words of the one before it name nothing new under it.
+    const present = finding === null ? null : presentWords(typedNow(), finding);
+    const past = present !== null && ![String(finding.description ?? ''), ...present].some(each => sharesWord(each, read.risk)) && !wordings.some(each => itemKey(each) === itemKey(read.risk));
+    if (!past && wordings.some(each => sharesWord(each, read.risk))) return { ...rest, point: sent };
+    warnings.push(`point-name-other:${node} — ${at}, "${clipWords(read.risk, QUOTED_DECISION)}", carries the name of the open point "${clipWords(past ? String(finding.description ?? '') : wordings.at(-1), QUOTED_DECISION)}", `
       + 'and the two share no words: it is recorded as a point of its own. Send a point\'s name only with the same matter');
     return own();
   });

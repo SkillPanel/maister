@@ -19,7 +19,8 @@ in flight.
   graver harm or another change it is listed again.
   - *Closing one:* you can at any later question about it. "Accept the risk and list it" closes it when the
     question held its words and whatever got worse since you last read of it, so an answer about something else closes
-    nothing. The session is told the question that holds it all. Another answer later opens it again, and so does
+    nothing. A review's question about it holds all that from the start, and what the session writes of how an accepted
+    risk was left asks you nothing again. Another answer later opens it again, and so does
     sending back the step you accepted it in. A question that only mentions the risk closes and opens nothing.
   - *A checkpoint that passes by itself* is asked while such a risk of an earlier step was never shown to you, and says why.
   - *Limits:* the marks come from the step or the check, so a risk nobody marked behaves as before, and a proof is recorded

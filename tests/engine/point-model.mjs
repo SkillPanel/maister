@@ -16,6 +16,9 @@
  * something else, whatever name it is asked under. In which write each of these
  * was said makes no difference.
  *
+ * What the item that sends it as accepted says of a change is how it was left, and
+ * no news: nobody has to be asked about it. Said as open, it is news.
+ *
  * What their question held or they knew by then is no news later: said again,
  * it leaves the point closed. Anything else opens it. A point settled with a
  * proof opens when a step says it is still there.
@@ -121,7 +124,7 @@ export function model({ choice = false, spaced = false } = {}) {
         overtaken[plainOpen ? 'add' : 'delete'](step);
       }
       // What the step's item says of the point, before the answer beside it counts.
-      const change = { r: 'the change', c: saying, z: saying }[list] ?? null;
+      const change = { r: 'the change', c: saying }[list] ?? null;
       const more = { change, graver: word === 'h', words: list === 'n' ? saying : 'first' };
       const was = point;
       // An answer its step recorded before it first listed the point was about it too.
@@ -130,8 +133,6 @@ export function model({ choice = false, spaced = false } = {}) {
         if (was === null) raise(more, early()); else hear(more);
       // A harm the run leaves in place, or accepts at its first word, is open from there. A choice accepted then was never listed as open.
       } else if (was === null && (word === 't' || (['a', 'w', 'z'].includes(list) && !choice))) raise(more, early());
-      // A change on the accepting item is said as well.
-      else if (word === 'z' && was !== null) hear(more);
 
       if (accepts || alone) {
         // The full question is the one the engine tells the session to ask.
