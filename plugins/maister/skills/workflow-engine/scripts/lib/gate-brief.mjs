@@ -166,13 +166,14 @@ import { KNOWN_VERSION, readDefinition } from './definition.mjs';
 import { MORE_DETAILS_ID, areasNeedOf, closedBy, downstreamOf, guardOperands, guardReadsTask, guardTerms, markingContinueOf, nodeKindIn, resolve, reviseStretch, skipGuardAsks, turnOptionsOf } from './graph.mjs';
 import { displayOf, gateKindOf, headerOf, humanize, labelOf, openingOf, partAskOf, plainAskOf, revisedAskOf, subjectRefOf, titleOf } from './display.mjs';
 import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, isSuiteSearch, companionsOfRun, definitionPathOf, documentsOfRun, heldPicksFault, htmlOutput, isStalePage, owedPages, policyWorkflowOf, projectRootOf, sanctionedAbsences, workflowConfigOf } from './state.mjs';
-import { NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, openChoiceHeader, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker, storiesOf } from './checkpoint.mjs';
+import { NO_TESTS, RISK_CAP, SAME_POINT, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, openChoiceHeader, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker, storiesOf } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, RISK_HOLDS, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, itemKey, pointKey, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
 import { browserReport, unreviewedFixes } from './browser-checks.mjs';
-import { isMarked, settledWords } from './settled-points.mjs';
-import { firstAmong, heldWords, leftWords, markedAmong, marksOf, inOrder, namesFinding, pointLines, weighed, weightOpening } from './risk-weight.mjs';
+import { isMarked, lastWords, readings, repeatOf, sameMatter, settledWords } from './settled-points.mjs';
+import { endedAcceptance, endedAcceptances } from './open-points.mjs';
+import { findingsIn, firstAmong, heldWords, leftWords, markedAmong, marksOf, inOrder, namesFinding, pointLines, weighed, weightOpening } from './risk-weight.mjs';
 import { autoContinued, configContinueLine, defaultContinueLine } from './workflow-config.mjs';
 import { CHECKBOX } from './dashboard.mjs';
 import { questionSets } from './driver.mjs';
@@ -625,7 +626,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   // panel is display only, so one that cannot be built costs the brief nothing.
   let panel = null;
   try {
-    panel = panelFor(node, drawnFrom(checkpointOf()), runDir, Object.hasOwn(titles ?? {}, node) ? titles[node] : null);
+    panel = panelFor(node, drawnFrom(checkpointOf()), runDir, Object.hasOwn(titles ?? {}, node) ? titles[node] : null, earlierOpen(doc, recorded, closing));
   } catch {
     panel = null;
   }
@@ -2677,7 +2678,10 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
       if (!fix || !once('fix', fixText(fix))) continue;
       fixes.push(compact({ finding: fix.finding, change: fix.change, node: entry.id }));
     }
+    // An acceptance the send-back ended is said on a line of its own, and is no choice that stands.
+    const ended = endedAcceptances(doc.node_summaries?.[entry.id], attemptOfStep(doc, entry.id)).map(item => item.question_id);
     for (const item of entry.decisions) {
+      if (ended.includes(item?.question_id)) continue;
       // A held choice is listed under `held`, never counted as a default.
       if (isHeld(item)) continue;
       const decision = decisionOf(item);
@@ -2728,6 +2732,8 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
         continue;
       }
       if (!risk || !once('risk', risk.risk)) continue;
+      // A repeat settles nothing: it says which point it is, in that point's words.
+      const same = repeatOf(risk) === null ? undefined : readings(doc).findLast(each => each.risk.point === repeatOf(risk))?.risk.risk;
       risks[risk.tag].push(compact({
         risk: risk.risk,
         change: risk.change ?? undefined,
@@ -2737,7 +2743,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
         ...(risk.tag === 'open' ? { option: risk.option, note: risk.note, holds: risk.holds, why: risk.why, settled_by: risk.settled_by, cause: risk.cause, left: risk.left } : {}),
         harm: risk.harm,
         no_choice: risk.no_choice,
-        ...(risk.tag === 'resolved' ? { settled_by: risk.settled_by, proof: risk.proof, answered: answeredAs(risk.answered, titles) } : {}),
+        ...(same !== undefined ? { change: `${SAME_POINT}"${same}"` } : risk.tag === 'resolved' ? { settled_by: risk.settled_by, proof: risk.proof, answered: answeredAs(risk.answered, titles) } : {}),
         // A point of the run a second check checks again: its name in this run and the answer.
         ...(isPlainObject(item.drawn) ? item.drawn : {}),
       }));
@@ -2999,13 +3005,20 @@ function policyReading(doc, workflowName, node, options) {
  * URL, so a reader links a file without resolving a path of its own. `title`
  * is the gate's own, null when the definition gives it none.
  */
-function panelFor(node, checkpoint, runDir, title = null) {
-  const panel = panelOf(checkpoint, title);
+function panelFor(node, checkpoint, runDir, title = null, earlier = 0) {
+  const panel = panelOf(checkpoint, title, earlier);
   const parts = panel.parts.map(part => (part.key !== 'review' ? part : {
     ...part,
     files: part.files.map(file => ({ ...file, href: pathToFileURL(path.join(runDir, file.path)).href })),
   }));
   return { node, header: checkpoint.header, ...panel, parts, run_dir: runDir };
+}
+
+/** How many points steps before those `closing` holds left open, as last said: none a step of it speaks of, whatever it says, and none of a step waiting to run again. */
+function earlierOpen(doc, recorded, closing) {
+  const here = closing.entries.flatMap(entry => entry.risks).map(riskOf).filter(risk => risk !== null);
+  const own = new Set(closing.entries.map(entry => entry.id));
+  return lastWords(doc).filter(({ node, risk }) => risk.tag === 'open' && !own.has(node) && entryOf(recorded, node).status === 'completed' && !here.some(each => sameMatter(each, risk))).length;
 }
 
 /**
@@ -4381,11 +4394,16 @@ function passedUnread({ doc, recorded, byId, node }) {
   return ids;
 }
 
-/** What the checks of the steps `ids` left behind, as the state writer recorded it, each text once: `[{kind, text}]`. */
+/** The attempt step `id` is on, and the issues its check recorded, as an acceptance is judged by. */
+const attemptOfStep = (doc, id) => ({ attempt: attemptNumber(doc.workflow?.nodes?.[id]) ?? 1, findings: doc.verification_context?.node === id ? findingsIn(doc) : new Map() });
+
+/** What the checks of the steps `ids` left behind, as the state writer recorded it, and the acceptances a send-back ended (`endedAcceptance`), each text once: `[{kind, text}]`. */
 function checkNotesOf(doc, ids) {
   const notes = [...new Set(ids)].flatMap(id => {
-    const left = doc.node_summaries?.[id]?.check_notes;
-    return Array.isArray(left) ? left.filter(each => isPlainObject(each) && typeof each.text === 'string') : [];
+    const summary = doc.node_summaries?.[id];
+    const left = Array.isArray(summary?.check_notes) ? summary.check_notes.filter(each => isPlainObject(each) && typeof each.text === 'string') : [];
+    const ended = endedAcceptance(summary, attemptOfStep(doc, id));
+    return ended === null ? left : [...left, { kind: 'accepted', text: ended }];
   });
   return notes.filter((each, index) => notes.findIndex(other => other.text === each.text) === index);
 }

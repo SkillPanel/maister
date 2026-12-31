@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ENGINE_DIR, FIXTURES, delegating, freeze, scratch, verb, write } from '../helpers.mjs';
-import { DESCRIPTION_MAX, QUESTION_MAX, callOf, richPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
-import { areaPicker, loadAreas } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
+import { DESCRIPTION_MAX, QUESTION_MAX, callOf, choicePicker, detailsPicker, directionPicker, richPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+import { areaDetailsPicker, areaPicker, loadAreas } from '../../plugins/maister/skills/workflow-engine/scripts/lib/decision-areas.mjs';
 
 // Claude Code draws about the first 2,000 characters of a question and shows no
 // option preview, so the question the rich profile builds is everything a
@@ -142,4 +142,92 @@ test('question limit: one Done sentence longer than the whole limit is the one t
   assert.match(lines[0], /^Done: done-0 done-1 .*\(The rest is under More details\.\)$/);
   assert.ok(lines.includes(OWED));
   assert.ok(lines.at(-1).startsWith(ASK));
+});
+
+const BRIEF = '.maister/tasks/development/2026-01-01-share-the-team-calendar/briefs/verification-approval.md';
+const REST = /The rest (?:of the (?:brief|write-up) )?is in \S+\.md: \S/;
+
+/** `count` texts of `size` words each: what a part of a question holds when a step wrote a lot. */
+const many = (stem, count, size, shape = text => text) => Array.from({ length: count }, (_, index) => shape(words(`${stem}${index}-`, size), index));
+
+/** Every part a checkpoint's question draws, each as `count` items of `size` words. */
+const PARTS = {
+  headline: (count, size) => ({ headline: words('done-', count * size) }),
+  closed: (count, size) => ({ closed: many('found', count, size, (summary, index) => ({ node: `step-${index}`, title: `Step ${index}`, headline: summary, summary, stories: many(`story${index}-`, count, size) })) }),
+  check_notes: (count, size) => ({ check_notes: many('note', count, size) }),
+  second_check: (count, size) => ({ second_check: { lines: many('second', count, size), points: many('gone', count, size, risk => ({ risk, found: 'gone', evidence: { read: risk, shows: risk } })) } }),
+  asked: (count, size) => ({ asked: many('asked', count, size, (text, index) => ({ line: index + 1, text, result: index % 2 ? 'done' : 'not_done', reason: text })) }),
+  asked_earlier: (count, size) => ({ asked_earlier: many('earlier', count, size, (text, index) => ({ line: index + 1, text, result: 'not_done', reason: text })) }),
+  updated: (count, size) => ({ asked: many('updated', count, size, (text, index) => ({ line: index + 1, text, result: 'not_done', before: 'done', reason: text })) }),
+  picks: (count, size) => ({ picks: many('pick', count, size, text => ({ question: text, answer: text, words: text })) }),
+  passed: (count, size) => ({ passed: many('passed', count, size, question => ({ question, ways: [{ id: 'a', way: 'One' }, { id: 'b', way: 'Two' }], at: 'Approve the plan' })) }),
+  unasked: (count, size) => ({ unasked: many('unasked', count, size, question => ({ question, why: question })) }),
+  held: (count, size) => ({ held: many('held', count, size, (text, index) => ({ node: 'verification', question_id: `held-${index}`, question: text, decision: text })) }),
+  fixes: (count, size) => ({ fixes: many('fix', count, size, finding => ({ finding, change: finding })) }),
+  decisions: (count, size) => ({ decisions: { run: many('decided', count, size, decision => ({ node: 'verification', decision })), audit: [], default: [], operator: { count, actors: { person: count }, not_recommended: many('chose', count, size, text => ({ decision: text, question: text, answer: text, recommended: text })) } } }),
+  risks: (count, size) => ({ risks: Object.fromEntries(['open', 'tradeoff', 'followup', 'resolved', 'later'].map(tag => [tag, many(`${tag}-`, count, size, risk => ({ risk, change: risk, node: 'verification', ...(tag === 'resolved' ? { proof: risk } : {}) }))])) }),
+  review: (count, size) => ({ review: many('file', count, 1, (text, index) => ({ path: `verification/${'long-folder-name/'.repeat(size)}report-${index}.md`, label: text, html: `verification/report-${index}.html`, role: 'primary' })) }),
+  next: (count, size) => ({ next: { node: 'user-docs', title: 'User documentation', end: false, skipped: many('skipped', count, size, title => ({ node: 'e2e', title })) } }),
+  owed_suite: (count, size) => ({ owed_suite: words('owed-', count * size) }),
+};
+const COUNTS = [[1, 4], [2, 25], [6, 20], [12, 40], [1, 400]];
+const every = (count, size) => Object.assign({}, ...Object.values(PARTS).map(part => part(count, size)));
+
+/** A question within the limit whose cuts are named: `parts` is what it was drawn from, `file` that the details name one. */
+function assertHeld(question, label, { file = false, cut = true } = {}) {
+  assert.ok(question.length <= QUESTION_MAX, `${label}: ${question.length} characters`);
+  if (cut) assert.match(question, file ? REST : /under More details|"details" for the full brief/, `${label}: ${question}`);
+}
+
+/** The four questions a checkpoint can ask, each drawn from `checkpoint`. */
+function assertEveryForm(checkpoint, label, cut) {
+  const picker = richPicker(checkpoint);
+  assertHeld(picker.question, `${label}, first question`, { cut });
+  assert.ok(picker.question.includes(ASK), `${label}: the ask stands`);
+  const details = detailsPicker(checkpoint, picker, BRIEF);
+  assertHeld(details.question, `${label}, More details`, { file: true, cut });
+  assert.ok(details.question.endsWith(ASK), `${label}: the ask closes More details`);
+  const choices = [0, 1, 2].map(index => ({ choice: `choice-${index}`, question: `Which calendar opens first, ${index}?`, ways: [{ id: 'own', way: 'Their own' }, { id: 'team', way: 'The team\'s' }], leaning: { way: 'own', reason: words('why-', 60) } }));
+  const choice = choicePicker(checkpoint, 'rich', { choices, past: 'past', explained: 'explained', explanation: words('because-', 300) });
+  assertHeld(choice.question, `${label}, open choice`, { cut });
+  assert.ok(choice.question.includes('Which calendar opens first, 0?'), `${label}: the choice stands`);
+  assertHeld(detailsPicker(checkpoint, choice, BRIEF).question, `${label}, open choice, More details`, { file: true, cut });
+  const directed = { ...checkpoint, directions: { version: 'v002', roles: { mark: 'continue-past-verification' }, list: [{ id: 'calm', title: 'Calm list', line: 'One list.', recommended: true }, { id: 'bold', title: 'Bold board', line: 'A board.' }] } };
+  const direction = directionPicker(directed, 'rich', { spent: false, reopens: [], remarks: cut ? [words('remark-', 40)] : [], comment_line: '', clickable: title => title, clickable_note: () => '' });
+  assertHeld(direction.question, `${label}, directions`, { cut });
+}
+
+test('question limit: with every part of the checkpoint long at once, no question passes it and each says where the rest is', () => {
+  for (const [count, size] of COUNTS.slice(2)) assertEveryForm(worstCase(every(count, size)), `every part ${count} by ${size}`, true);
+});
+
+test('question limit: with any one part long beside the others as they are, no question passes it', () => {
+  for (const [name, part] of Object.entries(PARTS)) {
+    for (const [count, size] of COUNTS) assertEveryForm(worstCase(part(count, size)), `${name} ${count} by ${size}`, true);
+  }
+});
+
+test('question limit: what the last cuts of More details take is named with the file, the open risks after the rest', () => {
+  const checkpoint = worstCase({ ...PARTS.check_notes(3, 40), ...PARTS.review(6, 6), owed_suite: undefined, risks: { open: [{ risk: 'Two people can lose a booking' }] }, held: [], closed: [], fixes: [], headline: 'Verified.', decisions: { run: [], audit: [], default: [], operator: { count: 0, not_recommended: [] } } });
+  const { question } = detailsPicker(checkpoint, richPicker(checkpoint), BRIEF);
+  assertHeld(question, 'notes and files', { file: true });
+  assert.match(question, /Two people can lose a booking/);
+  assert.match(question, new RegExp(`^The rest of the brief is in ${BRIEF.replace(/[.]/g, '\\.')}: .*Files`, 'm'));
+});
+
+test('question limit: a decision area long in every part keeps both its questions within it', () => {
+  for (const [count, size] of COUNTS) {
+    const area = {
+      id: 'sharing', area: words('area-', size), question: `${words('ask-', size)}?`, why: words('why-', count * size),
+      alternatives: many('alternative', Math.max(2, count), size, (text, index) => ({ id: `a${index}`, title: text, description: text, pros: [text, text], cons: [text] })),
+      recommendation: { alternative: 'a0', reason: words('reason-', count * size) },
+    };
+    for (const chosen of [null, 'a1']) {
+      const picker = areaPicker(area, [area], 'rich', null, chosen);
+      assert.ok(picker.question.length <= QUESTION_MAX, `${count} by ${size}: ${picker.question.length}`);
+      const { question } = areaDetailsPicker(area, [area], picker, null, BRIEF, chosen);
+      assert.ok(question.length <= QUESTION_MAX, `${count} by ${size}, More details: ${question.length}`);
+      if (count > 2) assert.match(question, REST);
+    }
+  }
 });

@@ -579,3 +579,57 @@ test('a fix that gives only the number of its issue is recorded with the words o
   assert.deepEqual(readState(run).node_summaries.review.fixes_applied.map(fix => fix.finding), ['Finding number 1', 'Finding number 4', 9, 'The key was not checked']);
   assert.match(JSON.parse(run.gate('--json')).question, /Finding number 1 → Checked the key/);
 });
+
+/** The checked step accepted, its approval answered with the send-back, and the step running again with `issues`. */
+function sentBack(t, decision, issues) {
+  const run = reviewing(t, issues);
+  answers(run, decision);
+  ok(run.verdict(issues.map(({ id }) => ({ finding: id, accepted: ASKED }))));
+  run.end({ risks: issues.map(({ id }) => ({ risk: `Left as it is, ${id}`, tag: 'tradeoff', point: `finding-${id}` })) });
+  everyForm(run, 'no longer counts', false);
+  ok(verb(['gate-revise', `--state=${run.state}`, '--node=review-approval', '--option=send-back'], { note: 'Say more in the draft' }));
+  close(run);
+  ok(write(run, { nodes: { review: { status: 'running' } } }));
+  ok(write(run, { verification_context: { node: 'review', cycle: 2, issues_found: issues } }));
+  return run;
+}
+const ENDED = 'Your answer to "How many may wait" accepted a risk before the step was sent back. It no longer counts: what is still open of it needs your answer again.';
+
+test('an acceptance given before the step was sent back is refused in a verdict, and the next question asks for it again', t => {
+  const issues = [issue(1), issue(4)];
+  const run = sentBack(t, answered(ASKED, 'How many may wait', TAKEN, { at: FIRST }), issues);
+  const refused = run.verdict([{ finding: 1, accepted: ASKED }, { finding: 4, accepted: ASKED }]);
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /the answer under draft-findings-key-check accepted a risk before the step was sent back, so it accepts nothing now: say what issue 1 holds up instead/);
+  ok(run.verdict([{ finding: 1, holds: 'next', why: 'customer' }, { finding: 4, holds: null }]));
+  const said = run.end({ risks: [] });
+  assert.ok(said.includes('Ask the person about that risk now, before the checkpoint, under a new id'), said);
+  assert.deepEqual(run.risks(), [['finding-1', 'open'], ['finding-4', 'open']]);
+  everyForm(run, ENDED);
+  everyForm(run, 'Also listed as accepted', false);
+  // Each issue is listed once, as open.
+  const { question } = JSON.parse(run.gate('--json', '--picker=rich'));
+  assert.equal(question.split('Finding number 1').length, 2, question);
+});
+
+test('the reminder goes once the risk is accepted anew, or fixed', t => {
+  const old = answered(ASKED, 'How many may wait', TAKEN, { at: FIRST });
+  const anew = sentBack(t, old, [issue(1)]);
+  answers(anew, answered('draft-findings-again', 'Finding number 1', TAKEN, { at: LATER }));
+  ok(anew.verdict([{ finding: 1, accepted: 'draft-findings-again' }]));
+  anew.end({ risks: [] });
+  everyForm(anew, 'no longer counts', false);
+
+  const fixed = sentBack(t, old, [issue(1), issue(4)]);
+  ok(write(fixed, { verification_context: { node: 'review', cycle: 2, issues_found: [issue(1, { fixed: true }), issue(4, { fixed: true })] } }));
+  fixed.end({ risks: [] });
+  everyForm(fixed, 'no longer counts', false);
+});
+
+test('a question that named its issue is recalled for that issue alone', t => {
+  const run = sentBack(t, answered(ASKED, 'Finding number 1; Finding number 4', TAKEN, { at: FIRST }), [issue(1), issue(4)]);
+  ok(write(run, { verification_context: { node: 'review', cycle: 2, issues_found: [issue(1, { fixed: true }), issue(4, { fixed: true }), issue(9)] } }));
+  ok(run.verdict([{ finding: 9, holds: null }]));
+  run.end({ risks: [] });
+  everyForm(run, 'no longer counts', false);
+});

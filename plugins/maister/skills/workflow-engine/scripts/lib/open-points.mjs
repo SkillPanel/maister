@@ -16,7 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { FINDING_ASK, RISK_HARMS, RISK_LEFTS, RISK_WEIGHT_VALUES, answeredByHost, attemptNumber, clipWords, compareStamps, isChangeRecord, itemKey, oneLine, pointName, roundNumber } from './items.mjs';
+import { FINDING_ASK, RISK_HARMS, RISK_LEFTS, RISK_WEIGHT_VALUES, answeredByHost, attemptNumber, clipWords, compareStamps, isChangeRecord, itemKey, oneLine, pointName, riskOf, roundNumber } from './items.mjs';
 import { isPlainObject } from './state-read.mjs';
 
 /** The verdict of a check, relative to the run. */
@@ -69,9 +69,9 @@ export function shapeFault(points) {
  * The first thing wrong with a verdict's `points` against what the check
  * recorded, `{at, why}`, or null: a number or id it did not record or that is
  * settled, or an open issue no entry speaks of. `findings` are the issues by
- * number, `summary` the summary of the step.
+ * number, `summary` the summary of the step in its attempt `attempt`.
  */
-export function pointsFault(points, { findings, summary }) {
+export function pointsFault(points, { findings, summary, attempt }) {
   const open = [...findings.values()].filter(finding => finding.fixed !== true).map(finding => finding.id);
   if (points === undefined && open.length === 0) return null;
   const fault = points === undefined ? null : shapeFault(points);
@@ -82,7 +82,7 @@ export function pointsFault(points, { findings, summary }) {
       return { at: `open_points[${index}].finding`, why: findings.has(point.finding) ? `issue ${point.finding} is fixed` : `the check recorded no issue ${point.finding}` };
     }
     if (point.accepted !== undefined) {
-      const fallen = acceptance(findings.get(point.finding), { summary, findings, cited: point.accepted });
+      const fallen = acceptance(findings.get(point.finding), { summary, findings, attempt, cited: point.accepted });
       if (!fallen.stands) return { at: `open_points[${index}].accepted`, why: fallen.why };
     }
     if (point.first !== undefined && !first.has(point.first)) return { at: `open_points[${index}].first`, why: `the first run has no open point ${point.first}, or it is gone` };
@@ -208,11 +208,19 @@ function answerOrder(one, other) {
  * that took another option takes the acceptance back. Words of the person's
  * own are read by the check that cites the acceptance, so only a critical
  * issue stays open for them.
+ *
+ * Only the answers of the step's attempt `attempt` count: an acceptance ends
+ * when its step is sent back, whoever reads it.
  */
-export function acceptance(finding, { summary, findings, cited }) {
-  const answers = answersOf(summary);
+export function acceptance(finding, { summary, findings, attempt, cited }) {
+  const all = answersOf(summary);
+  const answers = all.filter(item => attemptIn(item) === attempt);
   const critical = finding.severity === 'critical';
   const accepting = answers.filter(item => isAccepting(item) && (cited === undefined || item.question_id === cited));
+  if (cited !== undefined && accepting.length === 0 && all.some(item => item.question_id === cited && isAccepting(item) && attemptIn(item) < attempt)) {
+    return { stands: false, why: `the answer under ${cited} accepted a risk before the step was sent back, so it accepts nothing now: say what issue ${finding.id} holds up instead`,
+      lost: `the answer under ${cited} was given before the step was sent back` };
+  }
   if (cited !== undefined && accepting.length === 0) {
     return { stands: false, why: `the step records no person's answer to ${cited} that accepts a risk`, lost: `the answer under ${cited} does not accept it any more` };
   }
@@ -255,6 +263,40 @@ export function acceptances(summary) {
   return new Map([...latest].filter(([, item]) => byPerson(item)).map(([id, item]) => [id, { item, accepts: saysAccept(item) }])
     .filter(([, { item, accepts }]) => accepts || (!tookOption(item) && /^accept/i.test(String(item.answer ?? '').trim()))));
 }
+
+/** The attempt of its step an answer was given in, the first where it says none. */
+const attemptIn = item => attemptNumber(item) ?? 1;
+
+/**
+ * The answers that accepted a risk in a step before it was sent back, while
+ * something each can have covered is open: an issue of the check its question
+ * names, any issue where it names none, and in a step without `findings` a risk
+ * in the question's words.
+ */
+export function endedAcceptances(summary, { attempt, findings }) {
+  const open = [...findings.values()].filter(issue => issue.fixed !== true && !acceptance(issue, { summary, findings, attempt }).stands);
+  const risks = (Array.isArray(summary?.risks) ? summary.risks : []).map(riskOf).filter(risk => risk?.tag === 'open' && !risk.ways);
+  return [...acceptances(summary).values()].filter(({ item, accepts }) => accepts && attemptIn(item) < attempt).map(({ item }) => item).filter(item => {
+    if (findings.size === 0) return risks.some(risk => itemKey(risk.risk) !== '' && holdsPhrase(itemKey(askedOf(item)), itemKey(risk.risk)));
+    const named = [...findings.values()].filter(issue => names(item, issue, findings));
+    return (named.length ? named : [...findings.values()]).some(issue => open.includes(issue));
+  });
+}
+
+/**
+ * What a person is told of those answers, as one line, or null: that they no
+ * longer count. It is read off the answers and off nothing the session sent
+ * since, so the person is told also when the session does not ask again.
+ */
+export function endedAcceptance(summary, of) {
+  const asked = endedAcceptances(summary, of).map(item => `"${clipWords(askedOf(item), 100)}"`);
+  if (asked.length === 0) return null;
+  const [answers, them, it] = asked.length === 1 ? ['answer', 'It no longer counts', 'it'] : ['answers', 'They no longer count', 'them'];
+  return `Your ${answers} to ${asked.slice(0, 2).join(' and ')}${asked.length > 2 ? ` and ${asked.length - 2} more` : ''} accepted a risk before the step was sent back. ${them}: what is still open of ${it} needs your answer again.`;
+}
+
+/** What the answer `item` was asked, less what the engine adds to a finding's title. */
+const askedOf = item => oneLine(item.question ?? item.question_id).replace(FINDING_ASK, '');
 
 /** The words of at most three issues, and how many more there are. */
 function issueWords(issues) {
@@ -311,12 +353,12 @@ function verdictNotes({ runDir, node, attempt, cycle, findings, summary }) {
   for (const point of openPointsOf({ runDir, node, attempt, cycle })) {
     const issue = point.accepted === undefined ? undefined : findings.get(point.finding);
     if (issue === undefined || issue.fixed === true) continue;
-    const { stands, item: answer } = acceptance(issue, { summary, findings, cited: point.accepted });
+    const { stands, item: answer } = acceptance(issue, { summary, findings, attempt, cited: point.accepted });
     if (!stands || names(answer, issue, findings)) continue;
     by.set(answer, [...(by.get(answer) ?? []), issue]);
   }
   return [...by].map(([answer, issues]) => ({
     kind: 'accepted',
-    text: `Also listed as accepted, by the answer to "${clipWords(oneLine(answer.question ?? answer.question_id).replace(FINDING_ASK, ''), 100)}": ${issueWords(issues)}.`,
+    text: `Also listed as accepted, by the answer to "${clipWords(askedOf(answer), 100)}": ${issueWords(issues)}.`,
   }));
 }

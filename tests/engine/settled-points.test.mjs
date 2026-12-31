@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ENGINE_DIR, FIXTURES, OPERATOR, freeze, readState, scratch, verb, write } from '../helpers.mjs';
+import { ENGINE_DIR, FIXTURES, OPERATOR, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
 
 // What a step says of a point is judged in the write that sends it: an answer
 // is found or the point is open, a choice is a person's, and an accepted risk
@@ -381,4 +381,101 @@ test('a checkpoint a coordinator answered neither answers nor accepts a marked p
   ok(write(run, { nodes: { 'final-approval': { status: 'completed' } }, node_summaries: { 'final-approval': { decisions: [{ option: 'close' }] } }, task: { status: 'completed' } }));
   const said = ok(verb(['run-complete', `--state=${run.state}`])).split('\n').filter(line => line.startsWith('say under') && line.includes(risk));
   assert.deepEqual(said, [`say under Needs you, in these words: ${risk} → count again (tried twice)`]);
+});
+
+const REPEAT = { risk: 'Searching breaks the counter', tag: 'resolved' };
+/** What the question, More details and the page say of the points `risks` leaves on the closed step. */
+function shownFrom(t, risks) {
+  const run = closed(t, [WRONG]);
+  const point = risksOf(run)[0].point;
+  ok(write(run, { nodes: { review: { status: 'running' } } }));
+  // The check of the step found two issues, whose names its items may carry.
+  ok(write(run, { verification_context: { node: 'review', cycle: 1, issues_found: [2, 3].map(id => ({ id, severity: 'info', source: 'code_risk', description: `Finding number ${id}`, fixable: true, risky: false, fixed: false })) } }));
+  later(run, risks(point));
+  return { run, point, question: asked(run), details: JSON.parse(out(run, '--json', '--picker=rich')).more_details, page: readDashboard(run).phases.find(phase => phase.id === 'review').risks ?? [] };
+}
+
+test('an item that repeats another point is not counted as settled, and says which point it is', t => {
+  const open = { risk: 'The total is off by one', tag: 'open', harm: 'fault', left: 'tried', point: 'finding-2' };
+  const { run, question, details, page } = shownFrom(t, () => [open, { ...REPEAT, proof: 'same as finding-2', harm: 'fault' }]);
+  assert.deepEqual(risksOf(run, 'review').map(risk => risk.tag), ['open', 'resolved']);
+  assert.doesNotMatch(question, /settled by the run/);
+  assert.match(details, /\*\*Listed twice\*\*\n- Searching breaks the counter → the same point as "The total is off by one"/);
+  assert.doesNotMatch(details, /\*\*Settled\*\*/);
+  assert.deepEqual(page.map(risk => risk.risk), [open.risk]);
+});
+
+test('a repeat left as a choice needs no reason why it was none, and one of an earlier step\'s point names that', t => {
+  const { run, point, question } = shownFrom(t, name => [{ ...REPEAT, proof: `Same as ${name}.`, harm: 'fault', left: 'choice' }]);
+  assert.deepEqual(risksOf(run, 'review').map(risk => [risk.tag, risk.proof]), [['resolved', `Same as ${point}.`]]);
+  assert.doesNotMatch(question, /settled by the run/);
+});
+
+test('a repeat of no point, of another repeat, or of a point said to harm nobody is open', t => {
+  for (const [risks, note] of [
+    [[{ ...REPEAT, proof: 'same as finding-9', harm: 'fault' }], /same as finding-9, which is no other point of the run/],
+    [[{ ...REPEAT, proof: 'same as finding-2', harm: 'fault', point: 'finding-3' }, { risk: 'The sum is wrong', tag: 'resolved', proof: 'same as finding-3', harm: 'fault', point: 'finding-2' }], /only repeats another itself/],
+    [[{ ...REPEAT, proof: 'same as finding-2', harm: 'data' }, { risk: 'The label is long', tag: 'open', harm: 'none', point: 'finding-2' }], /it repeats finding-2, which is not marked harm data/],
+  ]) {
+    const { run } = shownFrom(t, () => risks);
+    assert.equal(risksOf(run, 'review').find(risk => risk.risk === REPEAT.risk).tag, 'open', JSON.stringify(risks));
+    assert.match(run.said, note);
+  }
+});
+
+test('a proof in other words still settles its point, and the text a step reads says how to name a repeat', t => {
+  const { question } = shownFrom(t, () => [{ ...REPEAT, proof: 'The same as finding-2 in the test run', harm: 'fault' }]);
+  assert.match(question, /1 point settled by the run/);
+  assert.match(fs.readFileSync(path.join(ENGINE_DIR, 'references/node-summaries.md'), 'utf8'), /`proof: "same as <that point's name>"`/);
+});
+
+/** The panel the last write of a brief drew beside the question of `gate`. */
+const panelAt = (run, gate) => { assert.equal(verb(['gate-brief', `--state=${run.state}`, `--node=${gate}`]).code, 0); return JSON.parse(fs.readFileSync(path.join(run.dir, 'display/next.json'), 'utf8')); };
+
+const TWO_GATES = `name: two-gates
+version: 1
+description: "Writes a page and publishes it, each approved."
+nodes:
+  draft: {uses: "direct:draft", needs: []}
+  draft-approval:
+    type: gate
+    needs: [draft]
+    ask: "Approve the draft?"
+    options: {approve: continue, stop: stop}
+  publish: {uses: "direct:publish", needs: [draft-approval]}
+  final-approval:
+    type: gate
+    needs: [publish]
+    ask: "Close the run?"
+    options: {close: continue, stop: stop}
+display:
+  titles: {draft: Draft, publish: Publish}
+  option_labels:
+    draft-approval: {approve: Publish it, stop: Stop}
+    final-approval: {close: Close, stop: Stop}
+`;
+
+test('the panel of a later checkpoint counts the points earlier ones left open, and those alone', t => {
+  const run = scratch(t);
+  const definition = path.join(path.dirname(run.dir), 'two-gates.yml');
+  fs.writeFileSync(definition, TWO_GATES);
+  fs.writeFileSync(definition.replace('.yml', '.md'), '## draft\n\nWrite it.\n\n## publish\n\nPublish it.\n');
+  freeze(run, { definition });
+  ok(write(run, { nodes: { draft: { status: 'completed' } }, ...summaries('draft', [WRONG, { risk: 'Exports are slow', tag: 'open' }, { risk: 'Old files stay', tag: 'followup' }]) }));
+  const counts = gate => {
+    ok(verb(['gate-brief', `--state=${run.state}`, `--node=${gate}`]));
+    const panel = JSON.parse(fs.readFileSync(path.join(run.dir, 'display/next.json'), 'utf8'));
+    return [panel.parts.find(part => part.key === 'counts').risks, panel.parts.find(part => part.key === 'counts').open, panel.glance.find(line => line.startsWith('Decided'))];
+  };
+  assert.deepEqual(counts('draft-approval'), ['2 open risks', 2, 'Decided: 0 · open risks: 2']);
+  ok(write(run, { nodes: { 'draft-approval': { status: 'completed' } }, node_summaries: { 'draft-approval': { decisions: [{ option: 'approve' }] } } }));
+  const publish = risks => ok(write(run, { nodes: { publish: { status: 'completed' } }, ...summaries('publish', risks, { fixes_applied: [] }) }));
+  publish([]);
+  assert.deepEqual(counts('final-approval'), ['2 open risks from earlier checkpoints', 0, 'Decided: 0 · open risks: 2 earlier']);
+  ok(write(run, { node_summaries: { publish: { summary: 'Published.', headline: 'Published.', fixes_applied: [{ finding: 'A dead link', change: 'removed' }] } } }));
+  assert.equal(counts('final-approval')[2], 'Decided: 0 · fixed: 1 · open earlier: 2', 'the count is never cut');
+  publish([{ risk: 'The link is long', tag: 'open' }, { risk: 'Exports are slow', tag: 'resolved', proof: PROOF }]);
+  assert.deepEqual(counts('final-approval'), ['1 open risk, 1 more from earlier checkpoints', 1, 'Decided: 0 · open risks: 1']);
+  publish([{ risk: 'Exports are slow', tag: 'resolved', proof: PROOF }, { risk: WRONG.risk, tag: 'resolved', proof: PROOF }]);
+  assert.deepEqual(counts('final-approval'), ['no open risks', 0, 'Decided: 0 · open risks: 0']);
 });
