@@ -84,7 +84,7 @@ test('a marked point sent under another tag without proof stays open, with a not
     for (const [send, id] of [[again, 'draft'], [later, 'review']]) {
       const run = send(closed(t, [WRONG]), [{ risk: WRONG.risk, tag }]);
       assert.deepEqual(risksOf(run, id).map(risk => [risk.tag, risk.harm]), [[tag, 'fault']]);
-      assert.ok(run.said.includes(`node_summaries.${id}.risks[0] is marked harm fault and was sent as ${tag} without proof, so it is still listed as open. Send what shows that it is settled as its proof, or ask the person "${WRONG.risk} — how should it be settled?" under the id ${id}-findings-${Object.keys(readState(run).points)[0]}, with accept-risk among its options`), run.said);
+      assert.ok(run.said.includes(`"${WRONG.risk}" stays open: it could harm somebody, and nothing shows that it is settled. Send what shows it as its proof, or ask the person "${WRONG.risk} — how should it be settled?" under the id ${id}-findings-${Object.keys(readState(run).points)[0]}, with accept-risk among its options`), run.said);
       assert.deepEqual(shown(run), [['open', 'fault', undefined]]);
     }
   }

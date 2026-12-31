@@ -171,7 +171,7 @@ import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
 import { BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, RISK_HOLDS, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, itemKey, pointKey, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
 import { browserReport, unreviewedFixes } from './browser-checks.mjs';
-import { asShown, isRecorded, openBeside, seenBefore } from './point-record.mjs';
+import { asShown, isRecorded, openBeside, seenBefore, withOpenPoints } from './point-record.mjs';
 import { RECORDED, isMarked, lastWords, sameMatter, settledWords } from './settled-points.mjs';
 import { acceptedBefore, byPerson, endedAcceptance } from './open-points.mjs';
 import { findingsIn, firstAmong, heldWords, leftWords, markedAmong, marksOf, inOrder, leavesOpen, namesFinding, pointLines, settleFirst, weighed, weightOpening } from './risk-weight.mjs';
@@ -4455,7 +4455,7 @@ function passedUnread({ doc, recorded, byId, node }) {
 }
 
 /** What the send-back of step `id` opened again (`endedAcceptance`). */
-const endedIn = (doc, id) => endedAcceptance(doc.node_summaries?.[id], { step: doc.workflow?.nodes?.[id], findings: doc.verification_context?.node === id ? findingsIn(doc) : new Map() });
+const endedIn = (doc, id) => endedAcceptance(withOpenPoints(doc, id), { step: doc.workflow?.nodes?.[id], findings: doc.verification_context?.node === id ? findingsIn(doc) : new Map() });
 
 /** What the checks of the steps `ids` left behind, as the state writer recorded it, and the line on what a send-back opened again (`endedAcceptance`), each text once: `[{kind, text}]`. */
 function checkNotesOf(doc, ids) {

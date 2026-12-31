@@ -9,8 +9,9 @@ import { pointNow } from '../../plugins/maister/skills/workflow-engine/scripts/l
 import { gateRevise } from '../../plugins/maister/skills/workflow-engine/scripts/lib/revise.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
 import { writeState } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
-import { model } from './point-model.mjs';
+import { ACCEPTING, CHOICE_WORDS, HARM_WORDS, model } from './point-model.mjs';
 import { steppedClock } from './stepped-clock.mjs';
+import { toldQuestion, toldQuestions } from './told-question.mjs';
 
 // Calls that could close a point nobody closed, or keep one open that a person
 // did: what the engine itself changes in a step's list, a check's verdict and
@@ -20,12 +21,19 @@ import { steppedClock } from './stepped-clock.mjs';
 const X = 'Deleting a customer drops their invoices';
 const SECRET = 'The export leaks secret notes';
 const NOTES = 'A customer can read the notes of others';
+const ELSE = 'The export takes ten minutes';
 const OPEN = { risk: X, tag: 'open', change: 'keep the invoices', harm: 'data' };
 const WORSE = { ...OPEN, change: 'keep the invoices, and now the payments go too' };
 const PROOF = { risk: X, tag: 'resolved', proof: 'the test passes' };
 const issue = (id, description, more = {}) => ({ id, severity: 'warning', source: 'code_risk', description, fixable: true, risky: false, fixed: false, ...more });
 const answer = (id, question, more = {}) => ({ decision: 'Leave it', by: 'operator', question_id: id, question, answer: 'Accept the risk and list it', chosen: ['accept-risk'], ...more });
 const fix = (id, question, more = {}) => answer(id, question, { decision: 'Fix it', answer: 'Fix it', chosen: ['fix'], ...more });
+
+/** The acceptance of the question the notes `told` tell the session to ask, word for word. */
+const asTold = told => {
+  const [{ question, id } = assert.fail(told)] = toldQuestions(told);
+  return answer(id, question);
+};
 
 /** A run of `draft`, `review` and `publish`, its check in `review`, written in this process. */
 function begun(t) {
@@ -139,6 +147,8 @@ test('an issue\'s number that comes back is another fault: an answer or a fix is
     assert.deepEqual(run.state(), { 'finding-1': 'open', 'finding-1-2': 'open' }, other);
     assert.equal(run.doc().points['finding-1'].some(each => each.risk === other || each.issue === other), false);
     run.says('review', { decisions: [answer('review-findings-1', 'How should issue 1 be settled?')] });
+    assert.deepEqual(run.state(), { 'finding-1': 'open', 'finding-1-2': 'open' }, `${other}, asked by its number alone`);
+    run.says('review', { decisions: [answer('review-findings-1', 'How should issue 1 be settled?'), answer('review-2-findings-1', other)] });
     assert.deepEqual(run.state(), { 'finding-1': 'open', 'finding-1-2': 'accepted' }, other);
 
     const fixed = back();
@@ -194,8 +204,10 @@ test('open with another change or a graver harm wins over an acceptance in the s
     assert.deepEqual(run.open(), wanted);
     run.says('review', { summary: 'Done, and written again.' });
     assert.deepEqual(run.open(), wanted);
-    run.says('review', { decisions: [answer('review-findings-1', X), answer('review-findings-2', X)] });
-    assert.deepEqual(run.open(), [], 'asked again');
+    const told = wanted.length === 0 ? undefined : asTold(run.says('review', { decisions: [answer('review-findings-1', X), answer('review-findings-2', X)] }));
+    assert.deepEqual(run.open(), wanted, 'asked again in the same words');
+    if (told !== undefined) run.says('review', { decisions: [answer('review-findings-1', X), answer('review-findings-2', X), told] });
+    assert.deepEqual(run.open(), [], 'asked as told');
   }
 });
 
@@ -257,7 +269,7 @@ test('an acceptance that names no marked point closes none, and the session is t
   run.says('draft', { risks: [OPEN] });
   const [point] = Object.keys(run.doc().points);
   const told = run.says('review', { decisions: [answer('review-findings-1', 'Is that fine?')] });
-  const [, question, id] = told.match(/names none of these points, so they stay open: .*To close one, ask the person "([^"]+)" under the id (\S+), with accept-risk among its options/) ?? assert.fail(told);
+  const [, question, id] = told.match(/its question names no point, so these stay open: .*To close one, ask the person "([^"]+)" under the id (\S+), with accept-risk among its options/) ?? assert.fail(told);
   assert.equal(id, `review-findings-${point}`);
   assert.deepEqual(run.open(), [X]);
   run.says('review', { decisions: [answer(id, question)] });
@@ -292,15 +304,26 @@ function seeded(seed) {
   return () => { at = (at * 1664525 + 1013904223) % 4294967296; return at / 4294967296; };
 }
 
-const WORDS = ['-', 'e', 'r', 'n', 'c', 's', 'u', 't', 'a', 'p', 'x', 'y', 'w', 'z', 'q', 'k'];
+
+/** Every question the notes `told` tell the session to ask closes its point when it is asked that way, and the run stands as before. */
+function asksOnce(run, told, what) {
+  const before = fs.readFileSync(run.run.state, 'utf8');
+  for (const { question, id } of toldQuestions(told)) {
+    const [, step, name] = /^(draft|review|publish)(?:-\d+)?-findings-(.+)$/.exec(id);
+    assert.ok(pointNow(run.doc().points[name]).open, `${what}: asked of a closed point, ${name}`);
+    run.patch({ node_summaries: { [step]: { decisions: [...(run.doc().node_summaries[step]?.decisions ?? []), answer(id, question)] } } });
+    assert.equal(pointNow(run.doc().points[name]).open, false, `${what}: asked as told, "${question}" under ${id} leaves it open`);
+    fs.writeFileSync(run.run.state, before);
+  }
+}
 
 /** Plays one random run of two points; in half of them the second takes over the first one's number after the first attempt. `tick` is called before each step speaks. */
 function plays(run, start, next, tick) {
   fs.writeFileSync(run.run.state, start);
   run.verdict([]);
   const pick = list => list[Math.floor(next() * list.length)];
-  const [numbers, sent] = [next() < 0.5, next() < 0.6];
-  const both = [X, NOTES].map(text => ({ text, rule: model(), versions: 0 }));
+  const [numbers, sent, choice] = [next() < 0.5, next() < 0.6, next() < 0.3];
+  const both = [X, NOTES].map(text => ({ text, rule: model({ choice }), versions: 0 }));
   const nameOf = point => Object.entries(run.doc().points ?? {}).find(([, entries]) => entries.some(each => each.risk?.startsWith(point.text) || each.issue === point.text))?.[0];
   const log = [];
   const latest = {};
@@ -317,12 +340,15 @@ function plays(run, start, next, tick) {
     const [risks, decisions, words] = [[], [], []];
     let listed = false;
     for (const point of both) {
-      const drawn = numbers && point === both[1] && slot < 2 ? '-' : pick(WORDS);
+      const drawn = numbers && point === both[1] && slot < 2 ? '-' : pick(choice ? CHOICE_WORDS : HARM_WORDS.filter(each => each !== 'o'));
       // An answer nobody gave is no word of the rule.
       const word = drawn === 'k' && latest[`${step} ${both.indexOf(point)}`] === undefined ? '-' : drawn;
       // An earlier fault in new words under a number that is another's now is taken for that one.
-      words.push(numbers && point === both[0] && slot > 1 && ['n', 'w'].includes(word) ? 'r' : word);
+      // Accepted in new words before that, its marks can stay with the number: the other fault is then asked about once too often.
+      words.push(numbers && point === both[0] && (slot > 1 ? ['n', 'w'] : ['w']).includes(word) ? (word === 'w' && slot < 2 ? 'a' : 'r') : word);
     }
+    // What each point hears of it: a proof of the earlier fault in new words is one of the fault that has its number now, unless the list says that one too.
+    const heard = numbers && slot > 1 && words[0] === 'v' ? ['-', words[1] === '-' ? 'v' : words[1]] : words;
     both.forEach((point, at) => {
       const word = words[at];
       const name = nameOf(point);
@@ -330,17 +356,21 @@ function plays(run, start, next, tick) {
       const list = item => { listed = true; risks.push({ ...item, ...(name !== undefined ? { point: name } : holder === point ? { point: 'finding-1' } : {}) }); };
       if (word === 'e') listed = true;
       const other = { p: 'Fix it', q: `Fix it in way ${ids}` }[word];
-      if (['a', 'x', 'y', 'w', 'z'].includes(word) || other !== undefined) decisions.push(answer(`${step}-findings-q${++ids}`, `${now} — how should it be settled?`, other === undefined ? {} : { decision: other, answer: other, chosen: ['fix'] }));
+      if (ACCEPTING.includes(word) || other !== undefined) decisions.push(answer(`${step}-findings-q${++ids}`, `${word === 'f' && name !== undefined ? toldQuestion(name, run.doc().points[name]).replace(/ — how should it be settled\?$/, '') : now} — how should it be settled?`, other === undefined ? {} : { decision: other, answer: other, chosen: ['fix'] }));
       if (other !== undefined) latest[`${step} ${at}`] = { step, question_id: decisions.at(-1).question_id, answer: other };
       const id = `${step}-findings-q${ids}`;
-      const marked = { risk: point.text, harm: 'data' };
+      // A choice on the record stays one, also where an item leaves it out.
+      const marked = { risk: point.text, ...(!choice ? { harm: 'fault' } : name === undefined || next() < 0.5 ? { harm: 'none', left: 'choice' } : { harm: 'none' }) };
+      if (word === 'm') decisions.push(answer(`${step}-findings-m${++ids}-findings-${numbers ? 1 : name ?? 'x'}`, `${ELSE} — how should it be settled?`));
+      if (word === 'h') list({ ...marked, tag: 'open', harm: 'data' });
+      if (word === 'v') list({ risk: `${point.text} no more, version ${++point.versions}`, tag: 'resolved', proof: 'the test passes' });
       if (['r', 'y'].includes(word)) list({ ...marked, tag: 'open', change: 'the change' });
       if (word === 'n') list({ ...marked, risk: `${point.text}, version ${++point.versions}`, tag: 'open' });
       if (['c', 'x'].includes(word)) list({ ...marked, tag: 'open', change: `change ${++point.versions}` });
       if (word === 's') list({ risk: point.text, tag: 'resolved', proof: 'the test passes' });
       if (word === 'u') list({ risk: now, tag: 'resolved' });
       if (word === 't') list({ ...marked, risk: now, tag: 'tradeoff' });
-      if (word === 'a') list({ ...marked, tag: 'tradeoff', accepted: id });
+      if (['a', 'f'].includes(word)) list({ ...marked, tag: 'tradeoff', accepted: id });
       if (word === 'w') list({ ...marked, risk: name === undefined ? point.text : `${point.text}, taken ${++point.versions}`, tag: 'tradeoff', accepted: id });
       if (word === 'z') list({ ...marked, tag: 'tradeoff', change: `taken ${++point.versions}`, accepted: id });
       if (word === 'k') list({ risk: now, tag: 'resolved', answered: latest[`${step} ${at}`] ?? { step, question_id: 'none', answer: 'none' } });
@@ -350,19 +380,25 @@ function plays(run, start, next, tick) {
     log.push(`${words.join('')}${beside && ` (${beside})`}`);
     const held = run.doc().node_summaries?.[step]?.decisions ?? [];
     // The check ends with its step, and finds a harm in the issue it holds, or none.
-    const finds = numbers && step === 'review' && run.doc().workflow.nodes.review.status !== 'completed' ? pick([null, 'data', 'none']) : null;
+    const finds = numbers && step === 'review' && run.doc().workflow.nodes.review.status !== 'completed' ? pick([null, 'none', ...(choice ? [] : ['fault'])]) : null;
     if (finds !== null) {
       run.starts('review');
       run.verdict([{ finding: 1, holds: null, harm: finds }]);
       log.push(`the check finds ${finds}`);
-      if (finds === 'data') holder.rule.found();
+      if (finds === 'fault') holder.rule.found();
     }
-    run.says(step, { ...(listed ? { risks } : {}), ...(decisions.length ? { decisions: [...held, ...decisions] } : {}) },
-      beside === 'issue' && !numbers ? { node: 'review', issues_found: [issue(6, 'The build is slow on cold starts', { severity: 'critical' })] } : undefined);
+    // What is said and what is answered can come in two writes, and mean the same.
+    const context = beside === 'issue' && !numbers ? { node: 'review', issues_found: [issue(6, 'The build is slow on cold starts', { severity: 'critical' })] } : undefined;
+    const split = listed && decisions.length > 0 && risks.every(each => each.accepted === undefined) && next() < 0.5;
+    if (split) log.push('in two writes');
+    const told = [split ? run.says(step, { risks }, context) : '', run.says(step, { ...(listed ? { risks } : {}), ...(decisions.length ? { decisions: [...held, ...decisions] } : {}) }, split ? undefined : context)];
+    asksOnce(run, told[1], log.join(' | '));
     both.forEach((point, at) => {
-      point.rule.say(slot % 2, words[at]);
+      point.rule.say(slot % 2, heard[at]);
       const name = nameOf(point);
       const now = name === undefined ? 'none' : pointNow(run.doc().points[name]).open ? 'open' : 'closed';
+      // Of a choice no step has listed as open the rule says nothing.
+      if (choice && point.rule.state() === 'none') return;
       const rule = { none: 'none', open: 'open' }[point.rule.state()] ?? 'closed';
       assert.equal(now, rule, `${numbers ? 'numbers, ' : ''}${sent ? 'sent back' : 'written again'}: ${log.join(' | ')}: "${point.text}" is ${now}, the rule says ${rule}`);
     });
@@ -418,7 +454,7 @@ test('an acceptance covers only the words its question held: worse words or a fi
       assert.ok(acceptedLines(run.doc())[0].includes(X), 'in the words that were accepted');
       continue;
     }
-    const [, question, again] = told.match(/it is open with more than that question held.* ask the person "([^"]+)" under the id (\S+), with accept-risk/) ?? assert.fail(`${name}: ${told}`);
+    const [, question, again] = told.match(/the question did not hold all there is to read of it.* ask the person "([^"]+)" under the id (\S+), with accept-risk/) ?? assert.fail(`${name}: ${told}`);
     assert.ok(question.startsWith(item.risk) && again !== asked.question_id, name);
     run.says('review', { decisions: [asked, answer(again, question)] });
     assert.deepEqual(run.open(), [], `${name}, asked as told`);
@@ -475,7 +511,7 @@ test('nor does any other answer settle words its question did not hold', t => {
   run.says('review', { risks: [{ ...OPEN, risk: ALL, point }], decisions: [way('review-findings-1', 'Leave them out')] });
   const told = run.says('review', { risks: [settledBy('review-findings-1', 'Leave them out')].map(each => ({ ...each, point })) });
   assert.deepEqual(run.open(), [ALL]);
-  assert.match(told, /or was asked for in other words\. To close it, ask the person "Deleting a customer drops the invoices and payments/);
+  assert.match(told, /or was asked for in less than there is to read\. To close it, ask the person "Deleting a customer drops the invoices and payments/);
   // Nor does the check, of a choice.
   const choice = begun(t);
   choice.says('draft', {});
@@ -608,7 +644,7 @@ test('an answer counts where its question is about the point, not where it quote
   const named = begun(t);
   named.says('draft', { risks: [OPEN] });
   named.says('review', { decisions: [answer(`review-findings-${Object.keys(named.doc().points)[0]}`, 'Is that fine?')] });
-  assert.deepEqual(named.open(), [], 'by its name');
+  assert.deepEqual(named.open(), [X], 'by its name alone');
 });
 
 test('an answer sent again with its question edited is the same answer, and undoes no later acceptance', t => {
@@ -667,6 +703,103 @@ test('a check that fixed a choice closes it only once a person said what to do',
     run.patch({ node_summaries: { review: { risks: [{ risk: X, tag: 'open', left: 'choice', harm: 'data', point: 'finding-1' }], decisions: given } } });
     run.found([issue(1, X, { fixed: true })], { cycle: 2 });
     assert.deepEqual(run.open(), wanted);
+  }
+});
+
+test('an answer about something else closes no point, whatever number or name it is asked under', t => {
+  const ASIDE = `${ELSE} — how should it be settled?`;
+  const own = { risk: ELSE, tag: 'tradeoff', accepted: 'review-findings-1' };
+  const admins = { risk: 'Admins read private notes', tag: 'open', harm: 'access', point: 'finding-1' };
+  for (const [name, risks] of [['with the point sent open', [admins]], ['with its own risk sent beside it', [admins, own]], ['with that risk alone', [own]], ['with no item', undefined]]) {
+    const run = begun(t);
+    run.says('draft', {});
+    run.starts('review');
+    run.found([issue(1, admins.risk)], { cycle: 1 });
+    run.patch({ node_summaries: { review: { risks: [admins] } } });
+    const told = run.says('review', { ...(risks === undefined ? {} : { risks }), decisions: [answer('review-findings-1', ASIDE)] });
+    assert.deepEqual(run.open(), [admins.risk], name);
+    assert.ok(openLines(run.doc()).some(line => line.includes(admins.risk)), name);
+    run.says('review', { decisions: [answer('review-findings-1', ASIDE), asTold(told)] });
+    assert.deepEqual(run.open(), [], `${name}, asked as told`);
+  }
+  // After a send-back the number is a new fault's, and the person accepts the old one in other words.
+  const back = begun(t);
+  back.says('draft', {});
+  back.starts('review');
+  back.found([issue(1, X)], { cycle: 1 });
+  back.says('review', { risks: [{ ...OPEN, point: 'finding-1' }] });
+  back.sendBack();
+  back.says('draft', {});
+  back.starts('review');
+  back.found([issue(1, admins.risk)], { cycle: 1 });
+  back.says('review', { risks: [admins], decisions: [answer('review-findings-1', 'Deleting a customer still drops their invoices — how should it be settled?')] });
+  assert.deepEqual(back.open().sort(), [admins.risk, X].sort());
+});
+
+test('a change or a graver harm said a write before the answer is to be in its question, as where one write says both', t => {
+  const [first, worse] = [{ risk: X, tag: 'open', harm: 'fault' }, { risk: X, tag: 'open', harm: 'money', change: 'payments go too' }];
+  for (const [name, second] of [['both', worse], ['the change', { ...worse, harm: 'fault' }], ['the harm', { ...first, harm: 'money' }]]) for (const split of [true, false]) for (const item of ['silent', 'open', 'accepted']) {
+    const run = begun(t);
+    run.says('draft', { risks: [first] });
+    run.starts('review');
+    if (split) run.patch({ node_summaries: { review: { risks: [second] } } });
+    const sent = item === 'accepted' ? [{ ...second, tag: 'tradeoff', accepted: 'review-findings-1' }] : item === 'open' || !split ? [second] : undefined;
+    const told = run.says('review', { ...(sent === undefined ? {} : { risks: sent }), decisions: [answer('review-findings-1', `${X} — how should it be settled?`)] });
+    const what = `${name}, ${split ? 'two writes' : 'one write'}, ${item}`;
+    assert.deepEqual(run.open(), [X], what);
+    const asked = asTold(told);
+    if (second.change) assert.ok(asked.question.includes(second.change), what);
+    if (second.harm === 'money') assert.ok(asked.question.includes('it could cost somebody money'), what);
+    run.says('review', { decisions: [answer('review-findings-1', X), asked] });
+    assert.deepEqual(run.open(), [], `${what}, asked as told`);
+    // It was read, so a later step that says it again opens nothing.
+    run.says('publish', { risks: [second] });
+    assert.deepEqual(run.open(), [], `${what}, said again`);
+  }
+});
+
+test('a proof in new words settles nothing beside the fault that has its number now, and the session is told', t => {
+  const other = { risk: 'Admins read private notes', tag: 'open', harm: 'access' };
+  for (const point of [undefined, 'finding-1-2', 'finding-1']) {
+    const run = begun(t);
+    run.says('draft', {});
+    run.starts('review');
+    run.found([issue(1, X)], { cycle: 1 });
+    run.patch({ node_summaries: { review: { risks: [{ ...OPEN, point: 'finding-1' }] } } });
+    run.found([issue(1, other.risk)], { cycle: 1 });
+    run.patch({ node_summaries: { review: { risks: [{ ...other, point: 'finding-1' }] } } });
+    run.says('review', { risks: [{ risk: 'Deleting a customer keeps their invoices now', tag: 'resolved', proof: 'the test passes', point: 'finding-1' }, { ...other, ...(point ? { point } : {}) }] });
+    assert.ok(run.open().includes(other.risk), String(point));
+    assert.equal(pointNow(run.doc().points['finding-1-2']).harm, 'access', 'nor has it the harm of the earlier fault');
+    assert.ok(openLines(run.doc()).some(line => line.includes(other.risk)), String(point));
+  }
+});
+
+test('a choice that could harm nobody stays one after a person accepted it: a proof alone settles no later change of it', t => {
+  const choice = { risk: X, tag: 'open', left: 'choice', harm: 'none' };
+  const run = begun(t);
+  run.says('draft', {});
+  run.says('review', { risks: [choice] });
+  run.says('review', { risks: [{ risk: X, tag: 'tradeoff', harm: 'none', accepted: 'review-findings-1' }], decisions: [answer('review-findings-1', X)] });
+  assert.deepEqual(run.open(), []);
+  run.says('review', { risks: [{ risk: X, tag: 'open', harm: 'none', change: 'keep the payments too' }] });
+  assert.deepEqual(run.open(), [X]);
+  run.says('review', { risks: [PROOF] });
+  assert.deepEqual(run.open(), [X]);
+});
+
+test('the question the session is told to ask closes the point, whatever its words, its changes and its harm', t => {
+  const words = ['1. The export leaks; it holds "secret" notes', 'Does the export leak notes?', 'Accept: the export (all of it) leaks.', 'The export leaks — how should it be settled?', 'The export leaks… twice!'];
+  const changes = ['keep them; or not.', 'ask "who?" — first', 'What would change: nothing'];
+  for (const risk of words) for (const change of changes) {
+    const run = begun(t);
+    run.says('draft', { risks: [{ risk, tag: 'open', harm: 'fault' }] });
+    run.says('review', { risks: [{ risk, tag: 'open', harm: 'access', change }] });
+    run.says('review', { risks: [{ risk, tag: 'open', harm: 'data', change: `${change} And more` }] });
+    const told = run.says('review', { decisions: [answer('review-findings-1', risk)] });
+    assert.equal(run.open().length, 1, `${risk} / ${change}`);
+    asksOnce(run, told, `${risk} / ${change}`);
+    assert.equal(toldQuestions(told).length, 1);
   }
 });
 

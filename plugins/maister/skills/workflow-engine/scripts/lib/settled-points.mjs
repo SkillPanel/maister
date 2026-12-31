@@ -16,7 +16,7 @@
  * Nothing here can tell whether a proof is true, whether a mark is right or
  * whether an answer was carried out, and no text says otherwise.
  */
-import { FINDING_ASK, PROOF_MAX, RISK_HARMS, RISK_LEFTS, RISK_MARK_KEYS, answeredByHost, clipWords, compareStamps, isChangeRecord, isEarlierAnswer, itemKey, markedChoice, oneLine, pointName, riskOf } from './items.mjs';
+import { FINDING_ASK, PROOF_MAX, RISK_HARMS, RISK_LEFTS, RISK_MARK_KEYS, answeredByHost, clipWords, compareStamps, isChangeRecord, isEarlierAnswer, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
 import { acceptance, byPerson, holdsPhrase, isNow, listsTitle, namesNumber, saysAccept, tookOption } from './open-points.mjs';
 import { findingOf, isHarm, namesFinding } from './risk-weight.mjs';
 import { isPlainObject } from './state-read.mjs';
@@ -187,11 +187,25 @@ function holdsWords(asked, words, others, holds) {
   return holds(longer.reduce((rest, each) => rest.replaceAll(each, '\n'), asked), words);
 }
 
-/** The question that lets a person close the point `name` of words `risk` from step `node`, word for word, under an id that is none of `used`: an answer under one of those is no new one. */
-export function askAbout(name, risk, node, used = []) {
+/** What a harm could do, as a question about the point says it. */
+const HARM_ASKED = {
+  fault: 'something could go wrong for somebody', access: 'somebody could see or do what they may not', data: 'somebody\'s data could be lost or damaged',
+  money: 'it could cost somebody money', promise: 'a promise made to somebody could be broken',
+};
+const CHANGE_ASKED = 'what would change: ';
+
+/** Whether the question of `item` holds all of `toRead`, `{words, changes, harm?}`, of a point that has the wordings `own`. */
+export function holdsAll(item, { words, changes, harm }, own = []) {
+  const asked = askedWords(item);
+  return holdsTitle(item, words, own) && changes.every(change => holdsPhrase(asked, itemKey(change))) && (harm === undefined || asked.includes(HARM_ASKED[harm]));
+}
+
+/** The question that lets a person close the point `name` from step `node`, word for word: it holds all of `toRead` (`holdsAll`). Its id is none of `used`: an answer under one of those is no new one. */
+export function askAbout(name, { words, changes, harm }, node, used = []) {
   let id = `${node}-findings-${name}`;
   for (let count = 2; used.includes(id); count += 1) id = `${node}-${count}-findings-${name}`;
-  return `ask the person "${risk}${FINDING_ASK}" under the id ${id}, with accept-risk among its options`;
+  const asked = [words, ...changes.map((change, at) => `${at === 0 ? CHANGE_ASKED : ''}${change}`), ...(harm === undefined ? [] : [HARM_ASKED[harm]])].join('; ');
+  return `ask the person "${asked}${FINDING_ASK}" under the id ${id}, with accept-risk among its options`;
 }
 
 /** The words `answer` as they compare, without the mark a recommended option is shown with. */
@@ -236,9 +250,10 @@ export function answerFound(doc, answered, point, others = [], { ownWords = fals
  * steps as it leaves them, `summary` the step's own now, `findings` the check's
  * issues; `browser` is set for the step that checks the pages in a browser,
  * `subrun` for one that is a run of its own and `adopted` when the step takes
- * that run over, which judged its own. `wordings` gives the words a point has had.
+ * that run over, which judged its own. `wordings` gives the words a point has had,
+ * `apart` whether two readings are two faults that had one number.
  */
-export function judged(risks, { doc, node, before, now = before, summary, findings, browser = false, subrun = false, adopted = false, wordings = () => [], notes }) {
+export function judged(risks, { doc, node, before, now = before, summary, findings, browser = false, subrun = false, adopted = false, wordings = () => [], apart = () => false, notes }) {
   const { [node]: _own, ...others } = now;
   const held = readings(doc, { ...others, ...(before[node] === undefined ? {} : { [node]: before[node] }) });
   const groups = byPoint(held);
@@ -247,7 +262,8 @@ export function judged(risks, { doc, node, before, now = before, summary, findin
   const out = sent.flatMap(({ item, read }, index) => {
     if (read === null) return [item];
     // The list sent is one of its own: an item reworded there may still be the one the step held.
-    const known = groupOf(groups, { node: null, risk: read }) ?? [];
+    // A fault that has another's number now has none of its marks.
+    const known = (groupOf(groups, { node: null, risk: read }) ?? []).filter(each => !apart(read, each.risk));
     const beside = sent.filter((each, at) => at !== index && each.read !== null && sameMatter(each.read, read) && !(each.read.point !== undefined && read.point !== undefined && each.read.point !== read.point)).map(each => each.read);
     const mine = known.findLast(each => each.node === node)?.risk;
     const at = `node_summaries.${node}.risks[${index}]`;
@@ -301,9 +317,8 @@ export function judged(risks, { doc, node, before, now = before, summary, findin
     // The writer has judged this already: it keeps `accepted` only while a person's answer bears it out (`takeAccepted`).
     if (read.accepted !== undefined) {
       const asked = listOf(summary.decisions).filter(each => isPlainObject(each) && each.question_id === read.accepted);
-      if (adopted || subrun || (!isHarm(harm) && !choice) || asked.some(each => namesPoint(each, point, rivals, { numbered: finding !== null }))) return kept();
-      return back(`the question ${read.accepted} does not name it, and it is ${isHarm(harm) ? `marked harm ${harm}` : 'left as a choice'}. Ask again with the point's words in the question`
-        + `${point.point === undefined ? '' : `, or under the id ${node}-findings-${point.point}`}`);
+      if (adopted || subrun || (!isHarm(harm) && !choice) || asked.some(each => namesPoint(each, { ...point, point: undefined }, rivals))) return kept();
+      return back(`the question ${read.accepted} does not hold its words, and it is ${isHarm(harm) ? `marked harm ${harm}` : 'left as a choice'}`);
     }
     if (finding !== null && finding.fixed !== true && acceptance(finding, { summary, findings, step: doc.workflow?.nodes?.[node] }).stands) return kept();
     if (read.tag === 'resolved' && read.proof === undefined && (isHarm(harm) || choice) && finding?.fixed === true) return kept({ proof: fixedBy(finding) });
@@ -313,9 +328,6 @@ export function judged(risks, { doc, node, before, now = before, summary, findin
     }
     if (read.tag === 'resolved' && read.proof !== undefined) {
       return browser && NEVER_FIXED_HERE.includes(harm) ? back(`it is marked harm ${harm}, which the browser checks do not settle; leave it open with its option`) : kept();
-    }
-    if (isHarm(harm) && (pending || (known.length === 0 && read.tag !== 'resolved'))) {
-      notes.push(`${at} is marked harm ${harm} and was sent as ${read.tag} without proof, so it is still listed as open. Send what shows that it is settled as its proof, or ${askAbout(point.point ?? pointName(read), read.risk, node)}`);
     }
     return kept();
   });

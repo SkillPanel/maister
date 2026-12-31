@@ -10,8 +10,9 @@ import { gateRevise } from '../../plugins/maister/skills/workflow-engine/scripts
 import { openInSubrun } from '../../plugins/maister/skills/workflow-engine/scripts/lib/left-points.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
 import { writeState } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
-import { HARM_WORDS, model, play, rows } from './point-model.mjs';
+import { ACCEPTING, HARM_WORDS, model, play, rows } from './point-model.mjs';
 import { steppedClock } from './stepped-clock.mjs';
+import { toldQuestion } from './told-question.mjs';
 
 // A point marked with a harm is in the question, on the dashboard, in the
 // closing lines and handed to a parent run for as long as it is open, and in
@@ -19,6 +20,7 @@ import { steppedClock } from './stepped-clock.mjs';
 // the real displays, measured against the rule (`point-model.mjs`).
 
 const RISK = 'Deleting a customer drops their invoices';
+const ELSE = 'The export takes ten minutes';
 const STEPS = ['draft', 'review'];
 const REVISE = path.join(FIXTURES, 'definitions/revise.yml');
 const good = result => { assert.ok(result.ok, JSON.stringify(result.errors ?? result)); return result; };
@@ -52,9 +54,10 @@ function shownOpen({ run, doc, brief }) {
   const { checkpoint, picker } = brief();
   const phases = readDashboard(run).phases;
   return {
-    checkpoint: checkpoint.risks.open.length > 0,
-    question: /^Open risks|^\d+ risks? you already saw/m.test(picker.question),
-    dashboard: phases.some(phase => (phase.risks ?? []).some(risk => ['open', 'later', 'stop'].includes(risk.tag))),
+    // The risk of the answer about something else is no word of the point.
+    checkpoint: checkpoint.risks.open.some(({ risk }) => risk !== ELSE),
+    question: (/^Open risks/m.test(picker.question) && picker.question.includes(RISK)) || /^\d+ risks? you already saw/m.test(picker.question),
+    dashboard: phases.some(phase => (phase.risks ?? []).some(risk => risk.risk !== ELSE && ['open', 'later', 'stop'].includes(risk.tag))),
     close: openLines(doc()).length > 0,
     parent: openInSubrun(doc(), [], 'child').length > 0,
   };
@@ -65,11 +68,13 @@ function said(play, word, step, given) {
   const name = play.name();
   const now = name === undefined ? RISK : play.points()[name].findLast(each => each.risk).risk;
   const point = name === undefined ? {} : { point: name };
-  const mark = { harm: 'data', ...point };
+  const mark = { harm: 'fault', ...point };
   given.count += 1;
-  const list = { x: 'c', y: 'r', q: 'p' }[word] ?? word;
+  const list = { x: 'c', y: 'r', f: 'a', q: 'p', m: 'p' }[word] ?? word;
+  // Asked in all there is to read, as the session is told to, or about something else under the point's name.
+  const asked = word === 'f' && name !== undefined ? toldQuestion(name, play.points()[name]) : word === 'm' ? ELSE : now;
   const other = { p: 'Fix it', q: `Fix it in way ${given.count}` }[word];
-  if (['a', 'x', 'y', 'w', 'z'].includes(word) || other !== undefined) given[step] = accepting(`${step}-findings-${given.count}`, now, other === undefined ? {} : { decision: other, answer: other, chosen: ['fix'] });
+  if (ACCEPTING.includes(word) || word === 'm' || other !== undefined) given[step] = accepting(`${step}-findings-${given.count}${word === 'm' && name !== undefined ? `-findings-${name}` : ''}`, asked, other === undefined ? {} : { decision: other, answer: other, chosen: ['fix'] });
   if (other !== undefined) given[`${step} otherwise`] = given[step];
   const last = given[`${step} otherwise`];
   const sent = {
@@ -78,15 +83,17 @@ function said(play, word, step, given) {
     r: { risks: [{ risk: RISK, tag: 'open', change: 'the change', ...mark }] },
     n: { risks: [{ risk: `${RISK} and orders ${given.count}`, tag: 'open', ...mark }] },
     c: { risks: [{ risk: RISK, tag: 'open', change: `change ${given.count}`, ...mark }] },
+    h: { risks: [{ risk: RISK, tag: 'open', ...mark, harm: 'data' }] },
+    v: { risks: [{ risk: `${RISK} no more, version ${given.count}`, tag: 'resolved', proof: 'the test passes', ...point }] },
     s: { risks: [{ risk: RISK, tag: 'resolved', proof: 'the test passes', ...point }] },
     u: { risks: [{ risk: now, tag: 'resolved', ...point }] },
     t: { risks: [{ risk: now, tag: 'tradeoff', ...mark }] },
     k: last === undefined ? null : { risks: [{ risk: now, tag: 'resolved', answered: { step, question_id: last.question_id, answer: last.answer }, ...point }] },
-    ...(['a', 'o', 'w', 'z'].includes(word) ? { [word]: { risks: [{ risk: word === 'w' && name !== undefined ? `${RISK} and refunds ${given.count}` : RISK, tag: 'tradeoff', ...(word === 'z' ? { change: `taken ${given.count}` } : {}), accepted: given[step].question_id, ...mark }], decisions: [given[step]] } } : {}),
+    ...(['a', 'o', 'w', 'z'].includes(list) ? { [list]: { risks: [{ risk: word === 'w' && name !== undefined ? `${RISK} and refunds ${given.count}` : RISK, tag: 'tradeoff', ...(word === 'z' ? { change: `taken ${given.count}` } : {}), accepted: given[step].question_id, ...mark }], decisions: [given[step]] } } : {}),
   }[list];
   // A step's earlier answers stay in its list.
   const held = (play.doc().node_summaries?.[step]?.decisions ?? []).filter(each => each.question_id !== given[step]?.question_id);
-  return ['a', 'w', 'z', 'x', 'y', 'p', 'q'].includes(word) ? { ...sent, decisions: [...held, given[step]] } : sent;
+  return ACCEPTING.includes(word) || ['m', 'p', 'q'].includes(word) ? { ...sent, decisions: [...held, given[step]] } : sent;
 }
 
 /**
@@ -208,11 +215,28 @@ test('a graver harm or another change after the checkpoint is listed in full aga
   }
 });
 
+test('after a send-back the checkpoint says which acceptance no longer counts, also where the step says nothing of the risk', t => {
+  for (const [name, again] of [['silent', {}], ['an empty list', { risks: [] }], ['sent again', { risks: [{ risk: RISK, tag: 'open', harm: 'data' }] }]]) for (const step of STEPS) {
+    const run = begun(t);
+    run.says('draft', { risks: [{ risk: RISK, tag: 'open', harm: 'data' }] });
+    if (step === 'draft') run.says('draft', { decisions: [accepting('draft-findings-1')] });
+    run.says('review', step === 'review' ? { decisions: [accepting('review-findings-1')] } : {});
+    run.sendBack();
+    run.says('draft', step === 'draft' ? again : {});
+    const { notes } = run.says('review', step === 'review' ? again : {});
+    const { picker } = run.brief();
+    const line = `Before the step was sent back you accepted: ${RISK}. That answer no longer counts: it is open again and needs your answer.`;
+    assert.ok(picker.question.includes(line), `${step}, ${name}: ${picker.question}`);
+    assert.equal(picker.question.includes('You made'), false, `${step}, ${name}`);
+    if (step === 'review') assert.ok(notes.some(note => note.includes(line)), name);
+  }
+});
+
 test('the question the session is told to ask, asked at any later step, closes the point', t => {
   const run = published(t, [POINT]);
   run.approve();
   const told = run.step('publish', [{ risk: RISK, tag: 'resolved' }]);
-  const [, question, id] = told.match(/ask the person "([^"]+)" under the id ([^\s,]+), with accept-risk among its options/);
+  const [, question, id] = told.match(/ask the person "([^"]+)" under the id ([^\s,]+), with accept-risk among its options/) ?? assert.fail(told);
   const closed = run.step('publish', undefined, answer(id, question));
   assert.equal(closed.includes('stay open'), false, closed);
   assert.deepEqual(run.points().map(kinds => kinds.at(-1)), ['accepted']);
@@ -229,7 +253,7 @@ test('one question that names several points answers each; one that names none c
   const none = published(t, [POINT]);
   none.approve();
   const told = none.step('publish', undefined, answer('publish-findings-1', 'Is that fine?'));
-  assert.ok(told.includes(`the question under publish-findings-1 names none of these points, so they stay open: "${RISK}" (${none.names()[0]}). To close one, ask the person "${RISK} — how should it be settled?" under the id publish-findings-${none.names()[0]}, with accept-risk among its options`), told);
+  assert.ok(told.includes(`the answer under publish-findings-1 on publish accepts a risk and its question names no point, so these stay open: "${RISK}". To close one, ask the person "${RISK} — how should it be settled?" under the id publish-findings-${none.names()[0]}, with accept-risk among its options`), told);
   assert.equal(openLines(readState(none.run)).length, 1);
 });
 

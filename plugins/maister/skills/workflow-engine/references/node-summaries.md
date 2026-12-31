@@ -91,11 +91,12 @@ needs a `why` for its `holds`. What breaks this is dropped with a `note:`.
 
 **Say too** its `harm`, what it could do to somebody (`fault`, `access`, `data`, `money`, `promise`, `none`), and
 in `left` why it is open (`tried`, `permission`, `choice`, `waits`). A `resolved` risk carries `proof`, or
-`answered: {step, question_id, answer}` for a person's option, asked under the point's name or in a question opening with its words. A `choice` is settled by a person, or a `proof` with `no_choice`, why it was none.
+`answered: {step, question_id, answer}` for a person's option, asked in a question opening with the point's words. A `choice` is settled by a person, or a `proof` with `no_choice`, why it was none.
 Leave out an item that repeats another point: it isn't settled.
 One with a `harm` stays open until proof, answer or acceptance; the `note:` prints the question.
 Typed words settle only a `choice` with `harm: none`: send `answered` once acted on, never for a question.
-A risk they live with is a `tradeoff` with `accepted`, one per answer, whose question holds a marked one's words.
+A risk they live with is a `tradeoff` with `accepted`, one per answer, whose question holds a marked one's words
+and each change or graver harm said since the person last read it, as the `note:` asks it.
 
 **A resolved risk keeps its entry**: a later phase that settles it sets its `tag` to
 `resolved` (an older string entry is prefixed `resolved:`), and the dashboard strikes it.

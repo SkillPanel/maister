@@ -199,7 +199,7 @@ test('a point sent open and accepted in one write is open, but for a marked one 
     draft(run, [item]);
     const point = pointOf(run);
     const note = review(run, [{ ...item, point, change }, { risk: 'Lost invoices are left as they are', tag: 'tradeoff', point, accepted: ID }], { decisions: [TAKEN] });
-    assert.ok(note.includes(item === X ? 'it is open with more than that question held: other words, another change or a graver harm. So it stays open' : 'this write sends it both open and accepted'), note);
+    assert.ok(note.includes(item === X ? 'stays open: the question did not hold all there is to read of it. To close it, ask the p' : 'this write sends it both open and accepted'), note);
     assert.deepEqual(checkpoint(run), OPEN_ONLY);
     assert.equal(onPage(run).some(([, tag]) => tag === 'accepted'), false);
     assert.equal(ended(run).includes('say under Done'), false);
@@ -252,11 +252,11 @@ test('an accepted risk settles only the marked points its question names, and th
   const claims = [{ risk: X.risk, tag: 'tradeoff', point: first, accepted: ID }, { risk: other.risk, tag: 'tradeoff', point: second, accepted: ID }];
   const note = review(run, claims, { decisions: [{ ...TAKEN, question: 'The button is grey — how should it be settled?' }] });
   assert.deepEqual(tags(run, 'review'), [['open', 'data'], ['open', 'access']]);
-  assert.ok(note.includes(`the question ${ID} does not name it, and it is marked harm data. Ask again with the point's words in the question, or under the id review-findings-${first}`), note);
+  assert.ok(note.includes(`the question ${ID} does not hold its words, and it is marked harm data`), note);
   assert.deepEqual(checkpoint(run).tradeoff, []);
   assert.equal(onPage(run).some(([, tag]) => tag === 'accepted'), false);
 
-  // Asked in the words of one, it settles that one; under the point's name, whatever its words.
+  // Asked in the words of one, it settles that one; under the point's name in other words, none.
   const named = started(t);
   draft(named, [X, other]);
   review(named, claims, { decisions: [TAKEN] });
@@ -265,7 +265,8 @@ test('an accepted risk settles only the marked points its question names, and th
   const byName = started(t);
   draft(byName, [X, other]);
   review(byName, [{ ...claims[1], accepted: under }], { decisions: [{ ...TAKEN, question_id: under, question: 'Who may read them? — how should it be settled?' }] });
-  assert.deepEqual(risksOf(byName, 'review').map(risk => [risk.tag, risk.accepted, risk.harm]), [['tradeoff', under, 'access']]);
+  assert.deepEqual(risksOf(byName, 'review').map(risk => [risk.tag, risk.accepted, risk.harm]), [['open', undefined, 'access']]);
+  assert.deepEqual(checkpoint(byName).open.sort(), [X.risk, other.risk].sort());
 
   // A point left as a choice is held to the same.
   const choice = started(t);

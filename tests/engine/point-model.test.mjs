@@ -6,7 +6,7 @@ import { CHOICE_WORDS, HARM_WORDS, model, play, rows } from './point-model.mjs';
 // The model is held to the rule's own sentences here, over every row of two
 // steps and two attempts; the engine is held to the model elsewhere.
 
-const KINDS = [[HARM_WORDS, { choice: false }, ['s', 'a', 'k', 'x', 'y', 'w', 'z']], [CHOICE_WORDS, { choice: true }, ['a', 'k', 'x', 'y', 'w', 'z']]];
+const KINDS = [[HARM_WORDS, { choice: false }, ['s', 'v', 'a', 'f', 'k', 'x', 'y', 'w', 'z']], [CHOICE_WORDS, { choice: true }, ['a', 'f', 'k', 'x', 'y', 'w', 'z']]];
 const each = check => { for (const sent of [true, false]) for (const [words, kind, closing] of KINDS) for (const row of rows(2, 2, words)) check(row, kind, sent, words, closing); };
 
 test('nothing but a proof or a person closes an open point, and only a person closes a choice', () => each((row, kind, sent, _words, closing) => {
@@ -20,9 +20,9 @@ test('a person can close it in any step, and only a step that sends it as open a
   for (const step of [0, 1, 2]) {
     const run = model(kind);
     if (play(run, row, 2, sent) === 'none') continue;
-    run.say(step, 'a');
+    run.say(step, 'f');
     assert.notEqual(run.state(), 'open', row.join(''));
-    for (const word of words.filter(word => !['r', 'n', 'c', 'p', 'q', 'x', 'y', 'z'].includes(word))) run.say(0, word);
+    for (const word of words.filter(word => !['r', 'n', 'c', 'h', 'p', 'q', 'x', 'y', 'z'].includes(word))) run.say(0, word);
     assert.notEqual(run.state(), 'open', row.join(''));
   }
 }));
@@ -33,6 +33,16 @@ test('new words of an open point close nothing', () => each((row, kind, sent) =>
   run.say(2, 'n');
   for (const word of ['k', 'o', 'u']) run.say(1, word);
   assert.equal(run.state(), 'open', row.join(''));
+}));
+
+test('an acceptance of something else under the name of the point closes nothing, and keeps nothing from being closed', () => each((row, kind, sent) => {
+  const [with_, without] = [model(kind), model(kind)];
+  const before = play(with_, row, 2, sent);
+  play(without, row, 2, sent);
+  with_.say(1, 'm');
+  assert.equal(with_.state(), before, row.join(''));
+  for (const run of [with_, without]) run.say(1, 'k');
+  assert.equal(with_.state(), without.state(), row.join(''));
 }));
 
 const ROWS = [
@@ -60,6 +70,14 @@ const ROWS = [
   ['rw-n', false, 'open', 'new words on the accepting item, and other words later'],
   ['rq-k-q', false, 'open', 'another answer than the one it was settled by'],
   ['rp-k-p', false, 'answered', 'the same answer again'],
+  ['rc-a', false, 'open', 'a change said one write before an acceptance that does not hold it'],
+  ['rc-f', false, 'accepted', 'the same, asked with the change'],
+  ['rh-a', false, 'open', 'a graver harm said before an acceptance that does not hold it'],
+  ['rh-f', false, 'accepted', 'the same, asked with the harm'],
+  ['rcfc', false, 'open', 'yet another change after they accepted one'],
+  ['rf-h', false, 'open', 'a graver harm after the acceptance'],
+  ['rnar', false, 'open', 'its first words again, after they accepted the later ones'],
+  ['rcp-', false, 'open', 'a change, and another answer in the words alone'],
   ['rsns', true, 'settled', 'the proof given again by a step that ran again'],
 ];
 

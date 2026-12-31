@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 
 import { isOpen, pointNow, withEntries } from '../../plugins/maister/skills/workflow-engine/scripts/lib/point-record.mjs';
 import { riskOf } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
-import { CHOICE_WORDS, HARM_WORDS, hasAccepted, model, play, rows } from './point-model.mjs';
+import { ACCEPTING, CHOICE_WORDS, HARM_WORDS, hasAccepted, model, play, rows } from './point-model.mjs';
+import { toldQuestion } from './told-question.mjs';
 
 const RISK = 'Deleting a customer drops their invoices';
+const ELSE = 'The export takes ten minutes';
 
 /** The record, driven by the model's words as the writer drives it, one write a word. */
 function recorded({ choice = false } = {}) {
@@ -16,7 +18,7 @@ function recorded({ choice = false } = {}) {
   let said = new Map();
   const listed = new Set();
   const given = [];
-  const mark = choice ? { left: 'choice' } : { harm: 'data' };
+  const mark = choice ? { left: 'choice' } : { harm: 'fault' };
   const write = (sayings, answers = []) => {
     points = withEntries(points, {
       sayings,
@@ -25,20 +27,25 @@ function recorded({ choice = false } = {}) {
     });
   };
   const words = () => (points.p === undefined ? RISK : pointNow(points.p).risk.risk);
-  const answer = (node, accepts, text = accepts ? 'accept' : 'fix') => { const question = words(); given.push({ node, attempt, question_id: `q${++ids}`, answer: text, ...(accepts ? { accepts } : {}), question, names: point => [point.risk, ...(point.earlier ?? [])].includes(question) }); return given.at(-1); };
+  const answer = (node, accepts, text = accepts ? 'accept' : 'fix', question = words()) => { given.push({ node, attempt, question_id: `q${++ids}`, answer: text, ...(accepts ? { accepts } : {}), question, names: point => question === ELSE || [point.risk, ...(point.earlier ?? [])].some(risk => question.startsWith(risk)) }); return given.at(-1); };
+  // The question the session is told to ask, word for word.
+  const full = () => (points.p === undefined ? RISK : toldQuestion('p', points.p));
   return {
     say(step, word) {
       const node = `step-${step}`;
       if (word === '-') return;
       if (['p', 'q'].includes(word)) { write([], [answer(node, false, word === 'q' ? `other ${++versions}` : 'fix')]); return; }
+      if (word === 'm') { write([], [answer(node, true, 'accept', ELSE)]); return; }
       const latest = given.findLast(each => each.node === node && !each.accepts);
-      const fresh = ['a', 'x', 'y', 'w', 'z'].includes(word) ? [answer(node, true)] : [];
+      const fresh = ACCEPTING.includes(word) ? [answer(node, true, 'accept', word === 'f' ? full() : words())] : [];
       const now = words();
       const item = {
         e: null,
         r: { risk: RISK, tag: 'open', change: 'the change', ...mark },
         n: { risk: `${RISK}, version ${word === 'n' ? ++versions : ''}`, tag: 'open', ...mark },
         c: { risk: RISK, tag: 'open', change: `change ${['c', 'x'].includes(word) ? ++versions : ''}`, ...mark },
+        h: { risk: RISK, tag: 'open', ...mark, harm: 'data' },
+        v: { risk: `${RISK} no more, version ${word === 'v' ? ++versions : ''}`, tag: 'resolved', proof: 'the test passes' },
         s: choice ? null : { risk: RISK, tag: 'resolved', proof: 'the test passes' },
         u: { risk: now, tag: 'resolved' },
         t: { risk: now, tag: 'tradeoff', ...mark },
@@ -47,12 +54,13 @@ function recorded({ choice = false } = {}) {
         z: { risk: RISK, tag: 'tradeoff', change: `taken ${word === 'z' ? ++versions : ''}`, accepted: fresh[0]?.question_id, ...mark },
         o: { risk: now, tag: 'tradeoff', ...mark },
         k: { risk: now, tag: 'resolved', answered: { step: node, question_id: latest?.question_id ?? 'none', answer: latest?.answer ?? 'none' } },
-      }[{ x: 'c', y: 'r' }[word] ?? word];
+      }[{ x: 'c', y: 'r', f: 'a' }[word] ?? word];
       const key = JSON.stringify(item);
       write(item === null ? [] : [{ node, attempt, read: riskOf({ ...item, point: 'p' }), anew: said.get(node) !== key, first: !listed.has(node), left: ['t', 'o'].includes(word) }], fresh);
       said.set(node, key);
       if (word === 'e') listed.delete(node); else listed.add(node);
     },
+    seen() { points = { p: [...points.p, { is: 'seen', node: 'gate', attempt }] }; },
     sendBack() { attempt += 1; said = new Map(); write([]); },
     entries: () => points.p,
     state() {
@@ -113,7 +121,7 @@ test('an entry already on the record is never changed or taken off', () => {
 });
 
 const raise = (read, more = {}) => ({ node: 'draft', attempt: 1, anew: true, read: riskOf({ risk: RISK, tag: 'open', point: 'p', ...read }), ...more });
-const accept = (node, id, names = () => true) => ({ node, attempt: 1, question_id: id, accepts: true, fresh: true, names });
+const accept = (node, id, names = () => true, more = {}) => ({ node, attempt: 1, question_id: id, accepts: true, fresh: true, names, question: RISK, ...more });
 const last = entries => entries.at(-1).is;
 
 test('a graver harm raises the point again, a lesser one does not lower it', () => {
@@ -125,9 +133,17 @@ test('a graver harm raises the point again, a lesser one does not lower it', () 
   assert.equal(pointNow(lesser.p).harm, 'money');
 });
 
+test('what a person read at a checkpoint need not be in a later question, and what was said since must', () => {
+  for (const [words, want] of [['rcsa', 'accepted'], ['rhsa', 'accepted'], ['rcsca', 'open'], ['rcschf', 'accepted'], ['rsca', 'open']]) for (const run of [recorded(), model()]) {
+    // `s` is the checkpoint here.
+    for (const word of words) if (word === 's') run.seen(); else run.say(0, word);
+    assert.equal(run.state(), want, words);
+  }
+});
+
 test('an answer in any step closes each point its question names', () => {
   const points = withEntries({}, { sayings: [raise({ harm: 'data' }), raise({ risk: 'Admins read private notes', point: 'q', harm: 'access' }), raise({ risk: 'The total is wrong', point: 'z', harm: 'money' })] });
-  const after = withEntries(points, { answers: [accept('publish', 'publish-findings-1', point => ['p', 'q'].includes(point.point))] });
+  const after = withEntries(points, { answers: [accept('publish', 'publish-findings-1', point => ['p', 'q'].includes(point.point), { question: `${RISK}; Admins read private notes` })] });
   assert.deepEqual(['p', 'q', 'z'].map(name => isOpen(after[name])), [false, false, true]);
 });
 
@@ -138,7 +154,7 @@ test('an answer put back under a question asked before the point was raised agai
   assert.ok(!isOpen(withEntries(asked, { answers: [accept('review', 'review-findings-p')] }).p), 'put back while nothing was raised since');
   const again = withEntries(asked, { sayings: [raise({ harm: 'data', change: 'another way' })], answers: [{ ...answer, fresh: false }] });
   assert.ok(isOpen(withEntries(again, { answers: [accept('review', 'review-findings-p')] }).p));
-  assert.ok(!isOpen(withEntries(again, { answers: [accept('review', 'review-findings-p-2')] }).p), 'asked again');
+  assert.ok(!isOpen(withEntries(again, { answers: [accept('review', 'review-findings-p-2', undefined, { question: `${RISK}; what would change: another way` })] }).p), 'asked again');
 });
 
 test('another option put back at an earlier question leaves a later acceptance standing', () => {
