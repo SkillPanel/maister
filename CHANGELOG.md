@@ -1160,18 +1160,23 @@ in flight.
   never for a fault about access, data, money or a promise. The project's tests for that file and the affected scenarios
   run again; when the tests cannot run, the point stays open. The question then counts the fixes no reviewer has read
   and, where the engine could compare the code with what the last review read, the files that differ.
+- **For drivers: interface 4.9.** A `check_notes` entry of a step's summary may be of the kind `unlisted`, which a checkpoint
+  carries as one more line. Added only.
 - **A second check says what is still open, also at its close.** Its closing message could be only "The checkpoint is
   closed.", or tell an old point the wrong way round. The session is now handed each open point in the words of the
   checkpoint, what to settle first ahead; past five it counts the rest and names the report. That the message shows them
   rests on the session. The check could also say "It left no open points." of a run whose earlier steps had left some.
   How many of those it did not check now stands at the question, on the dashboard and in the closing lines. A point that
   a later step settled in other words is still in that number.
-- **A risk you accepted is said once, as accepted.** The dashboard could still list it as open, or twice, and the closing
+- **A risk you accepted is said as accepted.** The dashboard could still list it as open, or twice, and the closing
   message could leave it out. A risk now records the question you accepted it under, and the close hands it over as
-  "accepted and left as it is". An earlier open point is closed with it only when the step names that point. One answer
-  accepts one risk, and a point marked as able to harm somebody only when the question named it. When you send the step
-  back, or another step raises the risk in new words, the acceptance is over: the risk is open again, and the session is
-  told to ask you where it is still to be left. Runs finished before this version stay as they are.
+  "accepted and left as it is". The open point of an earlier step is closed with it only when the step names that point;
+  until then the dashboard still shows it as open, and so does the question when the words differ. One answer accepts one
+  risk, or each one its question names, and a point marked as able to harm somebody only when the question named it. When
+  you send the step back, or another step raises the risk in new words, the acceptance is over: the risk is open again
+  and the session is told to ask you again. Your answer after a send-back counts when its time is later or its question
+  is in other words; where nothing tells it from the old one, the session is told to ask again under a new id. Runs
+  finished before this version stay as they are.
 - **What you type accepts a risk only when it says nothing else**, such as "accept", "accept it" or "accept the risk".
   "Accept the fix" or "accept, but only after the release" leaves the risk open, and the step is told to ask again with
   the option. An acceptance typed in a checkpoint's note now counts as yours, where its record could leave out who gave it.

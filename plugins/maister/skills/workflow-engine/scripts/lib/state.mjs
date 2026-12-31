@@ -6403,13 +6403,19 @@ function takeAccepted(doc, patch, { before, adopts }, runDir, changed, notes, he
       const by = raised.find(each => each.id !== id && sameMatter(each.read, read))?.id;
       return by === undefined ? null : `${by} raises the point anew in this write, after it was accepted under ${read.accepted}`;
     };
-    // An answer the step held already, sent for a risk it held as open, may be older than the point it now shares its words
-    // with: it takes no name by the words alone, and the note below asks for the name.
-    const tiedByWords = (item, question) => {
+    // The other step that holds the point `read` open and may have raised it after the answer `item` was given: one the
+    // step held already, whose acceptance does not stand or ends in this write. Undefined for a new answer.
+    const openSince = ({ item }, read) => {
+      const was = isPlainObject(held?.[id]) ? acceptances(held[id]).get(item.question_id)?.item : undefined;
+      if (was === undefined || isAnew(item, was)) return undefined;
+      const stood = acceptedIn(held[id]).some(each => each.accepted === item.question_id);
+      return (stood ? raised.map(each => ({ node: each.id, risk: each.read })) : readings(typed))
+        .find(({ node, risk }) => node !== id && isToSettle(risk) && (sameMatter(risk, read) || namesPoint(item, risk, [])))?.node;
+    };
+    // Such an answer takes no point's name by the words alone: the note below asks for the name.
+    const tiedByWords = (item, answer) => {
       const now = patch.node_summaries?.[id]?.risks;
-      if (!Array.isArray(now) || item.point === undefined || now.some(each => isPlainObject(each) && each.point === item.point)) return false;
-      const own = Array.isArray(held?.[id]?.risks) ? held[id].risks.map(pointOf).filter(each => each !== null && sameMatter(each, riskOf(item))) : [];
-      return own.some(isToSettle) && acceptances(held[id]).has(question);
+      return Array.isArray(now) && item.point !== undefined && !now.some(each => isPlainObject(each) && each.point === item.point) && openSince(answer, riskOf(item)) !== undefined;
     };
     let risks;
     if (nodes[id].kind === 'workflow') {
@@ -6436,14 +6442,14 @@ function takeAccepted(doc, patch, { before, adopts }, runDir, changed, notes, he
         const claimed = item.accepted === undefined || item.accepted === null ? undefined : item.accepted;
         const issue = findingOf(read?.point, findings);
         const question = read?.tag !== 'tradeoff' ? undefined : issue !== null ? under.get(issue.id) : accepts(claimed) && (settling.has(claimed) || !unsettled) ? claimed : undefined;
-        const ended = read?.tag !== 'tradeoff' || claimed === undefined ? null : over(item) ?? (question === undefined && earlier.has(claimed) ? `the answer under ${claimed} was given in an earlier attempt of ${id}` : null);
+        const ended = read?.tag !== 'tradeoff' || claimed === undefined ? null : over(item) ?? (question === undefined && earlier.has(claimed) ? `nothing tells the answer under ${claimed} from the one given in an earlier attempt of ${id}` : null);
         if (ended !== null) {
-          notes.push(`recorded node_summaries.${id}.risks[${index}] as open: ${ended}. Ask again where the risk is still to be left as it is`);
+          notes.push(`recorded node_summaries.${id}.risks[${index}] as open: ${ended}. Ask again under a new id where the risk is still to be left as it is`);
           return openAgain(item, readings(typed));
         }
         if (question !== undefined) {
           const { point: _tied, ...untied } = item;
-          return { ...(tiedByWords(item, question) ? untied : item), accepted: question };
+          return { ...(tiedByWords(item, answers.get(question)) ? untied : item), accepted: question };
         }
         if (claimed === undefined) return item;
         return drop(item, index, claimed, item.tag === 'tradeoff' ? 'open' : item.tag);
@@ -6464,6 +6470,12 @@ function takeAccepted(doc, patch, { before, adopts }, runDir, changed, notes, he
           }
           const title = titleOfAsked(item);
           const same = risks.findIndex(each => isPlainObject(each) && riskOf(each)?.tag === 'tradeoff' && itemKey(each.risk) === itemKey(title));
+          const since = openSince({ item }, { risk: title });
+          if (since !== undefined) {
+            notes.push(`a person accepted "${clipWords(title, QUOTED_DECISION)}" under ${question} on ${id}, and ${since} lists it as open and may have raised it since, so it is not taken for accepted. `
+              + `Where the answer was given after that, send the risk as a tradeoff with "accepted": "${question}"; otherwise ask again under a new id`);
+            continue;
+          }
           if (same !== -1) {
             risks[same] = { ...risks[same], accepted: question };
             continue;
@@ -6479,10 +6491,10 @@ function takeAccepted(doc, patch, { before, adopts }, runDir, changed, notes, he
             + `send node_summaries.${id}.risks again with "accepted": "${question}" on that item, or the person is shown it twice`);
         }
         const unnamed = risks.map(riskOf).filter(read => read?.accepted !== undefined && read.point === undefined);
-        const elsewhere = unnamed.length ? openElsewhere(typed, id) : [];
+        const elsewhere = unnamed.length ? openElsewhere({ ...typed, node_summaries: { ...typed.node_summaries, [id]: { ...summary, risks } } }, id) : [];
         if (elsewhere.length) {
           notes.push(`still open from earlier steps: ${elsewhere.slice(0, EARLIER_NAMED).map(read => `"${clipWords(read.risk, QUOTED_DECISION)}" (${read.point})`).join(', ')}${elsewhere.length > EARLIER_NAMED ? ` and ${elsewhere.length - EARLIER_NAMED} more` : ''}. `
-            + `Where one of them is the risk accepted under ${[...new Set(unnamed.map(read => read.accepted))].join(' or ')}, send node_summaries.${id}.risks again with that name as the accepted item's point, or it stays open`);
+            + `Where one of them is the risk accepted under ${[...new Set(unnamed.map(read => read.accepted))].join(' or ')}, send node_summaries.${id}.risks again with that name as the accepted item's point, or it is still shown as open`);
         }
       }
     }
@@ -8232,6 +8244,12 @@ function relayedAs(item, held, same = sameGiven) {
 /** Whether the answer `item` was given after `held` to the same question: in a later round, or at a later time. */
 const isNewer = (item, held) => (Object.hasOwn(item, 'round') && roundOf(item) > (roundOf(held) ?? 1)) || (hasTime(item) && hasTime(held) && compareStamps(item.at, held.at) > 0);
 
+/** Whether `item` is another answer than `held` under the same id, in the same words: given later, or to a question in other words, as another issue of the same number asks. */
+function isAnew(item, held) {
+  const [now, then] = [item, held].map(each => askedKey(decisionOf(each)?.question));
+  return isNewer(item, held) || (now !== '' && then !== '' && now !== then);
+}
+
 /** `item` as the driver's `answer` says it was given; credited to nobody where several could be it (`{doubt}`), and itself where there is none. */
 function asGiven(item, answer) {
   if (answer === undefined) return item;
@@ -9147,7 +9165,8 @@ function clearClassed(doc, regress, changed) {
  * the same question, in the same round when the write names one — is a write
  * re-sending the current answers as they were asked: it keeps the held
  * answer's attempt, or none when the held answer carries none, so an earlier
- * attempt's answer sent again stays that attempt's history. Any other is a new
+ * attempt's answer sent again stays that attempt's history. One given later, or
+ * to a question in other words, is no repeat (`isAnew`). Any other is a new
  * answer of the attempt the node is on (`attempt`), stamped with it past the
  * first: every reader reads an answer with no `attempt` as the first
  * attempt's, so unstamped, an answer given in a later attempt read as history
@@ -9159,8 +9178,11 @@ function keepAttempts(prior, decisions, attempt = 1, sameAnswer = sameGiven) {
     if (!isPlainObject(item) || Object.hasOwn(item, 'attempt') || typeof item.question_id !== 'string') return item;
     if (decisionOf(item)?.by !== 'operator' && !isHostAnswer(item)) return item;
     const round = roundOf(item);
-    const same = held.find(other => isPlainObject(other) && other.question_id === item.question_id
-      && !isEarlierAnswer(other, held) && sameAnswer(other, item) && (round === null || (roundOf(other) ?? 1) === round));
+    const alike = held.filter(other => isPlainObject(other) && other.question_id === item.question_id && sameAnswer(other, item) && (round === null || (roundOf(other) ?? 1) === round));
+    const repeated = alike.filter(other => !isAnew(item, other));
+    // Beside a newer answer in the same words, an earlier attempt's is still its own.
+    const same = repeated.find(other => hasTime(item) && other.at === item.at) ?? repeated.find(other => !isEarlierAnswer(other, held))
+      ?? (alike.some(other => !isEarlierAnswer(other, held)) ? repeated[0] : undefined);
     if (same !== undefined) {
       const given = attemptNumber(same);
       return given === null ? item : { ...item, attempt: given };
