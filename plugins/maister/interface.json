@@ -6772,7 +6772,7 @@
         "left": "Why the point is still open, as its step says: tried (two rounds failed), permission, choice or waits (it can only be seen later). Absent: nobody said. A later version may add a word: show one you do not know as it stands.",
         "no_choice": "Why a point once left as the person's choice was none, in the step's words.",
         "point": "The point's name across the run. finding-<number> names a finding of the run's check.",
-        "proof": "What shows the point is settled, in the step's words. The engine checks that it is there, not that it is true.",
+        "proof": "What shows the point is settled, in the step's words. The engine does not check that it is true, and a point sent as settled without one is taken all the same.",
         "settled_by": "Who can settle it: ai or person.",
         "unreviewed_fixes": "Fixes the browser checks made after the last review: count, as the step lists them, and files, how many files differ from what the review read, absent when that is not known. A count of 0 with files: files changed, and the step lists no fix.",
         "why": "Why it holds something up: not-seen (nobody has seen it working), customer, data, access, money, no-cause."

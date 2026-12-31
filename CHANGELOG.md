@@ -1170,13 +1170,15 @@ in flight.
   is closed.", or tell an old point the wrong way round. The run now hands the session each open point in the words of
   the checkpoint, what to settle first ahead, and what the check found of an old one; past five it counts the rest and
   names the report. That the message shows them rests on the session following the instruction.
-- **A risk you accepted is said once, as accepted.** The dashboard could still list it as open under the step that found
+- **A risk you accepted is said as accepted, and once when its step names the point.** The dashboard could still list it as open under the step that found
   it, or twice, and the closing message could leave it out. A risk now records the question you accepted it under. The
   close hands it over as "accepted and left as it is", and the dashboard labels it "accepted" and counts it apart from
   the open ones. An earlier open point is closed with it only when the step names that point; a step that left the name
-  out is told so, and until it is named the point is listed as open. One answer accepts one risk, and a point marked as
-  able to harm somebody only when the question named it. When you send the step back, or another step raises the risk in
-  new words, the acceptance is over: the risk is open again, and the session is told to ask you where it is still to be left.
+  out is told so, and until it is named the dashboard still shows the point as open, and so does the question when the
+  two are in different words. One answer accepts one risk, or each one its question names, and a point marked as able to
+  harm somebody only when the question named it. When you send the step back, or another step raises the risk in
+  new words, the acceptance is over: the risk is open again, the engine does not put the old acceptance back, and the session is told
+  to ask you again where it is still to be left.
   Runs finished before this version stay as they are.
 - **What you type accepts a risk only when it says nothing else**, such as "accept", "accept it" or "accept the risk".
   "Accept the fix" or "accept, but only after the release" leaves the risk open, and the step is told to ask again with
@@ -1184,7 +1186,9 @@ in flight.
   not say that a person gave it. In a run that moved from a driver to the terminal, who answered is read from the driver's own
   file; where several files could hold the answer, one cannot be read, or it names somebody else than the session does,
   nobody is credited, and the session is told how to ask again. An answer you give later to the same question, in a new
-  round or with a later time, is yours and no longer taken for the coordinator's.
+  round or with a later time, is yours and no longer taken for the coordinator's. After a step was sent back it counts
+  when its time is later or its question is in other words; where nothing tells it from the old one, the session is told
+  to ask again under a new id.
 - **An answer you give in a checkpoint's note counts as yours.** In the terminal its record could leave out that a person
   gave it, so a risk you accepted there stayed open. An answer from a note is now recorded as given the way the note was.
 - **For drivers: interface 4.10.** A risk of a step's summary and a point of a checkpoint may carry `harm`, `left`,

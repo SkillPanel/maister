@@ -78,7 +78,7 @@ test('an accepted answer no risk names is added in the question\'s words, and th
   assert.deepEqual(risksOf(run).map(risk => [risk.risk, risk.tag, risk.accepted]), [[OWN.risk, 'tradeoff', undefined], [TITLE, 'tradeoff', ID]]);
   assert.ok(said.includes(`added to review's items the risk a person accepted under ${ID}, "${TITLE}", which none of its risks names. Where one of the step's own items is that risk, send node_summaries.review.risks again with "accepted": "${ID}" on that item, or the person is shown it twice`), said);
   assert.ok(said.includes(`still open from earlier steps: "${OPEN.risk}" (${pointOf(run)}), "${OTHER.risk}" (`), said);
-  assert.ok(said.includes(`Where one of them is the risk accepted under ${ID}, send node_summaries.review.risks again with that name as the accepted item's point, or it stays open`), said);
+  assert.ok(said.includes(`Where one of them is the risk accepted under ${ID}, send node_summaries.review.risks again with that name as the accepted item's point, or it is still shown as open`), said);
   // What the notes ask for mends both.
   ok(write(run, { node_summaries: { review: { risks: [{ ...OWN, point: pointOf(run), accepted: ID }] } } }));
   assert.deepEqual(onPage(run), [['draft', 'open', OTHER.risk], ['review', 'accepted', OWN.risk]]);

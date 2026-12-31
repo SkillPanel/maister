@@ -538,7 +538,7 @@ const SETTLED = {
 export const MARK_NOTES = {
   harm: 'What the point could do to somebody, as its step says: fault, access, data, money, promise or none. It is recorded and shown, and holds nothing: a later step can still take the point off the list. Absent: nobody said. A later version may add a word: show one you do not know as it stands.',
   left: 'Why the point is still open, as its step says: tried (two rounds failed), permission, choice or waits (it can only be seen later). Absent: nobody said. A later version may add a word: show one you do not know as it stands.',
-  proof: 'What shows the point is settled, in the step\'s words. The engine checks that it is there, not that it is true.',
+  proof: 'What shows the point is settled, in the step\'s words. The engine does not check that it is true, and a point sent as settled without one is taken all the same.',
   answered: 'The person\'s recorded answer that settles the point. The engine found it at that step, under that question.',
   no_choice: 'Why a point once left as the person\'s choice was none, in the step\'s words.',
   unreviewed_fixes: 'Fixes the browser checks made after the last review: count, as the step lists them, and files, how many files differ from what the review read, absent when that is not known. A count of 0 with files: files changed, and the step lists no fix.',
