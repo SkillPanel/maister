@@ -142,7 +142,7 @@ test('in a question three risks fill, even the count gives way, and the full bri
   assert.ok(question.length <= 1800, String(question.length));
   for (const { risk } of risks) assert.ok(question.includes(risk), risk.slice(0, 7));
   assert.doesNotMatch(question, /ot asked|not be asked/);
-  assert.match(asked(run, '--details').question, /^The rest is in briefs\/specification-approval\.md: Not asked and more\.$/m);
+  assert.match(asked(run, '--details').question, /^The rest is in briefs\/specification-approval\.md: Open risks, Not asked and more\.$/m);
 });
 
 test('a checkpoint that first asks another choice says how many could not be asked', t => {
