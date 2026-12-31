@@ -103,7 +103,7 @@ import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, noteSource, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { findingOf, findingsIn, holdsFault, namesFinding } from './risk-weight.mjs';
-import { asShown, recordPoints, sharesWord } from './point-record.mjs';
+import { asShown, isRecorded, recordPoints, recordedAs, sharesWord } from './point-record.mjs';
 import { acceptance, acceptances, byPerson, checkNotes, endedAcceptance, isNow, namedPoints, openPointsOf } from './open-points.mjs';
 import { isToSettle, judged as judgedPoints, namesPoint, openAgain, pointOf, readings, sameMatter, sentMarks, unsaidNote } from './settled-points.mjs';
 import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
@@ -6637,7 +6637,7 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
   // A marked point of the attempt before that neither this check nor the risks sent speak of is gone by silence.
   const heard = new Set([...spoken, ...weighted.map(item => riskOf(item)?.point).filter(Boolean), ...weighted.map(item => itemKey(riskOf(item)?.risk ?? ''))]);
   const had = isPlainObject(held) && isPlainObject(held[id]) && Array.isArray(held[id].risks) ? held[id].risks : [];
-  const silent = closing ? had.map(riskOf).filter(read => read?.tag === 'open' && read.holds !== undefined && !read.ways
+  const silent = closing ? had.map(riskOf).filter(read => read?.tag === 'open' && read.holds !== undefined && !read.ways && !isRecorded(typed, recordedAs(typed.points ?? {}, read))
     && !heard.has(read.point) && !heard.has(itemKey(read.risk)) && findingOf(read.point, findings)?.fixed !== true) : [];
   if (silent.length) {
     notes.push(`${id} no longer lists ${silent.map(read => `"${read.risk}" (${read.point ?? 'no name'})`).join(', ')}, open with what ${silent.length === 1 ? 'it holds' : 'they hold'} up when it ran before, and nothing says what became of ${silent.length === 1 ? 'it' : 'them'}. `
@@ -9738,7 +9738,7 @@ function documentCheck(text, runDir, before) {
     const kinds = documentKindsOfRun(doc, runDir);
     if (kinds === null) return [];
     const { titles } = displayOfRun(doc, runDir);
-    const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
+    const summaries = isPlainObject(doc.node_summaries) ? asShown(doc).node_summaries : {};
     let choices = null;
     const lines = [];
     for (const id of ids) {

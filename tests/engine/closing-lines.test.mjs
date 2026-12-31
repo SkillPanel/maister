@@ -237,9 +237,10 @@ test('a harmful point a person accepted leaves the list as accepted, and one who
     assert.deepEqual(reads(each), [['open', undefined, 'data']]);
     assert.ok(ended(each).some(line => line.startsWith('say under Needs you') && line.includes(OWN.risk)));
   }
-  // A trade-off that names no acceptance lands as sent: the mark holds nothing, and the session is told.
+  // A trade-off that names no acceptance lands as sent, and the point stays open: the session is told what to ask.
   const bare = marked(t);
-  assert.ok(review(bare, { decisions: [], risks: [{ ...OWN, point: pointOf(bare) }] }).includes('is marked harm data and was sent as tradeoff without proof: it is no longer listed as open'));
+  assert.ok(review(bare, { decisions: [], risks: [{ ...OWN, point: pointOf(bare) }] }).includes('is marked harm data and was sent as tradeoff without proof, so it is still listed as open'));
+  assert.ok(ended(bare).some(line => line.startsWith('say under Needs you')));
   assert.deepEqual(reads(bare), [['tradeoff', undefined, 'data']]);
 });
 

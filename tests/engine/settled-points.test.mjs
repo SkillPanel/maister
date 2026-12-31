@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { asShown } from '../../plugins/maister/skills/workflow-engine/scripts/lib/point-record.mjs';
 import { ENGINE_DIR, FIXTURES, OPERATOR, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
 
 // What a step says of a point is judged in the write that sends it: an answer
 // is found or the point is open, a choice is a person's, and an accepted risk
-// needs a question that names it. A harm is recorded and shown and holds
-// nothing: a point that leaves the list without proof is told to the session.
+// needs a question that names it. A step's list lands as it was sent; what a
+// person is shown of a marked point comes from its record (`shown`).
 
 const REVISE = path.join(FIXTURES, 'definitions/revise.yml');
 const WRONG = { risk: 'The count is wrong after a search', tag: 'open', change: 'count again', harm: 'fault' };
@@ -34,6 +35,8 @@ function closed(t, risks, more = {}, extra = {}) {
 const again = (run, risks, more) => { run.said = ok(write(run, summaries('draft', risks, more))); return run; };
 const later = (run, risks, more) => { run.said = ok(write(run, { nodes: { review: { status: 'completed' } }, ...summaries('review', risks, more) })); return run; };
 const risksOf = (run, id = 'draft') => readState(run).node_summaries[id].risks ?? [];
+/** The risks of the whole run as every display reads them, `[tag, harm, left]` each. */
+const shown = run => Object.values(asShown(readState(run)).node_summaries).flatMap(each => each.risks ?? []).map(risk => [risk.tag, risk.harm, risk.left]);
 const kept = (run, note, id = 'draft') => {
   const open = risksOf(run, id).filter(risk => risk.tag === 'open' && risk.risk === WRONG.risk);
   assert.equal(open.length, 1, JSON.stringify(risksOf(run, id)));
@@ -68,20 +71,21 @@ test('a mark on no list, a long or two-line proof and a mark on the wrong tag ar
   }
 });
 
-test('a marked point a later write leaves out is off the list, and the session is told', t => {
+test('a marked point a later write leaves out stays open', t => {
   for (const risks of [[{ risk: 'Another one', tag: 'open' }], [], null]) {
     const run = again(closed(t, [WRONG]), risks);
     assert.equal(risksOf(run).some(risk => risk.risk === WRONG.risk), false);
-    assert.ok(run.said.includes(`node_summaries.draft.risks no longer lists "${WRONG.risk}", which is marked harm fault, and nothing says what became of it. Where it still stands, send it again`), run.said);
+assert.deepEqual(shown(run).filter(([, harm]) => harm === 'fault'), [['open', 'fault', undefined]]);
   }
 });
 
-test('a marked point sent under another tag without proof lands as sent, with its harm and a note, from its own step and a later one', t => {
+test('a marked point sent under another tag without proof stays open, with a note that holds the question to ask, from its own step and a later one', t => {
   for (const tag of ['resolved', 'tradeoff', 'followup']) {
     for (const [send, id] of [[again, 'draft'], [later, 'review']]) {
       const run = send(closed(t, [WRONG]), [{ risk: WRONG.risk, tag }]);
       assert.deepEqual(risksOf(run, id).map(risk => [risk.tag, risk.harm]), [[tag, 'fault']]);
-      assert.ok(run.said.includes(`node_summaries.${id}.risks[0] is marked harm fault and was sent as ${tag} without proof: it is no longer listed as open, and nothing shows that it is settled`), run.said);
+      assert.ok(run.said.includes(`node_summaries.${id}.risks[0] is marked harm fault and was sent as ${tag} without proof, so it is still listed as open. Send what shows that it is settled as its proof, or ask the person "${WRONG.risk} — how should it be settled?" under the id ${id}-findings-${Object.keys(readState(run).points)[0]}, with accept-risk among its options`), run.said);
+      assert.deepEqual(shown(run), [['open', 'fault', undefined]]);
     }
   }
   const run = later(closed(t, [WRONG]), [{ risk: WRONG.risk, tag: 'resolved', proof: PROOF }]);
@@ -131,11 +135,11 @@ test('a point left as a choice is not settled by the run, unless a new reading s
   const open = again(closed(t, [choice]), [{ risk: choice.risk, tag: 'resolved', proof }]);
   assert.deepEqual(risksOf(open).map(({ tag, left }) => [tag, left]), [['open', 'choice']]);
   assert.ok(open.said.includes('it was left as a choice, which the run never settles'), open.said);
-  // Another reason alone does not lift it; left out it is gone, and the session is told.
+  // Another reason alone does not lift it, and left out it is still open.
   assert.equal(risksOf(again(closed(t, [choice]), [{ ...choice, left: 'tried' }]))[0].left, 'choice');
   const gone = again(closed(t, [choice]), []);
   assert.deepEqual(risksOf(gone), []);
-  assert.ok(gone.said.includes('which is left as a choice, and nothing says what became of it'), gone.said);
+  assert.deepEqual(shown(gone), [['open', undefined, 'choice']]);
   for (const tag of ['resolved', 'tradeoff', 'followup']) assert.deepEqual(risksOf(later(closed(t, [choice]), [{ risk: choice.risk, tag }]), 'review').map(risk => [risk.tag, risk.left]), [['open', 'choice']], tag);
   const reason = 'the specification already lists them, in section 3';
   const run = again(closed(t, [choice]), [{ risk: choice.risk, tag: 'resolved', proof, no_choice: reason }]);
@@ -305,7 +309,7 @@ test('a later step is told what a point could do and why it is left, and what se
   const told = run => { const got = verb(['prior-context', `--state=${run.state}`, '--node=review']); assert.equal(got.code, 0, got.stderr); return got.stdout; };
   const marked = told(closed(t, [{ ...WRONG, left: 'tried' }]));
   assert.match(marked, /The count is wrong after a search.* — harm: fault — left: tried/);
-  assert.ok(marked.includes('A harm is no longer listed once a step sends the point settled, so send that only with `proof`'));
+  assert.ok(marked.includes('A point with a harm stays listed until a step sends it settled with `proof` or a person accepts it'));
   assert.equal(told(closed(t, [{ risk: WRONG.risk, tag: 'open' }])).includes('harm'), false);
 });
 

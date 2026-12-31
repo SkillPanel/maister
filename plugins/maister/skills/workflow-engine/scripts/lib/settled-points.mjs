@@ -10,14 +10,13 @@
  * is found where the step says it stands, a risk marked with a harm or left as
  * a choice is accepted only under a question that names it, and a choice is
  * settled by a person or not at all. An item that fails is open, with a note.
- * Nothing holds a point on the list beyond that: a later step that says
- * something else of a marked point, or a step that leaves it out, takes it off,
- * and only the session is told.
+ * What holds a marked point on the list whatever a later step says or leaves
+ * out is its record (`point-record.mjs`).
  *
  * Nothing here can tell whether a proof is true, whether a mark is right or
  * whether an answer was carried out, and no text says otherwise.
  */
-import { FINDING_ASK, PROOF_MAX, RISK_HARMS, RISK_LEFTS, RISK_MARK_KEYS, answeredByHost, clipWords, compareStamps, isChangeRecord, isEarlierAnswer, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
+import { FINDING_ASK, PROOF_MAX, RISK_HARMS, RISK_LEFTS, RISK_MARK_KEYS, answeredByHost, clipWords, compareStamps, isChangeRecord, isEarlierAnswer, itemKey, markedChoice, oneLine, pointName, riskOf } from './items.mjs';
 import { acceptance, byPerson, holdsPhrase, namesNumber, tookOption } from './open-points.mjs';
 import { findingOf, namesFinding } from './risk-weight.mjs';
 import { isPlainObject } from './state-read.mjs';
@@ -290,20 +289,11 @@ export function judged(risks, { doc, node, before, now = before, summary, findin
     if (read.tag === 'resolved' && read.proof !== undefined) {
       return browser && NEVER_FIXED_HERE.includes(harm) ? back(`it is marked harm ${harm}, which the browser checks do not settle; leave it open with its option`) : kept();
     }
-    if (isHarm(harm) && pending) {
-      notes.push(`${at} is marked harm ${harm} and was sent as ${read.tag} without proof: it is no longer listed as open, and nothing shows that it is settled. Send its proof, or send it as open where it still stands`);
+    if (isHarm(harm) && (pending || (known.length === 0 && read.tag !== 'resolved'))) {
+      notes.push(`${at} is marked harm ${harm} and was sent as ${read.tag} without proof, so it is still listed as open. Send what shows that it is settled as its proof, or ${askAbout(point.point ?? pointName(read), read.risk, node)}`);
     }
     return kept();
   });
-  const said = out.map(pointOf).filter(read => read !== null);
-  for (const { risk } of held.filter(each => each.node === node && isToSettle(each.risk) && (isHarm(each.risk.harm) || each.risk.left === 'choice'))) {
-    const same = said.findIndex(each => each.point !== undefined && each.point === risk.point);
-    const at = same !== -1 ? same : said.findIndex(each => itemKey(each.risk) === itemKey(risk.risk));
-    if (at !== -1) said.splice(at, 1);
-    else if (findingOf(risk.point, findings)?.fixed !== true) {
-      notes.push(`node_summaries.${node}.risks no longer lists "${clipWords(risk.risk, QUOTED)}", which is ${isHarm(risk.harm) ? `marked harm ${risk.harm}` : 'left as a choice'}, and nothing says what became of it. Where it still stands, send it again`);
-    }
-  }
   return out;
 }
 

@@ -42,6 +42,8 @@ import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { projectRootOf, runFolders } from '../../../../lib/run-dirs.mjs';
 import { changedBetween, commitOf, dirtyPaths, findRepo, hasObject, isAncestor } from './git-tree.mjs';
 import { RISK_CARRIED_KEYS, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
+import { asShown } from './point-record.mjs';
+import { RECORDED } from './settled-points.mjs';
 import { runChoices } from './open-choices.mjs';
 import { RUN_ENDED } from './resume-check.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
@@ -230,15 +232,16 @@ function leftOpen(doc, dir, definitionOf) {
   const from = order.indexOf(builderOf(doc, dir, definitionOf) ?? verifierOf(doc, dir, definitionOf));
   const latest = new Map();
   order.forEach((id, index) => {
-    for (const item of listOf(doc.node_summaries?.[id]?.risks)) {
+    for (const item of listOf(asShown(doc).node_summaries?.[id]?.risks)) {
       const read = riskOf(item);
       if (read === null || read.ways || markedChoice(item) !== null) continue;
       // The latest reading of a point stands, in the place it was first raised.
-      const key = itemKey(read.risk);
+      // One on the record is checked however early it was raised, and stands under its name.
+      const key = item[RECORDED] ? read.point : itemKey(read.risk);
       // What it holds up stands when the later reading says nothing of it.
       const held = Object.fromEntries(RISK_CARRIED_KEYS.map(each => [each, read[each] ?? latest.get(key)?.held[each]]).filter(([, value]) => value !== undefined));
       // One a later step says what it holds up is that step's to answer for, however early it was first raised.
-      latest.set(key, { read, held, at: read.holds === undefined ? latest.get(key)?.at ?? index : index });
+      latest.set(key, { read, held, at: item[RECORDED] ? order.length : read.holds === undefined ? latest.get(key)?.at ?? index : index });
     }
   });
   const open = [...latest.values()].filter(({ read }) => read.tag === 'open' || read.tag === 'stop');

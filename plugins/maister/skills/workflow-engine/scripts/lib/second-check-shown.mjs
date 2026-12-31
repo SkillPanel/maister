@@ -10,6 +10,7 @@
  */
 
 import { RISK_CARRIED_KEYS, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
+import { asShown } from './point-record.mjs';
 import { inOrder } from './risk-weight.mjs';
 import { isPlainObject } from './state-read.mjs';
 
@@ -173,7 +174,7 @@ export function pressingOpen(doc) {
   const record = linkOf(doc) === null ? null : recordOf(doc);
   if (record === null) return null;
   const point = listOf(record.points).find(each => each.found !== 'gone' && isPressing(each));
-  const fresh = Object.values(doc.node_summaries).flatMap(each => listOf(each?.risks)).map(riskOf);
+  const fresh = Object.values(asShown(doc).node_summaries).flatMap(each => listOf(each?.risks)).map(riskOf);
   const issue = point ?? [...issuesOf(doc).values()].find(each => each.severity === 'critical' && each.fixed !== true) ?? fresh.find(risk => risk?.holds === 'now');
   if (issue === undefined) return record.unlisted === undefined ? null : { reason: `${UNLISTED}, so it can't be told which were read` };
   const words = oneLine(issue.risk ?? issue.description).replace(/[.\s]+$/, '');

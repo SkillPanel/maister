@@ -13,6 +13,7 @@
  * It reads the record alone and knows neither the writer nor a file.
  */
 import { itemKey, markedChoice, riskOf } from './items.mjs';
+import { asShown } from './point-record.mjs';
 import { inOrder, leftWords, weightOpening } from './risk-weight.mjs';
 import { clip, linkOf, recordOf, withFirstPoints } from './second-check-shown.mjs';
 import { markedAtClose, readings } from './settled-points.mjs';
@@ -28,7 +29,7 @@ const risksIn = (doc, id) => (Array.isArray(summariesOf(doc)[id]?.risks) ? summa
 
 /** The open points a second check ends with, as its checkpoint lists them; for any other run, those that carry a mark. */
 function openAtClose(doc) {
-  if (linkOf(doc) === null || recordOf(doc) === null) return inOrder(markedAtClose(doc));
+  if (linkOf(doc) === null || recordOf(doc) === null) return inOrder(markedAtClose(asShown(doc)));
   const id = Object.keys(summariesOf(doc)).find(each => isPlainObject(summariesOf(doc)[each]?.second_check));
   const risks = risksIn(doc, id);
   return withFirstPoints({ id, entries: [{ id, risks }], risks }, doc).entries[0].risks
@@ -53,7 +54,7 @@ export function openLines(doc, report = null) {
  * later step that says anything else of the same point has the last word.
  */
 export function acceptedRisks(doc) {
-  const all = readings(doc);
+  const all = readings(asShown(doc));
   const standing = all.filter(({ node, risk }, index) => risk.accepted !== undefined
     && !(risk.point !== undefined && all.slice(index + 1).some(each => each.node !== node && each.risk.point === risk.point)));
   return standing.filter(({ risk }, index) => !standing.slice(0, index).some(each => itemKey(each.risk.risk) === itemKey(risk.risk)));

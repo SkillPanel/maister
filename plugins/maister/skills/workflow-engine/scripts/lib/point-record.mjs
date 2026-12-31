@@ -13,8 +13,8 @@
  *
  * The place in the list is the only order there is: no time is compared. So an
  * answer counts only when its question first stood on the record after the
- * point was last raised, whatever became of that answer since. One given before that and recorded after it counts
- * too: nothing in a run tells the two apart.
+ * point was last raised, whatever became of that answer since. One given before
+ * that and recorded after it counts too: nothing in a run tells the two apart.
  *
  * An unmarked point has no record and is read from the steps' summaries.
  */
@@ -25,9 +25,10 @@ import { findingOf, namesFinding } from './risk-weight.mjs';
 import { RECORDED, answerFound, askAbout, fixedBy, isHarm, isToSettle, lastWords, namesPoint, pointOf, sameMatter, stronger } from './settled-points.mjs';
 import { isPlainObject } from './state-read.mjs';
 
-const OPENING = ['raised', 'reopened'];
-const CLOSING = ['accepted', 'answered', 'settled'];
-const ASIDE = ['said', 'answer', 'seen'];
+/** The entries that open a point, that close it, and that change neither. */
+export const OPENING = ['raised', 'reopened'];
+export const CLOSING = ['accepted', 'answered', 'settled'];
+export const ASIDE = ['said', 'answer', 'seen'];
 /** The keys of an entry that are about the entry and not about the point. */
 const OWN = ['is', 'node', 'attempt', 'because', 'question_id', 'round', 'question', 'accepts'];
 
@@ -86,9 +87,10 @@ const sameAnswer = (entry, answer) => ['node', 'question_id', 'attempt', 'round'
  * says something:
  *
  * - `sayings`, what steps say of their points, `{node, attempt, read, anew,
- *   left?, trusted?}`: `anew` false for an item its step had already sent in
+ *   left?, first?, trusted?}`: `anew` false for an item its step had already sent in
  *   this attempt, undefined where only the record can tell, `left` for a harm sent as anything but open and settled by
- *   nobody, `trusted` for what a finished sub-run brings, judged there.
+ *   nobody, `first` false where its step had listed the point before, `trusted`
+ *   for what a finished sub-run brings, judged there.
  * - `answers`, the answers of persons that stand, `{node, attempt, question_id,
  *   round?, question?, accepts?, fresh, names}`: `accepts` true for an
  *   acceptance, false for another option taken, absent for a person's own words;
@@ -124,7 +126,11 @@ export function withEntries(points, { sayings = [], answers = [], fixed = () => 
     if (other === undefined) add(name, { is: 'reopened', node, attempt, because });
     else accept(name, other);
   };
-  const accept = (name, { node, attempt, question_id }) => add(name, { is: 'accepted', node, attempt, question_id });
+  // In the words its step accepts it in, where it says so itself.
+  const accept = (name, { node, attempt, question_id }) => {
+    const own = sayings.find(each => each.node === node && each.read.accepted === question_id && nameOf(each) === name);
+    add(name, { is: 'accepted', node, attempt, question_id, ...(own === undefined ? {} : { risk: oneLine(own.read.risk), ...(own.read.change === null ? {} : { change: own.read.change }) }) });
+  };
 
   for (const name of Object.keys(points)) {
     const { open, by } = pointNow(points[name]);
@@ -149,7 +155,7 @@ export function withEntries(points, { sayings = [], answers = [], fixed = () => 
       const wanted = read.point ?? pointName(read);
       let free = wanted;
       for (let count = 2; Object.hasOwn(next, free); count += 1) free = `${wanted}-${count}`;
-      begun.set(free, saying);
+      if (saying.first !== false) begun.set(free, saying);
       add(free, { is: 'raised', ...entry });
       continue;
     }
@@ -223,10 +229,9 @@ export function recordPoints(typed, { held, before, sent = {}, adopts, check, re
   const nodes = nodesOf(typed);
   const points = pointsIn(typed);
   const summaries = isPlainObject(typed.node_summaries) ? typed.node_summaries : {};
-  const wereOpen = lastWords({ ...typed, node_summaries: held }).filter(each => isToSettle(each.risk)).map(each => each.risk);
   // The same words are the same thing said, also once the step names the point; a proof is one whatever marks the point has got since.
   const said = each => JSON.stringify(each?.tag === 'resolved' ? [each.risk, each.change, each.proof, each.answered] : { ...each, point: undefined });
-  const sayings = frozenIds(nodes).flatMap(node => {
+  const spoken = frozenIds(nodes).flatMap(node => {
     const risks = listOf(summaries[node]?.risks);
     const attempt = attemptOf(nodes[node]);
     // The verdict comes before what its step says: a proof sent with it still settles the point.
@@ -237,11 +242,15 @@ export function recordPoints(typed, { held, before, sent = {}, adopts, check, re
     const had = listOf(held[node]?.risks).map(item => said(pointOf(item)));
     const sure = attempt === 1 || before[node] === 'completed';
     return [...verdict, ...risks.map(pointOf).filter(each => each !== null).map(each => ({
-      node, attempt, read: each, anew: !had.includes(said(each)) || (sure ? false : undefined), trusted: adopts === node,
-      left: isHarm(each.harm) && each.accepted === undefined && (['tradeoff', 'followup'].includes(each.tag)
-        || (each.tag === 'resolved' && each.proof === undefined && each.answered === undefined && wereOpen.some(open => sameMatter(open, each)))),
+      node, attempt, read: each, anew: !had.includes(said(each)) || (sure ? false : undefined), trusted: adopts === node, first: !listOf(held[node]?.risks).map(pointOf).some(was => was !== null && sameMatter(was, each)),
+      left: isHarm(each.harm) && each.accepted === undefined && ['tradeoff', 'followup'].includes(each.tag),
     }))];
   });
+  // A marked point an older version left in a summary alone is recorded before a write that speaks of it, or sends its step's list anew.
+  const rewritten = node => JSON.stringify(listOf(summaries[node]?.risks)) !== JSON.stringify(listOf(held[node]?.risks));
+  const sayings = [...lastWords({ ...typed, node_summaries: held })
+    .filter(({ node, risk, harm }) => isToSettle(risk) && (isHarm(harm) || risk.left === 'choice') && recordedAs(points, risk) === undefined && (rewritten(node) || spoken.some(each => sameMatter(each.read, risk))))
+    .map(({ node, risk, harm }) => ({ node, attempt: attemptOf(nodes[node]), anew: true, first: false, read: { ...risk, ...(harm === undefined ? {} : { harm }) } })), ...spoken];
   if (Object.keys(points).length === 0 && !sayings.some(({ read: each, left }) => (isToSettle(each) || left || each.accepted !== undefined) && (isHarm(each.harm) || each.left === 'choice'))) return null;
 
   const others = [...lastWords(typed).map(each => each.risk).filter(each => recordedAs(points, each) === undefined), ...Object.entries(points).map(([name, entries]) => named(name, entries))];
@@ -343,7 +352,8 @@ export const isRecorded = (doc, name) => Object.hasOwn(pointsIn(doc), name);
 export function seenBefore(doc, name, gate) {
   const entries = pointsIn(doc)[name] ?? [];
   const order = frozenIds(nodesOf(doc));
-  const at = entries.findLastIndex(each => each.is === 'seen' && order.indexOf(each.node) < order.indexOf(gate));
+  // The run's closing checkpoint is no step of the graph and comes after every one.
+  const at = entries.findLastIndex(each => each.is === 'seen' && (!order.includes(gate) || order.indexOf(each.node) < order.indexOf(gate)));
   if (at <= lastIndex(entries, OPENING)) return null;
   const [then, now] = [pointNow(entries.slice(0, at)).risk, pointNow(entries).risk];
   // Read as less, it was not read as what it holds up now.

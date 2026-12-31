@@ -55,6 +55,7 @@ import { roleOf } from './step-role.mjs';
 import { choicesHeld, chosenAt, summaryShown } from './summary-shown.mjs';
 import { withAcceptance } from './closing-lines.mjs';
 import { leftWords } from './risk-weight.mjs';
+import { asShown } from './point-record.mjs';
 import { settledWords } from './settled-points.mjs';
 import { secondCheckShown } from './second-check-shown.mjs';
 
@@ -202,7 +203,7 @@ const CHARACTERISTIC_KEYS = [
  */
 export function render(view, { now }) {
   const source = isPlainObject(view) ? view : {};
-  const state = isPlainObject(source.state) ? source.state : {};
+  const state = asShown(isPlainObject(source.state) ? source.state : {});
   const display = isPlainObject(source.display) ? source.display : {};
   const icons = isPlainObject(display.icons) ? display.icons : {};
   const titles = isPlainObject(display.titles) ? display.titles : {};
