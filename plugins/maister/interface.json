@@ -6767,6 +6767,13 @@
           "required": false,
           "type": "string"
         },
+        "reopened": {
+          "required": false,
+          "type": "boolean",
+          "values": [
+            true
+          ]
+        },
         "risk": {
           "required": true,
           "type": "string"

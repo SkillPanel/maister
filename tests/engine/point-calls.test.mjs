@@ -424,6 +424,48 @@ test('an acceptance covers only the words its question held: worse words or a fi
   }
 });
 
+test('the title of the check\'s issue is one wording and the step\'s another: an acceptance of one leaves the other open', t => {
+  for (const [question, said, wanted] of [[X, ALL, [ALL]], [ALL, ALL, []], [X, X, []]]) {
+    const run = begun(t);
+    run.says('draft', {});
+    run.starts('review');
+    run.found([issue(1, X)], { cycle: 1 });
+    run.patch({ node_summaries: { review: { risks: [{ ...OPEN, risk: said, point: 'finding-1' }] } } });
+    run.says('review', { decisions: [answer('review-findings-1', question)] });
+    assert.deepEqual(run.open(), wanted, `${said}, asked as ${question}`);
+    if (wanted.length === 0) assert.ok(acceptedLines(run.doc())[0].includes(question));
+  }
+});
+
+test('a step that calls a settled point open is heard, also where the engine had opened its earlier item by itself', t => {
+  const { change: _change, ...plain } = OPEN;
+  // Sent as settled without a proof, which the engine keeps as open.
+  const run = begun(t);
+  run.says('draft', { risks: [plain] });
+  run.says('review', { risks: [{ risk: X, tag: 'resolved' }] });
+  run.says('draft', { risks: [PROOF] });
+  assert.deepEqual(run.open(), []);
+  run.says('review', { risks: [plain] });
+  assert.deepEqual(run.open(), [X]);
+  // Its list sent back as it stands in the record says nothing twice.
+  const listed = run.doc().node_summaries.review.risks;
+  assert.equal(listed[0].reopened, undefined);
+  run.says('draft', { risks: [{ ...PROOF, proof: 'another test passes' }] });
+  run.says('review', { risks: [{ ...listed[0], reopened: true }] });
+  assert.deepEqual(run.open(), []);
+  // Accepted under a number that became another fault's.
+  const moved = begun(t);
+  moved.found([issue(1, X)]);
+  moved.says('draft', {});
+  moved.says('review', { risks: [taken('review-findings-1', { point: 'finding-1' })], decisions: [answer('review-findings-1', X)] });
+  moved.found([issue(1, NOTES)]);
+  moved.says('draft', { risks: [{ ...PROOF, point: 'finding-1' }, { risk: NOTES, tag: 'open', harm: 'data', point: 'finding-1' }] });
+  assert.deepEqual(moved.open(), [NOTES]);
+  const [held] = moved.doc().node_summaries.review.risks;
+  moved.says('review', { risks: [{ risk: X, tag: 'open', harm: 'data', ...(held.change === undefined ? {} : { change: held.change }), point: 'finding-1' }] });
+  assert.deepEqual(moved.open().sort(), [NOTES, X].sort());
+});
+
 test('nor does any other answer settle words its question did not hold', t => {
   const run = begun(t);
   run.says('draft', { risks: [OPEN] });

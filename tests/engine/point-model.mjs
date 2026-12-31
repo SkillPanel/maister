@@ -49,6 +49,9 @@ export function model({ choice = false } = {}) {
   // What a person answered in a step before the point was first listed there: a step may record the answer first. One given in another step, or to a point listed there as something else, was about less.
   let early = new Map();
   const listed = new Set();
+  // The words a question asked before this write held: the point's as it stood, and of a settled one those of its proof. `before` keeps them once the check has said its own.
+  let before = null;
+  const wordsNow = () => (point === null || point.settled ? 'first' : point.now);
 
   /** Open again, or for the first time: whatever closed it before, or answered it, is over. `last` is the latest answer since, `answered` the one that settled it. */
   const raise = (change, words, first = null) => {
@@ -63,9 +66,13 @@ export function model({ choice = false } = {}) {
   return {
     /** The check's verdict finds the point: said before what its step says, once. */
     found() {
+      before = wordsNow();
       if (point === null || point.settled) raise(null, 'first');
+      else if (isOpen()) point.now = 'first';
     },
     say(step, word) {
+      const asked = before ?? wordsNow();
+      before = null;
       if (word === '-') return;
       const accepts = ['a', 'x', 'y', 'w', 'z'].includes(word);
       const answers = ['p', 'q'].includes(word);
@@ -80,8 +87,6 @@ export function model({ choice = false } = {}) {
       const first = point === null ? step : null;
       if (first !== null && answers) early.set(step, text);
       let worse = false;
-      // The words the question of this write's answer held: the point's as it stood, and of a settled one those of its proof.
-      const asked = point === null || point.settled ? 'first' : point.now;
       if (['r', 'n', 'c'].includes(list) && !repeated) {
         // New words say nothing of the change; one that is said and is not the one known makes it another matter.
         const [change, words] = list === 'n' ? [null, saying] : [list === 'r' ? 'the change' : saying, 'first'];

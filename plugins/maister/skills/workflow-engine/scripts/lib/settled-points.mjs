@@ -53,10 +53,13 @@ const strength = harm => (harm === undefined ? 0 : harm === 'none' ? 1 : harm ==
 /**
  * The sent `risks` of step `node`, each with only the marks it may carry: a
  * value on no list, a line too long or a mark on the wrong tag is dropped with
- * a note, and the rest of the item lands.
+ * a note, and the rest of the item lands. `reopened` is the engine's alone, and
+ * goes from an item a step sends back as it read it.
  */
 export function sentMarks(risks, node, notes) {
-  return risks.map((item, index) => {
+  return risks.map((sent, index) => {
+    const { reopened, ...rest } = isPlainObject(sent) ? sent : {};
+    const item = reopened === undefined ? sent : rest;
     if (!isPlainObject(item) || !RISK_MARK_KEYS.some(key => Object.hasOwn(item, key))) return item;
     const kept = { ...item };
     for (const key of RISK_MARK_KEYS) if (kept[key] === undefined || kept[key] === null) delete kept[key];
@@ -130,12 +133,12 @@ function groupOf(groups, { node, risk, item }) {
     ?? groups.find(group => group.some(each => sameMatter(each.risk, risk)) && !group.some(apart));
 }
 
-/** `item` as the open point it still is, with why it was left and what would settle it as `all` readings last said where it says neither. */
+/** `item` as the open point it still is, marked `reopened` since the engine says so and not its step, with why it was left and what would settle it as `all` readings last said where it says neither. */
 export function openAgain(item, all) {
   const { proof: _proof, answered: _answered, accepted: _accepted, no_choice: _none, step: _step, settled_by: _settler, ...rest } = item;
   const read = pointOf(item);
   const last = read === null ? undefined : all.findLast(({ risk }) => isToSettle(risk) && sameMatter(risk, read))?.risk;
-  return { ...rest, tag: 'open', ...(last?.change && !rest.change ? { change: last.change } : {}), ...(last?.left === undefined ? {} : { left: last.left }) };
+  return { ...rest, tag: 'open', reopened: true, ...(last?.change && !rest.change ? { change: last.change } : {}), ...(last?.left === undefined ? {} : { left: last.left }) };
 }
 
 /** The strongest harm a group of readings says. */

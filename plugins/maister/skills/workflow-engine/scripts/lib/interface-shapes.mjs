@@ -617,7 +617,8 @@ export const CHECKPOINT_RISKS = {
  * `left_open` (gone past unanswered) are the writer's, dropped from a patch.
  * `accepted`, on a `tradeoff` alone, is the id of the question of that step
  * whose latest answer, a person's, accepts the risk; the writer keeps it only
- * while that answer stands.
+ * while that answer stands. `reopened` is the writer's too: it opened the item
+ * again, the step did not.
  */
 export const SUMMARY_RISK = {
   risk: text,
@@ -637,6 +638,7 @@ export const SUMMARY_RISK = {
   ...HARM,
   ...LEFT,
   ...SETTLED,
+  reopened: { ...optionalFlag, values: [true] },
 };
 
 /** What an answer to a choice contradicts in finished work: why, and the gate's revise that runs it again when it offers one. */

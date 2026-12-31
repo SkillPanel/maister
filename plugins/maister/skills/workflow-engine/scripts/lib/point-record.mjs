@@ -48,7 +48,9 @@ export const isOpen = entries => !CLOSING.includes(entries.findLast(each => !ASI
 export function pointNow(entries) {
   const open = isOpen(entries);
   const by = entries[lastIndex(entries, open ? OPENING : CLOSING)] ?? entries.at(-1);
-  const said = entries.findLast(each => (open || by.risk === undefined ? ['raised', 'said'] : [by.is]).includes(each.is)) ?? by;
+  // Of an accepted point those are the words that were accepted, whatever is said of it since.
+  const until = open ? entries : entries.slice(0, entries.indexOf(by) + 1);
+  const said = until.findLast(each => (open || by.risk === undefined ? ['raised', 'said'] : [by.is]).includes(each.is)) ?? by;
   return { open, by, said, risk: Object.fromEntries(Object.entries(said).filter(([key]) => !OWN.includes(key))), harm: harmOf(entries) };
 }
 
@@ -60,16 +62,15 @@ export const wordingsOf = entries => [...new Set(entries.flatMap(each => [each.r
  * Whether the question of the answer `given` held the point of `entries` as it
  * is said now. One that holds other words of the point, or a change it had
  * before, was about those; one that holds none, asked under its name, tells
- * nothing and counts. The issue's own words stand for those it was raised in.
+ * nothing and counts.
  */
 function covers(given, entries) {
   const own = [...new Map(wordingsOf(entries).map(each => [itemKey(each), { risk: each }])).values()];
-  const held = words => words !== undefined && holdsTitle(given, words, own);
+  const held = words => holdsTitle(given, words ?? '', own);
   const now = entries.findLast(each => ['raised', 'said'].includes(each.is)) ?? {};
-  const raised = entries[lastIndex(entries, ['raised'])];
   const changed = change => change !== undefined && holdsPhrase(itemKey(given.question ?? ''), itemKey(change));
   if (!changed(now.change) && entries.some(each => each.change !== now.change && changed(each.change))) return false;
-  return held(now.risk) || (raised?.risk === now.risk && held(raised?.issue)) || !own.some(each => held(each.risk));
+  return held(now.risk) || !own.some(each => held(each.risk));
 }
 
 /** The number of the check's issue a recorded name was given for, or null: `finding-2`, and `finding-2-2` once that number came back for another fault. */
@@ -337,7 +338,8 @@ export function recordPoints(typed, { held, before, sent = {}, adopts, check, re
     const items = isPlainObject(sent[node]) && Object.hasOwn(sent[node], 'risks') ? [sent[node].risks].flat().map(pointOf).filter(each => each !== null) : [];
     if (items.length === 0) return verdict;
     // The list a step sent back still holds is its earlier attempt's, until it has finished again.
-    const had = heldBy(node).map(said);
+    // One the engine opened again is no word of the step: sent as open, it is said for the first time.
+    const had = listOf(held[node]?.risks).filter(each => each?.reopened !== true).map(pointOf).filter(each => each !== null).map(said);
     const sure = attempt === 1 || before[node] === 'completed';
     // As the writer judged it, an item the patch sent; one the engine added, reopened or carried over is no step's word.
     const own = each => items.find(item => itemKey(item.risk) === itemKey(each.risk)) ?? items.find(item => item.point !== undefined && item.point === each.point);
