@@ -206,12 +206,14 @@ export function withEntries(points, { sayings = [], answers = [], fixed = () => 
       add(free, { is: 'raised', ...entry });
       continue;
     }
-    if (left || read.accepted !== undefined || !(anew ?? !repeats(name, saying))) continue;
+    if (read.accepted !== undefined || !(anew ?? !repeats(name, saying))) continue;
     const { open, by, risk, harm } = pointNow(next[name]);
     const from = lastIndex(next[name], ['raised']);
     const changes = next[name].slice(from).map(each => each.change).filter(Boolean).map(itemKey);
-    const other = read.change !== null && changes.length > 0 && !changes.includes(itemKey(read.change));
+    const other = !left && read.change !== null && changes.length > 0 && !changes.includes(itemKey(read.change));
     const graver = stronger(harm, read.harm) !== harm;
+    // Not sent as open, it raises nothing but a graver harm; of an open point its words are known from here.
+    if (left && !open && !graver) continue;
     // What a person closed knowing it is no news; what a proof settled is, since a step says it is still there.
     const known = !graver && hasWords(next[name], read.risk, from) && (read.change === null || changes.includes(itemKey(read.change)));
     if (!open && by.is !== 'settled' && known) {
@@ -222,7 +224,7 @@ export function withEntries(points, { sayings = [], answers = [], fixed = () => 
       if (other || graver) answered(name);
       add(name, { is: 'raised', ...entry, ...(open && risk.left === 'choice' && read.no_choice === undefined ? { left: 'choice' } : {}) });
     // What a step leaves out of a point still open stands as it was last said.
-    } else if (!repeats(name, saying, from) || verdict.verdict) add(name, { is: 'said', ...risk, ...entry });
+    } else if (!repeats(name, saying, from) || verdict.verdict) add(name, { is: 'said', ...risk, ...entry, ...(left && risk.change !== undefined ? { change: risk.change } : {}) });
   }
 
   for (const name of Object.keys(next)) {
@@ -303,7 +305,7 @@ export function recordPoints(typed, { held, before, sent = {}, adopts, check, re
     const own = each => items.find(item => itemKey(item.risk) === itemKey(each.risk)) ?? items.find(item => item.point !== undefined && item.point === each.point);
     return [...verdict, ...listOf(summaries[node]?.risks).map(pointOf).filter(each => each !== null && own(each) !== undefined).map(each => ({
       node, attempt, read: each, anew: !had.includes(said(each)) || (sure ? false : undefined), trusted: adopts === node, first: !listed(each), heard: heard(each),
-      // One the writer opened again was not sent as open: of a point on the record it says nothing.
+      // One the writer opened again was not sent as open.
       left: each.accepted === undefined && !isToSettle(own(each)) && (isToSettle(each) || (isHarm(each.harm) && ['tradeoff', 'followup'].includes(each.tag))),
     }))];
   });

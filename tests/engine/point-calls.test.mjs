@@ -225,6 +225,21 @@ test('a step that lists an accepted point again says nothing new; one settled wi
   assert.deepEqual(settled.open(), [X]);
 });
 
+test('a point sent as less keeps its words for a later question, and opens again only with a graver harm', t => {
+  const reworded = 'Removing a customer loses every bill';
+  const run = begun(t);
+  run.says('draft', { risks: [{ ...OPEN, harm: 'fault' }] });
+  const [point] = Object.keys(run.doc().points);
+  run.says('review', { risks: [{ risk: reworded, tag: 'tradeoff', harm: 'fault', point }] });
+  assert.deepEqual(run.open(), [reworded]);
+  run.says('review', { decisions: [answer('review-findings-9', `${reworded} — how should it be settled?`)] });
+  assert.deepEqual(run.open(), []);
+  run.says('publish', { risks: [{ risk: reworded, tag: 'followup', harm: 'fault', point }] });
+  assert.deepEqual(run.open(), []);
+  run.says('publish', { risks: [{ risk: reworded, tag: 'followup', harm: 'data', point }] });
+  assert.deepEqual(run.open(), [reworded]);
+});
+
 test('a question that names two points answers each, whether or not the step sends them', t => {
   for (const sent of [undefined, []]) {
     const run = begun(t);
