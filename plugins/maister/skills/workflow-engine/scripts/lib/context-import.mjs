@@ -38,8 +38,9 @@
  * list and follows no link of its own, so it can reach nothing the check did
  * not see. It is not `fs.cpSync`: with `dereference` that call still leaves a
  * link inside a directory a link on Node 22 and 24, and on a link to itself it
- * ends the process there, past any `catch`. The copy is made beside its place
- * and moved there once whole, so one that fails leaves an earlier copy as it was.
+ * ends the process there, past any `catch`. The copy is made in the run's
+ * scratch folder and moved to its place once whole, so one that fails leaves an
+ * earlier copy as it was, and one cut short leaves nothing where a step reads.
  * A named pipe or a socket inside a directory holds nothing to copy and is left
  * out.
  *
@@ -82,6 +83,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { projectRootOf } from './state.mjs';
 import { readDefinition } from './definition.mjs';
 import { isTerminalDriver } from './driver.mjs';
+import { scratchDir } from './scratch-dir.mjs';
 import { replaceFile } from '../../../../lib/canonical.mjs';
 
 /** The run's own folders, written by the engine alone: never a destination. */
@@ -187,7 +189,7 @@ export function importContext({ state, to, from, as = null }) {
       continue;
     }
     try {
-      copied.push({ from: given, to: posix(runDir, target), files: place(nodes, start, dir, target) });
+      copied.push({ from: given, to: posix(runDir, target), files: place({ nodes, start, state, target }) });
     } catch (err) {
       skipped.push({ from: given, code: 'import-copy-failed', message: `${given} could not be copied: ${err.message}` });
     }
@@ -398,28 +400,51 @@ function repeatsTooMuch(nodes, start) {
 }
 
 /**
- * Copy `start` of `nodes` to `target` in `dir`, in place of what is there, and
- * return how many files that wrote. The copy is made in a folder of its own in
- * `dir` and moved once it is whole; what it replaces is put back when that move
- * fails.
+ * Copy `start` of `nodes` to `target`, in place of what is there, and return how
+ * many files that wrote. The copy is made in a scratch folder of the run of
+ * `state` and moved once it is whole. What it replaces is put back when that
+ * move fails; when even that fails, it stays in the scratch folder and the
+ * error names it. `move` is a parameter for the tests alone.
  */
-function place(nodes, start, dir, target) {
-  fs.mkdirSync(dir, { recursive: true });
-  const aside = fs.mkdtempSync(path.join(dir, '.importing-'));
+export function place({ nodes, start, state, target, move = replaceFile }) {
+  const scratch = scratchDir({ label: 'import', state });
+  if (!scratch.ok) throw scratch.errors[0];
+  const made = path.join(scratch.path, 'copy');
+  const earlier = path.join(scratch.path, 'earlier');
+  let keep = false;
   try {
-    const made = path.join(aside, 'copy');
     const files = copyNode(nodes, start, made);
-    const earlier = path.join(aside, 'earlier');
-    if (isPresent(target)) replaceFile(target, earlier);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    const replaces = isPresent(target);
+    if (replaces) move(target, earlier);
     try {
-      replaceFile(made, target);
+      move(made, target);
     } catch (err) {
-      if (isPresent(earlier)) replaceFile(earlier, target);
+      if (!replaces) throw err;
+      keep = true;
+      try {
+        move(earlier, target);
+        keep = false;
+      } catch {
+        throw new Error(`${err.message}. The earlier copy could not be put back either and is kept at ${earlier}`);
+      }
       throw err;
     }
     return files;
   } finally {
-    fs.rmSync(aside, { recursive: true, force: true });
+    if (!keep) discard(scratch.path);
+  }
+}
+
+/**
+ * Remove a scratch folder. One that Windows holds open stays, ignored by git:
+ * the copy is made or has failed by then, and this must not change which.
+ */
+function discard(folder) {
+  try {
+    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
+  } catch {
+    // left where it is
   }
 }
 

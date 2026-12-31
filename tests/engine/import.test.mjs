@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { FIXTURES, freeze, scratch, sibling, verb } from '../helpers.mjs';
+import { place } from '../../plugins/maister/skills/workflow-engine/scripts/lib/context-import.mjs';
 
 // `import` is the one way a node brings context into its run: each source
 // copied byte for byte, a directory recursively, never by a shell copy. It
@@ -269,6 +270,36 @@ test('import: a copy that fails midway keeps the earlier one and leaves nothing 
   const into = path.join(run.dir, 'analysis/work-context');
   assert.deepEqual(fs.readdirSync(into), ['pack']);
   assert.equal(fs.readFileSync(path.join(into, 'pack/notes.md'), 'utf8'), 'notes\n');
+  assert.deepEqual(fs.readdirSync(path.join(run.dir, 'scratch')), ['.gitignore'], 'the half-made copy is gone');
+});
+
+test('import: an earlier copy is put back when the new one cannot be moved, and kept and named when that fails too', t => {
+  const run = project(t);
+  const start = path.join(run.root, 'sources/report.md');
+  const nodes = new Map([[start, { size: 9, entries: null }]]);
+  const target = path.join(run.dir, 'analysis/work-context/report.md');
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, 'earlier\n');
+  /** Moves as asked, but for the calls `refused` numbers. */
+  const refusing = (...refused) => {
+    let call = 0;
+    return (from, to) => {
+      call += 1;
+      if (refused.includes(call)) throw new Error(`move ${call} refused`);
+      fs.renameSync(from, to);
+    };
+  };
+  assert.throws(() => place({ nodes, start, state: run.state, target, move: refusing(2) }), /^Error: move 2 refused$/);
+  assert.equal(fs.readFileSync(target, 'utf8'), 'earlier\n');
+  assert.deepEqual(fs.readdirSync(path.join(run.dir, 'scratch')), ['.gitignore']);
+  let error;
+  try {
+    place({ nodes, start, state: run.state, target, move: refusing(2, 3) });
+  } catch (err) {
+    error = err;
+  }
+  const [, kept] = /^move 2 refused\. .* is kept at (.+)$/.exec(error.message);
+  assert.equal(fs.readFileSync(kept, 'utf8'), 'earlier\n');
 });
 
 test('import: a link to a folder that holds the run is skipped as overlapping, however many there are', t => {
