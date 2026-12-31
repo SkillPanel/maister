@@ -772,7 +772,7 @@ function ended(run, option = 'close-check', status = 'completed') {
 }
 const saidOpen = text => text.split('\n').filter(line => line.startsWith('say under Needs you, in these words: ')).map(line => line.slice('say under Needs you, in these words: '.length));
 
-test('the close names each point still open as the checkpoint did, a critical one first, with what the check found of an old one', t => {
+test('the close names each point still open as the checkpoint did, a critical one first, and what to do about it', t => {
   const run = started(firstRun(t, { issues: [] }));
   brief(run);
   check(run, [
@@ -784,10 +784,20 @@ test('the close names each point still open as the checkpoint did, a critical on
   const said = saidOpen(ended(run));
   assert.deepEqual(said, [
     'Settle first: New: Data is lost → write it first',
-    'Still there: A failed export leaves an empty file behind → remove the file on failure — read src/export.mjs:1: the limit is switched off, not decided',
+    'Still there: A failed export leaves an empty file behind → remove the file on failure',
   ]);
   assert.equal(said.length, shown.length);
   shown.forEach((risk, index) => assert.ok(said[index].includes(risk.risk), said[index]));
+});
+
+test('how a point was checked stays out of the closing message and under More details, and a choice is called yours', t => {
+  const shows = `the files are still uncommitted, ${'and nothing says who made the edits, '.repeat(7)}as before`;
+  const run = started(firstRun(t, { risks: [{ risk: 'Nobody knows who edited the files', tag: 'open', change: 'read the whole diff', holds: 'next', why: 'no-cause' }], issues: [] }));
+  brief(run);
+  check(run, [{ id: 'first-1', found: 'still_there', evidence: { ran: 'git diff 40659b6 -- src', shows } }]);
+  close(run, [{ risk: 'Nobody knows who edited the files', tag: 'open', point: 'first-1', left: 'choice' }]);
+  assert.match(gate(run, '--ask', '--details'), /ran git diff 40659b6 -- src: the files are still uncommitted/);
+  assert.deepEqual(saidOpen(ended(run)), ['Settle before the next step: Still there: Nobody knows who edited the files → read the whole diff (your choice)']);
 });
 
 test('a check stopped at its checkpoint names them too', t => {
