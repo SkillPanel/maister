@@ -275,6 +275,8 @@ test('import: a copy that fails midway keeps the earlier one and leaves nothing 
 
 // The scratch folder does not exist yet when the destination is judged, so a
 // link through it leads nowhere then, and out of the run once it is made.
+// Windows drops a `..` together with the name before it, there or not, so there
+// the same link leads out of the run at once and is refused as one that does.
 test('import: a destination through a link that leads nowhere yet is refused, the file it would reach kept', t => {
   const run = project(t);
   const beside = path.join(path.dirname(run.dir), 'report.md');
@@ -286,11 +288,14 @@ test('import: a destination through a link that leads nowhere yet is refused, th
   } catch {
     return; // no links on this runner (Windows)
   }
+  const why = process.platform === 'win32'
+    ? /goes through the link \S+ctx, which leads nowhere|leads outside the run through a link/
+    : /goes through the link \S+ctx, which leads nowhere/;
   for (const to of ['analysis/ctx', 'analysis/ctx/deeper']) {
     const { code, report } = importing(run, [`--to=${to}`, '--from=sources/report.md']);
     assert.equal(code, 1);
     assert.equal(report.code, 'import-destination-outside');
-    assert.match(report.message, /goes through the link \S+ctx, which leads nowhere/);
+    assert.match(report.message, why);
   }
   assert.equal(fs.readFileSync(beside, 'utf8'), 'unrelated\n');
 });
