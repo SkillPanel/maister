@@ -24,7 +24,7 @@ import { isPlainObject } from './state-read.mjs';
 
 const listOf = value => (Array.isArray(value) ? value : []);
 const list = values => `${values.slice(0, -1).join(', ')} or ${values.at(-1)}`;
-const isHarm = harm => harm !== undefined && harm !== 'none';
+export const isHarm = harm => harm !== undefined && harm !== 'none';
 
 /** Whether a risk read as `read` is still to be settled. */
 export const isToSettle = read => ['open', 'later', 'stop'].includes(read.tag);
@@ -45,7 +45,7 @@ const NEVER_FIXED_HERE = ['access', 'data', 'money', 'promise'];
 const QUOTED = 100;
 
 /** The stronger of two harms, the first where neither is: what could reach somebody's access, data, money or a promise weighs more than a fault. */
-const stronger = (one, other) => (strength(other) > strength(one) ? other : one);
+export const stronger = (one, other) => (strength(other) > strength(one) ? other : one);
 const strength = harm => (harm === undefined ? 0 : harm === 'none' ? 1 : harm === 'fault' ? 2 : 3);
 
 /**
