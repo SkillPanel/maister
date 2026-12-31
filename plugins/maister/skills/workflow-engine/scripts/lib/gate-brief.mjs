@@ -173,8 +173,8 @@ import { BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, RISK_HOLDS, artifactOf, attem
 import { browserReport, unreviewedFixes } from './browser-checks.mjs';
 import { asShown, isRecorded, openBeside, seenBefore } from './point-record.mjs';
 import { RECORDED, isMarked, lastWords, sameMatter, settledWords } from './settled-points.mjs';
-import { acceptedBefore, endedAcceptance } from './open-points.mjs';
-import { findingsIn, firstAmong, heldWords, leftWords, markedAmong, marksOf, inOrder, namesFinding, pointLines, weighed, weightOpening } from './risk-weight.mjs';
+import { acceptedBefore, byPerson, endedAcceptance } from './open-points.mjs';
+import { findingsIn, firstAmong, heldWords, leftWords, markedAmong, marksOf, inOrder, namesFinding, pointLines, settleFirst, weighed, weightOpening } from './risk-weight.mjs';
 import { autoContinued, configContinueLine, defaultContinueLine } from './workflow-config.mjs';
 import { CHECKBOX } from './dashboard.mjs';
 import { questionSets } from './driver.mjs';
@@ -318,6 +318,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
       return refuse('state-unreadable', `${state} cannot be read as a state document: ${err.message}`);
     }
   }
+  doc = asShown(doc);
 
   const workflow = isPlainObject(doc.workflow) ? doc.workflow : {};
   const recorded = isPlainObject(workflow.nodes) ? workflow.nodes : {};
@@ -506,9 +507,16 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const advised = revisions.spent ? null : advisedRevise(doc, options, closing);
   const checkedHere = [closing.id, ...closing.entries.filter(entry => !entry.skipped).map(entry => entry.id)];
   const ownNotes = checkNotesOf(doc, checkedHere);
-  const checkNotes = checkNotesOf(doc, [...passedUnread({ doc, recorded, byId, node }), ...checkedHere]);
+  // The points of other steps a person has not read yet: this question is the first to list them, and is asked for them.
+  const beside = openBeside(doc, closing.entries.map(entry => entry.id)).filter(({ item }) => item.tag === 'open').map(({ item }) => item);
+  const unread = beside.filter(item => seenBefore(doc, item.point, node) === null).length;
+  const forThem = unread > 0 && autoContinued(workflowConfigOf(doc)).includes(node) && !closing.risks.some(item => ['open', 'stop'].includes(riskOf(item)?.tag)) && choices.length === 0 && held.length === 0;
+  const checkNotes = [...checkNotesOf(doc, [...passedUnread({ doc, recorded, byId, node }), ...checkedHere]),
+    ...(forThem ? [{ kind: 'unread', text: `This checkpoint would pass by itself. It is asked because ${unread === 1 ? 'an open risk of an earlier step was' : `${unread} open risks of earlier steps were`} not shown to you yet.` }] : [])];
   const unfinished = ownNotes.find(each => each.kind === 'no_verdict');
-  const withheld = (unfinished === undefined ? null : { reason: unfinished.text }) ?? withheldContinue(doc, recorded, byId, closing) ?? pressingOpen(doc);
+  const withheld = (unfinished === undefined ? null : { reason: unfinished.text }) ?? withheldContinue(doc, recorded, byId, closing) ?? pressingOpen(doc)
+    // A step that advises going back answers for the point itself.
+    ?? (advised === null ? settleFirst([...closing.risks, ...beside]) : null);
   const owed = owedSuite(doc, recorded, closing);
   const noTests = noTestsSentence(doc, recorded, closing);
   const leaning = leaningOf({ choices, picks, revisions, settling, advised, withheld });
@@ -540,6 +548,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         withheld: leaning.withheld !== null && recommended === null,
         stop: closing.risks.some(isStopRisk),
         open: closing.risks.filter(item => riskOf(item)?.tag === 'open').length,
+        unread,
         choices: choices.length,
         defaulted: closing.decisions.filter(item => decisionOf(item)?.by === 'default').length,
         plan: closing.entries.some(entry => !entry.skipped && roleOf(byId.get(entry.id)) === 'implement') ? planLeft(planFileOf(doc, runDir)) : null,
@@ -568,6 +577,8 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
     if (round !== null) closing = ledByRound(closing, round, current.display.titles);
   }
   const drawn = directionPages(directions, runDir);
+  const own = closing;
+  closing = withBeside(doc, closing, { recorded, titles: current.display.titles, at: seen === null ? null : node });
 
   // The recommended continue walked first, as the pickers list it, so every
   // form's per-continue Next lines read in the options' order.
@@ -621,13 +632,13 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   // And the choices these steps' documents mark that could not be asked.
   // And, at the first checkpoint a person is asked, that git could not be read when the run started.
   const told = { passed, unasked: choicesNotAsked(doc, node, documentsOfRun(doc, runDir), byId), unread: baseUnreadAt({ doc, recorded, byId, node }) };
-  const drawnFrom = checkpoint => withTold(told, withPast(checkpoint, past, closing));
+  const drawnFrom = checkpoint => withTold(told, withPast(checkpoint, past, closing, readAt(doc, node)));
   // Every form carries the panel an editor extension draws above the question,
   // whichever form was asked for: a gate may be asked from any of them. The
   // panel is display only, so one that cannot be built costs the brief nothing.
   let panel = null;
   try {
-    panel = panelFor(node, drawnFrom(checkpointOf()), runDir, Object.hasOwn(titles ?? {}, node) ? titles[node] : null, earlierOpen(doc, recorded, closing));
+    panel = panelFor(node, drawnFrom(checkpointOf()), runDir, Object.hasOwn(titles ?? {}, node) ? titles[node] : null, earlierOpen(doc, recorded, own), closing.entries.filter(entry => entry.beside).map(entry => entry.id));
   } catch {
     panel = null;
   }
@@ -1045,14 +1056,14 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
   const answered = order.filter(id => gateId(id) && entryOf(recorded, id).status === 'completed').at(-1);
   const since = answered === undefined ? order : order.slice(order.indexOf(answered) + 1);
   const ids = since.filter(id => !gateId(id) && (entryOf(recorded, id).status ?? 'pending') !== 'pending');
-  const closing = closingShown(withoutLeftOpen(doc, (ids.length ? weighed(closingStretch(doc, recorded, ids, [], titles, true)) : null) ?? {
+  const closing = withBeside(doc, closingShown(withoutLeftOpen(doc, (ids.length ? weighed(closingStretch(doc, recorded, ids, [], titles, true)) : null) ?? {
     id: HELD_APPROVAL,
     entries: [{ id: HELD_APPROVAL, summary: NOTHING_SINCE, headline: null, fixes: [], decisions: [], risks: [], skipped: true }],
     sections: [{ title: null, text: NOTHING_SINCE }],
     fixes: [],
     decisions: [],
     risks: [],
-  }), { doc, runDir });
+  }), { doc, runDir }), { recorded, titles });
 
   // The options, and what each revise re-runs: its node and every frozen node
   // whose needs reach it, in frozen order.
@@ -1120,7 +1131,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
   // Asked at the run's close it is the last approval; raised before a checkpoint, it is not.
   // What could not be asked is told by the checkpoint that closes the step; at the run's close there is none after this.
   const told = before === null ? { passed: passedChoices(doc, titles), unasked: choicesNotAsked(doc, HELD_APPROVAL, documentsOfRun(doc, runDir)) } : { passed: [], unasked: [] };
-  const read = withTold(told, checkpoint);
+  const read = withTold(told, withPast(checkpoint, new Set(), closing, readAt(doc, HELD_APPROVAL)));
 
   let panel = null;
   try {
@@ -2734,7 +2745,8 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
         else risks.open.push(read);
         continue;
       }
-      if (!risk || !once('risk', risk.risk)) continue;
+      // Each point on the record is one, whatever words it shares with another.
+      if (!risk || !(item[RECORDED] ? once('point', risk.point) : once('risk', risk.risk))) continue;
       risks[risk.tag].push(compact({
         risk: risk.risk,
         change: risk.change ?? undefined,
@@ -2750,7 +2762,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
       }));
     }
   }
-  const unreviewed = unreviewedAt({ doc, runDir, recorded, byId, entries: closing.entries });
+  const unreviewed = unreviewedAt({ doc, runDir, recorded, byId, entries: closing.entries.filter(entry => entry.beside !== true) });
   // Read by what each holds up; as recorded while none says it.
   risks.open = inOrder(risks.open);
   if (!decisions.operator.count) delete decisions.operator.actors;
@@ -3006,8 +3018,10 @@ function policyReading(doc, workflowName, node, options) {
  * URL, so a reader links a file without resolving a path of its own. `title`
  * is the gate's own, null when the definition gives it none.
  */
-function panelFor(node, checkpoint, runDir, title = null, earlier = 0) {
-  const panel = panelOf(checkpoint, title, earlier);
+function panelFor(node, checkpoint, runDir, title = null, earlier = 0, beside = []) {
+  // The points of the steps `beside` were left open earlier, and are counted there.
+  const open = checkpoint.risks.open.filter(risk => !beside.includes(risk.node));
+  const panel = panelOf({ ...checkpoint, risks: { ...checkpoint.risks, open } }, title, earlier + checkpoint.risks.open.length - open.length);
   const parts = panel.parts.map(part => (part.key !== 'review' ? part : {
     ...part,
     files: part.files.map(file => ({ ...file, href: pathToFileURL(path.join(runDir, file.path)).href })),
@@ -3015,11 +3029,11 @@ function panelFor(node, checkpoint, runDir, title = null, earlier = 0) {
   return { node, header: checkpoint.header, ...panel, parts, run_dir: runDir };
 }
 
-/** How many points steps before those `closing` holds left open, as last said: none a step of it speaks of, whatever it says, and none of a step waiting to run again. */
+/** How many points without a record steps before those `closing` holds left open, as last said: none a step of it speaks of, whatever it says, and none of a step waiting to run again. */
 function earlierOpen(doc, recorded, closing) {
   const here = closing.entries.flatMap(entry => entry.risks).map(riskOf).filter(risk => risk !== null);
   const own = new Set(closing.entries.map(entry => entry.id));
-  return lastWords(doc).filter(({ node, risk }) => risk.tag === 'open' && !own.has(node) && entryOf(recorded, node).status === 'completed' && !here.some(each => sameMatter(each, risk))).length;
+  return lastWords(doc).filter(({ node, risk, item }) => risk.tag === 'open' && !item[RECORDED] && !own.has(node) && entryOf(recorded, node).status === 'completed' && !here.some(each => sameMatter(each, risk))).length;
 }
 
 /**
@@ -3326,7 +3340,7 @@ function closingStretch(doc, recorded, direct, stretch, titles, skippedLeads = f
     sections: entries.map(entry => ({ title: titleOf(titles, entry.id), text: entry.summary })),
     fixes: distinct(entries.flatMap(entry => entry.fixes), fixKey),
     decisions: distinct(entries.flatMap(entry => entry.decisions)),
-    risks: distinct(entries.flatMap(entry => entry.risks)),
+    risks: distinct(entries.flatMap(entry => entry.risks), item => (item?.[RECORDED] ? item.point : itemText(item, true))),
     stories: distinct(entries.flatMap(entry => entry.stories ?? [])),
   };
 }
@@ -3363,7 +3377,8 @@ function latestReading(entries, recorded) {
 function rereadBy(entries, recorded) {
   const read = entries.map(entry => entry.risks.map(item => {
     const risk = riskOf(item);
-    if (!risk) return null;
+    // A point on the record stands once already, as it is now.
+    if (!risk || item?.[RECORDED]) return null;
     // A choice is settled by its recorded answer, never by a plain item in its words.
     const waits = Boolean(item?.[WAS_LATER]) || risk.tag === 'open' || risk.tag === 'later';
     return { key: waits || !risk.ways ? itemKey(risk.risk) : '', waits, unsaid: Boolean(item?.[UNSAID]), choice: Boolean(risk.ways), tag: item?.[WAS_LATER] ? WAS_LATER : risk.tag, point: risk.point ?? null, whole: pointKey(risk) };
@@ -3450,14 +3465,14 @@ function wentPast({ doc, runDir, recorded, byId, node, titles, display }) {
     if (!isGate(recorded, byId, gate) || entryOf(recorded, gate).status !== 'completed') continue;
     const { decisions } = sources.flatMap(source => source(gate))[0] ?? {};
     const answer = currentAnswer(decisions);
-    if (answer?.by !== 'operator' || answer.actor?.kind !== 'person' || !continuesOf(byId.get(gate)?.options).some(([id]) => id === answer.option)) continue;
+    if (answer?.by !== 'operator' || !byPerson(answer) || !continuesOf(byId.get(gate)?.options).some(([id]) => id === answer.option)) continue;
     const { direct, stretch } = closingCandidates(recorded, byId, gate);
     const ids = [...direct, ...stretch];
     const closed = direct.length ? closingStretch(doc, recorded, direct, stretch, titles, true, byId) : null;
     if (closed === null) continue;
     const handled = new Set(ids.flatMap(id => summaryOf(sources, id)?.risks ?? []).map(riskOf)
       .filter(risk => risk?.tag === 'later').flatMap(risk => [itemKey(risk.risk), ...(risk.point ? [risk.point] : [])]));
-    const read = distinct(ledBySubject(weighed(closed), subjectOfGate({ doc, runDir, display, gate, ids, byId })).entries.flatMap(entry => entry.risks), item => riskOf(item)?.risk ?? '')
+    const read = distinct(ledBySubject(weighed(closed), subjectOfGate({ doc, runDir, display, gate, ids, byId })).entries.flatMap(entry => entry.risks).filter(item => !item?.[RECORDED]), item => riskOf(item)?.risk ?? '')
       .map(riskOf).filter(risk => risk !== null && !risk.ways);
     const stops = read.filter(risk => risk.tag === 'stop').length;
     const open = read.filter(risk => risk.tag === 'open' && !handled.has(itemKey(risk.risk)) && !handled.has(risk.point) && !isPast(past, risk));
@@ -3507,6 +3522,9 @@ export function listedAt({ doc, runDir, gate }) {
   }
 }
 
+/** How a person read a risk before the checkpoint `gate`, for one on the record (`seenBefore`); undefined for any other. */
+const readAt = (doc, gate) => risk => (isRecorded(doc, risk.point) ? seenBefore(doc, risk.point, gate) : undefined);
+
 /** What `past` holds beside the name or `pointKey` of a point that was listed with what it holds up. */
 const marked = (key, holds) => `${key}\n${holds}`;
 
@@ -3526,13 +3544,18 @@ function isPast(past, risk) {
  * person reads in session.
  * A choice is never one of them, nor a stop, nor a point any step of the
  * stretch `closing` holds with a new change: a checkpoint lists a text once,
- * so the change it shows may be the earlier step's.
+ * so the change it shows may be the earlier step's. A point on the record is
+ * one by what its record says of it (`readOf`), marked too where its words
+ * changed since.
  */
-function withPast(checkpoint, past, closing) {
-  if (past.size === 0) return checkpoint;
+function withPast(checkpoint, past, closing, readOf) {
   const renewed = new Set(closing.entries.flatMap(entry => entry.risks).map(riskOf)
     .filter(risk => risk?.tag === 'open' && !isPast(past, risk)).map(risk => itemKey(risk.risk)));
-  const open = checkpoint.risks.open.map(risk => (!risk.ways && isPast(past, risk) && !renewed.has(itemKey(risk.risk)) ? { ...risk, went_past: true } : risk));
+  const open = checkpoint.risks.open.map(risk => {
+    const read = risk.ways ? null : readOf(risk);
+    if (read) return { ...risk, went_past: true, ...(read.reworded ? { reworded: true } : {}) };
+    return read === undefined && isPast(past, risk) && !renewed.has(itemKey(risk.risk)) ? { ...risk, went_past: true } : risk;
+  });
   return { ...checkpoint, risks: { ...checkpoint.risks, open } };
 }
 
@@ -3564,6 +3587,20 @@ function nothingYet(gate, display) {
 function closingOf(entry) {
   const { id, summary, fixes, decisions, risks, stories } = entry;
   return { id, entries: [entry], sections: [{ title: null, text: summary }], fixes, decisions, risks, stories };
+}
+
+/**
+ * `closing` with the open points on the record that stand at other steps, each
+ * under its step: a point that could harm somebody is in every question until
+ * it is settled. `at` is an earlier checkpoint drawn again, which had only
+ * those its question listed.
+ */
+function withBeside(doc, closing, { recorded, titles, at = null }) {
+  const found = openBeside(doc, closing.entries.map(entry => entry.id))
+    .filter(({ item }) => at === null || doc.points[item.point].some(each => each.is === 'seen' && each.node === at))
+    .map(({ node, item }) => ({ node, item: laterWhileAhead(item, node, { doc, recorded, titles }) }));
+  const beside = [...new Set(found.map(({ node }) => node))].map(id => ({ id, beside: true, summary: '', headline: null, fixes: [], decisions: [], risks: found.filter(({ node }) => node === id).map(({ item }) => item) }));
+  return found.length === 0 ? closing : { ...closing, entries: [...closing.entries, ...beside], risks: [...closing.risks, ...beside.flatMap(entry => entry.risks)] };
 }
 
 /** What a fix compares by when two nodes recorded it: the text a reader sees. */

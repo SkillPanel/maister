@@ -719,6 +719,7 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title, d
         : verdict.withheld ? `${closing} left the choice to you`
           : verdict.held > 0 ? `${verdict.held === 1 ? 'a choice is' : `${verdict.held} choices are`} held for your approval`
             : verdict.open > 0 ? `${closing} left ${verdict.open === 1 ? 'a risk' : `${verdict.open} risks`} open`
+              : verdict.unread > 0 ? `${verdict.unread === 1 ? 'an open risk of an earlier step was' : `${verdict.unread} open risks of earlier steps were`} not shown to you yet`
               : verdict.defaulted > 0 ? `${closing} took ${verdict.defaulted === 1 ? 'an answer' : `${verdict.defaulted} answers`} by default, with nobody asked`
                 : planShort(verdict.plan);
   const byDefault = continuedByDefault(workflowConfigOf(doc)).includes(node);

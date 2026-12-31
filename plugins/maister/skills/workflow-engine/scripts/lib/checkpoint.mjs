@@ -552,8 +552,10 @@ function choicesAfterStop(checkpoint) {
  * carries: how many, and where they are listed. '' when there is none.
  */
 function pastLine(checkpoint) {
-  const count = listedRisks(checkpoint).filter(risk => risk.went_past).length;
-  return count ? `${count} ${count === 1 ? 'risk' : 'risks'} you already saw at an earlier checkpoint, under More details.` : '';
+  const seen = listedRisks(checkpoint).filter(risk => risk.went_past);
+  const [count, other] = [seen.length, seen.filter(risk => risk.reworded).length];
+  const words = other === 0 ? '' : count === 1 ? ', now in other words' : `, ${other} of them now in other words`;
+  return count ? `${count} ${count === 1 ? 'risk' : 'risks'} you already saw at an earlier checkpoint${words}, under More details.` : '';
 }
 
 /**
@@ -1709,7 +1711,7 @@ export function detailBlocks(checkpoint, also = ALSO.words) {
     if (notes.length) push('unmatched', ['**Not matched or not checked**', ...notes.map(text => `- ${text}`)].join('\n'));
     if (unread.length) push('left_out', ['**Changed files that were not read**', ...unread.map(text => `- ${text}`)].join('\n'));
   }
-  const riskLine = (risk, text = risk.risk, change = risk.change) => `- ${risk.ways ? riskText(risk) : text}${change ? ` → ${change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}${risk.shows ? ` — ${risk.shows}` : ''}${leftWords(risk) ? ` — ${leftWords(risk)}` : ''}${settledWords(risk) ? ` — ${settledWords(risk)}` : ''}${risk.went_past ? ' (you already saw this one at an earlier checkpoint)' : ''}`;
+  const riskLine = (risk, text = risk.risk, change = risk.change) => `- ${risk.ways ? riskText(risk) : text}${change ? ` → ${change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}${risk.shows ? ` — ${risk.shows}` : ''}${leftWords(risk) ? ` — ${leftWords(risk)}` : ''}${settledWords(risk) ? ` — ${settledWords(risk)}` : ''}${risk.went_past ? ` (you already saw this one at an earlier checkpoint${risk.reworded ? ', in other words' : ''})` : ''}`;
   // What is new comes first, then what the person already went past.
   const all = openRisks(checkpoint);
   const groups = [all.filter(risk => !risk.went_past), all.filter(risk => risk.went_past)].flatMap(fixGroups);

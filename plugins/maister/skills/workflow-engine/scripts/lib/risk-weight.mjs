@@ -5,11 +5,13 @@
  *
  * A point says it in `holds`: `now`, settle it before this answer; `next`,
  * before what comes after it. One that says nothing is unknown and is listed
- * after those two. The fields order and join the lines a person reads; they
- * change neither what is asked nor what is recommended, and no point is left
- * out for what it says.
+ * after those two. The fields order and join the lines a person reads. While
+ * one to settle first is open no way on is recommended (`settleFirst`), and a
+ * recommended way on says how many it leaves for before the next step
+ * (`leavesOpen`). Nothing else rests on them, and no point is left out for what
+ * it says.
  */
-import { LEFT_WORDS, RISK_HOLDS, RISK_WEIGHT_KEYS, RISK_WHYS, itemKey, markedChoice, riskOf } from './items.mjs';
+import { LEFT_WORDS, RISK_HOLDS, RISK_WEIGHT_KEYS, RISK_WHYS, clipWords, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
 import { isPlainObject } from './state-read.mjs';
 
 /** A point's name when it names a finding of the run's check by its number. */
@@ -138,4 +140,19 @@ export function pointLines(points) {
     const joined = more === 0 ? '' : ` (${more} more ${more === 1 ? 'point has' : 'points have'} the same fix)`;
     return { point: group[0], text: `${weightOpening(group[0])}${group[0].risk}${joined}`, points: group.length, all: group };
   });
+}
+
+/** The room of a point's words in the reason nothing is recommended. */
+const REASON_CHARS = 120;
+
+/** Why no way on is recommended beside `risks`, `{word, reason}`: one of them is open and to be settled first; or null. */
+export function settleFirst(risks) {
+  const point = risks.map(openPoint).find(read => read?.holds === 'now');
+  return point ? { word: 'settle-first', reason: `a point to settle first is still open: ${clipWords(oneLine(point.risk).replace(/[.\s]+$/, ''), REASON_CHARS)}` } : null;
+}
+
+/** What a recommended way on says of the open `points` marked for before the next step, or ''. */
+export function leavesOpen(points) {
+  const { next } = marksOf(points);
+  return next > 0 ? `Leaves open ${next} ${next === 1 ? 'point' : 'points'} to settle before the next step.` : '';
 }
