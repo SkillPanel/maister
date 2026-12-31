@@ -144,9 +144,10 @@ test('a point left as a choice is not settled by the run, unless a new reading s
   const reason = 'the specification already lists them, in section 3';
   const run = again(closed(t, [choice]), [{ risk: choice.risk, tag: 'resolved', proof, no_choice: reason }]);
   assert.deepEqual(risksOf(run).map(({ point: _point, ...rest }) => rest), [{ risk: choice.risk, tag: 'resolved', proof, no_choice: reason }]);
-  // Said first on an open reading, the reason stays with the point.
+  // Said first on an open reading, the reason settles nothing: it stands beside the proof, in one item.
   const two = again(again(closed(t, [choice]), [{ ...choice, left: 'tried', no_choice: reason }]), [{ risk: choice.risk, tag: 'resolved', proof }]);
-  assert.deepEqual(risksOf(two).map(({ tag, no_choice }) => [tag, no_choice]), [['resolved', reason]]);
+  assert.deepEqual(shown(two), [['open', undefined, 'choice']]);
+  assert.deepEqual(shown(again(two, [{ risk: choice.risk, tag: 'resolved', proof, no_choice: reason }])).map(([tag]) => tag), ['resolved']);
 });
 
 test('an answer of the person settles the point its question names: by its name, in its words, or as a whole phrase', t => {

@@ -17,7 +17,7 @@
  * whether an answer was carried out, and no text says otherwise.
  */
 import { FINDING_ASK, PROOF_MAX, RISK_HARMS, RISK_LEFTS, RISK_MARK_KEYS, answeredByHost, clipWords, compareStamps, isChangeRecord, isEarlierAnswer, itemKey, markedChoice, oneLine, pointName, riskOf } from './items.mjs';
-import { acceptance, byPerson, holdsPhrase, isNow, namesNumber, saysAccept, tookOption } from './open-points.mjs';
+import { acceptance, byPerson, holdsPhrase, isNow, listsTitle, namesNumber, saysAccept, tookOption } from './open-points.mjs';
 import { findingOf, namesFinding } from './risk-weight.mjs';
 import { isPlainObject } from './state-read.mjs';
 
@@ -161,28 +161,32 @@ function askedWords(item) {
  * phrase that is no part of another point's. `point.earlier` holds the words
  * it was raised in before, which name it as well. `numbered` where `item` is an
  * answer of the check whose finding the point is: its number names it too.
+ * `loose` for an unmarked point, which a title anywhere in the question names; a
+ * marked one is named where its title opens the question or is one it lists,
+ * since a question that only quotes a risk is not about it.
  */
-export function namesPoint(item, point, others, numbered = false) {
+export function namesPoint(item, point, others, { numbered = false, loose = false } = {}) {
   const id = String(item.question_id ?? '');
   if (point.point !== undefined && (id === point.point || id.endsWith(`-findings-${point.point}`))) return true;
   if (numbered && namesNumber(item, { id: point.point.slice('finding-'.length) })) return true;
-  return [point.risk, ...(point.earlier ?? [])].some(risk => holdsWords(askedWords(item), itemKey(risk), others));
+  return [point.risk, ...(point.earlier ?? [])].some(risk => holdsWords(askedWords(item), itemKey(risk), others, loose ? holdsPhrase : listsTitle));
 }
 
 /** Whether the question `asked` holds `words`, whole and as no part of another point's. */
-function holdsWords(asked, words, others) {
+function holdsWords(asked, words, others, holds) {
   // Words two points share name neither.
   if (words === '' || !asked.includes(words) || others.filter(each => itemKey(each.risk) === words).length > 1) return false;
   if (asked === words) return true;
   const longer = others.map(each => itemKey(each.risk)).filter(each => each.length > words.length && each.includes(words)).sort((a, b) => b.length - a.length);
-  return holdsPhrase(longer.reduce((rest, each) => rest.replaceAll(each, '\n'), asked), words);
+  return holds(longer.reduce((rest, each) => rest.replaceAll(each, '\n'), asked), words);
 }
 
 /** The question that lets a person close the point `name` of words `risk` from step `node`, word for word. */
 export const askAbout = (name, risk, node) => `ask the person "${risk}${FINDING_ASK}" under the id ${node}-findings-${name}, with accept-risk among its options`;
 
-/** What the answer `item` said, without the mark a recommended option is shown with. */
-const givenAs = item => itemKey(oneLine(item.answer ?? item.decision).replace(/(?:\s*\(recommended\))+$/i, ''));
+/** The words `answer` as they compare, without the mark a recommended option is shown with. */
+export const plainAnswer = answer => itemKey(oneLine(answer).replace(/(?:\s*\(recommended\))+$/i, ''));
+export const givenAs = item => plainAnswer(item.answer ?? item.decision);
 
 /**
  * What the recorded answer `answered` points to: `{item}`, or `{why}` when it
@@ -191,13 +195,13 @@ const givenAs = item => itemKey(oneLine(item.answer ?? item.decision).replace(/(
  * `ownWords` the person's own words count as well: the step that sends them as
  * the answer has acted on them, and nothing here reads what they say. `unsaid` when nobody said whether the point could do harm.
  */
-export function answerFound(doc, answered, point, others = [], { ownWords = false, unsaid = false, numbered = false } = {}) {
+export function answerFound(doc, answered, point, others = [], { ownWords = false, unsaid = false, numbered = false, marked = false } = {}) {
   const { step, question_id: id, answer } = answered;
   const summaries = isPlainObject(doc.node_summaries) ? doc.node_summaries : {};
   const decisions = Object.hasOwn(summaries, step) ? listOf(summaries[step]?.decisions).filter(isPlainObject) : [];
   const under = decisions.filter(item => item.question_id === id && !isChangeRecord(item));
   if (under.length === 0) return { why: `${step} records no question ${id}` };
-  const item = under.findLast(each => givenAs(each) === itemKey(answer));
+  const item = under.findLast(each => givenAs(each) === plainAnswer(answer));
   if (item === undefined) return { why: `the answer recorded under ${id} is another one` };
   if (item.by !== 'operator' || answeredByHost(item) || !byPerson(item)) return { why: `no person gave the answer under ${id}` };
   const asked = askedWords(item);
@@ -206,12 +210,12 @@ export function answerFound(doc, answered, point, others = [], { ownWords = fals
   // Two of one moment, or one this write records and has not stamped yet, stand in the order their step recorded them.
   const isLater = each => {
     const byTime = item.at !== undefined && each.at !== undefined ? compareStamps(each.at, item.at) : 0;
-    if (byTime !== 0) return byTime > 0;
+    if (byTime !== 0 || (!marked && each.at !== undefined && item.at !== undefined)) return byTime > 0;
     return decisions.includes(each) ? decisions.indexOf(each) > decisions.indexOf(item) : each.at === undefined && item.at !== undefined;
   };
-  if (saysAccept(item) && !isNow(item, doc.workflow?.nodes?.[step])) return { why: `the acceptance under ${id} is an earlier attempt's` };
+  if (marked && saysAccept(item) && !isNow(item, doc.workflow?.nodes?.[step])) return { why: `the acceptance under ${id} is an earlier attempt's` };
   if (isEarlierAnswer(item, decisions) || since.some(isLater)) return { why: `${id} was answered again later` };
-  if (!namesPoint(item, point, others, numbered)) return { why: `the question ${id} does not name this point` };
+  if (!namesPoint(item, point, others, { numbered, loose: !marked })) return { why: `the question ${id} does not name this point` };
   if (!ownWords && !tookOption(item)) return { why: `nothing records the answer under ${id} as one of the options it offered. Ask it again with options${unsaid ? ', or say harm: none on the point where it could harm nobody' : ''}` };
   return { item };
 }
@@ -244,7 +248,8 @@ export function judged(risks, { doc, node, before, now = before, summary, findin
       marks.harm = harm;
       if (read.harm !== undefined) notes.push(`recorded harm ${harm} on ${at}, the gravest said of the point, not ${read.harm}`);
     }
-    const reason = known.findLast(each => each.risk.no_choice !== undefined)?.risk.no_choice;
+    // Said without a proof, it settled nothing, and a later proof says it again.
+    const reason = known.findLast(each => each.risk.no_choice !== undefined && each.risk.proof !== undefined)?.risk.no_choice;
     if (reason !== undefined && read.no_choice === undefined && ['open', 'later', 'resolved'].includes(read.tag)) marks.no_choice = reason;
     const pending = [known.at(-1)?.risk, mine].some(each => each !== undefined && isToSettle(each));
     const choice = read.no_choice === undefined && reason === undefined
@@ -278,13 +283,13 @@ export function judged(risks, { doc, node, before, now = before, summary, findin
       // A sub-run's answers stand in that run, where they were looked for.
       if (adopted || (subrun && mine?.answered !== undefined && ['step', 'question_id', 'answer'].every(key => mine.answered[key] === answered[key]))) return kept({ answered });
       const words = choice || (reason === undefined && known.some(each => each.risk.left === 'choice'));
-      const { item: found, why } = answerFound(doc, answered, point, points, { ownWords: words && harm === 'none', unsaid: words && harm === undefined, numbered: finding !== null && answered.step === node });
+      const { item: found, why } = answerFound(doc, answered, point, points, { ownWords: words && harm === 'none', unsaid: words && harm === undefined, numbered: finding !== null && answered.step === node, marked: isHarm(harm) || choice });
       return found === undefined ? back(why) : kept({ answered: { ...answered, ...(oneLine(found.question) === '' ? {} : { question: oneLine(found.question) }) } });
     }
     // The writer has judged this already: it keeps `accepted` only while a person's answer bears it out (`takeAccepted`).
     if (read.accepted !== undefined) {
       const asked = listOf(summary.decisions).filter(each => isPlainObject(each) && each.question_id === read.accepted);
-      if (adopted || subrun || (!isHarm(harm) && !choice) || asked.some(each => namesPoint(each, point, points, finding !== null))) return kept();
+      if (adopted || subrun || (!isHarm(harm) && !choice) || asked.some(each => namesPoint(each, point, points, { numbered: finding !== null }))) return kept();
       return back(`the question ${read.accepted} does not name it, and it is ${isHarm(harm) ? `marked harm ${harm}` : 'left as a choice'}. Ask again with the point's words in the question`
         + `${point.point === undefined ? '' : `, or under the id ${node}-findings-${point.point}`}`);
     }

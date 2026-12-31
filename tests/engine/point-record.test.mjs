@@ -24,13 +24,14 @@ function recorded({ choice = false } = {}) {
       ended: by => (by.is === 'accepted' && by.attempt !== attempt ? 'its step was sent back' : null),
     });
   };
-  const answer = (node, accepts) => { given.push({ node, attempt, question_id: `q${++ids}`, accepts, names: point => point.risk === RISK || point.earlier.includes(RISK) || point.point === 'p' }); return given.at(-1); };
+  const answer = (node, accepts, text = accepts ? 'accept' : 'fix') => { given.push({ node, attempt, question_id: `q${++ids}`, answer: text, ...(accepts ? { accepts } : {}), names: point => point.point === 'p' }); return given.at(-1); };
   return {
     say(step, word) {
       const node = `step-${step}`;
       if (word === '-') return;
-      if (word === 'p') { write([], [answer(node, false)]); return; }
-      const fresh = ['a', 'x', 'y'].includes(word) ? [answer(node, true)] : [];
+      if (['p', 'q'].includes(word)) { write([], [answer(node, false, word === 'q' ? `other ${++versions}` : 'fix')]); return; }
+      const latest = given.findLast(each => each.node === node && !each.accepts);
+      const fresh = ['a', 'x', 'y', 'w', 'z'].includes(word) ? [answer(node, true)] : [];
       const item = {
         e: null,
         r: { risk: RISK, tag: 'open', change: 'the change', ...mark },
@@ -40,8 +41,10 @@ function recorded({ choice = false } = {}) {
         u: { risk: RISK, tag: 'resolved' },
         t: { risk: RISK, tag: 'tradeoff', ...mark },
         a: { risk: RISK, tag: 'tradeoff', accepted: fresh[0]?.question_id, ...mark },
+        w: { risk: word === 'w' && points.p !== undefined ? `${RISK}, taken ${++versions}` : RISK, tag: 'tradeoff', accepted: fresh[0]?.question_id, ...mark },
+        z: { risk: RISK, tag: 'tradeoff', change: `taken ${word === 'z' ? ++versions : ''}`, accepted: fresh[0]?.question_id, ...mark },
         o: { risk: RISK, tag: 'tradeoff', ...mark },
-        k: { risk: RISK, tag: 'resolved', answered: { step: node, question_id: given.findLast(each => each.node === node && !each.accepts)?.question_id ?? 'none', answer: 'x' } },
+        k: { risk: RISK, tag: 'resolved', answered: { step: node, question_id: latest?.question_id ?? 'none', answer: latest?.answer ?? 'none' } },
       }[{ x: 'c', y: 'r' }[word] ?? word];
       const key = JSON.stringify(item);
       write(item === null ? [] : [{ node, attempt, read: riskOf({ ...item, point: 'p' }), anew: said.get(node) !== key, first: !listed.has(node), left: ['t', 'o'].includes(word) }], fresh);

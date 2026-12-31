@@ -159,6 +159,14 @@ export function holdsPhrase(text, words) {
   return false;
 }
 
+/** Whether `text` opens with the title `words` or has it in a list, after a colon or a semicolon. */
+export function listsTitle(text, words) {
+  for (let at = text.indexOf(words); at !== -1; at = text.indexOf(words, at + 1)) {
+    if (/(?:^|[;:]\s+)["\u201c\u201e\u00ab'\u2018([`*]*$/u.test(text.slice(0, at)) && CLOSES.test(text.slice(at + words.length))) return true;
+  }
+  return false;
+}
+
 const wordsOf = finding => itemKey(oneLine(finding.description));
 
 /** Whether the id of the question of `item` ends in the number of the issue `finding`. */

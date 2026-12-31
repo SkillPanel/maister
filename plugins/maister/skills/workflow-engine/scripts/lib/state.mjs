@@ -6427,7 +6427,7 @@ function takeAccepted(doc, patch, { before, adopts }, runDir, changed, notes, he
       if (was === undefined || isAnew(item, was)) return undefined;
       const stood = acceptedIn(held[id]).some(each => each.accepted === item.question_id);
       return (stood ? raised.map(each => ({ node: each.id, risk: each.read })) : readings(typed))
-        .find(({ node, risk }) => node !== id && isToSettle(risk) && (sameMatter(risk, read) || namesPoint(item, risk, [])))?.node;
+        .find(({ node, risk }) => node !== id && isToSettle(risk) && (sameMatter(risk, read) || namesPoint(item, risk, [], { loose: true })))?.node;
     };
     // Such an answer takes no point's name by the words alone: the note below asks for the name.
     const tiedByWords = (item, answer) => {
@@ -6546,7 +6546,7 @@ function acceptedOnce(risks, id, summary, findings, notes) {
   const reads = risks.map(pointOf);
   const others = reads.filter(read => read !== null);
   const asked = question => summary.decisions.filter(item => item?.question_id === question);
-  const named = read => asked(read.accepted).some(item => namesPoint(item, read, others));
+  const named = read => asked(read.accepted).some(item => namesPoint(item, read, others, { loose: true }));
   const speaks = question => reads.findIndex(read => read?.accepted === question && (findingOf(read.point, findings) !== null || named(read)));
   return risks.map((item, index) => {
     const read = reads[index];

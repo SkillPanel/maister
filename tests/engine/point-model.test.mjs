@@ -6,7 +6,7 @@ import { CHOICE_WORDS, HARM_WORDS, model, play, rows } from './point-model.mjs';
 // The model is held to the rule's own sentences here, over every row of two
 // steps and two attempts; the engine is held to the model elsewhere.
 
-const KINDS = [[HARM_WORDS, { choice: false }, ['s', 'a']], [CHOICE_WORDS, { choice: true }, ['a', 'k']]];
+const KINDS = [[HARM_WORDS, { choice: false }, ['s', 'a', 'k', 'x', 'y', 'w', 'z']], [CHOICE_WORDS, { choice: true }, ['a', 'k', 'x', 'y', 'w', 'z']]];
 const each = check => { for (const sent of [true, false]) for (const [words, kind, closing] of KINDS) for (const row of rows(2, 2, words)) check(row, kind, sent, words, closing); };
 
 test('nothing but a proof or a person closes an open point, and only a person closes a choice', () => each((row, kind, sent, _words, closing) => {
@@ -22,7 +22,7 @@ test('a person can close it in any step, and only a step that sends it as open a
     if (play(run, row, 2, sent) === 'none') continue;
     run.say(step, 'a');
     assert.notEqual(run.state(), 'open', row.join(''));
-    for (const word of words.filter(word => !['r', 'n', 'c', 'p'].includes(word))) run.say(0, word);
+    for (const word of words.filter(word => !['r', 'n', 'c', 'p', 'q', 'x', 'y', 'z'].includes(word))) run.say(0, word);
     assert.notEqual(run.state(), 'open', row.join(''));
   }
 }));
@@ -57,6 +57,11 @@ const ROWS = [
   ['rar-', false, 'accepted', 'a finished step that sends its list once more'],
   ['rsrs', false, 'settled', 'two finished steps that send their lists once more'],
   ['rsns', false, 'open', 'an old proof sent once more after new words'],
+  ['rz--', false, 'open', 'another change on the accepting item'],
+  ['rwr-', false, 'accepted', 'new words on the accepting item, and the point again as it was'],
+  ['rw-n', false, 'open', 'new words on the accepting item, and other words later'],
+  ['rq-k-q', false, 'open', 'another answer than the one it was settled by'],
+  ['rp-k-p', false, 'answered', 'the same answer again'],
   ['rsns', true, 'settled', 'the proof given again by a step that ran again'],
 ];
 
