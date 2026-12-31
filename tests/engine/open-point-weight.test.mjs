@@ -415,7 +415,7 @@ test('every form of the question says so on the way on, and none does without su
 
 test('while a point to settle first is open no way on is recommended, and the way on says why', t => {
   const checkpoint = json(atFirst(t, [HOOK, UNSEEN, LOSES]), '--checkpoint');
-  assert.deepEqual(checkpoint.recommended, { option: null, reason: 'a point to settle first is still open: The export loses rows' });
+  assert.deepEqual(checkpoint.recommended, { option: null, reason: 'a point to settle first is still open: The export loses rows', withheld: 'settle-first' });
   assert.ok(checkpoint.options.every(option => !option.recommended));
   assert.match(optionsOf(checkpoint)['publish-draft'].consequence, / Not recommended: A point to settle first is still open: The export loses rows\.$/);
   assert.doesNotMatch(JSON.stringify(checkpoint.options), /Leaves open/);

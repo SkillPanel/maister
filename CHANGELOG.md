@@ -1225,8 +1225,9 @@ in flight.
   open, no way on is recommended and the reason is given, unless a step advises going back or stopping. With one to
   "Settle before the next step", Continue says how many such points it leaves open.
 - **For drivers: interface 4.11.** A second check's result may carry `no_first_result: true`, when the first run
-  recorded no result of its check. Added only. A checkpoint with an open point whose `holds` is `now` can now carry
-  `recommended: {option: null, reason}`.
+  recorded no result of its check. A checkpoint that recommends no option says why in one word, `recommended.withheld`:
+  `settle-first`, `suite`, `unfinished`, `choice`, `step`, `unlisted` or `rework`; more may come. Added only. An open
+  point whose `holds` is `now` can now lead to such a checkpoint.
 
 ### Breaking changes
 

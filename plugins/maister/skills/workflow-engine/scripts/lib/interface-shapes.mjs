@@ -727,6 +727,31 @@ export const SECOND_CHECK_RESULT = {
   points: { type: 'array', required: true, items: { type: 'object', keys: SECOND_CHECK_POINT } },
 };
 
+/**
+ * Why a checkpoint recommends no way on, in `recommended.withheld`, each word
+ * with what it says. The engine sets it wherever it marks no option.
+ */
+export const WITHHELD = {
+  'settle-first': 'a point to settle first, or a critical one, is still open',
+  suite: 'the full test suite did not run in the check, or whether it did is not recorded',
+  unfinished: 'the check ended without its verdict',
+  choice: 'a product choice is still open',
+  step: 'the step itself recommended no option, for its own reason',
+  unlisted: 'git could not list the changed files for a second check',
+  rework: 'an answer contradicts finished work, and no way back to that work is offered any more',
+};
+
+/** What `recommended.withheld` says, beside its words. */
+export const WITHHELD_NOTE = `recommended.withheld is there only while option is null, and says why no way on is recommended: ${Object.entries(WITHHELD).map(([word, says]) => `${word}, ${says}`).join('; ')}. `
+  + 'reason says it in words a person reads. A later version may add a word: read one you do not know as no way on being recommended.';
+
+/** What a checkpoint recommends: the option, or null, and why. */
+const RECOMMENDED = {
+  option: { type: 'string|null', required: true },
+  reason: { type: 'string|null', required: true },
+  withheld: { type: 'string', required: false, values: Object.keys(WITHHELD) },
+};
+
 /** The checkpoint's keys, by kind. */
 export const CHECKPOINT_KEYS = {
   [CHECKPOINT_KIND.gate]: {
@@ -751,7 +776,7 @@ export const CHECKPOINT_KEYS = {
     check_notes: paths(false),
     ...asked,
     ...askedEarlier,
-    recommended: { type: 'object', required: true },
+    recommended: { type: 'object', required: true, keys: RECOMMENDED },
     owed_suite: { type: 'string', required: false },
     no_tests: { type: 'string', required: false },
     evidence: paths(false),

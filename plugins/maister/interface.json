@@ -1378,6 +1378,29 @@
           "type": "object"
         },
         "recommended": {
+          "keys": {
+            "option": {
+              "required": true,
+              "type": "string|null"
+            },
+            "reason": {
+              "required": true,
+              "type": "string|null"
+            },
+            "withheld": {
+              "required": false,
+              "type": "string",
+              "values": [
+                "settle-first",
+                "suite",
+                "unfinished",
+                "choice",
+                "step",
+                "unlisted",
+                "rework"
+              ]
+            }
+          },
           "required": true,
           "type": "object"
         },
@@ -2125,7 +2148,8 @@
       "plan",
       "mockups"
     ],
-    "version": 1
+    "version": 1,
+    "withheld_note": "recommended.withheld is there only while option is null, and says why no way on is recommended: settle-first, a point to settle first, or a critical one, is still open; suite, the full test suite did not run in the check, or whether it did is not recorded; unfinished, the check ended without its verdict; choice, a product choice is still open; step, the step itself recommended no option, for its own reason; unlisted, git could not list the changed files for a second check; rework, an answer contradicts finished work, and no way back to that work is offered any more. reason says it in words a person reads. A later version may add a word: read one you do not know as no way on being recommended."
   },
   "choices": {
     "answer_option": "choices",

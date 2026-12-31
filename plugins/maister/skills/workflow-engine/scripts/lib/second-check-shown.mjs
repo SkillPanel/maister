@@ -174,16 +174,16 @@ export function withFirstPoints(closing, doc) {
   return { ...closing, entries, risks: [...risks, ...closing.risks.filter(item => !held.has(keyOf(item)))] };
 }
 
-/** Why a second check recommends no way on, `{reason}`, or null: a point or finding that comes before every other is still open, or nobody can say which files were read. */
+/** Why a second check recommends no way on, `{word, reason}`, or null: a point or finding that comes before every other is still open, or nobody can say which files were read. */
 export function pressingOpen(doc) {
   const record = linkOf(doc) === null ? null : recordOf(doc);
   if (record === null) return null;
   const point = listOf(record.points).find(each => each.found !== 'gone' && isPressing(each));
   const fresh = Object.values(doc.node_summaries).flatMap(each => listOf(each?.risks)).map(riskOf);
   const issue = point ?? [...issuesOf(doc).values()].find(each => each.severity === 'critical' && each.fixed !== true) ?? fresh.find(risk => risk?.holds === 'now');
-  if (issue === undefined) return record.unlisted === undefined ? null : { reason: `${UNLISTED}, so it can't be told which were read` };
+  if (issue === undefined) return record.unlisted === undefined ? null : { word: 'unlisted', reason: `${UNLISTED}, so it can't be told which were read` };
   const words = oneLine(issue.risk ?? issue.description).replace(/[.\s]+$/, '');
-  return { reason: `${issue.severity === 'critical' ? 'a critical point is still open' : 'a point to settle first is still open'}: ${words}` };
+  return { word: 'settle-first', reason: `${issue.severity === 'critical' ? 'a critical point is still open' : 'a point to settle first is still open'}: ${words}` };
 }
 
 /** The record as a reader outside the run takes it, with the lines a person reads, or null for any other run. */

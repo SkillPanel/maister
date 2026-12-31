@@ -410,6 +410,7 @@ test('when git cannot list the changed files the question says so with its reaso
   const { recommended } = JSON.parse(gate(run, '--checkpoint'));
   assert.equal(recommended.option, null);
   assert.match(recommended.reason, /git could not list the changed files/);
+  assert.equal(recommended.withheld, 'unlisted');
 });
 
 test('uncommitted files git could not tell are never called none', () => {
@@ -613,6 +614,7 @@ test('a critical point and one to settle first lead the open risks, and closing 
     }
     assert.equal(checkpoint.recommended.option, null);
     assert.match(checkpoint.recommended.reason, /still open: Settle me/);
+    assert.equal(checkpoint.recommended.withheld, 'settle-first');
   }
 });
 

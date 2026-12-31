@@ -122,10 +122,11 @@ function atReview(t, { draft = {}, review = {} } = {}) {
 const pick = (item, gate = GATE) => ({ node_summaries: { [gate]: { decisions: [{ choice: NAME, ...item }] } } });
 const redo = (option, because = 'The list screen shows no queue') => ({ choice: NAME, redo: { ...(option === null ? {} : { option }), because } });
 
-/** The checkpoint recommends `option` for `reason`, and every form marks that option or none. */
-function recommends(run, option, reason, at = {}) {
+/** The checkpoint recommends `option` for `reason`, and every form marks that option or none; with none, `withheld` is the word for why. */
+function recommends(run, option, reason, at = {}, withheld = 'choice') {
+  const expected = { option, reason, ...(option === null ? { withheld } : {}) };
   const checkpoint = brief(run, ['--checkpoint'], at);
-  assert.deepEqual(checkpoint.recommended, { option, reason });
+  assert.deepEqual(checkpoint.recommended, expected);
   const marks = each => (Array.isArray(each.options) ? each.options : []).filter(entry => entry.recommended).map(entry => entry.id);
   const wanted = option === null ? [] : [option];
   assert.deepEqual(marks(checkpoint), wanted);
@@ -137,7 +138,7 @@ function recommends(run, option, reason, at = {}) {
   }
   // The driven summary names no recommendation: the request carries it, on its options and its checkpoint.
   assert.doesNotMatch(brief(run, ['--oneline'], at), /Recommended/);
-  assert.deepEqual(brief(run, ['--request'], at).context.checkpoint.recommended, { option, reason });
+  assert.deepEqual(brief(run, ['--request'], at).context.checkpoint.recommended, expected);
   return checkpoint;
 }
 
@@ -188,7 +189,7 @@ test('a pick that contradicts finished work recommends its revise with the note 
   const run = atReview(t, { draft: { risks: [CHOICE, SECOND] }, review: { recommends: { option: null, reason: 'the print layout is unseen' } } });
   const second = brief(run, ['--checkpoint']).risks.open[1].choice;
   lands(run, { node_summaries: { [GATE]: { decisions: [{ choice: NAME, way: 'way-1' }, { choice: second, words: 'Only Anna' }] } } });
-  assert.deepEqual(recommends(run, null, 'it was last judged before your answers').picks, [
+  assert.deepEqual(recommends(run, null, 'it was last judged before your answers', {}, 'step').picks, [
     { choice: NAME, question: QUESTION, answer: 'Yes' }, { choice: second, question: 'Who may remove a book?', answer: 'Only Anna' },
   ]);
   lands(run, { node_summaries: { [GATE]: { decisions: [redo('send-back'), { ...redo('send-back', 'Anyone may remove one today'), choice: second }] } } });
@@ -213,7 +214,7 @@ test('a contradiction with no revise offered, or with none left, recommends noth
   const run = atReview(t, { draft: { risks: [CHOICE] } });
   lands(run, pick({ way: 'way-1' }));
   lands(run, pick(redo(null)));
-  recommends(run, null, 'The list screen shows no queue');
+  recommends(run, null, 'The list screen shows no queue', {}, 'rework');
 
   const spent = atReview(t, { draft: { risks: [CHOICE] } });
   lands(spent, pick({ way: 'way-1' }));
@@ -221,7 +222,7 @@ test('a contradiction with no revise offered, or with none left, recommends noth
   const text = fs.readFileSync(spent.state, 'utf8');
   fs.writeFileSync(spent.state, text.replace(/(review-approval: \{kind: gate, )status: pending/, '$1status: pending, attempt: 11'));
   assert.notEqual(fs.readFileSync(spent.state, 'utf8'), text);
-  const checkpoint = recommends(spent, null, 'The list screen shows no queue');
+  const checkpoint = recommends(spent, null, 'The list screen shows no queue', {}, 'rework');
   assert.deepEqual(checkpoint.options.map(option => option.id), ['publish-draft', 'abandon']);
   assert.match(checkpoint.options[0].consequence, /Not recommended: The list screen shows no queue\.$/);
 });
@@ -308,12 +309,12 @@ test('a reason written before the open choices were answered is no longer shown:
     const old = { recommends: { option, reason: STALE } };
     const other = atReview(t, { draft: { risks: [CHOICE] }, review: old });
     assert.deepEqual(recommendIn(lands(other, pick({ way: 'way-1' }))), [asks.replace('"publish-draft"', named)]);
-    assert.doesNotMatch(JSON.stringify(recommends(other, option, reason)), /still open/);
+    assert.doesNotMatch(JSON.stringify(recommends(other, option, reason, {}, 'step')), /still open/);
     lands(other, { node_summaries: { review: { recommends: { option, reason: FRESH } } } });
-    recommends(other, option, FRESH);
+    recommends(other, option, FRESH, {}, 'step');
 
     const sent = atReview(t, { draft: { risks: [CHOICE] }, review: old });
     assert.deepEqual(recommendIn(lands(sent, { node_summaries: { ...pick({ way: 'way-1' }).node_summaries, review: { recommends: { option, reason: FRESH } } } })), []);
-    recommends(sent, option, FRESH);
+    recommends(sent, option, FRESH, {}, 'step');
   }
 });

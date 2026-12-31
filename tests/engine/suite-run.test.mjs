@@ -127,7 +127,7 @@ function oneline(run) {
 
 const ran = suite => ({ node: 'verification', attempt: 1, suite_run: suite });
 
-function assertNoneRecommended(run, reason) {
+function assertNoneRecommended(run, reason, word = 'suite') {
   const { options } = picker(run);
   assert.deepEqual(options.filter(option => option.recommended), [], 'no option is marked');
   // The driven summary names no recommendation; the request's options mark none.
@@ -137,6 +137,7 @@ function assertNoneRecommended(run, reason) {
   const shown = checkpoint(run);
   assert.equal(shown.recommended.option, null);
   assert.match(shown.recommended.reason, reason);
+  assert.equal(shown.recommended.withheld, word);
   for (const option of shown.options.filter(each => each.effect === 'continue')) {
     assert.match(option.consequence, /Not recommended: /, `${option.id} says why it is not marked`);
   }
@@ -240,7 +241,7 @@ test('suite-run: a verification node that withholds a recommendation over unconf
       recommends: { option: null, reason: 'One done-when line is not confirmed: the parser accepts empty input' },
     },
   });
-  assertNoneRecommended(run, /done-when line is not confirmed/);
+  assertNoneRecommended(run, /done-when line is not confirmed/, 'step');
   assert.ok(checkpoint(run).risks.open.some(each => /Not confirmed: done when/.test(each.risk)), 'the gate names the line');
 });
 

@@ -178,6 +178,7 @@ export async function describe(root) {
       kinds: Object.values(shapes.CHECKPOINT_KIND),
       subject_kinds: SUBJECT_KINDS.map(each => each.kind),
       keys: Object.fromEntries(Object.entries(shapes.CHECKPOINT_KEYS).map(([kind, shape]) => [kind, declared(shape)])),
+      withheld_note: shapes.WITHHELD_NOTE,
     },
     state: {
       schema_version: state.STATE_SCHEMA_VERSION,
