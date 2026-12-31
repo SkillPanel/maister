@@ -5937,10 +5937,14 @@ function sentPoints(risks, node, typedNow, findings, notes, warnings, runDir = n
   const sentName = index => typeof risks[index]?.point === 'string' && oneLine(risks[index].point) !== '';
   return named.map((item, index) => {
     const finding = isPlainObject(item) ? findingOf(item.point, findings) : null;
-    const beside = finding === null || says(item, finding) ? [] : named.filter(each => each !== item && each?.point === item.point);
-    if (beside.length === 0) return item;
-    const { points = {}, verification_context: { cycle } = {} } = typedNow();
-    const other = isEarlierFault(points, riskOf(item), { findings, cycle }) ? beside[0] : beside.find(each => says(each, finding) || (!sentName(index) && sentName(named.indexOf(each))));
+    if (finding === null || says(item, finding)) return item;
+    const others = named.filter(each => each !== item);
+    const beside = others.filter(each => each?.point === item.point);
+    // The fault that has the number now is named by it below, whatever it was sent under.
+    const holder = beside[0] ?? others.find(each => says(each, finding));
+    if (holder === undefined) return item;
+    const { points = {}, verification_context: { node: checked, cycle } = {} } = typedNow();
+    const other = isEarlierFault(points, riskOf(item), { node: checked, findings, cycle }) ? holder : beside.find(each => says(each, finding) || (!sentName(index) && sentName(named.indexOf(each))));
     return other === undefined || !(isMarked(item) || isMarked(other)) ? item : { ...item, point: pointName(riskOf(item)) };
   });
 }

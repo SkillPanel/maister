@@ -463,6 +463,22 @@ test('a fault under a number that is another\'s now is a point of its own, thoug
   assert.deepEqual(run.open(), [NOTES]);
 });
 
+test('a proof of an earlier fault stands beside the fault that has its number now, under whatever name that one is sent', t => {
+  for (const point of ['finding-1', 'finding-1-2', undefined]) {
+    const run = begun(t);
+    run.says('draft', {});
+    run.starts('review');
+    run.found([issue(1, X)]);
+    run.verdict([{ finding: 1, holds: null, harm: 'data' }]);
+    run.says('review', {});
+    run.found([issue(1, NOTES)]);
+    run.says('draft', { risks: [{ risk: NOTES, tag: 'open', harm: 'data', point: 'finding-1' }] });
+    assert.deepEqual(Object.keys(run.doc().points), ['finding-1', 'finding-1-2']);
+    run.says('review', { risks: [{ ...PROOF, point: 'finding-1' }, { risk: NOTES, tag: 'open', harm: 'data', ...(point ? { point } : {}) }] });
+    assert.deepEqual(run.open(), [NOTES], String(point));
+  }
+});
+
 test('an answer counts where its question is about the point, not where it quotes it', t => {
   const about = [`${X} — how should it be settled?`, `"${X}": what now?`, `The label is long; ${X}`, `Two points: ${X}; The label is long`];
   const quoted = [`You accepted "${X}". How often should the report list it?`, `The label is long; unlike "${X}", which we fix`, `Is the note (${X}) clear?`];
