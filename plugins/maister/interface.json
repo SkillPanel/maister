@@ -1786,6 +1786,10 @@
                 "unknown"
               ]
             },
+            "first_issues": {
+              "required": false,
+              "type": "integer"
+            },
             "lines": {
               "items": {
                 "type": "string"
@@ -7028,6 +7032,10 @@
                 "changed",
                 "unknown"
               ]
+            },
+            "first_issues": {
+              "required": false,
+              "type": "integer"
             },
             "no_first_result": {
               "required": false,

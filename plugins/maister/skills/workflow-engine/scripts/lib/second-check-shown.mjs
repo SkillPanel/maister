@@ -10,7 +10,7 @@
  */
 
 import { RISK_CARRIED_KEYS, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
-import { inOrder } from './risk-weight.mjs';
+import { inOrder, pointInReason } from './risk-weight.mjs';
 import { isPlainObject } from './state-read.mjs';
 
 /** Most file names a line names, and the room one may take. */
@@ -61,8 +61,8 @@ export function earlierText(record) {
   return count > 0 ? `${plural(count, 'open point')} of earlier steps ${count === 1 ? 'was' : 'were'} not checked.` : '';
 }
 
-/** What is said of a first run that checked its change and recorded no result. */
-export const NO_FIRST_RESULT = 'The first run recorded no result of its check, so nothing is known of what that check said';
+/** What is said of a first run that checked its change and recorded no result, only the `issues` it found, if any. */
+export const noFirstResult = (issues = 0) => `The first run recorded no result of its check, ${issues > 0 ? `only the ${issues === 1 ? 'issue' : `${issues} issues`} it found` : 'so nothing is known of what that check said'}`;
 
 /** What the lines say when git could not measure the change. */
 const UNLISTED = 'git could not list the changed files';
@@ -84,7 +84,7 @@ export function secondCheckLines(record, link) {
   const none = record.no_first_result === true ? 'It has no open points on record' : 'It left no open points';
   return [
     `Checked: "${clip(oneLine(link?.title), TITLE_CHARS)}"${kind ? ` (${kind})` : ''}, ${at}, ${record.uncommitted_unknown ? "and it can't be told whether files are uncommitted." : dirty > 0 ? `with ${plural(dirty, 'uncommitted file')}: ${filesText(listOf(record.uncommitted), dirty)}.` : 'no uncommitted files.'}`,
-    ...(record.no_first_result === true ? [`${NO_FIRST_RESULT}.`] : []),
+    ...(record.no_first_result === true ? [`${noFirstResult(record.first_issues)}.`] : []),
     `Compared: ${compared}${from}${others}`,
     [listOf(record.points).length ? `Its open points: ${countsText(record)}.` : `${none}${earlier ? ' from the build on' : ''}.`, earlier].filter(Boolean).join(' '),
   ];
@@ -182,8 +182,7 @@ export function pressingOpen(doc) {
   const fresh = Object.values(doc.node_summaries).flatMap(each => listOf(each?.risks)).map(riskOf);
   const issue = point ?? [...issuesOf(doc).values()].find(each => each.severity === 'critical' && each.fixed !== true) ?? fresh.find(risk => risk?.holds === 'now');
   if (issue === undefined) return record.unlisted === undefined ? null : { word: 'unlisted', reason: `${UNLISTED}, so it can't be told which were read` };
-  const words = oneLine(issue.risk ?? issue.description).replace(/[.\s]+$/, '');
-  return { word: 'settle-first', reason: `${issue.severity === 'critical' ? 'a critical point is still open' : 'a point to settle first is still open'}: ${words}` };
+  return { word: 'settle-first', reason: `${issue.severity === 'critical' ? 'a critical point is still open' : 'a point to settle first is still open'}: ${pointInReason(issue.risk ?? issue.description)}` };
 }
 
 /** The record as a reader outside the run takes it, with the lines a person reads, or null for any other run. */

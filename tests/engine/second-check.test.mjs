@@ -197,6 +197,39 @@ test('a run whose completed check recorded no result is checked, and that is sai
   }
 });
 
+test('a first check that recorded no result but its issues is said to have recorded those, open or fixed', t => {
+  for (const [issues, said] of [[ISSUES.slice(0, 1), 'only the issue it found'], [[{ ...ISSUES[0], fixed: true }, { ...ISSUES[0], id: 2, fixed: true }], 'only the 2 issues it found']]) {
+    const first = firstRun(t, { risks: [], issues });
+    fs.writeFileSync(first.state, fs.readFileSync(first.state, 'utf8').replace(/^ {2}last_status:.*\n/m, ''));
+    const { run, result } = start(first);
+    assert.equal(result.code, 0, result.stderr);
+    const line = `The first run recorded no result of its check, ${said}`;
+    assert.ok(`${result.stdout}${result.stderr}`.includes(line), result.stderr);
+    brief(run);
+    check(run, []);
+    close(run);
+    assert.equal(recorded(run).first_issues, issues.length);
+    assert.equal(JSON.parse(gate(run, '--checkpoint')).second_check.lines[1], `${line}.`);
+    assert.doesNotMatch(gate(run, '--checkpoint'), /nothing is known/);
+  }
+});
+
+test('the guide has the session say in its first message that the first run recorded no result', () => {
+  const guide = fs.readFileSync(path.join(ENGINE_DIR, '../second-check/SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(guide.includes("When its `note:` says the first run recorded no result of its check, tell the person so in your first message, in the note's words."));
+});
+
+test('a long point leaves the closing option its words that closing is not recommended', t => {
+  const risk = `When the export times out half way the rows written so far are kept${', the rest is dropped without a word'.repeat(4)}`;
+  const run = started(firstRun(t, { risks: [{ risk, tag: 'open', holds: 'now', why: 'data' }], issues: [] }));
+  brief(run);
+  check(run, []);
+  close(run);
+  const [option] = JSON.parse(gate(run, '--json', '--picker=rich')).options;
+  assert.match(option.description, /Not recommended: A point to settle first is still open: When the export times out/);
+  assert.ok(option.description.length <= 300);
+});
+
 test('a run that recorded a result says nothing of a missing one', t => {
   const first = firstRun(t);
   const { run, result } = start(first);
