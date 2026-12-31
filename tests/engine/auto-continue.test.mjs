@@ -130,6 +130,13 @@ test('a gate whose step left a risk open is asked, the reason first', t => {
   assert.equal(readState(run).workflow.nodes['plan-approval'].status, 'pending');
 });
 
+test('a point to settle first is the reason said, never that the step left the choice', t => {
+  const { run } = frozen(t);
+  planned(run, { risks: [{ risk: 'The import loses rows.', tag: 'open', holds: 'now', why: 'data' }] });
+  const out = brief(run, 'plan-approval');
+  assert.ok(out.includes(`${SAY_WHY}The project's config would continue, but a point to settle first is still open: The import loses rows; the gate is asked as usual.\n${QUESTION}\nanswer `), out);
+});
+
 test('a gate whose step took an answer by default is asked, the reason first', t => {
   const { run } = frozen(t);
   planned(run, { decisions: [{ decision: 'Keep the old endpoint', by: 'default', question_id: 'endpoint', reason: 'Nobody was there to ask.' }] });

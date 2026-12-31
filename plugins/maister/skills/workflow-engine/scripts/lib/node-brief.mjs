@@ -716,7 +716,7 @@ function continueDecision({ state, node, doc, resolved, nodes, context, title, d
       : verdict.effect === 'stop' ? `${closing} recommends stopping`
         : verdict.choices > 0 ? `${verdict.choices === 1 ? 'a product choice is' : `${verdict.choices} product choices are`} still open`
           : owed.length > 0 ? stillOpenWords(owed)
-        : verdict.withheld ? `${closing} left the choice to you`
+        : verdict.withheld ? (verdict.withheld.word === 'step' ? `${closing} left the choice to you` : lowered(verdict.withheld.reason.replace(/[.\s]+$/, '')))
           : verdict.held > 0 ? `${verdict.held === 1 ? 'a choice is' : `${verdict.held} choices are`} held for your approval`
             : verdict.open > 0 ? `${closing} left ${verdict.open === 1 ? 'a risk' : `${verdict.open} risks`} open`
               : verdict.defaulted > 0 ? `${closing} took ${verdict.defaulted === 1 ? 'an answer' : `${verdict.defaulted} answers`} by default, with nobody asked`

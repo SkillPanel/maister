@@ -317,7 +317,7 @@ named the option — that reason also rides on the option, as `reason` — else 
 is open and where the option leads, else none at a checkpoint that closes no step. The request marks that option alone. A checkpoint
 that marks none withholds its continue (*`recommends`*, above), and it carries
 the reason. One with an open point to settle first (`holds: now`) marks none either, unless a step
-advises a revise or a `stop` risk the stop. Points for `next` leave the mark, and each continue says how many stay open. Beside the reason, `recommended.withheld` gives a driver one word for why none is marked.
+advises a revise or a `stop` risk the stop. Points for `next` leave the mark, and each continue says how many stay open. The question says why none is marked: on the continue, or ahead of the ask where options carry no description or are directions. Beside the reason, `recommended.withheld` gives a driver one word for why none is marked.
 
 **What the checkpoint shows is the verb's to compose.** The one-line ask (`<what finished> Ready
 to go on?`, about the work approved, never where the run goes), the glance the question

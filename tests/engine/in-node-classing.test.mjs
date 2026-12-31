@@ -2371,3 +2371,24 @@ test('a driven request carries a person_act option as a plain option, and refuse
   assert.notEqual(refusedBrief.code, 0);
   assert.match(refusedBrief.stdout + refusedBrief.stderr, /never recommended/);
 });
+
+test('the last approval recommends nothing over a point to settle first, says why on every host, and recommends finishing without one', t => {
+  const at = risks => {
+    const run = heldClosing(t);
+    ok(QUESTIONS.engine, run, { node_summaries: { tidy: { summary: 'Tidied.', risks } } });
+    return run;
+  };
+  const json = (run, ...flags) => { const out = heldBrief(run, ...flags); assert.equal(out.code, 0, out.stderr); return JSON.parse(out.stdout); };
+  const loses = { risk: 'The export loses rows', tag: 'open', holds: 'now', why: 'data' };
+  const run = at([loses]);
+  const reason = 'a point to settle first is still open: The export loses rows';
+  const checkpoint = json(run, '--checkpoint');
+  assert.deepEqual(checkpoint.recommended, { option: null, reason, withheld: 'settle-first' });
+  assert.ok(checkpoint.options.every(option => !option.recommended));
+  const rich = json(run, '--json', '--picker=rich');
+  assert.doesNotMatch(JSON.stringify(rich.options.map(option => option.label)), /Recommended/);
+  assert.match(rich.options[0].description, /Not recommended: A point to settle first is still open: The export loses rows\./);
+  assert.ok(json(run, '--json', '--picker=plain').question.includes(`No option is recommended: ${reason.replace(/^a/, 'A')}.`));
+  const calm = json(at([{ ...loses, holds: 'next' }]), '--checkpoint').recommended;
+  assert.deepEqual([calm.option, calm.withheld], ['continue', undefined]);
+});

@@ -521,8 +521,8 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   closing = ledBySubject(closing, subject);
   const kept = keptSteps({ gateNode, subject, ids, byId });
   // What a gate the run would continue by itself reads before it is
-  // continued (node-brief): the option recommended and its effect, whether the
-  // recommendation is withheld or a closing node recorded a stop risk, how many
+  // continued (node-brief): the option recommended and its effect, why the
+  // recommendation is withheld, whether a closing node recorded a stop risk, how many
   // risks it left open, how many product choices wait for an answer, how many
   // answers it took by default with nobody asked, how many choices are held for
   // a person, whether the definition still proves, and the `Review:` line the
@@ -538,7 +538,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
         // with several continues passes by itself only on such a continue.
         recommendedByStep: preferred?.byStep === true && preferred.option === recommended,
         effect: chosen === null ? null : isPlainObject(chosen) ? chosen.effect : chosen,
-        withheld: leaning.withheld !== null && recommended === null,
+        withheld: recommended === null ? leaning.withheld : null,
         stop: closing.risks.some(isStopRisk),
         open: closing.risks.filter(item => riskOf(item)?.tag === 'open').length,
         choices: choices.length,
@@ -1083,8 +1083,9 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
     }),
   };
 
-  // Its own recommendation stands unless a product choice is open or a pick
-  // contradicts finished work, where the rules of any gate's are followed.
+  // Its own recommendation stands unless a point to settle first or a product
+  // choice is open, or a pick contradicts finished work, where the rules of any gate's are followed.
+  const pressing = settleFirst(closing.risks);
   const choices = choicesAt(doc, HELD_APPROVAL, byId);
   const unasked = unaskedExplained({ doc, node: HELD_APPROVAL, choices, explanations });
   if (unasked !== null) return refuse('state-choice-unknown', unasked, warnings);
@@ -1092,7 +1093,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
     option: derived.recommended,
     reason: `${heldQuestions(open)} ${open.length === 1 ? 'has' : 'have'} no choice yet: revise ${open.length === 1 ? 'its step' : 'their steps'} with the choice in your note`,
   } : null;
-  const leaning = leaningOf({ choices, picks, revisions, settling, advised: null, withheld: null });
+  const leaning = leaningOf({ choices, picks, revisions, settling, advised: null, withheld: pressing });
   const led = leaning.settling === null && (leaning.advised !== null || leaning.withheld !== null);
   const recommended = asking === 'past' && choices.length ? null : led ? recommend(options, closing.risks, null, leaning.advised, leaning.withheld) : derived.recommended;
 
@@ -1166,7 +1167,7 @@ function heldApprovalBrief({ doc, state, workflow, recorded, form, picker, reask
     return richPicker({ ...each, options: each.options.filter(option => option.effect !== 'revise' || listed.includes(option)) }, { also: alsoOffered(rest) });
   };
   // The closing checkpoint reads no step's advice and never passes by itself.
-  const asked = askedOf({ checkpoint: read, choices, picks, asking, explanation, picker, state, shape, header: picker === 'plain' ? HELD_HEADER : HELD_CHIP, warnings });
+  const asked = askedOf({ checkpoint: read, choices, picks, asking, explanation, picker, state, withheld: pressing, shape, header: picker === 'plain' ? HELD_HEADER : HELD_CHIP, warnings });
   return {
     ok: true,
     picker: asked,

@@ -586,3 +586,30 @@ test('the kept line: a long remark is not quoted; several are counted with the l
   assert.equal(remarkLine(['Keep it calm', 'Say "next" plainly']), 'Your 2 remarks are kept, the latest “Say \'next\' plainly”. They go into the brief with the direction you choose.');
   assert.equal(remarkLine(['Keep it calm', 'x'.repeat(81)]), 'Your 2 remarks are kept. They go into the brief with the direction you choose.');
 });
+
+test('over a point to settle first the question says why no direction is recommended, and no row argues for one', t => {
+  const run = directionRun(t, { sketches: { risks: [{ risk: "The screens show another customer's data", tag: 'open', holds: 'now', why: 'data' }] } });
+  for (const form of ['rich', 'plain']) {
+    const { picker } = pickerOf(run, { picker: form });
+    assert.ok(picker.question.includes("No option is recommended: A point to settle first is still open: The screens show another customer's data.\nWhich direction should the brief build on?"), picker.question);
+    assert.doesNotMatch(JSON.stringify(picker.options), /Why recommended|\(Recommended\)|Leaves open/);
+  }
+});
+
+test('a direction whose point can wait until the next step says so on every row, and gives it up before its own words', t => {
+  const LEAVES = 'Leaves open 1 point to settle before the next step.';
+  const run = directionRun(t, { sketches: { risks: [{ risk: 'Nobody saw them on a phone', tag: 'open', holds: 'next', why: 'not-seen' }] } });
+  const { picker } = pickerOf(run);
+  assert.equal(picker.options[0].description, `Calm list as the whole screen. 1 screen. ${LEAVES} Why recommended: Fewest steps for a first visit.`);
+  assert.equal(picker.options[1].description, `Bold board as the whole screen. 1 screen. ${LEAVES}`);
+  for (const row of pickerOf(run, { picker: 'plain' }).picker.options.filter(option => option.mark)) assert.ok(row.label.includes(LEAVES), row.label);
+  assert.doesNotMatch(picker.question, /No option is recommended/);
+  const file = path.join(run.dir, AREAS);
+  const areas = JSON.parse(fs.readFileSync(file, 'utf8'));
+  areas.areas[0].recommendation.reason = `Fewest steps for a first visit${', and for each one after it'.repeat(5)}`;
+  areas.areas[0].alternatives[0].description = 'Calm list as the whole screen, one entry a line, with the next thing to do always on top.';
+  fs.writeFileSync(file, `${JSON.stringify(areas, null, 2)}\n`);
+  const [first] = pickerOf(run).picker.options;
+  assert.ok(first.description.endsWith(`${areas.areas[0].recommendation.reason}.`), first.description);
+  assert.doesNotMatch(first.description, /Leaves open/);
+});

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 
-import { detailsPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
+import { detailsPicker, richPicker } from '../../plugins/maister/skills/workflow-engine/scripts/lib/checkpoint.mjs';
 import { FIXTURES, OPERATOR, ROOT, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
 
 // An open point may say what it holds up. The checkpoint lists what must be
@@ -434,6 +434,53 @@ test('beside a point to settle first a recommended stop stays, and so does a ste
   const run = closed(t, [LOSES]);
   ok(write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.', recommends: { option: 'send-back', reason: 'The export has to keep its rows.' } } } }));
   assert.deepEqual(json(run, '--checkpoint').recommended, { option: 'send-back', reason: 'The export has to keep its rows.' });
+});
+
+test('a picker of labels alone, and the ready call, say why nothing is recommended, with the point\'s name, also at a later checkpoint', t => {
+  const says = 'No option is recommended: A point to settle first is still open: The export loses rows.';
+  const run = atFirst(t, [LOSES]);
+  const plain = (each, node) => asked(each, node, 'plain').split('\n').slice(-2);
+  assert.deepEqual(plain(run, 'review-approval'), [says, 'Review complete. Publish the draft?']);
+  assert.ok(json(run, '--ask').message.includes(says));
+  assert.equal(details(run).split(says).length, 2, 'once under More details');
+  atLast(run, [LOSES]);
+  assert.deepEqual(plain(run, 'final-approval'), [says, 'Published. Close the run?']);
+  assert.doesNotMatch(asked(atFirst(t, [UNSEEN]), 'review-approval', 'plain'), /No option is recommended/);
+});
+
+test('why nothing is recommended stays in the option however long its outcome is: the point gives way', t => {
+  const run = atFirst(t, [{ ...LOSES, risk: `The export ${'loses many rows '.repeat(12)}` }]);
+  const description = () => JSON.parse(out(run, 'review-approval', '--json', '--picker=rich')).options.find(option => option.id === 'publish-draft').description;
+  assert.match(description(), /Not recommended: A point to settle first is still open: The export loses/);
+  const checkpoint = json(run, '--checkpoint');
+  for (const outcome of ['Publishes the draft. ', `Publishes the draft for everybody who reads the site${', in each of its languages'.repeat(5)}. `, 'Publishes the draft. '.repeat(20)]) {
+    const why = ` Not recommended: ${checkpoint.recommended.reason.replace(/^a/, 'A')}.`;
+    const options = checkpoint.options.map(option => (option.id === 'publish-draft' ? { ...option, consequence: `${outcome.trim()}${why} Approves 1 held choice.` } : option));
+    const shown = richPicker({ ...checkpoint, options }).options.find(option => option.id === 'publish-draft').description;
+    assert.ok(shown.length <= 300, shown);
+    assert.match(shown, /^Publishes the draft/);
+    assert.match(shown, /Not recommended: A point to settle first is still open: The export loses many/);
+  }
+});
+
+test('a reason of several sentences for recommending nothing is cut after a whole one', t => {
+  const run = closed(t, []);
+  const reason = `One line of the task is not confirmed: how fast the list opens with a year of entries in it. ${'The browser checks would not show it either, since they run on ten entries. '.repeat(4)}`.trim();
+  ok(write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.', recommends: { option: null, reason } } } }));
+  const { description } = JSON.parse(out(run, 'review-approval', '--json', '--picker=rich')).options.find(option => option.id === 'publish-draft');
+  assert.match(description, /Not recommended: One line of the task .*[.] [(]The rest is under More details[.][)]$/);
+  assert.ok(description.length <= 300);
+});
+
+test('a step\'s own long reason stays whole on the way on: the count of points left gives way', t => {
+  const reason = 'The review read every changed file and ran the export against the three sample projects, and all of them kept their rows, so publishing now is the safest next move and nothing speaks against it.';
+  const shown = risks => {
+    const run = closed(t, risks);
+    ok(write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.', recommends: { option: 'publish-draft', reason } } } }));
+    return JSON.parse(out(run, 'review-approval', '--json', '--picker=rich')).options.find(option => option.id === 'publish-draft').description;
+  };
+  assert.ok(shown([UNSEEN]).includes(reason), shown([UNSEEN]));
+  assert.equal(shown([UNSEEN]), shown([PLAIN]));
 });
 
 test('a later step is told what a point holds up, after its name', t => {
