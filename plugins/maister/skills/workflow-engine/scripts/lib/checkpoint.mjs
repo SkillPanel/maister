@@ -49,7 +49,7 @@ import { secondCheckDetails } from './second-check-shown.mjs';
 import { answerPatch, classWords, creditOf, hostLabel, leaningSentence, questionShown, riskText, withDetail } from './items.mjs';
 import { choiceHeader, outcomeOf, wordsHeader } from './display.mjs';
 import { settledWords } from './settled-points.mjs';
-import { SAME_FIX, firstAmong, fixGroups, leftWords, markedAmong, marksOf, pointLines, weightOpening } from './risk-weight.mjs';
+import { SAME_FIX, firstAmong, fixGroups, leavesOpen, leftWords, markedAmong, marksOf, pointLines, weightOpening } from './risk-weight.mjs';
 
 /**
  * Most characters of a question on the picker with descriptions. Claude Code
@@ -2691,7 +2691,10 @@ function capitalized(text) {
 function plainTitle(checkpoint, option) {
   if (option.effect === 'continue') {
     const label = approvingLabel(checkpoint, option);
-    return option.reason ? `${label} — ${reasonText(option.reason)}` : label;
+    // What a recommended way on leaves for before the next step stands ahead of why.
+    const leaves = checkpoint.options.some(each => each.recommended && each.effect === 'continue') ? leavesOpen(checkpoint.risks?.open ?? []) : '';
+    const said = [leaves, option.reason ? reasonText(option.reason) : ''].filter(Boolean).join(' ');
+    return said ? `${label} — ${said}` : label;
   }
   // A revise says what it leads to, in its outcome's own words.
   if (option.effect === 'revise') return `${option.label} — ${option.outcome ?? OUTCOMES.revise}`;

@@ -314,9 +314,10 @@ alone, with a *Done* line and a reason only where `display.opening_checkpoints` 
 **Every checkpoint says what it recommends and why.** `recommended` is `{option, reason}` on every
 checkpoint the verb builds, the reason one line: the closing step's own when its `recommends`
 named the option — that reason also rides on the option, as `reason` — else generated from what
-is open and where the option leads, else none at a checkpoint that closes no step. The request marks that option alone. The one checkpoint
-that marks none is the one that withholds its continue (*`recommends`*, above), and it carries
-the reason.
+is open and where the option leads, else none at a checkpoint that closes no step. The request marks that option alone. A checkpoint
+that marks none withholds its continue (*`recommends`*, above), and it carries
+the reason. One with an open point to settle first (`holds: now`) marks none either, unless a step
+advises a revise or a `stop` risk the stop. Points for `next` leave the mark, and each continue says how many stay open.
 
 **What the checkpoint shows is the verb's to compose.** The one-line ask (`<what finished> Ready
 to go on?`, about the work approved, never where the run goes), the glance the question

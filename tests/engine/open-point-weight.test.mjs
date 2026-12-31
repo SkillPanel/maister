@@ -386,13 +386,54 @@ test('a driver reads every point singly, in the same order, with the fields and 
   assert.doesNotMatch(JSON.stringify(request), /"stops"|went_past/);
 });
 
-test('the fields change neither what is recommended, nor why, nor what a revise offers, nor the counts', t => {
-  const risks = [HOOK, PLAIN, UNSEEN, LOSES, INITIALS];
-  const bare = risks.map(({ holds: _holds, why: _why, ...rest }) => rest);
-  const [one, two] = [atFirst(t, risks), atFirst(t, bare)].map(run => json(run, '--checkpoint'));
-  assert.deepEqual([one.recommended, one.options.map(option => [option.id, option.recommended, option.consequence, option.suggestions])],
-    [two.recommended, two.options.map(option => [option.id, option.recommended, option.consequence, option.suggestions])]);
+const bared = risks => risks.map(({ holds: _holds, why: _why, ...rest }) => rest);
+const optionsOf = checkpoint => Object.fromEntries(checkpoint.options.map(option => [option.id, option]));
+
+test('a point for before the next step leaves the recommendation, and the way on says it stays open', t => {
+  const risks = [HOOK, PLAIN, UNSEEN, INITIALS];
+  const [one, two] = [atFirst(t, risks), atFirst(t, bared(risks))].map(run => json(run, '--checkpoint'));
+  assert.equal(one.recommended.option, two.recommended.option);
+  assert.equal(one.recommended.reason, 'none of the 4 open items has to be settled before this answer');
+  assert.equal(two.recommended.reason, 'none of the 4 open items blocks going on');
+  const [marked, bare] = [optionsOf(one), optionsOf(two)];
+  assert.equal(marked['publish-draft'].consequence, `${bare['publish-draft'].consequence} Leaves open 2 points to settle before the next step.`);
+  for (const id of Object.keys(bare).filter(each => each !== 'publish-draft')) assert.deepEqual(marked[id], bare[id], id);
   assert.equal(one.risks.open.length, two.risks.open.length);
+});
+
+test('every form of the question says so on the way on, and none does without such a point', t => {
+  const LEAVES = 'Leaves open 1 point to settle before the next step.';
+  const [run, bare] = [atFirst(t, [UNSEEN, PLAIN]), atFirst(t, [PLAIN])];
+  const wayOn = (each, profile) => JSON.parse(out(each, 'review-approval', '--json', `--picker=${profile}`)).options.find(option => option.id === 'publish-draft');
+  assert.ok(wayOn(run, 'rich').description.includes(LEAVES), wayOn(run, 'rich').description);
+  assert.ok(wayOn(run, 'plain').label.includes(` — ${LEAVES}`), wayOn(run, 'plain').label);
+  for (const profile of ['rich', 'plain']) {
+    assert.match(wayOn(run, profile).label, /\(Recommended\)$/);
+    assert.doesNotMatch(JSON.stringify(wayOn(bare, profile)), /Leaves open/);
+  }
+});
+
+test('while a point to settle first is open no way on is recommended, and the way on says why', t => {
+  const checkpoint = json(atFirst(t, [HOOK, UNSEEN, LOSES]), '--checkpoint');
+  assert.deepEqual(checkpoint.recommended, { option: null, reason: 'a point to settle first is still open: The export loses rows' });
+  assert.ok(checkpoint.options.every(option => !option.recommended));
+  assert.match(optionsOf(checkpoint)['publish-draft'].consequence, / Not recommended: A point to settle first is still open: The export loses rows\.$/);
+  assert.doesNotMatch(JSON.stringify(checkpoint.options), /Leaves open/);
+  assert.equal(json(atFirst(t, [HOOK, { ...LOSES, tag: 'resolved' }]), '--checkpoint').recommended.option, 'publish-draft');
+});
+
+test('a long point to settle first is cut between two words where it is the reason', t => {
+  const { reason } = json(atFirst(t, [{ ...LOSES, risk: `The export loses ${'many rows '.repeat(30)}` }]), '--checkpoint').recommended;
+  assert.match(reason, /^a point to settle first is still open: The export loses (many rows )*(many|many rows)…$/);
+  assert.ok(reason.length < 170, reason);
+});
+
+test('beside a point to settle first a recommended stop stays, and so does a step\'s advice to go back', t => {
+  const stopped = json(atFirst(t, [LOSES, { risk: 'The licence forbids it', tag: 'stop' }]), '--checkpoint');
+  assert.equal(optionsOf(stopped)[stopped.recommended.option].effect, 'stop');
+  const run = closed(t, [LOSES]);
+  ok(write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.', recommends: { option: 'send-back', reason: 'The export has to keep its rows.' } } } }));
+  assert.deepEqual(json(run, '--checkpoint').recommended, { option: 'send-back', reason: 'The export has to keep its rows.' });
 });
 
 test('a later step is told what a point holds up, after its name', t => {

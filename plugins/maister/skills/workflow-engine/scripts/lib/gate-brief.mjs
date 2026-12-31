@@ -173,7 +173,7 @@ import { BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, RISK_HOLDS, artifactOf, attem
 import { browserReport, unreviewedFixes } from './browser-checks.mjs';
 import { isMarked, lastWords, sameMatter, settledWords } from './settled-points.mjs';
 import { acceptedBefore, endedAcceptance } from './open-points.mjs';
-import { findingsIn, firstAmong, heldWords, leftWords, markedAmong, marksOf, inOrder, namesFinding, pointLines, weighed, weightOpening } from './risk-weight.mjs';
+import { findingsIn, firstAmong, heldWords, leftWords, markedAmong, marksOf, inOrder, leavesOpen, namesFinding, pointLines, settleFirst, weighed, weightOpening } from './risk-weight.mjs';
 import { autoContinued, configContinueLine, defaultContinueLine } from './workflow-config.mjs';
 import { CHECKBOX } from './dashboard.mjs';
 import { questionSets } from './driver.mjs';
@@ -507,7 +507,9 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const ownNotes = checkNotesOf(doc, checkedHere);
   const checkNotes = checkNotesOf(doc, [...passedUnread({ doc, recorded, byId, node }), ...checkedHere]);
   const unfinished = ownNotes.find(each => each.kind === 'no_verdict');
-  const withheld = (unfinished === undefined ? null : { reason: unfinished.text }) ?? withheldContinue(doc, recorded, byId, closing) ?? pressingOpen(doc);
+  const withheld = (unfinished === undefined ? null : { reason: unfinished.text }) ?? withheldContinue(doc, recorded, byId, closing) ?? pressingOpen(doc)
+    // A step that advises going back answers for the point itself.
+    ?? (advised === null ? settleFirst(closing.risks) : null);
   const owed = owedSuite(doc, recorded, closing);
   const noTests = noTestsSentence(doc, recorded, closing);
   const leaning = leaningOf({ choices, picks, revisions, settling, advised, withheld });
@@ -2770,8 +2772,10 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     : revisions.options.filter(each => !Object.hasOwn(options, each.id)).map(each => [each.id, { effect: 'revise', reruns: each.reruns }]);
   const heldLabels = new Set(extra.map(([id]) => id));
   const all = isPlainObject(options) ? [...Object.entries(options), ...extra] : [];
+  const effectOf = option => (isPlainObject(option) ? option.effect : option);
+  const onward = all.some(([id, option]) => id === recommended && effectOf(option) === 'continue');
   const listed = all.flatMap(([id, option]) => {
-    const effect = isPlainObject(option) ? option.effect : option;
+    const effect = effectOf(option);
     const label = heldLabels.has(id) ? heldApprovalLabel(id, each => lowered(title(each))) : labelOf(labels, node, id);
     const base = { id, label, effect, recommended: id === recommended };
     if (effect === 'continue') {
@@ -2783,7 +2787,9 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
       // What the answer leads to, never the step that runs next: the
       // definition's sentence, else the default for where the run then stands.
       const outcome = optionOutcome(display, node, id, 'continue', { end: own?.end === true, waiting: Boolean(own?.waiting?.length), parent: parent?.name ?? null });
-      let consequence = outcome;
+      // Beside a recommended way on, each says what it leaves for before the next step.
+      const leaves = onward ? leavesOpen(risks.open) : '';
+      let consequence = leaves ? `${sentenceOf(outcome)} ${leaves}` : outcome;
       // The reason a closing node recommended this continue rides on the
       // option, so either picker shows why it is the one marked.
       const why = base.recommended && preferred?.option === id ? preferred.reason : null;
@@ -2850,6 +2856,8 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     const way = chosen?.next ?? next;
     const onto = way?.end && !parent ? 'finishing the run' : 'going on';
     if (unreported) reason = openingOf(display, node)?.reason ?? null;
+    // One marked for before the next step is never said not to block it.
+    else if (leavesOpen(risks.open) !== '') reason = risks.open.length === 1 ? 'the open item can wait until after this answer' : `none of the ${risks.open.length} open items has to be settled before this answer`;
     else if (risks.open.length === 1) reason = `the open item does not block ${onto}`;
     else if (risks.open.length) reason = `none of the ${risks.open.length} open items blocks ${onto}`;
     else if (way?.title) reason = `nothing open blocks ${onto}`;
