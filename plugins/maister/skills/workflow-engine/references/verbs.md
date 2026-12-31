@@ -198,7 +198,7 @@ the writer's own code and recovery (`references/writing-state.md` § *When a wri
 |---|---|
 | `import-state-unreadable` | `--state` cannot be read or parsed as a state document. Point `--state` at the run's `orchestrator-state.yml` and run the verb again. |
 | `import-not-a-run` | The file carries no `workflow:` block: the engine never froze it. Import into a frozen run; freeze first through `write-state` (Step 4). |
-| `import-destination-outside` | `--to` is absolute, climbs with `..`, or reaches outside the run through a link. Name the folder relative to the run directory — the one the step's prose names — and run the verb again; never copy by hand instead. |
+| `import-destination-outside` | `--to` is absolute, climbs with `..`, reaches outside the run through a link, or goes through a link that leads nowhere, which the message names. Name the folder relative to the run directory — the one the step's prose names — and run the verb again; never copy by hand instead. |
 | `import-destination-reserved` | `--to` is the run directory itself, or lies under `gates/` or `display/`, which the engine writes. Name a folder of the run's own, such as the step's `analysis/…-context/`. |
 
 **A skipped source is the step's to judge.** Supporting context, such as research, an

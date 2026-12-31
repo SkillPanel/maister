@@ -83,7 +83,7 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { projectRootOf } from './state.mjs';
 import { readDefinition } from './definition.mjs';
 import { isTerminalDriver } from './driver.mjs';
-import { scratchDir } from './scratch-dir.mjs';
+import { SCRATCH_DIR, scratchDir } from './scratch-dir.mjs';
 import { replaceFile } from '../../../../lib/canonical.mjs';
 
 /** The run's own folders, written by the engine alone: never a destination. */
@@ -200,7 +200,8 @@ export function importContext({ state, to, from, as = null }) {
 /**
  * The destination directory `to` names inside `runDir`, or the refusal: one
  * that is absolute, climbs with `..` or reaches outside the run through a link
- * is outside it; the run directory itself and the engine's own folders are
+ * is outside it, and so is one through a link that leads nowhere yet, since what
+ * the import makes could decide where it leads; the run directory itself and the engine's own folders are
  * reserved.
  */
 function destinationOf(runDir, to) {
@@ -214,6 +215,11 @@ function destinationOf(runDir, to) {
       `--to=${to} is ${segments.length === 0 ? 'the run directory itself' : `under ${segments[0]}/, which the engine writes`}. Import into a folder of the run's own, such as analysis/research-context.`);
   }
   const dir = path.join(runDir, ...segments);
+  const dead = segments.map((_, n) => path.join(runDir, ...segments.slice(0, n + 1))).find(isDeadLink);
+  if (dead !== undefined) {
+    return refuse('import-destination-outside',
+      `--to=${to} goes through the link ${dead}, which leads nowhere. Remove the link, or name another folder inside the run directory.`);
+  }
   if (!isWithin(realOf(dir), realOf(runDir))) {
     return refuse('import-destination-outside',
       `--to=${to} leads outside the run through a link. Name a folder that lies inside the run directory.`);
@@ -405,8 +411,15 @@ function repeatsTooMuch(nodes, start) {
  * `state` and moved once it is whole. What it replaces is put back when that
  * move fails; when even that fails, it stays in the scratch folder and the
  * error names it. `move` is a parameter for the tests alone.
+ *
+ * Both ends are held to the run: a scratch folder that is a link is refused
+ * before anything is written through it, and the destination is judged again
+ * once it is there, before anything in it is moved.
  */
 export function place({ nodes, start, state, target, move = replaceFile }) {
+  const runDir = path.dirname(path.resolve(state));
+  const home = path.join(runDir, SCRATCH_DIR);
+  if (isLink(home)) throw new Error(`the run's scratch folder ${home} is a link, and a copy is made only inside the run. Remove the link, then import again`);
   const scratch = scratchDir({ label: 'import', state });
   if (!scratch.ok) throw scratch.errors[0];
   const made = path.join(scratch.path, 'copy');
@@ -414,7 +427,9 @@ export function place({ nodes, start, state, target, move = replaceFile }) {
   let keep = false;
   try {
     const files = copyNode(nodes, start, made);
-    fs.mkdirSync(path.dirname(target), { recursive: true });
+    const into = path.dirname(target);
+    fs.mkdirSync(into, { recursive: true });
+    if (!isWithin(realOf(into), realOf(runDir))) throw new Error(`${into} leads outside the run`);
     const replaces = isPresent(target);
     if (replaces) move(target, earlier);
     try {
@@ -469,6 +484,16 @@ function isPresent(file) {
   } catch {
     return false;
   }
+}
+
+/** Whether `file` is itself a link, a Windows junction included. */
+function isLink(file) {
+  return fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+}
+
+/** Whether `file` is a link that cannot be followed to anything. */
+function isDeadLink(file) {
+  return isLink(file) && !fs.existsSync(file);
 }
 
 function isFile(file) {

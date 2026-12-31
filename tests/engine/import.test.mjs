@@ -273,6 +273,40 @@ test('import: a copy that fails midway keeps the earlier one and leaves nothing 
   assert.deepEqual(fs.readdirSync(path.join(run.dir, 'scratch')), ['.gitignore'], 'the half-made copy is gone');
 });
 
+// The scratch folder does not exist yet when the destination is judged, so a
+// link through it leads nowhere then, and out of the run once it is made.
+test('import: a destination through a link that leads nowhere yet is refused, the file it would reach kept', t => {
+  const run = project(t);
+  const beside = path.join(path.dirname(run.dir), 'report.md');
+  fs.writeFileSync(beside, 'unrelated\n');
+  fs.mkdirSync(path.join(run.dir, 'analysis'), { recursive: true });
+  assert.equal(fs.existsSync(path.join(run.dir, 'scratch')), false);
+  try {
+    fs.symlinkSync('../scratch/../..', path.join(run.dir, 'analysis/ctx'), 'dir');
+  } catch {
+    return; // no links on this runner (Windows)
+  }
+  for (const to of ['analysis/ctx', 'analysis/ctx/deeper']) {
+    const { code, report } = importing(run, [`--to=${to}`, '--from=sources/report.md']);
+    assert.equal(code, 1);
+    assert.equal(report.code, 'import-destination-outside');
+    assert.match(report.message, /goes through the link \S+ctx, which leads nowhere/);
+  }
+  assert.equal(fs.readFileSync(beside, 'utf8'), 'unrelated\n');
+});
+
+test('import: a scratch folder that is a link is refused, and nothing is written where it leads', t => {
+  const run = project(t);
+  const elsewhere = path.join(run.root, 'elsewhere');
+  fs.mkdirSync(elsewhere);
+  if (!linked(elsewhere, path.join(run.dir, 'scratch'))) return;
+  const { code, report } = importing(run, ['--to=analysis/work-context', '--from=sources/report.md']);
+  assert.equal(code, 1);
+  assert.deepEqual(report.skipped.map(each => each.code), ['import-copy-failed']);
+  assert.match(report.skipped[0].message, /scratch folder \S+ is a link/);
+  assert.deepEqual(fs.readdirSync(elsewhere), []);
+});
+
 test('import: an earlier copy is put back when the new one cannot be moved, and kept and named when that fails too', t => {
   const run = project(t);
   const start = path.join(run.root, 'sources/report.md');
