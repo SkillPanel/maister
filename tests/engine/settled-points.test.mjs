@@ -254,13 +254,16 @@ test('why a point is left stands under More details, in the text brief and in th
   }
 });
 
-test('the marks change neither order, nor count, nor recommendation, nor the question', t => {
+test('a harm puts its point first and changes nothing else of the question; the other marks change nothing', t => {
   const three = marks => ['One is off', 'Two is off', 'Three is off'].map((risk, index) => ({ risk, tag: 'open', ...(index === 1 ? marks : {}) }));
   const plain = later(closed(t, three({})));
-  const marked = later(closed(t, three({ harm: 'money', left: 'tried', settled_by: 'ai' })));
+  const marked = later(closed(t, three({ harm: 'none', left: 'tried', settled_by: 'ai' })));
+  const harmful = later(closed(t, three({ harm: 'money', left: 'tried', settled_by: 'ai' })));
   assert.equal(asked(marked), asked(plain));
+  assert.equal(asked(harmful), asked(plain).replace('- One is off\n- Two is off', '- Two is off\n- One is off'));
   const read = run => { const { recommended, risks, options } = JSON.parse(out(run, '--checkpoint')); return { recommended, order: risks.open.map(each => each.risk), options }; };
   assert.deepEqual(read(marked), read(plain));
+  assert.deepEqual(read(harmful), { ...read(plain), order: ['Two is off', 'One is off', 'Three is off'] });
 });
 
 test('a full question keeps both counts within its limit', t => {

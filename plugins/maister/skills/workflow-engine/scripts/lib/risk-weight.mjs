@@ -53,6 +53,12 @@ export const weightOf = risk => Object.fromEntries(RISK_WEIGHT_KEYS.filter(key =
 /** Where a point stands by what it holds up: a stop (`stops`) before all, an unknown one last. */
 const rankOf = point => (point.stops ? -1 : point.holds === undefined ? RISK_HOLDS.length : RISK_HOLDS.indexOf(point.holds));
 
+/** Whether `harm` says that a point could harm somebody. */
+export const isHarm = harm => harm !== undefined && harm !== 'none';
+
+/** The order of two open points: by what they hold up and, where that is the same, the one that could harm somebody first. */
+const inTurn = (one, other) => rankOf(one) - rankOf(other) || isHarm(other.harm) - isHarm(one.harm);
+
 /**
  * The stretch `closing` with every copy of an open point in the same words
  * under the strongest fields any of them says, and its pooled `risks` in the
@@ -92,8 +98,8 @@ export function weighed(closing) {
 
 /**
  * Open points as the groups one fix settles each, the strongest first in each
- * and the group with the strongest first: `now`, `next`, unknown. Points that
- * say nothing keep the order they have.
+ * and the group with the strongest first: `now`, `next`, unknown, and among
+ * equals what could harm somebody. Points alike in both keep the order they have.
  */
 export function fixGroups(points) {
   const groups = new Map();
@@ -101,7 +107,7 @@ export function fixGroups(points) {
     const key = point.cause ?? index;
     groups.set(key, [...(groups.get(key) ?? []), point]);
   });
-  return [...groups.values()].map(group => group.sort((a, b) => rankOf(a) - rankOf(b))).sort(([a], [b]) => rankOf(a) - rankOf(b));
+  return [...groups.values()].map(group => group.sort(inTurn)).sort(([a], [b]) => inTurn(a, b));
 }
 
 /** Open points in the order they are read. */
@@ -122,11 +128,13 @@ export const SAME_FIX = 'Same fix: ';
 /** What a point holds up as a driver's one line names it beside its tag, or ''. */
 export const heldWords = point => ({ now: ' (settle first)', next: ' (before the next step)' }[point.holds] ?? '');
 
-/** How many of `points` are to be settled first, and how many before the next step. */
-export const marksOf = points => Object.fromEntries(RISK_HOLDS.map(holds => [holds, points.filter(point => point?.holds === holds).length]));
+/** How many of `points` are to be settled first, how many before the next step, how many could harm somebody (`harm`), and how many there are (`all`). */
+export const marksOf = points => ({ ...Object.fromEntries(RISK_HOLDS.map(holds => [holds, points.filter(point => point?.holds === holds).length])), harm: points.filter(point => isHarm(point?.harm)).length, all: points.length });
+
+const harmAmong = ({ harm = 0, all }) => (harm === 0 ? [] : [`${harm < all ? harm : harm === 1 ? 'which' : harm === 2 ? 'both' : 'all'} could harm somebody`]);
 
 /** What a count of points not listed says of the marked ones among them (`marksOf`), or ''. */
-export const markedAmong = ({ now, next }) => [...(now > 0 ? [`${now} to settle first`] : []), ...(next > 0 ? [`${next} before the next step`] : [])].map(words => `, ${words}`).join('');
+export const markedAmong = ({ now, next, ...rest }) => [...(now > 0 ? [`${now} to settle first`] : []), ...(next > 0 ? [`${next} before the next step`] : []), ...harmAmong(rest)].map(words => `, ${words}`).join('');
 export const firstAmong = marks => (markedAmong(marks) === '' ? '' : `${markedAmong(marks)},`);
 
 /**

@@ -78,9 +78,9 @@ function said(play, word, step, given) {
     n: { risks: [{ risk: `${RISK} and orders ${given.count}`, tag: 'open', ...mark }] },
     c: { risks: [{ risk: RISK, tag: 'open', change: `change ${given.count}`, ...mark }] },
     s: { risks: [{ risk: RISK, tag: 'resolved', proof: 'the test passes', ...point }] },
-    u: { risks: [{ risk: RISK, tag: 'resolved', ...point }] },
-    t: { risks: [{ risk: RISK, tag: 'tradeoff', ...mark }] },
-    k: last === undefined ? null : { risks: [{ risk: RISK, tag: 'resolved', answered: { step, question_id: last.question_id, answer: last.answer }, ...point }] },
+    u: { risks: [{ risk: now, tag: 'resolved', ...point }] },
+    t: { risks: [{ risk: now, tag: 'tradeoff', ...mark }] },
+    k: last === undefined ? null : { risks: [{ risk: now, tag: 'resolved', answered: { step, question_id: last.question_id, answer: last.answer }, ...point }] },
     ...(['a', 'o', 'w', 'z'].includes(word) ? { [word]: { risks: [{ risk: word === 'w' && name !== undefined ? `${RISK} and refunds ${given.count}` : RISK, tag: 'tradeoff', ...(word === 'z' ? { change: `taken ${given.count}` } : {}), accepted: given[step].question_id, ...mark }], decisions: [given[step]] } } : {}),
   }[list];
   // A step's earlier answers stay in its list.
@@ -264,6 +264,45 @@ test('an acceptance recorded by mistake and replaced by the person\'s real answe
   const last = Object.values(readState(run.run).points)[0].findLast(entry => entry.is !== 'answer');
   assert.equal(last.because, 'the answer that closed it was replaced');
   assert.ok(run.question('draft-approval').includes(`- ${RISK}`));
+});
+
+const label = index => ({ risk: `Label ${index} is a bit long`, tag: 'open', harm: 'none' });
+
+test('among points that hold up the same the harmful ones come first, and the count says how many it hides', t => {
+  const more = ['The total is wrong', 'The backup is empty', 'A guest sees the prices'].map(risk => ({ risk, tag: 'open', harm: 'fault' }));
+  const open = question => question.split('\n').slice(question.split('\n').findIndex(line => line.startsWith('Open risks'))).filter(line => /^(Open risks|- )/.test(line)).slice(0, 4);
+  for (const [risks, heading, first] of [
+    [[label(1), label(2), label(3), POINT, OTHER], 'Open risks (+2 more under More details):', [RISK, OTHER.risk, label(1).risk]],
+    [[label(1), POINT, OTHER, ...more], 'Open risks (+3 more, 2 could harm somebody, under More details):', [RISK, OTHER.risk, more[0].risk]],
+    [[POINT, OTHER, ...more], 'Open risks (+2 more, both could harm somebody, under More details):', [RISK, OTHER.risk, more[0].risk]],
+    [[POINT, OTHER, ...more.slice(1)], 'Open risks (+1 more, which could harm somebody, under More details):', [RISK, OTHER.risk, more[1].risk]],
+    [[POINT, OTHER, ...more, { ...POINT, risk: 'The prices are shown twice', harm: 'money' }], 'Open risks (+3 more, all could harm somebody, under More details):', [RISK, OTHER.risk, more[0].risk]],
+    [[POINT, { ...label(1), holds: 'now', why: 'data' }], 'Open risks:', [`Settle first: ${label(1).risk}`, RISK]],
+  ]) assert.deepEqual(open(published(t, risks).question('draft-approval')), [heading, ...first.map(risk => `- ${risk}`)]);
+
+  // And at the last checkpoint, an unread one of an earlier step before the harmless ones of the last.
+  const last = published(t, [POINT]);
+  last.approve({ by: 'operator', answered_by: OPERATOR, actor: { kind: 'person', id: OPERATOR }, unread: true });
+  last.step('publish', [label(4), label(5), label(6)]);
+  assert.equal(open(last.question())[1], `- ${RISK}`);
+});
+
+test('a step that only left a point open is no step the checkpoint closes, and has no empty heading under More details', t => {
+  const run = published(t, [POINT]);
+  run.approve();
+  run.step('publish', []);
+  assert.deepEqual(run.checkpoint('final-approval').closed.map(each => each.node), ['publish']);
+  const details = ok2(verb(['gate-brief', `--state=${run.run.state}`, '--node=final-approval', '--ask', '--details']));
+  assert.ok(details.includes(RISK), details);
+  assert.equal(details.includes('**Draft**'), false, details);
+});
+
+test('a note names a point the person went past by its words, never by its internal name', t => {
+  const run = published(t, [POINT]);
+  run.approve();
+  const told = run.step('publish', [{ risk: 'The logo is blurred', tag: 'tradeoff', accepted: 'publish-findings-1', point: 'point-the-logo' }], answer('publish-findings-1', 'Is that fine?'));
+  assert.deepEqual(run.points(), [['raised', 'seen']]);
+  assert.ok(told.includes(`its question names no point, so these stay open: "${RISK}". To close one`), told);
 });
 
 test('a stop an earlier step gave is an open risk at a later checkpoint, and advises no stop there', t => {

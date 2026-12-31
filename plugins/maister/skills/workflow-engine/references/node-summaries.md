@@ -95,7 +95,7 @@ in `left` why it is open (`tried`, `permission`, `choice`, `waits`). A `resolved
 Leave out an item that repeats another point: it isn't settled.
 One with a `harm` stays open until proof, answer or acceptance; the `note:` prints the question.
 Typed words settle only a `choice` with `harm: none`: send `answered` once acted on, never for a question.
-A risk they live with is a `tradeoff` with `accepted`, one per answer, whose question names a marked one.
+A risk they live with is a `tradeoff` with `accepted`, one per answer, whose question holds a marked one's words.
 
 **A resolved risk keeps its entry**: a later phase that settles it sets its `tag` to
 `resolved` (an older string entry is prefixed `resolved:`), and the dashboard strikes it.

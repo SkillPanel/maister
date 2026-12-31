@@ -27,14 +27,12 @@ test('a person can close it in any step, and only a step that sends it as open a
   }
 }));
 
-test('new words of an open point change nothing', () => each((row, kind, sent) => {
+test('new words of an open point close nothing', () => each((row, kind, sent) => {
   const run = model(kind);
   if (play(run, row, 2, sent) !== 'open') return;
-  const plain = model(kind);
-  play(plain, row, 2, sent);
   run.say(2, 'n');
-  for (const word of ['k', 'o', 'u']) for (const side of [run, plain]) side.say(1, word);
-  assert.equal(run.state(), plain.state(), row.join(''));
+  for (const word of ['k', 'o', 'u']) run.say(1, word);
+  assert.equal(run.state(), 'open', row.join(''));
 }));
 
 const ROWS = [
@@ -69,8 +67,8 @@ for (const [words, sent, want, name] of ROWS) {
   test(`${name}: ${want}`, () => assert.equal(play(model(), [...words], 2, sent), want));
 }
 
-test('an answer to a choice still counts after new words, and not after another change', () => {
-  for (const [word, want] of [['n', 'answered'], ['c', 'open']]) {
+test('an answer to a choice counts for the words it was asked in, and not after new ones or another change', () => {
+  for (const [word, want] of [['-', 'answered'], ['r', 'answered'], ['n', 'open'], ['c', 'open']]) {
     const run = model({ choice: true });
     for (const [step, said] of [[0, 'r'], [1, 'p'], [0, word], [1, 'k']]) run.say(step, said);
     assert.equal(run.state(), want, word);

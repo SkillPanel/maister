@@ -21,15 +21,16 @@
  * that and recorded after it counts too: nothing in a run tells the two apart.
  *
  * What closes a point closes what was said of it before, and nothing the closing
- * item adds: a later step that says that is heard.
+ * item adds: a later step that says that is heard. An answer covers only what
+ * its question held (`covers`): the point in other words stays open.
  *
  * An unmarked point has no record and is read from the steps' summaries.
  */
 import { RISK_HOLDS, answeredByHost, attemptNumber, clipWords, isChangeRecord, itemKey, oneLine, pointName, roundNumber } from './items.mjs';
-import { byPerson, saysAccept } from './open-points.mjs';
+import { byPerson, holdsPhrase, saysAccept } from './open-points.mjs';
 import { frozenIds } from './question-triage.mjs';
 import { findingsIn, namesFinding } from './risk-weight.mjs';
-import { RECORDED, askAbout, fixedBy, givenAs, isHarm, isToSettle, lastWords, namesPoint, plainAnswer, pointOf, sameMatter, stronger } from './settled-points.mjs';
+import { RECORDED, askAbout, fixedBy, givenAs, holdsTitle, isHarm, isToSettle, lastWords, namesPoint, plainAnswer, pointOf, sameMatter, stronger } from './settled-points.mjs';
 import { isPlainObject } from './state-read.mjs';
 
 /** The entries that open a point, that close it, and that change neither. */
@@ -54,6 +55,22 @@ export function pointNow(entries) {
 const harmOf = entries => entries.reduce((harm, each) => stronger(harm, each.harm), undefined);
 /** Every wording the point has had. */
 export const wordingsOf = entries => [...new Set(entries.flatMap(each => [each.risk, each.issue]).filter(Boolean))];
+
+/**
+ * Whether the question of the answer `given` held the point of `entries` as it
+ * is said now. One that holds other words of the point, or a change it had
+ * before, was about those; one that holds none, asked under its name, tells
+ * nothing and counts. The issue's own words stand for those it was raised in.
+ */
+function covers(given, entries) {
+  const own = [...new Map(wordingsOf(entries).map(each => [itemKey(each), { risk: each }])).values()];
+  const held = words => words !== undefined && holdsTitle(given, words, own);
+  const now = entries.findLast(each => ['raised', 'said'].includes(each.is)) ?? {};
+  const raised = entries[lastIndex(entries, ['raised'])];
+  const changed = change => change !== undefined && holdsPhrase(itemKey(given.question ?? ''), itemKey(change));
+  if (!changed(now.change) && entries.some(each => each.change !== now.change && changed(each.change))) return false;
+  return held(now.risk) || (raised?.risk === now.risk && held(raised?.issue)) || !own.some(each => held(each.risk));
+}
 
 /** The number of the check's issue a recorded name was given for, or null: `finding-2`, and `finding-2-2` once that number came back for another fault. */
 const numberIn = name => { const found = /^finding-([1-9]\d*)(?:-\d+)?$/.exec(name); return found === null ? null : Number(found[1]); };
@@ -133,7 +150,8 @@ const sameQuestion = (one, other) => sameAnswer(one, other) || (sameId(one, othe
  * In the order that keeps a point open where one write says both: what ended,
  * what is raised, the answers, then what is settled. An answer recorded in the
  * write that raises a known point with another change or a graver harm was given
- * for less, and stands before it.
+ * for less, and stands before it. So does an acceptance recorded beside words
+ * or a first change its question did not hold.
  */
 export function withEntries(points, { sayings = [], answers = [], fixed = () => undefined, ended = () => null, check = {} }) {
   const next = { ...points };
@@ -153,7 +171,7 @@ export function withEntries(points, { sayings = [], answers = [], fixed = () => 
   const accepting = name => {
     const given = since(next[name]);
     const standing = given.slice(given.findLastIndex(each => each.accepts !== true) + 1);
-    return answers.find(answer => answer.accepts && answer.names(named(name, next[name]), next) && standing.some(each => sameAnswer(each, answer)));
+    return answers.find(answer => answer.accepts && answer.names(named(name, next[name]), next) && standing.some(each => sameAnswer(each, answer) && covers(each, next[name])));
   };
   const reopen = (name, { node, attempt }, because) => {
     const other = accepting(name);
@@ -222,6 +240,9 @@ export function withEntries(points, { sayings = [], answers = [], fixed = () => 
     const other = (!left || closes) && read.answered === undefined && read.change !== null && changes.length > 0 && !changes.includes(itemKey(read.change));
     const harm = harmOf(next[name].filter(each => ['raised', 'said'].includes(each.is)));
     const graver = stronger(harm, read.harm) !== harm;
+    // Sent open beside an acceptance that was asked for in other words, or before it had a change.
+    const unread = points[name] !== undefined && !left && !claims && verdict.verdict !== true && answers.some(each => each.fresh && each.accepts && each.names(named(name, next[name]), next)
+      && ((!hasWords(heard, read.risk) && !holdsTitle(each, read.risk, [])) || (read.change !== null && changes.length === 0 && !holdsPhrase(itemKey(each.question ?? ''), itemKey(read.change)))));
     if (closes && !other && !graver) continue;
     // Not sent as open, it raises nothing but a graver harm; of an open point its words are known from here.
     if (left && !open && !graver && !other) continue;
@@ -233,11 +254,11 @@ export function withEntries(points, { sayings = [], answers = [], fixed = () => 
     }
     // A choice stays one while it is open: only the item that settles it may say why it was none.
     const choice = open && risk.left === 'choice' ? { left: 'choice' } : {};
-    if (!open || other || graver) {
-      if (other || graver) answered(name);
+    if (!open || other || graver || unread) {
+      if (other || graver || unread) answered(name);
       add(name, { is: 'raised', ...entry, ...choice });
     // What a step leaves out of a point still open stands as it was last said.
-    } else if (!repeats(name, saying, from) || verdict.verdict) add(name, { is: 'said', ...risk, ...entry, ...choice, ...(left && risk.change !== undefined ? { change: risk.change } : {}) });
+    } else if (!repeats(name, saying, from) || itemKey(risk.risk) !== itemKey(read.risk) || verdict.verdict) add(name, { is: 'said', ...risk, ...entry, ...choice, ...(left && risk.change !== undefined ? { change: risk.change } : {}) });
   }
 
   for (const name of Object.keys(next)) {
@@ -258,7 +279,7 @@ export function withEntries(points, { sayings = [], answers = [], fixed = () => 
     else if (read.answered !== undefined) {
       // The person's latest answer, and none that accepts: that one closes the point as accepted, in its own attempt.
       const given = since(next[name]);
-      const own = given.find(each => !each.accepts && each.node === read.answered.step && each.question_id === read.answered.question_id && each.answer === plainAnswer(read.answered.answer));
+      const own = given.find(each => !each.accepts && each.node === read.answered.step && each.question_id === read.answered.question_id && each.answer === plainAnswer(read.answered.answer) && covers(each, next[name]));
       if (trusted || (own !== undefined && given.at(-1).answer === own.answer)) add(name, { is: 'answered', ...entry });
     // A choice is a person's to settle, unless a reading says why it was none.
     } else if (read.proof !== undefined && (risk.left !== 'choice' || read.no_choice !== undefined)) add(name, { is: 'settled', ...entry });
@@ -266,7 +287,7 @@ export function withEntries(points, { sayings = [], answers = [], fixed = () => 
   for (const name of Object.keys(next)) {
     const how = isOpen(next[name]) ? fixed(name, next) : undefined;
     // A choice is not the check's to settle either, unless a person said what to do about it.
-    if (how !== undefined && (pointNow(next[name]).risk.left !== 'choice' || since(next[name]).length > 0)) add(name, { is: 'settled', ...how, risk: pointNow(next[name]).risk.risk, tag: 'resolved' });
+    if (how !== undefined && (pointNow(next[name]).risk.left !== 'choice' || since(next[name]).some(each => covers(each, next[name])))) add(name, { is: 'settled', ...how, risk: pointNow(next[name]).risk.risk, tag: 'resolved' });
   }
   return next;
 }
@@ -365,12 +386,14 @@ export function recordPoints(typed, { held, before, sent = {}, adopts, check, re
     if (nodes[gate]?.status !== 'completed' || !isPersons(listOf(summaries[gate]?.decisions).findLast(isPlainObject) ?? {}, false)) continue;
     for (const name of listed) if (next[name] !== undefined && isOpen(next[name]) && next[name].length === points[name]?.length) next[name] = [...next[name], { is: 'seen', node: gate, attempt: attemptOf(nodes[gate]) }];
   }
+  const asking = node => name => askAbout(name, pointNow(next[name]).risk.risk, node, answers.filter(each => each.node === node).map(each => each.question_id));
   for (const { node, read: each, anew } of spoken) {
+    const askAgain = asking(node);
     const name = each.tag !== 'resolved' || anew === false || (each.proof === undefined && each.answered === undefined) ? undefined : recordedAs(next, each, [], known);
     if (name === undefined || !isOpen(next[name])) continue;
-    notes.push(`"${clipWords(each.risk, 100)}" stays open, since what ${node} sent does not settle it: ${each.answered === undefined ? 'a choice needs no_choice beside its proof, in one item' : 'the answer it names is not the person\'s latest about it, or accepted it before a send-back'}. To close it, ${askAbout(name, pointNow(next[name]).risk.risk, node)}`);
+    notes.push(`"${clipWords(each.risk, 100)}" stays open, since what ${node} sent does not settle it: ${each.answered === undefined ? 'a choice needs no_choice beside its proof, in one item' : 'the answer it names is not the person\'s latest about it, accepted it before a send-back, or was asked for in other words'}. To close it, ${askAgain(name)}`);
   }
-  tellSession({ points, next, answers, others, notes });
+  tellSession({ points, next, answers, others, notes, asking });
   return Object.keys(next).some(name => next[name] !== points[name]) ? next : null;
 }
 
@@ -401,14 +424,14 @@ function givenIn(node, item) {
 }
 
 /** Tells the session of an acceptance that closes no marked point, or not one it names. */
-function tellSession({ points, next, answers, others, notes }) {
+function tellSession({ points, next, answers, others, notes, asking }) {
   const quoted = words => `"${clipWords(words, 100)}"`;
   const open = Object.keys(points).filter(name => isOpen(next[name]));
   for (const { node, question_id: id, names } of answers.filter(each => each.accepts && each.fresh)) {
     const raised = Object.keys(next).filter(name => isOpen(next[name]) && names(named(name, next[name]), next));
-    for (const name of raised) notes.push(`a person accepted ${quoted(pointNow(next[name]).risk.risk)} under ${id} on ${node}, and it was sent as open with another change or a graver harm, so it stays open. To close it, ${askAbout(name, pointNow(next[name]).risk.risk, node)}`);
+    for (const name of raised) notes.push(`a person accepted ${quoted(pointNow(next[name]).risk.risk)} under ${id} on ${node}, and it is open with more than that question held: other words, another change or a graver harm. So it stays open. To close it, ${asking(node)(name)}`);
     if (raised.length || others.some(point => names(point, next))) continue;
-    if (open.length) notes.push(`the answer under ${id} on ${node} accepts a risk and its question names no point, so these stay open: ${open.slice(0, 3).map(name => quoted(next[name].at(-1).risk ?? name)).join(', ')}${open.length > 3 ? ` and ${open.length - 3} more` : ''}. To close one, ${askAbout(open[0], pointNow(next[open[0]]).risk.risk, node)}`);
+    if (open.length) notes.push(`the answer under ${id} on ${node} accepts a risk and its question names no point, so these stay open: ${open.slice(0, 3).map(name => quoted(pointNow(next[name]).risk.risk)).join(', ')}${open.length > 3 ? ` and ${open.length - 3} more` : ''}. To close one, ${asking(node)(open[0])}`);
   }
 }
 

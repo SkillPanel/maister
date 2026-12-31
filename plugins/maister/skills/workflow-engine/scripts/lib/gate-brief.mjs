@@ -2899,7 +2899,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     ...subjectKey(subject === null ? null : { path: subject.path, kind: subject.kind }),
     review,
     ...(more.length ? { more_artifacts: more } : {}),
-    closed: unreported ? [] : closing.entries.map(entry => ({ node: entry.id, title: title(entry.id), headline: entry.skipped ? null : entryHeadline(entry) || null, summary: entry.summary, ...(entry.stories?.length ? { stories: entry.stories } : {}), ...(entry.skipped ? { skipped: true } : {}) })),
+    closed: unreported ? [] : closing.entries.filter(entry => entry.beside !== true).map(entry => ({ node: entry.id, title: title(entry.id), headline: entry.skipped ? null : entryHeadline(entry) || null, summary: entry.summary, ...(entry.stories?.length ? { stories: entry.stories } : {}), ...(entry.skipped ? { skipped: true } : {}) })),
     ...(second === null ? {} : { second_check: second }),
     ...(checkNotes.length ? { check_notes: checkNotes.map(each => each.text) } : {}),
     fixes,
@@ -4761,7 +4761,7 @@ const DRIVEN = {
   stopFirst: false,
   cut: toWholeSentence,
   // What was dropped leaves no pointer, save the risks that say what they hold up.
-  pointer: (_count, _where, marks = marksOf([])) => (marks.now > 0 ? `${marks.now} more to settle first${markedAmong({ now: 0, next: marks.next })}` : marks.next > 0 ? `${marks.next} more before the next step` : null),
+  pointer: (_count, _where, marks = marksOf([])) => (marks.now > 0 ? `${marks.now} more to settle first${markedAmong({ ...marks, now: 0 })}` : marks.next > 0 ? `${marks.next} more before the next step${markedAmong({ ...marks, now: 0, next: 0 })}` : marks.harm > 0 ? `${marks.harm} more that could harm somebody` : null),
   render: renderOneline,
 };
 const READABLE = {

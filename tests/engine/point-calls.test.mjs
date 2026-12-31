@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { FIXTURES, OPERATOR, freeze, scratch } from '../helpers.mjs';
+import { acceptedLines, openLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/closing-lines.mjs';
 import { pointNow } from '../../plugins/maister/skills/workflow-engine/scripts/lib/point-record.mjs';
 import { gateRevise } from '../../plugins/maister/skills/workflow-engine/scripts/lib/revise.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
@@ -262,7 +263,7 @@ test('an acceptance that names no marked point closes none, and the session is t
   assert.deepEqual(run.open(), []);
 });
 
-test('an answer to the words a choice had before still answers it', t => {
+test('an answer to the words a choice had before does not answer the ones it has now', t => {
   const choice = { risk: 'Archived rules are listed', tag: 'open', left: 'choice', harm: 'none' };
   const run = begun(t);
   run.says('draft', { risks: [choice], decisions: [fix('draft-q', choice.risk)] });
@@ -271,6 +272,8 @@ test('an answer to the words a choice had before still answers it', t => {
   run.sendBack();
   run.says('draft', { risks: [{ ...choice, risk: 'The list holds rules nobody uses', point }] });
   run.says('review', { risks: [{ risk: 'The list holds rules nobody uses', tag: 'resolved', point, answered: { step: 'draft', question_id: 'draft-q', answer: 'Fix it' } }] });
+  assert.deepEqual(run.open(), ['The list holds rules nobody uses']);
+  run.says('review', { decisions: [fix('review-q', 'The list holds rules nobody uses')], risks: [{ risk: 'The list holds rules nobody uses', tag: 'resolved', point, answered: { step: 'review', question_id: 'review-q', answer: 'Fix it' } }] });
   assert.deepEqual(run.open(), []);
 });
 
@@ -333,12 +336,12 @@ function plays(run, start, next) {
       if (word === 'n') list({ ...marked, risk: `${point.text}, version ${++point.versions}`, tag: 'open' });
       if (['c', 'x'].includes(word)) list({ ...marked, tag: 'open', change: `change ${++point.versions}` });
       if (word === 's') list({ risk: point.text, tag: 'resolved', proof: 'the test passes' });
-      if (word === 'u') list({ risk: point.text, tag: 'resolved' });
-      if (word === 't') list({ ...marked, tag: 'tradeoff' });
+      if (word === 'u') list({ risk: now, tag: 'resolved' });
+      if (word === 't') list({ ...marked, risk: now, tag: 'tradeoff' });
       if (word === 'a') list({ ...marked, tag: 'tradeoff', accepted: id });
       if (word === 'w') list({ ...marked, risk: name === undefined ? point.text : `${point.text}, taken ${++point.versions}`, tag: 'tradeoff', accepted: id });
       if (word === 'z') list({ ...marked, tag: 'tradeoff', change: `taken ${++point.versions}`, accepted: id });
-      if (word === 'k') list({ risk: point.text, tag: 'resolved', answered: latest[`${step} ${at}`] ?? { step, question_id: 'none', answer: 'none' } });
+      if (word === 'k') list({ risk: now, tag: 'resolved', answered: latest[`${step} ${at}`] ?? { step, question_id: 'none', answer: 'none' } });
     });
     const beside = pick(['', '', 'issue', 'risk']);
     if (beside === 'risk') decisions.push(answer(`${step}-findings-z${++ids}`, 'The logo is blurred'));
@@ -386,6 +389,72 @@ test('an acceptance covers what the point said before it, not what the accepting
   graver.says('draft', { risks: [{ ...OPEN, harm: 'fault' }] });
   graver.says('review', { risks: [taken('review-findings-1')], decisions: [answer('review-findings-1', X)] });
   assert.deepEqual(graver.open(), [X]);
+});
+
+const ALL = 'Deleting a customer drops the invoices and payments of every customer';
+
+test('an acceptance covers only the words its question held: worse words or a first change stay open, and the session is told what to ask', t => {
+  const { change: _change, ...plain } = OPEN;
+  for (const id of ['review-findings-1', 'by-name']) for (const [name, first, more, before] of [
+    ['a: worse words beside it', OPEN, { risk: ALL }, false],
+    ['b: worse words in the write before it', OPEN, { risk: ALL }, true],
+    ['c: a first change beside it', plain, { change: 'payments go too' }, false],
+    ['the same words beside it', OPEN, {}, false],
+    ['the same words in the write before it', OPEN, {}, true],
+  ]) {
+    const run = begun(t);
+    run.says('draft', { risks: [first] });
+    const [point] = Object.keys(run.doc().points);
+    const asked = answer(id === 'by-name' ? `review-findings-${point}` : id, `${X} — how should it be settled?`);
+    const item = { ...first, ...more, point };
+    const closes = Object.keys(more).length === 0;
+    if (before) run.says('review', { risks: [item] });
+    const told = run.says('review', { ...(before ? {} : { risks: [item] }), decisions: [asked] });
+    assert.deepEqual(run.open(), closes ? [] : [item.risk], name);
+    assert.deepEqual([openLines(run.doc()).length, acceptedLines(run.doc()).length], closes ? [0, 1] : [1, 0], name);
+    if (closes) {
+      assert.ok(acceptedLines(run.doc())[0].includes(X), 'in the words that were accepted');
+      continue;
+    }
+    const [, question, again] = told.match(/it is open with more than that question held.* ask the person "([^"]+)" under the id (\S+), with accept-risk/) ?? assert.fail(`${name}: ${told}`);
+    assert.ok(question.startsWith(item.risk) && again !== asked.question_id, name);
+    run.says('review', { decisions: [asked, answer(again, question)] });
+    assert.deepEqual(run.open(), [], `${name}, asked as told`);
+    assert.ok(acceptedLines(run.doc())[0].includes(item.risk));
+  }
+});
+
+test('nor does any other answer settle words its question did not hold', t => {
+  const run = begun(t);
+  run.says('draft', { risks: [OPEN] });
+  const [point] = Object.keys(run.doc().points);
+  run.says('review', { risks: [{ ...OPEN, risk: ALL, point }], decisions: [way('review-findings-1', 'Leave them out')] });
+  const told = run.says('review', { risks: [settledBy('review-findings-1', 'Leave them out')].map(each => ({ ...each, point })) });
+  assert.deepEqual(run.open(), [ALL]);
+  assert.match(told, /or was asked for in other words\. To close it, ask the person "Deleting a customer drops the invoices and payments/);
+  // Nor does the check, of a choice.
+  const choice = begun(t);
+  choice.says('draft', {});
+  choice.starts('review');
+  choice.found([issue(1, X)], { cycle: 1 });
+  const item = { risk: X, tag: 'open', left: 'choice', harm: 'data', point: 'finding-1' };
+  choice.patch({ node_summaries: { review: { risks: [item], decisions: [fix('review-findings-1', X)] } } });
+  choice.patch({ node_summaries: { review: { risks: [{ ...item, risk: ALL }] } } });
+  choice.found([issue(1, X, { fixed: true })], { cycle: 2 });
+  assert.deepEqual(choice.open(), [ALL]);
+});
+
+test('a point two steps held under two names is still the one its question names', t => {
+  const run = begun(t);
+  run.found([issue(1, X)]);
+  run.says('draft', { risks: [taken('draft-findings-1', { point: 'finding-1' })], decisions: [answer('draft-findings-1', X)] });
+  run.starts('review');
+  run.verdict([{ finding: 1, holds: null, harm: 'none' }]);
+  run.says('review', { decisions: [way('review-findings-3', 'Fix it')] });
+  run.found([issue(1, NOTES)]);
+  run.says('draft', { risks: [{ risk: X, tag: 'tradeoff', harm: 'data', point: 'finding-1' }, { risk: NOTES, tag: 'open', harm: 'data', point: 'finding-1' }] });
+  run.says('review', { risks: [{ ...settledBy('review-findings-3', 'Fix it'), point: 'finding-1' }] });
+  assert.deepEqual(run.open(), [NOTES]);
 });
 
 test('another answer than the one a point was settled by opens it in the write that records it', t => {
@@ -480,8 +549,8 @@ test('a proof of an earlier fault stands beside the fault that has its number no
 });
 
 test('an answer counts where its question is about the point, not where it quotes it', t => {
-  const about = [`${X} — how should it be settled?`, `"${X}": what now?`, `The label is long; ${X}`, `Two points: ${X}; The label is long`];
-  const quoted = [`You accepted "${X}". How often should the report list it?`, `The label is long; unlike "${X}", which we fix`, `Is the note (${X}) clear?`];
+  const about = [`${X} — how should it be settled?`, `"${X}": what now?`, `The label is long; ${X}`, `Two points: ${X}; The label is long`, `1. ${X}`, `2) ${X} — how should it be settled?`, `Accept "${X}"?`, `Accept ${X}?`];
+  const quoted = [`You accepted "${X}". How often should the report list it?`, `The label is long; unlike "${X}", which we fix`, `Is the note (${X}) clear?`, `Accept "${X}" in the report?`, `Did you accept "${X}"?`, `About ${X}`];
   for (const [questions, counts] of [[about, true], [quoted, false]]) for (const question of questions) {
     const run = begun(t);
     run.says('draft', { risks: [OPEN] });

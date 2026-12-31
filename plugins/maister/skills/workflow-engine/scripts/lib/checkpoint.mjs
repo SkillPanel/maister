@@ -691,7 +691,7 @@ function toldLines({ heading, counted, items }, shown) {
  * a change's lines are never
  * given up, and no item gives way to them: the limits grow by their room.
  *
- * How many of the open points not listed are to be settled first (`firstAmong`) is said last, once all of that is
+ * How many of the open points not listed are to be settled first or could harm somebody (`firstAmong`) is said last, once all of that is
  * laid out: only *Found* gives up room for it, never its first sentence, and where that is not enough the count
  * stands without it.
  *
@@ -738,7 +738,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   const undone = Math.min(listed.filter(item => item.result !== 'done').length, ASKED_CAP);
   const view = { replied: Math.min(repliedAt(ALSO.words).length, ASKED_CAP), reasons: true, news: Math.min(news.length, ASKED_CAP), earlier: Math.min(earlier.length, ASKED_CAP), also: ALSO.words, held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), told: told.map(each => Math.min(each.items.length, TOLD_CAP)), picks, words: Infinity, done: Infinity, found: Infinity, first: false };
   const toSettle = () => marksOf(risks.slice(view.risks).flatMap(line => line.all));
-  const unlisted = () => (view.first ? firstAmong(toSettle()) : '');
+  const unlisted = () => (view.first ? firstAmong({ ...toSettle(), ...(view.first === 'holds' ? { harm: 0 } : {}) }) : '');
   const draw = () => {
     const out = [];
     const replied = repliedAt(view.also);
@@ -934,17 +934,20 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     view.found = before;
     out = draw();
   });
-  if (markedAmong(toSettle()) !== '') {
-    const [before, without] = [view.found, out];
-    view.first = true;
+  const [before, without] = [view.found, out];
+  // In a full question the count that says what is to be settled first outlasts the one of what could harm somebody.
+  for (const first of ['all', 'holds']) {
+    view.first = first;
+    if (unlisted() === '') continue;
+    view.found = before;
     out = draw();
     if (size() > cap && found) {
       view.found = Math.max(floor(found), sentencesWithin(found, before).length - (size() - cap));
       out = draw();
     }
-    if (size() > cap) return without;
+    if (size() <= cap) return out;
   }
-  return out;
+  return without;
 }
 
 /**
@@ -1721,7 +1724,7 @@ export function detailBlocks(checkpoint, also = ALSO.words) {
   ]);
   if (open.length) push('open', ['**Open**', ...open].join('\n'));
   // What each of those points holds up, of those not seen yet.
-  if (open.length) blocks.at(-1).marked = groups.flat().map(risk => (risk.went_past ? {} : { holds: risk.holds }));
+  if (open.length) blocks.at(-1).marked = groups.flat().map(risk => (risk.went_past ? {} : { holds: risk.holds, harm: risk.harm }));
   // Where each group starts among those lines, when one holds several points.
   if (open.length > groups.length) blocks.at(-1).heads = groups.map((_, index) => 1 + groups.slice(0, index).flat().length);
   for (const { kind, full } of toldOf(checkpoint)) push(kind, full);

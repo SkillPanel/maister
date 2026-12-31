@@ -159,10 +159,11 @@ export function holdsPhrase(text, words) {
   return false;
 }
 
-/** Whether `text` opens with the title `words` or has it in a list, after a colon or a semicolon. */
+/** Whether `text` opens with the title `words`, a number before it or not, has it in a list, after a colon or a semicolon, or only asks to accept it. */
 export function listsTitle(text, words) {
   for (let at = text.indexOf(words); at !== -1; at = text.indexOf(words, at + 1)) {
-    if (/(?:^|[;:]\s+)["\u201c\u201e\u00ab'\u2018([`*]*$/u.test(text.slice(0, at)) && CLOSES.test(text.slice(at + words.length))) return true;
+    if (/(?:^(?:\d+[.)]\s+)?|[;:]\s+)["\u201c\u201e\u00ab'\u2018([`*]*$/u.test(text.slice(0, at)) && CLOSES.test(text.slice(at + words.length))) return true;
+    if (/^accept\s+["\u201c\u201e\u00ab'\u2018([`*]*$/iu.test(text.slice(0, at)) && /^["\u201d\u00bb'\u2019)\]`*.?!]*$/u.test(text.slice(at + words.length))) return true;
   }
   return false;
 }

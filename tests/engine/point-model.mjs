@@ -9,14 +9,15 @@
  * can close it in any step, whoever raised it. A choice is closed by a person
  * alone, and any other answer they give later takes their acceptance back.
  *
- * New words under the point's name change nothing while it is open: an answer
- * given before still counts. Sent of a closed point they open it again, since
+ * New words under the point's name leave it open, and an answer covers only the
+ * words its question held: one given in other words closes the point no more.
+ * Sent of a closed point they open it again, since
  * nothing can tell a rewording from something worse. Listed again in the same
  * words, with the same change, a point a person accepted or answered stays
  * closed; one settled with a proof opens, since a step says it is still there.
  *
- * Sent open with another change in the very write that records an acceptance,
- * the point stays open: the person answered for the change they were shown. So
+ * Sent open with another change, or with its first one, or in words the question
+ * did not hold, in the very write that records an acceptance, the point stays open: the person answered for the change they were shown. So
  * it does when the accepting item itself says another change. New words on that
  * item are not accepted: they open the point when a step says them later.
  *
@@ -51,8 +52,8 @@ export function model({ choice = false } = {}) {
 
   /** Open again, or for the first time: whatever closed it before, or answered it, is over. `last` is the latest answer since, `answered` the one that settled it. */
   const raise = (change, words, first = null) => {
-    point = { change, words: new Set([words]), settled: false, answered: null, accepted: new Set(), answers: new Set(), last: null };
-    if (early.has(first) && !listed.has(first)) {
+    point = { change, now: words, words: new Set([words]), settled: false, answered: null, accepted: new Set(), answers: new Set(), last: null };
+    if (words === 'first' && early.has(first) && !listed.has(first)) {
       point.answers.add(first);
       point.last = early.get(first);
     }
@@ -79,10 +80,12 @@ export function model({ choice = false } = {}) {
       const first = point === null ? step : null;
       if (first !== null && answers) early.set(step, text);
       let worse = false;
+      // The words the question of this write's answer held: the point's as it stood, and of a settled one those of its proof.
+      const asked = point === null || point.settled ? 'first' : point.now;
       if (['r', 'n', 'c'].includes(list) && !repeated) {
         // New words say nothing of the change; one that is said and is not the one known makes it another matter.
         const [change, words] = list === 'n' ? [null, saying] : [list === 'r' ? 'the change' : saying, 'first'];
-        worse = point !== null && change !== null && point.change !== null && change !== point.change;
+        worse = point !== null && ((change !== null && change !== point.change && (point.change !== null || accepts)) || (accepts && !point.words.has(words) && words !== asked));
         const closedByPerson = point !== null && !point.settled && !isOpen();
         const nothingNew = closedByPerson && point.words.has(words) && (change === null || change === point.change);
         if (nothingNew) worse = false;
@@ -90,6 +93,7 @@ export function model({ choice = false } = {}) {
         else {
           point.change ??= change;
           point.words.add(words);
+          point.now = words;
         }
       }
       // A harm the run leaves in place without asking is open from its first word.
@@ -103,12 +107,14 @@ export function model({ choice = false } = {}) {
         raise(saying, 'first');
       }
       if (accepts && !worse && point !== null) {
-        point.accepted.add(step);
-        point.answered = null;
+        if (asked === point.now) {
+          point.accepted.add(step);
+          point.answered = null;
+        }
         point.last = 'accept';
       }
       if (answers) {
-        given.set(step, { text, count: (given.get(step)?.count ?? 0) + 1 });
+        given.set(step, { text, asked, count: (given.get(step)?.count ?? 0) + 1 });
         if (point !== null) {
           point.answers.add(step);
           point.last = text;
@@ -117,7 +123,7 @@ export function model({ choice = false } = {}) {
           if (point.answered !== text) point.answered = null;
         }
       }
-      if (word === 'k' && point?.answers.has(step) && !point.settled && point.last === given.get(step).text) point.answered = point.last;
+      if (word === 'k' && point?.answers.has(step) && !point.settled && point.last === given.get(step).text && given.get(step).asked === point.now) point.answered = point.last;
       if (word === 'e') listed.delete(step);
       else if (!answers) listed.add(step);
     // `o`: the person did not answer again, so nothing they said is newer than it was.
