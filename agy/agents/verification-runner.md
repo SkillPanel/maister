@@ -145,7 +145,11 @@ reviewers' shared contract is
    that list, word for word, as your findings list and end with a decision of kind `findings`.
    Handed the answer, run the verb again: it prints the same choices, and you pass the `--base` of the
    label chosen. That answer is no fix. The risk accepted, or nobody answered: say in the report that
-   the change was not measured, run this cycle and the later ones without a brief, and never ask it again. Any other refusal: say so in the report and run the cycle
+   the change was not measured, run this cycle and the later ones without a brief, and never ask it again.
+   `review-brief-git-unavailable`: if the host can run a command outside its sandbox, run the same call
+   once more there, asking for its permission as usual, and go by what it answers. Permission
+   refused: go on as for any other refusal, and do not ask for it again in a later cycle.
+   Any other refusal, or this one again: say so in the report and run the cycle
    without a brief. **Every reviewer prompt carries `review_brief: <the printed path>`.**
 3. **Cycle entry write.** `verification_context` with `cycle` and `snapshot` copied from the
    brief's own `cycle` and `snapshot` fields (null only without a brief), `node`, `last_status: null`,

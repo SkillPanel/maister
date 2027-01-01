@@ -16,6 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { asIn } from './home-folder.mjs';
 import { FINDING_ASK, RISK_HARMS, RISK_LEFTS, RISK_WEIGHT_VALUES, answeredByHost, attemptNumber, clipWords, compareStamps, isChangeRecord, itemKey, oneLine, pointName, riskOf, roundNumber } from './items.mjs';
 import { isPlainObject } from './state-read.mjs';
 
@@ -168,7 +169,8 @@ export function listsTitle(text, words) {
   return false;
 }
 
-const wordsOf = finding => itemKey(oneLine(finding.description));
+/** The title of the issue `finding`, as it compares with the question of `item`. */
+const wordsOf = (finding, item) => itemKey(asIn(item.question)(oneLine(finding.description)));
 
 /** Whether the id of the question of `item` ends in the number of the issue `finding`. */
 export const namesNumber = (item, finding) => new RegExp(`-findings-(?:finding-|issue-)?0*${finding.id}$`).test(item.question_id ?? '');
@@ -181,18 +183,18 @@ export const namesNumber = (item, finding) => new RegExp(`-findings-(?:finding-|
  */
 function names(item, finding, findings) {
   if (namesNumber(item, finding)) return true;
-  const words = wordsOf(finding);
+  const words = wordsOf(finding, item);
   const asked = oneLine(item.question);
-  const text = itemKey(asked.endsWith(FINDING_ASK) ? asked.slice(0, -FINDING_ASK.length) : asked);
+  const text = itemKey(asIn(asked)(asked.endsWith(FINDING_ASK) ? asked.slice(0, -FINDING_ASK.length) : asked));
   if (words === '' || !text.includes(words)) return false;
   if (text === words) return true;
-  const longer = [...findings.values()].map(wordsOf).filter(each => each.length > words.length && each.includes(words)).sort((a, b) => b.length - a.length);
+  const longer = [...findings.values()].map(each => wordsOf(each, item)).filter(each => each.length > words.length && each.includes(words)).sort((a, b) => b.length - a.length);
   return holdsPhrase(longer.reduce((rest, each) => rest.replaceAll(each, '\n'), text), words);
 }
 
 /** Whether `item` names the issue `finding` and no other: a title two issues share tells neither. */
 function namesOnly(item, finding, findings) {
-  const shared = [...findings.values()].some(each => each.id !== finding.id && wordsOf(each) === wordsOf(finding));
+  const shared = [...findings.values()].some(each => each.id !== finding.id && wordsOf(each, item) === wordsOf(finding, item));
   return shared ? namesNumber(item, finding) : names(item, finding, findings);
 }
 
@@ -294,7 +296,7 @@ export function endedAcceptance(summary, { step, findings }) {
   const open = (Array.isArray(summary?.risks) ? summary.risks : []).map(riskOf).filter(risk => risk?.tag === 'open' && !risk.ways);
   const matters = [
     ...[...findings.values()].map(issue => ({ description: issue.description, id: issue.id, name: `finding-${issue.id}`, open: issue.fixed !== true && open.some(risk => risk.point === `finding-${issue.id}`), about: item => names(item, issue, findings) })),
-    ...open.filter(risk => !findings.has(Number(/^finding-(\d+)$/.exec(risk.point)?.[1]))).map(risk => ({ description: risk.risk, name: risk.point, open: true, about: item => holdsPhrase(itemKey(oneLine(item.question).replace(FINDING_ASK, '')), itemKey(risk.risk)) })),
+    ...open.filter(risk => !findings.has(Number(/^finding-(\d+)$/.exec(risk.point)?.[1]))).map(risk => ({ description: risk.risk, name: risk.point, open: true, about: item => holdsPhrase(itemKey(asIn(item.question)(oneLine(item.question).replace(FINDING_ASK, ''))), itemKey(asIn(item.question)(risk.risk))) })),
   ];
   const answers = answersOf(summary).filter(byPerson);
   const now = answers.filter(item => isNow(item, step));

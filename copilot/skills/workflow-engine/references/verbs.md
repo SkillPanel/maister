@@ -112,7 +112,7 @@ A project chooses the model and effort its subagents run on (`subagents` in `.ma
 |---|---|
 | `review-brief-state-unreadable`, `findings-merge-state-unreadable` | `--state` cannot be read or parsed as a state document. Point it at the run's `orchestrator-state.yml` and run the verb again. |
 | `review-brief-task-unreadable`, `findings-merge-task-unreadable` | `--task-path` is not a directory. Point it at the task directory under review. |
-| `review-brief-git-unavailable` | git could not be started, or could not read the repository, as in a sandbox; the message names the cause. Run verification where git works; without it the reviewers find their scope as they did without a brief. |
+| `review-brief-git-unavailable` | git could not be started, or could not read the repository, as in a sandbox; the message names the cause. If the host can run a command outside its sandbox, run the same call once more there, asking for its permission as usual. If that is refused or fails too, go on without a brief: the reviewers then find their scope themselves. |
 | `review-brief-not-a-repository` | The project is not inside a git repository, so there is no change to measure. Run verification from the project's checkout; without git the reviewers find their scope as they did without a brief. |
 | `review-brief-no-base` | The run has no `task.base_commit`, and several comparisons are possible or none is; or a standalone call gave no `--base`. The message prints each `--base` and the question to ask, or says to ask nobody. Never guess one. |
 | `review-brief-bad-base` | `--base`, or the run's recorded base, names no commit of the repository (history was rewritten since). Run the verb again with `--base` naming the commit the work started from. |

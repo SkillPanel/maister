@@ -460,7 +460,8 @@ default; a multi-select is an array — and the patch file is deleted once print
 needed for that: it is asked in session.
 
 `--request` prints the whole driven gate request as JSON: `{node, kind, question, context:
-{summary, artifacts, checkpoint}, options, multi_select}` — `artifacts` the review list's paths
+{summary, artifacts, checkpoint}, options, multi_select}` — a driver may add `asked_text` to `context`, the
+question with every open point whole, for the record and never shown — `artifacts` the review list's paths
 followed by the checkpoint's `more_artifacts`, files a driver gets that the `Review:` line a person
 reads does not name — then `evidence` — the files the
 recommendation rests on, repository-relative: every file the closing nodes registered that is on
@@ -603,6 +604,14 @@ questions.
    once, for each listed risk with a mark the sentence shares a telling word with. Ask it as printed, unless the person
    asked for something else about the risk, and then do that. Where it shares none, nothing is printed: ask the person
    which risk they mean. Then run `ask again:`, since the checkpoint still waits for its own answer.
+
+   Record the sentence before the checkpoint's own answer. Written after it, the sentence accepts nothing: a `note:`
+   says so once and prints the question to ask. A sentence typed in place of an option at a step's own question about a
+   risk is recorded as that question's answer, and read by the same rule against the risks that question holds.
+
+   Under a driver the same item, with the person as its `actor` and the request's `context.asked_text` as its `question`,
+   is recorded before `gate-answer`. That call then marks each open point the text held as read by the person, unless
+   the answer carries `unread: true`.
 3. **Writes no `gate_pending` and no gate request file.** The pending marker is only ever
    written as the one-line null form.
 

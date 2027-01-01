@@ -118,6 +118,8 @@ const OPENINGS = { now: 'Settle first: ', next: 'Settle before the next step: ' 
 
 /** The opening of the line of `point`, or ''. */
 export const weightOpening = point => OPENINGS[point.holds] ?? '';
+/** The words of a point as a question lists it. */
+export const listedWords = point => `${weightOpening(point)}${point.risk}`;
 
 /** Why an open point is left, as a reader is told it, or ''. */
 export const leftWords = point => LEFT_WORDS[point.left] ?? '';
@@ -156,7 +158,7 @@ export function pointLines(points) {
   return fixGroups(points).map(group => {
     const more = group.length - 1;
     const joined = more === 0 ? '' : ` (${more} more ${more === 1 ? 'point has' : 'points have'} the same fix${countedAmong(group.slice(1))})`;
-    return { point: group[0], text: `${weightOpening(group[0])}${group[0].risk}${joined}`, points: group.length, all: group };
+    return { point: group[0], text: `${listedWords(group[0])}${joined}`, points: group.length, all: group };
   });
 }
 

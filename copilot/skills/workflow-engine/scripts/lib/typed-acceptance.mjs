@@ -52,6 +52,9 @@ const telling = text => new Set(wordsOf(text).filter(word => word.length > 3 && 
 /** Whether `text` speaks of accepting, whatever it says of it. */
 export const speaksOfAccepting = text => /\b(?:un)?accept/i.test(text);
 
+/** Whether `text` opens as an acceptance, whatever follows: an answer that only holds the word does not. */
+export const opensAccepting = text => /^(?:(?:yes|ok|okay)[,.!]? )?(?:(?:i|we) (?:do )?)?accept\b/i.test(oneLine(text));
+
 /** The names of the risks a sentence in doubt may be about: each of `listed` it shares a telling word with, or the only one there where it speaks of "the risk" alone. */
 export function mayMean(text, listed) {
   const said = telling(text);
