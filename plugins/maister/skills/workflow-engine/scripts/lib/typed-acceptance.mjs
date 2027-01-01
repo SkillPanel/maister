@@ -3,8 +3,8 @@
  * accepting a risk: the one risk it plainly accepts, or the risks to ask about.
  *
  * Only a sentence that says nothing beside the acceptance counts: how it opens,
- * then the risk's own words in their own order, all of them or all before a
- * break in it, such as a bracket. Any other word can be a condition, a request or a refusal, and no list of such words is
+ * then the risk's own words in their own order, all of them but
+ * what a bracket in it holds. Any other word can be a condition, a request or a refusal, and no list of such words is
  * ever whole, so one is enough for doubt. In doubt nothing is accepted and the
  * person is asked with the option: one question more is cheap.
  */
@@ -16,20 +16,16 @@ const OPENS = /^(?:(?:yes|ok|okay)[,.!]? )?(?:(?:i|we) (?:do )?)?accept (?:(?:th
 const NAMELESS = /^(?:(?:yes|ok|okay)[,.!]? )?(?:(?:i|we) (?:do )?)?accept (?:the|this) risk$/i;
 /** The one thing that may follow: what the option itself says, "and list it". */
 const LISTED = /(?:[.,;]| and|, and) (?:please )?list it(?: as accepted)?$/i;
-/** Where a risk can be cut off: what follows explains it. */
-const BREAK = /\s*[([;]|[.:]\s|\s[-\u2013\u2014]\s/;
-/** Cut off before one of these it says something else than its first part. */
+/** What a sentence may leave out of a risk: a bracket, which explains it. */
+const BRACKET = /\(([^()]*)\)|\[([^[\]]*)\]/g;
+/** A bracket that opens with one of these says something else than the risk without it. */
 const GOES_ON = new Set('and or but nor not never no if unless until except only when while without'.split(' '));
 /** Signs that take nothing back; any other, such as a crossed-out word or a doubting "…", does. */
 const PLAIN = /[\p{L}\p{N}\s.,;:!'"\u2018\u2019\u201c\u201d()[\]/\u2013\u2014-]/gu;
 
 const wordsOf = text => (oneLine(text).normalize('NFC').toLowerCase().replace(/\u2019/g, '\'').match(/[\p{L}\p{N}]+(?:'\p{L}+)?/gu) ?? []).filter(word => !['a', 'an', 'the'].includes(word));
-/** The parts of a risk a sentence may stop at, as words: before each break, and the whole. */
-const partsOf = text => {
-  const line = oneLine(text);
-  const ends = [...line.matchAll(new RegExp(BREAK, 'g'))].map(({ index }) => index).filter(index => !GOES_ON.has(wordsOf(line.slice(index))[0]));
-  return [...ends.map(index => wordsOf(line.slice(0, index))), wordsOf(line)];
-};
+/** The words of a risk a sentence may say: all of them, and those outside its brackets. */
+const readingsOf = text => [wordsOf(text), wordsOf(oneLine(text).replace(BRACKET, (whole, round, square) => (GOES_ON.has(wordsOf(round ?? square)[0]) ? whole : ' ')))];
 const startsWith = (words, first) => first.every((word, index) => words[index] === word);
 
 /**
@@ -43,9 +39,8 @@ export function acceptedInWords(text, listed, open) {
   if (!OPENS.test(whole) || /\.\./.test(text)) return null;
   const said = whole.replace(OPENS, '');
   const first = wordsOf(said);
-  const meant = listed.filter(each => startsWith(wordsOf(each.words), first));
-  if (meant.length !== 1 || open.filter(words => startsWith(wordsOf(words), first)).length > 1) return null;
-  if (!partsOf(meant[0].words).some(part => part.length === first.length)) return null;
+  const meant = listed.filter(each => readingsOf(each.words).some(own => own.length === first.length && startsWith(own, first)));
+  if (meant.length !== 1 || open.filter(words => readingsOf(words).some(own => startsWith(own, first))).length > 1) return null;
   return [...said.replace(PLAIN, '')].some(sign => !meant[0].words.includes(sign)) ? null : meant[0].name;
 }
 
