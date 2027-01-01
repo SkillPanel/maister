@@ -34,7 +34,7 @@ import { frozenIds } from './question-triage.mjs';
 import { findingsIn, namesFinding } from './risk-weight.mjs';
 import { RECORDED, askAbout, askedOf, fixedBy, givenAs, holdsAll, holdsTitle, isHarm, isToSettle, lastWords, namesPoint, plainAnswer, pointOf, sameMatter, stronger } from './settled-points.mjs';
 import { isPlainObject } from './state-read.mjs';
-import { acceptedInWords } from './typed-acceptance.mjs';
+import { acceptedInWords, mayMean, speaksOfAccepting } from './typed-acceptance.mjs';
 
 /** The entries that open a point, that close it, and that change neither. */
 export const OPENING = ['raised', 'reopened'];
@@ -43,7 +43,7 @@ export const ASIDE = ['said', 'answer', 'seen'];
 /** Why an acceptance ends with the attempt it was given in. */
 const SENT_BACK = 'its step was sent back';
 /** The keys of an entry that are about the entry and not about the point. */
-const OWN = ['is', 'node', 'attempt', 'because', 'question_id', 'round', 'question', 'answer', 'accepts', 'typed', 'typed_at', 'issue', 'cycle', 'check', 'verdict'];
+const OWN = ['is', 'node', 'attempt', 'because', 'question_id', 'round', 'question', 'answer', 'accepts', 'typed', 'issue', 'cycle', 'check', 'verdict'];
 
 const lastIndex = (entries, kinds) => entries.findLastIndex(each => kinds.includes(each.is));
 /** Whether the point of `entries` is open. */
@@ -228,9 +228,6 @@ export function withEntries(points, { sayings = [], answers = [], fixed = () => 
     if (because !== null) reopen(name, by, because);
   }
 
-  // What a person accepted in their own words they read at the checkpoint, before this write.
-  for (const { typed: name, typed_at: gate, fresh, attempt } of answers) if (fresh && name !== undefined && next[name] !== undefined && isOpen(next[name])) add(name, { is: 'seen', node: gate, attempt });
-
   const nameOf = ({ read, node, heard }) => recordedAs(next, read, besideOf(next, sayings.filter(each => each.node === node).map(each => each.read), read, check), { ...check, heard });
   // Whether its step said the same of the point last, in this attempt; with `from`, since that entry.
   const repeats = (name, { node, attempt, ...saying }, from = 0) => {
@@ -249,7 +246,7 @@ export function withEntries(points, { sayings = [], answers = [], fixed = () => 
   /** Adds the answers this write is the first to record of the point `name`. */
   const answered = name => {
     const first = begun.get(name);
-    for (const { fresh, names, ...answer } of answers) {
+    for (const { fresh, names, doubt: _doubt, ...answer } of answers) {
       // An answer its step gave before it first listed the point was about it too.
       if (!fresh && !(first?.node === answer.node && first.attempt === answer.attempt)) continue;
       const held = next[name].findLast(each => each.is === 'answer' && sameQuestion(each, answer));
@@ -397,7 +394,7 @@ export function recordPoints(typed, { held, before, sent = {}, adopts, check, re
     const own = each => inWords(each).find(item => isToSettle(item) === isToSettle(each)) ?? inWords(each)[0] ?? items.find(item => item.point !== undefined && item.point === each.point);
     return [...verdict, ...listOf(summaries[node]?.risks).map(pointOf).filter(each => each !== null && own(each) !== undefined).map(each => ({
       node, attempt, beside: items.filter(other => itemKey(other.risk) !== itemKey(each.risk)).map(other => other.risk), anew: !had.includes(said(each)) || (sure ? false : undefined), trusted: adopts === node, first: !listed(each), heard: heard(each) && !(check.goesOn && node === check.node),
-      read: each, ...(own(each).accepted === undefined && own(each).answered === undefined ? {} : { claims: true }),
+      read: each, ...(own(each).accepted === undefined && own(each).answered === undefined ? {} : { claims: true, under: own(each).accepted }),
       unproved: own(each).tag === 'resolved',
       taken: isToSettle(own(each)) ? inWords(each).find(item => item.accepted !== undefined) : undefined,
       // One the writer opened again was not sent as open.
@@ -419,7 +416,9 @@ export function recordPoints(typed, { held, before, sent = {}, adopts, check, re
     return [...new Map(listOf(summaries[node]?.decisions).filter(isPersons).map(item => {
       const given = givenIn(node, item);
       const fresh = !had.some(each => sameAnswer(each, given));
-      const answer = { ...given, ...typedAt(points, given, item, fresh ? asked : []) };
+      // The same sentence under another id is no new one.
+      const typed = typedAt(points, given, item, fresh && nodes[node]?.kind !== 'gate' ? asked : []);
+      const answer = { ...given, ...(typed.doubt !== undefined && had.some(each => each.answer === given.answer && each.attempt === given.attempt) ? {} : typed) };
       return [JSON.stringify([answer.question_id, answer.attempt, answer.round]), { ...answer, item, fresh }];
     })).values()]
       // An acceptance stands in the attempt it was given in, and no longer.
@@ -449,7 +448,7 @@ export function recordPoints(typed, { held, before, sent = {}, adopts, check, re
     // Words two of them share name neither: such a point is asked about by its own name.
     const shared = each => [...others.filter(other => !Object.hasOwn(next, other.point)), ...Object.keys(next).filter(other => other !== each).map(other => named(other, next[other]))].some(other => hasWords(next[each], other.risk));
     const names = sameFixAs(next, name).filter(each => each === name || !shared(each));
-    const { text, held } = askAbout(name, names.map(each => toRead(next[each])), node, answers.filter(each => each.node === node).map(each => each.question_id));
+    const { text, held } = askAbout(name, names.map(each => toRead(next[each])), node, [...answers, ...Object.values(next).flat().filter(each => each.is === 'answer')].filter(each => each.node === node).map(each => each.question_id));
     names.slice(0, held).forEach(each => told.add(each));
     return text;
   };
@@ -462,11 +461,20 @@ export function recordPoints(typed, { held, before, sent = {}, adopts, check, re
       notes.push(`"${clipWords(pointNow(next[name]).risk.risk, 100)}" was accepted before ${node} was sent back, and that answer no longer counts. Before the checkpoint, ${asking(node)(name)}`);
     }
   }
+  for (const { node, question_id: id, doubt = [] } of answers) {
+    for (const name of doubt) {
+      if (!isOpen(next[name]) || told.has(name)) continue;
+      notes.push(`what the person typed under ${id} on ${node} does not plainly accept "${clipWords(pointNow(next[name]).risk.risk, 100)}" as it is now, so it stays open. Unless they asked for something else about it, ${asking(node)(name)}`);
+    }
+  }
   tellSession({ points, next, answers, others, notes, asking, told });
-  for (const { node, read: each, anew, left = false, claims = false } of spoken) {
+  // An item that claims a sentence an earlier write was told of says nothing new.
+  const answeredBefore = (node, id, name) => id !== undefined && !id.includes('-findings-') && answers.some(each => each.node === node && each.question_id === id && !each.fresh && !each.accepts
+    && speaksOfAccepting(each.answer) && mayMean(each.answer, [{ name, words: pointNow(next[name]).risk.risk }]).length > 0);
+  for (const { node, read: each, anew, left = false, claims = false, under } of spoken) {
     const settles = each.tag === 'resolved' && anew !== false;
     const name = settles || left || claims ? recordedAs(next, each, [], known) : undefined;
-    if (name === undefined || !isOpen(next[name]) || told.has(name)) continue;
+    if (name === undefined || !isOpen(next[name]) || told.has(name) || answeredBefore(node, under, name)) continue;
     const shows = each.proof !== undefined || each.answered !== undefined;
     const why = !settles || !shows ? (isHarm(harmOf(next[name])) ? ': it could harm somebody, and nothing shows that it is settled. Send what shows it as its proof, or ' : '. To close it, ')
       : each.answered !== undefined ? `, since what ${node} sent does not settle it: the answer it names is not the person's latest about it, accepted it before a send-back, or was asked for in less than there is to read. To close it, `
@@ -504,18 +512,34 @@ function givenIn(node, item) {
   return { node, attempt: attemptOf(item), question_id: id, ...(roundNumber(item) === null ? {} : { round: roundNumber(item) }), ...(asked === '' ? {} : { question: asked }), answer: givenAs(item), ...(accepts ? { accepts } : {}) };
 }
 
-/** What makes the answer `given` the acceptance of a risk in a person's own words: `{accepts, question, typed, typed_at}`, as recorded, or read against the checkpoints `asked` shows; or nothing. */
+/**
+ * What the answer `given` says of accepting a risk in a person's own words: the
+ * acceptance it is, `{accepts, question, typed}`, as recorded or read against the
+ * checkpoints `asked` shows, or `{doubt}`, the names of the points to ask about.
+ * It is one only where the question recorded with it holds the words the point
+ * has now: another write may have changed them since the person read them.
+ */
 function typedAt(points, given, item, asked) {
   const was = Object.values(points).flat().find(each => each.is === 'answer' && each.typed !== undefined && sameId(each, given) && each.answer === given.answer);
-  if (was !== undefined) return { accepts: true, question: was.question, typed: was.typed, typed_at: was.typed_at };
-  if (given.accepts || typeof item.answer !== 'string' || listOf(item.chosen).length > 0) return {};
-  for (const { gate, listed, open } of asked) {
-    const wordsOf = name => pointNow(points[name]).risk.risk;
-    const name = acceptedInWords(item.answer, listed.filter(each => points[each] !== undefined).map(each => ({ name: each, words: wordsOf(each) })), open);
-    if (name !== null) return { accepts: true, question: wordsOf(name), typed: name, typed_at: gate };
+  if (was !== undefined) return { accepts: true, question: was.question, typed: was.typed };
+  if (given.accepts || typeof item.answer !== 'string' || !speaksOfAccepting(item.answer) || listOf(item.chosen).length > 0) return {};
+  const wordsOf = name => pointNow(points[name]).risk.risk;
+  const lines = String(item.question ?? '').split('\n').map(line => line.trim().replace(/^- /, ''));
+  const shows = name => lines.some(question => holdsTitle({ question }, wordsOf(name), wordingsOf(points[name]).map(risk => ({ risk }))));
+  const doubt = new Set();
+  for (const { listed: names, open } of asked) {
+    const listed = names.filter(each => points[each] !== undefined).map(each => ({ name: each, words: wordsOf(each) }));
+    const name = acceptedInWords(item.answer, listed, open);
+    if (name !== null && shows(name)) return { accepts: true, question: wordsOf(name), typed: name };
+    // One the question showed in full and another write has changed since may only be counted there now.
+    const shown = Object.keys(points).filter(each => isOpen(points[each]) && !names.includes(each) && hasShown(points[each], item.question)).map(each => ({ name: each, words: wordsOf(each) }));
+    mayMean(item.answer, [...listed, ...shown]).forEach(each => doubt.add(each));
   }
-  return {};
+  return doubt.size > 0 && !given.question_id.includes('-findings-') ? { doubt: [...doubt] } : {};
 }
+
+/** Whether `question` holds any words the point of `entries` has had. */
+const hasShown = (entries, question) => wordingsOf(entries).some(words => itemKey(oneLine(question)).includes(itemKey(words)));
 
 /** The open points of `points` one way to mend settles together with `name`, that one first. */
 function sameFixAs(points, name) {

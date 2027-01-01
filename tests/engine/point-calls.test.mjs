@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { FIXTURES, OPERATOR, freeze, scratch } from '../helpers.mjs';
 import { acceptedLines, openLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/closing-lines.mjs';
-import { listedAt } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
+import { gateBrief, listedAt } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 import { pointNow } from '../../plugins/maister/skills/workflow-engine/scripts/lib/point-record.mjs';
 import { gateRevise } from '../../plugins/maister/skills/workflow-engine/scripts/lib/revise.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
@@ -341,6 +341,9 @@ function asksOnce(run, told, what) {
 
 /** The points the checkpoint after `review` lists in full, by name. */
 const shownThere = run => listedAt({ doc: run.doc(), runDir: run.run.dir, gate: 'review-approval' });
+const askedThere = run => gateBrief({ state: run.run.state, node: 'review-approval', form: 'json' }).picker.question;
+/** What makes a typed acceptance one in doubt. */
+const IN_DOUBT = ['as long as a lock is added', 'please mend it', 'for this demo', 'Leave it open', 'pending an OK', 'or not'];
 
 /** Plays one random run of two points; in half of them the second takes over the first one's number after the first attempt. `tick` is called before each step speaks. */
 function plays(run, start, next, tick) {
@@ -371,10 +374,10 @@ function plays(run, start, next, tick) {
     const [risks, decisions, words] = [[], [], []];
     let listed = false;
     for (const point of both) {
-      const drawn = numbers && point === both[1] && slot < 2 ? '-' : pick([...(choice ? CHOICE_WORDS : HARM_WORDS.filter(each => each !== 'o')), ...LISTED_WORDS]);
+      const drawn = numbers && point === both[1] && slot < 2 ? '-' : pick([...(choice ? CHOICE_WORDS : HARM_WORDS.filter(each => each !== 'o')), ...LISTED_WORDS, 'j']);
       // An answer nobody gave is no word of the rule.
-      const listing = drawn === 'i' && !(sent && slot === 2) && run.doc().workflow.nodes.review.status === 'completed' && shownThere(run).includes(nameOf(point));
-      const word = (drawn === 'k' && latest[`${step} ${both.indexOf(point)}`] === undefined) || (drawn === 'i' && !listing) ? '-' : drawn;
+      const listing = ['i', 'j'].includes(drawn) && !(sent && slot === 2) && run.doc().workflow.nodes.review.status === 'completed' && shownThere(run).includes(nameOf(point));
+      const word = (drawn === 'k' && latest[`${step} ${both.indexOf(point)}`] === undefined) || (['i', 'j'].includes(drawn) && !listing) ? '-' : drawn;
       // An earlier fault in new words under a number that is another's now is taken for that one.
       // Accepted in new words before that, its marks can stay with the number: the other fault is then asked about once too often.
       words.push(numbers && point === both[0] && (slot > 1 ? ['n', 'w'] : ['w']).includes(word) ? (word === 'w' && slot < 2 ? 'a' : 'r') : word);
@@ -383,6 +386,23 @@ function plays(run, start, next, tick) {
     const heard = words.map(word => [word]);
     // One recorded under a name of its own is named by it, whatever the number means now.
     if (numbers && slot > 1 && words[0] === 'v' && !nameOf(both[0])?.startsWith('point-')) heard.splice(0, 2, ['-'], [...(['-', 'e', 'm', 'p', 'q'].includes(words[1]) ? ['v'] : []), words[1]]);
+    // A typed sentence is about what the checkpoint showed: in some rows a write says more of one of the points before it is recorded.
+    const typing = both.filter((_point, at) => ['i', 'j'].includes(words[at]));
+    const shown = typing.length > 0 ? askedThere(run) : '';
+    const sentences = new Map(typing.map(point => [point, pointNow(run.doc().points[nameOf(point)]).risk.risk]));
+    const moved = typing.length > 0 && !(numbers && slot > 1) && next() < 0.6 ? pick(typing) : null;
+    if (moved !== null) {
+      const word = pick(['n', 'h']);
+      const marks = choice ? { harm: 'none', left: 'choice' } : { harm: 'fault' };
+      run.says(step, { risks: [{ risk: word === 'n' ? `${moved.text}, version ${++moved.versions}` : moved.text, ...cause, ...marks, tag: 'open', ...(word === 'h' ? { harm: 'data' } : {}), point: nameOf(moved) }] });
+      heard[both.indexOf(moved)].unshift(word);
+      log.push(`${both.indexOf(moved)} first ${word}`);
+    }
+    // Words that changed since are not those the sentence accepts; what is in doubt says nothing.
+    typing.forEach(point => {
+      const at = both.indexOf(point);
+      if (words[at] === 'j' || pointNow(run.doc().points[nameOf(point)]).risk.risk !== sentences.get(point)) heard[at] = heard[at].filter(each => !['i', 'j'].includes(each));
+    });
     both.forEach((point, at) => {
       const word = words[at];
       const name = nameOf(point);
@@ -390,7 +410,7 @@ function plays(run, start, next, tick) {
       const list = item => { listed = true; risks.push({ ...item, ...(name !== undefined ? { point: name } : holder === point ? { point: 'finding-1' } : {}) }); };
       if (word === 'e') listed = true;
       const other = { p: 'Fix it', q: `Fix it in way ${ids}` }[word];
-      if (word === 'i') decisions.push({ decision: 'It stays as it is', by: 'operator', question_id: `${step}-typed-${++ids}`, question: 'Approve the review?', answer: `I accept the risk that ${now}. List it as accepted.` });
+      if (['i', 'j'].includes(word)) decisions.push({ decision: 'It stays as it is', by: 'operator', question_id: `${step}-typed-${++ids}`, question: shown, answer: `I accept the risk that ${sentences.get(point)}. ${word === 'i' ? 'List it as accepted.' : `${pick(IN_DOUBT)} (${ids})`}` });
       else if (ACCEPTING.includes(word) || other !== undefined) decisions.push(answer(`${step}-findings-q${++ids}`, `${word === 'f' && name !== undefined ? toldQuestion(name, run.doc().points[name]).replace(/ — how should it be settled\?$/, '') : now} — how should it be settled?`, other === undefined ? {} : { decision: other, answer: other, chosen: ['fix'] }));
       if (other !== undefined) latest[`${step} ${at}`] = { step, question_id: decisions.at(-1).question_id, answer: other };
       const id = `${step}-findings-q${ids}`;
@@ -430,11 +450,16 @@ function plays(run, start, next, tick) {
     }
     // What is said and what is answered can come in two writes, and mean the same.
     const context = beside === 'issue' && !numbers ? { node: 'review', issues_found: [issue(6, 'The build is slow on cold starts', { severity: 'critical' })] } : undefined;
-    // What the checkpoint lists is what a person typed about: nothing is written in between.
-    const split = listed && !words.includes('i') && decisions.length > 0 && risks.every(each => each.accepted === undefined) && next() < 0.5;
+    const split = listed && typing.length === 0 && decisions.length > 0 && risks.every(each => each.accepted === undefined) && next() < 0.5;
     if (split) log.push('in two writes');
     const told = [split ? run.says(step, { risks }, context) : '', run.says(step, { ...(listed ? { risks } : {}), ...(decisions.length ? { decisions: [...held, ...decisions] } : {}) }, split ? undefined : context)];
     asksOnce(run, told[1], log.join(' | '));
+    // Each that is still open after a sentence about it is asked about, in the words it has now.
+    typing.forEach(point => {
+      const { open, risk } = pointNow(run.doc().points[nameOf(point)]);
+      const asked = toldQuestions(told[1]).filter(({ question }) => question.includes(risk.risk.replace(/[.;,\s]+$/, '')));
+      if (open) assert.ok(asked.length > 0, `${log.join(' | ')}: "${risk.risk}" stays open after a typed sentence, and no question is printed`);
+    });
     both.forEach((point, at) => {
       heard[at].forEach(word => point.rule.say(slot % 2, word));
       const name = nameOf(point);
