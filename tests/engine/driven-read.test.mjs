@@ -272,6 +272,10 @@ test('in any doubt the text comes back as it was, and nothing throws', t => {
   }
   assert.equal(askedText({ state: run.run.state, node: 'gate-9' }), null);
   assert.equal(askedText({ state: '/nowhere', node: 'gate-1' }), null);
+  for (const nothing of [undefined, null, {}, 7]) {
+    assert.equal(askedText(nothing), null);
+    assert.deepEqual(withPointsRead(nothing), { text: undefined, read: [] });
+  }
 });
 
 // --- a sentence typed at a driven checkpoint ----------------------------------
@@ -311,6 +315,56 @@ test('a sentence written after the checkpoint had its answer accepts nothing, an
     const [{ question: asked, id }] = toldQuestions(note);
     say({ question: asked, question_id: id, answer: 'Accept the risk and list it', chosen: ['accept-risk'] });
     assert.equal(run.points()[0].at(-1), 'accepted');
+  }
+});
+
+/** A run past its first checkpoint, in the terminal or with a driver, and the text of that checkpoint. */
+function past(t, driven, risks = [X]) {
+  const run = begun(t, { driven });
+  run.step(1, risks);
+  const question = run.question('gate-1');
+  if (driven) run.answer('gate-1', run.ask('gate-1'));
+  else run.patch({ nodes: { 'gate-1': { status: 'completed' } }, node_summaries: { 'gate-1': { decisions: [{ option: 'go-on' }] } } });
+  return { run, question };
+}
+
+test('the checkpoint\'s text recorded under the id of a finding is read as the checkpoint\'s, and a sentence in doubt is asked about', t => {
+  const Y = { ...X, risk: 'The backup can be empty', change: 'check it' };
+  for (const driven of [true, false]) for (const risks of [[X], [X, Y]]) {
+    const run = begun(t, { driven });
+    run.step(1, risks);
+    const question = driven ? run.ask('gate-1').context.asked_text : run.question('gate-1');
+    const say = more => run.patch({ node_summaries: { 'step-1': { decisions: [typed(question, { question_id: 'step-1-findings-x', ...more })] } } });
+    assert.equal(toldQuestions(say({ question_id: 'step-1-findings-y', answer: `${SENTENCE} Add a lock` })).length, 1);
+    assert.equal(run.points()[0].includes('accepted'), false);
+    assert.equal(toldQuestions(say({})).length, 0);
+    assert.deepEqual(run.points().map(kinds => kinds.includes('accepted')), risks.map(each => each === X));
+    // A finding's own question that shows no point brings up none.
+    assert.equal(say({ question_id: 'step-1-findings-z', question: 'Which reservation colours?', answer: 'I accept the reservation colours' }), '');
+  }
+});
+
+test('a late sentence recorded on the next step while it runs gets the note too, once', t => {
+  for (const driven of [true, false]) {
+    const { run, question } = past(t, driven);
+    run.patch({ nodes: { 'step-2': { status: 'running' } } });
+    const say = more => run.patch({ node_summaries: { 'step-2': { decisions: [typed(question, { question_id: 'step-2-typed-risk', ...more })] } } });
+    const note = say({});
+    assert.match(note, /^what the person typed under step-2-typed-risk on step-2 was recorded after the checkpoint had its answer, so it accepts nothing/);
+    assert.equal(toldQuestions(note).length, 1);
+    assert.equal(run.points()[0].includes('accepted'), false);
+    assert.equal(say({}), '');
+  }
+});
+
+test('an ordinary answer after the checkpoint gets no late note', t => {
+  for (const step of ['step-1', 'step-2']) {
+    const { run, question } = past(t, true);
+    if (step === 'step-2') run.patch({ nodes: { 'step-2': { status: 'running' } } });
+    const say = more => run.patch({ node_summaries: { [step]: { decisions: [typed('How do reservations arrive?', { question_id: `${step}-mail`, answer: 'Accept reservations by mail', ...more })] } } });
+    assert.equal(say({}), '');
+    assert.equal(say({ question_id: `${step}-mail-2`, as_recommended: true }), '');
+    assert.equal(say({ question_id: `${step}-mail-3`, question, answer: 'Accept reservations by post', as_recommended: true }), '');
   }
 });
 

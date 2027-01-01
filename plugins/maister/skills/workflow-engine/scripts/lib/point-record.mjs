@@ -431,7 +431,7 @@ export function recordPoints(typed, { held, before, sent = {}, adopts, check, re
       const given = givenIn(node, item);
       const fresh = !had.some(each => sameAnswer(each, given));
       // The same sentence under another id is no new one.
-      const typed = typedAt(points, given, item, fresh && nodes[node]?.kind !== 'gate' ? { asked, plain, running: nodes[node]?.status === 'running' || before[node] === 'running', late: closedAfter(nodes, node) } : null);
+      const typed = typedAt(points, given, item, fresh && nodes[node]?.kind !== 'gate' ? { asked, plain, running: nodes[node]?.status === 'running' || before[node] === 'running', late: closedBeside(nodes, node) } : null);
       const answer = { ...given, ...(typed.doubt !== undefined && had.some(each => each.answer === given.answer && each.attempt === given.attempt) ? {} : typed) };
       return [JSON.stringify([answer.question_id, answer.attempt, answer.round]), { ...answer, item, fresh }];
     })).values()]
@@ -535,8 +535,9 @@ function givenIn(node, item) {
  * acceptance it is, `{accepts, question, typed}`, as recorded or read against the
  * checkpoints `asked` shows, or `{doubt}`, the names of the points to ask about.
  * An answer to a question of the step's own, asked while it runs or about a
- * finding, is read against the points that question holds. With no checkpoint
- * waiting and the one after the step answered, it is too `late` for any.
+ * finding, is read against the points that question holds; where it holds none,
+ * as the checkpoint's own text does not, it is read as any other. With no checkpoint
+ * waiting and the one before or after the step answered, it is too `late` for any.
  * It is one only where the question recorded with it holds the words the point
  * has now: another write may have changed them since the person read them.
  */
@@ -551,13 +552,15 @@ function typedAt(points, given, item, at) {
   const holds = (question, name) => holdsTitle({ question }, wordsOf(name), wordingsOf(points[name]).map(risk => ({ risk: plain(risk) })));
   const open = Object.keys(points).filter(name => isOpen(points[name])).map(name => ({ name, words: wordsOf(name) }));
   const inDoubt = listed => { const names = mayMean(answer, listed); return names.length > 0 ? { doubt: names } : {}; };
-  if (given.question_id.includes('-findings-') || (at.asked.length === 0 && at.running)) {
-    const own = open.filter(({ name }) => holds(asked, name));
+  const shown = open.filter(({ name }) => hasShown(points[name], item.question, plain));
+  const finding = given.question_id.includes('-findings-');
+  const own = finding || (at.asked.length === 0 && at.running) ? open.filter(({ name }) => holds(asked, name)) : [];
+  if (own.length > 0) {
     const name = acceptedInWords(answer, own, own.map(each => each.words));
     // It held the words of the record, with `~` for the path in them.
     return name === null ? inDoubt(own) : { accepts: true, question: asked.replace(wordsOf(name), () => recorded(name)), typed: name };
   }
-  if (at.asked.length === 0) return at.late && opensAccepting(answer) ? { ...inDoubt(open), late: true } : {};
+  if (at.asked.length === 0) return at.late && item.as_recommended !== true && opensAccepting(answer) ? { ...inDoubt(shown), late: true } : {};
   const lines = asked.split('\n').map(line => line.trim().replace(/^- /, ''));
   const shows = name => lines.some(question => holds(question, name));
   const doubt = new Set();
@@ -567,16 +570,17 @@ function typedAt(points, given, item, at) {
     const name = acceptedInWords(answer, listed, words);
     if (name !== null && shows(name)) return { accepts: true, question: recorded(name), typed: name };
     // One the question showed in full and another write has changed since may only be counted there now.
-    const shown = open.filter(each => !names.includes(each.name) && hasShown(points[each.name], item.question, plain));
-    mayMean(answer, [...listed, ...shown]).forEach(each => doubt.add(each));
+    const counted = shown.filter(each => !names.includes(each.name));
+    // Under the id of a finding, only what its question showed is meant.
+    mayMean(answer, finding ? shown : [...listed, ...counted]).forEach(each => doubt.add(each));
   }
   return doubt.size > 0 ? { doubt: [...doubt] } : {};
 }
 
-/** Whether a checkpoint that waited on the step `node`, by whatever steps between, has its answer. */
-function closedAfter(nodes, node) {
-  const waits = (id, seen = new Set()) => !seen.has(id) && listOf(seen.add(id) && nodes[id]?.needs).some(each => each === node || waits(each, seen));
-  return Object.keys(nodes).some(id => nodes[id]?.kind === 'gate' && nodes[id].status === 'completed' && waits(id));
+/** Whether a checkpoint that waited on the step `node`, or one that step waited on, by whatever steps between, has its answer. */
+function closedBeside(nodes, node) {
+  const waits = (id, on, seen = new Set()) => !seen.has(id) && listOf(seen.add(id) && nodes[id]?.needs).some(each => each === on || waits(each, on, seen));
+  return Object.keys(nodes).some(id => nodes[id]?.kind === 'gate' && nodes[id].status === 'completed' && (waits(id, node) || waits(node, id)));
 }
 
 /** Whether `question` holds any words the point of `entries` has had, both as `plain` writes them. */
