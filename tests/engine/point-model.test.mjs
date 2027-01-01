@@ -65,19 +65,19 @@ const ROWS = [
   ['rar-', false, 'accepted', 'a finished step that sends its list once more'],
   ['rsrs', false, 'settled', 'two finished steps that send their lists once more'],
   ['rsns', false, 'open', 'an old proof sent once more after new words'],
-  ['rz--', false, 'accepted', 'another change on the accepting item, which says how it was left'],
+  ['rz--', false, 'accepted', 'another fix on the accepting item'],
   ['rwr-', false, 'accepted', 'new words on the accepting item, and the point again as it was'],
   ['rw-n', false, 'open', 'new words on the accepting item, and other words later'],
   ['rq-k-q', false, 'open', 'another answer than the one it was settled by'],
   ['rp-k-p', false, 'answered', 'the same answer again'],
-  ['rc-a', false, 'open', 'a change said one write before an acceptance that does not hold it'],
-  ['rc-f', false, 'accepted', 'the same, asked with the change'],
+  ['rc-a', false, 'accepted', 'another fix said one write before an acceptance in the words alone'],
+  ['rc-f', false, 'accepted', 'the same, asked as the engine says'],
   ['rh-a', false, 'open', 'a graver harm said before an acceptance that does not hold it'],
   ['rh-f', false, 'accepted', 'the same, asked with the harm'],
-  ['rcfc', false, 'open', 'yet another change after they accepted one'],
+  ['rcfc', false, 'accepted', 'yet another fix after they accepted it'],
   ['rf-h', false, 'open', 'a graver harm after the acceptance'],
   ['rnar', false, 'open', 'its first words again, after they accepted the later ones'],
-  ['rcp-', false, 'open', 'a change, and another answer in the words alone'],
+  ['rcp-', false, 'open', 'another fix, and another answer in the words alone'],
   ['rsns', true, 'settled', 'the proof given again by a step that ran again'],
 ];
 
@@ -85,8 +85,8 @@ for (const [words, sent, want, name] of ROWS) {
   test(`${name}: ${want}`, () => assert.equal(play(model(), [...words], 2, sent), want));
 }
 
-test('an answer to a choice counts for the words it was asked in, and not after new ones or another change', () => {
-  for (const [word, want] of [['-', 'answered'], ['r', 'answered'], ['n', 'open'], ['c', 'open']]) {
+test('an answer to a choice counts for the words it was asked in, and not after new ones, whatever the fix', () => {
+  for (const [word, want] of [['-', 'answered'], ['r', 'answered'], ['n', 'open'], ['c', 'answered']]) {
     const run = model({ choice: true });
     for (const [step, said] of [[0, 'r'], [1, 'p'], [0, word], [1, 'k']]) run.say(step, said);
     assert.equal(run.state(), want, word);

@@ -192,16 +192,12 @@ const HARM_ASKED = {
   fault: 'something could go wrong for somebody', access: 'somebody could see or do what they may not', data: 'somebody\'s data could be lost or damaged',
   money: 'it could cost somebody money', promise: 'a promise made to somebody could be broken',
 };
-const CHANGE_ASKED = 'what would change: ';
 
-/** Whether the question of `item` holds all of `toRead`, `{words, changes, harm?}`, of a point that has the wordings `own`. */
-export function holdsAll(item, { words, changes, harm }, own = []) {
-  const asked = askedWords(item);
-  return holdsTitle(item, words, own) && changes.every(change => holdsPhrase(asked, itemKey(change))) && (harm === undefined || asked.includes(HARM_ASKED[harm]));
-}
+/** Whether the question of `item` holds all of `toRead`, `{words, harm?}`, of a point that has the wordings `own`. */
+export const holdsAll = (item, { words, harm }, own = []) => holdsTitle(item, words, own) && (harm === undefined || askedWords(item).includes(HARM_ASKED[harm]));
 
 /** All of `toRead` in one line, as a question about the point says it. */
-export const askedOf = ({ words, changes, harm }) => oneLine([words, ...changes.map((change, at) => `${at === 0 ? CHANGE_ASKED : ''}${change}`), ...(harm === undefined ? [] : [HARM_ASKED[harm]])].join('; '));
+export const askedOf = ({ words, harm }) => (harm === undefined ? oneLine(words) : `${oneLine(words).replace(/[.;,\s]+$/, '')}; ${HARM_ASKED[harm]}`);
 
 /** The question that lets a person close the point `name` from step `node`, word for word: it holds all of `toRead` (`holdsAll`). Its id is none of `used`: an answer under one of those is no new one. */
 export function askAbout(name, all, node, used = []) {
