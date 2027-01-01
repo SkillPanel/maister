@@ -194,16 +194,29 @@ const HARM_ASKED = {
 };
 
 /** Whether the question of `item` holds all of `toRead`, `{words, harm?}`, of a point that has the wordings `own`. */
-export const holdsAll = (item, { words, harm }, own = []) => holdsTitle(item, words, own) && (harm === undefined || askedWords(item).includes(HARM_ASKED[harm]));
+export function holdsAll(item, { words, harm }, own = []) {
+  if (harm === undefined) return holdsTitle(item, words, own);
+  // In a question about several, each part holds the harm of its own point alone.
+  const asked = askedWords(item);
+  const parts = /^1\. /.test(asked) ? asked.split(/; (?=\d+\. )/) : [asked];
+  return parts.some(part => part.includes(HARM_ASKED[harm]) && holdsTitle({ ...item, question: part }, words, own));
+}
 
 /** All of `toRead` in one line, as a question about the point says it. */
 export const askedOf = ({ words, harm }) => (harm === undefined ? oneLine(words) : `${oneLine(words).replace(/[.;,\s]+$/, '')}; ${HARM_ASKED[harm]}`);
 
-/** The question that lets a person close the point `name` from step `node`, word for word: it holds all of `toRead` (`holdsAll`). Its id is none of `used`: an answer under one of those is no new one. */
+/** The most a question about points one way to mend settles may hold. */
+const ASKED_MAX = 1200;
+const ended = words => words.replace(/[.;,\s]+$/, '');
+
+/** The question that lets a person close the point `name` from step `node`, word for word, `{text, held}`: it holds all of `toRead` (`holdsAll`), and of as many of the others one way to mend settles with it as there is room for. Its id is none of `used`: an answer under one of those is no new one. */
 export function askAbout(name, all, node, used = []) {
   let id = `${node}-findings-${name}`;
-  for (let count = 2; used.includes(id); count += 1) id = `${node}-${count}-findings-${name}`;
-  return `ask the person "${askedOf(all)}${FINDING_ASK}" under the id ${id}, with accept-risk among its options`;
+  for (let next = 2; used.includes(id); next += 1) id = `${node}-${next}-findings-${name}`;
+  const question = held => `${held.length === 1 ? askedOf(held[0]) : held.map((each, at) => `${at + 1}. ${ended(askedOf(each))}`).join('; ')}${FINDING_ASK}`;
+  let count = 1;
+  while (count < all.length && question(all.slice(0, count + 1)).length <= ASKED_MAX) count += 1;
+  return { held: count, text: `ask the person "${question(all.slice(0, count))}" under the id ${id}, with accept-risk among its options` };
 }
 
 /** The words `answer` as they compare, without the mark a recommended option is shown with. */

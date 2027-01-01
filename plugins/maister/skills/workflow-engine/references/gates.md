@@ -833,6 +833,13 @@ questions.
    `state-gate-values-sent`. A revise option — its `note` is `true` — is
    recorded by `gate-revise` instead, after its note is asked at once (*Revising at a gate*). The option is one of the gate's own ids, spelled as
    the gate spells it. The writer refuses any other with `state-gate-option-unknown`.
+
+   **"I accept the risk that …", typed at the checkpoint, answers that risk and not the gate.** Record it on the step
+   whose list holds the risk, as one item of its `decisions`:
+   `{decision: <what it settles>, by: operator, question_id: "<step>-typed-<a word>", question: <the gate's question>, answer: <the person's whole sentence>}`.
+   The sentence goes in `answer` word for word, never in yours. Where the question listed the risk in full and the
+   sentence plainly accepts it, the write closes it. Else a `note:` prints the question to ask, once. Then run
+   `ask again:`, since the checkpoint still waits for its own answer.
 3. **Writes no `gate_pending` and no gate request file.** The pending marker is only ever
    written as the one-line null form.
 

@@ -444,8 +444,11 @@ test('while a point to settle first is open no way on is recommended, and the wa
 
 test('a long point to settle first is cut between two words where it is the reason', t => {
   const { reason } = json(atFirst(t, [{ ...LOSES, risk: `The export loses ${'many rows '.repeat(30)}` }]), '--checkpoint').recommended;
-  assert.match(reason, /^a point to settle first is still open: The export loses (many rows )*(many|many rows)…$/);
+  assert.match(reason, /^a point to settle first is still open: "The export loses (many rows )*(many|many rows)…"$/);
   assert.ok(reason.length < 170, reason);
+  // One with parts is cut after the last that fits.
+  const parts = json(atFirst(t, [{ ...LOSES, risk: `Rows are lost: the export prints "total:" where the spec says so; ${'many rows '.repeat(30)}` }]), '--checkpoint').recommended;
+  assert.equal(parts.reason, 'a point to settle first is still open: Rows are lost: the export prints "total:" where the spec says so');
 });
 
 test('beside a point to settle first a recommended stop stays, and so does a step\'s advice to go back', t => {
@@ -471,7 +474,7 @@ test('a picker of labels alone, and the ready call, say why nothing is recommend
 test('why nothing is recommended stays in the option however long its outcome is: the point gives way', t => {
   const run = atFirst(t, [{ ...LOSES, risk: `The export ${'loses many rows '.repeat(12)}` }]);
   const description = () => JSON.parse(out(run, 'review-approval', '--json', '--picker=rich')).options.find(option => option.id === 'publish-draft').description;
-  assert.match(description(), /Not recommended: A point to settle first is still open: The export loses/);
+  assert.match(description(), /Not recommended: A point to settle first is still open: "The export loses/);
   const checkpoint = json(run, '--checkpoint');
   for (const outcome of ['Publishes the draft. ', `Publishes the draft for everybody who reads the site${', in each of its languages'.repeat(5)}. `, 'Publishes the draft. '.repeat(20)]) {
     const why = ` Not recommended: ${checkpoint.recommended.reason.replace(/^a/, 'A')}.`;
@@ -479,7 +482,7 @@ test('why nothing is recommended stays in the option however long its outcome is
     const shown = richPicker({ ...checkpoint, options }).options.find(option => option.id === 'publish-draft').description;
     assert.ok(shown.length <= 300, shown);
     assert.match(shown, /^Publishes the draft/);
-    assert.match(shown, /Not recommended: A point to settle first is still open: The export loses many/);
+    assert.match(shown, /Not recommended: A point to settle first is still open: "The export loses many/);
   }
 });
 

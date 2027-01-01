@@ -605,7 +605,7 @@ test('an acceptance given before the step was sent back is refused in a verdict,
   ok(write(run, { verification_context: { node: 'review', cycle: 2, issues_found: [issue(1), issue(4, { fixed: true }), issue(9)] } }));
   ok(run.verdict([{ finding: 1, holds: 'next', why: 'customer' }, { finding: 9, holds: null }]));
   const said = run.end({ risks: [] });
-  assert.ok(said.includes(`${ENDED} Ask the person now, before the checkpoint, under a new id`), said);
+  assert.ok(said.includes(`${ENDED} Before the checkpoint, ask the person "Finding number 1 — how should it be settled?" under the id review-findings-finding-1, with accept-risk among its options`), said);
   everyForm(run, ENDED);
   everyForm(run, 'You made 1 choice', false);
   everyForm(run, 'Also listed as accepted', false);

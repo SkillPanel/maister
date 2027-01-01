@@ -5,6 +5,7 @@ import path from 'node:path';
 
 import { FIXTURES, OPERATOR, freeze, scratch } from '../helpers.mjs';
 import { acceptedLines, openLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/closing-lines.mjs';
+import { listedAt } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 import { pointNow } from '../../plugins/maister/skills/workflow-engine/scripts/lib/point-record.mjs';
 import { gateRevise } from '../../plugins/maister/skills/workflow-engine/scripts/lib/revise.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
@@ -23,7 +24,7 @@ const SECRET = 'The export leaks secret notes';
 const NOTES = 'A customer can read the notes of others';
 const ELSE = 'The export takes ten minutes';
 const OPEN = { risk: X, tag: 'open', change: 'keep the invoices', harm: 'data' };
-const WORSE = { ...OPEN, change: 'keep the invoices, and now the payments go too' };
+const WORSE = { ...OPEN, change: 'keep the invoices for a year' };
 const PROOF = { risk: X, tag: 'resolved', proof: 'the test passes' };
 const issue = (id, description, more = {}) => ({ id, severity: 'warning', source: 'code_risk', description, fixable: true, risky: false, fixed: false, ...more });
 const answer = (id, question, more = {}) => ({ decision: 'Leave it', by: 'operator', question_id: id, question, answer: 'Accept the risk and list it', chosen: ['accept-risk'], ...more });
@@ -305,17 +306,28 @@ function seeded(seed) {
 }
 
 
-/** Every question the notes `told` tell the session to ask closes its point when it is asked that way, and the run stands as before. */
+/** Every question the notes `told` tell the session to ask closes each point whose words it holds when it is asked that way, and no other, and the run stands as before. */
 function asksOnce(run, told, what) {
   const before = fs.readFileSync(run.run.state, 'utf8');
   for (const { question, id } of toldQuestions(told)) {
     const [, step, name] = /^(draft|review|publish)(?:-\d+)?-findings-(.+)$/.exec(id);
+    // One without a mark is on no record: its step is told to ask after a send-back too.
+    if (run.doc().points?.[name] === undefined) continue;
     assert.ok(pointNow(run.doc().points[name]).open, `${what}: asked of a closed point, ${name}`);
+    const wordsOf = entries => pointNow(entries).risk.risk.replace(/[.;,\s]+$/, '');
+    // Words two points share name neither, so the other one is asked about by itself.
+    const alone = entries => Object.values(run.doc().points).filter(other => wordsOf(other) === wordsOf(entries)).length === 1;
+    const held = Object.entries(run.doc().points).filter(([each, entries]) => pointNow(entries).open && (each === name || (alone(entries) && /^1\. /.test(question) && question.split(/(?:^|; )\d+\. | — how should/).some(part => part === wordsOf(entries) || part.startsWith(`${wordsOf(entries)}; `))))).map(([each]) => each);
+    const open = run.open().length;
     run.patch({ node_summaries: { [step]: { decisions: [...(run.doc().node_summaries[step]?.decisions ?? []), answer(id, question)] } } });
-    assert.equal(pointNow(run.doc().points[name]).open, false, `${what}: asked as told, "${question}" under ${id} leaves it open`);
+    for (const each of held) assert.equal(pointNow(run.doc().points[each]).open, false, `${what}: asked as told, "${question}" under ${id} leaves ${each} open`);
+    assert.equal(run.open().length, open - held.length, `${what}: "${question}" closes a point it does not hold`);
     fs.writeFileSync(run.run.state, before);
   }
 }
+
+/** The points the checkpoint after `review` lists in full, by name. */
+const shownThere = run => listedAt({ doc: run.doc(), runDir: run.run.dir, gate: 'review-approval' });
 
 /** Plays one random run of two points; in half of them the second takes over the first one's number after the first attempt. `tick` is called before each step speaks. */
 function plays(run, start, next, tick) {
@@ -323,6 +335,8 @@ function plays(run, start, next, tick) {
   run.verdict([]);
   const pick = list => list[Math.floor(next() * list.length)];
   const [numbers, sent, choice] = [next() < 0.5, next() < 0.6, next() < 0.3];
+  // In half of them one way to mend settles both.
+  const cause = next() < 0.5 ? { cause: 'nobody checks who asks' } : {};
   const both = [X, NOTES].map(text => ({ text, rule: model({ choice }), versions: 0 }));
   const nameOf = point => Object.entries(run.doc().points ?? {}).find(([, entries]) => entries.some(each => each.risk?.startsWith(point.text) || each.issue === point.text))?.[0];
   const log = [];
@@ -346,7 +360,8 @@ function plays(run, start, next, tick) {
     for (const point of both) {
       const drawn = numbers && point === both[1] && slot < 2 ? '-' : pick([...(choice ? CHOICE_WORDS : HARM_WORDS.filter(each => each !== 'o')), ...LISTED_WORDS]);
       // An answer nobody gave is no word of the rule.
-      const word = drawn === 'k' && latest[`${step} ${both.indexOf(point)}`] === undefined ? '-' : drawn;
+      const listing = drawn === 'i' && !(sent && slot === 2) && run.doc().workflow.nodes.review.status === 'completed' && shownThere(run).includes(nameOf(point));
+      const word = (drawn === 'k' && latest[`${step} ${both.indexOf(point)}`] === undefined) || (drawn === 'i' && !listing) ? '-' : drawn;
       // An earlier fault in new words under a number that is another's now is taken for that one.
       // Accepted in new words before that, its marks can stay with the number: the other fault is then asked about once too often.
       words.push(numbers && point === both[0] && (slot > 1 ? ['n', 'w'] : ['w']).includes(word) ? (word === 'w' && slot < 2 ? 'a' : 'r') : word);
@@ -362,11 +377,12 @@ function plays(run, start, next, tick) {
       const list = item => { listed = true; risks.push({ ...item, ...(name !== undefined ? { point: name } : holder === point ? { point: 'finding-1' } : {}) }); };
       if (word === 'e') listed = true;
       const other = { p: 'Fix it', q: `Fix it in way ${ids}` }[word];
-      if (ACCEPTING.includes(word) || other !== undefined) decisions.push(answer(`${step}-findings-q${++ids}`, `${word === 'f' && name !== undefined ? toldQuestion(name, run.doc().points[name]).replace(/ — how should it be settled\?$/, '') : now} — how should it be settled?`, other === undefined ? {} : { decision: other, answer: other, chosen: ['fix'] }));
+      if (word === 'i') decisions.push({ decision: 'It stays as it is', by: 'operator', question_id: `${step}-typed-${++ids}`, question: 'Approve the review?', answer: `I accept the risk that ${now}. List it as accepted.` });
+      else if (ACCEPTING.includes(word) || other !== undefined) decisions.push(answer(`${step}-findings-q${++ids}`, `${word === 'f' && name !== undefined ? toldQuestion(name, run.doc().points[name]).replace(/ — how should it be settled\?$/, '') : now} — how should it be settled?`, other === undefined ? {} : { decision: other, answer: other, chosen: ['fix'] }));
       if (other !== undefined) latest[`${step} ${at}`] = { step, question_id: decisions.at(-1).question_id, answer: other };
       const id = `${step}-findings-q${ids}`;
       // A choice on the record stays one, also where an item leaves it out.
-      const marked = { risk: point.text, ...(!choice ? { harm: 'fault' } : name === undefined || next() < 0.5 ? { harm: 'none', left: 'choice' } : { harm: 'none' }) };
+      const marked = { risk: point.text, ...cause, ...(!choice ? { harm: 'fault' } : name === undefined || next() < 0.5 ? { harm: 'none', left: 'choice' } : { harm: 'none' }) };
       if (['m', 'b'].includes(word)) decisions.push(answer(`${step}-findings-m${++ids}-findings-${numbers ? 1 : name ?? 'x'}`, `${ELSE} — how should it be settled?`));
       if (word === 'h') list({ ...marked, tag: 'open', harm: 'data' });
       if (word === 'v') list({ risk: `${point.text} no more, version ${++point.versions}`, tag: 'resolved', proof: 'the test passes' });
