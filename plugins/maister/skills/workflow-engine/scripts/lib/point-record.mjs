@@ -489,6 +489,8 @@ function namesRecorded(item, point, { points, others, check, numbered }) {
   const issue = check.findings?.get(id);
   const { point: name, ...inWords } = point;
   if (id === null || issue === undefined) return namesPoint(item, point, others);
+  // A name given beside the number is that point's alone, whatever the number means now.
+  if (name !== `finding-${id}` && String(item.question_id ?? '').endsWith(`-findings-${name}`)) return true;
   if (namesPoint(item, inWords, others)) return true;
   const elsewhere = Object.keys(points).some(other => other !== name && numberIn(other) === id && namesPoint(item, { risk: pointNow(points[other]).risk.risk, earlier: wordingsOf(points[other]) }, others));
   return !elsewhere && bearerOf(points, issue, check) === name && namesPoint(item, { ...point, point: `finding-${id}` }, others, { numbered });

@@ -299,6 +299,19 @@ test('only an answer a person read counts, whatever else `unread` holds', t => {
   }
 });
 
+test('the question printed for a name beside the check\'s number closes that point, though another has the same words', t => {
+  const run = begun(t);
+  run.says('draft', { risks: [{ risk: X, tag: 'open', harm: 'data', point: 'finding-1' }, { risk: NOTES, tag: 'open', harm: 'fault' }] }, { node: 'review', cycle: 1, issues_found: [issue(1, X)] });
+  const named = Object.keys(run.state()).find(name => name.startsWith('point-'));
+  run.verdict([]);
+  run.found([issue(1, NOTES)], { cycle: 1 });
+  const told = run.says('review', { decisions: [answer('review-findings-q1', NOTES)], risks: [{ risk: NOTES, tag: 'tradeoff', accepted: 'review-findings-q1', point: named }, { risk: NOTES, tag: 'open', harm: 'data', point: 'finding-1' }] });
+  assert.equal(run.state()['finding-1-2'], 'open', JSON.stringify(run.state()));
+  const [{ question }] = toldQuestions(told).filter(({ id }) => id.endsWith('-findings-finding-1-2'));
+  run.says('review', { decisions: [answer('review-findings-finding-1-2', question)] });
+  assert.equal(run.state()['finding-1-2'], 'accepted');
+});
+
 /** Numbers from 0 to 1 that are the same in every run. */
 function seeded(seed) {
   let at = seed;
@@ -417,7 +430,8 @@ function plays(run, start, next, tick) {
     }
     // What is said and what is answered can come in two writes, and mean the same.
     const context = beside === 'issue' && !numbers ? { node: 'review', issues_found: [issue(6, 'The build is slow on cold starts', { severity: 'critical' })] } : undefined;
-    const split = listed && decisions.length > 0 && risks.every(each => each.accepted === undefined) && next() < 0.5;
+    // What the checkpoint lists is what a person typed about: nothing is written in between.
+    const split = listed && !words.includes('i') && decisions.length > 0 && risks.every(each => each.accepted === undefined) && next() < 0.5;
     if (split) log.push('in two writes');
     const told = [split ? run.says(step, { risks }, context) : '', run.says(step, { ...(listed ? { risks } : {}), ...(decisions.length ? { decisions: [...held, ...decisions] } : {}) }, split ? undefined : context)];
     asksOnce(run, told[1], log.join(' | '));
@@ -428,6 +442,12 @@ function plays(run, start, next, tick) {
       // Of a choice no step has listed as open the rule says nothing.
       if (choice && point.rule.state() === 'none') return;
       const rule = { none: 'none', open: 'open' }[point.rule.state()] ?? 'closed';
+      // Recorded twice in the same words, one under the check's number, each is asked about by itself: it may be open longer, never shorter.
+      const twins = Object.values(run.doc().points ?? {}).filter(entries => entries.some(each => each.risk === point.text));
+      if (twins.length > 1) {
+        assert.ok(rule !== 'open' || twins.some(entries => pointNow(entries).open), `${log.join(' | ')}: "${point.text}" is closed under each name, the rule says open`);
+        return;
+      }
       assert.equal(now, rule, `${numbers ? 'numbers, ' : ''}${sent ? 'sent back' : 'written again'}: ${log.join(' | ')}: "${point.text}" is ${now}, the rule says ${rule}`);
     });
   }
