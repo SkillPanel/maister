@@ -78,7 +78,7 @@ for (const [code, pathOf, cause] of CASES) {
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /^review-brief-git-unavailable: git could not be started/);
     assert.match(result.stderr, cause);
-    assert.match(result.stderr, /Nothing was written\./);
+    assert.match(result.stderr, /Nothing was written\. If the host can run a command outside its sandbox, run this same call once more there, asking for its permission as usual\. If that is refused or fails too, go on without a brief/);
     assert.doesNotMatch(result.stderr, /not inside a git repository/);
     assert.equal(fs.existsSync(path.join(run.dir, 'verification', 'review-brief-1.json')), false);
   });

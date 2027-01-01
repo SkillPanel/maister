@@ -223,7 +223,7 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
   const found = findRepo(projectRoot);
   if (!found.ok && found.cause !== 'not-a-repository') {
     return refuse('review-brief-git-unavailable',
-      `${found.error}, so whether ${projectRoot} is a git repository is unknown and no change can be measured. Nothing was written. Run verification where the engine can start git; without git the reviewers find their scope as they did without a brief`);
+      `${found.error}, so whether ${projectRoot} is a git repository is unknown and no change can be measured. Nothing was written. If the host can run a command outside its sandbox, run this same call once more there, asking for its permission as usual. If that is refused or fails too, go on without a brief: the reviewers then find their scope themselves`);
   }
   if (!found.ok) {
     return refuse('review-brief-not-a-repository',
