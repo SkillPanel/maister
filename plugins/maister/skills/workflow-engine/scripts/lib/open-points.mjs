@@ -162,7 +162,7 @@ export function holdsPhrase(text, words) {
 /** Whether `text` opens with the title `words`, a number before it or not, has it in a list, after a colon or a semicolon, or only asks to accept it. */
 export function listsTitle(text, words) {
   for (let at = text.indexOf(words); at !== -1; at = text.indexOf(words, at + 1)) {
-    if (/(?:^(?:\d+[.)]\s+)?|[;:]\s+)["\u201c\u201e\u00ab'\u2018([`*]*$/u.test(text.slice(0, at)) && CLOSES.test(text.slice(at + words.length))) return true;
+    if (/(?:^|[;:]\s+)(?:\d+[.)]\s+)?["\u201c\u201e\u00ab'\u2018([`*]*$/u.test(text.slice(0, at)) && CLOSES.test(text.slice(at + words.length))) return true;
     if (/^accept\s+["\u201c\u201e\u00ab'\u2018([`*]*$/iu.test(text.slice(0, at)) && /^["\u201d\u00bb'\u2019)\]`*.?!]*$/u.test(text.slice(at + words.length))) return true;
   }
   return false;
@@ -285,23 +285,23 @@ export const acceptedBefore = (item, step) => typeof item?.question_id === 'stri
 
 /**
  * What a person is told of the issues and risks they accepted in a step before
- * it was sent back, `{text, under}`, or null: one line, and the answers it is
- * about. Only what is certain is named: the answer's question names it, it is
+ * it was sent back, `{text, under, open}`, or null: one line, the answers it is
+ * about, and each matter as `{name, words}`. Only what is certain is named: the answer's question names it, it is
  * open on the step now, and the person gave no answer in this attempt that is
  * about it or whose question names nothing of the step.
  */
 export function endedAcceptance(summary, { step, findings }) {
   const open = (Array.isArray(summary?.risks) ? summary.risks : []).map(riskOf).filter(risk => risk?.tag === 'open' && !risk.ways);
   const matters = [
-    ...[...findings.values()].map(issue => ({ description: issue.description, id: issue.id, open: issue.fixed !== true && open.some(risk => risk.point === `finding-${issue.id}`), about: item => names(item, issue, findings) })),
-    ...open.filter(risk => !findings.has(Number(/^finding-(\d+)$/.exec(risk.point)?.[1]))).map(risk => ({ description: risk.risk, open: true, about: item => holdsPhrase(itemKey(oneLine(item.question).replace(FINDING_ASK, '')), itemKey(risk.risk)) })),
+    ...[...findings.values()].map(issue => ({ description: issue.description, id: issue.id, name: `finding-${issue.id}`, open: issue.fixed !== true && open.some(risk => risk.point === `finding-${issue.id}`), about: item => names(item, issue, findings) })),
+    ...open.filter(risk => !findings.has(Number(/^finding-(\d+)$/.exec(risk.point)?.[1]))).map(risk => ({ description: risk.risk, name: risk.point, open: true, about: item => holdsPhrase(itemKey(oneLine(item.question).replace(FINDING_ASK, '')), itemKey(risk.risk)) })),
   ];
   const answers = answersOf(summary).filter(byPerson);
   const now = answers.filter(item => isNow(item, step));
   if (now.some(item => !matters.some(matter => matter.about(item)))) return null;
   const ended = matters.map(matter => ({ ...matter, last: answers.filter(item => !isNow(item, step) && matter.about(item)).sort(answerOrder).at(-1) }))
     .filter(({ open: stillOpen, about, last }) => stillOpen && last !== undefined && isAccepting(last) && !now.some(about));
-  return ended.length === 0 ? null : { under: ended.map(({ last }) => last), text: `Before the step was sent back you accepted: ${issueWords(ended)}. That answer no longer counts: ${ended.length === 1 ? 'it is' : 'they are'} open again and ${ended.length === 1 ? 'needs' : 'need'} your answer.` };
+  return ended.length === 0 ? null : { under: ended.map(({ last }) => last), open: ended.map(({ name, description }) => ({ name, words: oneLine(description) })), text: `Before the step was sent back you accepted: ${issueWords(ended)}. That answer no longer counts: ${ended.length === 1 ? 'it is' : 'they are'} open again and ${ended.length === 1 ? 'needs' : 'need'} your answer.` };
 }
 
 /** The words of at most three issues, and how many more there are. */

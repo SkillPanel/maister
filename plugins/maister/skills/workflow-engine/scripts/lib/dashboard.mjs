@@ -415,7 +415,10 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
     // `said` is why it is left, or what settled it, in words.
     phase.risks = shownRisks(id, list(summary.risks)).map(items.riskOf).filter((r) => r !== null).map(({ point: _point, why: _why, settled_by: _settler, cause: _cause, harm: _harm, left, proof, answered, no_choice: reason, ...r }) => {
         const said = leftWords({ left }) || settledWords({ proof, answered, no_choice: reason }, answered && titleOf(titles, answered.step));
-        return said === '' ? r : { ...r, said };
+        // What is left as it is has no way to mend it beside it.
+        const { change, ...plain } = r;
+        const shown = r.accepted === undefined || change == null ? r : plain;
+        return said === '' ? shown : { ...shown, said };
       })
       .map((r) => {
         if (!r.ways) return r;

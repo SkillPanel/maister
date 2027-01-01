@@ -598,10 +598,10 @@ test('finding-brief: a finding whose open point got worse asks with all an answe
   for (const [name, writes, asked] of [
     ['no point on the record', [], title],
     ['a point as it was first raised', [first], title],
-    ['a first raise that holds a change', [{ ...first, change: 'page it' }], title],
-    ['another change', [first, { ...first, change: 'exports go too' }], `${title}; what would change: exports go too`],
+    ['a first raise that holds a fix', [{ ...first, change: 'page it' }], title],
+    ['another fix', [first, { ...first, change: 'page the export too' }], title],
     ['a graver harm', [first, { ...first, harm: 'money' }], `${title}; it could cost somebody money`],
-    ['both', [first, { ...first, harm: 'money', change: 'exports go too' }], `${title}; what would change: exports go too; it could cost somebody money`],
+    ['both', [first, { ...first, harm: 'money', change: 'page the export too' }], `${title}; it could cost somebody money`],
     ['a point in other words', [{ ...first, risk: 'The export has no limit' }], title],
   ]) {
     const run = reviewing(t);

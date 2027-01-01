@@ -665,6 +665,9 @@ export function pointName(risk) {
   return nameOf('point', choiceKey(risk.risk), pointKey(risk));
 }
 
+/** What a cause's name looks like (`causeName`): words of a step never do. */
+export const CAUSE_NAME = /^cause-(?:[a-z0-9-]+-)?[0-9a-f]{8}$/;
+
 /** The name of a cause sent in words, `cause-<words>-<hash>`: the same words, however spaced or cased, give the same one. */
 export function causeName(words) {
   const key = choiceKey(words);

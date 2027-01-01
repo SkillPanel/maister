@@ -134,7 +134,7 @@ test('a graver harm raises the point again, a lesser one does not lower it', () 
 });
 
 test('what a person read at a checkpoint need not be in a later question, and what was said since must', () => {
-  for (const [words, want] of [['rcsa', 'accepted'], ['rhsa', 'accepted'], ['rcsca', 'open'], ['rcschf', 'accepted'], ['rsca', 'open']]) for (const run of [recorded(), model()]) {
+  for (const [words, want] of [['rcsa', 'accepted'], ['rhsa', 'accepted'], ['rcsca', 'accepted'], ['rcsha', 'open'], ['rcschf', 'accepted'], ['rsca', 'accepted'], ['rsha', 'open']]) for (const run of [recorded(), model()]) {
     // `s` is the checkpoint here.
     for (const word of words) if (word === 's') run.seen(); else run.say(0, word);
     assert.equal(run.state(), want, words);
@@ -149,12 +149,12 @@ test('an answer in any step closes each point its question names', () => {
 
 test('an answer put back under a question asked before the point was raised again does not close it', () => {
   const answer = { ...accept('review', 'review-findings-p'), accepts: false };
-  const first = raise({ harm: 'data', change: 'one way' });
+  const first = raise({ harm: 'fault', change: 'one way' });
   const asked = withEntries(withEntries({}, { sayings: [first] }), { answers: [answer] });
   assert.ok(!isOpen(withEntries(asked, { answers: [accept('review', 'review-findings-p')] }).p), 'put back while nothing was raised since');
   const again = withEntries(asked, { sayings: [raise({ harm: 'data', change: 'another way' })], answers: [{ ...answer, fresh: false }] });
   assert.ok(isOpen(withEntries(again, { answers: [accept('review', 'review-findings-p')] }).p));
-  assert.ok(!isOpen(withEntries(again, { answers: [accept('review', 'review-findings-p-2', undefined, { question: `${RISK}; what would change: another way` })] }).p), 'asked again');
+  assert.ok(!isOpen(withEntries(again, { answers: [accept('review', 'review-findings-p-2', undefined, { question: `${RISK}; somebody's data could be lost or damaged` })] }).p), 'asked again');
 });
 
 test('another option put back at an earlier question leaves a later acceptance standing', () => {

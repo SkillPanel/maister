@@ -46,6 +46,10 @@ function ended(run) {
 const said = run => ok(verb(['run-complete', `--state=${run.state}`])).split('\n').filter(line => line.startsWith('say under')).map(line => line.replace(/, in these words: .*/, ''));
 
 const OPEN_ONLY = { open: [RISK], tradeoff: [], resolved: [] };
+/** The point got worse: a marked one in its words, one without a mark in what it would take as well. */
+const WORSE = `${RISK}, and now their payments too`;
+const worseThan = item => (item === X ? { ...item, risk: WORSE } : { ...item, change: 'now payments go too' });
+const WORSE_ONLY = item => ({ ...OPEN_ONLY, open: [worseThan(item).risk] });
 const SETTLEMENTS = {
   accepted: run => review(run, [{ risk: RISK, tag: 'tradeoff', point: pointOf(run), accepted: ID }], { decisions: [TAKEN] }),
   resolved: run => review(run, [{ risk: RISK, tag: 'resolved', proof: PROOF }]),
@@ -82,28 +86,35 @@ test('an acceptance is over when another step raises the point in new words, and
     SETTLEMENTS.accepted(run);
     draft(run, risksOf(run, 'draft'));
     assert.deepEqual(checkpoint(run).tradeoff, [RISK]);
-    const note = draft(run, [{ ...item, change: 'now their orders go too' }]);
-    assert.ok(note.includes(`draft raises the point anew in this write, after it was accepted under ${ID}`), note);
-    assert.deepEqual(checkpoint(run), OPEN_ONLY);
+    if (item === X) {
+      // Another way to mend it is nothing new to read.
+      draft(run, [{ ...item, change: 'keep them for a year' }]);
+      assert.deepEqual(checkpoint(run), { open: [], tradeoff: [RISK], resolved: [] });
+    }
+    const note = draft(run, [{ ...worseThan(item), ...(item === X ? { point: pointOf(run) } : {}) }]);
+    if (item === PLAIN) assert.ok(note.includes(`draft raises the point anew in this write, after it was accepted under ${ID}`), note);
+    assert.deepEqual(checkpoint(run), WORSE_ONLY(item));
     assert.equal(onPage(run).some(([, tag]) => tag === 'accepted'), false);
     assert.equal(ended(run).includes('say under Done'), false);
   }
 });
 
 test('the engine puts no old acceptance back over a point another step has raised since', t => {
-  const worse = item => [{ ...item, change: 'now payments go too' }];
+  const worse = (item, run) => [{ ...worseThan(item), ...(item === X ? { point: pointOf(run) } : {}) }];
   const last = [[], [{ risk: 'The button is grey', tag: 'followup' }], [{ risk: RISK, tag: 'tradeoff' }]];
   for (const item of [X, PLAIN]) {
     for (const risks of last) {
       const run = started(t);
       draft(run, [item]);
       SETTLEMENTS.accepted(run);
-      draft(run, worse(item));
+      draft(run, worse(item, run));
       const note = review(run, risks);
-      assert.ok(note.includes(`under ${ID} on review, and draft lists it as open and may have raised it since, so it is not taken for accepted`), note);
-      assert.equal(risksOf(run, 'review').some(risk => risk.accepted), false);
+      if (item === PLAIN) assert.ok(note.includes(`under ${ID} on review, and draft lists it as open and may have raised it since, so it is not taken for accepted`), note);
+      // Of a marked point the record says it, whatever the step's own list holds.
+      if (item === PLAIN) assert.equal(risksOf(run, 'review').some(risk => risk.accepted), false);
+      assert.equal(onPage(run).some(([, tag]) => tag === 'accepted'), false);
       assert.ok(onPage(run).some(([id, tag]) => (item === X || id === 'draft') && tag === 'open'));
-      if (risks !== last[2]) assert.deepEqual(checkpoint(run).open, [RISK]);
+      if (risks !== last[2]) assert.deepEqual(checkpoint(run).open, [worseThan(item).risk]);
       assert.equal(ended(run).includes('say under Done'), false);
     }
     // The same while the second step still runs.
@@ -111,16 +122,16 @@ test('the engine puts no old acceptance back over a point another step has raise
     draft(run, [item]);
     ok(write(run, { nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' }, review: { status: 'running' } } }));
     ok(write(run, { node_summaries: { review: { risks: [{ risk: RISK, tag: 'tradeoff', accepted: ID }], decisions: [TAKEN] } } }));
-    ok(write(run, { node_summaries: { draft: { risks: worse(item) } } }));
+    ok(write(run, { node_summaries: { draft: { risks: worse(item, run) } } }));
     review(run, []);
-    assert.deepEqual(checkpoint(run), OPEN_ONLY);
+    assert.deepEqual(checkpoint(run), WORSE_ONLY(item));
   }
   // Settled in between and raised again, the old acceptance hides no point on the dashboard.
   const run = started(t);
   draft(run, [X]);
   SETTLEMENTS.accepted(run);
   SETTLEMENTS.resolved(run);
-  draft(run, worse(X));
+  draft(run, worse(X, run));
   review(run, [{ risk: RISK, tag: 'tradeoff', accepted: ID }]);
   assert.ok(onPage(run).some(([id, tag]) => id === 'draft' && tag === 'open'));
   // With nothing raised since, a list that leaves it out keeps it.
@@ -193,14 +204,14 @@ test('the items of one first write are judged against each other: open and marke
   assert.deepEqual(tags(plain, 'draft'), [['open', undefined], ['resolved', undefined]]);
 });
 
-test('a point sent open and accepted in one write is open, but for a marked one in the words and with the change that were known', t => {
-  for (const [item, change] of [[X, 'now payments go too'], [PLAIN, PLAIN.change]]) {
+test('a point sent open and accepted in one write is open, but for a marked one in the words and with the harm that were known', t => {
+  for (const [item, risk] of [[X, WORSE], [PLAIN, RISK]]) {
     const run = started(t);
     draft(run, [item]);
     const point = pointOf(run);
-    const note = review(run, [{ ...item, point, change }, { risk: 'Lost invoices are left as they are', tag: 'tradeoff', point, accepted: ID }], { decisions: [TAKEN] });
+    const note = review(run, [{ ...item, point, risk }, { risk: 'Lost invoices are left as they are', tag: 'tradeoff', point, accepted: ID }], { decisions: [TAKEN] });
     assert.ok(note.includes(item === X ? 'stays open: the question did not hold all there is to read of it. To close it, ask the p' : 'this write sends it both open and accepted'), note);
-    assert.deepEqual(checkpoint(run), OPEN_ONLY);
+    assert.deepEqual(checkpoint(run), { ...OPEN_ONLY, open: [risk] });
     assert.equal(onPage(run).some(([, tag]) => tag === 'accepted'), false);
     assert.equal(ended(run).includes('say under Done'), false);
   }

@@ -163,8 +163,13 @@ export function pointLines(points) {
 /** The room of a point's words in the reason nothing is recommended. */
 const REASON_CHARS = 120;
 
-/** The words of a point as the reason names it, cut at a word. */
-export const pointInReason = words => clipWords(oneLine(words).replace(/[.\s]+$/, ''), REASON_CHARS);
+/** The words of a point as the reason names it, whole where they fit, else up to the last part of them that does, and cut at a word only where no part fits. */
+export function pointInReason(words) {
+  const whole = oneLine(words).replace(/[.\s]+$/, '');
+  if (whole.length <= REASON_CHARS) return whole;
+  const ends = [...whole.slice(0, REASON_CHARS).matchAll(/[.;:,](?=\s)|\s[\u2013\u2014(]/g)].map(each => each.index).filter(at => at > REASON_CHARS / 3);
+  return ends.length === 0 ? `"${clipWords(whole, REASON_CHARS)}"` : whole.slice(0, ends.at(-1)).trimEnd();
+}
 
 /** Why no way on is recommended beside `risks`, `{word, reason}`: one of them is open and to be settled first; or null. */
 export function settleFirst(risks) {

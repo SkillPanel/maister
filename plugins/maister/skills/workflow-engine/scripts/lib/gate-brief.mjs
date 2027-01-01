@@ -3519,15 +3519,19 @@ function drawnRisks({ doc, runDir, gate, past, decisions }) {
 }
 
 /** The names of the points on the record (`point-record.mjs`) the question of the checkpoint `gate` lists, those it only counts left out; none where it cannot be drawn. */
-export function listedAt({ doc, runDir, gate }) {
+export const listedAt = given => shownAt(given).listed;
+
+/** The same as `listed`, with the words of every risk open at the checkpoint, `open`. */
+export function shownAt({ doc, runDir, gate }) {
   try {
     const { ok, picker, checkpoint } = gateBrief({ state: path.join(runDir, 'orchestrator-state.yml'), doc, node: gate, form: 'json', picker: 'rich', choices: 'past', briefAnswered: true });
-    if (!ok) return [];
+    if (!ok) return { listed: [], open: [] };
     const drawn = new Set(picker.question.split('\n').filter(line => line.startsWith('- ')).map(line => itemKey(line.slice(2))));
-    return pointLines(checkpoint.risks.open.filter(risk => !risk.ways && !(isRecorded(doc, risk.point) && seenBefore(doc, risk.point, gate))))
+    const listed = pointLines(checkpoint.risks.open.filter(risk => !risk.ways && !(isRecorded(doc, risk.point) && seenBefore(doc, risk.point, gate))))
       .filter(line => drawn.has(itemKey(line.text))).map(line => line.point.point).filter(name => isRecorded(doc, name));
+    return { listed, open: checkpoint.risks.open.filter(risk => !risk.ways).map(risk => risk.risk) };
   } catch {
-    return [];
+    return { listed: [], open: [] };
   }
 }
 
