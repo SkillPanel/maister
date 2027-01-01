@@ -538,7 +538,8 @@ default; a multi-select is an array — and the patch file is deleted once print
 needed for that: it is asked in session.
 
 `--request` prints the whole driven gate request as JSON: `{node, kind, question, context:
-{summary, artifacts, checkpoint}, options, multi_select}` — `artifacts` the review list's paths
+{summary, artifacts, checkpoint}, options, multi_select}` — a driver may add `asked_text` to `context`, the
+question with every open point whole, for the record and never shown — `artifacts` the review list's paths
 followed by the checkpoint's `more_artifacts`, files a driver gets that the `Review:` line a person
 reads does not name — then `evidence` — the files the
 recommendation rests on, repository-relative: every file the closing nodes registered that is on
@@ -848,6 +849,10 @@ questions.
    once, for each listed risk with a mark the sentence shares a telling word with. Ask it as printed, unless the person
    asked for something else about the risk, and then do that. Where it shares none, nothing is printed: ask the person
    which risk they mean. Then run `ask again:`, since the checkpoint still waits for its own answer.
+
+   Record the sentence before the checkpoint's own answer. Written after it, the sentence accepts nothing: a `note:`
+   says so once and prints the question to ask. A sentence typed in place of an option at a step's own question about a
+   risk is recorded as that question's answer, and read by the same rule against the risks that question holds.
 3. **Writes no `gate_pending` and no gate request file.** The pending marker is only ever
    written as the one-line null form.
 
@@ -1031,7 +1036,9 @@ state by hand. **When it answers `gate-answer-unavailable`,** stop with
    **in place of its `answer: null` line**, never beside it — the answer file's `answer` block
    copied whole, **less `grants`**, a stray key from an older driver — then `node_summaries.<node>`, its answer flat (`answer: "<option id>"`), never that block, and the node's `status: completed`, then
    **`gate_pending: null` last** — clearing the marker first would end the suspension before
-   the decision was recorded. Every text value in the summary is double-quoted, as the writer
+   the decision was recorded. In the same write, each open point the kept question (`context.asked_text`) held is
+   marked as read by the person, unless the answer carries `unread: true`. A sentence that accepts a risk, typed while
+   the checkpoint waits, is recorded before this call, with that text as its `question`. Every text value in the summary is double-quoted, as the writer
    spells it (`headline: "Approved: continue to close-out."`), and a person's own words keep the
    quotes the answer file gives them: a plain value holding `: ` is a nested mapping to YAML.
 5. The very next action is the **re-validation write**: `write-state --state=<state> --next` with

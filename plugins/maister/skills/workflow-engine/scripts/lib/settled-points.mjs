@@ -16,9 +16,12 @@
  * Nothing here can tell whether a proof is true, whether a mark is right or
  * whether an answer was carried out, and no text says otherwise.
  */
+import { createHash } from 'node:crypto';
+
 import { FINDING_ASK, PROOF_MAX, RISK_HARMS, RISK_LEFTS, RISK_MARK_KEYS, answeredByHost, clipWords, compareStamps, isChangeRecord, isEarlierAnswer, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
 import { acceptance, byPerson, holdsPhrase, isNow, listsTitle, namesNumber, saysAccept, tookOption } from './open-points.mjs';
 import { findingOf, isHarm, namesFinding } from './risk-weight.mjs';
+import { QUESTION_ID_MAX } from './question-set.mjs';
 import { isPlainObject } from './state-read.mjs';
 
 const listOf = value => (Array.isArray(value) ? value : []);
@@ -170,7 +173,7 @@ function askedWords(item) {
  */
 export function namesPoint(item, point, others, { numbered = false, loose = false } = {}) {
   const id = String(item.question_id ?? '');
-  if (point.point !== undefined && (id === point.point || id.endsWith(`-findings-${point.point}`))) return true;
+  if (point.point !== undefined && (id === point.point || asksAbout(id, point.point))) return true;
   if (numbered && namesNumber(item, { id: point.point.slice('finding-'.length) })) return true;
   return [point.risk, ...(point.earlier ?? [])].some(risk => holdsWords(askedWords(item), itemKey(risk), others, loose ? holdsPhrase : listsTitle));
 }
@@ -209,10 +212,26 @@ export const askedOf = ({ words, harm }) => (harm === undefined ? oneLine(words)
 const ASKED_MAX = 1200;
 const ended = words => words.replace(/[.;,\s]+$/, '');
 
+/** The longest name of a point an id takes whole when it has no room for everything: a finding's number, which is read out of it. */
+const SHORT_NAME = 14;
+/** The name of a point where an id has no room for it: eight characters made from all of it. */
+const shortName = name => (name.length <= SHORT_NAME ? name : `point-${createHash('sha256').update(name).digest('hex').slice(0, 8)}`);
+
+/** The id a question of step `node` about the point `name` goes under, `count` telling it from an earlier one: whole where a question's id has room, else with a short name and as much of the step as fits. */
+function askId(node, name, count = '') {
+  const whole = `${node}${count}-findings-${name}`;
+  if (whole.length <= QUESTION_ID_MAX) return whole;
+  const end = `${count}-findings-${shortName(name)}`;
+  return `${node.slice(0, QUESTION_ID_MAX - end.length).replace(/-+$/, '')}${end}`;
+}
+
+/** Whether the question id `id` ends in the name of the point `name`, whole or short. */
+export const asksAbout = (id, name) => id.endsWith(`-findings-${name}`) || id.endsWith(`-findings-${shortName(name)}`);
+
 /** The question that lets a person close the point `name` from step `node`, word for word, `{text, held}`: it holds all of `toRead` (`holdsAll`), and of as many of the others one way to mend settles with it as there is room for. Its id is none of `used`: an answer under one of those is no new one. */
 export function askAbout(name, all, node, used = []) {
-  let id = `${node}-findings-${name}`;
-  for (let next = 2; used.includes(id); next += 1) id = `${node}-${next}-findings-${name}`;
+  let id = askId(node, name);
+  for (let next = 2; used.includes(id); next += 1) id = askId(node, name, `-${next}`);
   const question = held => `${held.length === 1 ? askedOf(held[0]) : held.map((each, at) => `${at + 1}. ${ended(askedOf(each))}`).join('; ')}${FINDING_ASK}`;
   let count = 1;
   while (count < all.length && question(all.slice(0, count + 1)).length <= ASKED_MAX) count += 1;

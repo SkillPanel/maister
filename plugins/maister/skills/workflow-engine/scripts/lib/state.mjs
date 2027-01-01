@@ -134,7 +134,7 @@ import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { shellPath } from '../../../../lib/shell-path.mjs';
 import { startProgram } from '../../../../lib/start-program.mjs';
 import { QUESTION_SETS, canAsk, driverFeatures, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
-import { atClose, dueNext, heldApprovalBefore, listedAt, renderedLabels, reread, shownAt, unmetNeeds, unreadGuard } from './gate-brief.mjs';
+import { atClose, dueNext, heldApprovalBefore, listedAt, renderedLabels, reread, shownAt, unmetNeeds, unreadGuard, wholeShownAt } from './gate-brief.mjs';
 import { assertBasedOn } from './state-digest.mjs';
 import { assertHeld, lockTrouble, withStateLock } from './state-lock.mjs';
 // The display files, a projection of this write on the dashboard's terms. Like
@@ -6531,7 +6531,7 @@ function takeAccepted(doc, patch, { before, adopts }, runDir, changed, notes, he
             + `send node_summaries.${id}.risks again with "accepted": "${question}" on that item, or the person is shown it twice`);
         }
         // Of a marked point the record prints the question.
-        const used = [summary.decisions].flat().map(item => item?.question_id);
+        const used = Object.values({ ...typed.node_summaries, [id]: summary }).flatMap(each => [each?.decisions].flat()).map(item => item?.question_id);
         const askedAnew = open => (open.length === 0 ? '' : ` Before the checkpoint, ${open.map(({ name, words }) => askAbout(name ?? pointName({ risk: words, change: null }), [{ words }], id, used).text).join('; and ')}`);
         const ended = before[id] === 'completed' ? null : endedAcceptance(withOpenPoints({ ...typed, node_summaries: { ...typed.node_summaries, [id]: { ...summary, risks } } }, id), { step: nodes[id], findings });
         if (ended !== null) notes.push(`the checkpoint after ${id} says: ${ended.text}${askedAnew(ended.open.filter(each => !isRecorded(typed, each.name)))}`);
@@ -6760,6 +6760,17 @@ function keepPoints(doc, patch, { before, adopts }, runDir, changed, notes, held
   return true;
 }
 
+/** The state's text with `points` as its record of the marked points and nothing else moved, or null where that cannot be. */
+export function withPoints(text, points) {
+  const doc = new Doc(text.split('\n'));
+  const before = parseState(text);
+  doc.set(['points'], block('points', points, 0));
+  const next = doc.lines.join('\n');
+  const { points: written, ...rest } = parseState(next);
+  const { points: held, ...kept } = before;
+  return sameValue(rest, kept) && Object.entries(held).every(([name, entries]) => sameValue(written[name]?.slice(0, entries.length), entries)) ? next : null;
+}
+
 /** Takes back the notes of `claimed` the record speaks against: what the answer was about is closed by it. */
 function dropClosed(typed, claimed, notes) {
   const points = isPlainObject(typed.points) ? typed.points : {};
@@ -6775,7 +6786,7 @@ function askedNow(doc, patch, runDir) {
   const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
   const done = id => ['completed', 'skipped'].includes(nodes[id]?.status);
   return Object.keys(nodes).filter(id => nodes[id]?.kind === 'gate' && !done(id) && listOfNeeds(nodes[id]).length > 0 && listOfNeeds(nodes[id]).every(done))
-    .map(gate => ({ gate, ...shownAt({ doc: typed, runDir, gate }) }));
+    .map(gate => ({ gate, ...(isTerminalDriver(typed) ? shownAt : wholeShownAt)({ doc: typed, runDir, gate }) }));
 }
 
 const listOfNeeds = node => (Array.isArray(node.needs) ? node.needs : []);

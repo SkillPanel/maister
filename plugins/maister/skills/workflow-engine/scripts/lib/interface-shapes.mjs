@@ -132,7 +132,13 @@ export const REQUEST_CONTEXT = {
   summary: text,
   artifacts: paths(true),
   checkpoint: { type: 'object', required: true, see: 'checkpoint' },
+  asked_text: optionalText,
 };
+
+/** What `asked_text` is, as the interface file says it. */
+export const ASKED_TEXT_NOTE = 'context.asked_text is the question with every open point whole, each on a line of its own. The driver takes it from the engine when it asks; it may write ~ for the home folder in it and changes nothing else. It is for the record and not to be shown: a host may withhold risks from a reader, and this repeats them. '
+  + 'An answer without unread promises that every point in it was in view of the person who answered: each counts as read from then on. Send unread: true when one was not. '
+  + 'A sentence that accepts a risk, typed while the checkpoint still waits, is recorded first, as a decision of the step with the person as its actor and this text as its question, and the answer to the checkpoint after it.';
 
 /**
  * The kind of checkpoint a gate is, as its definition's `display.gate_kinds`

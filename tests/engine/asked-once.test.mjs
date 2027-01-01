@@ -278,6 +278,42 @@ test('the line of the risk counts as the checkpoint shows it', t => {
   }
 });
 
+test('a sentence typed under a question of the step\'s own about the risk accepts it by the same rule', t => {
+  const asked = `${RISK} \u2014 how should it be settled?`;
+  for (const [answer, question, left, told] of [
+    [TYPED, asked, 1, 0], [TYPED, `1. ${RISK}; 2. ${LIMIT} \u2014 how should it be settled?`, 1, 0], ['I accept the risk, list it', asked, 1, 0],
+    [`${TYPED} Add a lock`, asked, 2, 1], [`I accept that ${REST} for this demo`, asked, 2, 1], [TYPED, 'Two commands at once: how should that be settled?', 2, 0],
+    // Not about accepting, or about something else.
+    ['Lock the file first', asked, 2, 0], ['I accept the new colours', 'Which colours?', 2, 0],
+  ]) for (const ended of [false, true]) {
+    const run = begun(t);
+    run.says('draft');
+    if (ended) run.says('review', { risks: [X, Y] });
+    else {
+      run.patch({ nodes: { figures: { status: 'skipped' }, 'side-note': { status: 'completed' } } });
+      run.patch({ nodes: { review: { status: 'running' } } });
+      run.patch({ node_summaries: { review: { risks: [X, Y] } } });
+    }
+    const say = (id, more = {}) => { const item = { node_summaries: { review: { decisions: [typed(answer, { question_id: id, question, ...more })] } } }; return run.patch(item); };
+    const note = say('review-findings-lost');
+    assert.equal(run.openOnes().length, left, `${answer}, ${question}`);
+    assert.equal(toldQuestions(note).length, told, note);
+    assert.equal(toldQuestions(say('review-findings-lost')).length, 0, 'the same sentence');
+    if (told === 1) {
+      run.patch({ node_summaries: { review: { decisions: printed(note) } } });
+      assert.equal(run.openOnes().length, 1);
+    }
+  }
+  // Under an id of its own while the step runs, and never by somebody else.
+  for (const [more, left] of [[{}, 1], [{ by: 'run' }, 2], [{ unread: true }, 2]]) {
+    const run = begun(t);
+    run.patch({ nodes: { draft: { status: 'running' } } });
+    run.patch({ node_summaries: { draft: { risks: [X, Y] } } });
+    run.patch({ node_summaries: { draft: { decisions: [typed(TYPED, { question_id: 'draft-own', question: asked, ...more })] } } });
+    assert.equal(run.openOnes().length, left, JSON.stringify(more));
+  }
+});
+
 test('only the person\'s own sentence counts, at a checkpoint that is asked and lists the risk', t => {
   const sentence = typed(TYPED);
   // The session's words, and an answer nobody gave in person.
