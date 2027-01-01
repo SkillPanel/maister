@@ -39,7 +39,8 @@ export function acceptedInWords(text, listed, open) {
     const held = shared(said, own);
     return held >= 2 && held * 5 >= said.size * 3 && !open.some(words => oneLine(words) !== oneLine(each.words) && shared(said, contentOf(words)) * 2 >= held);
   });
-  const meant = named.length === 1 ? named[0] : said.size === 0 && listed.length === 1 && open.length === 1 ? listed[0] : undefined;
+  // A bare "I accept" can be the answer to the checkpoint itself.
+  const meant = named.length === 1 ? named[0] : said.size === 0 && /\brisk\b/i.test(text) && listed.length === 1 && open.length === 1 ? listed[0] : undefined;
   if (meant === undefined) return null;
   // A word of doubt is one unless the risk itself says it, and as often.
   const own = counted(wordsOf(meant.words));

@@ -81,6 +81,10 @@ test('the only risk open at a checkpoint needs no name, and one of two does', t 
     run.says('review', { decisions: [typed('I accept the risk, list it')] });
     assert.equal(run.openOnes().length, left);
   }
+  // Without the word it may be the answer to the checkpoint.
+  const bare = atCheckpoint(t, [X]);
+  bare.says('review', { decisions: [typed('Yes, I accept')] });
+  assert.equal(bare.openOnes().length, 1);
 });
 
 test('a sentence that refuses, doubts, sets a condition or may mean another risk accepts nothing, and the question is asked once', t => {
