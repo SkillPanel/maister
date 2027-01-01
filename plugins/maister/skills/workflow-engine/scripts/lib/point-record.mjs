@@ -31,7 +31,7 @@
 import { CAUSE_NAME, RISK_HOLDS, answeredByHost, attemptNumber, causeName, clipWords, isChangeRecord, itemKey, oneLine, pointName, roundNumber } from './items.mjs';
 import { byPerson, saysAccept } from './open-points.mjs';
 import { isTerminalDriver } from './driver.mjs';
-import { withoutHome } from './home-folder.mjs';
+import { asIn, withoutHome } from './home-folder.mjs';
 import { frozenIds } from './question-triage.mjs';
 import { findingsIn, namesFinding } from './risk-weight.mjs';
 import { RECORDED, askAbout, askedOf, asksAbout, fixedBy, givenAs, holdsAll, holdsTitle, isHarm, isToSettle, lastWords, namesPoint, plainAnswer, pointOf, sameMatter, stronger } from './settled-points.mjs';
@@ -88,6 +88,16 @@ function covers(given, entries, more = null) {
   const all = more === null ? entries : [...entries, { is: 'said', ...more }];
   const own = wordingsOf(all).map(risk => ({ risk }));
   return holdsAll(given, toRead(all, entries.findIndex(each => each.is === 'answer' && sameQuestion(each, given))), own);
+}
+
+/** Whether the question of `given` reads as about the point `name` and another open one alike, since it has `~` for the home folder: it closes neither. */
+function isShared(given, name, points) {
+  const plain = asIn(given.question);
+  const words = pointNow(points[name]).risk.risk;
+  return Object.keys(points).some(other => {
+    const each = pointNow(points[other]);
+    return other !== name && each.open && itemKey(each.risk.risk) !== itemKey(words) && itemKey(plain(each.risk.risk)) === itemKey(plain(words));
+  });
 }
 
 /** The question about the matter `words`, without its ending: those words alone, or all there is to read of the open point on the record they are, where they would not close it. */
@@ -215,7 +225,7 @@ export function withEntries(points, { sayings = [], answers = [], fixed = () => 
   const accepting = name => {
     const given = since(next[name]);
     const standing = given.slice(given.findLastIndex(each => each.accepts !== true) + 1);
-    return answers.find(answer => answer.accepts && answer.names(named(name, next[name]), next) && standing.some(each => sameAnswer(each, answer) && covers(each, next[name])));
+    return answers.find(answer => answer.accepts && answer.names(named(name, next[name]), next) && standing.some(each => sameAnswer(each, answer) && covers(each, next[name]) && !isShared(each, name, next)));
   };
   const reopen = (name, { node, attempt }, because) => {
     const other = accepting(name);
@@ -320,7 +330,7 @@ export function withEntries(points, { sayings = [], answers = [], fixed = () => 
     else if (read.answered !== undefined) {
       // The person's latest answer, and none that accepts: that one closes the point as accepted, in its own attempt.
       const given = since(next[name]);
-      const own = given.find(each => !each.accepts && each.node === read.answered.step && each.question_id === read.answered.question_id && each.answer === plainAnswer(read.answered.answer) && covers(each, next[name]));
+      const own = given.find(each => !each.accepts && each.node === read.answered.step && each.question_id === read.answered.question_id && each.answer === plainAnswer(read.answered.answer) && covers(each, next[name]) && !isShared(each, name, next));
       if (trusted || (own !== undefined && given.at(-1).answer === own.answer)) add(name, { is: 'answered', ...entry });
     // A choice is a person's to settle, unless a reading says why it was none. In other words, a proof settles nothing beside the point itself.
     } else if (read.proof !== undefined && (hasWords(next[name], read.risk) || !(saying.beside ?? []).some(words => hasWords(next[name], words))) && (risk.left !== 'choice' || read.no_choice !== undefined)) add(name, { is: 'settled', ...entry });

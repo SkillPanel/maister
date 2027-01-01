@@ -20,6 +20,7 @@
  * `[{path, kind, text}]` (`documentsOfRun` in `state.mjs`).
  */
 
+import { asIn } from './home-folder.mjs';
 import { answeredByHost, askedKey, askedKeys, choiceKey, choiceName, compareStamps, creditOf, creditedWords, decisionOf, isChangeRecord, isEarlierAnswer, leaningSentence, notAskable, oneLine, questionShown, riskOf } from './items.mjs';
 import { readDocument } from './document-opening.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
@@ -155,12 +156,23 @@ function answerText(item) {
   return text.replace(/\s*\(recommended\)$/i, '');
 }
 
+/** The words of each choice the steps and checkpoints of the run hold. */
+const runChoiceWords = doc => summariesOf(doc).flatMap(({ entry }) => list(entry.risks).map(riskOf).filter(read => read?.ways).map(read => read.risk));
+
+/** Whether the question `asked`, with `~` for the home folder as a driver sends it back, is the choice in the words `words` and no other of `all`. */
+function asksInHome(asked, words, all) {
+  const plain = asIn(asked);
+  const key = choiceKey(plain(words));
+  return String(asked ?? '').includes('~') && key !== '' && askedKey(plain(asked)) === key
+    && new Set([words, ...all].filter(each => choiceKey(plain(each)) === key).map(choiceKey)).size === 1;
+}
+
 /** The answers a person gave inside the step `id` that still stand: no change record and none a later answer replaced. */
 function stepAnswers(id, decisions) {
   return decisions.flatMap(item => {
     const read = decisionOf(item);
     if (read?.by !== 'operator' || isChangeRecord(item) || isEarlierAnswer(item, decisions)) return [];
-    return [{ at: id, item: isMap(item) ? item : read, name: isMap(item) ? item.question_id : undefined, key: askedKey(read.question) }];
+    return [{ at: id, item: isMap(item) ? item : read, name: isMap(item) ? item.question_id : undefined, key: askedKey(read.question), asked: read.question }];
   });
 }
 
@@ -198,15 +210,17 @@ function unquotedKey(question, ways) {
 export function answersTo(doc, choice) {
   const names = [choice.choice, ...choice.names];
   const words = askedKey(choice.question);
+  const all = runChoiceWords(doc);
+  const inHome = item => asksInHome(item.question, choice.question, all);
   const offered = runChoices(doc).filter(each => askedKey(each.question) === words).every(each => sameWays(each, choice));
   const given = summariesOf(doc).flatMap(({ id, entry, checkpoint }) => {
     const decisions = list(entry.decisions);
     return checkpoint ? decisions.filter(isPick).map(item => ({ at: id, item, name: item.choice, key: askedKey(item.question) })) : stepAnswers(id, decisions);
-  }).filter(({ item, name, key }) => !answeredByHost(item) && (names.includes(name) || (key !== '' && names.includes(choiceName(key)))));
+  }).filter(({ item, name, key }) => !answeredByHost(item) && (names.includes(name) || (key !== '' && names.includes(choiceName(key))) || inHome(item)));
   return given.sort((a, b) => compareStamps(a.item.at, b.item.at)).map(({ at, item, key }) => {
     const answer = answerText(item);
     return {
-      at, item, asked: oneLine(item.question), same: key !== '' && key === words, offered, answer,
+      at, item, asked: oneLine(item.question), same: (key !== '' && key === words) || inHome(item), offered, answer,
       way: choice.ways.find(each => [each.way, wayInFull(each)].some(said => choiceKey(said) === choiceKey(answer))) ?? null,
     };
   });
@@ -225,6 +239,7 @@ export function settlements(doc) {
   const picks = new Map();
   const left = new Map();
   const answers = [];
+  const worded = new Set(runChoiceWords(doc));
   const nodes = nodesOf(doc);
   for (const { id, entry, checkpoint } of summariesOf(doc)) {
     const decisions = list(entry.decisions);
@@ -249,7 +264,7 @@ export function settlements(doc) {
     if (pick) return { state: 'answered', answer: oneLine(pick.item.answer), ...(typeof pick.item.way === 'string' ? { way: pick.item.way } : {}), ...pick };
     const keys = new Set(questions.map(choiceKey).filter(key => key !== ''));
     const given = answers.filter(each => names.has(each.name)).reduce(later, undefined)
-      ?? answers.filter(each => keys.has(each.key)).reduce(later, undefined);
+      ?? answers.filter(each => keys.has(each.key) || questions.some(words => asksInHome(each.asked, words, worded))).reduce(later, undefined);
     if (given) {
       const text = answerText(given.item);
       const way = ways.find(each => each.way.toLowerCase() === text.toLowerCase()) ?? wayNamed(given.item, ways);

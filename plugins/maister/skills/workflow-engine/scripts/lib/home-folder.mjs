@@ -29,3 +29,6 @@ function patternsOf() {
 
 /** `text` with the home folder written `~`, for comparing only. */
 export const withoutHome = text => (patterns ??= patternsOf()).reduce((out, each) => out.replace(each, '~'), String(text ?? ''));
+
+/** How words compare with the recorded question `asked`: with `~` for the home folder where the question has a `~`, as a driver sends it back, else as they are. */
+export const asIn = asked => (String(asked ?? '').includes('~') ? withoutHome : text => String(text ?? ''));
