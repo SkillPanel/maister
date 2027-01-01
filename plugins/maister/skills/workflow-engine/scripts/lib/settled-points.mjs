@@ -21,6 +21,7 @@ import { createHash } from 'node:crypto';
 import { FINDING_ASK, PROOF_MAX, RISK_HARMS, RISK_LEFTS, RISK_MARK_KEYS, answeredByHost, clipWords, compareStamps, isChangeRecord, isEarlierAnswer, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
 import { acceptance, byPerson, holdsPhrase, isNow, listsTitle, namesNumber, saysAccept, tookOption } from './open-points.mjs';
 import { findingOf, isHarm, namesFinding } from './risk-weight.mjs';
+import { asIn } from './home-folder.mjs';
 import { QUESTION_ID_MAX } from './question-set.mjs';
 import { isPlainObject } from './state-read.mjs';
 
@@ -158,7 +159,7 @@ export const markedAtClose = doc => lastWords(doc)
 /** The words of the question of the answer `item`, as they compare. */
 function askedWords(item) {
   const asked = oneLine(item.question);
-  return itemKey(asked.endsWith(FINDING_ASK) ? asked.slice(0, -FINDING_ASK.length) : asked);
+  return itemKey(asIn(asked)(asked.endsWith(FINDING_ASK) ? asked.slice(0, -FINDING_ASK.length) : asked));
 }
 
 /**
@@ -175,18 +176,20 @@ export function namesPoint(item, point, others, { numbered = false, loose = fals
   const id = String(item.question_id ?? '');
   if (point.point !== undefined && (id === point.point || asksAbout(id, point.point))) return true;
   if (numbered && namesNumber(item, { id: point.point.slice('finding-'.length) })) return true;
-  return [point.risk, ...(point.earlier ?? [])].some(risk => holdsWords(askedWords(item), itemKey(risk), others, loose ? holdsPhrase : listsTitle));
+  return [point.risk, ...(point.earlier ?? [])].some(risk => holdsWords(item, risk, others, loose ? holdsPhrase : listsTitle));
 }
 
 /** Whether the question of `item` is about the title `words`, which is no part of a longer one of `others`. */
-export const holdsTitle = (item, words, others) => holdsWords(askedWords(item), itemKey(words), others, listsTitle);
+export const holdsTitle = (item, words, others) => holdsWords(item, words, others, listsTitle);
 
-/** Whether the question `asked` holds `words`, whole and as no part of another point's. */
-function holdsWords(asked, words, others, holds) {
+/** Whether the question of `item` holds the title `title`, whole and as no part of another point's. */
+function holdsWords(item, title, others, holds) {
+  const keyOf = text => itemKey(asIn(item.question)(text));
+  const [asked, words] = [askedWords(item), keyOf(title)];
   // Words two points share name neither.
-  if (words === '' || !asked.includes(words) || others.filter(each => itemKey(each.risk) === words).length > 1) return false;
+  if (words === '' || !asked.includes(words) || others.filter(each => keyOf(each.risk) === words).length > 1) return false;
   if (asked === words) return true;
-  const longer = others.map(each => itemKey(each.risk)).filter(each => each.length > words.length && each.includes(words)).sort((a, b) => b.length - a.length);
+  const longer = others.map(each => keyOf(each.risk)).filter(each => each.length > words.length && each.includes(words)).sort((a, b) => b.length - a.length);
   return holds(longer.reduce((rest, each) => rest.replaceAll(each, '\n'), asked), words);
 }
 

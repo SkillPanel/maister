@@ -23,8 +23,8 @@ import { parse } from './state-read.mjs';
  * write `~` for the home folder in it and nothing else: a point whose words it
  * changes in another way counts as not read.
  */
-export function askedText({ state, node }) {
-  const whole = wholeAt({ state, gate: node });
+export function askedText(given) {
+  const whole = wholeAt({ state: given?.state, gate: given?.node });
   if (whole === null) return null;
   const lines = whole.risks.map(risk => `- ${oneLine(listedWords(risk))}`);
   return [whole.ask, ...(lines.length === 0 ? [] : ['', 'Open risks:', ...lines])].join('\n');
@@ -38,8 +38,10 @@ export function askedText({ state, node }) {
  * never throws: in any doubt the text comes back as it was and `read` is empty,
  * so no answer is lost over it and the points are only listed once more.
  */
-export function withPointsRead({ text, node, request, answer }) {
+export function withPointsRead(given) {
+  const text = given?.text;
   try {
+    const { node, request, answer } = given;
     const doc = parse(text);
     const { asked_text: asked, checkpoint } = request.context;
     const entry = doc.workflow.nodes[node];

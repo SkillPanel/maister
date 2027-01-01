@@ -26,13 +26,13 @@ in flight.
   too: "(2 more points have the same fix, both could harm somebody, 1 is your choice)". One you have gone past at a checkpoint is only counted from
   then on: "2 risks you already saw at an earlier checkpoint, 1 of them now in other words, under More details." With a
   graver harm it is listed again.
-  - *Closing one:* you can at any later question about it. "Accept the risk and list it" closes it when the
-    question held its words and any graver harm said since you last read of it, so an answer about something else closes
-    nothing. Another way to mend it is no news and asks you nothing again. Typed at a checkpoint that lists the risk in
-    full, "I accept the risk that two commands can lose a reservation" closes it too, as long as it says the whole risk, where
-    only what stands in brackets may be left out, says nothing else, and the risk has not changed since you read it. With any other word, such as a condition or a request, it closes nothing,
-    and the session is given the question to ask you, once, where the sentence shares a word with a listed risk. This reads
-    English sentences only.
+  - *Closing one:* you can at any later question about it. "Accept the risk and list it" closes it when the question
+    held its words and any graver harm said since you last read of it, so an answer about something else closes nothing.
+    Another way to mend it is no news and asks you nothing again. Typed at a checkpoint that lists the risk in full, "I
+    accept the risk that two commands can lose a reservation" closes it too, as long as it says the whole risk, where
+    only what stands in brackets may be left out, says nothing else, and the risk has not changed since you read it.
+    With any other word, such as a condition or a request, it closes nothing, and the session is given the question to
+    ask you, once, where the sentence shares a word with a listed risk. This reads English sentences only.
   - *After you send a step back* its accepted risks are asked about once more, with the question printed for the session.
     Risks with the same fix are asked about in one numbered question, as far as there is room, and one answer closes those
     it held. Another answer later opens a risk again. A question that only mentions the risk closes and opens nothing.
