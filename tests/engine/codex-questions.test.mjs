@@ -132,7 +132,7 @@ test('gate builder: one question `decision`, a short header, three options at mo
   const run = atSpecGate(t);
   const { lines, call, json } = printed(gateAsk(run));
   assert.deepEqual(lines.slice(0, 2), [QUESTION_LINE.codex, CODEX_TOOL_LINE]);
-  assert.match(CODEX_TOOL_LINE, /^request_user_input not listed\? Search the deferred tools for message_user__request_user_input and ask with it\. Only when neither is there, request_user_input_async:/);
+  assert.match(CODEX_TOOL_LINE, /^request_user_input not listed\? Search the deferred tools for message_user__request_user_input and ask with it\. Neither there: never request_user_input_async, which does not wait\. Write the question in your message, .* and end the turn: the person's next message is the answer, taken on your word, never a default$/);
   withinLimits(call);
   const [question] = call.questions;
   assert.equal(question.id, 'decision');

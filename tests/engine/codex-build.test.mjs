@@ -381,7 +381,8 @@ test('the Codex tree asks with request_user_input: its shape after the frontmatt
   for (const text of [read(codex, 'skills/init/SKILL.md'), terminal, read(codex, 'skills/workflow-engine/references/in-node-questions.md')]) {
     assert.match(squash(text), /deferred tools(?:, as| for) `message_user__request_user_input`/);
   }
-  assert.ok(squash(read(codex, 'skills/init/SKILL.md')).includes('use `request_user_input_async` only when neither is there'));
+  assert.ok(squash(read(codex, 'skills/init/SKILL.md')).includes('with neither there, never use `request_user_input_async`, which does not wait: write the question in your message'));
+  assert.ok(squash(terminal).includes('With neither there, never ask with `request_user_input_async`, which does not wait for an answer: write the printed question as plain text in your message'));
   assert.ok(squash(read(codex, 'skills/init/SKILL.md')).includes('then as plain text in your message, and end the turn; the person types the answer in the next turn.'), 'the injected question rule');
   const init = squash(read(codex, 'skills/init/SKILL.md'));
   assert.ok(init.includes('add `default_mode_request_user_input = true` under `[features]` in `.codex/config.toml`'));

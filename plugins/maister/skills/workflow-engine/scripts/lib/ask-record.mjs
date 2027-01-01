@@ -68,9 +68,10 @@ export const QUESTION_LINE = {
 /**
  * The line under Codex's `question:` line: where the tool is when the session
  * does not list it. Codex 0.180.0 holds it among its deferred tools and lists
- * `request_user_input_async`, which drops the options' descriptions.
+ * `request_user_input_async`, which drops the options' descriptions and does
+ * not wait for an answer, so with neither tool there the question goes as text.
  */
-export const CODEX_TOOL_LINE = 'request_user_input not listed? Search the deferred tools for message_user__request_user_input and ask with it. Only when neither is there, request_user_input_async: each question\'s text as its title, its labels as its options, as printed and nothing added; wait for the answer, a later message';
+export const CODEX_TOOL_LINE = 'request_user_input not listed? Search the deferred tools for message_user__request_user_input and ask with it. Neither there: never request_user_input_async, which does not wait. Write the question in your message, whole, each option on a line of its own with its label and description as printed, and end the turn: the person\'s next message is the answer, taken on your word, never a default';
 
 /**
  * The line above a details re-ask on Claude Code whose question could not hold

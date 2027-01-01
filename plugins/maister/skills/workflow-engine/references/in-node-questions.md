@@ -305,7 +305,8 @@ backticks. A header is a short noun phrase in sentence case, with nothing after 
 -->
 <!-- codex
 The question tool is `request_user_input` — not listed, it is among the deferred tools, as
-`message_user__request_user_input` — and the engine builds the call: never compose one by
+`message_user__request_user_input`; with neither there, the printed page is asked as plain text
+(`references/gates.md` § *Terminal mode*) — and the engine builds the call: never compose one by
 hand. Write each page as a question set — `{ask?, headline?, questions: [...]}`, each question
 with the fields *When a question suspends* lists, every option with its `id`, its `label` and its
 `description` — to `<run>/.state-patch.json`, at most three questions a page and a multi-select
@@ -521,8 +522,9 @@ It prints the `request_user_input` call as JSON, below a `question:` line: pass 
 and unchanged, never rebuilt, and record the answer — the label chosen, its alternative's id —
 under `convergence-decisions-<area id>`. More details is asked through None of the above's note,
 "details": run the same command with `--details` added, print its output as given, then ask the
-same area again with the same arguments; nothing is recorded. A refused call, an empty result or
-None of the above with no note is no answer: run the same `--ask` call again, then ask the area as
+same area again with the same arguments; nothing is recorded. With neither question tool in the
+session, ask the printed area as plain text (`references/gates.md` § *Terminal mode*). A refused
+call, an empty result or None of the above with no note is no answer: run the same `--ask` call again, then ask the area as
 plain text in your message, and end the turn; the person types the answer in the next turn.
 -->
 <!-- agy

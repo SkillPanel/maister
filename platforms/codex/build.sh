@@ -459,8 +459,9 @@ render_host_passages codex "$OUT/skills" "$OUT/agents"
 #     header of 12 characters or fewer, Codex's own None of the above beside
 #     them, and no form, free-text field or multi-select. From 0.180.0 it is a
 #     deferred tool, `message_user__request_user_input`, beside a listed
-#     `request_user_input_async` that drops the descriptions; the rule says
-#     to look for the first. Every AskUserQuestion
+#     `request_user_input_async` that drops the descriptions and does not wait
+#     for an answer; the rule says to look for the first and, with neither
+#     there, to ask as plain text. Every AskUserQuestion
 #     becomes it. A skill or an agent that asks questions of its own — it
 #     names the tool outside the gate rule, asks a multi-select or lays a
 #     question out as another tool's form — gets the tool's shape after its
@@ -481,7 +482,7 @@ const markdown = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(ent
 const files = [...markdown(path.join(out, 'skills')), ...markdown(path.join(out, 'agents'))];
 const RULE = '**Questions on this host.** Codex\'s question tool, `request_user_input`, takes `{questions: [{id, header, question, options: [{label, description}]}]}`: '
   + 'at most three questions to a call, each with two or three options of its own, the recommended one first with its label ending `(Recommended)`, and a header of 12 characters or fewer. '
-  + 'Where the session does not list it, search the deferred tools for `message_user__request_user_input` and ask with that; use `request_user_input_async` only when neither is there, each question\'s text as its title and its labels as its options, nothing added, and wait for the answer, a later message. '
+  + 'Where the session does not list it, search the deferred tools for `message_user__request_user_input` and ask with that; with neither there, never use `request_user_input_async`, which does not wait: write the question in your message, each option on a line of its own with its label and description, and end the turn; the person\'s next message is the answer, never a default. '
   + 'Codex adds None of the above, with a note for the person\'s own words, itself, so no option is Other; the tool has no form, no free-text field and no multi-select. '
   + 'Where this file asks otherwise, ask this way: a form\'s properties are the call\'s questions, more than three questions go in further calls of three, options past three are named in the question for the person to give in the note, '
   + 'a free-text answer is asked as typed text after the call, and a multi-select is one yes-or-no question per item, "Yes" first, three to a call, the items answered yes being the selection. '
