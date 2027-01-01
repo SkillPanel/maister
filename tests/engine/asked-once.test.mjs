@@ -236,13 +236,29 @@ test('an id an answer had before the send-back is not printed again, also when t
   assert.deepEqual(run.openOnes(), []);
 });
 
-test('a sentence may stop where the risk itself has a break, and nowhere else', t => {
-  for (const [more, counts] of [[' (writes are neither atomic nor locked). Known before this run.', true], ['. It was so before', true], [': two writes meet', true], [' \u2014 as before', true], [' (or a whole day of them)', false], ['. But only the last one', false], [' for a member, since writes are not locked', false], [', and every other one', false]]) {
-    const risk = `${RISK}${more}`;
+test('a sentence may leave out what a bracket of the risk holds, and no other word of it', t => {
+  const why = '(writes are neither atomic nor locked)';
+  for (const [risk, said, counts] of [
+    [`${RISK} ${why}.`, REST, true], [`${RISK} ${why}`, `${REST} ${why}`, true], [`${RISK} [as before]`, REST, true],
+    // In the middle, the words after it have to be there.
+    [`Two commands ${why} can lose a reservation`, 'two commands can lose a reservation', true], [`Two commands ${why} can lose a reservation`, 'two commands', false],
+    [`${RISK} ${why}. Known before this run.`, `${REST}. Known before this run`, true], [`${RISK} ${why}. Known before this run.`, REST, false],
+    [`${RISK} (or a whole day of them)`, REST, false],
+    // The part left out can be the worse one.
+    ['Deleting a customer drops their invoices; payments of all other customers are deleted too', 'deleting a customer drops their invoices', false],
+    ['Orders can be lost. Payments of every customer go too', 'orders can be lost', false],
+    ...['. It was so before', ': two writes meet', ' \u2014 as before', '. But only the last one', ' for a member, since writes are not locked', ', and every other one'].map(more => [`${RISK}${more}`, REST, false]),
+  ]) {
     const run = atCheckpoint(t, [{ ...X, risk }]);
-    run.says('review', { decisions: [typed(TYPED, { question: run.question() })] });
-    assert.equal(run.openOnes().length, counts ? 0 : 1, risk);
+    const note = run.says('review', { decisions: [typed(`I accept the risk that ${said}. List it as accepted.`, { question: run.question() })] });
+    assert.equal(run.openOnes().length, counts ? 0 : 1, `${risk}: ${said}`);
+    assert.equal(toldQuestions(note).length, counts ? 0 : 1, note);
+    run.says('review', { decisions: printed(note) });
+    assert.deepEqual(run.openOnes(), [], risk);
   }
+  const both = atCheckpoint(t, [X, { ...X, risk: `${RISK}; payments go too` }]);
+  both.says('review', { decisions: [typed(TYPED, { question: both.question() })] });
+  assert.equal(both.openOnes().length, 2, 'two risks open alike');
 });
 
 test('an accepting item in worse words adds nothing to what the sentence accepted', t => {

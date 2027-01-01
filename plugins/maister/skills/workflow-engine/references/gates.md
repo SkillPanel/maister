@@ -838,12 +838,16 @@ questions.
    whose list holds the risk, as one item of its `decisions`:
    `{decision: <what it settles>, by: operator, question_id: "<step>-typed-<a word>", question: <the gate's question>, answer: <the person's whole sentence>}`.
    The sentence goes in `answer` word for word, never in yours, and `question` is the one the gate showed, line for
-   line. The write closes the risk where that question listed it in the words it still has, nobody has said a graver
-   harm of it since the person read it, and the sentence says nothing beside "I accept the risk that", the risk's own
-   words, all of them or all before a bracket or another break in it, and "list it". Any other word, also a refusal, leaves it open, and a `note:` prints the question to
-   ask, once, for each listed risk with a mark the sentence shares a telling word with: ask it as printed, unless the
-   person asked for something else about the risk, and then do that. Where it shares none, nothing is printed: ask
-   the person which risk they mean. Then run `ask again:`, since the checkpoint still waits for its own answer.
+   line. The write closes the risk when all three hold:
+   - that question listed it in the words it still has;
+   - nobody has said a graver harm of it since the person read it;
+   - the sentence says "I accept the risk that", then all the risk's own words in order, and at most "list it". Only what
+     a bracket holds may be left out, and not where it opens with a word such as "or" or "not".
+
+   Any other word, also a refusal, leaves a risk that is still open as it is, and a `note:` prints the question to ask,
+   once, for each listed risk with a mark the sentence shares a telling word with. Ask it as printed, unless the person
+   asked for something else about the risk, and then do that. Where it shares none, nothing is printed: ask the person
+   which risk they mean. Then run `ask again:`, since the checkpoint still waits for its own answer.
 3. **Writes no `gate_pending` and no gate request file.** The pending marker is only ever
    written as the one-line null form.
 
