@@ -3628,6 +3628,7 @@
     "aliases": {
       "multiSelect": "multi_select"
     },
+    "asked_text_note": "context.asked_text is the question with every open point whole, each on a line of its own. The driver takes it from the engine when it asks; it may write ~ for the home folder in it and changes nothing else. It is for the record and not to be shown: a host may withhold risks from a reader, and this repeats them. An answer without unread promises that every point in it was in view of the person who answered: each counts as read from then on. Send unread: true when one was not. A sentence that accepts a risk, typed while the checkpoint still waits, is recorded first, as a decision of the step with the person as its actor and this text as its question, and the answer to the checkpoint after it.",
     "keys": {
       "asked": {
         "items": {
@@ -3880,6 +3881,10 @@
             },
             "required": true,
             "type": "array"
+          },
+          "asked_text": {
+            "required": false,
+            "type": "string"
           },
           "checkpoint": {
             "required": true,
@@ -4529,7 +4534,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "4.11",
+  "interface_version": "4.12",
   "mcp": {
     "servers": [],
     "tools": [

@@ -5,10 +5,12 @@ import path from 'node:path';
 
 import { FIXTURES, OPERATOR, freeze, scratch } from '../helpers.mjs';
 import { acceptedLines, openLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/closing-lines.mjs';
-import { gateBrief, listedAt } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
+import { askedText } from '../../plugins/maister/skills/workflow-engine/scripts/lib/driven-read.mjs';
+import { gateBrief, shownAt, wholeShownAt } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 import { pointNow } from '../../plugins/maister/skills/workflow-engine/scripts/lib/point-record.mjs';
 import { gateRevise } from '../../plugins/maister/skills/workflow-engine/scripts/lib/revise.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
+import { asksAbout } from '../../plugins/maister/skills/workflow-engine/scripts/lib/settled-points.mjs';
 import { writeState } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 import { ACCEPTING, CHOICE_WORDS, HARM_WORDS, LISTED_WORDS, model } from './point-model.mjs';
 import { steppedClock } from './stepped-clock.mjs';
@@ -27,7 +29,7 @@ const OPEN = { risk: X, tag: 'open', change: 'keep the invoices', harm: 'data' }
 const WORSE = { ...OPEN, change: 'keep the invoices for a year' };
 const PROOF = { risk: X, tag: 'resolved', proof: 'the test passes' };
 const issue = (id, description, more = {}) => ({ id, severity: 'warning', source: 'code_risk', description, fixable: true, risky: false, fixed: false, ...more });
-const answer = (id, question, more = {}) => ({ decision: 'Leave it', by: 'operator', question_id: id, question, answer: 'Accept the risk and list it', chosen: ['accept-risk'], ...more });
+const answer = (id, question, more = {}) => ({ decision: 'Leave it', by: 'operator', actor: { kind: 'person', id: OPERATOR }, question_id: id, question, answer: 'Accept the risk and list it', chosen: ['accept-risk'], ...more });
 const fix = (id, question, more = {}) => answer(id, question, { decision: 'Fix it', answer: 'Fix it', chosen: ['fix'], ...more });
 
 /** The acceptance of the question the notes `told` tell the session to ask, word for word. */
@@ -37,9 +39,9 @@ const asTold = told => {
 };
 
 /** A run of `draft`, `review` and `publish`, its check in `review`, written in this process. */
-function begun(t) {
+function begun(t, options = {}) {
   const run = scratch(t);
-  freeze(run, { definition: path.join(FIXTURES, 'definitions/revise.yml') });
+  freeze(run, { definition: path.join(FIXTURES, 'definitions/revise.yml'), ...options });
   const doc = () => parse(fs.readFileSync(run.state, 'utf8'));
   const patch = value => {
     const written = writeState({ state: run.state, patch: value });
@@ -271,7 +273,8 @@ test('an acceptance that names no marked point closes none, and the session is t
   const [point] = Object.keys(run.doc().points);
   const told = run.says('review', { decisions: [answer('review-findings-1', 'Is that fine?')] });
   const [, question, id] = told.match(/its question names no point, so these stay open: .*To close one, ask the person "([^"]+)" under the id (\S+), with accept-risk among its options/) ?? assert.fail(told);
-  assert.equal(id, `review-findings-${point}`);
+  assert.match(id, /^review-findings-point-[0-9a-f]{8}$/, 'the whole name has no room');
+  assert.ok(point.length > 30);
   assert.deepEqual(run.open(), [X]);
   run.says('review', { decisions: [answer(id, question)] });
   assert.deepEqual(run.open(), []);
@@ -323,7 +326,8 @@ function seeded(seed) {
 function asksOnce(run, told, what) {
   const before = fs.readFileSync(run.run.state, 'utf8');
   for (const { question, id } of toldQuestions(told)) {
-    const [, step, name] = /^(draft|review|publish)(?:-\d+)?-findings-(.+)$/.exec(id);
+    const step = /^(draft|review|publish)(?:-\d+)?-findings-/.exec(id)[1];
+    const name = Object.keys(run.doc().points ?? {}).find(each => asksAbout(id, each));
     // One without a mark is on no record: its step is told to ask after a send-back too.
     if (run.doc().points?.[name] === undefined) continue;
     assert.ok(pointNow(run.doc().points[name]).open, `${what}: asked of a closed point, ${name}`);
@@ -339,9 +343,10 @@ function asksOnce(run, told, what) {
   }
 }
 
-/** The points the checkpoint after `review` lists in full, by name. */
-const shownThere = run => listedAt({ doc: run.doc(), runDir: run.run.dir, gate: 'review-approval' });
-const askedThere = run => gateBrief({ state: run.run.state, node: 'review-approval', form: 'json' }).picker.question;
+/** The points the checkpoint after `review` holds in full, by name, and its question: a driver's holds every open one. */
+const isDriven = run => run.doc().orchestrator?.driver !== undefined;
+const shownThere = run => (isDriven(run) ? wholeShownAt : shownAt)({ doc: run.doc(), runDir: run.run.dir, gate: 'review-approval' }).listed;
+const askedThere = run => (isDriven(run) ? askedText({ state: run.run.state, node: 'review-approval' }) : gateBrief({ state: run.run.state, node: 'review-approval', form: 'json' }).picker.question);
 /** What makes a typed acceptance one in doubt. */
 const IN_DOUBT = ['as long as a lock is added', 'please mend it', 'for this demo', 'Leave it open', 'pending an OK', 'or not'];
 
@@ -410,7 +415,7 @@ function plays(run, start, next, tick) {
       const list = item => { listed = true; risks.push({ ...item, ...(name !== undefined ? { point: name } : holder === point ? { point: 'finding-1' } : {}) }); };
       if (word === 'e') listed = true;
       const other = { p: 'Fix it', q: `Fix it in way ${ids}` }[word];
-      if (['i', 'j'].includes(word)) decisions.push({ decision: 'It stays as it is', by: 'operator', question_id: `${step}-typed-${++ids}`, question: shown, answer: `I accept the risk that ${sentences.get(point)}. ${word === 'i' ? 'List it as accepted.' : `${pick(IN_DOUBT)} (${ids})`}` });
+      if (['i', 'j'].includes(word)) decisions.push({ decision: 'It stays as it is', by: 'operator', actor: { kind: 'person', id: OPERATOR }, question_id: `${step}-typed-${++ids}`, question: shown, answer: `I accept the risk that ${sentences.get(point)}. ${word === 'i' ? 'List it as accepted.' : `${pick(IN_DOUBT)} (${ids})`}` });
       else if (ACCEPTING.includes(word) || other !== undefined) decisions.push(answer(`${step}-findings-q${++ids}`, `${word === 'f' && name !== undefined ? toldQuestion(name, run.doc().points[name]).replace(/ — how should it be settled\?$/, '') : now} — how should it be settled?`, other === undefined ? {} : { decision: other, answer: other, chosen: ['fix'] }));
       if (other !== undefined) latest[`${step} ${at}`] = { step, question_id: decisions.at(-1).question_id, answer: other };
       const id = `${step}-findings-q${ids}`;
@@ -990,8 +995,9 @@ for (const [apart, times] of [[0, 'all in one moment'], [1000, 'a second apart']
   test(`two points and what the engine adds beside them, ${times}: the record says what the rule says`, t => {
     const wait = steppedClock(t);
     const run = begun(t);
-    const start = fs.readFileSync(run.run.state, 'utf8');
+    // Every other run has a driver, whose checkpoint holds each point whole.
+    const starts = [run, begun(t, { orchestrator: { driver: { kind: 'cockpit', cwd: '/work', features: ['question-sets'] } } })].map(each => fs.readFileSync(each.run.state, 'utf8'));
     const next = seeded(Number(process.env.POINT_SEED ?? 47));
-    for (let count = 0; count < (process.env.POINT_ROWS === 'all' ? 600 : 24); count += 1) plays(run, start, next, () => wait(apart));
+    for (let count = 0; count < (process.env.POINT_ROWS === 'all' ? 600 : 24); count += 1) plays(run, starts[count % 2], next, () => wait(apart));
   });
 }

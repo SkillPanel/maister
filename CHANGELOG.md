@@ -6,6 +6,15 @@ in flight.
 
 ## Unreleased
 
+### New in 3.2.0-beta.48
+
+- **Under a driver, a risk you read at one checkpoint is only counted at the next.** It was listed in full at every
+  checkpoint, and one that could pass by itself was asked each time. This needs a driver that keeps what it asked.
+- **A risk you accept in typed words counts at a step's own question too**, by the same strict rule. Recorded after the
+  checkpoint had its answer it accepts nothing, and the session is now told so and given the question to ask you.
+- **A question about a risk no longer fails because its id is too long.** With a long step or risk name the session was
+  given an id the question form refuses.
+
 ### What's new
 
 - **A risk that could harm somebody no longer leaves the list without a word.** A point marked as able to hurt

@@ -12,7 +12,7 @@ import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/
 import { writeState } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state.mjs';
 import { ACCEPTING, HARM_WORDS, model, play, rows } from './point-model.mjs';
 import { steppedClock } from './stepped-clock.mjs';
-import { toldQuestion } from './told-question.mjs';
+import { toldQuestion, toldQuestions } from './told-question.mjs';
 
 // A point marked with a harm is in the question, on the dashboard, in the
 // closing lines and handed to a parent run for as long as it is open, and in
@@ -253,7 +253,7 @@ test('one question that names several points answers each; one that names none c
   const none = published(t, [POINT]);
   none.approve();
   const told = none.step('publish', undefined, answer('publish-findings-1', 'Is that fine?'));
-  assert.ok(told.includes(`the answer under publish-findings-1 on publish accepts a risk and its question names no point, so these stay open: "${RISK}". To close one, ask the person "${RISK} — how should it be settled?" under the id publish-findings-${none.names()[0]}, with accept-risk among its options`), told);
+  assert.ok(told.includes(`the answer under publish-findings-1 on publish accepts a risk and its question names no point, so these stay open: "${RISK}". To close one, ask the person "${RISK} — how should it be settled?" under the id ${toldQuestions(told)[0].id}, with accept-risk among its options`), told);
   assert.equal(openLines(readState(none.run)).length, 1);
 });
 

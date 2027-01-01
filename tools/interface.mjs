@@ -170,7 +170,7 @@ export async function describe(root) {
   const builtins = names(workflows, entry => entry.isFile() && entry.name.endsWith('.yml'), name => name.slice(0, -4));
 
   return sorted({
-    gate_request: { keys: declared(shapes.GATE_REQUEST), aliases: { ...shapes.REQUEST_ALIASES } },
+    gate_request: { keys: declared(shapes.GATE_REQUEST), aliases: { ...shapes.REQUEST_ALIASES }, asked_text_note: shapes.ASKED_TEXT_NOTE },
     question_answer: { keys: declared(shapes.QUESTION_ANSWER) },
     gate_answer: { keys: declared(shapes.GATE_ANSWER), note_limits: { ...shapes.NOTE_LIMITS }, unread_note: shapes.UNREAD_NOTE },
     gate_prepare: { list_keys: declared(shapes.GATE_PREPARE_LIST), call_keys: declared(shapes.GATE_PREPARE_CALL) },
