@@ -57,6 +57,7 @@ import { titleOf } from './display.mjs';
 import { isTerminalDriver } from './driver.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
 import { leftFor, openInSubrun, readBySubrun, withoutNumber } from './left-points.mjs';
+import { asShown } from './point-record.mjs';
 import { isMarked, isToSettle, lastWords, namesPoint, sameMatter } from './settled-points.mjs';
 import { runChoices } from './open-choices.mjs';
 import { startedBy } from './subrun-answers.mjs';
@@ -208,8 +209,8 @@ function handedChoices(childState) {
 
 /** The points still open in the parent that the child settled with a proof though they were not among those `left` for it: `{risk, at}`, `at` the parent's step. */
 function settledThere(childState, doc, left) {
-  const settled = lastWords(childState).filter(({ risk }) => risk.tag === 'resolved' && risk.proof !== undefined);
-  return lastWords(doc).filter(({ risk }) => isToSettle(risk) && !left.some(each => each.risk === risk.risk) && settled.some(each => sameMatter(withoutNumber(risk), withoutNumber(each.risk))))
+  const settled = lastWords(asShown(childState)).filter(({ risk }) => risk.tag === 'resolved' && risk.proof !== undefined);
+  return lastWords(asShown(doc)).filter(({ risk }) => isToSettle(risk) && !left.some(each => each.risk === risk.risk) && settled.some(each => sameMatter(withoutNumber(risk), withoutNumber(each.risk))))
     .map(({ node, risk }) => ({ at: node, risk: risk.risk }));
 }
 

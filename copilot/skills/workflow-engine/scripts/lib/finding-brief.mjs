@@ -35,7 +35,8 @@
  * id `<node>-findings-<finding id>` — the prose's declared id plus the
  * finding's — its id in words as its header (`empty-upload` reads "Empty
  * upload"), since a chip holds a name and not a sentence, the title in its
- * question, the evidence as its why, the
+ * question, with what else an answer needs to have held where the run has the
+ * finding on record as an open point that got worse (`questionAbout`), the evidence as its why, the
  * reviewer's options as `option-1..n`, then `accept-risk`. The recommended
  * option carries `recommended: true` and the reason at the end of its
  * description; with no recommendation nothing is recommended and the set names
@@ -88,7 +89,9 @@ import { declaredQuestionIds } from './question-triage.mjs';
 import { QUESTION_ID, QUESTION_ID_MAX, clipHeader, roundsAsked } from './question-set.mjs';
 import { answeredIds, changedLastRound } from './gate-brief.mjs';
 import { distinctHeaders } from './display.mjs';
-import { FINDING_ASK, oneLine } from './items.mjs';
+import { FINDING_ASK, askedKey, oneLine } from './items.mjs';
+import { runChoices } from './open-choices.mjs';
+import { questionAbout } from './point-record.mjs';
 import { checkCites, citesKey, evidenceKey, isCite, repositoryOf } from './evidence.mjs';
 
 /** The severities a finding may carry, most severe first: the order the questions are asked in. */
@@ -183,9 +186,12 @@ export function findingBrief({ state, node, findingsFile, patchFile = null }) {
   }
   const warnings = [];
   const ordered = order(loaded.findings);
+  const choices = new Set(runChoices(doc).map(choice => askedKey(choice.question)));
   const headers = distinctHeaders(ordered.map(finding => headerWords(finding.id)), () => 'Finding');
   const questions = ordered.map((finding, index) => {
-    const question = questionOf(finding, declared);
+    const title = finding.title.trim();
+    // A product choice is known by its title word for word, so that one is asked as it is.
+    const question = questionOf(finding, declared, choices.has(askedKey(title)) ? title : questionAbout(doc, title));
     const checked = checkCites(finding.cites, { runDir, where: question.id });
     warnings.push(...checked.warnings);
     const cites = checked.cites.filter(cite => {
@@ -319,8 +325,8 @@ function order(findings) {
     .map(each => each.finding);
 }
 
-/** One finding as one question of the set; its cites and evidence are added from its cites. */
-function questionOf(finding, declared) {
+/** One finding as one question of the set, asked as `asked`; its cites and evidence are added from its cites. */
+function questionOf(finding, declared, asked) {
   const title = finding.title.trim();
   const severity = sentence(finding.severity);
   const evidence = oneLine(finding.evidence);
@@ -338,7 +344,7 @@ function questionOf(finding, declared) {
   return {
     id: `${declared}-${finding.id}`,
     header: headerOf(finding.id),
-    question: `${title}${FINDING_ASK}`,
+    question: `${asked}${FINDING_ASK}`,
     why: `${severity}: ${evidence}`,
     multi_select: false,
     options,

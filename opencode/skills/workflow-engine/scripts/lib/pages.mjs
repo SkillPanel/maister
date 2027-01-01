@@ -40,6 +40,7 @@ import { areasProducer, loadAreas } from './decision-areas.mjs';
 import { directionTitle, directionsOf, markOf, markedChoice, markingNeedOf } from './directions.mjs';
 import { reread } from './gate-brief.mjs';
 import { withAcceptance } from './closing-lines.mjs';
+import { asShown } from './point-record.mjs';
 import { currentAnswer, decisionOf, fixOf, riskOf } from './items.mjs';
 import { closedSteps, runChoices } from './open-choices.mjs';
 import { shapeOf } from './page-shape.mjs';
@@ -215,7 +216,8 @@ export function pageCurrent({ doc, runDir, file }) {
 }
 
 /** A function from one owed page to the run's facts its page is drawn with. */
-function runFacts(doc, runDir, owed) {
+function runFacts(run, runDir, owed) {
+  const doc = asShown(run);
   const documents = new Set(owed.map(page => fromRun(runDir, page.md)));
   const nodes = isPlainObject(doc.workflow) && isPlainObject(doc.workflow.nodes) ? doc.workflow.nodes : {};
   const { titles } = displayOfRun(doc, runDir);

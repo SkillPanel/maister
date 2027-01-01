@@ -17,6 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { HEADLINE_MAX, artifactOf, choiceKey, clipWords, firstSentence, oneLine, questionShown, riskOf } from './items.mjs';
+import { asShown } from './point-record.mjs';
 import { readMarkdown } from './markdown.mjs';
 import { readSpecification, storyTitle } from './page-shape.mjs';
 import { isPlainObject } from './state-read.mjs';
@@ -190,7 +191,7 @@ function withoutSettledOpen(sentence, held) {
  * how many of its other risks are recorded as open.
  */
 export function choicesHeld(doc, choices, id) {
-  const risks = doc?.node_summaries?.[id]?.risks;
+  const risks = asShown(doc)?.node_summaries?.[id]?.risks;
   const others = (Array.isArray(risks) ? risks : []).map(riskOf).filter(risk => risk?.tag === 'open' && !risk.ways).length;
   return { choices: choices.filter(each => each.nodes.includes(id)), others };
 }

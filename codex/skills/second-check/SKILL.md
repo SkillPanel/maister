@@ -24,7 +24,8 @@ second check still open: hand it over as the resume target.
 as its `run` input, or the resume target. The engine owns the run from there: it probes for Node 20,
 which this workflow requires, freezes the graph, runs the nodes and asks every gate. The freeze
 gives the run its title. When it refuses with a `second-check-…` code nothing was started: relay
-its sentence and stop.
+its sentence and stop. When its `note:` says the first run recorded no result of its check, tell the
+person so in your first message, in the note's words.
 **A new run's first message tells the user what the engine's start banner says**: the workflow
 and the task, how many checkpoints they will be asked at, the run's directory, its dashboard
 link and the first phase, composed from the lines the freeze prints first, the paths copied as

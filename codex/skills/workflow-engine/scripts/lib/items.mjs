@@ -341,10 +341,11 @@ export function isHostAnswer(item) {
  * The keys an answer's provenance is carried in, copied from an answer onto
  * the decision it becomes: who acted (`actor`), for whom (`on_behalf_of`),
  * under which rule (`policy`), on what (`evidence`) and which recommendation
- * it set aside (`override_of`). `grants` is never among them: an older
+ * it set aside (`override_of`). `unread: true` says that nobody read what the
+ * answer approves, as when a standing setting gave it (`byPerson`). `grants` is never among them: an older
  * driver's answer may still carry it, and the key is dropped.
  */
-export const PROVENANCE_KEYS = ['actor', 'on_behalf_of', 'policy', 'evidence', 'override_of'];
+export const PROVENANCE_KEYS = ['actor', 'on_behalf_of', 'policy', 'evidence', 'override_of', 'unread'];
 
 /**
  * The provenance keys `source` carries, as a map of just those keys. A key
@@ -663,6 +664,9 @@ export function pointKey({ risk, change }) {
 export function pointName(risk) {
   return nameOf('point', choiceKey(risk.risk), pointKey(risk));
 }
+
+/** What a cause's name looks like (`causeName`): words of a step never do. */
+export const CAUSE_NAME = /^cause-(?:[a-z0-9-]+-)?[0-9a-f]{8}$/;
 
 /** The name of a cause sent in words, `cause-<words>-<hash>`: the same words, however spaced or cased, give the same one. */
 export function causeName(words) {

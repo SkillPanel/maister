@@ -42,11 +42,13 @@ import { SHIPPED_HOST } from '../../../../lib/host.mjs';
 import { projectRootOf, runFolders } from '../../../../lib/run-dirs.mjs';
 import { changedBetween, commitOf, dirtyPaths, findRepo, hasObject, isAncestor } from './git-tree.mjs';
 import { RISK_CARRIED_KEYS, itemKey, markedChoice, oneLine, riskOf } from './items.mjs';
+import { asShown } from './point-record.mjs';
+import { RECORDED } from './settled-points.mjs';
 import { runChoices } from './open-choices.mjs';
 import { RUN_ENDED } from './resume-check.mjs';
 import { isPlainObject, parse } from './state-read.mjs';
 import { executorNodeOf, verifierNodeOf } from './dashboard.mjs';
-import { TITLE_CHARS, clip, isPressing, linkOf, recordOf } from './second-check-shown.mjs';
+import { TITLE_CHARS, clip, isPressing, linkOf, noFirstResult, recordOf } from './second-check-shown.mjs';
 
 /** The built-in workflow that is a second check. */
 export const SECOND_CHECK = 'second-check';
@@ -108,7 +110,8 @@ export function startOf({ runDir, given, definitionOf }) {
   const open = secondChecksOf(root, run, runDir).find(each => !RUN_ENDED.has(each.doc.task.status));
   if (open) return refuse('second-check-open', openText(title, open.run));
   const verifier = verifierOf(first, dir, definitionOf);
-  if (verifier === null || first.workflow.nodes[verifier]?.status !== 'completed' || !oneLine(first.verification_context?.last_status)) {
+  const unrecorded = checkedWithoutResult(first);
+  if (!unrecorded && (verifier === null || first.workflow.nodes[verifier]?.status !== 'completed' || !oneLine(first.verification_context?.last_status))) {
     return refuse('second-check-no-check', `"${title}" holds no finished check of a code change, so there is nothing to check again.`);
   }
 
@@ -131,6 +134,7 @@ export function startOf({ runDir, given, definitionOf }) {
   if (committed.ok && dirty.ok && committed.changed.length === 0 && dirty.dirty.length === 0) {
     return refuse('second-check-no-change', 'Nothing here differs from the commit the first run started from; check out the branch that holds the change.');
   }
+  if (unrecorded) note = [note, noFirstResult(issuesFound(first))].filter(Boolean).join('. ');
   return {
     ok: true,
     base: { sha: base.sha, dirty: listOf(base.dirty).map(String) },
@@ -196,6 +200,20 @@ function verifierOf(doc, dir, definitionOf) {
   return stepOf(doc, [verifierNodeOf(definitionOf(doc, dir)), doc.verification_context?.node, 'verification']);
 }
 
+/**
+ * Whether the run `doc` checked its change and recorded no result of it: it
+ * names the step that checked, that step is completed, and there is no
+ * `last_status`.
+ */
+function checkedWithoutResult(doc) {
+  const context = isPlainObject(doc.verification_context) ? doc.verification_context : {};
+  const step = stepOf(doc, [context.node]);
+  return step !== null && !oneLine(context.last_status) && doc.workflow.nodes[step]?.status === 'completed';
+}
+
+/** How many issues the check of the run `doc` recorded, fixed ones too. */
+const issuesFound = doc => listOf(doc.verification_context?.issues_found).filter(isPlainObject).length;
+
 /** The step of a run that built its change, or null. */
 function builderOf(doc, dir, definitionOf) {
   return stepOf(doc, [executorNodeOf(definitionOf(doc, dir)), 'implementation', 'execution']);
@@ -230,15 +248,16 @@ function leftOpen(doc, dir, definitionOf) {
   const from = order.indexOf(builderOf(doc, dir, definitionOf) ?? verifierOf(doc, dir, definitionOf));
   const latest = new Map();
   order.forEach((id, index) => {
-    for (const item of listOf(doc.node_summaries?.[id]?.risks)) {
+    for (const item of listOf(asShown(doc).node_summaries?.[id]?.risks)) {
       const read = riskOf(item);
       if (read === null || read.ways || markedChoice(item) !== null) continue;
       // The latest reading of a point stands, in the place it was first raised.
-      const key = itemKey(read.risk);
+      // One on the record is checked however early it was raised, and stands under its name.
+      const key = item[RECORDED] ? read.point : itemKey(read.risk);
       // What it holds up stands when the later reading says nothing of it.
       const held = Object.fromEntries(RISK_CARRIED_KEYS.map(each => [each, read[each] ?? latest.get(key)?.held[each]]).filter(([, value]) => value !== undefined));
       // One a later step says what it holds up is that step's to answer for, however early it was first raised.
-      latest.set(key, { read, held, at: read.holds === undefined ? latest.get(key)?.at ?? index : index });
+      latest.set(key, { read, held, at: item[RECORDED] ? order.length : read.holds === undefined ? latest.get(key)?.at ?? index : index });
     }
   });
   const open = [...latest.values()].filter(({ read }) => read.tag === 'open' || read.tag === 'stop');
@@ -364,6 +383,8 @@ export function measured({ repo, doc, runDir, changed, unlisted = null, snapshot
   if (link === null) return null;
   const root = projectRootOf(runDir);
   const dir = firstRunDir(doc, runDir);
+  const first = readRun(dir) ?? {};
+  const unrecorded = checkedWithoutResult(first);
   const { points, not_checked: notChecked } = pointsOf({ root, run: link.run, runDir, definitionOf });
   const last = lastCheck(dir);
   const covered = Array.isArray(last?.changed) ? new Set(last.changed.map(each => each?.path).filter(Boolean)) : null;
@@ -389,6 +410,7 @@ export function measured({ repo, doc, runDir, changed, unlisted = null, snapshot
     changed: read,
     second_check: {
       run: link.run,
+      ...(unrecorded ? { no_first_result: true, ...(issuesFound(first) ? { first_issues: issuesFound(first) } : {}) } : {}),
       commit: commitOf(repo, 'HEAD'),
       uncommitted: uncommitted.slice(0, FILES_KEPT),
       uncommitted_count: uncommitted.length,

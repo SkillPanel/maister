@@ -427,7 +427,14 @@ export const GATE_ANSWER = {
   mark: { type: 'object', required: false, keys: GATE_MARK },
   picks: { type: 'object', required: false },
   ask_first: { type: 'array', required: false, items: { type: 'string' } },
+  unread: optionalFlag,
 };
+
+/** What a driver says with `unread` on an answer. */
+export const UNREAD_NOTE = 'true on an answer that was given with nobody reading its question, as by a standing setting. The approval counts as any other; the points its question listed do not count as read by a person, and it never accepts or answers one. Absent or false: a person read it; any other value is read as true.';
+
+/** How the state's `points` block is read: a list of entries by a point's name, each with what it `is`, its `node` and its `attempt`. */
+export const POINTS_NOTE = 'The record of each point marked with a harm or left as a person\'s choice, by its name. The engine alone writes it and only ever adds. The last entry that opens or closes says what the point is now; the others change nothing. Later versions may add words: a point whose last word you do not know is open. A run without the block is read from its summaries. The words and marks of a point are those of its last raised or said entry, its harm the gravest of all.';
 
 /** A change to a whole question set, as an answer block carries it: the person's note, nothing else. */
 export const QUESTION_ANSWER_REWORK = {
@@ -536,9 +543,9 @@ const SETTLED = {
 
 /** What each of those keys says, as the interface file says it. */
 export const MARK_NOTES = {
-  harm: 'What the point could do to somebody, as its step says: fault, access, data, money, promise or none. It is recorded and shown, and holds nothing: a later step can still take the point off the list. Absent: nobody said. A later version may add a word: show one you do not know as it stands.',
+  harm: 'What the point could do to somebody, as its step says: fault, access, data, money, promise or none. A point with one, other than none, stays open until a proof settles it or a person answers or accepts it (state.points). Absent: nobody said. A later version may add a word: show one you do not know as it stands.',
   left: 'Why the point is still open, as its step says: tried (two rounds failed), permission, choice or waits (it can only be seen later). Absent: nobody said. A later version may add a word: show one you do not know as it stands.',
-  proof: 'What shows the point is settled, in the step\'s words. The engine does not check that it is true, and a point sent as settled without one is taken all the same.',
+  proof: 'What shows the point is settled, in the step\'s words. The engine does not check that it is true. A point with a harm sent as settled without one stays open.',
   answered: 'The person\'s recorded answer that settles the point. The engine found it at that step, under that question.',
   no_choice: 'Why a point once left as the person\'s choice was none, in the step\'s words.',
   unreviewed_fixes: 'Fixes the browser checks made after the last review: count, as the step lists them, and files, how many files differ from what the review read, absent when that is not known. A count of 0 with files: files changed, and the step lists no fix.',
@@ -610,7 +617,8 @@ export const CHECKPOINT_RISKS = {
  * `left_open` (gone past unanswered) are the writer's, dropped from a patch.
  * `accepted`, on a `tradeoff` alone, is the id of the question of that step
  * whose latest answer, a person's, accepts the risk; the writer keeps it only
- * while that answer stands.
+ * while that answer stands. `reopened` is the writer's too: it opened the item
+ * again, the step did not.
  */
 export const SUMMARY_RISK = {
   risk: text,
@@ -630,6 +638,7 @@ export const SUMMARY_RISK = {
   ...HARM,
   ...LEFT,
   ...SETTLED,
+  reopened: { ...optionalFlag, values: [true] },
 };
 
 /** What an answer to a choice contradicts in finished work: why, and the gate's revise that runs it again when it offers one. */
@@ -705,10 +714,14 @@ export const SECOND_CHECK_POINT = {
  * counted; and the points. File lists hold the first twenty names. `unlisted`,
  * git's reason, stands in place of the read counts when it could not list the
  * changed files; `uncommitted_unknown` says it could not tell the
- * uncommitted ones either, so their count of 0 means nothing.
+ * uncommitted ones either, so their count of 0 means nothing. `no_first_result`
+ * says the first run recorded no result of its check, and `first_issues`
+ * beside it how many issues that check recorded all the same.
  */
 export const SECOND_CHECK_RESULT = {
   run: text,
+  no_first_result: { ...optionalFlag, values: [true] },
+  first_issues: { type: 'integer', required: false },
   commit: { type: 'string|null', required: true },
   uncommitted: paths(true),
   uncommitted_count: { type: 'integer', required: true },
@@ -723,6 +736,31 @@ export const SECOND_CHECK_RESULT = {
   unlisted: optionalText,
   not_checked: { type: 'object', required: true, keys: { earlier: { type: 'integer', required: true }, choices: { type: 'integer', required: true } } },
   points: { type: 'array', required: true, items: { type: 'object', keys: SECOND_CHECK_POINT } },
+};
+
+/**
+ * Why a checkpoint recommends no way on, in `recommended.withheld`, each word
+ * with what it says. The engine sets it wherever it marks no option.
+ */
+export const WITHHELD = {
+  'settle-first': 'a point to settle first, or a critical one, is still open',
+  suite: 'the full test suite did not run in the check, or whether it did is not recorded',
+  unfinished: 'the check ended without its verdict',
+  choice: 'a product choice is still open',
+  step: 'the step itself recommended no option, for its own reason',
+  unlisted: 'git could not list the changed files for a second check',
+  rework: 'an answer contradicts finished work, and no way back to that work is offered any more',
+};
+
+/** What `recommended.withheld` says, beside its words. */
+export const WITHHELD_NOTE = `recommended.withheld is there only while option is null, and says why no way on is recommended: ${Object.entries(WITHHELD).map(([word, says]) => `${word}, ${says}`).join('; ')}. `
+  + 'reason says it in words a person reads. A later version may add a word: read one you do not know as no way on being recommended.';
+
+/** What a checkpoint recommends: the option, or null, and why. */
+const RECOMMENDED = {
+  option: { type: 'string|null', required: true },
+  reason: { type: 'string|null', required: true },
+  withheld: { type: 'string', required: false, values: Object.keys(WITHHELD) },
 };
 
 /** The checkpoint's keys, by kind. */
@@ -749,7 +787,7 @@ export const CHECKPOINT_KEYS = {
     check_notes: paths(false),
     ...asked,
     ...askedEarlier,
-    recommended: { type: 'object', required: true },
+    recommended: { type: 'object', required: true, keys: RECOMMENDED },
     owed_suite: { type: 'string', required: false },
     no_tests: { type: 'string', required: false },
     evidence: paths(false),

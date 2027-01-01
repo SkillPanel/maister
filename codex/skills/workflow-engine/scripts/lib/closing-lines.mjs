@@ -13,38 +13,42 @@
  * It reads the record alone and knows neither the writer nor a file.
  */
 import { itemKey, markedChoice, riskOf } from './items.mjs';
+import { asShown } from './point-record.mjs';
 import { inOrder, leftWords, weightOpening } from './risk-weight.mjs';
-import { clip, linkOf, recordOf, withFirstPoints } from './second-check-shown.mjs';
-import { markedAtClose, readings } from './settled-points.mjs';
+import { linkOf, recordOf, withFirstPoints } from './second-check-shown.mjs';
+import { isHarm, markedAtClose, readings } from './settled-points.mjs';
 import { isPlainObject } from './state-read.mjs';
 
-/** The most open points the close lists one by one. */
+/** The most open points the close lists one by one, but for those that could harm somebody. */
 const POINTS_SHOWN = 5;
-/** The room of what a check ran or read for a point, and what it showed. */
-const SHOWS_CHARS = 240;
+
+/** Why a point is left, to somebody about to act on it: a choice is theirs. */
+const leftAtClose = point => (point.left === 'choice' ? 'your choice' : leftWords(point));
 
 const summariesOf = doc => (isPlainObject(doc?.node_summaries) ? doc.node_summaries : {});
 const risksIn = (doc, id) => (Array.isArray(summariesOf(doc)[id]?.risks) ? summariesOf(doc)[id].risks : []);
 
 /** The open points a second check ends with, as its checkpoint lists them; for any other run, those that carry a mark. */
 function openAtClose(doc) {
-  if (linkOf(doc) === null || recordOf(doc) === null) return inOrder(markedAtClose(doc));
+  if (linkOf(doc) === null || recordOf(doc) === null) return inOrder(markedAtClose(asShown(doc)));
   const id = Object.keys(summariesOf(doc)).find(each => isPlainObject(summariesOf(doc)[each]?.second_check));
   const risks = risksIn(doc, id);
   return withFirstPoints({ id, entries: [{ id, risks }], risks }, doc).entries[0].risks
-    .filter(item => riskOf(item)?.tag === 'open' && markedChoice(item) === null)
-    .map(item => ({ ...riskOf(item), ...(item.drawn?.shows ? { shows: clip(item.drawn.shows, SHOWS_CHARS) } : {}) }));
+    .filter(item => riskOf(item)?.tag === 'open' && markedChoice(item) === null).map(riskOf);
 }
 
-/** The lines for the wrap-up: each of those points in the words of its checkpoint, why it is left behind it, what to settle first ahead; `report` is the check's report, which holds every one. */
+/** The lines for the wrap-up: each of those points in the words of its checkpoint, what to do about it and why it is left behind it, what to settle first ahead, and never how it was checked; `report` is the check's report, which holds every one. */
 export function openLines(doc, report = null) {
   const say = words => `say under Needs you, in these words: ${words}`;
   const open = openAtClose(doc);
-  const rest = open.slice(POINTS_SHOWN);
+  const inReport = report !== null && linkOf(doc) !== null;
+  // With no report to look in, a point that could harm somebody is never only counted.
+  const named = new Set((inReport ? open : [...open].sort((a, b) => isHarm(b.harm) - isHarm(a.harm))).slice(0, inReport ? POINTS_SHOWN : Math.max(POINTS_SHOWN, open.filter(point => isHarm(point.harm)).length)));
+  const rest = open.filter(point => !named.has(point));
   const first = rest.filter(point => point.holds === 'now').length;
   return [
-    ...open.slice(0, POINTS_SHOWN).map(point => say(`${weightOpening(point)}${point.risk}${point.change ? ` → ${point.change}` : ''}${point.shows ? ` — ${point.shows}` : ''}${leftWords(point) ? ` (${leftWords(point)})` : ''}`)),
-    ...(rest.length ? [say(`${rest.length} more open ${rest.length === 1 ? 'point' : 'points'}${first > 0 ? `, ${first} of them to settle first` : ''}${report === null || linkOf(doc) === null ? '' : `, in ${report}`}`)] : []),
+    ...open.filter(point => named.has(point)).map(point => say(`${weightOpening(point)}${point.risk}${point.change ? ` → ${point.change}` : ''}${leftAtClose(point) ? ` (${leftAtClose(point)})` : ''}`)),
+    ...(rest.length ? [say(`${rest.length} more open ${rest.length === 1 ? 'point' : 'points'}${first > 0 ? `, ${first} of them to settle first` : ''}${inReport ? `, in ${report}` : ''}`)] : []),
   ];
 }
 
@@ -53,7 +57,7 @@ export function openLines(doc, report = null) {
  * later step that says anything else of the same point has the last word.
  */
 export function acceptedRisks(doc) {
-  const all = readings(doc);
+  const all = readings(asShown(doc));
   const standing = all.filter(({ node, risk }, index) => risk.accepted !== undefined
     && !(risk.point !== undefined && all.slice(index + 1).some(each => each.node !== node && each.risk.point === risk.point)));
   return standing.filter(({ risk }, index) => !standing.slice(0, index).some(each => itemKey(each.risk.risk) === itemKey(risk.risk)));

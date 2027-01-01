@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { causeFrom, riskOf } from './items.mjs';
+import { asShown } from './point-record.mjs';
 import { frozenIds } from './question-triage.mjs';
 import { namesFinding, weightOf } from './risk-weight.mjs';
 import { markedAtClose, marksOfPoint, sameMatter } from './settled-points.mjs';
@@ -26,7 +27,7 @@ const nodesOf = doc => (isPlainObject(doc?.workflow?.nodes) ? doc.workflow.nodes
 function pointsOf(doc, node) {
   const entry = nodesOf(doc)[node];
   if (!isPlainObject(entry) || (entry.status ?? 'pending') === 'pending') return [];
-  const risks = doc.node_summaries?.[node]?.risks;
+  const risks = asShown(doc).node_summaries?.[node]?.risks;
   return (Array.isArray(risks) ? risks : []).map(item => ({ node, item, risk: riskOf(item) })).filter(({ risk }) => risk !== null && !risk.ways);
 }
 
@@ -110,7 +111,7 @@ export function readBySubrun(childDoc, left, run) {
  * a name of the child's, such as a finding's number, stays with the child.
  */
 export function openInSubrun(childDoc, left, run) {
-  return markedAtClose(childDoc).filter(read => !left.some(point => sameMatter(withoutNumber(point), read))).map(read => {
+  return markedAtClose(asShown(childDoc)).filter(read => !left.some(point => sameMatter(withoutNumber(point), read))).map(read => {
     const held = weightOf(read);
     return { risk: read.risk, tag: 'open', ...(read.change === null ? {} : { change: read.change }), ...held, ...marksOfPoint(read),
       ...(held.cause === undefined ? {} : { cause: causeFrom(run, held.cause) }) };

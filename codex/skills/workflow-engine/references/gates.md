@@ -26,11 +26,12 @@ reads them like any node's. A gate's values are the writer's alone: never send `
 
 **Who answered, and how much a person had to see, is recorded with the answer — by the writer.
 Send the answer only**: never compose provenance stamps, triage, settlement or approval items.
-- **Provenance.** An answer may carry `actor`, `on_behalf_of`, `policy`, `evidence` and
-  `override_of`; the writer copies each one supplied onto the answer's decision item, and a
+- **Provenance.** An answer may carry `actor`, `on_behalf_of`, `policy`, `evidence`,
+  `override_of` and `unread`; the writer copies each one supplied onto the answer's decision item, and a
   driven answer's from the request file's answer block. An answer given at the terminal gains
-  `actor: {kind: person, id: <answered_by>}`. The five keys are record-only: `prior-context`
-  never prints them.
+  `actor: {kind: person, id: <answered_by>}`. The six keys are record-only: `prior-context`
+  never prints them. `unread: true` says that nobody read the question, as when a standing setting approved it:
+  the approval counts, but the points it listed are not read by a person, and it accepts or answers none.
 - **The actor's role.** `actor` is `{kind, id}`, and `kind` names the role of whoever acted:
   `person` — a person answering for themselves, the kind a terminal answer gains — or
   `coordinator` — the cockpit's coordinator answering on a person's behalf, which names that
@@ -229,15 +230,15 @@ What a gate asks is built by the engine, never written by hand. The engine reads
 - **`gate-brief-questions-invalid`**: the set itself is wrong — empty, an id missing or used
   twice, a question with fewer than two options, an option without a label, an option with the
   id `other` (reserved for an answer in the operator's own words), two recommended in a single choice, a `default` naming no option, or a key the set does not have. The message
-  names the question and the field. Nothing is written. Correct the question set in the patch
-  file and run the verb again. It also refuses a set lacking an id the classing write left to
+  names the question and the field. Nothing is written. Correct the set and run the verb
+  again. It also refuses a set lacking an id the classing write left to
   ask: send the same set the writer classed.
 - **`gate-brief-nothing-to-ask`**: the writer settled every question in the set (`references/in-node-questions.md` § *When the policy
   classes a question*). Nothing was written or asked. Carry on with the node: the
   settled answers are on its summary.
 - **`gate-brief-nothing-held`**: `--node=held-approval` in a form other than the plain one, and
-  nothing is held for approval. Nothing was written. The plain brief is no refusal here: it prints
-  one line, exit 0, saying nothing is held and the run closes as usual. Either way, write the
+  nothing is held for approval. Nothing was written. The plain brief says so in one line, exit 0,
+  and is no refusal. Either way, write the
   closing patch, publish the close-out when the run is dispatched, and run `run-complete`.
 - **`gate-brief-no-graph`**: the definition cannot be read, so the gate has no options to offer,
   and no node before it carries a summary. No write fixes the brief. Ask the gate with its `ask:` alone and its own
@@ -264,10 +265,10 @@ What a gate asks is built by the engine, never written by hand. The engine reads
 
 **The checkpoint covers the whole stretch the gate closes**: every node the gate needs and every
 other node back to the previous gate that recorded a summary, an overlay's included, their
-decisions and risks pooled and tagged with the node that recorded them. A `stop` risk from any
+decisions and risks pooled and tagged with the node that recorded them. Open risks with a `harm` of earlier nodes join them. A `stop` risk from any
 of them makes the stop option the recommended one. One exception: when a node the gate needs
-asked the decision areas of a node behind it, that node's `open` risks are left out. They predate
-the answers; the asking node's own risks say what is still open. A summary further back never stands in for
+asked the decision areas of a node behind it, that node's `open` risks are left out, since they predate
+the answers. A summary further back never stands in for
 the closing node's own, and neither does a skipped node: without one, the brief is refused
 `gate-brief-no-summary` — unless a held choice is why the gate is asked (`references/in-node-questions.md` § *When the policy classes a question*), when
 its *Done* reads `Skipped.` and the held choices lead.
@@ -278,10 +279,10 @@ alone, with a *Done* line and a reason only where `display.opening_checkpoints` 
 
 **Every checkpoint says what it recommends and why.** `recommended` is `{option, reason}` on every
 checkpoint the verb builds, the reason one line: the closing step's own when its `recommends`
-named the option — that reason also rides on the option, as `reason` — else generated from what
-is open and where the option leads, else none at a checkpoint that closes no step. The request marks that option alone. The one checkpoint
-that marks none is the one that withholds its continue (*`recommends`*, above), and it carries
-the reason.
+named the option (it rides on the option too, as `reason`), else generated from what
+is open and where the option leads, else none where no step is closed. The request marks that option alone. One that marks none withholds
+its continue (*`recommends`*, above) or has an open point to settle first (`holds: now`) with no revise or stop advised.
+The question says why, and `recommended.withheld` in one word for a driver.
 
 **What the checkpoint shows is the verb's to compose.** The one-line ask (`<what finished> Ready
 to go on?`, about the work approved, never where the run goes), the glance the question
@@ -600,6 +601,21 @@ questions.
    `state-gate-values-sent`. A revise option — its `note` is `true` — is
    recorded by `gate-revise` instead, after its note is asked at once (*Revising at a gate*). The option is one of the gate's own ids, spelled as
    the gate spells it. The writer refuses any other with `state-gate-option-unknown`.
+
+   **"I accept the risk that …", typed at the checkpoint, answers that risk and not the gate.** Record it on the step
+   whose list holds the risk, as one item of its `decisions`:
+   `{decision: <what it settles>, by: operator, question_id: "<step>-typed-<a word>", question: <the gate's question>, answer: <the person's whole sentence>}`.
+   The sentence goes in `answer` word for word, never in yours, and `question` is the one the gate showed, line for
+   line. The write closes the risk when all three hold:
+   - that question listed it in the words it still has;
+   - nobody has said a graver harm of it since the person read it;
+   - the sentence says "I accept the risk that", then all the risk's own words in order, and at most "list it". Only what
+     a bracket holds may be left out, and not where it opens with a word such as "or" or "not".
+
+   Any other word, also a refusal, leaves a risk that is still open as it is, and a `note:` prints the question to ask,
+   once, for each listed risk with a mark the sentence shares a telling word with. Ask it as printed, unless the person
+   asked for something else about the risk, and then do that. Where it shares none, nothing is printed: ask the person
+   which risk they mean. Then run `ask again:`, since the checkpoint still waits for its own answer.
 3. **Writes no `gate_pending` and no gate request file.** The pending marker is only ever
    written as the one-line null form.
 

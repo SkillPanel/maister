@@ -49,6 +49,7 @@ import { labelOf } from './display.mjs';
 import { reread } from './gate-brief.mjs';
 import { REPLIES, changesAskedOf, choicesToSettle, numberedLines, sameAnswer } from './change-replies.mjs';
 import { PROVENANCE_KEYS, compareStamps, decisionOf, noteInline, noteLines, riskOf, riskTagText, riskText } from './items.mjs';
+import { asShown } from './point-record.mjs';
 import { approvalKey, isOpenHeld, outstandingHeld } from './question-triage.mjs';
 // What each open product choice of the run stands at, from the one module that says.
 import { runChoices } from './open-choices.mjs';
@@ -125,7 +126,7 @@ function priorPhases({ state, background }) {
   // A run — one the engine froze, or one whose nodes have recorded summaries —
   // is always rendered from `node_summaries`; a file that is neither is not a
   // run this verb can say anything about.
-  const nodes = doc.node_summaries;
+  const nodes = asShown(doc).node_summaries;
   if (!isPlainObject(doc.workflow) && (nodes === undefined || nodes === null)) {
     return refuse('prior-context-absent',
       `${state} carries no node_summaries and no workflow block, so there is no prior context to render`);
@@ -259,7 +260,7 @@ function render(summaries, background = false, held = new Map(), taskDir = '.', 
       out.push('', 'What follows a risk as `holds`, `why`, `settled_by` or `cause` says what it holds up, and is no part of its text either.');
     }
     if (entries.some(([, entry]) => listOf(entry.risks).some(item => markNote(item) !== ''))) {
-      out.push('', 'Nor is `harm`, what it could do to somebody, or `left`, why it is still open. A harm is no longer listed once a step sends the point settled, so send that only with `proof`; a choice is settled by the person\'s recorded answer.');
+      out.push('', 'Nor is `harm`, what it could do to somebody, or `left`, why it is still open. A point with a harm stays listed until a step sends it settled with `proof` or a person accepts it; a choice is settled by the person\'s recorded answer.');
     }
   }
   out.push('');

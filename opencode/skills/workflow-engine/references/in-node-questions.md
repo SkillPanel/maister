@@ -481,7 +481,12 @@ with `finding-brief`:
 
 A finding that is a product choice has the choice's question as its `title`, and a report that marks it
 (`Your choice:`) uses that title word for word, so the answer settles both. The verb adds "how should
-it be settled?" to the title it asks, which counts as no other wording.
+it be settled?" to the title it asks, which counts as no other wording. Where the title is an open
+point with a `harm` or left as a `choice` whose harm got graver since the person last read of it, the question
+holds that harm too, so one answer closes it: ask it as printed. What would mend a point is in no such question. A
+`note:` that prints a question about several numbered points closes each one it holds with one answer: ask it
+whole, under the id it gives, and never point by point. Where the person accepts only some of them, ask about those
+alone, each in its own words, and leave the others open.
 
 `id` is kebab-case, unique, and short enough that `<node>-findings-<id>` keeps the question id rule
 (*When a question suspends*): at most 41 characters in all, so an id has at most 31 less the node id's
@@ -503,7 +508,7 @@ From there the set is any other in-node set: the classing write when the run cla
 then the asking — paged in session, one request under a cockpit with question sets — and the fold,
 one decision per finding. What each answer does is the node's: a chosen change is applied, an
 accepted risk is a `tradeoff` risk with the question's id in `accepted`, and in `point` the name of the earlier open
-point it is, when it is one (one with a `harm` or left as a `choice` only where the question names it); a finding nobody could be asked about stays an `open` risk
+point it is, when it is one (one with a `harm` or left as a `choice` only where the question holds its words); a finding nobody could be asked about stays an `open` risk
 unless the policy settled, defaulted or held it, and a held choice goes on provisionally until a
 continue approves it.
 

@@ -1378,6 +1378,29 @@
           "type": "object"
         },
         "recommended": {
+          "keys": {
+            "option": {
+              "required": true,
+              "type": "string|null"
+            },
+            "reason": {
+              "required": true,
+              "type": "string|null"
+            },
+            "withheld": {
+              "required": false,
+              "type": "string",
+              "values": [
+                "settle-first",
+                "suite",
+                "unfinished",
+                "choice",
+                "step",
+                "unlisted",
+                "rework"
+              ]
+            }
+          },
           "required": true,
           "type": "object"
         },
@@ -1763,12 +1786,23 @@
                 "unknown"
               ]
             },
+            "first_issues": {
+              "required": false,
+              "type": "integer"
+            },
             "lines": {
               "items": {
                 "type": "string"
               },
               "required": true,
               "type": "array"
+            },
+            "no_first_result": {
+              "required": false,
+              "type": "boolean",
+              "values": [
+                true
+              ]
             },
             "not_checked": {
               "keys": {
@@ -2118,7 +2152,8 @@
       "plan",
       "mockups"
     ],
-    "version": 1
+    "version": 1,
+    "withheld_note": "recommended.withheld is there only while option is null, and says why no way on is recommended: settle-first, a point to settle first, or a critical one, is still open; suite, the full test suite did not run in the check, or whether it did is not recorded; unfinished, the check ended without its verdict; choice, a product choice is still open; step, the step itself recommended no option, for its own reason; unlisted, git could not list the changed files for a second check; rework, an answer contradicts finished work, and no way back to that work is offered any more. reason says it in words a person reads. A later version may add a word: read one you do not know as no way on being recommended."
   },
   "choices": {
     "answer_option": "choices",
@@ -3531,12 +3566,17 @@
       "picks": {
         "required": false,
         "type": "object"
+      },
+      "unread": {
+        "required": false,
+        "type": "boolean"
       }
     },
     "note_limits": {
       "line_chars": 1000,
       "lines": 20
-    }
+    },
+    "unread_note": "true on an answer that was given with nobody reading its question, as by a standing setting. The approval counts as any other; the points its question listed do not count as read by a person, and it never accepts or answers one. Absent or false: a person read it; any other value is read as true."
   },
   "gate_prepare": {
     "call_keys": {
@@ -4484,7 +4524,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.10",
+  "interface_version": "3.11",
   "mcp": {
     "servers": [],
     "tools": [
@@ -6433,6 +6473,23 @@
     "pending_gate_optional_keys": [
       "asked_by_session"
     ],
+    "points": {
+      "changes_nothing": [
+        "said",
+        "answer",
+        "seen"
+      ],
+      "closes": [
+        "accepted",
+        "answered",
+        "settled"
+      ],
+      "note": "The record of each point marked with a harm or left as a person's choice, by its name. The engine alone writes it and only ever adds. The last entry that opens or closes says what the point is now; the others change nothing. Later versions may add words: a point whose last word you do not know is open. A run without the block is read from its summaries. The words and marks of a point are those of its last raised or said entry, its harm the gravest of all.",
+      "opens": [
+        "raised",
+        "reopened"
+      ]
+    },
     "question_triage": {
       "keys": {
         "advice": {
@@ -6710,6 +6767,13 @@
           "required": false,
           "type": "string"
         },
+        "reopened": {
+          "required": false,
+          "type": "boolean",
+          "values": [
+            true
+          ]
+        },
         "risk": {
           "required": true,
           "type": "string"
@@ -6767,12 +6831,12 @@
       "notes": {
         "answered": "The person's recorded answer that settles the point. The engine found it at that step, under that question.",
         "cause": "The same name on every point one fix settles. Sent in words, named by the engine.",
-        "harm": "What the point could do to somebody, as its step says: fault, access, data, money, promise or none. It is recorded and shown, and holds nothing: a later step can still take the point off the list. Absent: nobody said. A later version may add a word: show one you do not know as it stands.",
+        "harm": "What the point could do to somebody, as its step says: fault, access, data, money, promise or none. A point with one, other than none, stays open until a proof settles it or a person answers or accepts it (state.points). Absent: nobody said. A later version may add a word: show one you do not know as it stands.",
         "holds": "What the point holds up: now, settle it before this answer; next, before what comes after it. Absent: nobody said.",
         "left": "Why the point is still open, as its step says: tried (two rounds failed), permission, choice or waits (it can only be seen later). Absent: nobody said. A later version may add a word: show one you do not know as it stands.",
         "no_choice": "Why a point once left as the person's choice was none, in the step's words.",
         "point": "The point's name across the run. finding-<number> names a finding of the run's check.",
-        "proof": "What shows the point is settled, in the step's words. The engine does not check that it is true, and a point sent as settled without one is taken all the same.",
+        "proof": "What shows the point is settled, in the step's words. The engine does not check that it is true. A point with a harm sent as settled without one stays open.",
         "settled_by": "Who can settle it: ai or person.",
         "unreviewed_fixes": "Fixes the browser checks made after the last review: count, as the step lists them, and files, how many files differ from what the review read, absent when that is not known. A count of 0 with files: files changed, and the step lists no fix.",
         "why": "Why it holds something up: not-seen (nobody has seen it working), customer, data, access, money, no-cause."
@@ -6996,6 +7060,17 @@
                 "same",
                 "changed",
                 "unknown"
+              ]
+            },
+            "first_issues": {
+              "required": false,
+              "type": "integer"
+            },
+            "no_first_result": {
+              "required": false,
+              "type": "boolean",
+              "values": [
+                true
               ]
             },
             "not_checked": {

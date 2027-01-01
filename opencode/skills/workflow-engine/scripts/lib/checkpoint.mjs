@@ -49,7 +49,7 @@ import { secondCheckDetails } from './second-check-shown.mjs';
 import { answerPatch, classWords, creditOf, hostLabel, leaningSentence, questionShown, riskText, withDetail } from './items.mjs';
 import { choiceHeader, outcomeOf, wordsHeader } from './display.mjs';
 import { settledWords } from './settled-points.mjs';
-import { SAME_FIX, firstAmong, fixGroups, leftWords, markedAmong, marksOf, pointLines, weightOpening } from './risk-weight.mjs';
+import { SAME_FIX, firstAmong, fixGroups, leavesOpen, leftWords, markedAmong, marksOf, pointLines, weightOpening } from './risk-weight.mjs';
 
 /**
  * Most characters of a question on the picker with descriptions. Claude Code
@@ -552,8 +552,10 @@ function choicesAfterStop(checkpoint) {
  * carries: how many, and where they are listed. '' when there is none.
  */
 function pastLine(checkpoint) {
-  const count = listedRisks(checkpoint).filter(risk => risk.went_past).length;
-  return count ? `${count} ${count === 1 ? 'risk' : 'risks'} you already saw at an earlier checkpoint, under More details.` : '';
+  const seen = listedRisks(checkpoint).filter(risk => risk.went_past);
+  const [count, other] = [seen.length, seen.filter(risk => risk.reworded).length];
+  const words = other === 0 ? '' : count === 1 ? ', now in other words' : `, ${other} of them now in other words`;
+  return count ? `${count} ${count === 1 ? 'risk' : 'risks'} you already saw at an earlier checkpoint${words}, under More details.` : '';
 }
 
 /**
@@ -689,7 +691,7 @@ function toldLines({ heading, counted, items }, shown) {
  * a change's lines are never
  * given up, and no item gives way to them: the limits grow by their room.
  *
- * How many of the open points not listed are to be settled first (`firstAmong`) is said last, once all of that is
+ * How many of the open points not listed are to be settled first or could harm somebody (`firstAmong`) is said last, once all of that is
  * laid out: only *Found* gives up room for it, never its first sentence, and where that is not enough the count
  * stands without it.
  *
@@ -736,7 +738,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   const undone = Math.min(listed.filter(item => item.result !== 'done').length, ASKED_CAP);
   const view = { replied: Math.min(repliedAt(ALSO.words).length, ASKED_CAP), reasons: true, news: Math.min(news.length, ASKED_CAP), earlier: Math.min(earlier.length, ASKED_CAP), also: ALSO.words, held: held.length, stories: stories.length, fixes: Math.min(fixes.length, FIXED_CAP), shown: Math.min(items.length, DECIDED_CAP), risks: Math.min(risks.length, RISK_CAP), told: told.map(each => Math.min(each.items.length, TOLD_CAP)), picks, words: Infinity, done: Infinity, found: Infinity, first: false };
   const toSettle = () => marksOf(risks.slice(view.risks).flatMap(line => line.all));
-  const unlisted = () => (view.first ? firstAmong(toSettle()) : '');
+  const unlisted = () => (view.first ? firstAmong({ ...toSettle(), ...(view.first === 'holds' ? { harm: 0 } : {}) }) : '');
   const draw = () => {
     const out = [];
     const replied = repliedAt(view.also);
@@ -932,17 +934,20 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
     view.found = before;
     out = draw();
   });
-  if (markedAmong(toSettle()) !== '') {
-    const [before, without] = [view.found, out];
-    view.first = true;
+  const [before, without] = [view.found, out];
+  // In a full question the count that says what is to be settled first outlasts the one of what could harm somebody.
+  for (const first of ['all', 'holds']) {
+    view.first = first;
+    if (unlisted() === '') continue;
+    view.found = before;
     out = draw();
     if (size() > cap && found) {
       view.found = Math.max(floor(found), sentencesWithin(found, before).length - (size() - cap));
       out = draw();
     }
-    if (size() > cap) return without;
+    if (size() <= cap) return out;
   }
-  return out;
+  return without;
 }
 
 /**
@@ -1709,7 +1714,7 @@ export function detailBlocks(checkpoint, also = ALSO.words) {
     if (notes.length) push('unmatched', ['**Not matched or not checked**', ...notes.map(text => `- ${text}`)].join('\n'));
     if (unread.length) push('left_out', ['**Changed files that were not read**', ...unread.map(text => `- ${text}`)].join('\n'));
   }
-  const riskLine = (risk, text = risk.risk, change = risk.change) => `- ${risk.ways ? riskText(risk) : text}${change ? ` → ${change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}${risk.shows ? ` — ${risk.shows}` : ''}${leftWords(risk) ? ` — ${leftWords(risk)}` : ''}${settledWords(risk) ? ` — ${settledWords(risk)}` : ''}${risk.went_past ? ' (you already saw this one at an earlier checkpoint)' : ''}`;
+  const riskLine = (risk, text = risk.risk, change = risk.change) => `- ${risk.ways ? riskText(risk) : text}${change ? ` → ${change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}${risk.shows ? ` — ${risk.shows}` : ''}${leftWords(risk) ? ` — ${leftWords(risk)}` : ''}${settledWords(risk) ? ` — ${settledWords(risk)}` : ''}${risk.went_past ? ` (you already saw this one at an earlier checkpoint${risk.reworded ? ', in other words' : ''})` : ''}`;
   // What is new comes first, then what the person already went past.
   const all = openRisks(checkpoint);
   const groups = [all.filter(risk => !risk.went_past), all.filter(risk => risk.went_past)].flatMap(fixGroups);
@@ -1719,7 +1724,7 @@ export function detailBlocks(checkpoint, also = ALSO.words) {
   ]);
   if (open.length) push('open', ['**Open**', ...open].join('\n'));
   // What each of those points holds up, of those not seen yet.
-  if (open.length) blocks.at(-1).marked = groups.flat().map(risk => (risk.went_past ? {} : { holds: risk.holds }));
+  if (open.length) blocks.at(-1).marked = groups.flat().map(risk => (risk.went_past ? {} : { holds: risk.holds, harm: risk.harm }));
   // Where each group starts among those lines, when one holds several points.
   if (open.length > groups.length) blocks.at(-1).heads = groups.map((_, index) => 1 + groups.slice(0, index).flat().length);
   for (const { kind, full } of toldOf(checkpoint)) push(kind, full);
@@ -2080,7 +2085,7 @@ function fittedQuestion(checkpoint, room, least = null) {
 function describedText(checkpoint, option) {
   let sentences;
   if (option.effect === 'continue') {
-    sentences = [option.consequence ? sentenceOf(option.consequence) : ''];
+    sentences = [option.consequence ? wayOnFitted(checkpoint, sentenceOf(option.consequence)) : ''];
     const reason = option.recommended && typeof option.reason === 'string' ? option.reason.trim() : '';
     // A consequence that already carries the reason is not followed by it again.
     const carried = reason && String(option.consequence ?? '').toLowerCase().includes(reason.replace(/[.!?]+$/, '').toLowerCase());
@@ -2092,6 +2097,26 @@ function describedText(checkpoint, option) {
     sentences = stopSentences(checkpoint, option);
   }
   return sentencesFitted(sentences.filter(Boolean), DESCRIPTION_MAX);
+}
+
+/** The least a description keeps of why nothing is recommended, its opening words and the start of the point. */
+const WHY_NOT_MIN = 120;
+
+/**
+ * A way on's `consequence` with no room for all of it: the count of points left
+ * for later goes first, so the step's reason stays whole. Why nothing is
+ * recommended is never what goes: what follows it does, then its later
+ * sentences or the end of the point it names, then the end of what choosing the way does.
+ */
+function wayOnFitted(checkpoint, consequence) {
+  if (consequence.length <= DESCRIPTION_MAX) return consequence;
+  const leaves = leavesBeside(checkpoint);
+  const text = leaves === '' ? consequence : consequence.replace(` ${leaves}`, '');
+  const why = checkpoint.recommended?.withheld ? notRecommendedFor(checkpoint.recommended.reason) : '';
+  const at = why === '' ? -1 : text.indexOf(why);
+  if (at < 0) return text;
+  const said = sentencesWithin(why, Math.max(DESCRIPTION_MAX - at, WHY_NOT_MIN));
+  return `${sentencesWithin(text.slice(0, at), DESCRIPTION_MAX - said.length)}${said}`;
 }
 
 /**
@@ -2117,7 +2142,7 @@ function sentencesFitted(sentences, max) {
  */
 export function plainPicker(checkpoint) {
   const shown = shownOf(checkpoint);
-  const question = [...glance(shown, { companion: 'name', lines: Infinity, budget: Infinity }), shown.ask].join('\n');
+  const question = [...glance(shown, { companion: 'name', lines: Infinity, budget: Infinity }), ...[nothingRecommended(shown)].filter(Boolean), shown.ask].join('\n');
   const options = ordered(shown).map(option => ({
     id: option.id,
     label: markedLabel(plainTitle(shown, option), option.recommended),
@@ -2687,11 +2712,25 @@ function capitalized(text) {
   return CODE_WORD.test(first) ? text : text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** What every way on says beside a recommended one: the points it leaves for before the next step; '' beside any other. */
+const leavesBeside = ({ options, risks }) => (options.some(each => each.recommended && each.effect === 'continue') ? leavesOpen(risks?.open ?? []) : '');
+
+/** The most of that reason a question with rows of its own to name keeps: the rows are said after it. */
+const WHY_NOT_MAX = 200;
+
+/** Why the checkpoint recommends nothing, as the line above its ask where no option's description says it; '' where one is recommended. */
+function nothingRecommended({ recommended }, max = Infinity) {
+  if (!recommended?.withheld) return '';
+  return `No option is recommended: ${sentencesWithin(sentenceOf(recommended.reason), max)}`;
+}
+
 /** An option's title on a labels-only picker: its label and, after a dash, what it does. */
 function plainTitle(checkpoint, option) {
   if (option.effect === 'continue') {
     const label = approvingLabel(checkpoint, option);
-    return option.reason ? `${label} — ${reasonText(option.reason)}` : label;
+    // What a recommended way on leaves for before the next step stands ahead of why.
+    const said = [leavesBeside(checkpoint), option.reason ? reasonText(option.reason) : ''].filter(Boolean).join(' ');
+    return said ? `${label} — ${said}` : label;
   }
   // A revise says what it leads to, in its outcome's own words.
   if (option.effect === 'revise') return `${option.label} — ${option.outcome ?? OUTCOMES.revise}`;
@@ -2982,15 +3021,18 @@ export function directionPicker(checkpoint, profile, texts) {
   // A revise back past a skipped checkpoint keeps a row too, unless it is the one kept already.
   const reopening = others.filter(option => option !== kept && option.effect === 'revise' && (texts.reopens ?? []).includes(option.id));
   const stop = others.find(option => option.effect === 'stop') ?? null;
-  const list = shown.directions.list;
   const marked = marking?.recommended === true;
+  // Where nothing is recommended the question says why, and no row argues for its direction.
+  const nothing = nothingRecommended(shown, WHY_NOT_MAX);
+  const list = nothing === '' ? shown.directions.list : shown.directions.list.map(({ reason: _reason, ...each }) => each);
+  const leaves = leavesBeside(shown);
   const titles = rowTitles(list, [...shown.options.map(option => option.label), DETAILS_LABEL], texts.clickable);
 
   const directionRow = direction => ({
     id: `${roles.mark}/${direction.id}`,
     option: roles.mark,
-    label: markedLabel(rich ? titles.get(direction.id) : `${titles.get(direction.id)} — ${plainLine(direction)}`, marked && direction.recommended === true),
-    ...(rich ? { description: directionText(direction) } : { title: titles.get(direction.id), line: plainLine(direction) }),
+    label: markedLabel(rich ? titles.get(direction.id) : `${titles.get(direction.id)} — ${plainLine(direction, leaves)}`, marked && direction.recommended === true),
+    ...(rich ? { description: directionText(direction, leaves) } : { title: titles.get(direction.id), line: plainLine(direction, leaves) }),
     recommended: marked && direction.recommended === true,
     mark: { version: block.version, direction: direction.id },
   });
@@ -3037,7 +3079,7 @@ export function directionPicker(checkpoint, profile, texts) {
       detailsRow,
       ...moreRow,
     ];
-    const question = [...glance(shown, { companion: 'name', lines: Infinity, budget: Infinity }), ...(remarked ? [remarked] : []), shown.ask, ...lines].join('\n');
+    const question = [...glance(shown, { companion: 'name', lines: Infinity, budget: Infinity }), ...(remarked ? [remarked] : []), ...(nothing ? [nothing] : []), shown.ask, ...lines].join('\n');
     return { question, options: rows, details: 'option', directions: data };
   }
 
@@ -3066,7 +3108,7 @@ export function directionPicker(checkpoint, profile, texts) {
     ...unlistedOwn.map(option => ({ label: option.label, option: option.id, effect: option.effect })),
   ];
   const named = data.named.length ? `${NAMED_OPEN} ${data.named.map(each => each.label).join(', ')}${NAMED_CLOSE}` : '';
-  const closing = [remarked, shown.ask, details ? '' : DETAILS_TYPED, named, ...lines].filter(Boolean).join(' ');
+  const closing = [nothing, [remarked, shown.ask, details ? '' : DETAILS_TYPED, named, ...lines].filter(Boolean).join(' ')].filter(Boolean).join('\n');
   const question = heldToLimit([...fittedQuestion(shown, QUESTION_MAX - closing.length - 1), closing].join('\n'), closing);
   return { question, options: rows, details: details ? 'option' : 'typed', directions: data };
 }
@@ -3123,12 +3165,12 @@ function whyRecommended(direction) {
     ? `${WHY_RECOMMENDED}${sentenceOf(direction.reason)}` : '';
 }
 
-/** A direction's line on the labels-only picker, how many screens it was drawn as, then the recommended one's reason. */
-function plainLine(direction) {
+/** A direction's line on the labels-only picker, how many screens it was drawn as, what going on `leaves` open, then the recommended one's reason. */
+function plainLine(direction, leaves = '') {
   const why = whyRecommended(direction);
   const count = direction.screens?.length ?? 0;
   const drawn = count ? `${count} ${count === 1 ? 'screen' : 'screens'}.` : '';
-  return why === '' && drawn === '' ? direction.line : [sentenceOf(direction.line), drawn, why].filter(Boolean).join(' ');
+  return why === '' && drawn === '' && leaves === '' ? direction.line : [sentenceOf(direction.line), drawn, leaves, why].filter(Boolean).join(' ');
 }
 
 /** The room a recommended direction's own words keep in its description, however long its reason runs. */
@@ -3138,12 +3180,15 @@ const DIRECTION_WORDS = 100;
  * A direction's description on the picker with descriptions: its line, how
  * many screens it was drawn as, then the recommended one's reason. The line
  * gives way to the other two, whole sentences first, so every drawn
- * direction's row has its count.
+ * direction's row has its count. What going on `leaves` open stands ahead of
+ * the reason, and only where nothing else has to give way for it.
  */
-function directionText(direction) {
+function directionText(direction, leaves = '') {
   const reason = whyRecommended(direction);
   const count = direction.screens?.length ?? 0;
   const drawn = count ? `${count} ${count === 1 ? 'screen' : 'screens'}.` : '';
+  const whole = [sentenceOf(direction.line), drawn, leaves, reason].filter(Boolean).join(' ');
+  if (leaves !== '' && whole.length <= DESCRIPTION_MAX) return whole;
   if (reason !== '') {
     const kept = drawn ? drawn.length + 1 : 0;
     const why = clip(reason, DESCRIPTION_MAX - DIRECTION_WORDS - 1 - kept);
