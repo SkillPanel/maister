@@ -643,7 +643,12 @@ questions.
    and two or three of the gate's own options, the recommended one first, its label ending
    `(Recommended)`. **Pass the JSON as the arguments, unchanged.** A session that
    does not list the tool has it among its deferred tools, as `message_user__request_user_input`:
-   search for it and ask with it, never with `request_user_input_async` while either is there. One
+   search for it and ask with it. With neither there, never ask with `request_user_input_async`,
+   which does not wait for an answer: write the printed question as plain text in your message,
+   whole, then each option on a line of its own with its label and description as printed, and
+   end the turn. The person's next message is the answer, never a default you pick: record the
+   option it names with the write its `answer` line prints, on your word, since the hooks leave no
+   note of a typed answer. One
    call holds three questions at most and a question three options of its own: an option past
    three is named in the
    question, and Codex adds None of the above, with a note, itself, so never add Other or More

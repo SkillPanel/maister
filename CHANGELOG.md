@@ -36,6 +36,11 @@ in flight.
   Sessions often took the listed one. They are now told to look for the full picker first, which rests on the session
   following the instruction. `$maister:init` now says that the picker works from the next session on, and Codex no longer
   refuses the first start of an `Explore` helper for the capital letter in its name.
+- **On Codex a question waits for you when the picker is missing.** A session that finds only the question tool that does
+  not wait now writes the question and its options as a message and stops until you reply.
+- **Checks in a sandbox that hides git try once more outside it.** In a worktree on the Antigravity CLI the reviewers often
+  worked without the list of changed files. The session now asks your permission to read it outside the sandbox, where
+  the CLI offers that; if you say no, the check goes on without the list, as before.
 - **Two commands on one run no longer lose each other's entries.** When two sessions worked on one run, or a command
   ran beside a step, two writes close together kept only the later one's entries, without a word, or one was refused. A
   write now waits until the other is done, and both are in the run; you send nothing for it. After 15 seconds a write gives
