@@ -853,6 +853,10 @@ questions.
    Record the sentence before the checkpoint's own answer. Written after it, the sentence accepts nothing: a `note:`
    says so once and prints the question to ask. A sentence typed in place of an option at a step's own question about a
    risk is recorded as that question's answer, and read by the same rule against the risks that question holds.
+
+   Under a driver the same item, with the person as its `actor` and the request's `context.asked_text` as its `question`,
+   is recorded before `gate-answer`. That call then marks each open point the text held as read by the person, unless
+   the answer carries `unread: true`.
 3. **Writes no `gate_pending` and no gate request file.** The pending marker is only ever
    written as the one-line null form.
 
@@ -1036,9 +1040,7 @@ state by hand. **When it answers `gate-answer-unavailable`,** stop with
    **in place of its `answer: null` line**, never beside it — the answer file's `answer` block
    copied whole, **less `grants`**, a stray key from an older driver — then `node_summaries.<node>`, its answer flat (`answer: "<option id>"`), never that block, and the node's `status: completed`, then
    **`gate_pending: null` last** — clearing the marker first would end the suspension before
-   the decision was recorded. In the same write, each open point the kept question (`context.asked_text`) held is
-   marked as read by the person, unless the answer carries `unread: true`. A sentence that accepts a risk, typed while
-   the checkpoint waits, is recorded before this call, with that text as its `question`. Every text value in the summary is double-quoted, as the writer
+   the decision was recorded. Every text value in the summary is double-quoted, as the writer
    spells it (`headline: "Approved: continue to close-out."`), and a person's own words keep the
    quotes the answer file gives them: a plain value holding `: ` is a nested mapping to YAML.
 5. The very next action is the **re-validation write**: `write-state --state=<state> --next` with

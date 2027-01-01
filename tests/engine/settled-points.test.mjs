@@ -5,6 +5,7 @@ import path from 'node:path';
 
 import { asShown } from '../../plugins/maister/skills/workflow-engine/scripts/lib/point-record.mjs';
 import { ENGINE_DIR, FIXTURES, OPERATOR, freeze, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
+import { toldQuestions } from './told-question.mjs';
 
 // What a step says of a point is judged in the write that sends it: an answer
 // is found or the point is open, a choice is a person's, and an accepted risk
@@ -84,7 +85,7 @@ test('a marked point sent under another tag without proof stays open, with a not
     for (const [send, id] of [[again, 'draft'], [later, 'review']]) {
       const run = send(closed(t, [WRONG]), [{ risk: WRONG.risk, tag }]);
       assert.deepEqual(risksOf(run, id).map(risk => [risk.tag, risk.harm]), [[tag, 'fault']]);
-      assert.ok(run.said.includes(`"${WRONG.risk}" stays open: it could harm somebody, and nothing shows that it is settled. Send what shows it as its proof, or ask the person "${WRONG.risk} — how should it be settled?" under the id ${id}-findings-${Object.keys(readState(run).points)[0]}, with accept-risk among its options`), run.said);
+      assert.ok(run.said.includes(`"${WRONG.risk}" stays open: it could harm somebody, and nothing shows that it is settled. Send what shows it as its proof, or ask the person "${WRONG.risk} — how should it be settled?" under the id ${toldQuestions(run.said)[0]?.id}, with accept-risk among its options`), run.said);
       assert.deepEqual(shown(run), [['open', 'fault', undefined]]);
     }
   }
