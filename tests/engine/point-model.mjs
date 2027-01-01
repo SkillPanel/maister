@@ -44,7 +44,7 @@
  *   p  a person answers it otherwise   q  is p, with another answer each time
  *   b  is z, but the person accepted   d  is h and a in one list, two items
  *      something else              i  a person accepts it in their own words, at
- *                                        the checkpoint that lists it
+ *                                        the checkpoint that lists its words alone
  */
 export const HARM_WORDS = ['-', 'e', 'r', 'n', 'c', 'h', 's', 'v', 'u', 't', 'a', 'f', 'm', 'o', 'p', 'x', 'y', 'w', 'z', 'q', 'k'];
 export const CHOICE_WORDS = ['-', 'r', 'n', 'c', 'h', 's', 'v', 'a', 'f', 'm', 'p', 'k', 'x', 'y', 'w', 'z', 'q'];
@@ -139,7 +139,7 @@ export function model({ choice = false, spaced = false } = {}) {
 
       if (accepts || alone || word === 'b') {
         // The full question is the one the engine tells the session to ask.
-        const full = ['f', 'i'].includes(word) && was !== null ? news(point.read) : { graver: false };
+        const full = word === 'f' && was !== null ? news(point.read) : { graver: false };
         answers.push({ step, attempt, text: word === 'q' ? `other ${++versions}` : word === 'p' ? 'fix' : null, held: ['m', 'b'].includes(word) ? null : { words: asked, ...full }, read: point?.read ?? 1 });
       }
       if (point !== null) {

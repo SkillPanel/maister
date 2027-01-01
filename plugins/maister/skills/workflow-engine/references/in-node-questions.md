@@ -719,7 +719,8 @@ it be settled?" to the title it asks, which counts as no other wording. Where th
 point with a `harm` or left as a `choice` whose harm got graver since the person last read of it, the question
 holds that harm too, so one answer closes it: ask it as printed. What would mend a point is in no such question. A
 `note:` that prints a question about several numbered points closes each one it holds with one answer: ask it
-whole, under the id it gives, and never point by point.
+whole, under the id it gives, and never point by point. Where the person accepts only some of them, ask about those
+alone, each in its own words, and leave the others open.
 
 `id` is kebab-case, unique, and short enough that `<node>-findings-<id>` keeps the question id rule
 (*When a question suspends*): at most 41 characters in all, so an id has at most 31 less the node id's

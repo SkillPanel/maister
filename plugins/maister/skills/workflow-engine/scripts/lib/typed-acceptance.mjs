@@ -1,30 +1,36 @@
 /**
- * A risk accepted in a person's own words, typed at a checkpoint in place of
- * an option: which one of the risks that question listed the sentence accepts.
+ * What a person typed at a checkpoint in place of an option, where it speaks of
+ * accepting a risk: the one risk it plainly accepts, or the risks to ask about.
  *
- * In doubt it is none, and the person is asked once, with the option: a
- * sentence that refuses, doubts, sets a condition or a time or asks for
- * something else about the risk accepts nothing, and neither does one that
- * could mean two of them.
+ * Only a sentence that says nothing beside the acceptance counts: how it opens,
+ * then the risk's own words in their own order, all of them or all before a
+ * break in it, such as a bracket. Any other word can be a condition, a request or a refusal, and no list of such words is
+ * ever whole, so one is enough for doubt. In doubt nothing is accepted and the
+ * person is asked with the option: one question more is cheap.
  */
 
 import { oneLine } from './items.mjs';
 
-/** How a sentence that accepts opens: what follows is what it accepts. */
-const OPENS = /^(?:(?:yes|ok|okay|fine|right|sure)[,.!]?\s+)?(?:(?:i|we)(?:['\u2019]ll| will| do| can| hereby| fully)?\s+)?accept(?:\s+(?!no\b|none\b|nothing\b|nobody\b|neither\b|only\b)|[.,!:;]|$)/i;
+/** How a sentence that accepts opens, with the risk after it, and the same where it names none. */
+const OPENS = /^(?:(?:yes|ok|okay)[,.!]? )?(?:(?:i|we) (?:do )?)?accept (?:(?:the|this) risk )?that /i;
+const NAMELESS = /^(?:(?:yes|ok|okay)[,.!]? )?(?:(?:i|we) (?:do )?)?accept (?:the|this) risk$/i;
+/** The one thing that may follow: what the option itself says, "and list it". */
+const LISTED = /(?:[.,;]| and|, and) (?:please )?list it(?: as accepted)?$/i;
+/** Where a risk can be cut off: what follows explains it. */
+const BREAK = /\s*[([;]|[.:]\s|\s[-\u2013\u2014]\s/;
+/** Cut off before one of these it says something else than its first part. */
+const GOES_ON = new Set('and or but nor not never no if unless until except only when while without'.split(' '));
+/** Signs that take nothing back; any other, such as a crossed-out word or a doubting "…", does. */
+const PLAIN = /[\p{L}\p{N}\s.,;:!'"\u2018\u2019\u201c\u201d()[\]/\u2013\u2014-]/gu;
 
-/** Words that take an acceptance back, doubt it, tie it to a condition or a time, or ask for the risk to be mended. */
-const DOUBTS = new Set(('not no none nothing never neither nor cannot without if unless until till once when while whenever before after later soon today tomorrow now temporarily only except but however though '
-  + 'although instead rather provided providing assuming condition conditions maybe perhaps possibly probably might may should would could think guess suppose unsure sure doubt wait first fix fixed repair remove '
-  + 'mend solve change reject refuse decline undo').split(' '));
-
-/** Words that say that a risk is accepted, and not which one. */
-const FRAME = new Set('accept accepted accepting risk risks list listed listing leave left keep known tradeoff trade yes okay fine right that this these those the and its with from have been into there their they them will shall here please open point issue'.split(' '));
-
-const wordsOf = text => oneLine(text).normalize('NFC').toLowerCase().replace(/\u2019/g, '\'').match(/[\p{L}\p{N}]+(?:'[\p{L}]+)?/gu) ?? [];
-const contentOf = text => new Set(wordsOf(text).filter(word => word.length > 3 && !FRAME.has(word)).map(word => word.slice(0, 5)));
-const shared = (one, other) => [...one].filter(word => other.has(word)).length;
-const counted = words => words.reduce((count, word) => count.set(word, (count.get(word) ?? 0) + 1), new Map());
+const wordsOf = text => (oneLine(text).normalize('NFC').toLowerCase().replace(/\u2019/g, '\'').match(/[\p{L}\p{N}]+(?:'\p{L}+)?/gu) ?? []).filter(word => !['a', 'an', 'the'].includes(word));
+/** The parts of a risk a sentence may stop at, as words: before each break, and the whole. */
+const partsOf = text => {
+  const line = oneLine(text);
+  const ends = [...line.matchAll(new RegExp(BREAK, 'g'))].map(({ index }) => index).filter(index => !GOES_ON.has(wordsOf(line.slice(index))[0]));
+  return [...ends.map(index => wordsOf(line.slice(0, index))), wordsOf(line)];
+};
+const startsWith = (words, first) => first.every((word, index) => words[index] === word);
 
 /**
  * The name of the risk `text` accepts, or null. `listed` are the risks the
@@ -32,18 +38,29 @@ const counted = words => words.reduce((count, word) => count.set(word, (count.ge
  * open there, those it only counted among them.
  */
 export function acceptedInWords(text, listed, open) {
-  if (!OPENS.test(oneLine(text)) || text.includes('?')) return null;
-  const said = contentOf(text);
-  const named = listed.filter(each => {
-    const own = contentOf(each.words);
-    const held = shared(said, own);
-    return held >= 2 && held * 5 >= said.size * 3 && !open.some(words => oneLine(words) !== oneLine(each.words) && shared(said, contentOf(words)) * 2 >= held);
-  });
-  // A bare "I accept" can be the answer to the checkpoint itself.
-  const meant = named.length === 1 ? named[0] : said.size === 0 && /\brisk\b/i.test(text) && listed.length === 1 && open.length === 1 ? listed[0] : undefined;
-  if (meant === undefined) return null;
-  // A word of doubt is one unless the risk itself says it, and as often.
-  const own = counted(wordsOf(meant.words));
-  const doubts = [...counted(wordsOf(text))].some(([word, times]) => (DOUBTS.has(word) || /n't$/.test(word)) && times > (own.get(word) ?? 0));
-  return doubts ? null : meant.name;
+  const whole = oneLine(text).replace(/(?<!\.)[.!]$/, '').replace(LISTED, '');
+  if (NAMELESS.test(whole)) return listed.length === 1 && open.length === 1 ? listed[0].name : null;
+  if (!OPENS.test(whole) || /\.\./.test(text)) return null;
+  const said = whole.replace(OPENS, '');
+  const first = wordsOf(said);
+  const meant = listed.filter(each => startsWith(wordsOf(each.words), first));
+  if (meant.length !== 1 || open.filter(words => startsWith(wordsOf(words), first)).length > 1) return null;
+  if (!partsOf(meant[0].words).some(part => part.length === first.length)) return null;
+  return [...said.replace(PLAIN, '')].some(sign => !meant[0].words.includes(sign)) ? null : meant[0].name;
+}
+
+/** Words that tell no risk from another. */
+const COMMON = new Set(('accept accepted accepting acceptable acceptance risk risks list listed known leave left keep that this these those there their they them then than with from have been into will shall would could should '
+  + 'here please open point issue about when what which while only just also because before after some such very more most does done make made being each other').split(' '));
+const telling = text => new Set(wordsOf(text).filter(word => word.length > 3 && !COMMON.has(word)).map(word => word.slice(0, 5)));
+
+/** Whether `text` speaks of accepting, whatever it says of it. */
+export const speaksOfAccepting = text => /\b(?:un)?accept/i.test(text);
+
+/** The names of the risks a sentence in doubt may be about: each of `listed` it shares a telling word with, or the only one there where it speaks of "the risk" alone. */
+export function mayMean(text, listed) {
+  const said = telling(text);
+  const shared = listed.filter(each => [...telling(each.words)].some(word => said.has(word)));
+  const one = shared.length === 0 && listed.length === 1 && /\brisk\b|\baccept(?:ed)? (?:it|this)\b/i.test(text);
+  return (one ? listed : shared).map(each => each.name);
 }

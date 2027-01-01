@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { FIXTURES, OPERATOR, freeze, readDashboard, scratch } from '../helpers.mjs';
-import { openLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/closing-lines.mjs';
+import { acceptedLines, openLines } from '../../plugins/maister/skills/workflow-engine/scripts/lib/closing-lines.mjs';
 import { gateBrief } from '../../plugins/maister/skills/workflow-engine/scripts/lib/gate-brief.mjs';
 import { gateRevise } from '../../plugins/maister/skills/workflow-engine/scripts/lib/revise.mjs';
 import { parse } from '../../plugins/maister/skills/workflow-engine/scripts/lib/state-read.mjs';
@@ -19,6 +19,7 @@ import { toldQuestions } from './told-question.mjs';
 const RISK = 'Two commands run at the same moment can lose a reservation';
 const LIMIT = 'Lending is now limited to three books per member';
 const TYPED = `I accept the risk that two commands run at the same moment can lose a reservation. List it as accepted.`;
+const REST = 'two commands run at the same moment can lose a reservation';
 const X = { risk: RISK, tag: 'open', harm: 'data', left: 'choice' };
 const Y = { risk: LIMIT, tag: 'open', harm: 'promise', left: 'choice' };
 const good = result => { assert.ok(result.ok, JSON.stringify(result.errors ?? result)); return result; };
@@ -56,7 +57,7 @@ function atCheckpoint(t, risks, more) {
 }
 
 test('a sentence typed at the checkpoint that lists the risk accepts it, and nobody is asked again', t => {
-  for (const [answer, sends] of [[TYPED, true], [TYPED, false], ['Yes, we accept that two commands can lose a reservation', true], [`accept: ${RISK}`, false]]) {
+  for (const [answer, sends] of [[TYPED, true], [TYPED, false], [`Yes, we accept that ${REST}`, true], [`Accept that ${REST}!`, false], [`ok I do accept this risk that the ${REST}, and list it`, false]]) {
     const run = atCheckpoint(t, [X, Y]);
     const [name, other] = run.names();
     assert.ok(run.question().includes(RISK));
@@ -87,18 +88,177 @@ test('the only risk open at a checkpoint needs no name, and one of two does', t 
   assert.equal(bare.openOnes().length, 1);
 });
 
-test('a sentence that refuses, doubts, sets a condition or may mean another risk accepts nothing, and the question is asked once', t => {
-  const rest = 'two commands run at the same moment can lose a reservation';
-  for (const answer of [`I don't accept the risk that ${rest}`, `I do not accept that ${rest}`, `I accept only that ${rest} if the README says so`, `I accept that ${rest}, provided it is documented`, `I accept for now that ${rest}`,
-    `I accept that ${rest}, but fix it`, `Should I accept that ${rest}?`, `I think I accept that ${rest}`, `I can't accept that ${rest}`, `I accept nothing`, `Fine: ${rest}`, 'I accept that names are case-sensitive',
-    `I accept that ${rest} and that lending is limited to three books per member`, `I would accept that ${rest}`, `I accept that ${rest} until the next release`]) {
+/** What a person may type that is no plain acceptance of one risk: conditions, requests, refusals, doubts and the opposite. */
+const DOUBTFUL = [
+  'I accept that two commands at the same moment can lose a reservation as long as you add a lock',
+  'I accept that two commands at the same moment can lose a reservation, please make the writes atomic',
+  'I accept that two commands at the same moment can lose a reservation. Leave it open',
+  ...['subject to a lock', 'pending Anna\'s OK', 'given that it is rare', 'for this demo', 'during the pilot', 'up to ten members', 'add a lock', 'so handle it', 'prevent it', 'Ask Anna to confirm', 'explain why', 'scratch that']
+    .flatMap(more => [`I accept that ${REST}, ${more}`, `I accept the risk that ${REST}. ${more}`]),
+  'I accept your proposal to prevent that two commands at the same moment can lose a reservation',
+  'I accept the plan, so that two commands at the same moment keep the reservation',
+  'I accept for now that two commands can lose a reservation', 'I accept the reservation risk', 'I accept the risk about the two commands',
+  // Beyond those a reader found.
+  `I don't accept the risk that ${REST}`, `I do not accept that ${REST}`, `I can't accept that ${REST}`, `I refuse to accept that ${REST}`, `It is unacceptable that ${REST}`, `Nobody can accept that ${REST}`,
+  `I accept only that ${REST}`, `I accept that only ${REST}`, `I accept that ${REST} if the README says so`, `I accept that ${REST}, provided it is documented`, `I accept that ${REST} until the next release`,
+  `I accept that ${REST}, but fix it`, `I accept that ${REST} (mend it)`, `I accept that ${REST}?`, `Should I accept that ${REST}?`, `I think I accept that ${REST}`, `I would accept that ${REST}`, `I accept that ${REST}...`, `I accept that ${REST}\u2026`,
+  `I accept that ${REST} \u{1F44E}`, `I accept that ~~${REST}~~`, `I accept that two commands run at the same moment can not lose a reservation`, 'I accept that a reservation can lose two commands run at the same moment', 'I accept that two reservations run at the same moment can lose a command',
+  `I accept that ${REST} on weekends`, `I accept that ${REST}, Ben decides`, `I accept that ${REST} and that lending is now limited to three books per member`, 'I accept that two commands', 'I accept the risk that two commands run at the same moment', `Accepted: ${REST}`, `I accept that ${REST}. List it as accepted. Then mend it`, `I accept that ${REST}, list it as a bug`,
+  `I accept that three commands run at the same moment can lose a reservation`, `I will accept that ${REST}`, `If it is rare I accept that ${REST}`, `No, I accept that ${REST}`, `I accept the risks that ${REST}`,
+];
+
+test('a sentence with any word beside the acceptance and the risk accepts nothing, and the question is printed once, whether or not the item comes with it', t => {
+  const start = atCheckpoint(t, [X, Y]);
+  const [name, other] = start.names();
+  const before = fs.readFileSync(start.run.state, 'utf8');
+  for (const answer of DOUBTFUL) {
+    for (const sends of [false, true]) {
+      fs.writeFileSync(start.run.state, before);
+      const decision = typed(answer);
+      const note = start.says('review', { decisions: [decision], ...(sends ? { risks: [{ ...X, tag: 'tradeoff', point: name, accepted: decision.question_id }, Y] } : {}) });
+      assert.deepEqual(start.openOnes(), [name, other], answer);
+      assert.equal(JSON.stringify(start.doc().points).includes('doubt'), false);
+      assert.equal(toldQuestions(note).filter(({ question }) => question.includes(RISK)).length, 1, `${answer}: ${note}`);
+      // Sent once more, also with the item or under another id, it is no new sentence.
+      const again = start.says('review', { headline: 'Done again.', decisions: [decision] });
+      assert.deepEqual(toldQuestions(again), [], again);
+      const renamed = start.says('review', { decisions: [{ ...decision, question_id: 'review-accept-again' }] });
+      assert.deepEqual(toldQuestions(renamed), [], renamed);
+      if (!sends) {
+        const item = start.says('review', { decisions: [decision], risks: [{ ...X, tag: 'tradeoff', point: name, accepted: decision.question_id }, Y] });
+        assert.deepEqual(toldQuestions(item), [], item);
+      }
+      // The question the note holds closes it.
+      start.says('review', { decisions: printed(note).slice(0, 1) });
+      assert.deepEqual(start.openOnes(), [other], answer);
+    }
+  }
+});
+
+test('with one risk open, a sentence about "the risk" that says more is in doubt too', t => {
+  const start = atCheckpoint(t, [X]);
+  const before = fs.readFileSync(start.run.state, 'utf8');
+  for (const answer of ['I accept it is a risk', 'I accept the risk for a day', 'I accept that risk, ask Bo', 'I don\'t accept the risk', 'I accept no risk', 'I accept the risk if you mend it', 'I accept this for the demo', 'I accept the risk?', 'I accept the risk...']) {
+    fs.writeFileSync(start.run.state, before);
+    const note = start.says('review', { decisions: [typed(answer)] });
+    assert.equal(start.openOnes().length, 1, answer);
+    assert.equal(toldQuestions(note).length, 1, `${answer}: ${note}`);
+  }
+});
+
+test('a word that turns the risk round is read where it stands', t => {
+  for (const [risk, ...answers] of [
+    ['Reminders are not sent if the queue is full', 'reminders if the queue is not full', 'that reminders are sent if the queue is full', 'that reminders are sent if the queue is not full', 'that reminders are not sent'],
+    ['No customer is told when an order fails', 'that customer is told when an order fails', 'that a customer is told when an order fails', 'that no customer is told'],
+    ['Old invoices are deleted or sent to another customer', 'that old invoices are deleted'],
+  ]) {
+    const start = atCheckpoint(t, [{ ...X, risk }]);
+    const before = fs.readFileSync(start.run.state, 'utf8');
+    for (const answer of answers) {
+      fs.writeFileSync(start.run.state, before);
+      const note = start.says('review', { decisions: [typed(`I accept ${answer}`, { question: risk })] });
+      assert.equal(start.openOnes().length, 1, answer);
+      assert.equal(toldQuestions(note).length, 1, `${answer}: ${note}`);
+    }
+    fs.writeFileSync(start.run.state, before);
+    start.says('review', { decisions: [typed(`I accept that ${risk}`, { question: risk })] });
+    assert.equal(start.openOnes().length, 0, risk);
+  }
+});
+
+test('nothing is printed for an answer that is not about accepting a listed risk', t => {
+  for (const [answer, more] of [['Continue'], ['Fix the reservation first'], ['I accept that names are case-sensitive'], ['Accept the default', { chosen: ['default'] }]]) {
     const run = atCheckpoint(t, [X, Y]);
-    const note = run.says('review', { decisions: [typed(answer)], risks: [{ ...X, tag: 'tradeoff', point: run.names()[0], accepted: 'review-accept-it' }, Y] });
-    assert.equal(run.openOnes().length, 2, answer);
-    assert.equal(toldQuestions(note).filter(({ question }) => question.includes(RISK)).length, 1, `${answer}: ${note}`);
-    // The question the note holds closes it.
-    run.says('review', { decisions: printed(note).slice(0, 1) });
-    assert.equal(run.openOnes().length, 1, answer);
+    const note = run.says('review', { decisions: [typed(answer, { question: 'Approve the review?', ...more })] });
+    assert.deepEqual(toldQuestions(note), [], `${answer}: ${note}`);
+    assert.equal(run.openOnes().length, 2);
+  }
+  const gate = atCheckpoint(t, [X, Y]);
+  const note = gate.patch({ nodes: { 'review-approval': { status: 'completed' } }, node_summaries: { 'review-approval': { decisions: [{ option: 'publish-draft' }] } } });
+  assert.deepEqual(toldQuestions(note), []);
+});
+
+test('a sentence in doubt between two risks prints the question of each', t => {
+  const run = atCheckpoint(t, [X, { ...Y, risk: 'A reservation can be seen by everybody' }]);
+  const note = run.says('review', { decisions: [typed('I accept the reservation risk', { question: 'Approve the review?' })] });
+  assert.equal(toldQuestions(note).length, 2, note);
+  run.says('review', { decisions: printed(note) });
+  assert.deepEqual(run.openOnes(), []);
+});
+
+test('the sentence is read against what the recorded question holds: words or a harm that changed since are asked about', t => {
+  const worse = `${RISK} and every other reservation of the member too`;
+  const [fault, money] = ['fault', 'money'].map(harm => ({ ...X, harm }));
+  const say = (run, more = {}) => run.says('review', { decisions: [typed(TYPED, more)] });
+  const open = (run, note, holds) => {
+    assert.equal(run.openOnes().length, 1, note);
+    const asked = toldQuestions(note);
+    assert.equal(asked.length, 1, note);
+    assert.ok(asked[0].question.includes(holds), note);
+    run.says('review', { decisions: printed(note) });
+    assert.deepEqual(run.openOnes(), []);
+  };
+  // Other words in a write between the question and the answer, or in the same write.
+  const between = atCheckpoint(t, [X]);
+  between.says('review', { risks: [{ ...X, risk: worse, point: between.names()[0] }] });
+  open(between, say(between), worse);
+  const same = atCheckpoint(t, [X]);
+  open(same, same.says('review', { decisions: [typed(TYPED)], risks: [{ ...X, risk: worse, point: same.names()[0] }] }), worse);
+  // Milder words since are others as well.
+  const milder = atCheckpoint(t, [{ ...X, risk: worse }]);
+  milder.says('review', { risks: [{ ...X, point: milder.names()[0] }] });
+  open(milder, say(milder, { question: worse }), RISK);
+  // A graver harm: in between, in the same write, and before the checkpoint that showed the words alone.
+  const graver = atCheckpoint(t, [fault]);
+  graver.says('review', { risks: [{ ...money, point: graver.names()[0] }] });
+  open(graver, say(graver), 'it could cost somebody money');
+  const together = atCheckpoint(t, [fault]);
+  open(together, together.says('review', { decisions: [typed(TYPED)], risks: [{ ...money, point: together.names()[0] }] }), 'it could cost somebody money');
+  const earlier = begun(t);
+  earlier.says('draft', { risks: [fault] });
+  earlier.says('review', { risks: [money] });
+  open(earlier, say(earlier), 'it could cost somebody money');
+  // A question about something else.
+  const plan = atCheckpoint(t, [X]);
+  open(plan, say(plan, { question: 'How do you like the plan?' }), RISK);
+});
+
+test('an id an answer had before the send-back is not printed again, also when the step leaves that answer out', t => {
+  const run = atCheckpoint(t, [X]);
+  const [name] = run.names();
+  run.says('review', { decisions: [{ ...typed('Accept the risk and list it'), question_id: `review-findings-${name}`, chosen: ['accept-risk'] }] });
+  assert.deepEqual(run.openOnes(), []);
+  run.sendBack();
+  const note = run.says('review', { risks: [X], decisions: [] });
+  const [{ id }] = toldQuestions(note);
+  assert.notEqual(id, `review-findings-${name}`);
+  run.says('review', { decisions: printed(note) });
+  assert.deepEqual(run.openOnes(), []);
+});
+
+test('a sentence may stop where the risk itself has a break, and nowhere else', t => {
+  for (const [more, counts] of [[' (writes are neither atomic nor locked). Known before this run.', true], ['. It was so before', true], [': two writes meet', true], [' \u2014 as before', true], [' (or a whole day of them)', false], ['. But only the last one', false], [' for a member, since writes are not locked', false], [', and every other one', false]]) {
+    const risk = `${RISK}${more}`;
+    const run = atCheckpoint(t, [{ ...X, risk }]);
+    run.says('review', { decisions: [typed(TYPED, { question: run.question() })] });
+    assert.equal(run.openOnes().length, counts ? 0 : 1, risk);
+  }
+});
+
+test('an accepting item in worse words adds nothing to what the sentence accepted', t => {
+  const run = atCheckpoint(t, [X]);
+  const worse = `${RISK} and every other reservation of the member too`;
+  run.says('review', { decisions: [typed(TYPED)], risks: [{ ...X, risk: worse, tag: 'tradeoff', point: run.names()[0], accepted: 'review-accept-it' }] });
+  assert.ok([acceptedLines(run.doc()).join(), openLines(run.doc()).join()].every(line => !line.includes(worse)) || run.openOnes().length === 1);
+  run.says('review', { risks: [{ ...X, risk: worse, point: run.names()[0] }] });
+  assert.equal(run.openOnes().length, 1);
+});
+
+test('the line of the risk counts as the checkpoint shows it', t => {
+  for (const line of [`- ${RISK}`, `- Settle first: ${RISK}`, `${RISK} (2 more points have the same fix, both could harm somebody)`]) {
+    const run = atCheckpoint(t, [X, Y]);
+    run.says('review', { decisions: [typed(TYPED, { question: line })] });
+    assert.equal(run.openOnes().length, 1, line);
   }
 });
 

@@ -104,6 +104,7 @@ import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { findingOf, findingsIn, holdsFault, namesFinding } from './risk-weight.mjs';
 import { areApart, asShown, isEarlierFault, isOpenPoint, isRecorded, openNamed, presentWords, recordedWords, recordPoints, recordedAs, withOpenPoints } from './point-record.mjs';
+import { speaksOfAccepting } from './typed-acceptance.mjs';
 import { acceptance, acceptances, byPerson, checkNotes, endedAcceptance, isNow, namedPoints, openPointsOf } from './open-points.mjs';
 import { askAbout, isMarked, isToSettle, judged as judgedPoints, namesPoint, openAgain, pointOf, readings, sameMatter, sentMarks, stronger, unsaidNote } from './settled-points.mjs';
 import { handedAnswers, openInParent, startedBy } from './subrun-answers.mjs';
@@ -6769,7 +6770,7 @@ function dropClosed(typed, claimed, notes) {
 
 /** What the checkpoints that wait for an answer now show (`shownAt`), where this write records an answer given in a person's own words: one typed there is about what they list. */
 function askedNow(doc, patch, runDir) {
-  if (runDir === null || !doc.has('points') || !Object.values(patch.node_summaries ?? {}).some(each => [each?.decisions].flat().some(item => isPlainObject(item) && /\baccept/i.test(String(item.answer ?? ''))))) return [];
+  if (runDir === null || !doc.has('points') || !Object.values(patch.node_summaries ?? {}).some(each => [each?.decisions].flat().some(item => isPlainObject(item) && speaksOfAccepting(String(item.answer ?? ''))))) return [];
   const typed = typedOf(doc);
   const nodes = isPlainObject(typed.workflow?.nodes) ? typed.workflow.nodes : {};
   const done = id => ['completed', 'skipped'].includes(nodes[id]?.status);
