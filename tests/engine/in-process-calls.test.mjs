@@ -159,6 +159,15 @@ const CASES = {
     accepted: at => ({ args: [`--state=${at.state}`, '--node=review-approval', '--option=send-back'], stdin: { note: 'Tighten the intro' } }),
     refused: at => ({ args: [`--state=${at.state}`, '--node=review-approval', '--option=nothing'], stdin: { note: 'Tighten the intro' } }),
   },
+  'ask-again': {
+    from: t => {
+      const at = frozen(t);
+      write(at, { nodes: { analysis: { status: 'completed' } }, node_summaries: { analysis: { summary: 'Mapped the scope.', decisions: [{ question_id: 'reminder-until', question: 'Until when may a reminder be sent?', answer: '18:00', by: 'operator' }] } } });
+      return at;
+    },
+    accepted: at => ({ args: [`--state=${at.state}`, '--choice=reminder-until'], stdin: { words: 'Ask me that one again' } }),
+    refused: at => ({ args: [`--state=${at.state}`, '--choice=nothing-here'], stdin: { words: 'Ask me that one again' } }),
+  },
   'move-base': { accepted: null, refused: at => ({ args: [`--state=${at.state}`] }) },
   'update-branch-result': { accepted: null, refused: at => ({ args: [`--state=${at.state}`], stdin: {} }) },
   'run-complete': {
