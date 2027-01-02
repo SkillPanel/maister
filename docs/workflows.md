@@ -56,9 +56,9 @@ as the note. A document that still calls the choice open after you answer it is 
 before the approval is asked.
 
 **Changing your mind about a choice.** Say "I didn't choose that" or "ask me that one again", and the
-run takes your answer back and asks the same question once more. It shows what you answered before and
-selects nothing for you. Until you answer, no other step runs. With the same answer nothing is redone.
-With another one, the step's documents are corrected, and if later steps came after the first answer you
+run takes back the answer it has on record as yours and asks the same question once more. It shows that
+answer and selects nothing for you. Until you answer, no other step runs. With the same answer nothing is redone.
+With another one, the step's documents are corrected, and if later steps came after the recorded one you
 choose whether to keep them or stop the run. What you keep is named at the next checkpoint, with the
 steps you can still ask to change there. Approvals, accepted risks, choices that decided which steps
 run, and choices the run settled itself are not asked again; you are told why and what you can do

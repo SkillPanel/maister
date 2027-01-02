@@ -2503,8 +2503,8 @@ function closeChoice(doc, open, now, out) {
     const answers = given.map(each => ({ choice: each.choice, answer: answerText(each.item), same: choiceKey(answerText(each.item)) === choiceKey(earlierOf(open, each.choice).answer) }));
     recordReopened(doc, { is: 'answered', answers, ...who }, out.changed);
     const documents = typed.node_summaries[open.node].artifacts?.map(each => each.path).join(', ') || `what ${open.node} wrote`;
-    out.reanswered = [...given.filter((_each, index) => answers[index].same).map(each => `same: "${each.question}" was answered "${answerText(each.item)}" again, so nothing is redone`),
-      ...changedIn(open.taken, { answers }).map(each => `correct: ${documents} — the answer to "${each.question}" was "${each.was}" and is now "${each.answer}": say the new one there first`)];
+    out.reanswered = [...given.filter((_each, index) => answers[index].same).map(each => `same: the answer to "${each.question}" is "${answerText(each.item)}", as the run had it recorded, so nothing is redone`),
+      ...changedIn(open.taken, { answers }).map(each => `correct: ${documents} — the answer to "${each.question}" is now "${each.answer}" instead of "${each.was}": say the new one there first`)];
   }
   const { completed: _completed, ...line } = recordedNodes(doc)[open.node];
   doc.setNode(open.node, nodeLine(open.node, { ...line, ...open.taken.was }));

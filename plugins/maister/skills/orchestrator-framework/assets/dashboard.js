@@ -550,8 +550,9 @@ function triageMarks(x) {
   if (typeof t.class === "string" && t.class) html += '<span class="src cls">' + esc(Object.prototype.hasOwnProperty.call(CLASS_WORDS, t.class) ? CLASS_WORDS[t.class] : t.class) + '</span>';
   return html;
 }
-/* An answer an earlier attempt gave to a question asked again: shown as history, never counted. */
+/* An answer an earlier attempt gave to a question asked again: shown as history, never counted. One a person took back is credited to nobody. */
 function earlierNote(x) {
+  if (x && x.taken_back) return ' <span class="pill">on record before, taken back</span>';
   return x && x.earlier ? ' <span class="pill">earlier answer' + (x.attempt ? ' · attempt ' + esc(x.attempt) : '') + '</span>' : '';
 }
 
@@ -860,7 +861,7 @@ function decisionLine(dx) {
   return '<div class="db-line t-body">' + esc(dx.decision || dx) +
     (dx.rationale ? ' <span class="dim">— ' + esc(dx.rationale) + '</span>' : "") +
     (dx.note ? ' <span class="dim">— ' + esc(dx.note) + '</span>' : "") +
-    sourceChip(dx) + triageMarks(dx) + earlierNote(dx) + '</div>';
+    (dx.taken_back ? '' : sourceChip(dx) + triageMarks(dx)) + earlierNote(dx) + '</div>';
 }
 
 function phaseBody(d, ph) {
@@ -1241,7 +1242,7 @@ function decisionsCard(d) {
     body = '<div class="db-folds">' + phases.filter(ph => list(ph.decisions).length).map(ph => {
       const decs = list(ph.decisions);
       const who = [];
-      for (const x of decs) { const w = SOURCE_LABEL[x.by]; if (w && who.indexOf(w.toLowerCase()) < 0) who.push(w.toLowerCase()); }
+      for (const x of decs) { const w = x.taken_back ? '' : SOURCE_LABEL[x.by]; if (w && who.indexOf(w.toLowerCase()) < 0) who.push(w.toLowerCase()); }
       return fold(esc(ph.name || ph.id), esc(decs.filter(x => !x.earlier).length + (who.length ? " · " + who.join(", ") : "")), decs.map(decisionLine).join(""));
     }).join("") + '</div>';
   } else {

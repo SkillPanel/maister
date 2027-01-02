@@ -116,7 +116,7 @@ test('the question is asked with its earlier answer shown, in no option marked a
   const run = asked(t);
   opened(run);
   const printed = landed(ask(run, setOf())).stdout;
-  assert.ok(printed.includes(QUESTION) && printed.includes('You answered \\"18:00\\" before; that answer is taken back.'), printed);
+  assert.ok(printed.includes(QUESTION) && printed.includes('The run had \\"18:00\\" recorded as your answer; that is taken back.'), printed);
   assert.doesNotMatch(printed, /Recommended|"default"/);
 });
 
@@ -136,7 +136,7 @@ test('the same answer leaves nothing to redo, and the run goes on where it was',
   const was = nodeOf(run, 'draft');
   opened(run);
   const result = landed(reply(run, '18:00'));
-  assert.match(result.stdout, /^same: "Until when may a reminder be sent\?" was answered "18:00" again, so nothing is redone$/m);
+  assert.match(result.stdout, /^same: the answer to "Until when may a reminder be sent\?" is "18:00", as the run had it recorded, so nothing is redone$/m);
   assert.match(result.stdout, /^next: review-approval/m);
   assert.deepEqual(nodeOf(run, 'draft'), was);
   assert.deepEqual(last(run).answers, [{ choice: ID, answer: '18:00', same: true }]);
@@ -148,7 +148,7 @@ test('a different answer with no later step names the documents to correct and a
   const run = asked(t, { later: false });
   assert.deepEqual(opened(run).built_on, []);
   const result = landed(reply(run, '21:30'));
-  assert.match(result.stdout, /^correct: outputs\/draft\.md — the answer to "Until when may a reminder be sent\?" was "18:00" and is now "21:30": say the new one there first$/m);
+  assert.match(result.stdout, /^correct: outputs\/draft\.md — the answer to "Until when may a reminder be sent\?" is now "21:30" instead of "18:00": say the new one there first$/m);
   assert.match(result.stdout, /^next: (?:figures|side-note)/m);
   assert.doesNotMatch(result.stdout, /^open: /m);
 });
@@ -164,17 +164,17 @@ test('a different answer after later steps is followed by keep or stop, which pr
   refused(keepOrStop(run, 'I am not sure'), 'state-choice-open');
   refused(send(run, { nodes: { [GATE]: { status: 'completed' } }, node_summaries: { [GATE]: { decisions: [{ option: 'publish-draft', by: 'operator' }] } } }), 'state-choice-open');
   const printed = landed(ask(run, null)).stdout;
-  assert.ok(printed.includes('You changed \\"Until when may a reminder be sent?\\" from \\"18:00\\" to \\"21:30\\". Review and Side note came after the first answer and may rest on it. What should happen with them?'), printed);
+  assert.ok(printed.includes('The answer to \\"Until when may a reminder be sent?\\" is now \\"21:30\\" instead of \\"18:00\\". Review and Side note came after the first answer and may rest on it. What should happen with them?'), printed);
   assert.ok(printed.includes('Later steps follow \\"21:30\\". You can ask for a change to Review at the next checkpoint, \\"Review approval\\". Side note stays as it is.'), printed);
   assert.doesNotMatch(printed, /Recommended|"default"/);
 
   const kept = landed(keepOrStop(run, 'Keep them and go on'));
   assert.match(kept.stdout, /^next: review-approval/m);
   assert.equal(last(run).is, 'kept');
-  const line = 'You changed "Until when may a reminder be sent?" from "18:00" to "21:30". Review and Side note were made before that and kept. You can ask for a change to Review here. Side note stays as it is.';
+  const line = 'The answer to "Until when may a reminder be sent?" is now "21:30" instead of "18:00". Review and Side note were made before that and kept. You can ask for a change to Review here. Side note stays as it is.';
   assert.ok(landed(runScript(ENGINE, ['gate-brief', `--state=${run.state}`, `--node=${GATE}`])).stdout.includes(line));
   const context = landed(runScript(ENGINE, ['prior-context', `--state=${run.state}`])).stdout;
-  assert.ok(context.includes('- "Until when may a reminder be sent?" was "18:00" and is now "21:30".'), context);
+  assert.ok(context.includes('- The answer to "Until when may a reminder be sent?" is now "21:30" instead of "18:00".'), context);
   assert.ok(context.includes('Review (outputs/review.md); Side note.'), context);
 });
 
@@ -251,7 +251,7 @@ test('the dashboard shows the answer taken back as an earlier one', t => {
   const run = asked(t);
   opened(run);
   const shown = JSON.stringify(readDashboard(run));
-  assert.match(shown, /"earlier":true/);
+  assert.match(shown, /"earlier":true,"taken_back":true/);
 });
 
 test('only a person opens a choice, and the state stays as it was', t => {
@@ -275,9 +275,9 @@ test('an unknown choice, one nobody settled, an approval, a risk and a second op
   const risk = { risk: 'mail may be lost', tag: 'open', change: 'retry it' };
   const run = asked(t, { decisions: [ANSWER, OTHER, { ...ANSWER, question_id: 'finding', question: 'Logs hold names — how should it be settled?', answer: 'Leave it' }], draft: { risks: [risk] } });
   refused(again(run, WORDS, { choices: ['nothing-here'] }), 'ask-again-choice-unknown');
-  assert.match(refused(again(run, WORDS, { choices: ['finding'] }), 'ask-again-risk'), /That one is a risk you accepted\. To take it back, say: I do not accept the risk that Logs hold names/);
+  assert.match(refused(again(run, WORDS, { choices: ['finding'] }), 'ask-again-risk'), /That is recorded as a risk you accepted\. To take it back, say: I do not accept the risk that Logs hold names/);
   landed(send(run, { nodes: { [GATE]: { status: 'completed' } }, node_summaries: { [GATE]: { decisions: [{ option: 'publish-draft', by: 'operator' }] } } }));
-  assert.match(refused(again(run, WORDS, { choices: [GATE] }), 'ask-again-approval'), /That was your approval at a checkpoint, and the run has gone on from it\./);
+  assert.match(refused(again(run, WORDS, { choices: [GATE] }), 'ask-again-approval'), /That is recorded as your approval at a checkpoint, and the run has gone on from it\./);
   opened(run);
   refused(again(run, WORDS, { choices: [OTHER.question_id] }), 'ask-again-other-open');
 });
@@ -295,7 +295,7 @@ test('an accepted risk of the record is refused with the sentence that takes it 
 test('a choice the run or a default settled is named as such and listed, never opened', t => {
   const run = asked(t, { decisions: [ANSWER, { question_id: 'channel', question: 'How is it sent?', decision: 'Reminders go out by e-mail', by: 'run', rationale: 'The other messages do.' }, { question_id: 'tone', question: 'Which tone?', decision: 'Plain', by: 'default' }] });
   const text = refused(again(run, WORDS, { choices: ['channel'] }), 'ask-again-run-settled');
-  assert.ok(text.includes('No person chose that. The run settled it itself: "Reminders go out by e-mail". You can ask for a change at the next checkpoint, "Review approval".'), text);
+  assert.ok(text.includes('No person is recorded as choosing that. The run settled it itself: "Reminders go out by e-mail". You can ask for a change at the next checkpoint, "Review approval".'), text);
   const before = snapshot(run.dir);
   const { choices } = opened(run, null, { choices: [] });
   assert.deepEqual(snapshot(run.dir), before);
@@ -326,7 +326,7 @@ test('driven: two choices of one step are asked in one request and answered toge
   landed(ask(run, setOf(question, OTHER_ASKED), { verb: 'gate-request', engine }));
   const request = landedRequest(run, 'draft');
   assert.equal(request.round, 2);
-  assert.equal(request.question, "Until when may a reminder be sent? Dana answered '18:00' before; that answer is taken back.");
+  assert.equal(request.question, "Until when may a reminder be sent? The run had '18:00' recorded as Dana's answer; that is taken back.");
   assert.deepEqual(request.questions.map(each => each.earlier.answer), ['18:00', OTHER.answer]);
   assert.equal(request.context.checkpoint.questions[0].question, QUESTION);
   assert.equal(nodeOf(run, 'draft').status, 'suspended');
@@ -362,7 +362,8 @@ test('driven: what the person was shown is checked against the record', t => {
   const before = fs.readFileSync(run.state, 'utf8');
   for (const shown of [{ answered_by: 'Sam', at: ANSWER.at }, { answered_by: 'Dana', at: '2026-01-05T09:00:01Z' }]) refused(again(run, { ...PRESS, shown: { [ID]: shown } }), 'ask-again-record-changed');
   assert.equal(fs.readFileSync(run.state, 'utf8'), before);
-  assert.deepEqual(opened(run, { ...PRESS, shown: { [ID]: { answered_by: 'Dana', at: ANSWER.at } } }).choices[0].taken_back, { answer: '18:00', answered_by: 'Dana', at: ANSWER.at, on_behalf_of: 'Sam' });
+  // The press may carry milliseconds.
+  assert.deepEqual(opened(run, { ...PRESS, at: '2026-01-06T10:00:00.123Z', shown: { [ID]: { answered_by: 'Dana', at: ANSWER.at } } }).choices[0].taken_back, { answer: '18:00', answered_by: 'Dana', at: ANSWER.at, on_behalf_of: 'Sam' });
 });
 
 test('driven: a run held from outside is opened with its status as it is, and one closed by its own patch is not', t => {

@@ -426,12 +426,13 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
     const decisions = list(summary.decisions);
     // An answer a person took back left the step's decisions: it is shown as an earlier one.
     const takenBack = list(state.reopened).flatMap(each => list(each?.choices)).filter(each => each.held_at === id).flatMap(each => list(each.items));
+    // The page then credits it to nobody: the person may never have given it.
     phase.decisions = [...takenBack, ...decisions].map(entry => {
       const read = decisionOf(entry, option => optionLabelOf(labels, id, option));
       // The page prints a note on the decision's own line.
       if (typeof read?.note === 'string') read.note = items.noteInline(read.note);
       const decision = withApproval(named ? namedPlainly(read) : unnamed(read), id, approvers);
-      return decision && (takenBack.includes(entry) || items.isEarlierAnswer(entry, decisions)) ? { ...decision, earlier: true } : decision;
+      return decision && (takenBack.includes(entry) || items.isEarlierAnswer(entry, decisions)) ? { ...decision, earlier: true, ...(takenBack.includes(entry) ? { taken_back: true } : {}) } : decision;
     }).filter((d) => d !== null);
     // A later item names the step that settles it by its title too, and reads
     // resolved once that step took the person's choice.

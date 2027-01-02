@@ -58,7 +58,7 @@ import { weightOf } from './risk-weight.mjs';
 // fetches both passages and the two can never be pasted out of order.
 import { runContext } from './run-context.mjs';
 import { legacyMirrorWarning } from './state.mjs';
-import { keptWork } from './reopened.mjs';
+import { keptWork, nowInstead } from './reopened.mjs';
 
 /**
  * The two fields the artifact summary contract is written against. They lead
@@ -206,7 +206,7 @@ function setChangesText(doc) {
 /** The work kept although a person changed an answer before it, for the steps after: where the two differ, the new answer holds. */
 function keptText(doc) {
   const lines = keptWork(doc).flatMap(({ changed, steps }) => [
-    ...changed.map(each => `- "${each.question}" was "${each.was}" and is now "${each.answer}".`),
+    `- ${nowInstead(changed)}.`,
     `- Written before that and kept, so the new answer holds where they differ: ${steps.map(each => `${each.step}${each.documents.length ? ` (${each.documents.join(', ')})` : ''}`).join('; ')}.`]);
   return lines.length ? ['## Answers changed after work was built on them', '', ...lines, '', ''].join('\n') : '';
 }
