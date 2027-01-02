@@ -216,6 +216,7 @@ import { questionSets, canAsk } from './driver.mjs';
 import { BUILD_SUITE_RESULTS, IN_FLIGHT_FILE, SNAPSHOT_OBJECTS, VERIFICATION, projectRootOfTask, readJson, writeJson } from './review-brief.mjs';
 import { commitOf, repoOf, snapshot } from './git-tree.mjs';
 import { namedPoints, openPointsOf, pointsFault, shapeFault } from './open-points.mjs';
+import { openWords } from './point-record.mjs';
 import { findingsIn } from './risk-weight.mjs';
 import { ACCEPT_OPTION } from './finding-brief.mjs';
 import { ROUNDS_MAX, checkSet, roundsAsked } from './question-set.mjs';
@@ -304,7 +305,7 @@ export function runnerResult({ state, node, document, runner = VERIFICATION }) {
   }
   // Asked for here, where the check can still say it, and never of a result read back.
   const points = implementation || document.result !== 'verdict' ? null
-    : pointsFault(document.open_points, { findings: findingsIn(run.doc), summary: run.doc.node_summaries?.[node], step: run.doc.workflow.nodes[node] });
+    : pointsFault(document.open_points, { findings: findingsIn(run.doc), summary: run.doc.node_summaries?.[node], step: run.doc.workflow.nodes[node], recorded: openWords(run.doc) });
   if (points !== null) {
     return refuse('runner-result-invalid',
       `the result in the patch file breaks the ${runner} runner's result shape at ${points.at}: ${points.why}. Nothing was written. `

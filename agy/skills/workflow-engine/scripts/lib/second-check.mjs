@@ -120,7 +120,11 @@ export function startOf({ runDir, given, definitionOf }) {
     return refuse('second-check-no-base', "The first run did not record the commit it started from, so its change can't be told from the rest.");
   }
   const found = findRepo(root);
-  if (!found.ok) return refuse('second-check-git', `git can't read this repository (${found.error ?? 'it is not inside one'}), so there is nothing to compare.`);
+  if (!found.ok && found.cause !== 'not-a-repository') {
+    return refuse('second-check-git',
+      `git can't read this repository (${found.error}), so there is nothing to compare. If the host can run a command outside its sandbox, run this same call once more there, asking for its permission as usual. If that is refused or fails too, the second check can't start: tell the person so.`);
+  }
+  if (!found.ok) return refuse('second-check-git', "git can't read this repository (it is not inside one), so there is nothing to compare.");
   const { repo } = found;
   const short = base.sha.slice(0, 7);
   if (commitOf(repo, base.sha) === null) return refuse('second-check-base-gone', `The commit the first run started from, ${short}, is no longer in this repository.`);

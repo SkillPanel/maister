@@ -5,9 +5,10 @@
  *
  *   {finding: 4, holds: next, why: not-seen, settled_by: person, cause: "…"}
  *
- * and names what it speaks of by one of three keys: `finding`, an open issue's
- * number; `first`, an open point of the run a second check checks; or `risk`,
- * the words of a point that is neither. `holds: null` says it can't be told,
+ * and names what it speaks of by one of four keys: `finding`, an open issue's
+ * number; `first`, an open point of the run a second check checks; `point`, the
+ * name of a recorded point still open, which gets what the entry says and stays
+ * a point of its own; or `risk`, the words of a point that is none of these. `holds: null` says it can't be told,
  * and `accepted: <question id>` that a person's answer to that question, in
  * this step, accepted the issue's risk. A critical issue is accepted only by an
  * answer to a question that names it, and the latest answer about an issue
@@ -18,12 +19,13 @@ import path from 'node:path';
 
 import { asIn } from './home-folder.mjs';
 import { FINDING_ASK, RISK_HARMS, RISK_LEFTS, RISK_WEIGHT_VALUES, answeredByHost, attemptNumber, clipWords, compareStamps, isChangeRecord, itemKey, oneLine, pointName, riskOf, roundNumber } from './items.mjs';
+import { stronger } from './settled-points.mjs';
 import { isPlainObject } from './state-read.mjs';
 
 /** The verdict of a check, relative to the run. */
 const RESULT = 'verification/runner-result.json';
 
-const SUBJECTS = ['finding', 'first', 'risk'];
+const SUBJECTS = ['finding', 'first', 'point', 'risk'];
 const KEYS = [...SUBJECTS, 'change', 'holds', 'why', 'settled_by', 'cause', 'harm', 'left', 'accepted'];
 /** The longest words of a point: it is one line of a question. */
 const WORDS_MAX = 300;
@@ -46,7 +48,7 @@ export function shapeFault(points) {
     const extra = Object.keys(point).find(key => !KEYS.includes(key));
     if (extra !== undefined) return { at: at(extra), why: `an entry holds only ${KEYS.join(', ')}` };
     const subjects = SUBJECTS.filter(key => point[key] !== undefined);
-    if (subjects.length !== 1) return { at: at(), why: 'an entry names one of finding (the number of an open issue), first (a point of the first run) or risk (the words of any other point)' };
+    if (subjects.length !== 1) return { at: at(), why: 'an entry names one of finding (the number of an open issue), first (a point of the first run), point (the name of an earlier open point) or risk (the words of any other point)' };
     const [subject] = subjects;
     if (subject === 'finding' ? !Number.isInteger(point.finding) : !isWords(point[subject])) return { at: at(subject), why: subject === 'finding' ? 'it is an issue\'s number' : `it is one line of at most ${WORDS_MAX} characters` };
     if (point.accepted !== undefined && (!isWords(point.accepted) || subject !== 'finding' || Object.keys(point).length !== 2)) return { at: at('accepted'), why: 'it is the id of the question whose answer accepted the issue, on an entry holding only finding beside it' };
@@ -58,7 +60,7 @@ export function shapeFault(points) {
     for (const [key, values] of [['harm', RISK_HARMS], ['left', RISK_LEFTS]]) {
       if (point[key] !== undefined && point[key] !== null && !values.includes(point[key])) return { at: at(key), why: `it is one of ${values.join(', ')}` };
     }
-    if (point.holds && subject !== 'finding' && point.why === undefined) return { at: at('why'), why: `a point that is no issue says why: ${RISK_WEIGHT_VALUES.why.join(', ')}` };
+    if (point.holds && !['finding', 'point'].includes(subject) && point.why === undefined) return { at: at('why'), why: `a point that is no issue says why: ${RISK_WEIGHT_VALUES.why.join(', ')}` };
     const name = `${subject} ${oneLine(String(point[subject])).toLowerCase()}`;
     if (seen.has(name)) return { at: at(subject), why: 'an earlier entry already speaks of it' };
     seen.add(name);
@@ -70,9 +72,10 @@ export function shapeFault(points) {
  * The first thing wrong with a verdict's `points` against what the check
  * recorded, `{at, why}`, or null: a number or id it did not record or that is
  * settled, or an open issue no entry speaks of. `findings` are the issues by
- * number, `summary` the summary of the step and `step` its entry in the run.
+ * number, `summary` the summary of the step, `step` its entry in the run and
+ * `recorded` the words of each open point on the record by its name.
  */
-export function pointsFault(points, { findings, summary, step }) {
+export function pointsFault(points, { findings, summary, step, recorded = new Map() }) {
   const open = [...findings.values()].filter(finding => finding.fixed !== true).map(finding => finding.id);
   if (points === undefined && open.length === 0) return null;
   const fault = points === undefined ? null : shapeFault(points);
@@ -87,6 +90,7 @@ export function pointsFault(points, { findings, summary, step }) {
       if (!fallen.stands) return { at: `open_points[${index}].accepted`, why: fallen.why };
     }
     if (point.first !== undefined && !first.has(point.first)) return { at: `open_points[${index}].first`, why: `the first run has no open point ${point.first}, or it is gone` };
+    if (point.point !== undefined && !recorded.has(point.point)) return { at: `open_points[${index}].point`, why: `the run has no open point ${point.point}, or it was closed since: leave this entry out` };
   }
   const missing = open.filter(number => !(points ?? []).some(point => point.finding === number));
   if (missing.length === 0) return null;
@@ -116,12 +120,12 @@ export function openPointsOf(of) {
 
 /**
  * `points` as the step's risks take them: `{name, risk, change?, mark,
- * finding?, first?}`, `name` the point's lasting name and `mark` the fields
- * said, and `accepted` where a person accepted it. One whose issue was fixed or whose first point is gone since is left out.
+ * finding?, first?, earlier?}`, `earlier` for a recorded point an entry names, `name` the point's lasting name and `mark` the fields
+ * said, and `accepted` where a person accepted it. One whose issue was fixed or whose first or earlier point is gone since is left out.
  */
-export function namedPoints(points, { findings, summary }) {
+export function namedPoints(points, { findings, summary, recorded = new Map() }) {
   const first = firstPoints(summary);
-  return points.flatMap(({ finding, first: id, risk, change, accepted, ...said }) => {
+  return asOne(points, recorded).flatMap(({ finding, first: id, point: earlier, risk, change, accepted, ...said }) => {
     const mark = Object.fromEntries(Object.entries(said).filter(([, value]) => value !== null && value !== undefined));
     const rest = { ...(change === undefined ? {} : { change }), ...(accepted === undefined ? {} : { accepted }), mark };
     if (finding !== undefined) {
@@ -129,7 +133,20 @@ export function namedPoints(points, { findings, summary }) {
       return issue === undefined || issue.fixed === true ? [] : [{ name: `finding-${finding}`, risk: oneLine(issue.description) || `Issue ${finding}`, ...rest, finding }];
     }
     if (id !== undefined) return first.has(id) ? [{ name: id, risk: first.get(id).risk, ...rest, first: id }] : [];
+    if (earlier !== undefined) return recorded.has(earlier) ? [{ name: earlier, risk: recorded.get(earlier), ...rest, earlier: true }] : [];
     return [{ name: pointName({ risk: oneLine(risk), change }), risk: oneLine(risk), ...rest }];
+  });
+}
+
+/** The entries of a verdict with each recorded point it names and says in its words too as one, under the name. */
+function asOne(points, recorded) {
+  const inWords = ({ point }) => (recorded.has(point) ? points.find(each => each.risk !== undefined && itemKey(each.risk) === itemKey(recorded.get(point))) : undefined);
+  const twice = points.map(inWords);
+  return points.flatMap((each, at) => {
+    if (twice.includes(each)) return [];
+    if (twice[at] === undefined) return [each];
+    const { risk: _risk, ...other } = twice[at];
+    return [{ ...other, ...Object.fromEntries(Object.entries(each).filter(([, value]) => value !== null)), harm: stronger(other.harm, each.harm) }];
   });
 }
 
@@ -301,8 +318,11 @@ export function endedAcceptance(summary, { step, findings }) {
   const answers = answersOf(summary).filter(byPerson);
   const now = answers.filter(item => isNow(item, step));
   if (now.some(item => !matters.some(matter => matter.about(item)))) return null;
+  // Two that read alike with `~` for the home folder: an answer with it accepted neither.
+  const shared = ({ name, description }, item) => matters.some(other => other.open && other.name !== name && itemKey(other.description) !== itemKey(description)
+    && itemKey(asIn(item.question)(oneLine(other.description))) === itemKey(asIn(item.question)(oneLine(description))));
   const ended = matters.map(matter => ({ ...matter, last: answers.filter(item => !isNow(item, step) && matter.about(item)).sort(answerOrder).at(-1) }))
-    .filter(({ open: stillOpen, about, last }) => stillOpen && last !== undefined && isAccepting(last) && !now.some(about));
+    .filter(({ open: stillOpen, about, last }) => stillOpen && last !== undefined && isAccepting(last) && !now.some(about)).filter(each => !shared(each, each.last));
   return ended.length === 0 ? null : { under: ended.map(({ last }) => last), open: ended.map(({ name, description }) => ({ name, words: oneLine(description) })), text: `Before the step was sent back you accepted: ${issueWords(ended)}. That answer no longer counts: ${ended.length === 1 ? 'it is' : 'they are'} open again and ${ended.length === 1 ? 'needs' : 'need'} your answer.` };
 }
 

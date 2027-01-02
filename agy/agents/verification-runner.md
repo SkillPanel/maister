@@ -364,7 +364,10 @@ message is exactly what it printed**, nothing else.
   `{finding: 4, holds: next, why: customer, settled_by: ai, cause: "the exit code is not read"}`,
   `{risk: "A real send was never tried", holds: next, why: not-seen, settled_by: person}`. In a second
   check a point of the first run that is still open and no issue of yours goes by its id,
-  `{first: first-2, …}`. `now` is settled before the answer at this checkpoint, `next` before
+  `{first: first-2, …}`. The brief's `earlier_points` are open points of earlier steps: name one only where the
+  cause of a finding of yours is its cause too, or you can say more of it, `{point: <its name>, holds: next, why: data, cause: "<the same words>"}`.
+  It stays a point of its own beside the finding, whose entry you still send; the same cause puts both on one line.
+  Refused as no longer open, leave the entry out. `now` is settled before the answer at this checkpoint, `next` before
   what comes after it. A critical issue is `now` or `next`; a `warning` and an `info` issue are
   judged by what they hold up. Look for a deadline in the finding, such as "before it ships" or
   "before the next release": that is `next`. The why is one of `not-seen` (nobody has seen it

@@ -161,7 +161,7 @@ result: verdict | needs_decision | waiting | unavailable
 verdict: passed | passed_with_issues | failed      # a verdict only
 report_path / findings_path / html_path / counts   # counts: critical, warning, info, fixed
 open_points:                                       # a verdict only; every open issue has an entry
-  - {finding | first | risk, change, holds: now | next | null, why, settled_by, cause, harm, left}
+  - {finding | first | point | risk, change, holds: now | next | null, why, settled_by, cause, harm, left}
   - {finding, accepted: <question id>}             # a person's answer to that question accepted its risk;
                                                    #   the node's own risk for it is a tradeoff with the same id in accepted
 decision: {kind: findings | budget | no_progress, findings_file, resume_token: {cycle, snapshot}}

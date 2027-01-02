@@ -77,6 +77,9 @@
  *                       compared with and that run's open points
  *                       (`second-check.mjs`); `changed` then lists the files to
  *                       read, and `documents` are that run's
+ *   earlier_points      only where there are some: each marked point the run
+ *                       still has open beside the check's own issues, `{point,
+ *                       risk}`, its name and its words, for the verdict to name
  *   recheck             in a re-check cycle: its kind, the issues and the
  *                       reviewer owning each
  *   documents           the paths of the run's documents that exist — spec,
@@ -127,6 +130,7 @@ import { clipWords, oneLine } from './items.mjs';
 import { DEFAULT_PLAN, planPathOf } from './plan-path.mjs';
 import { firstRunDir, measured } from './second-check.mjs';
 import { readPlan } from './plan-sync.mjs';
+import { beforeCheck } from './point-record.mjs';
 import { projectProfile } from './project-profile.mjs';
 import { changedBetween, commitOf, defaultBranch, findRepo, generatedPaths, hasObject, isAncestor, mergeBase, ownDirOf, shortstat, snapshot, startByLog, untrackedPaths } from './git-tree.mjs';
 
@@ -341,6 +345,8 @@ export function reviewBrief({ state = null, taskPath = null, base = null, cycle 
       recheck = null;
     }
   }
+  const earlier = beforeCheck(doc);
+  if (earlier.length > 0) brief.earlier_points = earlier;
   // A second check is judged by the documents of the run it checks again.
   if (first !== null) brief = besideFirst(brief, measured({ repo, doc, runDir, changed: brief.changed, unlisted, snapshot: brief.snapshot, objects: brief.snapshot_objects ?? null, definitionOf }));
   const [heldIn, heldState] = first === null ? [runDir, state] : [first, path.join(first, 'orchestrator-state.yml')];

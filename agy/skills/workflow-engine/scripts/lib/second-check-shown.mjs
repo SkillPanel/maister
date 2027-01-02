@@ -123,7 +123,7 @@ const issuesOf = doc => new Map(listOf(doc.verification_context?.issues_found).f
  * run's that are not gone, then the new ones, in the order `risk-weight.mjs`
  * reads them. A critical point is drawn as one to settle first, whatever its
  * run said of it. A new risk that is one of the first run's points under
- * another name is left out. Itself for any other run.
+ * another name is left out, and so is a point accepted here. Itself for any other run.
  */
 export function withFirstPoints(closing, doc) {
   const record = linkOf(doc) === null ? null : recordOf(doc);
@@ -131,7 +131,9 @@ export function withFirstPoints(closing, doc) {
   const holder = closing.entries.find(entry => isPlainObject(doc.node_summaries?.[entry.id]?.second_check));
   if (holder === undefined) return closing;
   const issues = issuesOf(doc);
-  const left = listOf(record.points).filter(point => point.found !== 'gone');
+  // One a person accepted in this check, in its own words, is open no more; in other words it stays.
+  const accepted = new Set(holder.risks.map(riskOf).filter(risk => risk?.accepted !== undefined).map(risk => itemKey(risk.risk)));
+  const left = listOf(record.points).filter(point => point.found !== 'gone' && !accepted.has(itemKey(point.risk)));
   const isOpen = item => riskOf(item)?.tag === 'open' && markedChoice(item) === null;
   const mine = holder.risks.filter(isOpen).map(riskOf);
   // What this check says a point holds up, on the risk that is dropped below as that point: its latest word stands.

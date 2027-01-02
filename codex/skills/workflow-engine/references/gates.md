@@ -618,10 +618,10 @@ questions.
    - the sentence says "I accept the risk that", then all the risk's own words in order, and at most "list it". Only what
      a bracket holds may be left out, and not where it opens with a word such as "or" or "not".
 
-   Any other word, also a refusal, leaves a risk that is still open as it is, and a `note:` prints the question to ask,
-   once, for each listed risk with a mark the sentence shares a telling word with. Ask it as printed, unless the person
-   asked for something else about the risk, and then do that. Where it shares none, nothing is printed: ask the person
-   which risk they mean. Then run `ask again:`, since the checkpoint still waits for its own answer.
+   Any other word leaves the risk as it is, and a `note:` prints the question to ask, once, where the sentence may mean
+   a risk with a mark. Ask it as printed, unless the person asked for something else about the risk, and then do that.
+   Nothing printed, and unclear which risk they mean: ask them. Then run `ask again:`, since the checkpoint still waits
+   for its own answer. "I do not accept the risk that …", recorded the same way at any time, opens that accepted risk again.
 
    Record the sentence before the checkpoint's own answer. Written after it, the sentence accepts nothing: a `note:`
    says so once and prints the question to ask. A sentence typed in place of an option at a step's own question about a

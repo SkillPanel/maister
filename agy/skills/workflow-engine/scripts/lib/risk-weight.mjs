@@ -110,6 +110,18 @@ export function fixGroups(points) {
   return [...groups.values()].map(group => group.sort(inTurn)).sort(([a], [b]) => inTurn(a, b));
 }
 
+/**
+ * The groups of `points` a person is shown: the ones they have not seen, each
+ * with those they went past at an earlier checkpoint that the same fix settles
+ * behind them, and the other ones they went past, `{groups, rest}`. What is new
+ * opens its group, so that it is never only counted for what was read before.
+ */
+export function shownGroups(points) {
+  const seen = points.filter(point => point.went_past);
+  const groups = fixGroups(points.filter(point => !point.went_past)).map(group => [...group, ...seen.filter(point => point.cause !== undefined && point.cause === group[0].cause)]);
+  return { groups, rest: seen.filter(point => !groups.some(group => group.includes(point))) };
+}
+
 /** Open points in the order they are read. */
 export const inOrder = points => fixGroups(points).flat();
 
@@ -141,26 +153,32 @@ const harmAmong = ({ harm = 0, all }) => (harm === 0 ? [] : [`${among(harm, all)
 export const markedAmong = ({ now, next, ...rest }) => [...(now > 0 ? [`${now} to settle first`] : []), ...(next > 0 ? [`${next} before the next step`] : []), ...harmAmong(rest)].map(words => `, ${words}`).join('');
 export const firstAmong = marks => (markedAmong(marks) === '' ? '' : `${markedAmong(marks)},`);
 
-/** What the points a line only counts could do, and whether the person is to choose one, as its count goes on; or ''. */
-function countedAmong(points) {
+/** What the points a line only counts hold up where that is more than `lead` does, what they could do, and whether the person is to choose one, as its count goes on; or ''. */
+function countedAmong(points, lead) {
   const { harm, all } = marksOf(points);
+  const more = Object.fromEntries(RISK_HOLDS.map(holds => [holds, points.filter(point => point.holds === holds && rankOf(point) < rankOf(lead)).length]));
+  if (more.now > 0 || more.next > 0) return `${markedAmong({ ...more, harm, all })}${points.some(point => point.left === 'choice') ? `, ${among(points.filter(point => point.left === 'choice').length, all)} your choice` : ''}`;
   const choices = points.filter(point => point.left === 'choice').length;
   if (all === 1 && harm === 1 && choices === 1) return ', which could harm somebody and is your choice';
   return [...harmAmong({ harm, all }), ...(choices === 0 ? [] : [`${among(choices, all)} ${choices === 1 ? 'is' : 'are'} your choice`])].map(words => `, ${words}`).join('');
 }
 
 /**
- * The lines a question lists `points` in, one for each fix: `{point, text,
+ * The lines a question lists `points` in, one for each fix that settles one not
+ * seen before (`shownGroups`): `{point, text,
  * points, all}`, the point it names, its words with what the points it only
  * counts could do, how many points it stands for and those points.
  */
 export function pointLines(points) {
-  return fixGroups(points).map(group => {
+  return shownGroups(points).groups.map(group => {
     const more = group.length - 1;
-    const joined = more === 0 ? '' : ` (${more} more ${more === 1 ? 'point has' : 'points have'} the same fix${countedAmong(group.slice(1))})`;
+    const joined = more === 0 ? '' : ` (${more} more ${more === 1 ? 'point has' : 'points have'} the same fix${countedAmong(group.slice(1), group[0])})`;
     return { point: group[0], text: `${listedWords(group[0])}${joined}`, points: group.length, all: group };
   });
 }
+
+/** The line `text` of a question as it tells which point it opens with, whatever it counts beside it. */
+export const lineKey = text => itemKey(text.replace(/ \(\d+ more points? ha(?:s|ve) the same fix[^()]*\)$/, ''));
 
 /** The room of a point's words in the reason nothing is recommended. */
 const REASON_CHARS = 120;

@@ -91,7 +91,7 @@ A project chooses the model and effort its subagents run on (`subagents` in `.ma
 | Refusal | Response |
 |---|---|
 | `move-base-state-unreadable` | `--state` cannot be read or parsed as a state document. Name the run's `orchestrator-state.yml` with `--state` and run the verb again. |
-| `move-base-git-unavailable` | git could not be started — not installed, or refused by the system or a sandbox around the session — so the repository cannot be read; the message names the cause. Call `move-base` again where the engine can start git. |
+| `move-base-git-unavailable` | git could not be started — not installed, or refused by the system or a sandbox around the session — or could not read the repository; the message names the cause. If the host can run a command outside its sandbox, run the same call once more there, asking for its permission as usual. If that is refused or fails too, leave the base where it is and say that the next review will count the merged-in work as the run's own. |
 | `move-base-no-repository` | The project is not inside a git repository, or a status or ancestry read failed partway. A run outside git has no base to move; otherwise fix what git reports and call `move-base` again. |
 | `move-base-merge-in-progress` | A merge is in progress (`MERGE_HEAD` exists). Commit the merge first, then call `move-base` again. |
 | `move-base-no-base` | The run records no `task.base_commit`, or the recorded commit is gone from the repository. Give `review-brief --base` for this run instead. |

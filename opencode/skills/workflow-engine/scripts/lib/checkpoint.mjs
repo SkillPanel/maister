@@ -49,7 +49,7 @@ import { secondCheckDetails } from './second-check-shown.mjs';
 import { answerPatch, classWords, creditOf, hostLabel, leaningSentence, questionShown, riskText, withDetail } from './items.mjs';
 import { choiceHeader, outcomeOf, wordsHeader } from './display.mjs';
 import { settledWords } from './settled-points.mjs';
-import { SAME_FIX, firstAmong, fixGroups, leavesOpen, leftWords, markedAmong, marksOf, pointLines, weightOpening } from './risk-weight.mjs';
+import { SAME_FIX, firstAmong, fixGroups, leavesOpen, leftWords, markedAmong, marksOf, pointLines, shownGroups, weightOpening } from './risk-weight.mjs';
 
 /**
  * Most characters of a question on the picker with descriptions. Claude Code
@@ -552,7 +552,7 @@ function choicesAfterStop(checkpoint) {
  * carries: how many, and where they are listed. '' when there is none.
  */
 function pastLine(checkpoint) {
-  const seen = listedRisks(checkpoint).filter(risk => risk.went_past);
+  const seen = shownGroups(listedRisks(checkpoint)).rest;
   const [count, other] = [seen.length, seen.filter(risk => risk.reworded).length];
   const words = other === 0 ? '' : count === 1 ? ', now in other words' : `, ${other} of them now in other words`;
   return count ? `${count} ${count === 1 ? 'risk' : 'risks'} you already saw at an earlier checkpoint${words}, under More details.` : '';
@@ -706,8 +706,8 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   const nexts = ways.length > 1
     ? ways.map(option => `Next (${lowered(option.label)}): ${nextText(option.next)}`)
     : [`Next: ${nextText(ways.length === 1 ? ways[0].next : checkpoint.next)}`];
-  const points = listedRisks(checkpoint).filter(risk => !risk.went_past);
-  const risks = pointLines(points);
+  const risks = pointLines(listedRisks(checkpoint));
+  const points = risks.flatMap(line => line.all);
   const past = pastLine(checkpoint);
   const waiting = choicesAfterStop(checkpoint);
   // What a second check looked at and what came of the first run's points: never cut.
@@ -776,6 +776,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
       out.push(`Open risks: ${points.length}${unlisted() || ','} under More details.`);
     }
     if (past) out.push(past);
+    if (checkpoint.accepted_line) out.push(checkpoint.accepted_line);
     out.push(...waiting);
     told.forEach((each, index) => out.push(...toldLines(each, view.told[index])));
     if (handled) out.push(handled);
@@ -804,7 +805,7 @@ function glance(checkpoint, { companion, lines = Infinity, budget = Infinity, ca
   // The owed-suite line and the counts of what was gone past and of what a later step handles are added
   // to what the glance holds, never traded for an item of it: the limits grow
   // by the room they take, a line each, short of what the question may hold.
-  const added = [...checked, owed, past, handled, ...settled, ...told.map(each => each.counted), changes, news.length ? UPDATED_HEADING : ''].filter(Boolean);
+  const added = [...checked, owed, past, checkpoint.accepted_line, handled, ...settled, ...told.map(each => each.counted), changes, news.length ? UPDATED_HEADING : ''].filter(Boolean);
   const most = lines + added.length;
   const room = Math.min(budget + added.reduce((sum, line) => sum + line.length + 1, 0), Math.max(budget, cap));
   const fits = () => out.length <= most && size() <= room;
@@ -1717,7 +1718,8 @@ export function detailBlocks(checkpoint, also = ALSO.words) {
   const riskLine = (risk, text = risk.risk, change = risk.change) => `- ${risk.ways ? riskText(risk) : text}${change ? ` → ${change}` : ''}${settledBy(risk) ? ` (settled by "${settledBy(risk)}")` : ''}${risk.shows ? ` — ${risk.shows}` : ''}${leftWords(risk) ? ` — ${leftWords(risk)}` : ''}${settledWords(risk) ? ` — ${settledWords(risk)}` : ''}${risk.went_past ? ` (you already saw this one at an earlier checkpoint${risk.reworded ? ', in other words' : ''})` : ''}`;
   // What is new comes first, then what the person already went past.
   const all = openRisks(checkpoint);
-  const groups = [all.filter(risk => !risk.went_past), all.filter(risk => risk.went_past)].flatMap(fixGroups);
+  const { groups: unseen, rest } = shownGroups(all);
+  const groups = [...unseen, ...fixGroups(rest)];
   const open = groups.flatMap(([lead, ...same]) => [
     riskLine(lead, `${weightOpening(lead)}${capitalized(lead.risk)}`),
     ...same.map(risk => riskLine(risk, `${SAME_FIX}${capitalized(risk.risk)}`, risk.change === lead.change ? null : risk.change)),

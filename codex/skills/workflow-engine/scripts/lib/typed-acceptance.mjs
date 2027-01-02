@@ -14,6 +14,9 @@ import { oneLine } from './items.mjs';
 /** How a sentence that accepts opens, with the risk after it, and the same where it names none. */
 const OPENS = /^(?:(?:yes|ok|okay)[,.!]? )?(?:(?:i|we) (?:do )?)?accept (?:(?:the|this) risk )?that /i;
 const NAMELESS = /^(?:(?:yes|ok|okay)[,.!]? )?(?:(?:i|we) (?:do )?)?accept (?:the|this) risk$/i;
+/** How a sentence that takes an acceptance back opens, and the same where it names no risk. */
+const REFUSES = /^(?:no[,.!]? )?(?:i|we) (?:do not|don['\u2019]t|no longer) accept (?:(?:the|this) risk )?that /i;
+const NAMELESS_REFUSAL = /^(?:no[,.!]? )?(?:i|we) (?:do not|don['\u2019]t|no longer) accept (?:the|this) risk$/i;
 /** The one thing that may follow: what the option itself says, "and list it". */
 const LISTED = /(?:[.,;]| and|, and) (?:please )?list it(?: as accepted)?$/i;
 /** What a sentence may leave out of a risk: a bracket, which explains it. */
@@ -23,7 +26,8 @@ const GOES_ON = new Set('and or but nor not never no if unless until except only
 /** Signs that take nothing back; any other, such as a crossed-out word or a doubting "…", does. */
 const PLAIN = /[\p{L}\p{N}\s.,;:!'"\u2018\u2019\u201c\u201d()[\]/\u2013\u2014-]/gu;
 
-const wordsOf = text => (oneLine(text).normalize('NFC').toLowerCase().replace(/\u2019/g, '\'').match(/[\p{L}\p{N}]+(?:'\p{L}+)?/gu) ?? []).filter(word => !['a', 'an', 'the'].includes(word));
+// A minus before a number is part of it.
+const wordsOf = text => (oneLine(text).normalize('NFC').toLowerCase().replace(/\u2019/g, '\'').replace(/\u2212/g, '-').match(/(?:(?<![\p{L}\p{N}])-(?=\p{N}))?[\p{L}\p{N}]+(?:'\p{L}+)?/gu) ?? []).filter(word => !['a', 'an', 'the'].includes(word));
 /** The words of a risk a sentence may say: all of them, and those outside its brackets. */
 const readingsOf = text => [wordsOf(text), wordsOf(oneLine(text).replace(BRACKET, (whole, round, square) => (GOES_ON.has(wordsOf(round ?? square)[0]) ? whole : ' ')))];
 const startsWith = (words, first) => first.every((word, index) => words[index] === word);
@@ -37,12 +41,34 @@ export function acceptedInWords(text, listed, open) {
   const whole = oneLine(text).replace(/(?<!\.)[.!]$/, '').replace(LISTED, '');
   if (NAMELESS.test(whole)) return listed.length === 1 && open.length === 1 ? listed[0].name : null;
   if (!OPENS.test(whole) || /\.\./.test(text)) return null;
-  const said = whole.replace(OPENS, '');
+  return theOneSaid(whole.replace(OPENS, ''), listed, open);
+}
+
+/** The one of `listed` whose words `said` are, all of them and nothing else, where they begin no other risk of `open`; or null. */
+function theOneSaid(said, listed, open) {
   const first = wordsOf(said);
   const meant = listed.filter(each => readingsOf(each.words).some(own => own.length === first.length && startsWith(own, first)));
   if (meant.length !== 1 || open.filter(words => readingsOf(words).some(own => startsWith(own, first))).length > 1) return null;
   return [...said.replace(PLAIN, '')].some(sign => !meant[0].words.includes(sign)) ? null : meant[0].name;
 }
+
+/**
+ * The name of the one of `points` whose acceptance `text` takes back, or null,
+ * read as strictly as an acceptance; `asked` is the only one its own question
+ * is about, which "the risk" alone means there.
+ */
+export function refusedInWords(text, points, asked = null) {
+  const whole = oneLine(text).replace(/(?<!\.)[.!]$/, '').replace(/,? after all$/i, '');
+  if (NAMELESS_REFUSAL.test(whole)) return asked;
+  return REFUSES.test(whole) && !/\.\./.test(text) ? theOneSaid(whole.replace(REFUSES, ''), points, points.map(each => each.words)) : null;
+}
+
+/** Whether `text` says that something is not accepted, or taken back. */
+export const speaksOfRefusing = text => /\b(?:not|never|no longer|cannot)\b[^.;]*\baccept|n['\u2019]t\b[^.;]*\baccept|\bunaccept|\b(?:take|took|taking) back\b|\bwithdraw/i.test(text);
+/** Whether `text` only refuses: no other acceptance stands in it. */
+export const onlyRefuses = text => speaksOfRefusing(text) && (text.match(/accept/gi) ?? []).length < 2;
+/** Whether `text` calls what it speaks of a risk. */
+export const saysRisk = text => /\brisks?\b/i.test(text);
 
 /** Words that tell no risk from another. */
 const COMMON = new Set(('accept accepted accepting acceptable acceptance risk risks list listed known leave left keep that this these those there their they them then than with from have been into will shall would could should '

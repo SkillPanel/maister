@@ -83,7 +83,8 @@ export function moveBase({ state, to = null, reason = null }) {
   if (!found.ok && found.cause !== 'not-a-repository') {
     return refuse('move-base-git-unavailable',
       `${found.error}, so the repository of the project at ${root} cannot be read. Nothing was written. `
-      + 'Call move-base again where the engine can start git');
+      + 'If the host can run a command outside its sandbox, run this same call once more there, asking for its permission as usual. '
+      + "If that is refused or fails too, leave the run's start commit where it is, and say that its next review will count the merged-in work as the run's own");
   }
   if (!found.ok) {
     return refuse('move-base-no-repository',

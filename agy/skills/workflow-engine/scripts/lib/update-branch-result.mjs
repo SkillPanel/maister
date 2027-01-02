@@ -122,7 +122,8 @@ export function updateBranchResult({ state = null, result = null, checks = null,
   if (!found.ok && found.cause !== 'not-a-repository') {
     return refuse('update-branch-result-git-unavailable',
       `${found.error}, so the repository of the project at ${root} cannot be read. Nothing was written. `
-      + 'Run the verb again where the engine can start git');
+      + 'If the host can run a command outside its sandbox, run this same call once more there, asking for its permission as usual. '
+      + 'If that is refused or fails too, go on without the result file, and say in the report that none was written and why');
   }
   if (!found.ok) {
     return refuse('update-branch-result-no-repository',
