@@ -6,6 +6,14 @@ in flight.
 
 ## Unreleased
 
+### New in 3.2.0-beta.50
+
+- **Links in an imported folder no longer hang or crash a run.** A file or folder a link points at is copied as a real file
+  or folder. A link that leads back to itself skips that source, and the message names the link.
+- **An import no longer copies a file from outside the project** through a link whose text goes up a folder after another link.
+- **An import that fails keeps the earlier copy.** The new one takes its place only once it is whole.
+- **A folder with a link to nothing is now skipped whole**, and the message names the link. Remove or mend it, then import again.
+
 ### New in 3.2.0-beta.49
 
 - **One cause, one line.** When a check finds the cause of a risk you already have on the list, both stand on one line of
