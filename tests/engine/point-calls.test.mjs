@@ -350,8 +350,8 @@ const askedThere = run => (isDriven(run) ? askedText({ state: run.run.state, nod
 /** What makes a typed acceptance one in doubt. */
 const IN_DOUBT = ['as long as a lock is added', 'please mend it', 'for this demo', 'Leave it open', 'pending an OK', 'or not'];
 
-/** Plays one random run of two points; in half of them the second takes over the first one's number after the first attempt. `tick` is called before each step speaks. */
-function plays(run, start, next, tick) {
+/** Plays one random run of two points; in half of them the second takes over the first one's number after the first attempt. `tick` is called before each step speaks. With `longer` a point may stay open where the rule closes it, once a question that closes it is printed. */
+function plays(run, start, next, tick, longer = false) {
   fs.writeFileSync(run.run.state, start);
   run.verdict([]);
   const pick = list => list[Math.floor(next() * list.length)];
@@ -362,6 +362,7 @@ function plays(run, start, next, tick) {
   const nameOf = point => Object.entries(run.doc().points ?? {}).find(([, entries]) => entries.some(each => each.risk?.startsWith(point.text) || each.issue === point.text))?.[0];
   const log = [];
   const latest = {};
+  const printed = new Set();
   let ids = 0;
   for (let slot = 0; slot < 4; slot += 1) {
     const step = ['draft', 'review'][slot % 2];
@@ -489,6 +490,10 @@ function plays(run, start, next, tick) {
         assert.ok(rule !== 'open' || twins.some(entries => pointNow(entries).open), `${log.join(' | ')}: "${point.text}" is closed under each name, the rule says open`);
         return;
       }
+      // Each question printed is known to close the point it names (`asksOnce`).
+      if (rule === 'open' || now !== 'open') printed.delete(name);
+      else if (toldQuestions(told.join('\n')).some(({ id }) => id.endsWith(`-findings-${name}`) || asksAbout(id, name))) printed.add(name);
+      if (longer && printed.has(name)) return;
       assert.equal(now, rule, `${numbers ? 'numbers, ' : ''}${sent ? 'sent back' : 'written again'}: ${log.join(' | ')}: "${point.text}" is ${now}, the rule says ${rule}`);
     });
   }
@@ -1002,13 +1007,18 @@ test('the question the session is told to ask closes the point, whatever its wor
   }
 });
 
-for (const [apart, times] of [[0, 'all in one moment'], [1000, 'a second apart']]) {
-  test(`two points and what the engine adds beside them, ${times}: the record says what the rule says`, t => {
+const SEED = Number(process.env.POINT_SEED ?? 23);
+for (const [seed, rows, apart, what, longer] of [
+  [SEED, 24, 0, 'all in one moment', false], [SEED, 24, 1000, 'a second apart', false],
+  [1, 24, 0, 'with one answer\'s id on two risks', false],
+  [47, 24, 0, 'with a number that means another fault after a send-back: one may stay open longer, with the question that closes it', true],
+]) {
+  test(`two points and what the engine adds beside them, ${what}: the record says what the rule says`, t => {
     const wait = steppedClock(t);
     const run = begun(t);
     // Every other run has a driver, whose checkpoint holds each point whole.
     const starts = [run, begun(t, { orchestrator: { driver: { kind: 'cockpit', cwd: '/work', features: ['question-sets'] } } })].map(each => fs.readFileSync(each.run.state, 'utf8'));
-    const next = seeded(Number(process.env.POINT_SEED ?? 23));
-    for (let count = 0; count < (process.env.POINT_ROWS === 'all' ? 600 : 24); count += 1) plays(run, starts[count % 2], next, () => wait(apart));
+    const next = seeded(seed);
+    for (let count = 0; count < (process.env.POINT_ROWS === 'all' ? 600 : rows); count += 1) plays(run, starts[count % 2], next, () => wait(apart), longer);
   });
 }
