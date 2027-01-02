@@ -4540,7 +4540,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "6.0",
+  "interface_version": "4.13",
   "mcp": {
     "servers": [],
     "tools": [

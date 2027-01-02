@@ -103,7 +103,7 @@ import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, noteSource, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { findingOf, findingsIn, holdsFault, namesFinding } from './risk-weight.mjs';
-import { areApart, asShown, isEarlierFault, isOpenPoint, isRecorded, openNamed, presentWords, recordedWords, recordPoints, recordedAs, withOpenPoints, openWords } from './point-record.mjs';
+import { areApart, asShown, isEarlierFault, isOpenPoint, isRecorded, openNamed, openWords, presentWords, recordedWords, recordPoints, recordedAs, withOpenPoints } from './point-record.mjs';
 import { speaksOfAccepting } from './typed-acceptance.mjs';
 import { acceptance, acceptances, byPerson, checkNotes, endedAcceptance, isNow, namedPoints, openPointsOf } from './open-points.mjs';
 import { askAbout, isMarked, isToSettle, judged as judgedPoints, namesPoint, openAgain, pointOf, readings, sameMatter, sentMarks, stronger, unsaidNote } from './settled-points.mjs';
@@ -6677,7 +6677,7 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
     // An earlier point keeps its place on the record, which takes what the check says of it.
     if (own.length || earlier || settled.has(name) || (taken && !accepted && under.get(name) === undefined)) continue;
     risks.push({ risk, tag: accepted || taken ? 'tradeoff' : 'open', ...(change === undefined ? {} : { change }), point: name, ...mark });
-    if (closing || !(held[id]?.risks ?? []).some?.(item => riskOf(item)?.point === name)) added.push(`"${risk}" (${name})`);
+    if (closing || ![held[id]?.risks ?? []].flat().some(item => riskOf(item)?.point === name)) added.push(`"${risk}" (${name})`);
   }
   const weighted = sentWeights(risks, id, () => typed, findings, notes);
   if (added.length) {

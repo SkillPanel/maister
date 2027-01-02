@@ -515,10 +515,10 @@ export function recordPoints(typed, { held, before, sent = {}, adopts, check, re
     for (const item of listOf(sent[node]?.decisions).filter(each => isPlainObject(each) && typeof each.question_id === 'string' && !isChangeRecord(each))) {
       const given = givenIn(node, item);
       const same = list => listOf(list).filter(isPlainObject).find(each => sameAnswer(givenIn(node, each), given));
-      const [held1, now] = [same(held[node]?.decisions), same(summaries[node]?.decisions)];
+      const [earlier, now] = [same(held[node]?.decisions), same(summaries[node]?.decisions)];
       // Recorded as nobody's first, it stays that, whoever it is sent for under the same id.
-      const late = held1 !== undefined && !isPersons(held1) && item.actor?.kind === 'person' && item.unread !== true;
-      if (now === undefined || (now.by ?? 'operator') !== 'operator' || !(late || (held1 === undefined && !isPersons(now)))) continue;
+      const late = earlier !== undefined && !isPersons(earlier) && item.actor?.kind === 'person' && item.unread !== true;
+      if (now === undefined || (now.by ?? 'operator') !== 'operator' || !(late || (earlier === undefined && !isPersons(now)))) continue;
       const { accepts, typed: meant } = typedAt(points, given, item, readAs(node));
       if (!accepts && meant === undefined) continue;
       notes.push(`what was typed under ${given.question_id} on ${node} ${accepts ? 'accepts' : 'takes back'} nothing, since it was not recorded as a person's answer. If a person gave it, send it again under a new id, with its actor`);
@@ -658,8 +658,9 @@ function hasListed(entries, question, plain) {
 /**
  * What the typed `answer` says of taking an acceptance back: `{question,
  * typed}`, the one accepted point it refuses, the person's later answer;
- * `{doubt}`, the ones it may be about, in which nothing changes; `{}` where it only refuses what is open anyway; or null, where it is
- * to be read as an acceptance.
+ * `{doubt}`, the ones it may be about, in which nothing changes; `{}` where it
+ * only refuses what is open anyway; or null, where it is to be read as an
+ * acceptance.
  */
 function refusal(points, item, { answer, wordsOf, recorded, lists }) {
   if (!speaksOfRefusing(answer)) return null;
