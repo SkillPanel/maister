@@ -11,6 +11,7 @@ import { attemptOf, displayOfRun, operatorName, writeState } from './state.mjs';
 import { withStateLock } from './state-lock.mjs';
 import { FINDING_ASK, andList, answerText, choiceName, decisionOf, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, oneLine, riskOf } from './items.mjs';
 import { isPick, runChoices } from './open-choices.mjs';
+import { asShown, pointNow } from './point-record.mjs';
 import { HELD_APPROVAL, startedSubrun } from './question-triage.mjs';
 import { nextSendBack } from './gate-brief.mjs';
 import { requestQuestions } from './question-set.mjs';
@@ -35,12 +36,8 @@ const refuse = (code, text) => ({ ok: false, text, errors: [{ code, message: `${
  */
 export function askAgain({ state, choices = [], node = null, input = null }) {
   return withStateLock(state, () => {
-    let doc;
-    try {
-      doc = parse(fs.readFileSync(state, 'utf8'));
-    } catch (err) {
-      return refuse('state-unreadable', `${state} cannot be read as a state document: ${err.message}`);
-    }
+    const doc = readRequest(state);
+    if (doc === null) return refuse('state-unreadable', `${state} cannot be read as a state document. Nothing was written`);
     const runDir = path.dirname(path.resolve(state));
     const { titles } = displayOfRun(doc, runDir);
     const settled = settledChoices(doc);
@@ -132,8 +129,9 @@ function choiceBlocked(doc, { ids, node, held_at: at, question, item, by, approv
   const way = next?.steps.has(node) ? `You can ask for a change ${atNext(next)}.` : "The next checkpoint can't send that step back. You can go on with it, or stop here and start a new run.";
   if (approval) return refuse('ask-again-approval', `That was your approval at a checkpoint, and the run has gone on from it. ${way}`);
   if (by !== 'person') return refuse('ask-again-run-settled', `No person chose that. The run settled it itself: "${oneLine(item.decision) || answerText(item)}". ${way}`);
-  const risk = summariesOf(doc).flatMap(([, each]) => list(each?.risks)).map(riskOf).find(each => ids.has(each?.accepted))?.risk
-    ?? (question.endsWith(FINDING_ASK) ? question.slice(0, -FINDING_ASK.length) : Object.values(doc.points ?? {}).flat().some(each => ids.has(each?.question_id)) ? '…' : undefined);
+  const point = Object.values(doc.points ?? {}).find(entries => entries.some(each => ids.has(each.question_id)));
+  const risk = point !== undefined ? pointNow(point).risk.risk : question.endsWith(FINDING_ASK) ? question.slice(0, -FINDING_ASK.length)
+    : summariesOf(asShown(doc)).flatMap(([, each]) => list(each.risks)).map(riskOf).find(each => ids.has(each?.accepted))?.risk;
   if (risk !== undefined) return refuse('ask-again-risk', `That one is a risk you accepted. To take it back, say: I do not accept the risk that ${risk}`);
   // A question named for a value of its step, as `user-docs` is for `user_docs_enabled`, decided which steps run.
   const keys = [...ids].map(id => id.replace(/-/g, '_'));
@@ -192,13 +190,12 @@ function openedAs(doc, runDir, titles) {
   const { node, taken } = openChoice(doc);
   const ways = new Map(runChoices(doc).map(each => [each.choice, each.ways.map(({ id, way, brings }) => ({ id, label: way, description: brings }))]));
   const asked = new Map(list(requestQuestions(readRequest(requestAt(runDir, node)))).map(each => [each.id, each.options.map(({ id, label, description }) => ({ id, label, description }))]));
-  const keys = ['on_behalf_of', 'answered_in'];
   return {
     ok: true, node, step: titleOf(titles, node),
     choices: taken.choices.map(({ choice, question, items }) => {
       const item = items.at(-1);
       return { choice, question, options: ways.get(choice) ?? asked.get(choice) ?? null,
-        taken_back: { answer: answerText(item), answered_by: item.answered_by ?? null, at: item.at ?? null, ...Object.fromEntries(keys.filter(key => item[key] !== undefined).map(key => [key, item[key]])) } };
+        taken_back: { answer: answerText(item), answered_by: item.answered_by ?? null, at: item.at ?? null, ...Object.fromEntries(['on_behalf_of', 'answered_in'].filter(key => item[key] !== undefined).map(key => [key, item[key]])) } };
     }),
     asked_by: taken.asked_by, asked_at: taken.at, built_on: taken.built_on, withdrawn: taken.withdrawn ?? null,
   };

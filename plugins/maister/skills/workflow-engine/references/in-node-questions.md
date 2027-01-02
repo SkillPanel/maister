@@ -1117,7 +1117,7 @@ asked again afterwards.
 step's documents: put the new answer there before anything else. `open:` after it means later steps came
 after the old answer, and the person is asked once more whether to keep them or stop the run: run the
 call it prints as it stands, since the engine words that question. After a stop, send the closing
-patch (`references/gates.md`). Kept steps are named at the next checkpoint and in `prior-context`, where
+patch, as after a stop at a checkpoint. Kept steps are named at the next checkpoint and in `prior-context`, where
 the new answer holds over what they say.
 
 ## When nobody can be asked

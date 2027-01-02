@@ -61,9 +61,9 @@ function ask(run, set, { verb = 'gate-brief', node = 'draft', engine = ENGINE, f
 }
 
 /** A driver's answer to the request `node` waits on, recorded as the edition's writer does and folded by the session. */
-function drive(run, answers, { engine, node = 'draft', by = 'Dana', at = '2026-01-06T10:05:00Z' }) {
+function drive(run, answers, { engine, node = 'draft', by = 'Dana', at = '2026-01-06T10:05:00Z', option: picked }) {
   const file = path.join(run.dir, 'gates', `${node}.request.yml`);
-  const answer = { answers, answered_by: by, at, via: 'cockpit' };
+  const answer = { ...(picked ? { option: picked } : { answers }), answered_by: by, at, via: 'cockpit' };
   const text = fs.readFileSync(file, 'utf8');
   // An edition's writer leaves the answer's line to fill in; the stand-in writes the whole request as JSON.
   const lines = /^answer: /m.test(text) ? text : `${Object.entries({ ...landedRequest(run, node), answer: null }).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join('\n')}\n`;
@@ -71,7 +71,7 @@ function drive(run, answers, { engine, node = 'draft', by = 'Dana', at = '2026-0
   fs.writeFileSync(run.state, fs.readFileSync(run.state, 'utf8').replace(/^ {2}gate_pending: .*$/m, '  gate_pending: null')
     .replace(new RegExp(`^( {4}${node}: \\{kind: \\w+, status: )suspended`, 'm'), '$1running'));
   landed(send(run, {}, { engine, args: ['--next'] }));
-  return send(run, { node_summaries: { [node]: { answer } } }, { engine });
+  return send(run, { ...(picked ? { nodes: { [node]: { status: 'completed' } } } : {}), node_summaries: { [node]: { answer } } }, { engine });
 }
 
 test('opening an answer two steps later moves it whole, names what came after and changes no status', t => {
@@ -282,6 +282,16 @@ test('an unknown choice, one nobody settled, an approval, a risk and a second op
   refused(again(run, WORDS, { choices: [OTHER.question_id] }), 'ask-again-other-open');
 });
 
+test('an accepted risk of the record is refused with the sentence that takes it back, in the risk\'s own words', t => {
+  const risk = 'two people can get one seat';
+  const run = asked(t, { later: false, draft: { risks: [{ risk, tag: 'open', harm: 'fault' }] } });
+  landed(send(run, { node_summaries: { draft: { decisions: [ANSWER, { question_id: 'seat-risk', question: 'Two people can get one seat. Accept it?', answer: 'Accept it', by: 'operator', at: '2026-01-05T09:10:00Z' }], risks: [{ risk, tag: 'resolved', accepted: 'seat-risk' }] } } }));
+  const before = fs.readFileSync(run.state, 'utf8');
+  assert.match(before, /^points:/m);
+  assert.ok(refused(again(run, WORDS, { choices: ['seat-risk'] }), 'ask-again-risk').includes(`say: I do not accept the risk that ${risk}\n`));
+  assert.equal(fs.readFileSync(run.state, 'utf8'), before);
+});
+
 test('a choice the run or a default settled is named as such and listed, never opened', t => {
   const run = asked(t, { decisions: [ANSWER, { question_id: 'channel', question: 'How is it sent?', decision: 'Reminders go out by e-mail', by: 'run', rationale: 'The other messages do.' }, { question_id: 'tone', question: 'Which tone?', decision: 'Plain', by: 'default' }] });
   const text = refused(again(run, WORDS, { choices: ['channel'] }), 'ask-again-run-settled');
@@ -387,6 +397,13 @@ test('driven: a waiting checkpoint is withdrawn, kept aside and asked again unde
   assert.equal(nodeOf(run, GATE).status, 'suspended');
   // No revision is used up.
   assert.deepEqual(landedRequest(run, GATE).options.map(each => each.id), ['publish-draft', 'send-back', 'abandon']);
+  // The run goes on to its end.
+  landed(drive(run, null, { engine, node: GATE, option: 'publish-draft', at: '2026-01-06T10:10:00Z' }));
+  landed(send(run, { nodes: { publish: { status: 'completed' } }, node_summaries: { publish: { summary: 'Published.' } } }, { engine }));
+  landed(ask(run, null, { verb: 'gate-request', node: 'final-approval', engine }));
+  landed(drive(run, null, { engine, node: 'final-approval', option: 'close', at: '2026-01-06T10:20:00Z' }));
+  landed(send(run, { task: { status: 'completed' } }, { engine }));
+  assert.match(landed(runScript(engine, ['run-complete', `--state=${run.state}`])).stdout, /RUN-COMPLETE/);
 });
 
 test('driven: a withdrawn question set is asked again one round higher, and no round is used up', t => {
@@ -471,6 +488,13 @@ test('an answer taken over from a sub-run is opened in the parent, and the sub-r
   landed(ask(run, setOf({ id, header: 'Books', question, options: [option('way-1', 'Its owner'), option('way-2', 'Anyone')] }), { node }));
   landed(send(run, { node_summaries: { [node]: { decisions: [{ question_id: id, question, answer: 'Its owner', by: 'operator' }] } } }));
   assert.equal(runChoices(readState(run)).find(each => each.choice === id).item.answer, 'Its owner');
+  assert.deepEqual(snapshot(child.dir), before);
+  // The review had started by then, so the person is asked about it.
+  landed(send(run, { node_summaries: { [node]: { decisions: [{ question_id: 'changed-answer-1', answer: 'Keep it and go on', by: 'operator' }] } } }));
+  landed(send(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.' } } }));
+  landed(send(run, { nodes: { approval: { status: 'completed' } }, node_summaries: { approval: { decisions: [{ option: 'approve', by: 'operator' }] } } }));
+  landed(send(run, { nodes: { wrap: { status: 'completed' } }, node_summaries: { wrap: { summary: 'Wrapped up.' } }, task: { status: 'completed' } }));
+  assert.match(landed(runScript(ENGINE, ['run-complete', `--state=${run.state}`])).stdout, /RUN-COMPLETE/);
   assert.deepEqual(snapshot(child.dir), before);
 });
 
