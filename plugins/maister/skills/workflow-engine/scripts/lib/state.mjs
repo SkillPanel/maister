@@ -135,7 +135,7 @@ import { shellPath } from '../../../../lib/shell-path.mjs';
 import { startProgram } from '../../../../lib/start-program.mjs';
 import { QUESTION_SETS, canAsk, driverFeatures, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
 import { atClose, dueNext, heldApprovalBefore, listedAt, renderedLabels, reread, shownAt, unmetNeeds, unreadGuard, wholeShownAt } from './gate-brief.mjs';
-import { changedIn, earlierOf, heldLine, openChoice, reopenedOf, roundsOf } from './reopened.mjs';
+import { changedIn, correctLines, earlierOf, heldLine, keepPick, openChoice, openRequest, reopenedOf, roundsOf } from './reopened.mjs';
 import { assertBasedOn } from './state-digest.mjs';
 import { assertHeld, lockTrouble, withStateLock } from './state-lock.mjs';
 // The display files, a projection of this write on the dashboard's terms. Like
@@ -147,7 +147,7 @@ import { drawRunPages, pagesOfRun } from './pages.mjs';
 import { specificationFacts } from './summary-shown.mjs';
 // The code the browser checks ran on, recorded once their step completes.
 import { browserReport, recordBrowserChecks } from './browser-checks.mjs';
-import { RUN_ENDED, readRequest } from './resume-check.mjs';
+import { RUN_ENDED } from './resume-check.mjs';
 import { SECOND_CHECK, startOf, unfinished } from './second-check.mjs';
 // The write primitives are shared with the umbrella writer, so they live beside
 // `hooks/` at the plugin root rather than in this skill's `scripts/lib/` — the
@@ -2442,9 +2442,9 @@ function heldPatch(typed, open, patch, runDir) {
   const round = roundsOf(typed, node, attempt).next;
   const asks = ids => sameValue((ids ?? []).sort(), open.choices.map(each => each.choice).sort());
   if (!isTerminalDriver(typed)) {
-    const request = readRequest(path.join(runDir, 'gates', `${node}${REQUEST_SUFFIX}`));
+    const request = openRequest(typed, open, runDir);
     const recorded = ['option', 'answers', 'answered_by', 'at'].every(key => sameValue(request?.answer?.[key] ?? null, summary.answer?.[key] ?? null));
-    return only(summary, 'answer') && recorded && Number(request?.round) === round && asks(requestQuestions(request)?.map(each => each.id)) ? { node_summaries: patch.node_summaries } : null;
+    return only(summary, 'answer') && recorded && request !== null ? { node_summaries: patch.node_summaries } : null;
   }
   const given = summary.decisions;
   if (!only(summary, 'decisions') || !Array.isArray(given) || !asks(given.map(item => item?.question_id)) || given.some(item => item.by !== 'operator')) return null;
@@ -2495,16 +2495,15 @@ function closeChoice(doc, open, now, out) {
   const [{ choice: id, item }] = given;
   const who = { node: open.node, answered_by: item.answered_by, at: open.stage === 'keep' ? now : item.at ?? now, round: Number(item.round) };
   if (open.stage === 'keep') {
-    const [pick] = /^(?:keep|stop)\b/i.exec(item.chosen?.[0] ?? answerText(item)) ?? [];
-    if (pick === undefined) throw new Refusal('state-choice-open', `"${answerText(item)}" neither keeps the work nor stops the run: ask that question again. Nothing was written`);
-    recordReopened(doc, { is: pick.toLowerCase() === 'stop' ? 'stopped' : 'kept', question_id: id, ...who }, out.changed);
-    out.reanswered = [];
+    const pick = keepPick(open, item);
+    if (pick === null) throw new Refusal('state-choice-open', `"${answerText(item)}" neither keeps the work nor stops the run: ask that question again. Nothing was written`);
+    recordReopened(doc, { is: pick === 'stop' ? 'stopped' : 'kept', question_id: id, ...who }, out.changed);
+    out.reanswered = pick === 'stop' ? [] : correctLines(typed, open);
   } else {
     const answers = given.map(each => ({ choice: each.choice, answer: answerText(each.item), same: choiceKey(answerText(each.item)) === choiceKey(earlierOf(open, each.choice).answer) }));
     recordReopened(doc, { is: 'answered', answers, ...who }, out.changed);
-    const documents = typed.node_summaries[open.node].artifacts?.map(each => each.path).join(', ') || `what ${open.node} wrote`;
     out.reanswered = [...given.filter((_each, index) => answers[index].same).map(each => `same: the answer to "${each.question}" is "${answerText(each.item)}", as the run had it recorded, so nothing is redone`),
-      ...changedIn(open.taken, { answers }).map(each => `correct: ${documents} — the answer to "${each.question}" is now "${each.answer}" instead of "${each.was}": say the new one there first`)];
+      ...correctLines(typed, { ...open, changed: changedIn(open.taken, { answers }) })];
   }
   const { completed: _completed, ...line } = recordedNodes(doc)[open.node];
   doc.setNode(open.node, nodeLine(open.node, { ...line, ...open.taken.was }));
