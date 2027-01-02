@@ -46,7 +46,7 @@ import path from 'node:path';
 import { projectRootOf } from '../../../../lib/run-dirs.mjs';
 import { CODEX_ASK, OPENCODE_ASK, REQUEST_SUGGESTION, keysOf } from './interface-shapes.mjs';
 import { secondCheckDetails } from './second-check-shown.mjs';
-import { answerPatch, classWords, creditOf, hostLabel, leaningSentence, questionShown, riskText, withDetail } from './items.mjs';
+import { andList, answerPatch, classWords, creditOf, hostLabel, leaningSentence, questionShown, riskText, withDetail } from './items.mjs';
 import { choiceHeader, outcomeOf, wordsHeader } from './display.mjs';
 import { settledWords } from './settled-points.mjs';
 import { SAME_FIX, firstAmong, fixGroups, leavesOpen, leftWords, markedAmong, marksOf, pointLines, shownGroups, weightOpening } from './risk-weight.mjs';
@@ -262,11 +262,6 @@ export function approvesHeld(held) {
 function approvingLabel(checkpoint, option) {
   const approving = option.effect === 'continue' ? approvesHeld(checkpoint.held) : '';
   return approving ? `${option.label} — ${approving}` : option.label;
-}
-
-/** `A`, `A and B`, `A, B and C`. */
-function andList(names) {
-  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
 /** `text` cut at a word to at most `max` characters, an ellipsis marking the cut. */

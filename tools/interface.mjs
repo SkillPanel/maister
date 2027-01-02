@@ -35,6 +35,8 @@
  * - `documents` and `choices`: the kinds and warning names of the opening
  *   check, the reserved answer word, the keys of a recorded answer to an open
  *   choice and of `choices_owed` (`lib/companions.mjs`, `lib/document-opening.mjs`);
+ * - `ask_again`: what opening a settled choice again takes and prints, and how
+ *   a reader sees that one is open (`lib/interface-shapes.mjs`);
  * - `gate_prepare`: what an edition that prepares gates or steps lists, and what
  *   its module is handed (`lib/interface-shapes.mjs`);
  * - `engine.verbs`: the verb table in `workflow.mjs`, each verb's flags as it
@@ -222,6 +224,7 @@ export async function describe(root) {
       verification_suite: { runs: shapes.SUITE_RUNS, rule: { keys: declared(shapes.SUITE_RULE) }, search: { keys: declared(shapes.SUITE_SEARCH) } },
       implementation_plan: { ...shapes.PLAN_LOCATION },
       second_check: { task_key: 'second_check', keys: declared(shapes.SECOND_CHECK_LINK) },
+      reopened: { entries: shapes.REOPENED_ENTRIES },
     },
     grammar: {
       guard_operators: graph.GUARD_OPERATORS,
@@ -248,6 +251,13 @@ export async function describe(root) {
       leaning_note: shapes.LEANING_NOTE,
       decision_keys: DECISION_KEYS,
       owed: { verb: 'resume-check', key: 'choices_owed', keys: OWED_KEYS },
+    },
+    ask_again: {
+      verb: 'ask-again',
+      input: declared(shapes.ASK_AGAIN_INPUT),
+      result: declared(shapes.ASK_AGAIN_RESULT),
+      listed: declared(shapes.ASK_AGAIN_CHOICE),
+      held: { code: 'state-choice-open', verb: 'resume-check', key: 'choice_open', keys: CHOICE_OPEN_KEYS },
     },
     engine: {
       verbs: Object.fromEntries(Object.entries(verbs).map(([verb, { flags }]) => [verb, { flags, refusals: refusals[verb] }])),
@@ -347,6 +357,9 @@ export async function describe(root) {
  */
 const DECISION_KEYS = ['answer', 'answered_in', 'choice', 'left_open', 'node', 'question', 'redo', 'way'];
 const OWED_KEYS = ['answer', 'choice', 'documents', 'node', 'question'];
+
+/** The keys of `resume-check`'s `choice_open`, there while a choice opened again waits for a person. */
+const CHOICE_OPEN_KEYS = ['choices', 'node', 'stage'];
 
 /**
  * The opening check's surface: the kinds a definition, an overlay or a profile
@@ -608,6 +621,7 @@ export function refusalsByVerb(scriptsDir, verbs, runners) {
   };
   const entry = path.join(scriptsDir, 'workflow.mjs');
   const lib = path.join(scriptsDir, 'lib');
+  const moving = moduleOf(entry)?.source.match(/^const MOVING = .*$/m)?.[0] ?? '';
   const handlerTargets = verb => {
     const module = moduleOf(entry);
     const chunk = module?.chunks.get(runners[verb]);
@@ -640,6 +654,8 @@ export function refusalsByVerb(scriptsDir, verbs, runners) {
         queue.push([target.file, target.name]);
       }
     }
+    // A verb that moves a run is refused in `main`, before its handler, while a choice opened again waits.
+    if (moving.includes(`'${verb}'`)) codes.add('state-choice-open');
     result[verb] = [...codes].sort();
   }
   return result;
