@@ -140,6 +140,15 @@ export const ASKED_TEXT_NOTE = 'context.asked_text is the question with every op
   + 'An answer without unread promises that every point in it was in view of the person who answered: each counts as read from then on. Send unread: true when one was not. '
   + 'A sentence that accepts a risk, typed while the checkpoint still waits, is recorded first, as a decision of the step with the person as its actor and this text as its question, and the answer to the checkpoint after it.';
 
+/** How a sentence that takes an acceptance back is recorded, as the interface file says it. */
+export const TAKEN_BACK_NOTE = 'A sentence that takes an acceptance back, "I do not accept the risk that ...", is recorded like one that accepts: as a decision of the step with the person as its actor, under an id of its own, and the answer to the checkpoint after it. Recorded later than that answer it counts too, and opens the risk again.';
+
+/** What a checkpoint says of risks accepted since the one before, as the interface file says it. */
+export const ACCEPTED_LINE_NOTE = 'accepted_line is a key of its own of a gate\'s checkpoint, one line of text such as You accepted "..." and "...". It names the risks that could harm somebody and that a person accepted in the steps this checkpoint closes, two at most and the number of the rest; it is absent where there is none, or where check_notes names them already. The engine\'s own question shows it after the count of risks seen before. It tells and asks nothing: the risks stand in risks.tradeoff.';
+
+/** What a check is given of the marked points recorded before it, and how its verdict names one, as the interface file says it. */
+export const CHECK_POINTS_NOTE = 'A check\'s review brief holds earlier_points where there are some: {point, risk}, the name and the words of each marked point still open beside the check\'s own issues. An entry of open_points in its verdict names one by point, in place of finding, first or risk, and may say holds, why, settled_by, cause, harm and left of it. The point stays one of its own and open; a cause it shares with others only puts them on one line. A name that is not open, or no longer, is refused, and the verdict is sent again without that entry.';
+
 /**
  * The kind of checkpoint a gate is, as its definition's `display.gate_kinds`
  * declares it (`GATE_KINDS`, `display.mjs`): on the gate's checkpoint and its
@@ -791,6 +800,8 @@ export const CHECKPOINT_KEYS = {
     second_check: { type: 'object', required: false, keys: { ...SECOND_CHECK_RESULT, lines: paths(true) } },
     // What the check left behind, a line each, never cut.
     check_notes: paths(false),
+    // The harmful risks the person accepted in the steps before it, in one line: said at this checkpoint alone.
+    accepted_line: optionalText,
     ...asked,
     ...askedEarlier,
     recommended: { type: 'object', required: true, keys: RECOMMENDED },

@@ -88,6 +88,9 @@ test('the only risk open at a checkpoint needs no name, and one of two does', t 
   assert.equal(bare.openOnes().length, 1);
 });
 
+/** What only refuses a risk, which changes nothing while it is open. */
+const REFUSING = [`I don't accept the risk that ${REST}`, `I do not accept that ${REST}`, `I can't accept that ${REST}`, `It is unacceptable that ${REST}`];
+
 /** What a person may type that is no plain acceptance of one risk: conditions, requests, refusals, doubts and the opposite. */
 const DOUBTFUL = [
   'I accept that two commands at the same moment can lose a reservation as long as you add a lock',
@@ -99,7 +102,7 @@ const DOUBTFUL = [
   'I accept the plan, so that two commands at the same moment keep the reservation',
   'I accept for now that two commands can lose a reservation', 'I accept the reservation risk', 'I accept the risk about the two commands',
   // Beyond those a reader found.
-  `I don't accept the risk that ${REST}`, `I do not accept that ${REST}`, `I can't accept that ${REST}`, `I refuse to accept that ${REST}`, `It is unacceptable that ${REST}`, `Nobody can accept that ${REST}`,
+  `I refuse to accept that ${REST}`, `Nobody can accept that ${REST}`,
   `I accept only that ${REST}`, `I accept that only ${REST}`, `I accept that ${REST} if the README says so`, `I accept that ${REST}, provided it is documented`, `I accept that ${REST} until the next release`,
   `I accept that ${REST}, but fix it`, `I accept that ${REST} (mend it)`, `I accept that ${REST}?`, `Should I accept that ${REST}?`, `I think I accept that ${REST}`, `I would accept that ${REST}`, `I accept that ${REST}...`, `I accept that ${REST}\u2026`,
   `I accept that ${REST} \u{1F44E}`, `I accept that ~~${REST}~~`, `I accept that two commands run at the same moment can not lose a reservation`, 'I accept that a reservation can lose two commands run at the same moment', 'I accept that two reservations run at the same moment can lose a command',
@@ -111,6 +114,11 @@ test('a sentence with any word beside the acceptance and the risk accepts nothin
   const start = atCheckpoint(t, [X, Y]);
   const [name, other] = start.names();
   const before = fs.readFileSync(start.run.state, 'utf8');
+  for (const answer of REFUSING) {
+    fs.writeFileSync(start.run.state, before);
+    assert.deepEqual(toldQuestions(start.says('review', { decisions: [typed(answer)] })), [], answer);
+    assert.deepEqual(start.openOnes(), [name, other], answer);
+  }
   for (const answer of DOUBTFUL) {
     for (const sends of [false, true]) {
       fs.writeFileSync(start.run.state, before);
@@ -138,7 +146,7 @@ test('a sentence with any word beside the acceptance and the risk accepts nothin
 test('with one risk open, a sentence about "the risk" that says more is in doubt too', t => {
   const start = atCheckpoint(t, [X]);
   const before = fs.readFileSync(start.run.state, 'utf8');
-  for (const answer of ['I accept it is a risk', 'I accept the risk for a day', 'I accept that risk, ask Bo', 'I don\'t accept the risk', 'I accept no risk', 'I accept the risk if you mend it', 'I accept this for the demo', 'I accept the risk?', 'I accept the risk...']) {
+  for (const answer of ['I accept it is a risk', 'I accept the risk for a day', 'I accept that risk, ask Bo', 'I accept no risk', 'I accept the risk if you mend it', 'I accept this for the demo', 'I accept the risk?', 'I accept the risk...']) {
     fs.writeFileSync(start.run.state, before);
     const note = start.says('review', { decisions: [typed(answer)] });
     assert.equal(start.openOnes().length, 1, answer);
@@ -282,7 +290,7 @@ test('a sentence typed under a question of the step\'s own about the risk accept
   const asked = `${RISK} \u2014 how should it be settled?`;
   for (const [answer, question, left, told] of [
     [TYPED, asked, 1, 0], [TYPED, `1. ${RISK}; 2. ${LIMIT} \u2014 how should it be settled?`, 1, 0], ['I accept the risk, list it', asked, 1, 0],
-    [`${TYPED} Add a lock`, asked, 2, 1], [`I accept that ${REST} for this demo`, asked, 2, 1], [TYPED, 'Two commands at once: how should that be settled?', 2, 0],
+    [`${TYPED} Add a lock`, asked, 2, 1], [`I accept that ${REST} for this demo`, asked, 2, 1], [TYPED, 'Two commands at once: how should that be settled?', 2, 1],
     // Not about accepting, or about something else.
     ['Lock the file first', asked, 2, 0], ['I accept the new colours', 'Which colours?', 2, 0],
   ]) for (const ended of [false, true]) {
