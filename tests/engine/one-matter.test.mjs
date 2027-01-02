@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { FIXTURES, freeze, gitScratch, readState, scratch, verb, write } from '../helpers.mjs';
+import { FIXTURES, freeze, gitScratch, readDashboard, readState, scratch, verb, write } from '../helpers.mjs';
 import { RISK, X, begun, typed } from './three-gates.mjs';
 import { toldQuestions } from './told-question.mjs';
 import { pointName } from '../../plugins/maister/skills/workflow-engine/scripts/lib/items.mjs';
@@ -28,9 +28,9 @@ const nameOf = words => pointName({ risk: words });
 const LOSES = nameOf(RISK);
 
 /** A run whose draft left `risks` open and whose review runs its check with `issues` recorded. */
-function checked(t, { risks = [LOST], issues = [issue(3, REWORDED)], files = null } = {}) {
+function checked(t, { risks = [LOST], issues = [issue(3, REWORDED)], files = null, driven = false } = {}) {
   const run = files === null ? scratch(t) : gitScratch(t, files);
-  freeze(run, { definition: path.join(FIXTURES, 'definitions/revise.yml') });
+  freeze(run, { definition: path.join(FIXTURES, 'definitions/revise.yml'), ...(driven ? { orchestrator: { driver: { kind: 'cockpit', cwd: '/work' } } } : {}) });
   ok(write(run, { nodes: { draft: { status: 'completed', values: { needs_figures: false } } }, node_summaries: { draft: { summary: 'Drafted.', risks } } }));
   ok(write(run, { nodes: { review: { status: 'running' } } }));
   ok(write(run, { verification_context: { node: 'review', cycle: 1, issues_found: issues } }));
@@ -210,6 +210,86 @@ for (const driven of [true, false]) {
     assert.match(note, /stays open: the person took back that they accepted it/);
     say(run, 'step-1-typed-again', question);
     assert.ok(kinds(run)[0].endsWith('accepted'), kinds(run)[0]);
+  });
+
+  test(`accepted and refused in one write, the last word stands, and what is said of it is true: ${where}`, t => {
+    const both = (run, ...given) => run.patch({ node_summaries: { 'step-1': { decisions: given } } });
+    const option = question_id => typed(`${RISK} \u2014 how should it be settled?`, { question_id, decision: 'Accept the risk and list it', answer: 'Accept the risk and list it', chosen: ['accept-risk'] });
+    const no = question => typed(question, { question_id: 'step-1-typed-no', answer: REFUSAL });
+    const yes = question => typed(question, { question_id: 'step-1-typed-yes' });
+    for (const accepts of [yes, () => option('step-1-findings-a')]) {
+      const { run, question } = atFirst(t, driven);
+      const note = both(run, accepts(question), no(question));
+      assert.ok(isOpen(Object.values(run.doc().points)[0]), kinds(run)[0]);
+      assert.match(note, /^"Two commands .*" stays open: the person accepted it under step-1-(?:typed-yes|findings-a) and took that back under step-1-typed-no$/);
+      assert.ok(run.question('gate-1').includes(`- ${RISK}`));
+      assert.doesNotMatch(run.question('gate-1'), /You accepted/);
+      // Said again by the next write, the answers are no news and change nothing.
+      assert.equal(both(run, accepts(question), no(question)), '');
+      assert.ok(isOpen(Object.values(run.doc().points)[0]), kinds(run)[0]);
+
+      const back = atFirst(t, driven);
+      assert.equal(both(back.run, no(back.question), accepts(back.question)), '');
+      assert.ok(kinds(back.run)[0].endsWith('accepted'), kinds(back.run)[0]);
+      assert.match(back.run.question('gate-1'), /You accepted/);
+    }
+    // In doubt it stays accepted and is asked about, and only where the doubt came last.
+    const doubting = question => typed(question, { question_id: 'step-1-typed-no', answer: `${REFUSAL} for now` });
+    for (const last of [true, false]) {
+      const { run, question } = atFirst(t, driven);
+      const given = [yes(question), doubting(question)];
+      const note = both(run, ...(last ? given : given.reverse()));
+      assert.ok(kinds(run)[0].endsWith('accepted'), kinds(run)[0]);
+      assert.equal(/does not plainly take back that they accepted/.test(note), last, note);
+      assert.equal(toldQuestions(note).length, last ? 1 : 0, note);
+    }
+    // Said of the words the person read, also where the same write changes them.
+    for (const more of [{}, { risk: `${RISK} of a guest` }]) {
+      const { run, question } = atFirst(t, driven);
+      say(run, 'step-1-typed-yes', question);
+      const note = run.patch({ node_summaries: { 'step-1': { risks: [{ ...X, ...more, point: Object.keys(run.doc().points)[0] }], decisions: [no(question)] } } });
+      assert.ok(isOpen(Object.values(run.doc().points)[0]), kinds(run)[0]);
+      assert.equal(toldQuestions(note).length, 0, note);
+    }
+    // First listed in the same write, it is no other risk.
+    const run = begun(t, { driven });
+    const asked = `${RISK} \u2014 do you accept it?`;
+    run.step(1, [X], { decisions: [option('step-1-findings-a'), no(asked)] });
+    assert.ok(isOpen(Object.values(run.doc().points)[0]), kinds(run)[0]);
+  });
+
+  test(`a harmful risk sent as accepted under the answer about a finding is a risk of its own and asked about: ${where}`, t => {
+    const LEAK = 'The export leaks the notes of every customer';
+    const given = { decision: 'Accept the risk and list it', answer: 'Accept the risk and list it', chosen: ['accept-risk'], by: 'operator', actor: { kind: 'person', id: 'Lee' }, question_id: 'review-findings-3', question: `${REWORDED} \u2014 how should it be settled?` };
+    const finding = { risk: REWORDED, tag: 'tradeoff', point: 'finding-3', accepted: 'review-findings-3' };
+    const leak = { risk: LEAK, tag: 'tradeoff', harm: 'access', accepted: 'review-findings-3' };
+    for (const [what, risks, name] of [
+      ['without a name', [finding, leak], nameOf(LEAK)],
+      ['with a name of its own', [finding, { ...leak, point: 'export-leak' }], nameOf(LEAK)],
+      ['the finding left out of the list', [leak], nameOf(LEAK)],
+      ['before the finding', [leak, finding], nameOf(LEAK)],
+    ]) {
+      const run = checked(t, { risks: [], driven });
+      ok(run.verdict([{ finding: 3, holds: null, harm: 'data' }]));
+      const note = run.end({ decisions: [given], risks });
+      const asked = run.asked();
+      assert.deepEqual(Object.fromEntries(Object.entries(run.points()).map(([each, entries]) => [each, isOpen(entries)])), { 'finding-3': false, [name]: true }, what);
+      assert.deepEqual(linesOf(asked), [`- ${LEAK}`], what);
+      assert.match(asked.question, new RegExp(`You accepted "${REWORDED}"`), what);
+      assert.ok(JSON.stringify(readDashboard(run)).includes(LEAK), what);
+      const told = toldQuestions(note).filter(({ question }) => question.includes(LEAK));
+      assert.equal(told.length, 1, `${what}: ${note}`);
+      ok(write(run, { node_summaries: { review: { decisions: [given, { ...given, question_id: told[0].id, question: told[0].question }] } } }));
+      assert.equal(isOpen(run.points()[name]), false, `${what}: asked as told, it is accepted`);
+    }
+    // An ordinary acceptance of the finding still counts, listed or not.
+    for (const risks of [[finding], [{ ...finding, point: undefined }], [{ risk: REWORDED, tag: 'tradeoff', harm: 'data', accepted: 'review-findings-3' }], []]) {
+      const run = checked(t, { risks: [], driven });
+      ok(run.verdict([{ finding: 3, holds: null, harm: 'data' }]));
+      run.end({ decisions: [given], risks: risks.map(each => JSON.parse(JSON.stringify(each))) });
+      assert.deepEqual(Object.entries(run.points()).map(([each, entries]) => [each, isOpen(entries)]), [['finding-3', false]], JSON.stringify(risks));
+      assert.deepEqual(linesOf(run.asked()), []);
+    }
   });
 
   test(`a refusal beside an acceptance of another risk changes neither, and both are asked about in words that are right for them: ${where}`, t => {

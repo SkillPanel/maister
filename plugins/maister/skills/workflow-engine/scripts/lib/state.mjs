@@ -6658,7 +6658,8 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
     const accepted = cited !== undefined && (stands || taken);
     const own = risks.map((item, index) => ({ index, read: riskOf(item) })).filter(({ read }) => read !== null && !read.ways
       && (read.point === name || (!(namesFinding(read.point) && read.point !== name) && itemKey(read.risk) === itemKey(risk))
-        || (read.accepted !== undefined && !namesFinding(read.point) && read.accepted === under.get(name) && only(read.accepted))));
+        // The answer's id alone says too little of a marked risk: in other words and without the name, it is a risk of its own.
+        || (read.accepted !== undefined && !namesFinding(read.point) && !isMarked(read) && read.accepted === under.get(name) && only(read.accepted))));
     for (const { index, read } of own) {
       // The check leaves it open and says what it holds up: only a person's answer takes it off the list. One
       // that can wait for a later step of this run stays with that step.

@@ -433,7 +433,7 @@ export function recordPoints(typed, { held, before, sent = {}, adopts, check, re
   const plain = isTerminalDriver(typed) ? String : withoutHome;
   const was = before;
   const readAs = node => (nodes[node]?.kind === 'gate' ? null : { asked, plain, running: nodes[node]?.status === 'running' || was[node] === 'running', late: closedBeside(nodes, node) });
-  const answers = frozenIds(nodes).flatMap(node => {
+  const readAnswers = now => frozenIds(nodes).flatMap(node => {
     const before = listOf(held[node]?.decisions).filter(isPlainObject);
     const had = before.map(item => givenIn(node, item));
     const theirs = before.filter(item => isPersons(item)).map(item => givenIn(node, item));
@@ -441,7 +441,7 @@ export function recordPoints(typed, { held, before, sent = {}, adopts, check, re
       const given = givenIn(node, item);
       const fresh = !had.some(each => sameAnswer(each, given));
       // The same sentence under another id is no new one.
-      const typed = typedAt(points, given, item, fresh ? readAs(node) : null);
+      const typed = typedAt(points, given, item, fresh ? readAs(node) : null, now);
       const answer = { ...given, ...(typed.doubt !== undefined && theirs.some(each => each.answer === given.answer && each.attempt === given.attempt) ? {} : typed) };
       return [JSON.stringify([answer.question_id, answer.attempt, answer.round]), { ...answer, item, fresh }];
     })).values()]
@@ -461,7 +461,13 @@ export function recordPoints(typed, { held, before, sent = {}, adopts, check, re
     return finding?.fixed !== true || check.was.get(finding.id)?.fixed === true || bearerOf(on, finding, known) !== name ? undefined
       : { node: check.node, attempt: attemptOf(nodes[check.node]), proof: fixedBy(finding) };
   };
-  const next = withEntries(points, { sayings, answers, ended, fixed, check: known });
+  let answers = readAnswers(points);
+  let next = withEntries(points, { sayings, answers, ended, fixed, check: known });
+  // A refusal is about what was accepted before it, in this very write too.
+  if (answers.some(each => each.fresh && speaksOfRefusing(each.answer))) {
+    answers = readAnswers(next);
+    next = withEntries(points, { sayings, answers, ended, fixed, check: known });
+  }
   for (const { gate, listed } of read) {
     if (nodes[gate]?.status !== 'completed' || !isPersons(listOf(summaries[gate]?.decisions).findLast(isPlainObject) ?? {}, false)) continue;
     for (const name of listed) if (next[name] !== undefined && isOpen(next[name]) && next[name].length === points[name]?.length) next[name] = [...next[name], { is: 'seen', node: gate, attempt: attemptOf(nodes[gate]) }];
@@ -496,10 +502,13 @@ export function recordPoints(typed, { held, before, sent = {}, adopts, check, re
       notes.push(`"${clipWords(pointNow(next[name]).risk.risk, 100)}" was accepted before ${node} was sent back, and that answer no longer counts. Before the checkpoint, ${asking(node)(name)}`);
     }
   }
-  for (const { node, question_id: id, doubt = [], late = false } of answers) {
+  const placeOf = given => answers.findIndex(each => sameId(each, given));
+  for (const { node, attempt, round, question_id: id, answer, doubt = [], late = false } of answers) {
     for (const name of doubt) {
       const words = clipWords(pointNow(next[name]).risk.risk, 100);
-      if (!isOpen(points[name]) && pointNow(next[name]).by.is === 'accepted' && !told.has(name)) {
+      const { by } = pointNow(next[name]);
+      const before = (points[name] !== undefined && !isOpen(points[name])) || (speaksOfRefusing(answer) && placeOf(by) < placeOf({ node, attempt, round, question_id: id }));
+      if (by.is === 'accepted' && before && !told.has(name)) {
         notes.push(`what the person typed under ${id} on ${node} does not plainly take back that they accepted "${words}", so it stays accepted. If they meant to take it back, ${asking(node)(name)} and a way to keep it open beside it`);
       }
       if (!isOpen(next[name]) || skip(name)) continue;
@@ -519,7 +528,7 @@ export function recordPoints(typed, { held, before, sent = {}, adopts, check, re
       // Recorded as nobody's first, it stays that, whoever it is sent for under the same id.
       const late = earlier !== undefined && !isPersons(earlier) && item.actor?.kind === 'person' && item.unread !== true;
       if (now === undefined || (now.by ?? 'operator') !== 'operator' || !(late || (earlier === undefined && !isPersons(now)))) continue;
-      const { accepts, typed: meant } = typedAt(points, given, item, readAs(node));
+      const { accepts, typed: meant } = typedAt(points, given, item, readAs(node), next);
       if (!accepts && meant === undefined) continue;
       notes.push(`what was typed under ${given.question_id} on ${node} ${accepts ? 'accepts' : 'takes back'} nothing, since it was not recorded as a person's answer. If a person gave it, send it again under a new id, with its actor`);
     }
@@ -588,11 +597,12 @@ function givenIn(node, item) {
  * finding, is read against the points that question holds; where it holds none,
  * as the checkpoint's own text does not, it is read as any other. With no checkpoint
  * waiting and the one before or after the step answered, it is too `late` for any.
- * A sentence that refuses a risk is read first (`refusal`), and never accepts one.
+ * A sentence that refuses a risk is read first (`refusal`), against the record `now`
+ * with this write's acceptances in it, and never accepts one.
  * It is one only where the question recorded with it holds the words the point
  * has now: another write may have changed them since the person read them.
  */
-function typedAt(points, given, item, at) {
+function typedAt(points, given, item, at, now) {
   const was = Object.values(points).flat().find(each => each.is === 'answer' && each.typed !== undefined && sameId(each, given) && each.answer === given.answer);
   if (was !== undefined) return { ...(was.accepts ? { accepts: true } : {}), question: was.question, typed: was.typed };
   if (at === null || given.accepts || typeof item.answer !== 'string' || !(speaksOfAccepting(item.answer) || speaksOfRefusing(item.answer)) || listOf(item.chosen).length > 0) return {};
@@ -604,7 +614,7 @@ function typedAt(points, given, item, at) {
   const open = Object.keys(points).filter(name => isOpen(points[name])).map(name => ({ name, words: wordsOf(name) }));
   const inDoubt = listed => { const names = mayMean(answer, listed); return names.length > 0 ? { doubt: names } : {}; };
   const lists = ({ name }) => hasListed(points[name], item.question, plain);
-  const refused = refusal(points, item, { answer, wordsOf, recorded, lists });
+  const refused = refusal(points, now, { answer, question: item.question, plain });
   if (refused !== null) return refused;
   const shown = open.filter(lists);
   // The one risk the sentence says whole is meant wherever it is recorded.
@@ -657,22 +667,28 @@ function hasListed(entries, question, plain) {
 
 /**
  * What the typed `answer` says of taking an acceptance back: `{question,
- * typed}`, the one accepted point it refuses, the person's later answer;
+ * typed}`, the one point it refuses that was accepted, by the record `points`
+ * before this write or by an answer of this write (`now`);
  * `{doubt}`, the ones it may be about, in which nothing changes; `{}` where it
  * only refuses what is open anyway; or null, where it is to be read as an
  * acceptance.
  */
-function refusal(points, item, { answer, wordsOf, recorded, lists }) {
+function refusal(points, now, { answer, question, plain }) {
   if (!speaksOfRefusing(answer)) return null;
-  const all = Object.keys(points).map(name => ({ name, words: wordsOf(name) }));
+  const recorded = name => pointNow(points[name] ?? now[name]).risk.risk;
+  const lists = ({ name }) => hasListed(now[name], question, plain);
+  // The words the person read are those before this write, or what it changed them to.
+  const [all, anew] = [points, now].map(on => Object.keys(now).map(name => ({ name, words: plain(pointNow(on[name] ?? now[name]).risk.risk) })));
   // A risk can be that something is not accepted, and be accepted in those words.
-  if (acceptedInWords(answer, all, all.map(each => each.words)) !== null) return null;
-  const accepted = all.filter(({ name }) => pointNow(points[name]).by.is === 'accepted');
+  if ([all, anew].some(each => acceptedInWords(answer, each, each.map(({ words }) => words)) !== null)) return null;
+  const before = name => points[name] ?? [];
+  const accepted = all.filter(({ name }) => pointNow(now[name]).by.is === 'accepted' || (before(name).length > 0 && pointNow(before(name)).by.is === 'accepted')
+    || now[name].slice(before(name).length).some(each => each.is === 'answer' && each.accepts));
   const own = all.filter(lists);
-  const name = refusedInWords(answer, all, own.length === 1 ? own[0].name : null);
+  const name = [all, anew].map(each => refusedInWords(answer, each, own.length === 1 ? own[0].name : null)).find(each => each !== null) ?? null;
   if (name !== null) return accepted.some(each => each.name === name) ? { question: recorded(name), typed: name } : {};
   const doubt = mayMean(answer, saysRisk(answer) ? accepted : accepted.filter(lists));
-  const open = onlyRefuses(answer) ? [] : mayMean(answer, all.filter(each => isOpen(points[each.name]) && (saysRisk(answer) || lists(each))));
+  const open = onlyRefuses(answer) ? [] : mayMean(answer, all.filter(each => isOpen(now[each.name]) && (saysRisk(answer) || lists(each))));
   return doubt.length + open.length > 0 ? { doubt: [...doubt, ...open] } : {};
 }
 
@@ -694,6 +710,12 @@ function tellSession({ points, next, answers, others, notes, asking, told, skip 
     const raised = Object.keys(next).filter(name => isOpen(next[name]) && names(named(name, next[name]), next));
     for (const name of raised) {
       if (skip(name)) continue;
+      const back = next[name].findLast(each => each.is === 'answer');
+      if (back?.typed === name && !back.accepts) {
+        told.add(name);
+        notes.push(`${quoted(pointNow(next[name]).risk.risk)} stays open: the person accepted it under ${id} and took that back under ${back.question_id}`);
+        continue;
+      }
       notes.push(`a person accepted a risk under ${id} on ${node}, and ${quoted(pointNow(next[name]).risk.risk)} stays open: the question did not hold all there is to read of it. To close it, ${asking(node)(name)}`);
     }
     // A risk accepted under this very id, with no name, is the answer's own words.
