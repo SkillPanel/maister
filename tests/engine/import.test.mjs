@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 import { FIXTURES, freeze, scratch, sibling, verb } from '../helpers.mjs';
+import { place } from '../../plugins/maister/skills/workflow-engine/scripts/lib/context-import.mjs';
 
 // `import` is the one way a node brings context into its run: each source
 // copied byte for byte, a directory recursively, never by a shell copy. It
@@ -145,15 +147,227 @@ test('import: a directory holding a link out, at any depth or through a link ins
   assert.equal(fs.existsSync(path.join(run.dir, 'analysis/work-context')), false, 'nothing of either was copied');
 });
 
-test('import: a directory link inside the project is walked and copied, and a cycle of links ends the check', t => {
+test('import: a link inside a directory is copied as what it points at, never as a link', t => {
   const run = project(t);
-  if (!linked(path.join(run.root, 'sources/pack/nested'), path.join(run.root, 'sources/pack/also'))) return;
+  const pack = path.join(run.root, 'sources/pack');
+  if (!linked(path.join(pack, 'nested'), path.join(pack, 'also'))) return;
+  assert.ok(linked(path.join(run.root, 'sources/report.md'), path.join(pack, 'report.md')));
   const { code, report } = importing(run, ['--to=analysis/work-context', '--from=sources/pack']);
   assert.equal(code, 0, JSON.stringify(report));
-  assert.equal(fs.readFileSync(path.join(run.dir, 'analysis/work-context/pack/also/deep.txt'), 'utf8'), 'deep\n');
-  assert.ok(linked(path.join(run.root, 'sources/pack'), path.join(run.root, 'sources/pack/nested/loop')));
-  const cycle = importing(run, ['--to=analysis/loop-context', '--from=sources/pack']);
-  assert.notEqual(cycle.report.skipped[0]?.code, 'import-source-outside', JSON.stringify(cycle.report));
+  assert.equal(report.copied[0].files, 4);
+  const into = path.join(run.dir, 'analysis/work-context/pack');
+  assert.ok(fs.lstatSync(path.join(into, 'also')).isDirectory(), 'the linked folder is a folder of its own');
+  assert.ok(fs.lstatSync(path.join(into, 'report.md')).isFile(), 'the linked file is a file of its own');
+  assert.equal(fs.readFileSync(path.join(into, 'also/deep.txt'), 'utf8'), 'deep\n');
+  assert.equal(fs.readFileSync(path.join(into, 'report.md'), 'utf8'), '# Report\n');
+});
+
+/** Assert that `sources/pack` is skipped whole with `code`, its message matching, and `sources/report.md` still copied. */
+function packSkipped(run, code, message) {
+  const result = importing(run, ['--to=analysis/work-context', '--from=sources/pack', '--from=sources/report.md']);
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(result.report.copied.map(each => each.from), ['sources/report.md']);
+  assert.deepEqual(result.report.skipped.map(each => each.code), [code]);
+  assert.match(result.report.skipped[0].message, message);
+  assert.equal(fs.existsSync(path.join(run.dir, 'analysis/work-context/pack')), false, 'nothing of it was copied');
+}
+
+test('import: a directory whose links lead back to a folder they lie in is skipped, the link named', t => {
+  const run = project(t);
+  const pack = path.join(run.root, 'sources/pack');
+  if (!linked(path.join(pack, 'nested'), path.join(pack, 'also'))) return;
+  assert.ok(linked(pack, path.join(pack, 'nested/loop')));
+  packSkipped(run, 'import-copy-failed', /its link \S+loop leads back to itself/);
+});
+
+test('import: a link to a folder above the source, and two links leading to each other\'s folder, are loops', t => {
+  const above = project(t);
+  if (!linked(path.join(above.root, 'sources'), path.join(above.root, 'sources/pack/nested/up'))) return;
+  packSkipped(above, 'import-copy-failed', /its link \S+up leads back to itself/);
+  const crossed = project(t);
+  const pack = path.join(crossed.root, 'sources/pack');
+  fs.mkdirSync(path.join(pack, 'other'));
+  assert.ok(linked(path.join(pack, 'other'), path.join(pack, 'nested/there')));
+  assert.ok(linked(path.join(pack, 'nested'), path.join(pack, 'other/back')));
+  packSkipped(crossed, 'import-copy-failed', /its link \S+(there|back) leads back to itself/);
+});
+
+test('import: a link to itself and a link to nothing are skipped with a message, not a crash', t => {
+  for (const [name, target] of [['self', 'self'], ['gone', 'never-there']]) {
+    const run = project(t);
+    const pack = path.join(run.root, 'sources/pack');
+    try {
+      fs.symlinkSync(path.join(pack, target), path.join(pack, name), 'junction');
+    } catch {
+      return; // no links on this runner (Windows)
+    }
+    packSkipped(run, 'import-copy-failed', new RegExp(`its link \\S+${name} `));
+  }
+});
+
+test('import: a source that is itself a link to nothing is skipped as one, not as missing', t => {
+  const run = project(t);
+  try {
+    fs.symlinkSync(path.join(run.root, 'sources/never-there'), path.join(run.root, 'sources/gone'), 'junction');
+  } catch {
+    return; // no links on this runner (Windows)
+  }
+  const { code, report } = importing(run, ['--to=analysis/work-context', '--from=sources/gone']);
+  assert.equal(code, 1);
+  assert.deepEqual(report.skipped.map(each => each.code), ['import-copy-failed']);
+  assert.match(report.skipped[0].message, /its link \S+gone /);
+});
+
+// Node's own `fs.realpathSync` drops a `..` in a link's text together with the
+// link before it, so a check built on it sees another path than a read opens.
+// `hop` leads to a folder less deep than its own: at one depth both would agree.
+test('import: a link that climbs with .. behind another link is judged by where it really leads', { skip: process.platform === 'win32' }, t => {
+  const run = project(t);
+  const pack = path.join(run.root, 'sources/pack');
+  fs.mkdirSync(path.join(run.root, 'docs'));
+  fs.symlinkSync('../docs', path.join(run.root, 'sources/hop'));
+  const away = outsider(t);
+  const climb = path.relative(fs.realpathSync.native(path.join(run.root, 'docs')), fs.realpathSync.native(away));
+  fs.symlinkSync(`../hop/${climb}/secret.txt`, path.join(pack, 'x'));
+  assert.equal(fs.readFileSync(path.join(pack, 'x'), 'utf8'), 'secret\n', 'the link does lead to the secret');
+  packSkipped(run, 'import-source-outside', /through the link \S+x /);
+  fs.rmSync(path.join(pack, 'x'));
+  fs.symlinkSync('../hop/../.maister', path.join(pack, 'up'));
+  packSkipped(run, 'import-source-overlaps', /its link \S+up leads to \S+\.maister/);
+});
+
+test('import: links that lead to the same folders over and over are skipped before anything is written', t => {
+  const run = project(t);
+  const pack = path.join(run.root, 'sources/pack');
+  const step = n => path.join(pack, `step-${n}`);
+  for (let n = 0; n <= 40; n += 1) fs.mkdirSync(step(n));
+  for (let n = 0; n < 40; n += 1) {
+    if (!linked(step(n + 1), path.join(step(n), 'left'))) return;
+    assert.ok(linked(step(n + 1), path.join(step(n), 'right')));
+  }
+  packSkipped(run, 'import-copy-failed', /its links lead to the same folders so often/);
+});
+
+test('import: a pipe inside a directory is left out, the files beside it copied', { skip: process.platform === 'win32' }, t => {
+  const run = project(t);
+  execFileSync('mkfifo', [path.join(run.root, 'sources/pack/m-pipe')]);
+  const { code, report } = importing(run, ['--to=analysis/work-context', '--from=sources/pack', '--from=sources/pack/m-pipe']);
+  assert.equal(code, 0, JSON.stringify(report));
+  assert.deepEqual(report.copied, [{ from: 'sources/pack', to: 'analysis/work-context/pack', files: 2 }]);
+  assert.match(report.skipped[0].message, /neither a file nor a directory/);
+  assert.deepEqual(fs.readdirSync(path.join(run.dir, 'analysis/work-context/pack')).sort(), ['nested', 'notes.md']);
+});
+
+test('import: a copy that fails midway keeps the earlier one and leaves nothing beside it', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, t => {
+  const run = project(t);
+  const from = ['--to=analysis/work-context', '--from=sources/pack'];
+  assert.equal(importing(run, from).code, 0);
+  fs.writeFileSync(path.join(run.root, 'sources/pack/notes.md'), 'newer notes\n');
+  fs.writeFileSync(path.join(run.root, 'sources/pack/zz-closed.md'), 'closed\n', { mode: 0 });
+  const { code, report } = importing(run, from);
+  assert.equal(code, 1);
+  assert.deepEqual(report.skipped.map(each => each.code), ['import-copy-failed']);
+  const into = path.join(run.dir, 'analysis/work-context');
+  assert.deepEqual(fs.readdirSync(into), ['pack']);
+  assert.equal(fs.readFileSync(path.join(into, 'pack/notes.md'), 'utf8'), 'notes\n');
+  assert.deepEqual(fs.readdirSync(path.join(run.dir, 'scratch')), ['.gitignore'], 'the half-made copy is gone');
+});
+
+// The scratch folder does not exist yet when the destination is judged, so a
+// link through it leads nowhere then, and out of the run once it is made.
+// Windows drops a `..` together with the name before it, there or not, so there
+// the same link leads out of the run at once and is refused as one that does.
+test('import: a destination through a link that leads nowhere yet is refused, the file it would reach kept', t => {
+  const run = project(t);
+  const beside = path.join(path.dirname(run.dir), 'report.md');
+  fs.writeFileSync(beside, 'unrelated\n');
+  fs.mkdirSync(path.join(run.dir, 'analysis'), { recursive: true });
+  assert.equal(fs.existsSync(path.join(run.dir, 'scratch')), false);
+  try {
+    fs.symlinkSync('../scratch/../..', path.join(run.dir, 'analysis/ctx'), 'dir');
+  } catch {
+    return; // no links on this runner (Windows)
+  }
+  const why = process.platform === 'win32'
+    ? /goes through the link \S+ctx, which leads nowhere|leads outside the run through a link/
+    : /goes through the link \S+ctx, which leads nowhere/;
+  for (const to of ['analysis/ctx', 'analysis/ctx/deeper']) {
+    const { code, report } = importing(run, [`--to=${to}`, '--from=sources/report.md']);
+    assert.equal(code, 1);
+    assert.equal(report.code, 'import-destination-outside');
+    assert.match(report.message, why);
+  }
+  assert.equal(fs.readFileSync(beside, 'utf8'), 'unrelated\n');
+});
+
+test('import: a scratch folder that is a link is refused, and nothing is written where it leads', t => {
+  const run = project(t);
+  const elsewhere = path.join(run.root, 'elsewhere');
+  fs.mkdirSync(elsewhere);
+  if (!linked(elsewhere, path.join(run.dir, 'scratch'))) return;
+  const { code, report } = importing(run, ['--to=analysis/work-context', '--from=sources/report.md']);
+  assert.equal(code, 1);
+  assert.deepEqual(report.skipped.map(each => each.code), ['import-copy-failed']);
+  assert.match(report.skipped[0].message, /scratch folder \S+ is a link/);
+  assert.deepEqual(fs.readdirSync(elsewhere), []);
+});
+
+test('import: an earlier copy is put back when the new one cannot be moved, and kept and named when that fails too', t => {
+  const run = project(t);
+  const start = path.join(run.root, 'sources/report.md');
+  const nodes = new Map([[start, { size: 9, entries: null }]]);
+  const target = path.join(run.dir, 'analysis/work-context/report.md');
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, 'earlier\n');
+  /** Moves as asked, but for the calls `refused` numbers. */
+  const refusing = (...refused) => {
+    let call = 0;
+    return (from, to) => {
+      call += 1;
+      if (refused.includes(call)) throw new Error(`move ${call} refused`);
+      fs.renameSync(from, to);
+    };
+  };
+  assert.throws(() => place({ nodes, start, state: run.state, target, move: refusing(2) }), /^Error: move 2 refused$/);
+  assert.equal(fs.readFileSync(target, 'utf8'), 'earlier\n');
+  assert.deepEqual(fs.readdirSync(path.join(run.dir, 'scratch')), ['.gitignore']);
+  let error;
+  try {
+    place({ nodes, start, state: run.state, target, move: refusing(2, 3) });
+  } catch (err) {
+    error = err;
+  }
+  const [, kept] = /^move 2 refused\. .* is kept at (.+)$/.exec(error.message);
+  assert.equal(fs.readFileSync(kept, 'utf8'), 'earlier\n');
+});
+
+test('import: a link to a folder that holds the run is skipped as overlapping, however many there are', t => {
+  const run = project(t);
+  const pack = path.join(run.root, 'sources/pack');
+  if (!linked(path.join(run.root, '.maister'), path.join(pack, 'one'))) return;
+  assert.ok(linked(path.join(run.root, '.maister'), path.join(pack, 'two')));
+  packSkipped(run, 'import-source-overlaps', /its link \S+(one|two) leads to \S+\.maister, which holds the destination/);
+});
+
+test('import: a link into the earlier copy is skipped, and that copy is kept', t => {
+  const run = project(t);
+  assert.equal(importing(run, ['--to=analysis/work-context', '--from=sources/pack']).code, 0);
+  const earlier = path.join(run.dir, 'analysis/work-context/pack/nested');
+  if (!linked(earlier, path.join(run.root, 'sources/pack/earlier'))) return;
+  const { code, report } = importing(run, ['--to=analysis/work-context', '--from=sources/pack']);
+  assert.equal(code, 1);
+  assert.deepEqual(report.skipped.map(each => each.code), ['import-source-overlaps']);
+  assert.equal(fs.readFileSync(path.join(earlier, 'deep.txt'), 'utf8'), 'deep\n');
+});
+
+test('import: a link out is reported before a loop beside it', t => {
+  const run = project(t);
+  const away = outsider(t);
+  if (!linked(path.join(run.root, 'sources/pack'), path.join(run.root, 'sources/pack/nested/a-loop'))) return;
+  assert.ok(linked(away, path.join(run.root, 'sources/pack/nested/z-away')));
+  const { code, report } = importing(run, ['--to=analysis/work-context', '--from=sources/pack']);
+  assert.equal(code, 1);
+  assert.deepEqual(report.skipped.map(each => each.code), ['import-source-outside']);
 });
 
 test('import: --as lands the one source under the name given', t => {
