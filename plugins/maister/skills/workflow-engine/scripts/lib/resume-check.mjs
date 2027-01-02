@@ -75,7 +75,7 @@ import { isTerminalDriver } from './driver.mjs';
 import { frozenIds } from './question-triage.mjs';
 import { correctLine, isChoicesAnswer, owedCorrections } from './open-choices.mjs';
 import { fileURLToPath } from 'node:url';
-import { heldLine, openChoice } from './reopened.mjs';
+import { correctLines, heldLine, openChoice } from './reopened.mjs';
 
 /** The engine's entry script, which the step and section calls name by its absolute path. */
 const ENGINE = fileURLToPath(new URL('../workflow.mjs', import.meta.url));
@@ -294,7 +294,7 @@ export function resumeCheck({ state }) {
     .map(id => heldPicksFault(doc, id, dir)).filter(fault => fault !== null);
   const open = openChoice(doc);
   const next = [
-    ...(open === null ? [] : [heldLine(doc, state)]),
+    ...(open === null ? [] : [heldLine(doc, state), ...correctLines(doc, open)]),
     ...unrecorded.map(fault => `before anything else, ${fault}`),
     ...owed.map(each => each.line),
     ...(unfolded === null ? [] : [`the answer at ${unfolded.gate} is not recorded: write node_summaries.${unfolded.gate} flat through write-state — `

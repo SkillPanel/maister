@@ -11,10 +11,11 @@ import { answerVia, attemptOf, displayOfRun, operatorName, writeState } from './
 import { withStateLock } from './state-lock.mjs';
 import { FINDING_ASK, andList, answerText, choiceName, decisionOf, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, oneLine, riskOf } from './items.mjs';
 import { isPick, runChoices } from './open-choices.mjs';
+import { saysAccept } from './open-points.mjs';
 import { asShown, pointNow } from './point-record.mjs';
 import { HELD_APPROVAL, startedSubrun } from './question-triage.mjs';
 import { nextSendBack } from './gate-brief.mjs';
-import { requestQuestions } from './question-set.mjs';
+import { QUESTION_ID, requestQuestions } from './question-set.mjs';
 import { REQUEST_SUFFIX, syncIndex } from './gate-index.mjs';
 import { isTerminalDriver, questionSets } from './driver.mjs';
 import { readRequest } from './resume-check.mjs';
@@ -125,19 +126,22 @@ function listed({ choice, node, question, item, by }, titles, why) {
 }
 
 /** The refusal of a choice that is not opened again, its `text` in words for the person, or null. A way to change it is named only where the next checkpoint has one. */
-function choiceBlocked(doc, { ids, node, held_at: at, question, item, by, approval }, next) {
+function choiceBlocked(doc, { choice, ids, node, held_at: at, question, item, by, approval }, next) {
   const way = next?.steps.has(node) ? `You can ask for a change ${atNext(next)}.` : "The next checkpoint can't send that step back. You can go on with it, or stop here and start a new run.";
   if (approval) return refuse('ask-again-approval', `That is recorded as your approval at a checkpoint, and the run has gone on from it. ${way}`);
   if (by !== 'person') return refuse('ask-again-run-settled', `No person is recorded as choosing that. The run settled it itself: "${oneLine(item.decision) || answerText(item)}". ${way}`);
   const point = Object.values(doc.points ?? {}).find(entries => entries.some(each => ids.has(each.question_id)));
-  const risk = point !== undefined ? pointNow(point).risk.risk : question.endsWith(FINDING_ASK) ? question.slice(0, -FINDING_ASK.length)
-    : summariesOf(asShown(doc)).flatMap(([, each]) => list(each.risks)).map(riskOf).find(each => ids.has(each?.accepted))?.risk;
-  if (risk !== undefined) return refuse('ask-again-risk', `That is recorded as a risk you accepted. To take it back, say: I do not accept the risk that ${risk}`);
+  const accepted = summariesOf(asShown(doc)).flatMap(([, each]) => list(each.risks)).map(riskOf).find(each => ids.has(each?.accepted))?.risk;
+  const risk = point !== undefined ? pointNow(point).risk.risk : question.endsWith(FINDING_ASK) ? question.slice(0, -FINDING_ASK.length) : accepted;
+  if (risk !== undefined && (accepted !== undefined || saysAccept(item))) return refuse('ask-again-risk', `That is recorded as a risk you accepted. To take it back, say: I do not accept the risk that ${risk}`);
+  if (risk !== undefined) return refuse('ask-again-finding', `That answer says how to settle "${risk}", and the run has gone on from it. ${way}`);
   // A question named for a value of its step, as `user-docs` is for `user_docs_enabled`, decided which steps run.
   const keys = [...ids].map(id => id.replace(/-/g, '_'));
   if (Object.keys(nodesOf(doc)[at]?.values ?? {}).some(name => keys.some(key => `${name}_`.startsWith(`${key}_`)))) {
     return refuse('ask-again-steers-run', `That answer decided which steps run, so it can't be asked again in this run. ${way}`);
   }
+  // The question set takes no such id, so an opening would leave the run with a question nobody can ask.
+  if (!QUESTION_ID.test(choice)) return refuse('ask-again-not-askable', `The run recorded that answer under a name it can't ask a question by. ${way}`);
   return null;
 }
 

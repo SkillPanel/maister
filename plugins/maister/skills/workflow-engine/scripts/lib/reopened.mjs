@@ -11,8 +11,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from './state-read.mjs';
-import { attemptNumber, andList, answerText, compareStamps, decisionOf, isHostAnswer, isPlaceholderName, personShown, roundNumber } from './items.mjs';
+import { attemptNumber, andList, answerText, choiceKey, compareStamps, decisionOf, isHostAnswer, isPlaceholderName, personShown, roundNumber } from './items.mjs';
 import { isTerminalDriver } from './driver.mjs';
+import { REQUEST_SUFFIX } from './gate-index.mjs';
+import { asksForChange, foldAnswer, requestQuestions } from './question-set.mjs';
 import { shellPath } from '../../../../lib/shell-path.mjs';
 
 export const list = value => (Array.isArray(value) ? value : []);
@@ -100,14 +102,26 @@ export function keepSet(open, next) {
   ] }] };
 }
 
+/** What the answer `item` to keep or stop picked, `keep` or `stop`, or null: an option as offered or its one word, never a word read out of a sentence, since a stop cannot be undone. */
+export function keepPick(open, item) {
+  const said = [answerText(item), ...list(item.chosen)].map(choiceKey);
+  return keepSet(open, null).questions[0].options.find(({ id, label }) => said.every(each => [id, choiceKey(label)].includes(each)))?.id ?? null;
+}
+
+/** What the answers `open.changed` changed leave to correct in the asking step's documents, one line each. */
+export function correctLines(doc, open) {
+  const documents = list(doc.node_summaries?.[open.node]?.artifacts).map(each => each.path).join(', ') || `what ${open.node} wrote`;
+  return open.changed.map(each => `correct: ${documents} — the answer to "${each.question}" is now "${each.answer}" instead of "${each.was}": say the new one there first`);
+}
+
 /** The answer a question asked again had, as the question carries it; null for the keep-or-stop question. */
 export function earlierOf(open, id) {
   const item = open.taken.choices.find(each => each.choice === id)?.items.at(-1);
   return item === undefined ? null : { answer: answerText(item), ...Object.fromEntries(['answered_by', 'at'].filter(key => item[key] !== undefined).map(key => [key, item[key]])) };
 }
 
-/** The sentence a question asked again is shown with. */
-export const earlierLine = ({ answer, answered_by: by }) => `The run had "${answer}" recorded as ${isPlaceholderName(by) ? 'your' : `${personShown(by)}'s`} answer; that is taken back.`;
+/** The sentence a question asked again is shown with. It credits the answer to the person the record names, and to nobody where it names none. */
+export const earlierLine = ({ answer, answered_by: by }) => `The run had "${answer}" ${isPlaceholderName(by) ? 'on record' : `recorded as ${personShown(by)}'s answer`}; that is taken back.`;
 
 /** The work kept although an answer before it changed, `{at, changed, steps}` each, without the steps done again since. */
 export function keptWork(doc) {
@@ -127,31 +141,51 @@ export function keptNotes(doc, gate, next) {
     `${nowInstead(changed)}. ${andList(steps.map(each => each.step))} ${steps.length === 1 ? 'was' : 'were'} made before that and kept. ${promise(steps, next?.node === gate ? next : null, 'here')}`);
 }
 
+/** The request a driven run asks the open questions of `open` with, `{questions, answer}`, or null: one of an earlier round, or for other questions, is not it. */
+export function openRequest(doc, open, runDir) {
+  const request = isTerminalDriver(doc) ? null : readYaml(path.join(runDir, 'gates', `${open.node}${REQUEST_SUFFIX}`));
+  const questions = requestQuestions(request);
+  const asked = (questions ?? []).map(each => each.id).sort().join() === open.choices.map(each => each.choice).sort().join();
+  return questions !== null && asked && Number(request.round) === roundsOf(doc, open.node, 1).next ? { questions, answer: request.answer ?? null } : null;
+}
+
+/** Whether a person's answer to `open` stands in its request and no write has recorded it: asking again would lose it. One that cannot be recorded is none. */
+function isGiven(doc, open, state) {
+  const request = openRequest(doc, open, path.dirname(path.resolve(state)));
+  return request !== null && !asksForChange(request.answer) && foldAnswer(request.questions, request.answer).ok;
+}
+
 /** What the run waits on and the one call that goes on, for a refusal, a write's last line and a resume; null when nothing is open. */
 export function heldLine(doc, state) {
   const open = openChoice(doc);
   if (open === null) return null;
   if (open.stage === 'stop') return 'the person stopped the run here: only its closing patch may follow, with task.status stopped and every step that never ran stopped';
+  if (isGiven(doc, open, state)) {
+    return `the answer to ${andList(open.choices.map(each => `"${each.question}"`))} is given and not recorded yet: ask nothing, and record it with write-state --state=${shellPath(state)} and `
+      + `{"node_summaries": {"${open.node}": {"answer": <the answer block of gates/${open.node}${REQUEST_SUFFIX}, whole>}}}; nothing else runs before that`;
+  }
   const [verb, form] = isTerminalDriver(doc) ? ['gate-brief', ' --ask'] : ['gate-request', ''];
   const set = open.stage === 'keep' ? '' : ' --patch-file=<each question under its id, in its recorded words, with its options>';
   return `a choice is open again: ask ${andList(open.choices.map(each => `"${each.question}" (${each.choice})`))} with ${verb} --state=${shellPath(state)} --node=${open.node}${form}${set}; nothing else runs until a person answers`;
 }
 
-/** The run at `state` when it holds a record of reopened choices, else null: any other run, or one that cannot be read, is left to the verb. */
-export function reopenedAt(state) {
+function readYaml(file, holds = /^/) {
   try {
-    const text = fs.readFileSync(state, 'utf8');
-    return /^reopened:/m.test(text) ? parse(text) : null;
+    const text = fs.readFileSync(file, 'utf8');
+    return holds.test(text) ? parse(text) : null;
   } catch {
     return null;
   }
 }
 
-/** The refusal of a verb that would move a run waiting on an open question, or null; the calls that ask that question pass. */
+/** The run at `state` when it holds a record of reopened choices, else null: any other run, or one that cannot be read, is left to the verb. */
+export const reopenedAt = state => readYaml(state, /^reopened:/m);
+
+/** The refusal of a verb that would move a run waiting on an open question, or null; the calls that ask that question pass until its answer is given. */
 export function verbHeld(verb, flags) {
   const state = flags.state ?? path.join(path.dirname(path.dirname(path.resolve(flags.plan ?? ''))), 'orchestrator-state.yml');
   const doc = reopenedAt(state);
   const open = doc === null ? null : openChoice(doc);
-  if (open === null || (['gate-brief', 'gate-request'].includes(verb) && open.stage !== 'stop' && flags.node === open.node)) return null;
+  if (open === null || (['gate-brief', 'gate-request'].includes(verb) && open.stage !== 'stop' && flags.node === open.node && !isGiven(doc, open, state))) return null;
   return `state-choice-open: ${heldLine(doc, state)}. Nothing was written`;
 }

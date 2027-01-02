@@ -51,7 +51,8 @@ const again = (run, input = WORDS, { choices = [ID], node, engine = ENGINE } = {
   ['ask-again', `--state=${run.state}`, ...choices.map(id => `--choice=${id}`), ...(node ? [`--node=${node}`] : [])], choices.length ? JSON.stringify(input) : undefined);
 const opened = (...args) => JSON.parse(landed(again(...args)).stdout);
 const reply = (run, answer, extra = {}) => send(run, { node_summaries: { draft: { decisions: [{ question_id: ID, question: QUESTION, answer, by: 'operator', ...extra }] } } });
-const keepOrStop = (run, answer, id = 'changed-answer-1') => send(run, { node_summaries: { draft: { decisions: [{ question_id: id, answer, by: 'operator' }] } } });
+const keepOrStop = (run, answer, id = 'changed-answer-1', extra = {}) => send(run, { node_summaries: { draft: { decisions: [{ question_id: id, answer, by: 'operator', ...extra }] } } });
+const CORRECT = `correct: outputs/draft.md — the answer to "${QUESTION}" is now "21:30" instead of "18:00": say the new one there first`;
 
 /** Put a question set in the run's patch file and ask it. */
 function ask(run, set, { verb = 'gate-brief', node = 'draft', engine = ENGINE, form = verb === 'gate-brief' ? ['--ask'] : [] } = {}) {
@@ -60,17 +61,18 @@ function ask(run, set, { verb = 'gate-brief', node = 'draft', engine = ENGINE, f
   return runScript(engine, [verb, `--state=${run.state}`, `--node=${node}`, ...form, ...(set === null ? [] : [`--patch-file=${file}`])]);
 }
 
-/** A driver's answer to the request `node` waits on, recorded as the edition's writer does and folded by the session. */
-function drive(run, answers, { engine, node = 'draft', by = 'Dana', at = '2026-01-06T10:05:00Z', option: picked }) {
+/** A driver's answer to the request `node` waits on, recorded as the edition's writer does and folded by the session; `between` sees what that writer's last call printed. */
+function drive(run, answers, { engine, node = 'draft', by = 'Dana', at = '2026-01-06T10:05:00Z', option: picked, between = null, note }) {
   const file = path.join(run.dir, 'gates', `${node}.request.yml`);
-  const answer = { ...(picked ? { option: picked } : { answers }), answered_by: by, at, via: 'cockpit' };
+  const answer = { ...(picked ? { option: picked } : { answers }), answered_by: by, at, via: 'cockpit', ...(note ? { note } : {}) };
   const text = fs.readFileSync(file, 'utf8');
   // An edition's writer leaves the answer's line to fill in; the stand-in writes the whole request as JSON.
   const lines = /^answer: /m.test(text) ? text : `${Object.entries({ ...landedRequest(run, node), answer: null }).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join('\n')}\n`;
   fs.writeFileSync(file, lines.replace(/^answer: .*$/m, () => `answer: ${JSON.stringify(answer)}`));
   fs.writeFileSync(run.state, fs.readFileSync(run.state, 'utf8').replace(/^ {2}gate_pending: .*$/m, '  gate_pending: null')
     .replace(new RegExp(`^( {4}${node}: \\{kind: \\w+, status: )suspended`, 'm'), '$1running'));
-  landed(send(run, {}, { engine, args: ['--next'] }));
+  const printed = landed(send(run, {}, { engine, args: ['--next'] })).stdout;
+  if (between !== null) between(printed, answer);
   return send(run, { ...(picked ? { nodes: { [node]: { status: 'completed' } } } : {}), node_summaries: { [node]: { answer } } }, { engine });
 }
 
@@ -116,7 +118,7 @@ test('the question is asked with its earlier answer shown, in no option marked a
   const run = asked(t);
   opened(run);
   const printed = landed(ask(run, setOf())).stdout;
-  assert.ok(printed.includes(QUESTION) && printed.includes('The run had \\"18:00\\" recorded as your answer; that is taken back.'), printed);
+  assert.ok(printed.includes(QUESTION) && printed.includes('The run had \\"18:00\\" on record; that is taken back.'), printed);
   assert.doesNotMatch(printed, /Recommended|"default"/);
 });
 
@@ -161,15 +163,21 @@ test('a different answer after later steps is followed by keep or stop, which pr
   assert.doesNotMatch(result.stdout, /^next: /m);
   // The first answer is none to the second question, nor the other way round.
   refused(reply(run, '21:30'), 'state-choice-open');
-  refused(keepOrStop(run, 'I am not sure'), 'state-choice-open');
+  const resumed = JSON.parse(landed(runScript(ENGINE, ['resume-check', `--state=${run.state}`, '--no-open'])).stdout).next;
+  assert.ok(resumed.includes(CORRECT), resumed);
+  for (const words of ['I am not sure', 'stop asking me, keep them', 'Keep nothing, redo them', 'Keep them', 'Stop it']) refused(keepOrStop(run, words), 'state-choice-open');
+  // What was picked and what was said are one answer, or none.
+  refused(keepOrStop(run, 'Keep them and go on', 'changed-answer-1', { chosen: ['stop'] }), 'state-choice-open');
   refused(send(run, { nodes: { [GATE]: { status: 'completed' } }, node_summaries: { [GATE]: { decisions: [{ option: 'publish-draft', by: 'operator' }] } } }), 'state-choice-open');
   const printed = landed(ask(run, null)).stdout;
   assert.ok(printed.includes('The answer to \\"Until when may a reminder be sent?\\" is now \\"21:30\\" instead of \\"18:00\\". Review and Side note came after the first answer and may rest on it. What should happen with them?'), printed);
   assert.ok(printed.includes('Later steps follow \\"21:30\\". You can ask for a change to Review at the next checkpoint, \\"Review approval\\". Side note stays as it is.'), printed);
   assert.doesNotMatch(printed, /Recommended|"default"/);
 
-  const kept = landed(keepOrStop(run, 'Keep them and go on'));
+  const kept = landed(keepOrStop(run, 'Keep them and go on', 'changed-answer-1', { note: 'Stop asking me this.' }));
   assert.match(kept.stdout, /^next: review-approval/m);
+  assert.ok(kept.stdout.split('\n').includes(CORRECT), kept.stdout);
+  assert.equal(decisionsOf(run).at(-1).note, 'Stop asking me this.');
   assert.equal(last(run).is, 'kept');
   const line = 'The answer to "Until when may a reminder be sent?" is now "21:30" instead of "18:00". Review and Side note were made before that and kept. You can ask for a change to Review here. Side note stays as it is.';
   assert.ok(landed(runScript(ENGINE, ['gate-brief', `--state=${run.state}`, `--node=${GATE}`])).stdout.includes(line));
@@ -212,6 +220,7 @@ test('stop lets the closing patch alone follow, and the run ends stopped', t => 
   landed(reply(run, '21:30'));
   const result = landed(keepOrStop(run, 'Stop the run here'));
   assert.match(result.stdout, /^open: the person stopped the run here/m);
+  assert.doesNotMatch(result.stdout, /^correct: /m);
   refused(send(run, { nodes: { publish: { status: 'running' } } }), 'state-choice-open');
   refused(runScript(ENGINE, ['node-brief', `--state=${run.state}`, '--node=publish']), 'state-choice-open');
   const stopped = Object.fromEntries([GATE, 'publish', 'final-approval'].map(id => [id, { status: 'stopped' }]));
@@ -273,9 +282,10 @@ test('a terminal opens one choice at a time', t => {
 
 test('an unknown choice, one nobody settled, an approval, a risk and a second opening are each refused by name', t => {
   const risk = { risk: 'mail may be lost', tag: 'open', change: 'retry it' };
-  const run = asked(t, { decisions: [ANSWER, OTHER, { ...ANSWER, question_id: 'finding', question: 'Logs hold names — how should it be settled?', answer: 'Leave it' }], draft: { risks: [risk] } });
+  const run = asked(t, { decisions: [ANSWER, OTHER, { ...ANSWER, question_id: 'finding', question: 'Logs hold names — how should it be settled?', answer: 'Accept the risk' }, { ...ANSWER, question_id: 'seat', question: 'Two people can get one seat — how should it be settled?', answer: 'Add a lock' }], draft: { risks: [risk] } });
   refused(again(run, WORDS, { choices: ['nothing-here'] }), 'ask-again-choice-unknown');
   assert.match(refused(again(run, WORDS, { choices: ['finding'] }), 'ask-again-risk'), /That is recorded as a risk you accepted\. To take it back, say: I do not accept the risk that Logs hold names/);
+  assert.ok(refused(again(run, WORDS, { choices: ['seat'] }), 'ask-again-finding').includes('That answer says how to settle "Two people can get one seat", and the run has gone on from it. You can ask for a change at the next checkpoint, "Review approval".'));
   landed(send(run, { nodes: { [GATE]: { status: 'completed' } }, node_summaries: { [GATE]: { decisions: [{ option: 'publish-draft', by: 'operator' }] } } }));
   assert.match(refused(again(run, WORDS, { choices: [GATE] }), 'ask-again-approval'), /That is recorded as your approval at a checkpoint, and the run has gone on from it\./);
   opened(run);
@@ -345,6 +355,57 @@ test('driven: two choices of one step are asked in one request and answered toge
   landed(drive(run, { 'changed-answer-1': 'keep' }, { engine, at: '2026-01-06T10:06:00Z' }));
   assert.equal(last(run).is, 'kept');
   assert.equal(JSON.stringify(readState(run).orchestrator.driver), driver);
+});
+
+test('a choice recorded under a name no question can have is listed with a reason and never opened', t => {
+  for (const id of ['spec-audit-findings-continuation-without-pr-or-origin', 'reminder.until', 'reminder/until']) {
+    for (const orchestrator of [undefined, DRIVER]) {
+      const run = asked(t, { orchestrator, decisions: [{ ...ANSWER, question_id: id }] });
+      const before = snapshot(run.dir);
+      const sentence = 'The run recorded that answer under a name it can\'t ask a question by. You can ask for a change at the next checkpoint, "Review approval".';
+      assert.ok(refused(again(run, orchestrator ? PRESS : WORDS, { choices: [id] }), 'ask-again-not-askable').includes(sentence));
+      const [listed] = opened(run, null, { choices: [] }).choices;
+      assert.deepEqual([listed.choice, listed.can_open, listed.why_not], [id, false, sentence]);
+      assert.deepEqual(snapshot(run.dir), before);
+    }
+  }
+});
+
+test('driven: an answer given and not recorded yet is to be recorded, and nothing asks again over it', t => {
+  const engine = suspendingEngine(t);
+  for (const more of [[], [OTHER]]) {
+    const run = asked(t, { orchestrator: DRIVER, decisions: [ANSWER, ...more], engine });
+    opened(run, PRESS, { choices: [ID, ...more.map(each => each.question_id)], engine });
+    const set = setOf(...setOf().questions, ...more.map(() => OTHER_ASKED));
+    const waits = question => (printed, answer) => {
+      const given = new RegExp(`the answer to "${question}.* given and not recorded yet: ask nothing, and record it with write-state .*"draft": \\{"answer": <the answer block of gates/draft\\.request\\.yml, whole>`);
+      assert.match(printed, new RegExp(`^open: ${given.source}`, 'm'));
+      const request = fs.readFileSync(path.join(run.dir, 'gates/draft.request.yml'), 'utf8');
+      assert.match(JSON.parse(landed(runScript(engine, ['resume-check', `--state=${run.state}`, '--no-open'])).stdout).next, new RegExp(`^${given.source}`));
+      for (const verb of [['node-brief', '--node=publish'], ['gate-request', '--node=draft', `--patch-file=${path.join(run.dir, '.state-patch.json')}`]]) {
+        fs.writeFileSync(path.join(run.dir, '.state-patch.json'), JSON.stringify(set));
+        assert.match(refused(runScript(engine, [verb[0], `--state=${run.state}`, ...verb.slice(1)]), 'state-choice-open'), given);
+      }
+      fs.rmSync(path.join(run.dir, '.state-patch.json'));
+      assert.equal(fs.readFileSync(path.join(run.dir, 'gates/draft.request.yml'), 'utf8'), request);
+      assert.ok(JSON.stringify(landedRequest(run, 'draft').answer).includes(answer.at));
+    };
+    landed(ask(run, set, { verb: 'gate-request', engine }));
+    const answers = { [ID]: 'late', ...(more.length ? { [OTHER.question_id]: 'all' } : {}) };
+    const next = landed(drive(run, answers, { engine, between: waits('Until when') })).stdout;
+    assert.match(next, /^open: a choice is open again: ask .*changed-answer-1.* with gate-request/m);
+    landed(ask(run, null, { verb: 'gate-request', engine }));
+    // No box for own words is offered where only the two options count, and words are refused.
+    const keep = landedRequest(run, 'draft');
+    assert.equal(keep.context.checkpoint.questions[0].allow_other, false);
+    assert.equal(keep.rework, undefined);
+    refused(drive(run, { 'changed-answer-1': { other: 'keep' } }, { engine, at: '2026-01-06T10:06:00Z' }), 'state-question-answer-invalid');
+    // An answer that cannot be recorded may be asked for again.
+    landed(ask(run, null, { verb: 'gate-request', engine }));
+    const kept = landed(drive(run, { 'changed-answer-1': 'keep' }, { engine, at: '2026-01-06T10:07:00Z', note: 'Stop asking me this.', between: waits('The answer to') }));
+    assert.ok(kept.stdout.split('\n').includes(CORRECT), kept.stdout);
+    assert.equal(last(run).is, 'kept');
+  }
 });
 
 test('driven: a set where one choice cannot be opened, or of two steps, opens nothing', t => {

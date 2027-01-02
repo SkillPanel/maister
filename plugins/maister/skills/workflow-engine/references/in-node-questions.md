@@ -1099,7 +1099,7 @@ Only their own request opens it. In a driven run the driver's program makes the 
    "None of these". An entry with `can_open: false` is not opened: say its `why_not`, as it stands.
 2. **Open it.** Write `{"words": "<their sentence, word for word>"}` to the patch file and run
    `ask-again --state=<state> --choice=<id> --patch-file=<patch file>`, with `--node` when two steps
-   hold the id. Tell them what the run had recorded as their answer, that it is taken back and that
+   hold the id. Tell them what the run had on record, that it is taken back and that
    nothing else changed. Never say they chose or changed it: they may never have given it.
 3. **Ask it** from the step the call names: the question under its id, in its recorded words, with the
    `options` printed, or with ones you write from that step's documents when they are `null`. Use
@@ -1107,7 +1107,8 @@ Only their own request opens it. In a driven run the driver's program makes the 
    the earlier answer itself. Recommend an option only for a reason the step has of its own, never
    because it was the answer before.
 4. **Record the answer** alone: one `by: operator` decision with that `question_id` on that step, no
-   status and nothing beside it. In a driven run it is the request's answer block, as for any question.
+   status and nothing beside it. In a driven run it is the request's answer block, as for any question;
+   once it is given, every call says to record it, and none asks again over it.
 
 **While it is open nothing else runs.** Every write and every verb that moves the run is refused
 `state-choice-open`, and `resume-check` names the question first. An agent already at work may finish,
@@ -1115,9 +1116,12 @@ and its result is recorded after the answer. Another question waiting under a dr
 asked again afterwards.
 
 **What the answer prints.** `same:` means nothing is redone: say so and go on. `correct:` names the
-step's documents: put the new answer there before anything else. `open:` after it means later steps came
+step's documents: put the new answer there before anything else. It is printed again with the answer
+that keeps the later steps, and by `resume-check` until then: where the documents say it, go on. `open:` after it means later steps came
 after the recorded answer, and the person is asked once more whether to keep them or stop the run: run the
-call it prints as it stands, since the engine words that question. After a stop, send the closing
+call it prints as it stands, since the engine words that question. Only its two options count, or the
+one word `keep` or `stop`: anything else is refused, and you ask again. A note beside the option is kept
+and changes nothing. After a stop, send the closing
 patch, as after a stop at a checkpoint. Kept steps are named at the next checkpoint and in `prior-context`, where
 the new answer holds over what they say.
 
