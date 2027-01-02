@@ -187,6 +187,56 @@ test('a choice: the question with its ways, then left open or answered as its ch
   assert.deepEqual(risksOf(answered), [{ risk: FORM, tag: 'resolved', change: 'answered: Yes' }]);
 });
 
+/** What the dashboard lists of a risk the first step recorded as `first` once a later step recorded `later`: `[step, tag, risk]` each. */
+function saidTwice(t, first, later) {
+  const run = scratch(t);
+  freeze(run, { definition: REVISE });
+  write(run, { nodes: { draft: { status: 'completed', values: { needs_figures: false } } }, node_summaries: { draft: { summary: 'Drafted.', risks: [first] } } });
+  write(run, { nodes: { review: { status: 'completed' } }, node_summaries: { review: { summary: 'Reviewed.', risks: [later] } } });
+  return readDashboard(run).phases.flatMap(phase => phase.risks.map(({ tag, risk }) => [phase.id, tag, risk]));
+}
+
+const LOST = 'Two commands at once lose a row';
+
+test('a risk a later step speaks of again stands once, as that step said it', t => {
+  for (const tag of ['open', 'resolved', 'tradeoff', 'followup']) {
+    assert.deepEqual(saidTwice(t, { risk: LOST, tag: 'open' }, { risk: LOST, tag }), [['review', tag, LOST]], tag);
+  }
+  assert.deepEqual(saidTwice(t, { risk: LOST, tag: 'stop' }, { risk: LOST, tag: 'tradeoff' }), [['review', 'tradeoff', LOST]]);
+});
+
+test('a risk that could harm somebody stays open on the page while no answer and no proof settles it', t => {
+  for (const tag of ['resolved', 'tradeoff', 'followup']) {
+    const listed = saidTwice(t, { risk: LOST, tag: 'open', harm: 'data' }, { risk: LOST, tag });
+    assert.ok(listed.some(([, said, risk]) => said === 'open' && risk === LOST), `${tag}: ${JSON.stringify(listed)}`);
+  }
+  const proven = saidTwice(t, { risk: LOST, tag: 'open', harm: 'data' }, { risk: LOST, tag: 'resolved', proof: 'ran two commands at once: both rows are kept' });
+  assert.deepEqual(proven, [['review', 'resolved', LOST]]);
+});
+
+test('in a run that keeps no record of its points, words alone take no marked risk off the page either', () => {
+  const listed = later => {
+    const done = { kind: 'direct', status: 'completed', needs: [] };
+    const state = {
+      workflow: { nodes: { draft: { ...done, completed: '2026-01-05T10:00:00Z' }, review: { ...done, completed: '2026-01-05T11:00:00Z' } } },
+      node_summaries: { draft: { risks: [{ risk: LOST, tag: 'open', harm: 'data' }] }, review: { risks: [{ risk: LOST, ...later }] } },
+    };
+    const data = JSON.parse(render({ state }, { now: '2026-01-05T12:00:00Z' }).replace(/^window\.MAISTER_DATA = |;\n$/g, ''));
+    return data.phases.flatMap(phase => phase.risks.map(({ tag }) => [phase.id, tag]));
+  };
+  assert.deepEqual(listed({ tag: 'resolved' }), [['draft', 'open'], ['review', 'resolved']]);
+  assert.deepEqual(listed({ tag: 'later', step: 'review' }), [['draft', 'open'], ['review', 'later']]);
+  assert.deepEqual(listed({ tag: 'open' }), [['review', 'open']]);
+  assert.deepEqual(listed({ tag: 'resolved', proof: 'both rows are kept' }), [['review', 'resolved']]);
+});
+
+test('a later risk in words only alike takes no other off the page', t => {
+  const alike = 'Two commands at once can lose a row';
+  for (const harm of [{ harm: 'data' }, {}]) {
+    assert.deepEqual(saidTwice(t, { risk: LOST, tag: 'open', ...harm }, { risk: alike, tag: 'open' }), [['draft', 'open', LOST], ['review', 'open', alike]]);
+  }
+});
+
 test('attempts: a node asked again is on the attempt its revisions give, less the askings that revised nothing', t => {
   const run = choiceRun(t);
   const attemptOf = id => readDashboard(run).phases.find(phase => phase.id === id).attempt;

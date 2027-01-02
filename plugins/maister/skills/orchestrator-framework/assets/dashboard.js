@@ -901,6 +901,7 @@ function phaseRow(d, ph, now) {
   const waitingHere = !!(d.waiting && typeof d.waiting === "object" && d.waiting.node === ph.id);
   const decsNow = list(ph.decisions).filter(x => !x.earlier).length;
   const risks = list(ph.risks).length;
+  const openCount = openRisks(list(ph.risks).map(riskOf));
   const fixes = list(ph.fixes).length;
   const arts = list(ph.artifacts).length;
   const prog = progressLine(ph);
@@ -921,7 +922,7 @@ function phaseRow(d, ph, now) {
       (ph.delegation ? '<span class="pill">' + esc(ph.delegation) + '</span>' : "") +
       (fixes ? '<span class="pill ok">' + fixes + ' fixed</span>' : "") +
       (decsNow ? '<span class="pill acc">' + plural(decsNow, "decision") + '</span>' : "") +
-      (risks ? '<span class="pill warn">' + plural(risks, "risk") + '</span>' : "") +
+      (openCount ? '<span class="pill warn">' + plural(openCount, "open risk") + '</span>' : "") +
       (arts ? '<span class="pill">' + plural(arts, "document") + '</span>' : "") +
       (time ? '<span class="db-time">' + esc(time) + '</span>' : "") +
     '</span>';

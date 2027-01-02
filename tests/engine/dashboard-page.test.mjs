@@ -331,7 +331,7 @@ test('the figures kept: the about strip, the phase rows and their pills, the rig
   assert.ok(text(row).includes('running5/12 groups · wave 4attempt 21 fixed1h 12m'), text(row));
   assert.ok(row.indexOf('5/12 groups · wave 4') < row.indexOf('attempt 2') && row.indexOf('attempt 2') < row.indexOf('1 fixed'));
   assert.ok(row.includes('role="button" tabindex="0" aria-expanded="true"'), 'the running phase opens by default, one target that opens with Enter');
-  assert.ok(text(page().phaseRow(data, data.phases[0], NOW)).includes('4 decisions1 risk1 document43m'), text(page().phaseRow(data, data.phases[0], NOW)));
+  assert.ok(text(page().phaseRow(data, data.phases[0], NOW)).includes('4 decisions1 open risk1 document43m'), text(page().phaseRow(data, data.phases[0], NOW)));
   assert.ok(page().phaseRow(data, data.phases[1], NOW).startsWith('<div class="db-prow dim"><span class="dot skip"></span><span class="db-pw"><b>UI mockups</b><span class="t-meta">Skipped: the brief already covers every view</span>'));
   assert.ok(text(page().phaseRow(data, data.phases[4], NOW)).endsWith('not started'));
   // A reason that already opens with the row's word is not given the word again.
@@ -387,6 +387,17 @@ test('a choice nobody answered is an open choice, counted apart from the open ri
   const card = page().risksCard(data);
   assert.ok(card.includes('fs-r">1 open risk · 1 open choice · 0 resolved</span>'), card);
   assert.match(card, /<span class="pill[^"]*">open choice<\/span> Who may see it\?/);
+});
+
+test("a step's row counts its open risks alone, and says nothing of risks when none is open", () => {
+  const data = going();
+  const accepted = { risk: 'An old queue stays', tag: 'tradeoff', accepted: 'planning-findings-old-queue' };
+  const resolved = { risk: 'Tests shared a file', tag: 'resolved' };
+  const rowOf = risks => page().phaseRow(data, { ...data.phases[2], risks }, NOW);
+  assert.ok(rowOf([accepted, resolved, { risk: 'Rows are lost', tag: 'open' }, { risk: 'The licence forbids it', tag: 'stop' }]).includes('<span class="pill warn">2 open risks</span>'));
+  const settled = rowOf([accepted, resolved]);
+  assert.doesNotMatch(settled, /class="pill warn"/);
+  assert.match(settled, /accepted<\/span> An old queue stays/, 'still listed in the row');
 });
 
 test('the verification card says how each requirement came out: not met first with its reason, then not confirmed, the met ones folded', () => {
