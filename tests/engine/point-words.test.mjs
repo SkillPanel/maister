@@ -64,8 +64,8 @@ test('an acceptance is over when its step is sent back: the point is open, and t
     assert.deepEqual(onPage(run), [['review', 'accepted']]);
     const said = ok(verb(['gate-revise', `--state=${run.state}`, '--node=review-approval', '--option=send-back'], { note: 'Try again' }));
     assert.ok(said.includes(`review was sent back, so the acceptance under ${ID} is an earlier attempt's`), said);
-    // A marked point stands once, at the step that spoke of it last as open.
-    assert.deepEqual(onPage(run), item === X ? [['draft', 'open']] : [['draft', 'open'], ['review', 'open']]);
+    // It stands once: a marked point where it was last said to be open, any other at the last step that lists it.
+    assert.deepEqual(onPage(run), [[item === X ? 'draft' : 'review', 'open']]);
     ok(write(run, { nodes: { draft: { status: 'running' } } }));
     draft(run, [item]);
     const old = readState(run).node_summaries.review.decisions;
