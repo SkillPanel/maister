@@ -52,11 +52,13 @@ function begun(t) {
 /** Which displays show an open point: the checkpoint, the question's words, the dashboard, the close and the parent of a sub-run. */
 function shownOpen({ run, doc, brief }) {
   const { checkpoint, picker } = brief();
+  // What a person accepted is named there as that, which is no open point.
+  const question = picker.question.replace(/^You accepted .*$/m, '');
   const phases = readDashboard(run).phases;
   return {
     // The risk of the answer about something else is no word of the point.
     checkpoint: checkpoint.risks.open.some(({ risk }) => risk !== ELSE),
-    question: (/^Open risks/m.test(picker.question) && picker.question.includes(RISK)) || /^\d+ risks? you already saw/m.test(picker.question),
+    question: (/^Open risks/m.test(question) && question.includes(RISK)) || /^\d+ risks? you already saw/m.test(question),
     dashboard: phases.some(phase => (phase.risks ?? []).some(risk => risk.risk !== ELSE && ['open', 'later', 'stop'].includes(risk.tag))),
     close: openLines(doc()).length > 0,
     parent: openInSubrun(doc(), [], 'child').length > 0,

@@ -169,12 +169,12 @@ import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, isSuiteSearch, comp
 import { BEFORE_SENT_BACK, NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, openChoiceHeader, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker, storiesOf } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
-import { BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, RISK_HOLDS, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, itemKey, pointKey, questionShown, revisionAttempt, riskOf, riskTagText, riskText } from './items.mjs';
+import { BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, RISK_HOLDS, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, itemKey, pointKey, questionShown, revisionAttempt, riskOf, riskTagText, riskText, clipWords, oneLine } from './items.mjs';
 import { browserReport, unreviewedFixes } from './browser-checks.mjs';
 import { asShown, isRecorded, openBeside, seenBefore, withOpenPoints } from './point-record.mjs';
 import { RECORDED, isMarked, lastWords, sameMatter, settledWords } from './settled-points.mjs';
 import { acceptedBefore, byPerson, endedAcceptance } from './open-points.mjs';
-import { findingsIn, firstAmong, heldWords, leftWords, markedAmong, marksOf, inOrder, leavesOpen, namesFinding, pointLines, settleFirst, weighed, weightOpening } from './risk-weight.mjs';
+import { findingsIn, firstAmong, heldWords, isHarm, leftWords, markedAmong, marksOf, inOrder, leavesOpen, lineKey, namesFinding, pointLines, settleFirst, weighed, weightOpening } from './risk-weight.mjs';
 import { autoContinued, configContinueLine, defaultContinueLine } from './workflow-config.mjs';
 import { CHECKBOX } from './dashboard.mjs';
 import { questionSets } from './driver.mjs';
@@ -2902,6 +2902,7 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     closed: unreported ? [] : closing.entries.filter(entry => entry.beside !== true).map(entry => ({ node: entry.id, title: title(entry.id), headline: entry.skipped ? null : entryHeadline(entry) || null, summary: entry.summary, ...(entry.stories?.length ? { stories: entry.stories } : {}), ...(entry.skipped ? { skipped: true } : {}) })),
     ...(second === null ? {} : { second_check: second }),
     ...(checkNotes.length ? { check_notes: checkNotes.map(each => each.text) } : {}),
+    ...acceptedKey(closing, checkNotes),
     fixes,
     ...(unreviewed === null ? {} : { unreviewed_fixes: unreviewed }),
     ...(held.length ? { held } : {}),
@@ -2924,6 +2925,14 @@ function buildCheckpoint({ doc, runDir, node, recorded, byId, titles, display, c
     run: { dir: runDir, dashboard: hasViewer(doc, runDir) ? path.join(runDir, 'dashboard.html') : null },
     truncated,
   };
+}
+
+/** The harmful risks a person accepted in the steps of `closing`, in the one line its checkpoint names them in, `{accepted_line}`; none a note on the check names already. Quoted, since an answer about a question that lists a risk is one about the risk. */
+function acceptedKey(closing, notes) {
+  const words = [...new Set(closing.entries.flatMap(entry => entry.risks).filter(item => item?.[RECORDED] && item.accepted !== undefined && isHarm(item.harm)).map(item => clipWords(oneLine(item.risk).replace(/[.\s]+$/, ''), 120)))]
+    .filter(each => !notes.some(note => note.text.includes(each)));
+  const rest = words.length - 2;
+  return words.length === 0 ? {} : { accepted_line: `You accepted ${words.slice(0, 2).map(each => `"${each}"`).join(words.length === 2 ? ' and ' : ', ')}${rest > 0 ? ` and ${rest} more, under More details` : ''}.` };
 }
 
 /** The person's recorded answer that settled a point, with the title of the step that holds it when this run has that step. */
@@ -3488,7 +3497,7 @@ function wentPast({ doc, runDir, recorded, byId, node, titles, display }) {
     const lines = pointLines(open).slice(0, Math.max(0, RISK_CAP - stops));
     if (lines.length === 0) continue;
     const drawn = drawnRisks({ doc, runDir, gate, past, decisions });
-    const listed = lines.filter(line => drawn === null || drawn.has(itemKey(line.text))).map(line => line.point);
+    const listed = lines.filter(line => drawn === null || drawn.has(lineKey(line.text))).map(line => line.point);
     for (const risk of listed) {
       // Two points may name one finding: its number stands for them only when both were read.
       const alone = !namesFinding(risk.point) || open.every(each => each.point !== risk.point || listed.includes(each));
@@ -3512,7 +3521,7 @@ function drawnRisks({ doc, runDir, gate, past, decisions }) {
   if (Array.isArray(decisions) && decisions.some(isLeftOpen)) return new Set();
   try {
     const { ok, picker } = gateBrief({ state: path.join(runDir, 'orchestrator-state.yml'), doc, node: gate, form: 'json', picker: 'rich', choices: 'past', briefAnswered: true, seen: past });
-    return ok ? new Set(picker.question.split('\n').filter(line => line.startsWith('- ')).map(line => itemKey(line.slice(2)))) : null;
+    return ok ? new Set(picker.question.split('\n').filter(line => line.startsWith('- ')).map(line => lineKey(line.slice(2)))) : null;
   } catch {
     return null;
   }
@@ -3549,9 +3558,9 @@ export function shownAt({ doc, runDir, gate }) {
   try {
     const { ok, picker, checkpoint } = shownQuestion({ state: path.join(runDir, 'orchestrator-state.yml'), doc, gate });
     if (!ok) return { listed: [], open: [] };
-    const drawn = new Set(picker.question.split('\n').filter(line => line.startsWith('- ')).map(line => itemKey(line.slice(2))));
+    const drawn = new Set(picker.question.split('\n').filter(line => line.startsWith('- ')).map(line => lineKey(line.slice(2))));
     const listed = pointLines(checkpoint.risks.open.filter(risk => !risk.ways && !(isRecorded(doc, risk.point) && seenBefore(doc, risk.point, gate))))
-      .filter(line => drawn.has(itemKey(line.text))).map(line => line.point.point).filter(name => isRecorded(doc, name));
+      .filter(line => drawn.has(lineKey(line.text))).map(line => line.point.point).filter(name => isRecorded(doc, name));
     return { listed, open: checkpoint.risks.open.filter(risk => !risk.ways).map(risk => risk.risk) };
   } catch {
     return { listed: [], open: [] };

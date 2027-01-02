@@ -45,11 +45,13 @@
  *   b  is z, but the person accepted   d  is h and a in one list, two items
  *      something else              i  a person accepts it in their own words, at
  *                                        the checkpoint that lists its words alone
+ *                                   g  the person takes that back in their own
+ *                                        words, which settles nothing
  */
 export const HARM_WORDS = ['-', 'e', 'r', 'n', 'c', 'h', 's', 'v', 'u', 't', 'a', 'f', 'm', 'o', 'p', 'x', 'y', 'w', 'z', 'q', 'k'];
 export const CHOICE_WORDS = ['-', 'r', 'n', 'c', 'h', 's', 'v', 'a', 'f', 'm', 'p', 'k', 'x', 'y', 'w', 'z', 'q'];
 /** The words the random rows draw beside those of the searches. */
-export const LISTED_WORDS = ['b', 'd', 'i'];
+export const LISTED_WORDS = ['b', 'd', 'i', 'g'];
 /** The words that bring a new acceptance of the point. */
 export const ACCEPTING = ['a', 'f', 'x', 'y', 'w', 'z', 'd', 'i'];
 
@@ -112,13 +114,13 @@ export function model({ choice = false, spaced = false } = {}) {
       before = null;
       if (word === '-') return;
       const [accepts, otherwise] = [ACCEPTING.includes(word), ['p', 'q'].includes(word)];
-      const given = answers.findLast(each => each.step === step && each.text !== null);
+      const given = answers.findLast(each => each.step === step && each.text !== null && each.text !== 'refused');
       const list = { x: 'c', y: 'r', f: 'a', q: 'p', b: 'z', d: 'c' }[word] ?? word;
       const saying = ['n', 'c', 'v', 'w', 'z'].includes(list) ? `${list} ${++versions}` : word === 'k' ? `k ${answers.indexOf(given)}` : list;
       // The same thing sent once more by a step that has not run again says nothing.
       const repeated = last.get(step) === saying;
       // An answer is recorded beside the step's list, and takes nothing off it.
-      const alone = otherwise || ['m', 'i'].includes(word);
+      const alone = otherwise || ['m', 'i', 'g'].includes(word);
       if (!alone) last.set(step, saying);
       if (repeated && !accepts) return;
       if (point === null && ['k', 's', 'v', 'u'].includes(word) && (word !== 'k' || given)) {
@@ -140,7 +142,7 @@ export function model({ choice = false, spaced = false } = {}) {
       if (accepts || alone || word === 'b') {
         // The full question is the one the engine tells the session to ask.
         const full = word === 'f' && was !== null ? news(point.read) : { graver: false };
-        answers.push({ step, attempt, text: word === 'q' ? `other ${++versions}` : word === 'p' ? 'fix' : null, held: ['m', 'b'].includes(word) ? null : { words: asked, ...full }, read: point?.read ?? 1 });
+        answers.push({ step, attempt, text: word === 'g' ? 'refused' : word === 'q' ? `other ${++versions}` : word === 'p' ? 'fix' : null, held: ['m', 'b'].includes(word) ? null : { words: asked, ...full }, read: point?.read ?? 1 });
       }
       if (point !== null) {
         const latest = counting().at(-1);

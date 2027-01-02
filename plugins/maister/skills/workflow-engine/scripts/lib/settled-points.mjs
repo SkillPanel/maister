@@ -231,14 +231,14 @@ function askId(node, name, count = '') {
 /** Whether the question id `id` ends in the name of the point `name`, whole or short. */
 export const asksAbout = (id, name) => id.endsWith(`-findings-${name}`) || id.endsWith(`-findings-${shortName(name)}`);
 
-/** The question that lets a person close the point `name` from step `node`, word for word, `{text, held}`: it holds all of `toRead` (`holdsAll`), and of as many of the others one way to mend settles with it as there is room for. Its id is none of `used`: an answer under one of those is no new one. */
+/** The question that lets a person close the point `name` from step `node`, word for word, `{text, held, id}`: it holds all of `toRead` (`holdsAll`), and of as many of the others one way to mend settles with it as there is room for. Its id is none of `used`: an answer under one of those is no new one. */
 export function askAbout(name, all, node, used = []) {
   let id = askId(node, name);
   for (let next = 2; used.includes(id); next += 1) id = askId(node, name, `-${next}`);
   const question = held => `${held.length === 1 ? askedOf(held[0]) : held.map((each, at) => `${at + 1}. ${ended(askedOf(each))}`).join('; ')}${FINDING_ASK}`;
   let count = 1;
   while (count < all.length && question(all.slice(0, count + 1)).length <= ASKED_MAX) count += 1;
-  return { held: count, text: `ask the person "${question(all.slice(0, count))}" under the id ${id}, with accept-risk among its options` };
+  return { held: count, id, text: `ask the person "${question(all.slice(0, count))}" under the id ${id}, with accept-risk among its options` };
 }
 
 /** The words `answer` as they compare, without the mark a recommended option is shown with. */

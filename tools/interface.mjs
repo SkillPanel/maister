@@ -170,7 +170,7 @@ export async function describe(root) {
   const builtins = names(workflows, entry => entry.isFile() && entry.name.endsWith('.yml'), name => name.slice(0, -4));
 
   return sorted({
-    gate_request: { keys: declared(shapes.GATE_REQUEST), aliases: { ...shapes.REQUEST_ALIASES }, asked_text_note: shapes.ASKED_TEXT_NOTE },
+    gate_request: { keys: declared(shapes.GATE_REQUEST), aliases: { ...shapes.REQUEST_ALIASES }, asked_text_note: shapes.ASKED_TEXT_NOTE, taken_back_note: shapes.TAKEN_BACK_NOTE },
     question_answer: { keys: declared(shapes.QUESTION_ANSWER) },
     gate_answer: { keys: declared(shapes.GATE_ANSWER), note_limits: { ...shapes.NOTE_LIMITS }, unread_note: shapes.UNREAD_NOTE },
     gate_prepare: { list_keys: declared(shapes.GATE_PREPARE_LIST), call_keys: declared(shapes.GATE_PREPARE_CALL) },
@@ -180,6 +180,7 @@ export async function describe(root) {
       subject_kinds: SUBJECT_KINDS.map(each => each.kind),
       keys: Object.fromEntries(Object.entries(shapes.CHECKPOINT_KEYS).map(([kind, shape]) => [kind, declared(shape)])),
       withheld_note: shapes.WITHHELD_NOTE,
+      accepted_line_note: shapes.ACCEPTED_LINE_NOTE,
     },
     state: {
       schema_version: state.STATE_SCHEMA_VERSION,
@@ -217,7 +218,7 @@ export async function describe(root) {
       },
       summary_change: { results: shapes.CHANGE_RESULTS, reason_max: shapes.CHANGE_REASON_MAX, keys: declared(shapes.SUMMARY_CHANGE_KEYS) },
       summary_risk: { tags: items.RISK_TAGS, keys: declared(shapes.SUMMARY_RISK), notes: { ...shapes.WEIGHT_NOTES, ...shapes.MARK_NOTES } },
-      points: { opens: record.OPENING, closes: record.CLOSING, changes_nothing: record.ASIDE, note: shapes.POINTS_NOTE },
+      points: { opens: record.OPENING, closes: record.CLOSING, changes_nothing: record.ASIDE, note: shapes.POINTS_NOTE, check_note: shapes.CHECK_POINTS_NOTE },
       verification_suite: { runs: shapes.SUITE_RUNS, rule: { keys: declared(shapes.SUITE_RULE) }, search: { keys: declared(shapes.SUITE_SEARCH) } },
       implementation_plan: { ...shapes.PLAN_LOCATION },
       second_check: { task_key: 'second_check', keys: declared(shapes.SECOND_CHECK_LINK) },

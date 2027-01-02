@@ -6,6 +6,18 @@ in flight.
 
 ## Unreleased
 
+### New in 3.2.0-beta.49
+
+- **One cause, one line.** When a check finds the cause of a risk you already have on the list, both stand on one line of
+  the checkpoint, and each keeps its own words under More details. A risk you saw before is then no longer counted apart.
+- **You can take an acceptance back in typed words.** "I do not accept the risk that two commands can lose a reservation"
+  puts that risk back on the list, also after later steps went on. It has to say the whole risk and nothing else; with any
+  other word the session asks you once what you meant.
+- **The next checkpoint says which risk you accepted**: `You accepted "Two commands can lose a reservation".`
+- **Fewer needless questions.** An answer that only holds the word "accept" asks you nothing, a late acceptance asks about
+  the one risk it names, and risks with one cause are asked about once each.
+- **"-5" and "5" are no longer the same number** when you accept a risk in typed words.
+
 ### New in 3.2.0-beta.48
 
 - **Under a driver, a risk you read at one checkpoint is only counted at the next.** It was listed in full at every

@@ -103,7 +103,7 @@ import { sameGiven } from './answer-match.mjs';
 import { answerKept, checkpointKept, checkpointStays, answerStays, changedInNote, isChangeTime, longNote, OWN_RECORD, noteAnswer, noteGives, noteSource, notThePersons, otherNameStays, passedOnStays, repeatStays, earlierStale, repliesOwed, repliesStale, replyLines, rewordedStays, unsaidAnswer, withNoteTime, withQuestionIds, withReplies, withoutPicked } from './change-replies.mjs';
 import { leftByParent, pointsUnsaid } from './left-points.mjs';
 import { findingOf, findingsIn, holdsFault, namesFinding } from './risk-weight.mjs';
-import { areApart, asShown, isEarlierFault, isOpenPoint, isRecorded, openNamed, presentWords, recordedWords, recordPoints, recordedAs, withOpenPoints } from './point-record.mjs';
+import { areApart, asShown, isEarlierFault, isOpenPoint, isRecorded, openNamed, presentWords, recordedWords, recordPoints, recordedAs, withOpenPoints, openWords } from './point-record.mjs';
 import { speaksOfAccepting } from './typed-acceptance.mjs';
 import { acceptance, acceptances, byPerson, checkNotes, endedAcceptance, isNow, namedPoints, openPointsOf } from './open-points.mjs';
 import { askAbout, isMarked, isToSettle, judged as judgedPoints, namesPoint, openAgain, pointOf, readings, sameMatter, sentMarks, stronger, unsaidNote } from './settled-points.mjs';
@@ -6365,7 +6365,7 @@ function checkOf(typed, patch, id = null) {
 function checkedPoints(typed, patch, id, runDir) {
   const check = checkOf(typed, patch, id);
   const points = openPointsOf({ runDir, node: id, attempt: attemptOf(typed.workflow?.nodes?.[id]), cycle: check.cycle });
-  return namedPoints(points, check);
+  return namedPoints(points, { ...check, recorded: openWords(typed) });
 }
 
 /** A fix's `finding` that gives an issue by its number alone. */
@@ -6650,7 +6650,7 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
   // The question each point was accepted under, for a risk that names the question and not the point.
   const under = new Map(points.map(point => [point.name, acceptedUnder(point, { summary, findings, step, answers })]));
   const only = question => [...under.values()].filter(each => each === question).length === 1;
-  for (const { name, risk, change, mark, finding, accepted: cited } of points) {
+  for (const { name, risk, change, mark, finding, earlier, accepted: cited } of points) {
     const issue = finding === undefined ? null : findings.get(finding);
     // An answer given after the check ended can have changed the acceptance it cites or taken it back.
     const { stands, lost } = cited === undefined ? {} : acceptance(issue, { summary, findings, step, cited });
@@ -6674,14 +6674,15 @@ function takeOpenPoints(doc, patch, before, runDir, changed, notes, held = {}) {
     // A trade-off that names only its question gets the point's name; an earlier point's name stays.
     for (const { index, read } of own) if (read.accepted !== undefined && read.point === undefined) risks[index] = { ...risks[index], point: name };
     // One accepted since is listed like any other, where the answer is a plain acceptance.
-    if (own.length || settled.has(name) || (taken && !accepted && under.get(name) === undefined)) continue;
+    // An earlier point keeps its place on the record, which takes what the check says of it.
+    if (own.length || earlier || settled.has(name) || (taken && !accepted && under.get(name) === undefined)) continue;
     risks.push({ risk, tag: accepted || taken ? 'tradeoff' : 'open', ...(change === undefined ? {} : { change }), point: name, ...mark });
-    added.push(`"${risk}" (${name})`);
+    if (closing || !(held[id]?.risks ?? []).some?.(item => riskOf(item)?.point === name)) added.push(`"${risk}" (${name})`);
   }
   const weighted = sentWeights(risks, id, () => typed, findings, notes);
   if (added.length) {
-    notes.push(`added to ${id}'s items ${added.length === 1 ? 'the point' : 'the points'} ${added.join(', ')}, which the check named and none of the step's risks does. `
-      + `Where one of the step's own items is the same point, send node_summaries.${id}.risks again with that item under the name in brackets as its point, or the person is shown it twice`);
+    notes.push(`added to ${id}'s items ${added.length === 1 ? 'the point' : 'the points'} ${added.join(', ')}, which the check named. `
+      + 'Nothing to send: each is listed by itself, or on one line with those of the same cause');
   }
   if (closing) {
     const open = weighted.map(item => ({ read: riskOf(item), marked: markedChoice(item) })).filter(({ read, marked }) => read !== null && read.tag === 'open' && !read.ways && marked === null);

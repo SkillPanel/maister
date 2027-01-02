@@ -380,8 +380,8 @@ test('a point joined to another was not read at that checkpoint', t => {
   const cause = 'one fix';
   const joined = atLast(atFirst(t, [{ ...UNSEEN, cause }, { ...PLAIN, cause }]));
   const question = asked(joined, 'final-approval');
-  assert.deepEqual(told(question), ['Open risks:', '- The wording differs from the guide']);
-  assert.match(question, /1 risk you already saw/);
+  assert.deepEqual(told(question), ['Open risks:', '- The wording differs from the guide (1 more point has the same fix, 1 before the next step)']);
+  assert.doesNotMatch(question, /already saw/);
 });
 
 test('two points under one finding are past only when both were read', t => {

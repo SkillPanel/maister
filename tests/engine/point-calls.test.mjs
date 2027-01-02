@@ -382,7 +382,9 @@ function plays(run, start, next, tick) {
       const drawn = numbers && point === both[1] && slot < 2 ? '-' : pick([...(choice ? CHOICE_WORDS : HARM_WORDS.filter(each => each !== 'o')), ...LISTED_WORDS, 'j']);
       // An answer nobody gave is no word of the rule.
       const listing = ['i', 'j'].includes(drawn) && !(sent && slot === 2) && run.doc().workflow.nodes.review.status === 'completed' && shownThere(run).includes(nameOf(point));
-      const word = (drawn === 'k' && latest[`${step} ${both.indexOf(point)}`] === undefined) || (['i', 'j'].includes(drawn) && !listing) ? '-' : drawn;
+      // A refusal says something only of what was accepted, and of the one risk in those words.
+      const taken = point => Object.values(run.doc().points ?? {}).filter(entries => entries.some(each => each.risk?.startsWith(point.text))).length === 1 && pointNow(run.doc().points[nameOf(point)] ?? [{ is: 'raised', risk: '' }]).by?.is === 'accepted';
+      const word = (drawn === 'g' && !taken(point)) || (drawn === 'k' && latest[`${step} ${both.indexOf(point)}`] === undefined) || (['i', 'j'].includes(drawn) && !listing) ? '-' : drawn;
       // An earlier fault in new words under a number that is another's now is taken for that one.
       // Accepted in new words before that, its marks can stay with the number: the other fault is then asked about once too often.
       words.push(numbers && point === both[0] && (slot > 1 ? ['n', 'w'] : ['w']).includes(word) ? (word === 'w' && slot < 2 ? 'a' : 'r') : word);
@@ -416,6 +418,7 @@ function plays(run, start, next, tick) {
       if (word === 'e') listed = true;
       const other = { p: 'Fix it', q: `Fix it in way ${ids}` }[word];
       if (['i', 'j'].includes(word)) decisions.push({ decision: 'It stays as it is', by: 'operator', actor: { kind: 'person', id: OPERATOR }, question_id: `${step}-typed-${++ids}`, question: shown, answer: `I accept the risk that ${sentences.get(point)}. ${word === 'i' ? 'List it as accepted.' : `${pick(IN_DOUBT)} (${ids})`}` });
+      else if (word === 'g') decisions.push({ decision: 'It is to be settled', by: 'operator', actor: { kind: 'person', id: OPERATOR }, question_id: `${step}-typed-${++ids}`, question: 'Review complete. Publish the draft?', answer: `I do not accept the risk that ${now}` });
       else if (ACCEPTING.includes(word) || other !== undefined) decisions.push(answer(`${step}-findings-q${++ids}`, `${word === 'f' && name !== undefined ? toldQuestion(name, run.doc().points[name]).replace(/ — how should it be settled\?$/, '') : now} — how should it be settled?`, other === undefined ? {} : { decision: other, answer: other, chosen: ['fix'] }));
       if (other !== undefined) latest[`${step} ${at}`] = { step, question_id: decisions.at(-1).question_id, answer: other };
       const id = `${step}-findings-q${ids}`;
@@ -447,9 +450,17 @@ function plays(run, start, next, tick) {
     const held = run.doc().node_summaries?.[step]?.decisions ?? [];
     // The check ends with its step, and finds a harm in the issue it holds, or none.
     const finds = numbers && step === 'review' && run.doc().workflow.nodes.review.status !== 'completed' ? pick([null, 'none', ...(choice ? [] : ['fault'])]) : null;
+    // It can name a point recorded before it, which says nothing new of that point.
+    const earlier = step === 'review' && run.doc().workflow.nodes.review.status !== 'completed' && next() < 0.5 ? both.filter(point => point !== holder && nameOf(point) !== undefined && pointNow(run.doc().points[nameOf(point)]).open && !/^finding-/.test(nameOf(point))) : [];
+    const names = earlier.map(point => ({ point: nameOf(point), holds: null, cause: 'nobody checks who asks' }));
+    if (names.length > 0) log.push(`the check names ${names.length}`);
+    if (finds === null && !numbers && step === 'review' && run.doc().workflow.nodes.review.status !== 'completed') {
+      run.starts('review');
+      run.verdict(names);
+    }
     if (finds !== null) {
       run.starts('review');
-      run.verdict([{ finding: 1, holds: null, harm: finds }]);
+      run.verdict([{ finding: 1, holds: null, harm: finds }, ...names]);
       log.push(`the check finds ${finds}`);
       if (finds === 'fault') holder.rule.found();
     }
