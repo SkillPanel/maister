@@ -17,6 +17,15 @@ in flight.
 - **Fewer needless questions.** An answer that only holds the word "accept" asks you nothing, a late acceptance asks about
   the one risk it names, and risks with one cause are asked about once each.
 - **"-5" and "5" are no longer the same number** when you accept a risk in typed words.
+- **Updating a branch and starting a second check try once more outside a sandbox that blocks git.** The session asks your
+  permission first. If you say no, the branch update goes on and says what is missing: the run's start commit stays where
+  it was, or no result file was written. A second check can't start without git, and you are told so.
+- **The dashboard names and counts open risks as the question does.** In a second check it could show fewer, and say "before
+  the next step" where the question said "Settle first". It now lists the same risks and reads "8 open risks". A
+  choice you have not answered is counted apart, as "1 open choice".
+- **The dashboard no longer shows a settled risk as open.** One that you accepted, or that a proof settled, could still stand
+  as open at an earlier step, and one that two steps named was counted twice. It now stands once, as last said, and a
+  step's row counts only its open risks. A risk that a later step only calls settled, with no answer of yours and no proof, stays open.
 
 ### New in 3.2.0-beta.48
 

@@ -61,11 +61,11 @@ function firstRun(t, { issues = ISSUES, risks = RISKS, early = [], status = 'com
 }
 
 /** Start a second check of `given`; the run and the write's result. */
-function start(first, { given = FIRST, name = '2026-01-05-again', orchestrator = {}, task = {} } = {}) {
+function start(first, { given = FIRST, name = '2026-01-05-again', orchestrator = {}, task = {}, env = {} } = {}) {
   const dir = path.join(first.root, '.maister/tasks/second-check', name);
   const run = { root: first.root, dir, name, state: path.join(dir, 'orchestrator-state.yml') };
   const { patch } = freezePatch({ definition: SECOND, inputs: { run: given }, orchestrator, task });
-  return { run, result: verb(['write-state', `--state=${run.state}`], patch, {}, first.root) };
+  return { run, result: verb(['write-state', `--state=${run.state}`], patch, env, first.root) };
 }
 
 function started(first, options) {
@@ -256,6 +256,20 @@ for (const [name, context, options] of [
     assert.equal(fs.existsSync(run.state), false);
   });
 }
+
+test('a second check git refuses to read for says to try once more outside the sandbox, and only then that it cannot start', t => {
+  const first = firstRun(t);
+  const empty = path.join(first.root, '.maister/no-git');
+  fs.mkdirSync(empty);
+  const { run, result } = start(first, { env: { PATH: empty } });
+  assert.notEqual(result.code, 0);
+  assert.match(result.stderr, /second-check-git: git can't read this repository \(git could not be started: [^\n]*\), so there is nothing to compare\. If the host can run a command outside its sandbox, run this same call once more there, asking for its permission as usual\. If that is refused or fails too, the second check can't start: tell the person so\. Nothing was started\./);
+  assert.equal(fs.existsSync(run.state), false);
+  // Outside git no second try helps, so none is offered.
+  fs.renameSync(path.join(first.root, '.git'), path.join(first.root, '.maister/was-git'));
+  const outside = start(first).result;
+  assert.match(outside.stderr, /second-check-git: git can't read this repository \(it is not inside one\), so there is nothing to compare\. Nothing was started\./);
+});
 
 test('a run of another checkout is refused with the place to start from', t => {
   const [here, there] = [firstRun(t), firstRun(t)];
@@ -648,6 +662,48 @@ test('a critical point and one to settle first lead the open risks, and closing 
     assert.equal(checkpoint.recommended.option, null);
     assert.match(checkpoint.recommended.reason, /still open: Settle me/);
     assert.equal(checkpoint.recommended.withheld, 'settle-first');
+  }
+});
+
+test('the dashboard lists the open points as the question does: as many, in the same words, the same ones to settle first', t => {
+  const run = started(firstRun(t, { issues: [] }));
+  brief(run);
+  // Both points of the first run are one finding of this check.
+  check(run, ['first-1', 'first-2'].map(id => ({ id, found: 'still_there', finding: 'cr-2', evidence: ran('x') })), {
+    findings: [finding('cr-1', 'Data is lost', { severity: 'critical' }), finding('cr-2', 'The export is still incomplete')],
+  });
+  const { issues_found: issues } = readState(run).verification_context;
+  const named = title => `finding-${issues.find(issue => issue.description === title).id}`;
+  close(run, [
+    { risk: 'Data is lost', tag: 'open', point: named('Data is lost'), holds: 'next' },
+    { risk: 'The export is still incomplete', tag: 'open', point: named('The export is still incomplete') },
+  ]);
+  const asked = JSON.parse(gate(run, '--checkpoint')).risks.open;
+  const { risks } = readDashboard(run).phases.find(phase => phase.id === 'verification');
+  assert.deepEqual(risks.map(({ risk, tag, holds }) => [risk, tag, holds]), [
+    ['New: Data is lost', 'open', 'now'],
+    ['Still there: A failed export leaves an empty file behind', 'open', undefined],
+    ['Still there: Nobody has seen the page in a browser', 'open', undefined],
+  ]);
+  assert.deepEqual(risks.map(({ risk, holds }) => [risk, holds]), asked.map(({ risk, holds }) => [risk, holds]));
+});
+
+test('a point accepted in a second check in its own words is open nowhere, and in other words it stays open', t => {
+  const old = RISKS[0].risk;
+  for (const [title, open] of [[old, []], ['The export leaves junk', [`Still there: ${old}`]]]) {
+    const run = started(firstRun(t, { risks: [{ ...RISKS[0], harm: 'data' }], issues: [] }));
+    brief(run);
+    check(run, [{ id: 'first-1', found: 'still_there', finding: 'cr-1', evidence: ran('x') }], { findings: [finding('cr-1', title, { harm: 'data' })] });
+    close(run, [{ risk: title, tag: 'open', point: 'finding-1', harm: 'data' }]);
+    const id = 'verification-findings-finding-1';
+    write(run, { node_summaries: { verification: {
+      decisions: [{ decision: 'Accept the risk', by: 'operator', question_id: id, question: `${title}; it could lose data — how should it be settled?`, answer: 'Accept the risk and list it', option: 'accept-risk', answered_by: 'Lee', via: 'terminal' }],
+      risks: [{ risk: title, tag: 'tradeoff', point: 'finding-1', accepted: id }],
+    } } });
+    const { risks } = readDashboard(run).phases.find(phase => phase.id === 'verification');
+    assert.deepEqual(risks.filter(risk => risk.accepted !== undefined).map(({ risk }) => risk), [title]);
+    assert.deepEqual(risks.filter(({ tag }) => tag === 'open').map(({ risk }) => risk), open);
+    assert.deepEqual(JSON.parse(gate(run, '--checkpoint')).risks.open.map(({ risk }) => risk), open);
   }
 });
 
