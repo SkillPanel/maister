@@ -161,7 +161,7 @@ test('a point a later step opens again is open, and is no longer said as accepte
   review(run, { risks: [{ ...OWN, point, accepted: ID }] });
   ok(write(run, { nodes: { 'review-approval': { status: 'completed' } }, node_summaries: { 'review-approval': { decisions: [{ option: 'publish-draft' }] } } }));
   ok(write(run, { nodes: { 'side-note': { status: 'completed' }, publish: { status: 'completed' } }, node_summaries: { publish: { summary: 'Published.', risks: [{ risk: 'An old queue in the shelf file still hides a book', tag: 'open', point }] } } }));
-  assert.deepEqual(onPage(run).filter(([id]) => id !== 'draft').map(([id, tag]) => [id, tag]), [['review', 'open'], ['publish', 'open']]);
+  assert.deepEqual(onPage(run).filter(([id]) => id !== 'draft').map(([id, tag]) => [id, tag]), [['publish', 'open']]);
   ok(write(run, { nodes: { 'final-approval': { status: 'completed' } }, node_summaries: { 'final-approval': { decisions: [{ option: 'close' }] } }, task: { status: 'completed' } }));
   assert.deepEqual(saidIn(run), []);
   assert.deepEqual([risksOf(run)[0].tag, risksOf(run)[0].accepted], ['open', undefined]);

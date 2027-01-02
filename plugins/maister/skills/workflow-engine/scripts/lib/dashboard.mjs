@@ -335,11 +335,13 @@ function choiceTaken(nodes, nodeSummaries, step) {
 }
 
 /**
- * A step's risks as its card lists them. One still to be settled stands once,
- * at the step that spoke of it last, as a point on the record does already. A
- * marked one leaves an earlier step only while a later one lists it as open,
- * or for a person's answer or a proof: words alone settle none. A second
- * check lists its open points as its checkpoint does.
+ * A step's risks as its card lists them. One named again stands once, at the
+ * step that spoke of it last, as a point on the record does already: an open
+ * one leaves an earlier step only while a later one lists it as open, or for a
+ * person's answer or a proof. A bare word settles none, since a step sent back
+ * can raise a risk again under a later step's old word. One left for a later
+ * step, with no mark, gives way to any word of that step. A second check lists
+ * its open points as its checkpoint does.
  */
 function risksShown(state) {
   const accepted = withAcceptance(state);
@@ -349,7 +351,7 @@ function risksShown(state) {
     if (read === null || item[RECORDED] || !isToSettle(read) || last.some(each => each.node === node && each.item === item)) return false;
     const said = (last.find(each => read.point !== undefined && each.risk.point === read.point) ?? last.find(each => sameMatter(each.risk, read)))?.risk;
     if (said === undefined) return false;
-    return !isMarked(item) || said.tag === 'open' || said.tag === 'stop' || [said.accepted, said.proof, said.answered].some(each => each !== undefined);
+    return (read.tag === 'later' && !isMarked(item)) || said.tag === 'open' || said.tag === 'stop' || [said.accepted, said.proof, said.answered].some(each => each !== undefined);
   };
   return (node, written) => {
     const risks = accepted(node, written).filter(item => !spokenLater(node, item));

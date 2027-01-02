@@ -198,11 +198,16 @@ function saidTwice(t, first, later) {
 
 const LOST = 'Two commands at once lose a row';
 
-test('a risk a later step speaks of again stands once, as that step said it', t => {
-  for (const tag of ['open', 'resolved', 'tradeoff', 'followup']) {
-    assert.deepEqual(saidTwice(t, { risk: LOST, tag: 'open' }, { risk: LOST, tag }), [['review', tag, LOST]], tag);
+test('a risk a later step lists as open again stands once, and one left for a later step gives way to what that step says', t => {
+  assert.deepEqual(saidTwice(t, { risk: LOST, tag: 'open' }, { risk: LOST, tag: 'open' }), [['review', 'open', LOST]]);
+  assert.deepEqual(saidTwice(t, { risk: LOST, tag: 'later', step: 'review' }, { risk: LOST, tag: 'resolved' }), [['review', 'resolved', LOST]]);
+  assert.deepEqual(saidTwice(t, { risk: LOST, tag: 'open' }, { risk: LOST, tag: 'resolved', proof: 'both rows are kept' }), [['review', 'resolved', LOST]]);
+});
+
+test('an open risk a later step only calls settled stays open on the page', t => {
+  for (const tag of ['resolved', 'tradeoff', 'followup']) {
+    assert.deepEqual(saidTwice(t, { risk: LOST, tag: 'open' }, { risk: LOST, tag }), [['draft', 'open', LOST], ['review', tag, LOST]], tag);
   }
-  assert.deepEqual(saidTwice(t, { risk: LOST, tag: 'stop' }, { risk: LOST, tag: 'tradeoff' }), [['review', 'tradeoff', LOST]]);
 });
 
 test('a risk that could harm somebody stays open on the page while no answer and no proof settles it', t => {

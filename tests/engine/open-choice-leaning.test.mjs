@@ -510,7 +510,7 @@ test('later steps and the dashboard are told the line whole until a person answe
   const told = () => verb(['prior-context', `--state=${run.state}`]).stdout.split('\n').find(line => line.includes('Your choice:'));
   const shown = () => readDashboard(run).phases.find(phase => phase.id === 'draft').risks;
   assert.ok(told().startsWith(`- open: ${FORM} — choice: `), told());
-  assert.deepEqual(shown(), [{ risk: FORM, tag: 'open', change: null }]);
+  assert.deepEqual(shown(), [{ risk: FORM, tag: 'open', change: null, choice: true }]);
   const { choice } = draftOf(run)[0];
   lands(run, { node_summaries: { [GATE]: { decisions: [{ choice, way: 'way-3' }] } } });
   assert.equal(told(), `- resolved: ${BARE} — answered: Twice`);

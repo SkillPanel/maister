@@ -145,32 +145,32 @@ sa | A   Oo  S   A   A   A   Oo  Oo  S   A   Oo  Oo  A   Oo  S   A   A   A
   '2 steps, an unmarked point, sent back': `
    | --  -r  -s  -a  -o  -e  r-  rr  rs  ra  ro  re  s-  sr  ss  sa  so  se
 -- | .   Oo  S   A       .   Oo  Oo  So  A       Oo  S   Oo  S   A       S
--r | Oo  Oo  S   A       . ! Oo  Oo  So  Ao      Oo  Oo  Oo  S   A       S
+-r | Oo  Oo  S   A       . ! Oo  Oo  So  A       Oo  Oo  Oo  S   A       S
 -s | S   Oo  S   A       .   So! Oo  So  A       Oo  S   Oo  S   A       S
 -a | Oo  Oo  S   A   Oo  .   Oo  Oo  So  A   Oo  Oo  Oo  Oo  S   A   Oo  S
 r- | Oo  Oo  So  A       Oo  Oo  Oo  So  A       Oo  S   Oo  S   A       S
-rr | Oo  Oo  So  Ao      Oo  Oo  Oo  So  Ao      Oo  Oo  Oo  S   A       S
-rs | So  Oo  So  A       Oo  So! Oo  So  Ao      Oo  S   Oo  S   A       S
-ra | Oo  Oo  So  A   Oo  Oo  Oo  Oo  So  Ao  Oo  Oo  Oo  Oo  S   A   Oo  S
+rr | Oo  Oo  So  A       Oo  Oo  Oo  So  A       Oo  Oo  Oo  S   A       S
+rs | So  Oo  So  A       Oo  So! Oo  So  A       Oo  S   Oo  S   A       S
+ra | Oo  Oo  So  A   Oo  Oo  Oo  Oo  So  A   Oo  Oo  Oo  Oo  S   A   Oo  S
 s- | S   Oo  S   A       S   Oo  Oo  So  A       Oo  S   Oo  S   A       S
-sr | Oo  Oo  S   A       S ! Oo  Oo  So  Ao      Oo  Oo  Oo  S   A       S
+sr | Oo  Oo  S   A       S ! Oo  Oo  So  A       Oo  Oo  Oo  S   A       S
 ss | S   Oo  S   A       S   So! Oo  So  A       Oo  S   Oo  S   A       S
 sa | Oo  Oo  S   A   Oo  S   Oo  Oo  So  A   Oo  Oo  Oo  Oo  S   A   Oo  S
 `,
   '2 steps, an unmarked point, written again': `
    | --  -r  -s  -a  -o  -e  r-  rr  rs  ra  ro  re  s-  sr  ss  sa  so  se
 -- | .   Oo  S   A       .   Oo  Oo  So  A       Oo  S   Oo  S   A       S
--r | Oo  Oo  S   A       . ! Oo  Oo  So  Ao      Oo  Oo  Oo  S   A       S
+-r | Oo  Oo  S   A       . ! Oo  Oo  So  A       Oo  Oo  Oo  S   A       S
 -s | S   Oo  S   A       .   So! Oo  So  A       Oo  S   Oo  S   A       S
--a | A   Oo  S   A   A   A   Oo  Oo  So  A   Ao! Oo  A   Oo  S   A   A   A
+-a | A   Oo  S   A   A   A   Oo  Oo  So  A   A ! Oo  A   Oo  S   A   A   A
 r- | Oo  Oo  So  A       Oo  Oo  Oo  So  A       Oo  S   Oo  S   A       S
-rr | Oo  Oo  So  Ao      Oo  Oo  Oo  So  Ao      Oo  Oo  Oo  S   A       S
-rs | So  Oo  So  A       Oo  So! Oo  So  Ao      Oo  S   Oo  S   A       S
-ra | A   Oo  So  A   A   Ao  Oo  Oo  So  Ao  Ao! Oo  A   Oo  S   A   A   A
+rr | Oo  Oo  So  A       Oo  Oo  Oo  So  A       Oo  Oo  Oo  S   A       S
+rs | So  Oo  So  A       Oo  So! Oo  So  A       Oo  S   Oo  S   A       S
+ra | A   Oo  So  A   A   A   Oo  Oo  So  A   A ! Oo  A   Oo  S   A   A   A
 s- | S   Oo  S   A       S   Oo  Oo  So  A       Oo  S   Oo  S   A       S
-sr | Oo  Oo  S   A       S ! Oo  Oo  So  Ao      Oo  Oo  Oo  S   A       S
+sr | Oo  Oo  S   A       S ! Oo  Oo  So  A       Oo  Oo  Oo  S   A       S
 ss | S   Oo  S   A       S   So! Oo  So  A       Oo  S   Oo  S   A       S
-sa | A   Oo  S   A   A   A   Oo  Oo  So  A   Ao! Oo  A   Oo  S   A   A   A
+sa | A   Oo  S   A   A   A   Oo  Oo  So  A   A ! Oo  A   Oo  S   A   A   A
 `,
   '3 steps, a harmful point, sent back': `
     | --- --r --s -r- -rr -rs -s- -sr -ss r-- r-r r-s rr- rrr rrs rs- rsr rss s-- s-r s-s sr- srr srs ss- ssr sss

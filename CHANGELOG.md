@@ -14,9 +14,9 @@ in flight.
 - **The dashboard names and counts open risks as the question does.** In a second check it could show fewer, and say "before
   the next step" where the question said "Settle first". It now lists the same risks and reads "8 open risks". A
   choice you have not answered is counted apart, as "1 open choice".
-- **The dashboard no longer shows a settled risk as open.** One that a later step settled, or named again, still stood as
-  open at the earlier step too. It now stands once, as last said, and a step's row counts only its open risks. One that
-  could harm somebody stays open until you answer it or a proof shows that it is settled.
+- **The dashboard no longer shows a settled risk as open.** One that you accepted, or that a proof settled, could still stand
+  as open at an earlier step, and one that two steps named was counted twice. It now stands once, as last said, and a
+  step's row counts only its open risks. A risk that a later step only calls settled, with no answer of yours and no proof, stays open.
 
 ### New in 3.2.0-beta.48
 
