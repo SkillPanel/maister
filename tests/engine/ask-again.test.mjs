@@ -64,7 +64,10 @@ function ask(run, set, { verb = 'gate-brief', node = 'draft', engine = ENGINE, f
 function drive(run, answers, { engine, node = 'draft', by = 'Dana', at = '2026-01-06T10:05:00Z' }) {
   const file = path.join(run.dir, 'gates', `${node}.request.yml`);
   const answer = { answers, answered_by: by, at, via: 'cockpit' };
-  fs.writeFileSync(file, `${Object.entries({ ...landedRequest(run, node), answer }).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join('\n')}\n`);
+  const text = fs.readFileSync(file, 'utf8');
+  // An edition's writer leaves the answer's line to fill in; the stand-in writes the whole request as JSON.
+  const lines = /^answer: /m.test(text) ? text : `${Object.entries({ ...landedRequest(run, node), answer: null }).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join('\n')}\n`;
+  fs.writeFileSync(file, lines.replace(/^answer: .*$/m, () => `answer: ${JSON.stringify(answer)}`));
   fs.writeFileSync(run.state, fs.readFileSync(run.state, 'utf8').replace(/^ {2}gate_pending: .*$/m, '  gate_pending: null')
     .replace(new RegExp(`^( {4}${node}: \\{kind: \\w+, status: )suspended`, 'm'), '$1running'));
   landed(send(run, {}, { engine, args: ['--next'] }));
@@ -158,6 +161,7 @@ test('a different answer after later steps is followed by keep or stop, which pr
   assert.doesNotMatch(result.stdout, /^next: /m);
   // The first answer is none to the second question, nor the other way round.
   refused(reply(run, '21:30'), 'state-choice-open');
+  refused(keepOrStop(run, 'I am not sure'), 'state-choice-open');
   refused(send(run, { nodes: { [GATE]: { status: 'completed' } }, node_summaries: { [GATE]: { decisions: [{ option: 'publish-draft', by: 'operator' }] } } }), 'state-choice-open');
   const printed = landed(ask(run, null)).stdout;
   assert.ok(printed.includes('You changed \\"Until when may a reminder be sent?\\" from \\"18:00\\" to \\"21:30\\". Review and Side note came after the first answer and may rest on it. What should happen with them?'), printed);

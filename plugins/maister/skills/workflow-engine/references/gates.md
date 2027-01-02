@@ -1309,6 +1309,8 @@ never ends such a run `RUN-COMPLETE`.
 A revise option sends the run back: the stretch from the option's `reruns` node to the gate runs
 again with the operator's note, and the gate is asked again once it has. The grammar's § 6 has
 the rule; here is what the engine does with the answer.
+An answer a person wants back is no revise: `references/in-node-questions.md` § *A settled choice
+asked again*.
 
 **Terminal mode.** When the operator picks an option whose `note` is `true`, ask what should change
 before writing anything, and ask it at once: the question is the very next call after the gate's

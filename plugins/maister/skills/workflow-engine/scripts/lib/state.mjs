@@ -2495,7 +2495,9 @@ function closeChoice(doc, open, now, out) {
   const [{ choice: id, item }] = given;
   const who = { node: open.node, answered_by: item.answered_by, at: open.stage === 'keep' ? now : item.at ?? now, round: Number(item.round) };
   if (open.stage === 'keep') {
-    recordReopened(doc, { is: /^stop\b/i.test(item.chosen?.[0] ?? answerText(item)) ? 'stopped' : 'kept', question_id: id, ...who }, out.changed);
+    const [pick] = /^(?:keep|stop)\b/i.exec(item.chosen?.[0] ?? answerText(item)) ?? [];
+    if (pick === undefined) throw new Refusal('state-choice-open', `"${answerText(item)}" neither keeps the work nor stops the run: ask that question again. Nothing was written`);
+    recordReopened(doc, { is: pick.toLowerCase() === 'stop' ? 'stopped' : 'kept', question_id: id, ...who }, out.changed);
     out.reanswered = [];
   } else {
     const answers = given.map(each => ({ choice: each.choice, answer: answerText(each.item), same: choiceKey(answerText(each.item)) === choiceKey(earlierOf(open, each.choice).answer) }));

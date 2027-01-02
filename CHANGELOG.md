@@ -6,6 +6,13 @@ in flight.
 
 ## Unreleased
 
+### New in 3.2.0-beta.50
+
+- **You can have a settled choice asked again.** Say "I didn't choose that" or "ask me that one again". The run takes back
+  that one answer, shows it beside the question and waits for your new one; the work stays. If you answer differently and
+  later steps came after the first answer, you choose whether to keep them or stop the run, and the next checkpoint names
+  what was kept. Approvals, accepted risks and choices the run made itself are not asked again, and it says why.
+
 ### New in 3.2.0-beta.49
 
 - **One cause, one line.** When a check finds the cause of a risk you already have on the list, both stand on one line of

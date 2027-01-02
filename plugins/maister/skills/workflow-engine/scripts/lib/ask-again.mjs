@@ -20,14 +20,12 @@ import { readRequest } from './resume-check.mjs';
 import { unfoldedAnswer } from './revise.mjs';
 import { downstreamOf } from './graph.mjs';
 import { titleOf } from './display.mjs';
-import { atNext, heldLine, openChoice, reopenedOf, runClosed } from './reopened.mjs';
+import { atNext, heldLine, list, nodesOf, openChoice, reopenedOf, runClosed } from './reopened.mjs';
 import * as canonical from '../../../../lib/canonical.mjs';
 
-const list = value => (Array.isArray(value) ? value : []);
-const nodesOf = doc => doc.workflow?.nodes ?? {};
 const summariesOf = doc => Object.entries(doc.node_summaries ?? {});
 const requestAt = (runDir, node) => path.join(runDir, 'gates', `${node}${REQUEST_SUFFIX}`);
-const refuse = (code, message) => ({ ok: false, errors: [{ code, message: `${code}: ${message}` }] });
+const refuse = (code, text) => ({ ok: false, text, errors: [{ code, message: `${code}: ${text}` }] });
 
 /**
  * With no `choices`, the run's settled choices; else those named are opened, all
@@ -67,7 +65,7 @@ export function askAgain({ state, choices = [], node = null, input = null }) {
       }
       const [each] = named;
       const why = blocked(each);
-      if (why !== null) return refuse(why.code, why.text);
+      if (why !== null) return why;
       const shown = input.shown?.[id];
       if (shown !== undefined && ['answered_by', 'at'].some(key => (shown?.[key] ?? null) !== (each.item[key] ?? null))) {
         return refuse('ask-again-record-changed', `the record of ${id} is no longer what the person was shown: show the choice as it stands now and ask again. Nothing was written`);
@@ -129,33 +127,33 @@ function listed({ choice, node, question, item, by }, titles, why) {
   return { choice, node, step: titleOf(titles, node), question, answer: answerText(item), settled_by: by, answered_by: item.answered_by ?? null, at: item.at ?? null, can_open: why === null, ...(why === null ? {} : { why_not: why.text }) };
 }
 
-/** Why this choice is not opened again, `{code, text}` in words for the person, or null. A way to change it is named only where the next checkpoint has one. */
+/** The refusal of a choice that is not opened again, its `text` in words for the person, or null. A way to change it is named only where the next checkpoint has one. */
 function choiceBlocked(doc, { ids, node, held_at: at, question, item, by, approval }, next) {
   const way = next?.steps.has(node) ? `You can ask for a change ${atNext(next)}.` : "The next checkpoint can't send that step back. You can go on with it, or stop here and start a new run.";
-  if (approval) return { code: 'ask-again-approval', text: `That was your approval at a checkpoint, and the run has gone on from it. ${way}` };
-  if (by !== 'person') return { code: 'ask-again-run-settled', text: `No person chose that. The run settled it itself: "${oneLine(item.decision) || answerText(item)}". ${way}` };
+  if (approval) return refuse('ask-again-approval', `That was your approval at a checkpoint, and the run has gone on from it. ${way}`);
+  if (by !== 'person') return refuse('ask-again-run-settled', `No person chose that. The run settled it itself: "${oneLine(item.decision) || answerText(item)}". ${way}`);
   const risk = summariesOf(doc).flatMap(([, each]) => list(each?.risks)).map(riskOf).find(each => ids.has(each?.accepted))?.risk
     ?? (question.endsWith(FINDING_ASK) ? question.slice(0, -FINDING_ASK.length) : Object.values(doc.points ?? {}).flat().some(each => ids.has(each?.question_id)) ? '…' : undefined);
-  if (risk !== undefined) return { code: 'ask-again-risk', text: `That one is a risk you accepted. To take it back, say: I do not accept the risk that ${risk}` };
+  if (risk !== undefined) return refuse('ask-again-risk', `That one is a risk you accepted. To take it back, say: I do not accept the risk that ${risk}`);
   // A question named for a value of its step, as `user-docs` is for `user_docs_enabled`, decided which steps run.
   const keys = [...ids].map(id => id.replace(/-/g, '_'));
   if (Object.keys(nodesOf(doc)[at]?.values ?? {}).some(name => keys.some(key => `${name}_`.startsWith(`${key}_`)))) {
-    return { code: 'ask-again-steers-run', text: `That answer decided which steps run, so it can't be asked again in this run. ${way}` };
+    return refuse('ask-again-steers-run', `That answer decided which steps run, so it can't be asked again in this run. ${way}`);
   }
   return null;
 }
 
-/** Why no choice of the run can be opened now, `{code, text}`, or null. */
+/** The refusal while no choice of the run can be opened, or null. */
 function runBlocked(doc, runDir) {
-  if (runClosed(doc)) return { code: 'ask-again-run-ended', text: 'This run has ended, so its answers stand. Start a new run to change one.' };
+  if (runClosed(doc)) return refuse('ask-again-run-ended', 'This run has ended, so its answers stand. Start a new run to change one.');
   const nodes = Object.entries(nodesOf(doc));
   if (nodes.some(([, each]) => startedSubrun(each) && ['running', 'waiting', 'suspended'].includes(each.status))) {
-    return { code: 'ask-again-subrun-running', text: 'Part of this run is working on its own right now. Ask again once it has finished.' };
+    return refuse('ask-again-subrun-running', 'Part of this run is working on its own right now. Ask again once it has finished.');
   }
   // A driver's answer no write has recorded yet would be lost with the question it answers.
   const recorded = [...summariesOf(doc).flatMap(([, each]) => list(each?.decisions)), ...reopenedOf(doc).flatMap(each => list(each.choices)).flatMap(each => each.items)].map(each => each?.at);
   const waiting = nodes.find(([id, { status }]) => ['running', 'suspended'].includes(status) && !recorded.concat(undefined).includes(readRequest(requestAt(runDir, id))?.answer?.at))?.[0] ?? unfoldedAnswer(doc)?.gate;
-  return waiting === undefined ? null : { code: 'ask-again-answer-waiting', text: `The answer given at ${waiting} is not recorded yet: record it first, then open the choice. Nothing was written` };
+  return waiting === undefined ? null : refuse('ask-again-answer-waiting', `The answer given at ${waiting} is not recorded yet: record it first, then open the choice. Nothing was written`);
 }
 
 /** Why `input` names no person who asked for this, or null. */

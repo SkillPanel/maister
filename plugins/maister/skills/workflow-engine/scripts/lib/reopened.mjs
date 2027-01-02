@@ -15,8 +15,8 @@ import { attemptNumber, andList, answerText, compareStamps, decisionOf, isHostAn
 import { isTerminalDriver } from './driver.mjs';
 import { shellPath } from '../../../../lib/shell-path.mjs';
 
-const list = value => (Array.isArray(value) ? value : []);
-const nodesOf = doc => doc.workflow?.nodes ?? {};
+export const list = value => (Array.isArray(value) ? value : []);
+export const nodesOf = doc => doc.workflow?.nodes ?? {};
 const ENDED = new Set(['completed', 'skipped', 'failed', 'stopped']);
 
 /** The record itself, in order. */

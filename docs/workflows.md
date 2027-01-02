@@ -55,6 +55,15 @@ answer changes work that is finished, the checkpoint recommends its revise, with
 as the note. A document that still calls the choice open after you answer it is named, and corrected
 before the approval is asked.
 
+**Changing your mind about a choice.** Say "I didn't choose that" or "ask me that one again", and the
+run takes your answer back and asks the same question once more. It shows what you answered before and
+selects nothing for you. Until you answer, no other step runs. With the same answer nothing is redone.
+With another one, the step's documents are corrected, and if later steps came after the first answer you
+choose whether to keep them or stop the run. What you keep is named at the next checkpoint, with the
+steps you can still ask to change there. Approvals, accepted risks, choices that decided which steps
+run, and choices the run settled itself are not asked again; you are told why and what you can do
+instead. A run that has ended keeps its answers.
+
 In a project's own workflow, a step may run another workflow as a sub-run. The sub-run's steps that can
 ask are told which choices are still open, and an answer you give there can settle the choice in the run
 that started it too: its next checkpoint does not ask it, and says it was answered in the sub-run. That
