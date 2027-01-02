@@ -91,6 +91,7 @@ for (const [code, pathOf, cause] of CASES) {
     assert.equal(result.code, 1, result.stdout);
     assert.match(result.stderr, /^move-base-git-unavailable: git could not be started/);
     assert.match(result.stderr, cause);
+    assert.match(result.stderr, /Nothing was written\. If the host can run a command outside its sandbox, run this same call once more there, asking for its permission as usual\. If that is refused or fails too, leave the run's start commit where it is, and say that its next review will count the merged-in work as the run's own/);
     assert.equal(fs.readFileSync(run.state, 'utf8'), before);
   });
 
@@ -103,6 +104,8 @@ for (const [code, pathOf, cause] of CASES) {
     assert.equal(result.code, 1, result.stdout);
     assert.match(result.stderr, /^update-branch-result-git-unavailable: git could not be started/);
     assert.match(result.stderr, cause);
+    assert.match(result.stderr, /Nothing was written\. If the host can run a command outside its sandbox, run this same call once more there, asking for its permission as usual\. If that is refused or fails too, go on without the result file, and say in the report that none was written and why/);
+    assert.equal(fs.existsSync(path.join(run.dir, 'update-branch.json')), false);
   });
 }
 

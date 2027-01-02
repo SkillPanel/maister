@@ -6,6 +6,12 @@ in flight.
 
 ## Unreleased
 
+### New in 3.2.0-beta.49
+
+- **Updating a branch and starting a second check try once more outside a sandbox that blocks git.** The session asks your
+  permission first. If you say no, the branch update goes on and says what is missing: the run's start commit stays where
+  it was, or no result file was written. A second check can't start without git, and you are told so.
+
 ### New in 3.2.0-beta.48
 
 - **Under a driver, a risk you read at one checkpoint is only counted at the next.** It was listed in full at every

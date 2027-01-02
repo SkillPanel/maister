@@ -61,11 +61,11 @@ function firstRun(t, { issues = ISSUES, risks = RISKS, early = [], status = 'com
 }
 
 /** Start a second check of `given`; the run and the write's result. */
-function start(first, { given = FIRST, name = '2026-01-05-again', orchestrator = {}, task = {} } = {}) {
+function start(first, { given = FIRST, name = '2026-01-05-again', orchestrator = {}, task = {}, env = {} } = {}) {
   const dir = path.join(first.root, '.maister/tasks/second-check', name);
   const run = { root: first.root, dir, name, state: path.join(dir, 'orchestrator-state.yml') };
   const { patch } = freezePatch({ definition: SECOND, inputs: { run: given }, orchestrator, task });
-  return { run, result: verb(['write-state', `--state=${run.state}`], patch, {}, first.root) };
+  return { run, result: verb(['write-state', `--state=${run.state}`], patch, env, first.root) };
 }
 
 function started(first, options) {
@@ -256,6 +256,20 @@ for (const [name, context, options] of [
     assert.equal(fs.existsSync(run.state), false);
   });
 }
+
+test('a second check git refuses to read for says to try once more outside the sandbox, and only then that it cannot start', t => {
+  const first = firstRun(t);
+  const empty = path.join(first.root, '.maister/no-git');
+  fs.mkdirSync(empty);
+  const { run, result } = start(first, { env: { PATH: empty } });
+  assert.notEqual(result.code, 0);
+  assert.match(result.stderr, /second-check-git: git can't read this repository \(git could not be started: [^\n]*\), so there is nothing to compare\. If the host can run a command outside its sandbox, run this same call once more there, asking for its permission as usual\. If that is refused or fails too, the second check can't start: tell the person so\. Nothing was started\./);
+  assert.equal(fs.existsSync(run.state), false);
+  // Outside git no second try helps, so none is offered.
+  fs.renameSync(path.join(first.root, '.git'), path.join(first.root, '.maister/was-git'));
+  const outside = start(first).result;
+  assert.match(outside.stderr, /second-check-git: git can't read this repository \(it is not inside one\), so there is nothing to compare\. Nothing was started\./);
+});
 
 test('a run of another checkout is refused with the place to start from', t => {
   const [here, there] = [firstRun(t), firstRun(t)];

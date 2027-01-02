@@ -160,7 +160,7 @@ Never with `--to`: the verb picks the target. With HEAD the merge, that is the m
 - Already there: exactly `unchanged: <base full sha> (<rule>)`, nothing written. Report it as already moved.
 - Refused: exit 1, the code first on stderr, ending "Nothing was written." and the next step. The codes are `move-base-state-unreadable`, `move-base-git-unavailable`, `move-base-no-repository`, `move-base-merge-in-progress`, `move-base-no-base`, `move-base-bad-ref`, `move-base-not-ancestor` and `move-base-not-in-head`.
 
-On a refusal the merge commit stays. Quote the refusal and warn that the run's next review will count the merged-in work. Do not invent a `--to` to get past it: a forced move could hide the run's own commits. Say plainly that the review keeps measuring from the old base, so merged-in files may count as the branch's own.
+`move-base-git-unavailable` says to run the call once more outside the sandbox where the host can: do that first. On any other refusal, or that one again, the merge commit stays. Quote the refusal and warn that the run's next review will count the merged-in work. Do not invent a `--to` to get past it: a forced move could hide the run's own commits. Say plainly that the review keeps measuring from the old base, so merged-in files may count as the branch's own.
 
 ### Step 9: Write the result
 
