@@ -1008,7 +1008,7 @@ for (const [apart, times] of [[0, 'all in one moment'], [1000, 'a second apart']
     const run = begun(t);
     // Every other run has a driver, whose checkpoint holds each point whole.
     const starts = [run, begun(t, { orchestrator: { driver: { kind: 'cockpit', cwd: '/work', features: ['question-sets'] } } })].map(each => fs.readFileSync(each.run.state, 'utf8'));
-    const next = seeded(Number(process.env.POINT_SEED ?? 47));
+    const next = seeded(Number(process.env.POINT_SEED ?? 23));
     for (let count = 0; count < (process.env.POINT_ROWS === 'all' ? 600 : 24); count += 1) plays(run, starts[count % 2], next, () => wait(apart));
   });
 }
