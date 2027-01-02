@@ -665,6 +665,48 @@ test('a critical point and one to settle first lead the open risks, and closing 
   }
 });
 
+test('the dashboard lists the open points as the question does: as many, in the same words, the same ones to settle first', t => {
+  const run = started(firstRun(t, { issues: [] }));
+  brief(run);
+  // Both points of the first run are one finding of this check.
+  check(run, ['first-1', 'first-2'].map(id => ({ id, found: 'still_there', finding: 'cr-2', evidence: ran('x') })), {
+    findings: [finding('cr-1', 'Data is lost', { severity: 'critical' }), finding('cr-2', 'The export is still incomplete')],
+  });
+  const { issues_found: issues } = readState(run).verification_context;
+  const named = title => `finding-${issues.find(issue => issue.description === title).id}`;
+  close(run, [
+    { risk: 'Data is lost', tag: 'open', point: named('Data is lost'), holds: 'next' },
+    { risk: 'The export is still incomplete', tag: 'open', point: named('The export is still incomplete') },
+  ]);
+  const asked = JSON.parse(gate(run, '--checkpoint')).risks.open;
+  const { risks } = readDashboard(run).phases.find(phase => phase.id === 'verification');
+  assert.deepEqual(risks.map(({ risk, tag, holds }) => [risk, tag, holds]), [
+    ['New: Data is lost', 'open', 'now'],
+    ['Still there: A failed export leaves an empty file behind', 'open', undefined],
+    ['Still there: Nobody has seen the page in a browser', 'open', undefined],
+  ]);
+  assert.deepEqual(risks.map(({ risk, holds }) => [risk, holds]), asked.map(({ risk, holds }) => [risk, holds]));
+});
+
+test('a point accepted in a second check in its own words is open nowhere, and in other words it stays open', t => {
+  const old = RISKS[0].risk;
+  for (const [title, open] of [[old, []], ['The export leaves junk', [`Still there: ${old}`]]]) {
+    const run = started(firstRun(t, { risks: [{ ...RISKS[0], harm: 'data' }], issues: [] }));
+    brief(run);
+    check(run, [{ id: 'first-1', found: 'still_there', finding: 'cr-1', evidence: ran('x') }], { findings: [finding('cr-1', title, { harm: 'data' })] });
+    close(run, [{ risk: title, tag: 'open', point: 'finding-1', harm: 'data' }]);
+    const id = 'verification-findings-finding-1';
+    write(run, { node_summaries: { verification: {
+      decisions: [{ decision: 'Accept the risk', by: 'operator', question_id: id, question: `${title}; it could lose data — how should it be settled?`, answer: 'Accept the risk and list it', option: 'accept-risk', answered_by: 'Lee', via: 'terminal' }],
+      risks: [{ risk: title, tag: 'tradeoff', point: 'finding-1', accepted: id }],
+    } } });
+    const { risks } = readDashboard(run).phases.find(phase => phase.id === 'verification');
+    assert.deepEqual(risks.filter(risk => risk.accepted !== undefined).map(({ risk }) => risk), [title]);
+    assert.deepEqual(risks.filter(({ tag }) => tag === 'open').map(({ risk }) => risk), open);
+    assert.deepEqual(JSON.parse(gate(run, '--checkpoint')).risks.open.map(({ risk }) => risk), open);
+  }
+});
+
 test('a critical new finding leads too', t => {
   const run = started(firstRun(t));
   brief(run);

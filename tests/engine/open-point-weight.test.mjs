@@ -522,7 +522,7 @@ test('the dashboard marks what a point holds up and lists it in that order, and 
   const source = fs.readFileSync(path.join(ROOT, 'plugins/maister/skills/orchestrator-framework/assets/dashboard.js'), 'utf8').replace(/\r\n/g, '\n');
   const cut = source.slice(source.indexOf('function riskOf(r)'), source.indexOf('/* A fix the run applied'));
   const drawn = vm.runInNewContext(`${cut}; byTag(risks).map(riskHtml)`, { risks, esc: String });
-  assert.deepEqual(Array.from(drawn, html => /<span class="pill[^>]*>([^<]*)</.exec(html)[1]), ['open · settle first', 'open · before the next step', 'open', 'open']);
+  assert.deepEqual(Array.from(drawn, html => /<span class="pill[^>]*>([^<]*)</.exec(html)[1]), ['open · settle first', 'open · settle before the next step', 'open', 'open']);
 });
 
 test('the brief as text and the last approval list the points in the same order', t => {

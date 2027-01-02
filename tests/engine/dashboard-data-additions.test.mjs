@@ -178,9 +178,9 @@ const risksOf = run => readDashboard(run).phases.find(phase => phase.id === 'dra
 
 test('a choice: the question with its ways, then left open or answered as its change', t => {
   const run = choiceRun(t);
-  assert.deepEqual(risksOf(run), [{ risk: FORM, tag: 'open', change: null }]);
+  assert.deepEqual(risksOf(run), [{ risk: FORM, tag: 'open', change: null, choice: true }]);
   write(run, { nodes: { 'review-approval': { status: 'completed' } }, node_summaries: { 'review-approval': { decisions: [{ option: 'publish-draft' }] } } });
-  assert.deepEqual(risksOf(run), [{ risk: FORM, tag: 'open', change: 'left open' }]);
+  assert.deepEqual(risksOf(run), [{ risk: FORM, tag: 'open', change: 'left open', choice: true }]);
 
   const answered = choiceRun(t);
   write(answered, { node_summaries: { 'review-approval': { decisions: [{ choice: NAME, way: 'way-1' }] } } });

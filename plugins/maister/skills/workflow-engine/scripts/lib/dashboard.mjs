@@ -57,7 +57,7 @@ import { withAcceptance } from './closing-lines.mjs';
 import { leftWords } from './risk-weight.mjs';
 import { asShown } from './point-record.mjs';
 import { settledWords } from './settled-points.mjs';
-import { secondCheckShown } from './second-check-shown.mjs';
+import { secondCheckShown, withFirstPoints } from './second-check-shown.mjs';
 
 // ---------------------------------------------------------------------------
 // the frozen vocabularies
@@ -335,6 +335,18 @@ function choiceTaken(nodes, nodeSummaries, step) {
 }
 
 /**
+ * A step's risks as its card lists them: a second check lists its open points
+ * as its checkpoint does.
+ */
+function risksShown(state) {
+  const accepted = withAcceptance(state);
+  return (node, written) => {
+    const risks = accepted(node, written);
+    return withFirstPoints({ id: node, entries: [{ id: node, risks }], risks }, state).entries[0].risks;
+  };
+}
+
+/**
  * One card per node of the frozen graph, in the key order `workflow.nodes`
  * carries; the reserved closing checkpoint's status entry is no node, and
  * draws no card (`frozenIds`).
@@ -354,7 +366,7 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
   const approvers = approversOf(state, named);
   const raised = runChoices(state);
   const choices = new Map(raised.map(each => [each.choice, each]));
-  const shownRisks = withAcceptance(state);
+  const shownRisks = risksShown(state);
 
   return frozenIds(nodes).map(id => {
     const node = isPlainObject(nodes[id]) ? nodes[id] : {};
@@ -425,9 +437,10 @@ function phasesOf(state, icons, titles, labels, gates, progress, declared, verif
         const risk = items.riskText(r);
         const recorded = choices.get(r.choice);
         if (recorded?.state === 'answered') return { risk: items.riskText({ ...r, tag: 'resolved' }), tag: 'resolved', change: `answered${recorded.item.answered_in === undefined ? '' : ` in the sub-run "${titleOf(titles, recorded.at)}"`}: ${recorded.answer}` };
-        if (recorded?.state === 'left-open') return { risk, tag: 'open', change: 'left open' };
+        if (recorded?.state === 'left-open') return { risk, tag: 'open', change: 'left open', choice: true };
         const { ways, choice, leaning, answer, left_open: leftOpen, ...plain } = r;
-        return { ...plain, risk };
+        // A choice nobody answered yet: a checkpoint asks it, and counts it among no risks.
+        return { ...plain, risk, ...(r.tag === 'open' ? { choice: true } : {}) };
       })
       .map((r) => (r.tag !== 'later' ? r
         : choiceTaken(nodes, nodeSummaries, r.step) ? { risk: r.risk, tag: 'resolved', change: r.change }

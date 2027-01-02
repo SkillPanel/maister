@@ -11,6 +11,9 @@ in flight.
 - **Updating a branch and starting a second check try once more outside a sandbox that blocks git.** The session asks your
   permission first. If you say no, the branch update goes on and says what is missing: the run's start commit stays where
   it was, or no result file was written. A second check can't start without git, and you are told so.
+- **The dashboard names and counts open risks as the question does.** In a second check it could show fewer, and say "before
+  the next step" where the question said "Settle first". It now lists the same risks and reads "8 open risks". A
+  choice you have not answered is counted apart, as "1 open choice".
 
 ### New in 3.2.0-beta.48
 

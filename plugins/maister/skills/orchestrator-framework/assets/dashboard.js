@@ -492,7 +492,7 @@ function plural(n, one, many) { return n + " " + (n === 1 ? one : (many || one +
 /* Risks and decisions arrive typed ({risk, tag, change}, {decision, by}); a data
    file projected before they were is still read, as plain strings. */
 function riskOf(r) {
-  if (r && typeof r === "object") return { risk: r.risk || "", tag: r.tag || "open", change: r.change || null, step: r.step_title || r.step || null, accepted: r.tag === "tradeoff" && !!r.accepted, said: r.said || null, holds: (r.tag || "open") === "open" ? r.holds || null : null };
+  if (r && typeof r === "object") return { risk: r.risk || "", tag: r.tag || "open", change: r.change || null, step: r.step_title || r.step || null, accepted: r.tag === "tradeoff" && !!r.accepted, said: r.said || null, choice: r.tag === "open" && r.choice === true, holds: (r.tag || "open") === "open" ? r.holds || null : null };
   const text = String(r);
   return { risk: text, tag: (/^resolved:/i.test(text.trim()) || /\(resolved\b/i.test(text)) ? "resolved" : "open", change: null };
 }
@@ -507,7 +507,7 @@ const HOST_LABEL = { copilot: "Copilot" };
 const CLASS_WORDS = { "decide-alone": "the run decides it alone", record: "recorded for you", consult: "needs advice", approve: "needs your approval" };
 /* What an open point holds up: what must be settled first comes first, one that says nothing last. */
 const HOLDS_ORDER = ["now", "next", null];
-const HOLDS_LABEL = { now: "settle first", next: "before the next step" };
+const HOLDS_LABEL = { now: "settle first", next: "settle before the next step" };
 function riskRank(a, b) {
   return (TAG_ORDER.indexOf(a.tag) - TAG_ORDER.indexOf(b.tag)) || (HOLDS_ORDER.indexOf(a.holds || null) - HOLDS_ORDER.indexOf(b.holds || null));
 }
@@ -516,7 +516,7 @@ function byTag(risks) {
 }
 function riskHtml(r) {
   /* A later item names the step of the run that settles it. */
-  const label = (r.accepted ? "accepted" : TAG_LABEL[r.tag] || r.tag) + (r.tag === "later" && r.step ? ": " + r.step : "") + (HOLDS_LABEL[r.holds] ? " · " + HOLDS_LABEL[r.holds] : "");
+  const label = (r.accepted ? "accepted" : r.choice ? "open choice" : TAG_LABEL[r.tag] || r.tag) + (r.tag === "later" && r.step ? ": " + r.step : "") + (HOLDS_LABEL[r.holds] ? " · " + HOLDS_LABEL[r.holds] : "");
   return '<span class="pill' + (TAG_TONE[r.tag] ? " " + TAG_TONE[r.tag] : "") + '">' + esc(label) + '</span> ' + esc(r.risk) +
     (r.change ? ' <span class="dim">→ ' + esc(r.change) + '</span>' : "") + (r.said ? ' <span class="dim">— ' + esc(r.said) + '</span>' : "");
 }
@@ -1251,14 +1251,17 @@ function decisionsCard(d) {
     (counted.length ? '<span class="t-meta fs-r">' + counted.length + ' — ' + byYou + ' by you</span>' : "") + '</div>' + body + '</div>';
 }
 
+/* How many of the risks are open, in a checkpoint's words: a choice is asked on its own there, and counted apart. */
+function openRisks(risks) { return risks.filter(r => !["later", "tradeoff", "followup", "resolved"].includes(r.tag) && !r.choice).length; }
 /* What is open, then what is only noted, each kind by its own name: a trade-off or a follow-up is not an open question. */
 const NOTED = [["tradeoff", "trade-off", "trade-offs"], ["followup", "follow-up", "follow-ups"], ["later", "for later", "for later"]];
 function riskCounts(risks) {
   const accepted = risks.filter(r => r.accepted).length;
   const left = tag => risks.filter(r => r.tag === tag && !r.accepted).length;
   const noted = NOTED.map(([tag, one, more]) => [left(tag), one, more]).filter(([n]) => n);
-  const open = risks.length - accepted - left("resolved") - noted.reduce((sum, [n]) => sum + n, 0);
-  return [open + " open", ...noted.map(([n, one, more]) => n + " " + (n === 1 ? one : more)), left("resolved") + " resolved", ...(accepted ? [accepted + " accepted"] : [])].join(" · ");
+  const choices = risks.filter(r => r.choice).length;
+  const open = openRisks(risks);
+  return [open ? plural(open, "open risk") : "no open risks", ...(choices ? [plural(choices, "open choice")] : []), ...noted.map(([n, one, more]) => n + " " + (n === 1 ? one : more)), left("resolved") + " resolved", ...(accepted ? [accepted + " accepted"] : [])].join(" · ");
 }
 
 function risksCard(d) {
