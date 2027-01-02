@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isPlainObject, parse } from './state-read.mjs';
-import { attemptOf, displayOfRun, operatorName, writeState } from './state.mjs';
+import { answerVia, attemptOf, displayOfRun, operatorName, writeState } from './state.mjs';
 import { withStateLock } from './state-lock.mjs';
 import { FINDING_ASK, andList, answerText, choiceName, decisionOf, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, oneLine, riskOf } from './items.mjs';
 import { isPick, runChoices } from './open-choices.mjs';
@@ -77,7 +77,7 @@ export function askAgain({ state, choices = [], node = null, input = null }) {
     const entry = {
       is: 'taken_back', node: first.node,
       choices: [...picked].map(({ choice, held_at: at, question, items }) => ({ choice, held_at: at, question, items: items.map(each => (each.at === at ? each.item : { ...each.item, held_at: each.at })) })),
-      ...(driven ? { asked_by: input.asked_by, via: input.via ?? 'cockpit', at: input.at } : { asked_by: operatorName(runDir), via: 'terminal', at: canonical.stamp(), words: oneLine(input.words) }),
+      ...(driven ? { asked_by: input.asked_by, via: input.via ?? answerVia(doc), at: input.at } : { asked_by: operatorName(runDir), via: 'terminal', at: canonical.stamp(), words: oneLine(input.words) }),
       was: { status: pending === first.node ? 'running' : status, ...(completed === undefined ? {} : { completed }) },
       built_on: builtOn(doc, first.held_at, titles),
       ...(withdrawn === null ? {} : { withdrawn }),
