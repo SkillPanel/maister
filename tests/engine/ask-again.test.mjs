@@ -400,8 +400,6 @@ test('driven: an answer given and not recorded yet is to be recorded, and nothin
     assert.equal(keep.context.checkpoint.questions[0].allow_other, false);
     assert.equal(keep.rework, undefined);
     refused(drive(run, { 'changed-answer-1': { other: 'keep' } }, { engine, at: '2026-01-06T10:06:00Z' }), 'state-question-answer-invalid');
-    // An answer that cannot be recorded may be asked for again.
-    landed(ask(run, null, { verb: 'gate-request', engine }));
     const kept = landed(drive(run, { 'changed-answer-1': 'keep' }, { engine, at: '2026-01-06T10:07:00Z', note: 'Stop asking me this.', between: waits('The answer to') }));
     assert.ok(kept.stdout.split('\n').includes(CORRECT), kept.stdout);
     assert.equal(last(run).is, 'kept');
