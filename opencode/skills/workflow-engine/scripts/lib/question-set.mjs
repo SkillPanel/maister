@@ -31,6 +31,7 @@ import { HEADER_MAX, distinctHeaders, fittedHeader, humanize, wordsHeader } from
 import { citesKey, evidenceKey, sketchKeys } from './evidence.mjs';
 import { attemptNumber, decisionOf, isHostAnswer, oneLine, provenanceOf } from './items.mjs';
 import { FAMILY_NAME } from './policy.mjs';
+import { earlierLine } from './reopened.mjs';
 
 /**
  * The refusal a question-set check answers with when a fault has a code of its
@@ -718,7 +719,7 @@ export function questionRequest(checkpoint, round = 1, rework = null) {
   return {
     node: checkpoint.node,
     kind: CHECKPOINT_KIND.question,
-    question: flowLine(first.question),
+    question: askedWords(first),
     context: { summary: summaryOf(checkpoint), artifacts: [], checkpoint },
     options: requestOptions(first),
     multi_select: first.multi_select,
@@ -726,12 +727,13 @@ export function questionRequest(checkpoint, round = 1, rework = null) {
     ...citesKey(first.cites),
     questions: checkpoint.questions.map(question => ({
       id: question.id,
-      question: flowLine(question.question),
+      question: askedWords(question),
       options: requestOptions(question),
       multi_select: question.multi_select,
       ...evidenceKey(question.evidence),
       ...citesKey(question.cites),
       ...sketchKeys(question),
+      ...(question.earlier ? { earlier: question.earlier } : {}),
       ...(question.addressee ? { addressee: question.addressee } : {}),
       ...(isMap(question.subject) ? { subject: question.subject } : {}),
     })),
@@ -740,6 +742,9 @@ export function questionRequest(checkpoint, round = 1, rework = null) {
     ...(checkpoint.asked?.length ? { asked: checkpoint.asked, ...(checkpoint.asked_more ? { asked_more: checkpoint.asked_more } : {}) } : {}),
   };
 }
+
+/** A question as a request shows it: its words, and for one asked again the answer taken back; the checkpoint keeps the words alone, which the answer is recorded under. */
+const askedWords = question => flowLine(question.earlier ? `${question.question} ${earlierLine(question.earlier)}` : question.question);
 
 /**
  * How many question requests of this node attempt have been answered: the

@@ -113,6 +113,9 @@ export const QUESTION_SUBJECT = {
   about: optionalText,
 };
 
+/** The answer a person took back, on a question asked again: shown beside it, never marked or filled in. */
+const earlier = { type: 'object', required: false, keys: { answer: text, answered_by: optionalText, at: optionalText } };
+
 /** One question of a `kind: question` request's set. */
 export const REQUEST_QUESTION = {
   id: text,
@@ -125,7 +128,26 @@ export const REQUEST_QUESTION = {
   gallery: optionalText,
   addressee: { type: 'string', required: false, values: QUESTION_ADDRESSEES },
   subject: { type: 'object', required: false, keys: QUESTION_SUBJECT },
+  earlier,
 };
+
+/** Who asked for a choice to be opened again, as `ask-again` takes it: a terminal sends `words`, a driver the rest; `shown` is what the person had on screen, by choice. */
+export const ASK_AGAIN_INPUT = { words: optionalText, asked_by: optionalText, at: optionalText, via: optionalText, actor: { type: 'object', required: false }, shown: { type: 'object', required: false } };
+
+/** What `ask-again` prints for an opening: `opened` false when the same choices were open already, `options` null where none is on record. */
+export const ASK_AGAIN_RESULT = {
+  ok: flag, opened: flag, node: text, step: text,
+  choices: { type: 'array', required: true, items: { type: 'object', keys: { choice: text, question: text, options: { type: 'array|null', required: true }, taken_back: { type: 'object', required: true } } } },
+  asked_by: text, asked_at: text,
+  built_on: { type: 'array', required: true, items: { type: 'object', keys: { node: text, step: text, documents: paths(true) } } },
+  withdrawn: { type: 'object|null', required: true },
+};
+
+/** One settled choice of `ask-again`'s list. */
+export const ASK_AGAIN_CHOICE = { choice: text, node: text, step: text, question: text, answer: text, settled_by: text, answered_by: { type: 'string|null', required: true }, at: { type: 'string|null', required: true }, can_open: flag, why_not: optionalText };
+
+/** What an entry of the state's `reopened` list records, one word each. */
+export const REOPENED_ENTRIES = ['taken_back', 'answered', 'kept', 'stopped'];
 
 /** The request's `context`: the one-line summary, the files to review, and the checkpoint whole. */
 export const REQUEST_CONTEXT = {

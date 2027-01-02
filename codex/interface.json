@@ -32,6 +32,166 @@
     "user-docs-generator",
     "verification-runner"
   ],
+  "ask_again": {
+    "held": {
+      "code": "state-choice-open",
+      "key": "choice_open",
+      "keys": [
+        "choices",
+        "node",
+        "stage"
+      ],
+      "verb": "resume-check"
+    },
+    "input": {
+      "actor": {
+        "required": false,
+        "type": "object"
+      },
+      "asked_by": {
+        "required": false,
+        "type": "string"
+      },
+      "at": {
+        "required": false,
+        "type": "string"
+      },
+      "shown": {
+        "required": false,
+        "type": "object"
+      },
+      "via": {
+        "required": false,
+        "type": "string"
+      },
+      "words": {
+        "required": false,
+        "type": "string"
+      }
+    },
+    "listed": {
+      "answer": {
+        "required": true,
+        "type": "string"
+      },
+      "answered_by": {
+        "required": true,
+        "type": "string|null"
+      },
+      "at": {
+        "required": true,
+        "type": "string|null"
+      },
+      "can_open": {
+        "required": true,
+        "type": "boolean"
+      },
+      "choice": {
+        "required": true,
+        "type": "string"
+      },
+      "node": {
+        "required": true,
+        "type": "string"
+      },
+      "question": {
+        "required": true,
+        "type": "string"
+      },
+      "settled_by": {
+        "required": true,
+        "type": "string"
+      },
+      "step": {
+        "required": true,
+        "type": "string"
+      },
+      "why_not": {
+        "required": false,
+        "type": "string"
+      }
+    },
+    "result": {
+      "asked_at": {
+        "required": true,
+        "type": "string"
+      },
+      "asked_by": {
+        "required": true,
+        "type": "string"
+      },
+      "built_on": {
+        "items": {
+          "keys": {
+            "documents": {
+              "items": {
+                "type": "string"
+              },
+              "required": true,
+              "type": "array"
+            },
+            "node": {
+              "required": true,
+              "type": "string"
+            },
+            "step": {
+              "required": true,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "required": true,
+        "type": "array"
+      },
+      "choices": {
+        "items": {
+          "keys": {
+            "choice": {
+              "required": true,
+              "type": "string"
+            },
+            "options": {
+              "required": true,
+              "type": "array|null"
+            },
+            "question": {
+              "required": true,
+              "type": "string"
+            },
+            "taken_back": {
+              "required": true,
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "required": true,
+        "type": "array"
+      },
+      "node": {
+        "required": true,
+        "type": "string"
+      },
+      "ok": {
+        "required": true,
+        "type": "boolean"
+      },
+      "opened": {
+        "required": true,
+        "type": "boolean"
+      },
+      "step": {
+        "required": true,
+        "type": "string"
+      },
+      "withdrawn": {
+        "required": true,
+        "type": "object|null"
+      }
+    },
+    "verb": "ask-again"
+  },
   "candidate_store": {
     "closed": {
       "applied": {
@@ -2335,6 +2495,111 @@
           "area-brief-unknown-node"
         ]
       },
+      "ask-again": {
+        "flags": [
+          "choice",
+          "node",
+          "patch-file",
+          "state"
+        ],
+        "refusals": [
+          "ask-again-answer-waiting",
+          "ask-again-approval",
+          "ask-again-choice-unclear",
+          "ask-again-choice-unknown",
+          "ask-again-choice-unsettled",
+          "ask-again-finding",
+          "ask-again-needs-person",
+          "ask-again-not-askable",
+          "ask-again-other-open",
+          "ask-again-record-changed",
+          "ask-again-risk",
+          "ask-again-run-ended",
+          "ask-again-run-settled",
+          "ask-again-several-steps",
+          "ask-again-steers-run",
+          "ask-again-subrun-running",
+          "delivery-scope-invalid",
+          "edition-collision",
+          "gate-brief-value-missing",
+          "gate-temp-exists",
+          "gate-unwritable",
+          "move-base-no-base",
+          "question-triage-invalid",
+          "second-check-base-elsewhere",
+          "second-check-base-gone",
+          "second-check-git",
+          "second-check-no-base",
+          "second-check-no-change",
+          "second-check-no-check",
+          "second-check-no-run",
+          "second-check-not-ended",
+          "second-check-older-run",
+          "second-check-open",
+          "second-check-other-checkout",
+          "second-check-unfinished",
+          "state-absent-invalid",
+          "state-answer-needs-person",
+          "state-candidate-unsound",
+          "state-changed",
+          "state-choice-open",
+          "state-choice-unknown",
+          "state-choices-answer-in-patch",
+          "state-config-decision-invalid",
+          "state-context-block-unknown",
+          "state-delegates-unrecorded",
+          "state-entry-unserializable",
+          "state-freeze-chain-only",
+          "state-freeze-input-missing",
+          "state-freeze-name-mismatch",
+          "state-freeze-nodes-mismatch",
+          "state-freeze-stage-conflict",
+          "state-freeze-stage-option-bound",
+          "state-freeze-stage-option-unknown",
+          "state-freeze-stage-unknown",
+          "state-freeze-stage-value",
+          "state-freeze-stages-undeclared",
+          "state-freeze-unproven",
+          "state-gate-answer-invalid",
+          "state-gate-config-continued",
+          "state-gate-option-unknown",
+          "state-gate-pending-form",
+          "state-gate-values-sent",
+          "state-held-approval-not-askable",
+          "state-incomplete",
+          "state-inline-collection",
+          "state-locked",
+          "state-mark-invalid",
+          "state-mark-missing",
+          "state-mark-unknown",
+          "state-node-needs-unmet",
+          "state-node-regressed",
+          "state-node-status-unknown",
+          "state-node-unknown",
+          "state-non-canonical",
+          "state-on-behalf-of-not-operator",
+          "state-patch-invalid",
+          "state-patch-unknown-key",
+          "state-question-answer-invalid",
+          "state-remark-invalid",
+          "state-rework-not-offered",
+          "state-run-folder-misplaced",
+          "state-run-folder-undated",
+          "state-skip-before-answer",
+          "state-subrun-held-open",
+          "state-subrun-path-mismatch",
+          "state-summary-artifact-outside",
+          "state-summary-item-invalid",
+          "state-temp-exists",
+          "state-unreadable",
+          "state-unwritable",
+          "state-value-invalid",
+          "state-workflow-frozen",
+          "state-workflow-without-nodes",
+          "state-workflow-without-task",
+          "value-not-flow-safe"
+        ]
+      },
       "browser-scenarios": {
         "flags": [
           "node",
@@ -2431,6 +2696,7 @@
           "state-answer-needs-person",
           "state-candidate-unsound",
           "state-changed",
+          "state-choice-open",
           "state-choice-unknown",
           "state-choices-answer-in-patch",
           "state-config-decision-invalid",
@@ -2536,6 +2802,7 @@
           "gate-brief-value-missing",
           "gate-guard-false",
           "question-triage-invalid",
+          "state-choice-open",
           "state-choice-unknown",
           "state-unreadable"
         ]
@@ -2585,6 +2852,7 @@
           "gate-guard-false",
           "gate-request-unavailable",
           "question-triage-invalid",
+          "state-choice-open",
           "state-choice-unknown",
           "state-unreadable"
         ]
@@ -2626,6 +2894,7 @@
           "state-answer-needs-person",
           "state-candidate-unsound",
           "state-changed",
+          "state-choice-open",
           "state-choice-unknown",
           "state-choices-answer-in-patch",
           "state-config-decision-invalid",
@@ -2725,6 +2994,7 @@
           "state-answer-needs-person",
           "state-candidate-unsound",
           "state-changed",
+          "state-choice-open",
           "state-choice-unknown",
           "state-choices-answer-in-patch",
           "state-config-decision-invalid",
@@ -2858,6 +3128,7 @@
           "state-answer-needs-person",
           "state-candidate-unsound",
           "state-changed",
+          "state-choice-open",
           "state-choice-unknown",
           "state-choices-answer-in-patch",
           "state-config-decision-invalid",
@@ -2949,6 +3220,7 @@
           "state-answer-needs-person",
           "state-candidate-unsound",
           "state-changed",
+          "state-choice-open",
           "state-choice-unknown",
           "state-choices-answer-in-patch",
           "state-config-decision-invalid",
@@ -3104,6 +3376,7 @@
           "run-needs-unmet",
           "run-nodes-unfinished",
           "run-not-ended",
+          "state-choice-open",
           "state-missing",
           "state-unreadable"
         ]
@@ -3145,7 +3418,8 @@
           "question-triage-invalid",
           "runner-step-not-running",
           "runner-step-state-unreadable",
-          "runner-step-unknown-node"
+          "runner-step-unknown-node",
+          "state-choice-open"
         ]
       },
       "scratch-dir": {
@@ -3197,6 +3471,7 @@
           "state-answer-needs-person",
           "state-candidate-unsound",
           "state-changed",
+          "state-choice-open",
           "state-choice-unknown",
           "state-choices-answer-in-patch",
           "state-config-decision-invalid",
@@ -3354,6 +3629,7 @@
           "state-answer-needs-person",
           "state-candidate-unsound",
           "state-changed",
+          "state-choice-open",
           "state-choice-unknown",
           "state-choices-answer-in-patch",
           "state-config-decision-invalid",
@@ -3450,6 +3726,7 @@
           "state-answer-needs-person",
           "state-candidate-unsound",
           "state-changed",
+          "state-choice-open",
           "state-choice-unknown",
           "state-choices-answer-in-patch",
           "state-config-decision-invalid",
@@ -4127,6 +4404,24 @@
               "required": false,
               "type": "array"
             },
+            "earlier": {
+              "keys": {
+                "answer": {
+                  "required": true,
+                  "type": "string"
+                },
+                "answered_by": {
+                  "required": false,
+                  "type": "string"
+                },
+                "at": {
+                  "required": false,
+                  "type": "string"
+                }
+              },
+              "required": false,
+              "type": "object"
+            },
             "evidence": {
               "items": {
                 "type": "string"
@@ -4535,7 +4830,7 @@
       "variable": "MAISTER_SESSION_ID"
     }
   },
-  "interface_version": "3.13",
+  "interface_version": "3.14",
   "mcp": {
     "servers": [],
     "tools": [
@@ -6577,6 +6872,14 @@
           "type": "integer"
         }
       }
+    },
+    "reopened": {
+      "entries": [
+        "taken_back",
+        "answered",
+        "kept",
+        "stopped"
+      ]
     },
     "schema_version": 1,
     "second_check": {

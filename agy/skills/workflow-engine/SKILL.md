@@ -93,6 +93,14 @@ who sees only the terminal.
 - **Paths are anchored** at the project root; only a gate's *Review* and More details, which the
   start banner anchored, name them inside the task folder.
 
+**A person who wants a settled choice back is asked it again.** When they say they never chose
+something, or ask for a question once more, run `ask-again` as
+`references/in-node-questions.md` § *A settled choice asked again* has it. It takes that one answer
+back, and the run does nothing else until they answer; the work stays. Never correct a recorded
+answer by hand, and never run the verb unasked or under a driver, whose own program does. A
+sentence with "the risk" in it is no such request: `references/gates.md` § *Terminal mode — asked and
+answered in one turn* has that one.
+
 ## The invocation contract
 
 Every verb is one command, `node <plugin root>/skills/workflow-engine/scripts/workflow.mjs <verb> [flags]`,

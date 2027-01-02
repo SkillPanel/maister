@@ -840,6 +840,42 @@ An agent that cannot ask says so in its result, and its step asks. Where nobody 
 step takes no default and settles nothing by itself: it leaves the choice open and writes what it
 assumed, so the next checkpoint or the wrap-up names it.
 
+## A settled choice asked again
+
+A person may take back an answer the run recorded: "I didn't choose that", "ask me that one again".
+Only their own request opens it. In a driven run the driver's program makes the call, never you.
+
+1. **Find the choice.** `ask-again --state=<state>` lists the settled ones and writes nothing. When
+   their words fit more than one, ask which: up to three, newest first, each with the answer on record, and
+   "None of these". An entry with `can_open: false` is not opened: say its `why_not`, as it stands.
+2. **Open it.** Write `{"words": "<their sentence, word for word>"}` to the patch file and run
+   `ask-again --state=<state> --choice=<id> --patch-file=<patch file>`, with `--node` when two steps
+   hold the id. Tell them what the run had on record, that it is taken back and that
+   nothing else changed. Never say they chose or changed it: they may never have given it.
+3. **Ask it** from the step the call names: the question under its id, in its recorded words, with the
+   `options` printed, or with ones you write from that step's documents when they are `null`. Use
+   `gate-brief --node=<step> --ask`, or `gate-request --node=<step>` in a driven run. The engine adds
+   the earlier answer itself. Recommend an option only for a reason the step has of its own, never
+   because it was the answer before.
+4. **Record the answer** alone: one `by: operator` decision with that `question_id` on that step, no
+   status and nothing beside it. In a driven run it is the request's answer block, as for any question;
+   once it is given, every call says to record it, and none asks again over it.
+
+**While it is open nothing else runs.** Every write and every verb that moves the run is refused
+`state-choice-open`, and `resume-check` names the question first. An agent already at work may finish,
+and its result is recorded after the answer. Another question waiting under a driver is withdrawn and
+asked again afterwards.
+
+**What the answer prints.** `same:` means nothing is redone: say so and go on. `correct:` names the
+step's documents: put the new answer there before anything else. It is printed again with the answer
+that keeps the later steps, and by `resume-check` until then: where the documents say it, go on. `open:` after it means later steps came
+after the recorded answer, and the person is asked once more whether to keep them or stop the run: run the
+call it prints as it stands, since the engine words that question. Only its two options count, or the
+one word `keep` or `stop`: anything else is refused, and you ask again. A note beside the option is kept
+and changes nothing. After a stop, send the closing
+patch, as after a stop at a checkpoint. Kept steps are named at the next checkpoint and in `prior-context`, where
+the new answer holds over what they say.
+
 ## When nobody can be asked
 
 **Every in-node question names its default**, once, in the *Without question sets* line of its

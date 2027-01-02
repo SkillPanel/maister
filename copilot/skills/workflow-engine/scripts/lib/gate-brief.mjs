@@ -169,7 +169,7 @@ import { CONTEXT_BLOCKS, SUITE_RUNS, attemptOf, isSuiteRule, isSuiteSearch, comp
 import { BEFORE_SENT_BACK, NO_TESTS, RISK_CAP, STORIES_HEADING, agyGateForm, approvesHeld, choicePicker, codexGateForm, directionPicker, formOf, lowered, moreDetails, notRecommendedFor, openChoiceHeader, opencodeGateForm, optionOutcome, panelOf, plainPicker, questionPanelOf, requestOf, richPicker, storiesOf } from './checkpoint.mjs';
 import { phaseOf } from './display-files.mjs';
 import { pageCurrent } from './pages.mjs';
-import { BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, RISK_HOLDS, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, itemKey, pointKey, questionShown, revisionAttempt, riskOf, riskTagText, riskText, clipWords, oneLine } from './items.mjs';
+import { BY_CONFIG, BY_WORKFLOW, CONTINUE_SOURCES, RISK_HOLDS, andList, choiceKey, artifactOf, attemptNumber, classWords, currentAnswer, decisionOf, decisionText, firstSentence, fixOf, fixText, gateAnswer, headlineOf as entryHeadline, isChangeRecord, isEarlierAnswer, isHostAnswer, itemKey, pointKey, questionShown, revisionAttempt, riskOf, riskTagText, riskText, clipWords, oneLine } from './items.mjs';
 import { browserReport, unreviewedFixes } from './browser-checks.mjs';
 import { asShown, isRecorded, openBeside, seenBefore, withOpenPoints } from './point-record.mjs';
 import { RECORDED, isMarked, lastWords, sameMatter, settledWords } from './settled-points.mjs';
@@ -203,6 +203,7 @@ import { CHECKPOINT_KIND, CHECKPOINT_VERSION, OPTION_EFFECTS, REQUEST_ALIASES, c
 import { declaredIdOf, effectiveCeiling, loadPolicy, triageFor } from './policy.mjs';
 import { withoutClosingSections } from './group-id.mjs';
 import { planFileOf } from './plan-path.mjs';
+import { earlierLine, earlierOf, keepSet, keptNotes, openChoice, reopenedAt, reopenedOf, roundsOf } from './reopened.mjs';
 import { buildSteps, roleOf } from './step-role.mjs';
 import { HELD_APPROVAL, REVISION_CEILING, choiceWorded, declaredQuestionIds, declaredReworkIds, frozenIds, gateHeldRevises, gateTriage, heldApprovalBlockers, heldApprovalLabel, heldApprovalOptions, isHeld, isOpenHeld, openHeld, outstandingHeld } from './question-triage.mjs';
 
@@ -511,7 +512,7 @@ export function gateBrief({ state, node, form = 'plain', picker = 'rich', reask 
   const beside = openBeside(doc, closing.entries.map(entry => entry.id)).filter(({ item }) => item.tag === 'open').map(({ item }) => item);
   const unread = beside.filter(item => seenBefore(doc, item.point, node) === null).length;
   const forThem = unread > 0 && autoContinued(workflowConfigOf(doc)).includes(node) && !closing.risks.some(item => ['open', 'stop'].includes(riskOf(item)?.tag)) && choices.length === 0 && held.length === 0;
-  const checkNotes = [...checkNotesOf(doc, [...passedUnread({ doc, recorded, byId, node }), ...checkedHere]),
+  const checkNotes = [...checkNotesOf(doc, [...passedUnread({ doc, recorded, byId, node }), ...checkedHere]), ...(reopenedOf(doc).length ? keptNotes(doc, node, nextSendBack(doc, runDir)) : []).map(text => ({ kind: 'kept', text })),
     ...(forThem ? [{ kind: 'unread', text: `This checkpoint would pass by itself. It is asked because ${unread === 1 ? 'an open risk of an earlier step was' : `${unread} open risks of earlier steps were`} not shown to you yet.` }] : [])];
   const unfinished = ownNotes.find(each => each.kind === 'no_verdict');
   const withheld = (unfinished === undefined ? null : { word: 'unfinished', reason: unfinished.text }) ?? withheldContinue(doc, recorded, byId, closing) ?? pressingOpen(doc)
@@ -746,7 +747,10 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
   const runDir = path.dirname(path.resolve(state));
   const current = reread(doc, workflow, runDir);
   const status = entry.status ?? 'pending';
-  if (status !== 'running' && !(status === 'waiting' && dispatched(current, node))) {
+  // A choice opened again is asked from its step, finished or not: those questions and no other.
+  const open = openChoice(doc);
+  const again = open !== null && open.node === node;
+  if (!again && status !== 'running' && !(status === 'waiting' && dispatched(current, node))) {
     return refuse('gate-brief-not-askable',
       `--node=${node} is ${JSON.stringify(status)}, and only a running node asks a question inside itself, or a waiting node carrying dir: whose dispatch closed out partial. Nothing was written. `
       + 'Name the node that is asking; a node that has not started, or has ended, has nothing to ask');
@@ -757,15 +761,16 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
   // answered. A follow-up past the last round is refused, so the node takes
   // each question's named default instead.
   const attempt = attemptOf(entry);
-  const round = roundsAsked(own.decisions, attempt) + 1;
-  if (form !== 'ask' && round > ROUNDS_MAX) {
+  const last = roundsAsked(own.decisions, attempt);
+  const { spent, next: round } = roundsOf(doc, node, attempt) ?? { spent: last, next: last + 1 };
+  if (!again && form !== 'ask' && spent >= ROUNDS_MAX) {
     return refuse('gate-brief-rounds-spent',
       `${node} has had ${ROUNDS_MAX} question sets answered in attempt ${attempt}, the first and ${ROUNDS_MAX - 1} follow-up rounds, and a node asks no more in one attempt. `
       + 'Nothing was written and nothing is asked. Take the default each of these questions names in its Without question sets line, record it as a by: default decision, and carry on with the node');
   }
   // What the classing write left to ask, when the run classes questions: the
   // request carries those ids and no other, and none at all is nothing to ask.
-  const asking = Array.isArray(own.asking) ? own.asking.map(String) : null;
+  const asking = !again && Array.isArray(own.asking) ? own.asking.map(String) : null;
   if (asking !== null && asking.length === 0) {
     return refuse('gate-brief-nothing-to-ask',
       `the writer settled every question ${node} sent it, so nothing is left to ask. Nothing was written and nothing is asked. `
@@ -778,6 +783,17 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
     return refuse('gate-brief-questions-invalid', message);
   }
   let set = checked.set;
+  if (again) {
+    const words = new Map(open.choices.map(each => [each.choice, choiceKey(each.question)]));
+    if (set.questions.length !== words.size || set.questions.some(question => words.get(question.id) !== choiceKey(question.question))) {
+      return refuse('gate-brief-questions-invalid', `the run asks ${open.choices.map(each => `"${each.question}" (${each.choice})`).join(' and ')} again, and the set must hold exactly ${words.size === 1 ? 'that question under its id and in those words' : 'those questions, each under its id and in those words'}. `
+        + 'Nothing was written. Correct the question set in the patch file and run the verb again');
+    }
+    set = { ...set, questions: set.questions.map(question => {
+      const earlier = earlierOf(open, question.id);
+      return earlier === null ? question : { ...question, earlier, why: [earlierLine(form === 'ask' ? { answer: earlier.answer } : earlier), question.why].filter(Boolean).join(' ') };
+    }) };
+  }
   if (asking !== null) {
     const ids = new Set(set.questions.map(question => question.id));
     const missing = asking.filter(id => !ids.has(id));
@@ -792,7 +808,7 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
   // answered question of this attempt is asked only when `reopened` names it.
   // The list lives in the patch file alone and is never carried further.
   const reopened = Array.isArray(questions.reopened) ? questions.reopened.map(String) : null;
-  const afterChange = changedLastRound(own.decisions, attempt, round - 1);
+  const afterChange = !again && changedLastRound(own.decisions, attempt, last);
   if (reopened !== null) {
     const ids = new Set(checked.set.questions.map(question => question.id));
     const stray = reopened.filter(id => !ids.has(id));
@@ -819,7 +835,7 @@ function questionBrief({ doc, state, workflow, recorded, node, form, questions }
   }
   // The change the request offers, read from the words on the prose's With
   // question sets lines and nothing else; never on the last round.
-  const rework = round < ROUNDS_MAX ? changeOffer(set.questions.map(question => question.id), node, doc, runDir) : null;
+  const rework = !again && spent + 1 < ROUNDS_MAX ? changeOffer(set.questions.map(question => question.id), node, doc, runDir) : null;
   // Options of one question that open alike are asked as written, with a
   // warning: wording is guidance, never a refusal.
   const warnings = sharedOpenings(set.questions).map(message => ({ code: 'option-openings-shared', message }));
@@ -2102,6 +2118,28 @@ function reviseStretches(doc, recorded, byId, gate, options) {
  */
 function heldRevisesFor(doc, gate, options) {
   return gateHeldRevises(doc, gate, { offered: isPlainObject(options) ? Object.keys(options) : [] });
+}
+
+/**
+ * The next checkpoint a person is sure to be asked, `{node, title, steps}` with
+ * the steps its changes can still send back, or null when it may pass or be
+ * skipped, or the definition cannot be trusted to say.
+ */
+export function nextSendBack(doc, runDir) {
+  const { owed, graph, drift } = atClose({ doc, runDir });
+  const recorded = isPlainObject(doc.workflow?.nodes) ? doc.workflow.nodes : {};
+  const next = owed.find(each => entryOf(recorded, each.id).kind === 'gate');
+  if (next === undefined || next.guard !== null || drift || graph === null || autoContinued(workflowConfigOf(doc)).includes(next.id)) return null;
+  const byId = new Map(graph.nodes.map(entry => [entry.id, entry]));
+  const steps = new Set([...reviseStretches(doc, recorded, byId, next.id, byId.get(next.id)?.options).values()].flatMap(stretch => [...stretch]));
+  return { node: next.id, title: titleOf(reread(doc, doc.workflow, runDir).display.titles, next.id), steps };
+}
+
+/** The keep-or-stop question the run at `state` waits on at `node`, as a question set, else undefined: the engine words it, so no file holds it. */
+export function keepSetAt(state, node) {
+  const doc = reopenedAt(state);
+  const open = doc === null ? null : openChoice(doc);
+  return open?.stage === 'keep' && open.node === node ? keepSet(open, nextSendBack(doc, path.dirname(path.resolve(state)))) : undefined;
 }
 
 /** Whether some revise of `stretches` (`reviseStretches`) re-runs at least one of `owners`. */
@@ -3938,11 +3976,6 @@ function readableNext({ next, skipped, waiting = [] }, titles, gateId) {
   const suffix = work.length ? ` (skipping ${andList(work)})` : '';
   if (next === null && waiting.length) return `Next: waiting on ${andList(waiting.map(name))}${suffix}`;
   return `Next: ${next == null ? 'end of run' : name(next)}${suffix}`;
-}
-
-/** `A`, `A and B`, `A, B and C`. */
-function andList(names) {
-  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
 // ---------------------------------------------------------------------------

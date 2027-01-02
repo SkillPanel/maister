@@ -21,7 +21,7 @@
  */
 
 import { asIn } from './home-folder.mjs';
-import { answeredByHost, askedKey, askedKeys, choiceKey, choiceName, compareStamps, creditOf, creditedWords, decisionOf, isChangeRecord, isEarlierAnswer, leaningSentence, notAskable, oneLine, questionShown, riskOf } from './items.mjs';
+import { answerText, answeredByHost, askedKey, askedKeys, choiceKey, choiceName, compareStamps, creditOf, creditedWords, decisionOf, isChangeRecord, isEarlierAnswer, leaningSentence, notAskable, oneLine, questionShown, riskOf } from './items.mjs';
 import { readDocument } from './document-opening.mjs';
 import { HELD_APPROVAL, frozenIds } from './question-triage.mjs';
 import { closingCandidates } from './gate-brief.mjs';
@@ -149,12 +149,6 @@ export function answersAt(doc, gate, byId = new Map()) {
 
 /** The later of two recorded items by their `at` (`compareStamps`); with equal or missing stamps, the one read last. */
 const later = (held, next) => (held === undefined || compareStamps(next.item.at, held.item.at) >= 0 ? next : held);
-
-/** What a person's words at a step read as, less the suffix a picker puts on the option it recommends. */
-function answerText(item) {
-  const text = (isMap(item) ? oneLine(item.answer) : '') || (decisionOf(item)?.decision ?? '');
-  return text.replace(/\s*\(recommended\)$/i, '');
-}
 
 /** The words of each choice the steps and checkpoints of the run hold. */
 const runChoiceWords = doc => summariesOf(doc).flatMap(({ entry }) => list(entry.risks).map(riskOf).filter(read => read?.ways).map(read => read.risk));

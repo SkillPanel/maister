@@ -199,6 +199,17 @@ export function oneLine(value) {
   return '';
 }
 
+/** Names as a sentence lists them: `A`, `A and B`, `A, B and C`. */
+export function andList(names) {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+/** What a person's words at a step read as, less the suffix a picker puts on the option it recommends. */
+export function answerText(item) {
+  const text = (isMap(item) ? oneLine(item.answer) : '') || (decisionOf(item)?.decision ?? '');
+  return text.replace(/\s*\(recommended\)$/i, '');
+}
+
 /** What closes the detail an answer in a person's own words left out, inside its brackets. */
 const DETAIL_CLOSE = ', as the document recommends';
 

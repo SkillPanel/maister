@@ -28,6 +28,22 @@
  * directory is checked whole before anything is copied, so a refused one
  * leaves no part of itself in the run.
  *
+ * The same check refuses a link that cannot be copied as what it points at: one
+ * that leads back to itself, whose copy would have no end, one that points at
+ * nothing, and one whose target holds the destination or lies in it. It also
+ * refuses links that lead to the same folders so often that the copy would
+ * write far more than the source holds.
+ *
+ * The check lists what is to be copied by real path, and the copy reads that
+ * list and follows no link of its own, so it can reach nothing the check did
+ * not see. It is not `fs.cpSync`: with `dereference` that call still leaves a
+ * link inside a directory a link on Node 22 and 24, and on a link to itself it
+ * ends the process there, past any `catch`. The copy is made in the run's
+ * scratch folder and moved to its place once whole, so one that fails leaves an
+ * earlier copy as it was, and one cut short leaves nothing where a step reads.
+ * A named pipe or a socket inside a directory holds nothing to copy and is left
+ * out.
+ *
  * One wider area is admitted: the workspace a member run belongs to. A run the
  * cockpit starts in a member of a workspace lives in that member's checkout,
  * or in a worktree under its `.worktrees/`, while every input it is handed —
@@ -67,6 +83,8 @@ import { parse, isPlainObject } from './state-read.mjs';
 import { projectRootOf } from './state.mjs';
 import { readDefinition } from './definition.mjs';
 import { isTerminalDriver } from './driver.mjs';
+import { SCRATCH_DIR, scratchDir } from './scratch-dir.mjs';
+import { replaceFile } from '../../../../lib/canonical.mjs';
 
 /** The run's own folders, written by the engine alone: never a destination. */
 const RESERVED = ['gates', 'display'];
@@ -74,6 +92,36 @@ const RESERVED = ['gates', 'display'];
 /** The workspace manifest, under the workspace root, and the folder a member's worktrees sit in. */
 const MANIFEST = ['.maister', 'umbrella.yml'];
 const WORKTREES = '.worktrees';
+
+/**
+ * How much of a source may be written a second time or more because several
+ * links lead to it. A source with no such links is never held to it.
+ */
+const REPEATED = { entries: 100_000, bytes: 1024 ** 3 };
+
+/** What a skipped source says for each fault `survey` finds, one that leaves the project aside. */
+const FAULTS = {
+  overlaps: (given, { link, real }) => ({
+    code: 'import-source-overlaps',
+    message: `${given} cannot be copied: its link ${link} leads to ${real}, which holds the destination or lies inside it. Remove the link, or import the files it needs one by one.`,
+  }),
+  loop: (given, { link }) => ({
+    code: 'import-copy-failed',
+    message: `${given} could not be copied: its link ${link} leads back to itself, so the copy would never end. Remove the link, or import the files it needs one by one.`,
+  }),
+  broken: (given, { link, reason }) => ({
+    code: 'import-copy-failed',
+    message: `${given} could not be copied: its link ${link} cannot be followed (${reason}). Remove or mend the link, then import again.`,
+  }),
+  special: given => ({
+    code: 'import-copy-failed',
+    message: `${given} could not be copied: it is neither a file nor a directory.`,
+  }),
+  repeated: given => ({
+    code: 'import-copy-failed',
+    message: `${given} could not be copied: its links lead to the same folders so often that the copy would write far more than it holds. Remove those links, or import the files it needs one by one.`,
+  }),
+};
 
 /**
  * Copy `from` (a list of paths, each absolute or relative to the project root)
@@ -114,32 +162,34 @@ export function importContext({ state, to, from, as = null }) {
   const skipped = [];
   for (const given of from) {
     const source = path.resolve(root, given);
-    if (!fs.existsSync(source)) {
+    if (!isPresent(source)) {
       skipped.push({ from: given, code: 'import-source-missing', message: `${given} does not exist (read as ${source})` });
       continue;
     }
-    let outside;
+    const target = path.join(dir, as ?? path.basename(source));
+    let found;
     try {
-      outside = outsideOf(source, areas);
+      found = survey(source, areas, realOf(target));
     } catch (err) {
       skipped.push({ from: given, code: 'import-copy-failed', message: `${given} could not be read to check its links: ${err.message}` });
       continue;
     }
-    if (outside !== null) {
-      const through = outside.link === null ? '' : ` through the link ${outside.link}`;
-      skipped.push({ from: given, code: 'import-source-outside', message: `${given} reaches outside ${reach}${through} (read as ${outside.real}); import copies only from inside ${admitted}. Have the person copy the file into the project first, then import it from there.` });
+    const { fault, start, nodes } = found;
+    if (fault?.kind === 'outside') {
+      const through = fault.link === null ? '' : ` through the link ${fault.link}`;
+      skipped.push({ from: given, code: 'import-source-outside', message: `${given} reaches outside ${reach}${through} (read as ${fault.real}); import copies only from inside ${admitted}. Have the person copy the file into the project first, then import it from there.` });
       continue;
     }
-    const target = path.join(dir, as ?? path.basename(source));
     if (overlaps(realOf(source), realOf(target))) {
       skipped.push({ from: given, code: 'import-source-overlaps', message: `${given} holds the destination or lies inside it, so it cannot be copied there` });
       continue;
     }
+    if (fault !== null) {
+      skipped.push({ from: given, ...FAULTS[fault.kind](given, fault) });
+      continue;
+    }
     try {
-      fs.mkdirSync(dir, { recursive: true });
-      fs.rmSync(target, { recursive: true, force: true });
-      fs.cpSync(source, target, { recursive: true, dereference: true, force: true });
-      copied.push({ from: given, to: posix(runDir, target), files: countFiles(target) });
+      copied.push({ from: given, to: posix(runDir, target), files: place({ nodes, start, state, target }) });
     } catch (err) {
       skipped.push({ from: given, code: 'import-copy-failed', message: `${given} could not be copied: ${err.message}` });
     }
@@ -150,7 +200,8 @@ export function importContext({ state, to, from, as = null }) {
 /**
  * The destination directory `to` names inside `runDir`, or the refusal: one
  * that is absolute, climbs with `..` or reaches outside the run through a link
- * is outside it; the run directory itself and the engine's own folders are
+ * is outside it, and so is one through a link that leads nowhere yet, since what
+ * the import makes could decide where it leads; the run directory itself and the engine's own folders are
  * reserved.
  */
 function destinationOf(runDir, to) {
@@ -164,6 +215,11 @@ function destinationOf(runDir, to) {
       `--to=${to} is ${segments.length === 0 ? 'the run directory itself' : `under ${segments[0]}/, which the engine writes`}. Import into a folder of the run's own, such as analysis/research-context.`);
   }
   const dir = path.join(runDir, ...segments);
+  const dead = segments.map((_, n) => path.join(runDir, ...segments.slice(0, n + 1))).find(isDeadLink);
+  if (dead !== undefined) {
+    return refuse('import-destination-outside',
+      `--to=${to} goes through the link ${dead}, which leads nowhere. Remove the link, or name another folder inside the run directory.`);
+  }
   if (!isWithin(realOf(dir), realOf(runDir))) {
     return refuse('import-destination-outside',
       `--to=${to} leads outside the run through a link. Name a folder that lies inside the run directory.`);
@@ -174,13 +230,17 @@ function destinationOf(runDir, to) {
 /**
  * `file` with every link in its existing part resolved: the real path of its
  * deepest ancestor that exists, the rest appended as written.
+ *
+ * Resolved by the system, not by Node's own `fs.realpathSync`: that one drops a
+ * `..` in a link's text together with the name before it, a link or not, so on
+ * Node 22 and 24 it can answer another path than the one a read opens.
  */
 function realOf(file) {
   const rest = [];
   let at = path.resolve(file);
   for (;;) {
     try {
-      return path.join(fs.realpathSync(at), ...rest.reverse());
+      return path.join(fs.realpathSync.native(at), ...rest.reverse());
     } catch {
       const parent = path.dirname(at);
       if (parent === at) return path.join(at, ...rest.reverse());
@@ -242,50 +302,203 @@ function declares(base, doc, project) {
 }
 
 /**
- * Where `source` leaves every one of `areas` (real paths), or null when it
- * stays inside one: `{link, real}`, `link` null for the source itself, else
- * the first link below it whose target lies outside them all. A link to a
- * directory inside is walked as well, each real directory once, so a cycle of
- * links ends.
+ * Everything a copy of `source` to `target` (a real path) reads, its links
+ * resolved, as `{start, nodes}`: `nodes` maps each real path to `{size,
+ * entries}`, `entries` null for a file and `[{name, real}]` for a directory,
+ * and `start` is the real path of the source. What is neither maps to null and
+ * is no directory's entry.
+ *
+ * With them comes `fault`, null when nothing keeps the source from being
+ * copied. `link` is the link at fault, and `real` what it leads to:
+ *
+ * - `outside`: it leaves every one of `areas` (real paths); `link` is null for
+ *   the source itself;
+ * - `overlaps`: it leads to a place that holds `target` or lies inside it, and
+ *   is followed no further;
+ * - `loop`: it leads back to itself, through other links or alone;
+ * - `broken`: it cannot be followed, `reason` saying why;
+ * - `special`: the source is neither a file nor a directory;
+ * - `repeated`: the links lead to the same places more often than `REPEATED`
+ *   allows.
+ *
+ * Each real directory is read once, so the walk ends on a loop too. It ends at
+ * the first link that leaves the areas and goes on past any other fault, of
+ * which the first is reported. Two links to one directory are no loop.
  */
-function outsideOf(source, areas) {
+function survey(source, areas, target) {
   const inside = file => areas.some(area => isWithin(file, area));
-  const real = realOf(source);
-  if (!inside(real)) return { link: null, real };
-  const seen = new Set();
-  const walk = dir => {
-    if (seen.has(dir)) return null;
-    seen.add(dir);
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const at = path.join(dir, entry.name);
-      if (entry.isSymbolicLink()) {
-        const target = realOf(at);
-        if (!inside(target)) return { link: at, real: target };
-        if (isDirectory(target)) {
-          const found = walk(target);
-          if (found !== null) return found;
-        }
-      } else if (entry.isDirectory()) {
-        const found = walk(realOf(at));
-        if (found !== null) return found;
-      }
+  const nodes = new Map();
+  const open = new Set();
+  let other = null;
+  const resolve = at => {
+    try {
+      return fs.realpathSync.native(at);
+    } catch (err) {
+      other ??= err.code === 'ELOOP' ? { kind: 'loop', link: at } : { kind: 'broken', link: at, reason: err.message };
+      return null;
     }
+  };
+  // Returns the link that leaves the areas, or null. `via` is the last link
+  // followed on the way to `real`: a directory met again while it is still open
+  // was reached from itself, and only a link leads back.
+  const visit = (real, via) => {
+    if (open.has(real)) other ??= { kind: 'loop', link: via };
+    if (nodes.has(real)) return null;
+    const stat = fs.statSync(real);
+    if (!stat.isDirectory()) {
+      nodes.set(real, stat.isFile() ? { size: stat.size, entries: null } : null);
+      return null;
+    }
+    const entries = [];
+    nodes.set(real, { size: 0, entries });
+    open.add(real);
+    for (const entry of fs.readdirSync(real, { withFileTypes: true })) {
+      const at = path.join(real, entry.name);
+      const isLink = entry.isSymbolicLink();
+      const next = isLink ? resolve(at) : at;
+      if (next === null) continue;
+      if (isLink && !inside(next)) return { kind: 'outside', link: at, real: next };
+      if (isLink && overlaps(next, target)) {
+        other ??= { kind: 'overlaps', link: at, real: next };
+        continue;
+      }
+      const found = visit(next, isLink ? at : via);
+      if (found !== null) return found;
+      if (nodes.get(next) !== null) entries.push({ name: entry.name, real: next });
+    }
+    open.delete(real);
     return null;
   };
-  return isDirectory(real) ? walk(real) : null;
+
+  const start = resolve(source);
+  if (start === null) return { fault: other };
+  if (!inside(start)) return { fault: { kind: 'outside', link: null, real: start } };
+  const fault = visit(start, null) ?? other;
+  if (fault !== null) return { fault };
+  if (nodes.get(start) === null) return { fault: { kind: 'special' } };
+  return { fault: repeatsTooMuch(nodes, start) ? { kind: 'repeated' } : null, start, nodes };
 }
 
-function isFile(file) {
+/**
+ * Whether a copy of `start` writes more than `REPEATED` beyond one copy of each
+ * of `nodes`, which hold no loop. Each directory is summed once, so the answer
+ * comes at once however large the copy would be.
+ */
+function repeatsTooMuch(nodes, start) {
+  const sums = new Map();
+  const sum = real => {
+    if (!sums.has(real)) {
+      const { size, entries } = nodes.get(real);
+      const own = { entries: 1, bytes: size };
+      for (const entry of entries ?? []) {
+        const below = sum(entry.real);
+        own.entries += below.entries;
+        own.bytes += below.bytes;
+      }
+      sums.set(real, own);
+    }
+    return sums.get(real);
+  };
+  const whole = sum(start);
+  let bytes = 0;
+  for (const real of sums.keys()) bytes += nodes.get(real).size;
+  return whole.entries - sums.size > REPEATED.entries || whole.bytes - bytes > REPEATED.bytes;
+}
+
+/**
+ * Copy `start` of `nodes` to `target`, in place of what is there, and return how
+ * many files that wrote. The copy is made in a scratch folder of the run of
+ * `state` and moved once it is whole. What it replaces is put back when that
+ * move fails; when even that fails, it stays in the scratch folder and the
+ * error names it. `move` is a parameter for the tests alone.
+ *
+ * Both ends are held to the run: a scratch folder that is a link is refused
+ * before anything is written through it, and the destination is judged again
+ * once it is there, before anything in it is moved.
+ */
+export function place({ nodes, start, state, target, move = replaceFile }) {
+  const runDir = path.dirname(path.resolve(state));
+  const home = path.join(runDir, SCRATCH_DIR);
+  if (isLink(home)) throw new Error(`the run's scratch folder ${home} is a link, and a copy is made only inside the run. Remove the link, then import again`);
+  const scratch = scratchDir({ label: 'import', state });
+  if (!scratch.ok) throw scratch.errors[0];
+  const made = path.join(scratch.path, 'copy');
+  const earlier = path.join(scratch.path, 'earlier');
+  let keep = false;
   try {
-    return fs.statSync(file).isFile();
+    const files = copyNode(nodes, start, made);
+    const into = path.dirname(target);
+    fs.mkdirSync(into, { recursive: true });
+    if (!isWithin(realOf(into), realOf(runDir))) throw new Error(`${into} leads outside the run`);
+    const replaces = isPresent(target);
+    if (replaces) move(target, earlier);
+    try {
+      move(made, target);
+    } catch (err) {
+      if (!replaces) throw err;
+      keep = true;
+      try {
+        move(earlier, target);
+        keep = false;
+      } catch {
+        throw new Error(`${err.message}. The earlier copy could not be put back either and is kept at ${earlier}`);
+      }
+      throw err;
+    }
+    return files;
+  } finally {
+    if (!keep) discard(scratch.path);
+  }
+}
+
+/**
+ * Remove a scratch folder. One that Windows holds open stays, ignored by git:
+ * the copy is made or has failed by then, and this must not change which.
+ */
+function discard(folder) {
+  try {
+    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
+  } catch {
+    // left where it is
+  }
+}
+
+/** Copy `real` of `nodes` to `to`, a directory with all its entries, and return how many files that wrote. */
+function copyNode(nodes, real, to) {
+  const { entries } = nodes.get(real);
+  if (entries === null) {
+    fs.copyFileSync(real, to);
+    return 1;
+  }
+  fs.mkdirSync(to);
+  let files = 0;
+  for (const entry of entries) files += copyNode(nodes, entry.real, path.join(to, entry.name));
+  return files;
+}
+
+/** Whether `file` is there, a link that leads nowhere included. */
+function isPresent(file) {
+  try {
+    fs.lstatSync(file);
+    return true;
   } catch {
     return false;
   }
 }
 
-function isDirectory(file) {
+/** Whether `file` is itself a link, a Windows junction included. */
+function isLink(file) {
+  return fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+}
+
+/** Whether `file` is a link that cannot be followed to anything. */
+function isDeadLink(file) {
+  return isLink(file) && !fs.existsSync(file);
+}
+
+function isFile(file) {
   try {
-    return fs.statSync(file).isDirectory();
+    return fs.statSync(file).isFile();
   } catch {
     return false;
   }
@@ -300,12 +513,6 @@ function isWithin(inner, outer) {
 /** Whether copying `source` to `target` would copy a directory into itself, or a file onto itself. */
 function overlaps(source, target) {
   return isWithin(target, source) || isWithin(source, target);
-}
-
-/** How many files `target` holds: one for a file, every file below it for a directory. */
-function countFiles(target) {
-  if (!fs.statSync(target).isDirectory()) return 1;
-  return fs.readdirSync(target, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).length;
 }
 
 /** `file` relative to `runDir`, spelled with `/` on every platform. */
