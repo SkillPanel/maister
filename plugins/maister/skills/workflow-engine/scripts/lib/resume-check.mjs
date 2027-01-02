@@ -75,6 +75,7 @@ import { isTerminalDriver } from './driver.mjs';
 import { frozenIds } from './question-triage.mjs';
 import { correctLine, isChoicesAnswer, owedCorrections } from './open-choices.mjs';
 import { fileURLToPath } from 'node:url';
+import { heldLine, openChoice } from './reopened.mjs';
 
 /** The engine's entry script, which the step and section calls name by its absolute path. */
 const ENGINE = fileURLToPath(new URL('../workflow.mjs', import.meta.url));
@@ -291,7 +292,9 @@ export function resumeCheck({ state }) {
   const owed = RUN_ENDED.has(task.status) ? [] : correctionsOwed(doc, dir);
   const unrecorded = RUN_ENDED.has(task.status) ? [] : Object.keys(isPlainObject(doc.node_summaries) ? doc.node_summaries : {})
     .map(id => heldPicksFault(doc, id, dir)).filter(fault => fault !== null);
+  const open = openChoice(doc);
   const next = [
+    ...(open === null ? [] : [heldLine(doc, state)]),
     ...unrecorded.map(fault => `before anything else, ${fault}`),
     ...owed.map(each => each.line),
     ...(unfolded === null ? [] : [`the answer at ${unfolded.gate} is not recorded: write node_summaries.${unfolded.gate} flat through write-state — `
@@ -326,6 +329,8 @@ export function resumeCheck({ state }) {
     ...(unfolded ? { unfolded_answer: unfolded } : {}),
     // Additive, and only while an answered choice is still called open by a finished document.
     ...(owed.length ? { choices_owed: owed.map(({ line: _line, ...each }) => each) } : {}),
+    // Additive, and only while a choice opened again holds the run.
+    ...(open === null ? {} : { choice_open: { node: open.node, stage: open.stage, choices: open.choices.map(({ choice, question }) => ({ choice, question })) } }),
     ...(gate ? { gate } : {}),
     ...stepOf({ doc, dir, state, gate, revision }),
     next,
@@ -516,7 +521,7 @@ function waitingGate(doc, dir) {
 }
 
 /** The parsed request, or null when it cannot be read. */
-function readRequest(file) {
+export function readRequest(file) {
   try {
     return parse(fs.readFileSync(file, 'utf8'));
   } catch {

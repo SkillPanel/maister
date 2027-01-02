@@ -392,6 +392,7 @@ const VERBS = {
   // state records no "current" gate and no chosen option until this write
   // records it; the note travels in the patch file for `write-state`'s reason.
   'gate-revise': { module: 'revise.mjs', flags: ['state', 'node', 'option', 'patch-file'] },
+  'ask-again': { module: 'ask-again.mjs', flags: ['state', 'choice', 'node', 'patch-file'] },
   // The run's base commit moved past work merged in from another branch, the
   // one write that changes it after the freeze. No patch file: the record is
   // built by the writer from the repository and the record it replaces, so
@@ -549,6 +550,7 @@ const USAGE = {
   'gate-answer': '--state=<orchestrator-state.yml> --node=<the suspended gate> (--answer-file=<gates/<node>.answer.<who>.yml> | the answer as JSON on stdin)',
   'gate-prepare': '--state=<orchestrator-state.yml> --node=<gate or running step> [--check]',
   'gate-revise': '--state=<orchestrator-state.yml> --node=<gate> --option=<revise option> [--patch-file=<note file> | the note as JSON on stdin]',
+  'ask-again': '--state=<orchestrator-state.yml> [--choice=<settled choice> [--node=<its step>] (--patch-file=<who asked> | who asked as JSON on stdin)], --choice again for another of the same step in a driven run only',
   'move-base': '--state=<orchestrator-state.yml> [--to=<commit>] [--reason=<text>]',
   'update-branch-result': '[--state=<orchestrator-state.yml>] [--result=<result file>], at least one of them, [--checks=<findings file>] [--patch-file=<target dir>/.update-branch-draft.json | the draft as JSON on stdin]',
   'run-complete': '--state=<orchestrator-state.yml> [--outbox=<outbox root> --dispatch-id=<dispatch id>, in a dispatched run] [--attribution-asked-by=<project file>, when the project\'s own instructions ask for the attribution its commit message carries] [--json, a JSON line above the marker, for a driver]',
@@ -660,7 +662,7 @@ function refuseRules(moment, code = null) {
 }
 
 /** The flags that may be given more than once; every other flag is single-valued. */
-const REPEATABLE = new Set(['overlay', 'area', 'from', 'at']);
+const REPEATABLE = new Set(['overlay', 'area', 'from', 'at', 'choice']);
 
 /**
  * The picker profiles `gate-brief --json` renders: `rich` for a tool that shows
@@ -1101,7 +1103,7 @@ async function runWriteState(flags) {
   // A line of a change the answers may have finished: the question would still
   // say it is not, and `then:` leads on whether or not a reply is sent.
   const owed = (result.picked ?? []).some(each => each.lines.some(line => /^(?:correct|reply): /.test(line)));
-  if (!result.ok || !flags.next || result.explain || owed || Object.hasOwn(input.document, 'workflow')) {
+  if (!result.ok || !flags.next || result.explain || owed || result.held || Object.hasOwn(input.document, 'workflow')) {
     if (result.ok && result.next) printNext(result.next);
     return code;
   }
@@ -1271,6 +1273,30 @@ async function runGateRevise(flags) {
 }
 
 /**
+ * List the run's settled choices, or take a person's answer back so that it is
+ * asked again (`lib/ask-again.mjs`): the result as one JSON object, or the
+ * refusal on stderr. In a terminal one choice is opened at a time.
+ */
+async function runAskAgain(flags) {
+  if (!flags.state) throw new UsageError('ask-again needs --state');
+  const state = await loadModule(VERBS['write-state'].module);
+  if (refusedForEditions(state, flags)) return EXIT.REJECTED;
+  const input = flags.choice === undefined ? null : await readInput(flags, 'who asked');
+  if (flags.choice?.length > 1 && input.document?.words !== undefined) throw new UsageError('ask-again takes one --choice in a terminal: a person is asked one choice again at a time');
+  const ask = entryOf(await loadModule(VERBS['ask-again'].module), 'askAgain', VERBS['ask-again'].module);
+  const result = ask({ state: flags.state, choices: flags.choice ?? [], node: flags.node ?? null, input: input?.document ?? null });
+  if (!result.ok) {
+    for (const reason of result.errors) process.stderr.write(`${reason.message}\n`);
+    return EXIT.REJECTED;
+  }
+  const { warnings = [], ...printed } = result;
+  for (const warning of warnings) process.stderr.write(`warning: ${warning}\n`);
+  report(printed);
+  if (input !== null) consume(input);
+  return EXIT.OK;
+}
+
+/**
  * Move the run's base commit past work merged in from another branch.
  *
  * Reported like `write-state`, because it is one write: the changed paths on
@@ -1386,6 +1412,9 @@ function reportWrite(result, input, rules) {
     if (!result.picked?.length) process.stdout.write('\n');
     for (const line of result.explain.flatMap(each => each.lines)) process.stdout.write(`${line}\n`);
   }
+  // What an answer to a choice opened again leaves to correct, then what the run still waits on.
+  const again = result.ok ? [...(result.reanswered ?? []), ...(result.held ? [`open: ${result.held}`] : [])] : [];
+  if (again.length) process.stdout.write(`\n${again.join('\n')}\n`);
   // What a person asked to change in the whole question set, line by line, with how to reply.
   if (result.ok && result.changeLines?.length) process.stdout.write(`\n${result.changeLines.join('\n')}\n`);
   // A warning is not a refusal and must not read like one: the refusal contract
@@ -1594,6 +1623,7 @@ async function builtRequest(flags) {
     questions = parseDocument(readFileText(file, 'the question set', UsageError), 'the question set in the patch file');
   }
   const module = await loadModule(VERBS['gate-brief'].module);
+  questions ??= entryOf(module, 'keepSetAt', VERBS['gate-brief'].module)(flags.state, flags.node);
   const render = entryOf(module, 'gateBrief', VERBS['gate-brief'].module);
   const result = render({ state: flags.state, node: flags.node, form: 'request', picker: 'rich', reask: flags.reask, questions, choices: flags.choices, explanations });
   if (!result.ok) for (const reason of result.errors || []) process.stderr.write(`${reason.message ?? reason}\n`);
@@ -1987,6 +2017,7 @@ async function runGateBrief(flags) {
   }
   const module = await loadModule(VERBS['gate-brief'].module);
   const render = entryOf(module, 'gateBrief', VERBS['gate-brief'].module);
+  if (form === 'ask') questions ??= entryOf(module, 'keepSetAt', VERBS['gate-brief'].module)(flags.state, flags.node);
   // A gate asked with --ask is the labels-only picker, rendered and cut down
   // to the one thing the session passes on; a question set renders its own.
   const asked = (form === 'ask' && questions === undefined) || detailsAlone;
@@ -3010,6 +3041,7 @@ const RUNNERS = {
   'gate-answer': runGateAnswer,
   'gate-prepare': runGatePrepare,
   'gate-revise': runGateRevise,
+  'ask-again': runAskAgain,
   'move-base': runMoveBase,
   'update-branch-result': runUpdateBranchResult,
   'run-complete': runRunComplete,
@@ -3042,6 +3074,9 @@ const RUNNERS = {
 // main
 // ---------------------------------------------------------------------------
 
+/** The verbs that move a run on, each refused before it does anything while a choice is open again. */
+const MOVING = new Set(['node-brief', 'gate-brief', 'gate-request', 'gate-revise', 'move-base', 'wave-start', 'group-done', 'subrun-handoff', 'runner-step', 'run-complete']);
+
 async function main() {
   const { verb, flags } = parseArgs(process.argv.slice(2));
   // `--help`: the named verb's usage line, or every verb's, and nothing run.
@@ -3057,6 +3092,11 @@ async function main() {
     throw new UsageError(`unknown verb "${verb}": expected one of ${Object.keys(VERBS).join(', ')}`);
   }
   checkFlags(verb, flags);
+  const held = !MOVING.has(verb) || flags['read-only'] === true ? null : entryOf(await loadModule('reopened.mjs'), 'verbHeld', 'reopened.mjs')(verb, flags);
+  if (held !== null) {
+    process.stderr.write(`${held}\n`);
+    return EXIT.REJECTED;
+  }
   return RUNNERS[verb](flags);
 }
 

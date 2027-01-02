@@ -58,6 +58,7 @@ import { weightOf } from './risk-weight.mjs';
 // fetches both passages and the two can never be pasted out of order.
 import { runContext } from './run-context.mjs';
 import { legacyMirrorWarning } from './state.mjs';
+import { keptWork } from './reopened.mjs';
 
 /**
  * The two fields the artifact summary contract is written against. They lead
@@ -139,7 +140,7 @@ function priorPhases({ state, background }) {
   const mirror = legacyMirrorWarning(doc);
   return {
     ok: true,
-    text: render(isPlainObject(nodes) ? nodes : {}, background, held, path.dirname(path.resolve(state)), choiceNotes(doc)) + revisionOf(doc, path.dirname(path.resolve(state))) + setChangesText(doc),
+    text: render(isPlainObject(nodes) ? nodes : {}, background, held, path.dirname(path.resolve(state)), choiceNotes(doc)) + revisionOf(doc, path.dirname(path.resolve(state))) + setChangesText(doc) + keptText(doc),
     errors: [],
     warnings: mirror === null ? [] : [mirror],
   };
@@ -200,6 +201,14 @@ function setChangesText(doc) {
       '',
     ].join('\n');
   }).join('');
+}
+
+/** The work kept although a person changed an answer before it, for the steps after: where the two differ, the new answer holds. */
+function keptText(doc) {
+  const lines = keptWork(doc).flatMap(({ changed, steps }) => [
+    ...changed.map(each => `- "${each.question}" was "${each.was}" and is now "${each.answer}".`),
+    `- Written before that and kept, so the new answer holds where they differ: ${steps.map(each => `${each.step}${each.documents.length ? ` (${each.documents.join(', ')})` : ''}`).join('; ')}.`]);
+  return lines.length ? ['## Answers changed after work was built on them', '', ...lines, '', ''].join('\n') : '';
 }
 
 /** The label the picker showed for `option` of `gate` in the run's definition, or null when the definition cannot be read. */

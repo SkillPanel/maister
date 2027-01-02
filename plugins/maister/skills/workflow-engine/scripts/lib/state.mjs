@@ -113,7 +113,7 @@ import { placedArtifacts, whereOf } from './artifact-paths.mjs';
 import { briefOfRun, delegatesFor, runHost } from './brief.mjs';
 import { displayOf, humanize, labelOf, titleOf } from './display.mjs';
 import { buildSteps } from './step-role.mjs';
-import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CAUSE_NAME, CONTINUE_SOURCES, DECISION_BY, FINDING_ASK, HEADLINE_MAX, RISK_TAGS, RISK_WEIGHT_KEYS, RISK_WEIGHT_VALUES, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, LEANING_FAULTS, LOOSE_FAULT, answerPatch, answeredByHost, askedKey, attemptNumber, causeName, choiceKey, choiceName, clipWords, compareStamps, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, keptLeaning, leaningAlone, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, waysInDoubt, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
+import { ARTIFACT_ROLES, BY_CONFIG, BY_WORKFLOW, CAUSE_NAME, CONTINUE_SOURCES, answerText, DECISION_BY, FINDING_ASK, HEADLINE_MAX, RISK_TAGS, RISK_WEIGHT_KEYS, RISK_WEIGHT_VALUES, PROVENANCE_KEYS, CHOICE_FORM, CHOICE_TAGS, LEANING_FAULTS, LOOSE_FAULT, answerPatch, answeredByHost, askedKey, attemptNumber, causeName, choiceKey, choiceName, clipWords, compareStamps, creditOf, currentAnswer, decisionOf, fittedHeadline, fixOf, gateAnswer, isChangeRecord, isEarlierAnswer, isHostAnswer, isPlaceholderName, itemKey, keptLeaning, leaningAlone, markedChoice, markedQuestion, oneLine, personShown, pointKey, pointName, provenanceOf, questionShown, riskOf, waysInDoubt, withDetail, withPersonActor, withProvenance, withWaysOfChange } from './items.mjs';
 import { QUESTION_SET_REFUSALS, asksForChange, checkSet, foldAnswer, requestQuestions } from './question-set.mjs';
 import { FAMILY_NAME, GENERATED_WORKFLOW, ceilingOf, effectiveCeiling, loadPolicy, narrowerLevel, triageFor } from './policy.mjs';
 import { frozenSubagents } from './subagents.mjs';
@@ -135,6 +135,7 @@ import { shellPath } from '../../../../lib/shell-path.mjs';
 import { startProgram } from '../../../../lib/start-program.mjs';
 import { QUESTION_SETS, canAsk, driverFeatures, isDispatchedRun, isTerminalDriver, questionSets } from './driver.mjs';
 import { atClose, dueNext, heldApprovalBefore, listedAt, renderedLabels, reread, shownAt, unmetNeeds, unreadGuard, wholeShownAt } from './gate-brief.mjs';
+import { changedIn, earlierOf, heldLine, openChoice, reopenedOf, roundsOf } from './reopened.mjs';
 import { assertBasedOn } from './state-digest.mjs';
 import { assertHeld, lockTrouble, withStateLock } from './state-lock.mjs';
 // The display files, a projection of this write on the dashboard's terms. Like
@@ -146,7 +147,7 @@ import { drawRunPages, pagesOfRun } from './pages.mjs';
 import { specificationFacts } from './summary-shown.mjs';
 // The code the browser checks ran on, recorded once their step completes.
 import { browserReport, recordBrowserChecks } from './browser-checks.mjs';
-import { RUN_ENDED } from './resume-check.mjs';
+import { RUN_ENDED, readRequest } from './resume-check.mjs';
 import { SECOND_CHECK, startOf, unfinished } from './second-check.mjs';
 // The write primitives are shared with the umbrella writer, so they live beside
 // `hooks/` at the plugin root rather than in this skill's `scripts/lib/` — the
@@ -525,7 +526,7 @@ const CONTEXT_SUFFIX = '_context';
  * derive a block that is already something else: its context writes would land
  * in the shared block every reader consults for a different purpose.
  */
-const RESERVED_KEYS = new Set(['orchestrator', 'task', 'workflow', 'node_summaries', 'points', ...TOP_LEVEL_BLOCKS]);
+const RESERVED_KEYS = new Set(['orchestrator', 'task', 'workflow', 'node_summaries', 'points', 'reopened', ...TOP_LEVEL_BLOCKS]);
 
 /** Built-in workflow name to context block, from before the block was derived. */
 const WORKFLOW_CONTEXT = {
@@ -724,7 +725,7 @@ function baseUnread(text) {
  * draws the projections, from another text of the state when it is given one,
  * and returns the result.
  */
-function writeHeld({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, requirementResults = null, secondCheck = undefined, shipped = SHIPPED_HOST, basedOn = null, base = undefined, adopts = null }) {
+function writeHeld({ state, patch, regress = null, host = null, moveBase = null, taskGroups = null, requirementResults = null, secondCheck = undefined, shipped = SHIPPED_HOST, basedOn = null, base = undefined, adopts = null, reopen = null }) {
   const warnings = [];
   // What `apply` reports back about the record it built. `changed`: the dotted
   // paths it wrote. `ignored`: the clock fields the patch carried and the
@@ -745,6 +746,15 @@ function writeHeld({ state, patch, regress = null, host = null, moveBase = null,
     requoteSummaries(doc, changed, notes);
     if (misplaced !== null) patch = ownContextRouted(doc, patch, misplaced, notes);
     patch = nestedContextLifted(doc, patch, notes);
+    // A choice opened again holds the run: the patch is its answer, or nothing that moves a step (`heldPatch`). Any other run is read no further.
+    const reread = reopen === null && doc.has('reopened') ? typedOf(doc) : null;
+    const open = reread === null ? null : openChoice(reread);
+    if (open !== null) {
+      const otherVerb = [regress, moveBase, taskGroups, requirementResults, adopts].some(each => each !== null) || secondCheck !== undefined;
+      patch = otherVerb ? null : heldPatch(reread, open, patch, path.dirname(path.resolve(state)));
+      if (patch === null) throw new Refusal('state-choice-open', `${heldLine(reread, state)}. Nothing was written`);
+      if (patch.node_summaries !== undefined) reopen = { open };
+    } else if (reread !== null) patch = withoutTakenBack(reread, patch, writeWarnings);
     const now = canonical.stamp();
     // The top-level keys the file already carries, plus the ones this write
     // means to introduce: anything else in the candidate came from a value,
@@ -770,7 +780,7 @@ function writeHeld({ state, patch, regress = null, host = null, moveBase = null,
     // `answered`: the open choices answered before it (`answeredChoices`);
     // `adopts`: the step whose finished sub-run this write takes over, given only by the hand-off.
     const answeredBefore = answeredChoices(doc.text());
-    const out = { answered: answeredBefore, changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [], leftOut: [], reworked: [], base, adopts };
+    const out = { answered: answeredBefore, changed, ignored, undeclared, writeWarnings, notes, asking: null, before, evidence: null, noteUse: null, picks: [], explain: [], leftOut: [], reworked: [], base, adopts, reopen };
     for (const key of apply(doc, patch, now, path.dirname(path.resolve(state)), out, regress, host, checkMoveBase(moveBase), taskGroups, shipped, requirementResults, secondCheck)) allowed.add(key);
     const text = doc.text();
     selfCheck(text, state, allowed);
@@ -838,7 +848,11 @@ function writeHeld({ state, patch, regress = null, host = null, moveBase = null,
         const patchFile = shellPath(path.join(path.dirname(path.resolve(state)), '.state-patch.json'));
         result.explain = out.explain.map(({ gate, choices }) => ({ gate, lines: explainLines(choices, { target: gateTarget(state, gate), patchFile }) }));
       }
-      const next = nextCheck(text, state, before, picked.length > 0);
+      // An answer to a choice opened again: what it leaves to correct, then the step due before, or what the run still waits on.
+      const held = open === null ? null : heldLine(parseState(text), state);
+      if (held !== null) result.held = held;
+      if (out.reanswered) result.reanswered = out.reanswered;
+      const next = held !== null ? null : nextCheck(text, state, before, picked.length > 0) ?? (out.reanswered ? answeredNext({ doc: parseState(text), runDir: path.dirname(path.resolve(state)) }) : null);
       if (next !== null) result.next = next;
       return result;
     }
@@ -2136,6 +2150,8 @@ function fallbackExecutor(doc) {
 function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBase = null, taskGroups = null, shipped = SHIPPED_HOST, requirementResults = null, secondCheck = undefined) {
   const { changed, ignored, undeclared, writeWarnings, notes } = out;
   const intended = new Set(['orchestrator']);
+  if (out.reopen !== null) intended.add('reopened');
+  if (out.reopen?.entry) takeBack(doc, out.reopen, changed);
   // The run's frozen graph, proven, for the checks that need the definition;
   // resolved at most once per write, and only if one of them asks.
   const graphOf = frozenGraphOf(doc, runDir);
@@ -2388,6 +2404,8 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
     intended.add(key);
   }
 
+  if (out.reopen?.open) closeChoice(doc, out.reopen.open, now, out);
+
   derivePhases(doc, changed);
 
   // Every write moves the run's clock. Set last so it reflects the whole write
@@ -2395,6 +2413,116 @@ function apply(doc, patch, now, runDir, out, regress = null, host = null, moveBa
   doc.set(['orchestrator', 'updated'], [`  updated: ${flow(now, 'orchestrator.updated')}`]);
   if (!changed.includes('orchestrator.updated')) changed.push('orchestrator.updated');
   return intended;
+}
+
+/**
+ * `patch` as it may land while `open` (`openChoice`) waits for a person, or null
+ * for one that is refused. Passed are an empty patch, the marker of the request
+ * that asks it, after "stop" the closing patch, and its answer, one for every
+ * open question: in a driven run the block on that request, in a terminal the
+ * decisions alone, which join those the step holds under the next round. The
+ * step's status is the writer's to restore, so an answer's is dropped.
+ */
+function heldPatch(typed, open, patch, runDir) {
+  const only = (value, ...keys) => isPlainObject(value) && Object.keys(value).sort().join() === keys.sort().join();
+  const sent = Object.keys(patch).filter(key => !only(patch[key]));
+  if (!sent.length) return patch;
+  if (open.stage === 'stop') return patch.task?.status === 'stopped' ? patch : null;
+  const { node } = open;
+  const step = patch.nodes?.[node];
+  if (sent.includes('nodes') && !(only(patch.nodes, node) && only(step, 'status'))) return null;
+  const rest = sent.filter(key => key !== 'nodes').join();
+  if (rest === 'orchestrator') {
+    const marker = patch.orchestrator.gate_pending;
+    return only(patch.orchestrator, 'gate_pending') && (marker ?? { node }).node === node && ['running', 'suspended'].includes(step?.status ?? 'running') ? patch : null;
+  }
+  if (rest !== 'node_summaries' || !only(patch.node_summaries, node)) return null;
+  const summary = patch.node_summaries[node];
+  const attempt = attemptOf(typed.workflow.nodes[node]);
+  const round = roundsOf(typed, node, attempt).next;
+  const asks = ids => sameValue((ids ?? []).sort(), open.choices.map(each => each.choice).sort());
+  if (!isTerminalDriver(typed)) {
+    const request = readRequest(path.join(runDir, 'gates', `${node}${REQUEST_SUFFIX}`));
+    const recorded = ['option', 'answers', 'answered_by', 'at'].every(key => sameValue(request?.answer?.[key] ?? null, summary.answer?.[key] ?? null));
+    return only(summary, 'answer') && recorded && Number(request?.round) === round && asks(requestQuestions(request)?.map(each => each.id)) ? { node_summaries: patch.node_summaries } : null;
+  }
+  const given = summary.decisions;
+  if (!only(summary, 'decisions') || !Array.isArray(given) || !asks(given.map(item => item?.question_id)) || given.some(item => item.by !== 'operator')) return null;
+  const stamped = given.map(item => ({ question: open.choices.find(each => each.choice === item.question_id).question, ...item, round, ...(attempt > 1 ? { attempt } : {}) }));
+  return { node_summaries: { [node]: { decisions: [...(typed.node_summaries[node].decisions ?? []), ...stamped] } } };
+}
+
+/** Add `entry` to the run's record of choices opened again, every entry before it unchanged. */
+function recordReopened(doc, entry, changed) {
+  const before = reopenedOf(typedOf(doc));
+  doc.set(['reopened'], block('reopened', [...before, entry], 0));
+  if (!sameValue(reopenedOf(typedOf(doc)).slice(0, before.length), before)) {
+    throw new Refusal('state-candidate-unsound', 'this write would change what the run recorded of a choice opened again before; nothing was written');
+  }
+  changed.push('reopened');
+}
+
+/**
+ * Move the answers `gone` names (`<step> <index>`) out of the decisions they
+ * stand in and record the opening `entry`. A question withdrawn for it goes back
+ * to its step, a checkpoint under a higher attempt that counts as no revision,
+ * so that an answer to the withdrawn one fits neither.
+ */
+function takeBack(doc, { entry, gone }, changed) {
+  for (const [id, summary] of Object.entries(heldSummaries(doc))) {
+    const decisions = summary?.decisions?.filter?.((_item, index) => !gone.has(`${id} ${index}`));
+    if (decisions === undefined || decisions.length === summary.decisions.length) continue;
+    doc.set(['node_summaries', id], block(id, { ...summary, decisions }, 2));
+    changed.push(`node_summaries.${id}`);
+  }
+  if (entry.withdrawn !== undefined) {
+    const { node } = entry.withdrawn;
+    const line = recordedNodes(doc)[node];
+    const back = { ...line, status: line?.kind === 'direct' || line?.kind === 'workflow' ? 'running' : 'pending' };
+    doc.set(['orchestrator', 'gate_pending'], ['  gate_pending: null']);
+    if (line !== undefined) doc.setNode(node, nodeLine(node, line.kind === 'gate' && node !== HELD_APPROVAL ? { ...back, attempt: attemptOf(line) + 1, asked_again: Number(line.asked_again ?? 0) + 1 } : back));
+    changed.push('orchestrator.gate_pending', `workflow.nodes.${node}`);
+  }
+  recordReopened(doc, entry, changed);
+}
+
+/** Close what `open` waits on with the answers this write recorded, and give the asking step back the status and time it had. */
+function closeChoice(doc, open, now, out) {
+  const typed = typedOf(doc);
+  const given = open.choices.map(({ choice, question }) => ({ choice, question, item: typed.node_summaries[open.node].decisions.findLast(item => item?.question_id === choice && decisionOf(item)?.by === 'operator') }));
+  const nobody = given.find(({ item, choice }) => item === undefined || (out.evidence !== null && !answerCovered(out.evidence, { kind: 'step', questionId: choice })));
+  if (nobody !== undefined) throw needsPerson(`an answer to "${nobody.question}"`, { subject: 'question' });
+  const [{ choice: id, item }] = given;
+  const who = { node: open.node, answered_by: item.answered_by, at: open.stage === 'keep' ? now : item.at ?? now, round: Number(item.round) };
+  if (open.stage === 'keep') {
+    recordReopened(doc, { is: /^stop\b/i.test(item.chosen?.[0] ?? answerText(item)) ? 'stopped' : 'kept', question_id: id, ...who }, out.changed);
+    out.reanswered = [];
+  } else {
+    const answers = given.map(each => ({ choice: each.choice, answer: answerText(each.item), same: choiceKey(answerText(each.item)) === choiceKey(earlierOf(open, each.choice).answer) }));
+    recordReopened(doc, { is: 'answered', answers, ...who }, out.changed);
+    const documents = typed.node_summaries[open.node].artifacts?.map(each => each.path).join(', ') || `what ${open.node} wrote`;
+    out.reanswered = [...given.filter((_each, index) => answers[index].same).map(each => `same: "${each.question}" was answered "${answerText(each.item)}" again, so nothing is redone`),
+      ...changedIn(open.taken, { answers }).map(each => `correct: ${documents} — the answer to "${each.question}" was "${each.was}" and is now "${each.answer}": say the new one there first`)];
+  }
+  const { completed: _completed, ...line } = recordedNodes(doc)[open.node];
+  doc.setNode(open.node, nodeLine(open.node, { ...line, ...open.taken.was }));
+}
+
+/** `patch` without an answer taken back before and sent again with no time of its own, now that another stands; each is left out with a warning. */
+function withoutTakenBack(typed, patch, warnings) {
+  if (!isPlainObject(patch.node_summaries)) return patch;
+  const taken = reopenedOf(typed).flatMap(entry => (entry.choices ?? []).map(each => ({ ...each, node: entry.node })));
+  const fresh = item => {
+    if (decisionOf(item)?.by !== 'operator') return true;
+    const id = item.question_id ?? item.choice;
+    const old = taken.find(each => each.choice === id && each.items.some(was => sameGiven(was, item) && (item.at ?? was.at) === was.at));
+    const stands = old && typed.node_summaries[old.node]?.decisions?.findLast(each => each?.question_id === id && decisionOf(each)?.by === 'operator');
+    if (!stands || sameGiven(stands, item)) return true;
+    warnings.push(`choice-taken-back: "${old.question}" was answered again with "${answerText(stands)}", so the earlier "${answerText(item)}" was left out`);
+    return false;
+  };
+  const kept = entry => (Array.isArray(entry?.decisions) ? { ...entry, decisions: entry.decisions.filter(fresh) } : entry);
+  return { ...patch, node_summaries: Object.fromEntries(Object.entries(patch.node_summaries).map(([id, entry]) => [id, kept(entry)])) };
 }
 
 /**
@@ -11049,7 +11177,8 @@ function withoutHandOver(decisions, key, { held, risks, typedNow, runDir, notes 
   return decisions.flatMap((item, index) => {
     const at = `node_summaries.${key}.decisions[${index}]`;
     if (own.some(each => sameValue(each, item))) return isHandedOver(item) ? [] : [item];
-    const question = runDir !== null && runsSubrun(step) ? choiceOf(item) : undefined;
+    // A handed-over answer a person took back is asked again here, in this run.
+    const question = runDir !== null && runsSubrun(step) && openChoice(typedNow())?.node !== key ? choiceOf(item) : undefined;
     if (question !== undefined) {
       notes.push(`dropped ${at}: ${key} runs a sub-run and asks nobody itself, so only the sub-run's hand-over records an answer to "${question}" there`);
       return [];
