@@ -45,7 +45,7 @@ export function openChoice(doc) {
   if (!changed.length || !taken.built_on.length) return null;
   const count = entries.filter(each => each.question_id !== undefined).length + 1;
   const first = changed.length === 1 ? ['answer', 'it'] : ['answers', 'them'];
-  const question = `You changed ${fromTo(changed)}. ${andList(taken.built_on.map(each => each.step))} came after the first ${first[0]} and may rest on ${first[1]}. What should happen with ${taken.built_on.length === 1 ? 'it' : 'them'}?`;
+  const question = `${nowInstead(changed)}. ${andList(taken.built_on.map(each => each.step))} came after the first ${first[0]} and may rest on ${first[1]}. What should happen with ${taken.built_on.length === 1 ? 'it' : 'them'}?`;
   return { ...open, stage: 'keep', changed, choices: [{ choice: `changed-answer-${count}`, question }] };
 }
 
@@ -75,7 +75,8 @@ export function roundsOf(doc, node, attempt) {
   return { spent: top - from - new Set(skipped.filter(round => round > from && round < top)).size, next: Math.max(...skipped, highest(() => true)) + 1 };
 }
 
-const fromTo = changed => andList(changed.map(each => `"${each.question}" from "${each.was}" to "${each.answer}"`));
+/** What the record says now and said before, in words that are true whether or not the person ever gave the answer on record. */
+export const nowInstead = changed => changed.map(each => `The answer to "${each.question}" is now "${each.answer}" instead of "${each.was}"`).join('. ');
 
 /** What a person may do about `steps` (`[{node, step}]`): a change is promised only for those the checkpoint `next` (`nextSendBack`, or null) can send back. */
 function promise(steps, next, where) {
@@ -106,7 +107,7 @@ export function earlierOf(open, id) {
 }
 
 /** The sentence a question asked again is shown with. */
-export const earlierLine = ({ answer, answered_by: by }) => `${isPlaceholderName(by) ? 'You' : personShown(by)} answered "${answer}" before; that answer is taken back.`;
+export const earlierLine = ({ answer, answered_by: by }) => `The run had "${answer}" recorded as ${isPlaceholderName(by) ? 'your' : `${personShown(by)}'s`} answer; that is taken back.`;
 
 /** The work kept although an answer before it changed, `{at, changed, steps}` each, without the steps done again since. */
 export function keptWork(doc) {
@@ -123,7 +124,7 @@ export function keptWork(doc) {
 export function keptNotes(doc, gate, next) {
   const given = Object.values(doc.node_summaries ?? {}).flatMap(each => list(each?.decisions)).filter(each => typeof each?.option === 'string' && decisionOf(each)?.by === 'operator');
   return keptWork(doc).filter(kept => !given.some(each => compareStamps(each.at, kept.at) > 0)).map(({ changed, steps }) =>
-    `You changed ${fromTo(changed)}. ${andList(steps.map(each => each.step))} ${steps.length === 1 ? 'was' : 'were'} made before that and kept. ${promise(steps, next?.node === gate ? next : null, 'here')}`);
+    `${nowInstead(changed)}. ${andList(steps.map(each => each.step))} ${steps.length === 1 ? 'was' : 'were'} made before that and kept. ${promise(steps, next?.node === gate ? next : null, 'here')}`);
 }
 
 /** What the run waits on and the one call that goes on, for a refusal, a write's last line and a resume; null when nothing is open. */

@@ -319,7 +319,7 @@ test('an open phase\'s documents: a page not written yet is its name, dim, and n
 
 test('the figures kept: the about strip, the phase rows and their pills, the right column, the fold of all files and the foot', () => {
   const data = going();
-  data.phases[0].decisions.push({ decision: 'Held for you', by: 'run', triage: { held: true, class: 'approve' } }, { decision: 'Answered by the host', by: 'run', actor: { kind: 'host', id: 'copilot' } }, { decision: 'An earlier answer', by: 'operator', earlier: true, attempt: 1 });
+  data.phases[0].decisions.push({ decision: 'Held for you', by: 'run', triage: { held: true, class: 'approve' } }, { decision: 'Answered by the host', by: 'run', actor: { kind: 'host', id: 'copilot' } }, { decision: 'An earlier answer', by: 'operator', earlier: true, attempt: 1 }, { decision: 'Taken back', by: 'operator', answered_by: 'Dana', earlier: true, taken_back: true });
   data.verification = { status: 'passed_with_issues', suite_run: 'skipped', issues: [{ severity: 'warning', description: 'Open one', category: 'tests', fixable: true }, { severity: 'info', description: 'Fixed one', fixed: true }], fixes: ['Fixed one'], reverify_count: 2 };
   const all = page().pageHtml(data, NOW);
   const plain = text(all);
@@ -349,6 +349,7 @@ test('the figures kept: the about strip, the phase rows and their pills, the rig
   assert.ok(all.includes('<span class="src run">Analysis</span>') && all.includes('<span class="src operator">You</span>') && all.includes('<span class="src host">Copilot</span>'));
   assert.ok(all.includes('<span class="src held">Held</span><span class="src cls">needs your approval</span>'));
   assert.ok(all.includes('earlier answer · attempt 1'));
+  assert.ok(all.includes('Taken back <span class="pill">on record before, taken back</span></div>'), 'an answer taken back is credited to nobody');
   assert.ok(all.includes('<span class="over">Open questions and risks</span><span class="t-meta fs-r">1 open risk · 0 resolved</span>'));
   assert.ok(all.includes('<div class="db-drow">has ui<span class="end">yes</span></div>'));
   assert.ok(all.indexOf('has ui') < all.indexOf('risk level'), 'detected first');

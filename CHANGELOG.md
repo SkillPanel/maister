@@ -9,8 +9,8 @@ in flight.
 ### New in 3.2.0-beta.50
 
 - **You can have a settled choice asked again.** Say "I didn't choose that" or "ask me that one again". The run takes back
-  that one answer, shows it beside the question and waits for your new one; the work stays. If you answer differently and
-  later steps came after the first answer, you choose whether to keep them or stop the run, and the next checkpoint names
+  the answer it had on record, shows it beside the question and waits for yours; the work stays. If yours is another one and
+  later steps came after the recorded one, you choose whether to keep them or stop the run, and the next checkpoint names
   what was kept. Approvals, accepted risks and choices the run made itself are not asked again, and it says why.
 - **Links in an imported folder no longer hang or crash a run.** A file or folder a link points at is copied as a real file
   or folder. A link that leads back to itself skips that source, and the message names the link.

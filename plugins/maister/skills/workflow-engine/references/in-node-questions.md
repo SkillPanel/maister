@@ -1095,11 +1095,12 @@ A person may take back an answer the run recorded: "I didn't choose that", "ask 
 Only their own request opens it. In a driven run the driver's program makes the call, never you.
 
 1. **Find the choice.** `ask-again --state=<state>` lists the settled ones and writes nothing. When
-   their words fit more than one, ask which: up to three, newest first, each with its answer, and
+   their words fit more than one, ask which: up to three, newest first, each with the answer on record, and
    "None of these". An entry with `can_open: false` is not opened: say its `why_not`, as it stands.
 2. **Open it.** Write `{"words": "<their sentence, word for word>"}` to the patch file and run
    `ask-again --state=<state> --choice=<id> --patch-file=<patch file>`, with `--node` when two steps
-   hold the id. Tell them which answer was taken back and that nothing else changed.
+   hold the id. Tell them what the run had recorded as their answer, that it is taken back and that
+   nothing else changed. Never say they chose or changed it: they may never have given it.
 3. **Ask it** from the step the call names: the question under its id, in its recorded words, with the
    `options` printed, or with ones you write from that step's documents when they are `null`. Use
    `gate-brief --node=<step> --ask`, or `gate-request --node=<step>` in a driven run. The engine adds
@@ -1115,7 +1116,7 @@ asked again afterwards.
 
 **What the answer prints.** `same:` means nothing is redone: say so and go on. `correct:` names the
 step's documents: put the new answer there before anything else. `open:` after it means later steps came
-after the old answer, and the person is asked once more whether to keep them or stop the run: run the
+after the recorded answer, and the person is asked once more whether to keep them or stop the run: run the
 call it prints as it stands, since the engine words that question. After a stop, send the closing
 patch, as after a stop at a checkpoint. Kept steps are named at the next checkpoint and in `prior-context`, where
 the new answer holds over what they say.
